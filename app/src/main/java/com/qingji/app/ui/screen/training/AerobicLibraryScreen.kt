@@ -64,6 +64,8 @@ fun AerobicLibraryScreen(
     exerciseVm: ExerciseViewModel = viewModel(),
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit,
+    /** 行尾「直接记」：把 uuid 交给 Root，预设项与动作库动作统一由 Root 分流。 */
+    onRecord: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val all by planVm.exercises.collectAsState()
@@ -184,6 +186,18 @@ fun AerobicLibraryScreen(
                                         .joinToString(" · ").ifBlank { "有氧动作" },
                                     fontSize = TextSizes.Tiny, color = TextSecondary
                                 )
+                            }
+                            Spacer(Modifier.size(8.dp))
+                            // 行尾主操作：点击只记一次，不进详情（整卡其余区域仍进详情）
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Dimens.PillCorner))
+                                    .background(QingJiGreen)
+                                    .clickable { onRecord(e.uuid) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text("直接记", fontSize = TextSizes.Caption,
+                                    color = CardWhite, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

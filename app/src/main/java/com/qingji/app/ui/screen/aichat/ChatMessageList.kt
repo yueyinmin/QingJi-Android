@@ -45,7 +45,11 @@ fun ChatMessageList(
      * 不再固定占据输入框上方的空间，也不会在「首条消息发出」时从列表跳到底部。
      */
     quickPrompts: List<String> = emptyList(),
-    onQuickPrompt: (String) -> Unit = {}
+    onQuickPrompt: (String) -> Unit = {},
+    /** 阶段 D：提案卡回调由页面从 ViewModel 透传。 */
+    proposalBusyId: String? = null,
+    onConfirmProposal: (String) -> Unit = {},
+    onIgnoreProposal: (String) -> Unit = {}
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxBubbleWidth = maxWidth * ChatDimens.BubbleMaxWidthAi
@@ -75,12 +79,15 @@ fun ChatMessageList(
                 )
             }
             items(messages, key = { it.id }) { message ->
-                ChatBubble(
+                RichMessageRenderer(
                     message = message,
                     maxBubbleWidth = maxBubbleWidth,
                     canRetry = message.isError,
                     retryEnabled = !isRunning,
-                    onRetry = { onRetry(message.id) }
+                    onRetry = { onRetry(message.id) },
+                    proposalBusyId = proposalBusyId,
+                    onConfirmProposal = onConfirmProposal,
+                    onIgnoreProposal = onIgnoreProposal
                 )
             }
             if (quickPrompts.isNotEmpty()) {

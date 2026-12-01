@@ -3,8 +3,10 @@ package com.qingji.app.ui.screen
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -486,6 +491,7 @@ internal fun NutrientColumn(
 
 
 /** 一餐的卡片：列出这一餐吃过的每一条，右侧 × 可以删；整张卡片点进去看用餐详情。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MealCard(
     type: String,
@@ -500,6 +506,17 @@ internal fun MealCard(
 ) {
     // QJ 动态列表治理：每餐独立展开状态（前3条/查看全部），与整卡折叠相互独立
     var expandedFoods by remember { mutableStateOf(false) }
+    // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
+    var selectedFoodId by remember { mutableStateOf<Long?>(null) }
+    val foodIds = items.map { it.id }
+    val rowRequesters = remember(foodIds) {
+        foodIds.associateWith { BringIntoViewRequester() }
+    }
+    LaunchedEffect(selectedFoodId, expanded, expandedFoods) {
+        val target = selectedFoodId ?: return@LaunchedEffect
+        // 整卡或列表折叠时目标行还没上屏，等展开后的重组再滚过去
+        rowRequesters[target]?.bringIntoView()
+    }
     // 折叠箭头轻量旋转动画（不改测量高度）
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -572,16 +589,92 @@ internal fun MealCard(
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
             }
-            // 右侧：小计 + 详情箭头进入用餐详情页
+            // 右侧：N 道菜 · 查看明细 ›（进详情）+ 小计热量；竖排避免窄屏挤压左侧餐次名
+            Column(horizontalAlignment = Alignment.End) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .pressable { onOpenDetail() }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${items.size} 道菜 · 查看明细",
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(Modifier.size(2.dp))
+                    Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
+                }
+                Text(
+                    text = "小计 $subtitle 千卡",
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+
+        // F 阶段：菜式摘要 chips（折叠/展开态都显示）。横滑不占主按钮宽度；
+        // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度写「⚠待核对」而不只靠颜色。
+        if (items.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
             Row(
-                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .pressable { onOpenDetail() }
-                    .padding(vertical = 2.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "小计 $subtitle 千卡", fontSize = 12.sp, color = TextSecondary)
-                Spacer(Modifier.size(4.dp))
-                Text(text = "›", fontSize = 18.sp, color = TextSecondary)
+                items.take(6).forEach { log ->
+                    val lowConfidence = log.aiConfidence?.let { it < 0.6 } == true
+                    val selected = selectedFoodId == log.id
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) QingJiGreenLight else PageBackground)
+                            .pressable {
+                                selectedFoodId = log.id
+                                if (!expanded) onToggleExpand()
+                                // 目标不在首屏 3 条里时先把列表展开，否则定位不到
+                                if (items.indexOfFirst { it.id == log.id } >= 3) expandedFoods = true
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = buildString {
+                                append(log.foodName)
+                                append(" ${log.kcal.toInt()} 千卡")
+                                when {
+                                    lowConfidence -> append("  ⚠待核对")
+                                    log.aiConfidence != null -> append("  ✓")
+                                }
+                            },
+                            fontSize = 11.sp,
+                            color = if (lowConfidence) WarnOrange else TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                if (items.size > 6) {
+                    Text(
+                        text = "+${items.size - 6} 道",
+                        fontSize = 11.sp,
+                        color = QingJiGreen,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .pressable {
+                                expandedFoods = !expandedFoods
+                                if (!expanded) onToggleExpand()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
 
@@ -618,7 +711,17 @@ internal fun MealCard(
                     onDelete = { onDelete(log.id) }
                 ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (selectedFoodId == log.id) {
+                                Modifier.background(QingJiGreenLight, RoundedCornerShape(8.dp))
+                            } else Modifier
+                        )
+                        .then(
+                            rowRequesters[log.id]?.let { Modifier.bringIntoViewRequester(it) }
+                                ?: Modifier
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 食物图标：按名字归类，认不出来给个通用餐盘
@@ -663,10 +766,12 @@ internal fun MealCard(
                 }   // SwipeToRevealDelete content
                 Spacer(Modifier.height(8.dp))
             }
-            // QJ：超过3条才显示展开入口；展开后提供收起
+            // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
             if (items.size > 3) {
                 Text(
-                    text = if (expandedFoods) "收起" else "查看全部（${items.size}）",
+                    text = if (expandedFoods) "收起" else if (items.size >= 6) {
+                        "展开全部（${items.size} 道菜）"
+                    } else "查看全部（${items.size}）",
                     fontSize = 12.sp, color = QingJiGreen,
                     modifier = Modifier
                         .fillMaxWidth()

@@ -343,6 +343,10 @@ fun ExerciseDetailScreen(
             )
             Spacer(Modifier.height(16.dp))
         }
+        // 统一口径：302 条里被正式映射为 CARDIO 的动作（22 条）和「记录有氧」预设
+        // 都按有氧处理；不再只看 preset 前缀。两者入口文案一致，落点由 Root 分流：
+        // preset → 确认页（MET/步数/公里），CARDIO action → 训练页纯有氧草稿。
+        val isAerobic = com.qingji.app.domain.AerobicLibrary.isAerobic(e)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -370,8 +374,7 @@ fun ExerciseDetailScreen(
                 modifier = Modifier.weight(2f)
             ) {
                 Text(
-                    if (com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) != null)
-                        "记一次有氧" else "用这个动作开始训练",
+                    if (isAerobic) "记一次有氧" else "用这个动作开始训练",
                     fontSize = TextSizes.Body
                 )
             }

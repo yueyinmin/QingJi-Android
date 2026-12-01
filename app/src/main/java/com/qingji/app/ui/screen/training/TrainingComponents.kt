@@ -60,10 +60,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.TrainingSeed
-import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.data.prefs.WorkoutDraft
+import com.qingji.app.domain.ExerciseRecordType
 import com.qingji.app.domain.TrainingMath
+import com.qingji.app.domain.UnifiedExerciseOption
 import com.qingji.app.domain.WorkoutSet
 import com.qingji.app.data.training.media.ExerciseMediaMapping
 import com.qingji.app.ui.components.PrimaryButton
@@ -783,12 +784,16 @@ fun MuscleCategoryTabs(
     }
 }
 
-/** 动作选择弹层：搜索 + 肌群筛选 + 一键开始记录 + 自建动作。 */
+/**
+ * 动作选择弹层：统一数据源 [options]（ExerciseViewModel.unifiedOptions）。
+ * 搜索 + 类型 Tab（含收藏）+ 肌群筛选 + 自建动作；选中项原样回传，由调用方按
+ * preset/action、recordType 分流落点。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExercisePickerSheet(
-    exercises: List<ExerciseEntity>,
-    onPick: (ExerciseEntity) -> Unit,
+    options: List<UnifiedExerciseOption>,
+    onPickOption: (UnifiedExerciseOption) -> Unit,
     onAddCustom: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -797,17 +802,20 @@ fun ExercisePickerSheet(
     var typeFilter by remember { mutableStateOf<String?>(null) }
     var showCustom by remember { mutableStateOf(false) }
     var customName by remember { mutableStateOf("") }
-    val typed = exercises.filter { e ->
+    val q = query.trim()
+    val typed = options.filter { o ->
         when (typeFilter) {
-            "力量" -> !com.qingji.app.domain.AerobicLibrary.isAerobic(e)
-            "有氧" -> com.qingji.app.domain.AerobicLibrary.isAerobic(e)
+            "力量" -> o.recordType == ExerciseRecordType.STRENGTH
+            "有氧" -> o.recordType == ExerciseRecordType.CARDIO
+            "收藏" -> o.favorite
             else -> true
         }
     }
-    val filtered = typed.filter { e ->
-        (category == null || e.category == category) &&
-            (query.isBlank() || e.name.contains(query.trim(), ignoreCase = true) ||
-                e.primaryMuscles.contains(query.trim(), ignoreCase = true))
+    val filtered = typed.filter { o ->
+        (category == null || o.category == category) &&
+            (q.isBlank() || o.name.contains(q, ignoreCase = true) ||
+                o.englishName.contains(q, ignoreCase = true) ||
+                o.primaryMuscles.contains(q, ignoreCase = true))
     }
 
     ModalBottomSheet(
@@ -821,7 +829,7 @@ fun ExercisePickerSheet(
                 fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(null, "力量", "有氧").forEach { key ->
+                listOf(null, "力量", "有氧", "收藏").forEach { key ->
                     val selected = typeFilter == key
                     Box(
                         modifier = Modifier
@@ -872,17 +880,17 @@ fun ExercisePickerSheet(
                     .heightIn(max = 340.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filtered, key = { it.uuid }) { e ->
+                items(filtered, key = { it.key }) { o ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .clickable { onPick(e); onDismiss() }
+                            .clickable { onPickOption(o); onDismiss() }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 64dp 统一圆角缩略图：本地 SVG 首帧，走 coil 内存/磁盘缓存不重复下载；
-                        // 自建动作 / 加载失败 / 无图时用动作名首字占位，行高不变（T01/T03/T05）
+                        // 自建动作 / 预设 / 加载失败 / 无图时用动作名首字占位，行高不变（T01/T03/T05）
                         Box(
                             modifier = Modifier
                                 .size(64.dp)
@@ -891,11 +899,13 @@ fun ExercisePickerSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             ExerciseMediaImage(
-                                media = ExerciseMediaMapping.forEntity(e.uuid, e.assetPath),
+                                media = ExerciseMediaMapping.forEntity(
+                                    o.exerciseUuid.orEmpty(), o.assetPath
+                                ),
                                 modifier = Modifier.size(64.dp)
                             ) {
                                 Text(
-                                    e.name.take(1),
+                                    o.name.take(1),
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = QingJiGreenDark
@@ -904,14 +914,22 @@ fun ExercisePickerSheet(
                         }
                         Spacer(Modifier.size(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(e.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(o.name, fontSize = TextSizes.Body, color = TextPrimary)
                             Text(
-                                listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
-                                    .joinToString(" · "),
+                                listOf(o.primaryMuscles, o.equipment).filter { it.isNotBlank() }
+                                    .joinToString(" · ").ifBlank {
+                                        o.met?.let { "MET $it" } ?: when (o.recordType) {
+                                            ExerciseRecordType.CARDIO -> "有氧"
+                                            ExerciseRecordType.STRENGTH -> "力量"
+                                            ExerciseRecordType.FLEXIBILITY -> "柔韧"
+                                            ExerciseRecordType.HIIT -> "间歇"
+                                            else -> "其它"
+                                        }
+                                    },
                                 fontSize = TextSizes.Tiny, color = TextSecondary
                             )
                         }
-                        if (e.isFavorite) Text("★", fontSize = 14.sp, color = QingJiGreen)
+                        if (o.favorite) Text("★", fontSize = 14.sp, color = QingJiGreen)
                         Spacer(Modifier.size(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

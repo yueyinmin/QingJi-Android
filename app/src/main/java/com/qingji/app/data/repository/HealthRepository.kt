@@ -215,7 +215,30 @@ class HealthRepository(
         sessions.forEach { session ->
             if (session.uuid in existingSourceIds) return@forEach
             val items = workoutExerciseDao.findBySession(session.uuid)
-            if (items.isEmpty()) {
+            val cardioRows = db.workoutCardioDetailDao().findBySession(session.uuid)
+            val cardioKcal = cardioRows.sumOf { it.calculatedKcal.coerceAtLeast(0.0) }
+            if (items.isEmpty() && cardioRows.isNotEmpty() && cardioKcal > 0.0) {
+                // 备份恢复后纯有氧场：直接用录入时已确认的有氧热量，不能再补算成力量。
+                ledgerDao.insertMissing(
+                    ExerciseSessionCalorieEntity(
+                        sourceType = SOURCE_CARDIO,
+                        sourceId = session.uuid,
+                        date = session.date,
+                        durationSeconds = session.durationMinutes * 60,
+                        caloriesGross = cardioKcal,
+                        weightSnapshot = cardioRows.firstOrNull { it.weightSnapshot != null }?.weightSnapshot
+                            ?: weightKg,
+                        calculationMethod = cardioRows.firstOrNull()?.calculationMethod
+                            ?.takeIf { it.isNotBlank() }
+                            ?: com.qingji.app.domain.WorkoutCalorieCalculator.METHOD_CARDIO_ONLY,
+                        calculationVersion = cardioRows.firstOrNull()?.calculationVersion
+                            ?.takeIf { it.isNotBlank() }
+                            ?: SessionCalorieCalculator.VERSION,
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            } else if (items.isEmpty()) {
                 // 只有时长：保守估算（中等力量 MET × 0.7）；连时长都没有就不造数
                 val met = metCache["strength_moderate"]?.second ?: 5.0
                 val kcal = SessionCalorieCalculator.estimateFromDurationOnly(
@@ -268,13 +291,21 @@ class HealthRepository(
         val row = ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
             ?: ledgerDao.findBySource(SOURCE_CARDIO, sessionUuid)
             ?: return false
+        val safeKcal = kcal.coerceAtLeast(0.0)
+        // 历史坏数据可能存在双行；只保留被调整的一行，避免同一场次双计。
+        ledgerDao.deleteBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+        ledgerDao.deleteBySource(SOURCE_CARDIO, sessionUuid)
         ledgerDao.upsert(
             row.copy(
-                caloriesGross = kcal.coerceAtLeast(0.0),
+                caloriesGross = safeKcal,
                 calculationMethod = "user_direct",
                 updatedAt = System.currentTimeMillis()
             )
         )
+        // 运动日记卡读 exercise_log 投影，必须同步，否则首页与日记卡数字不一致。
+        db.exerciseLogDao().findBySourceId(sessionUuid)?.let { log ->
+            db.exerciseLogDao().update(log.copy(kcal = safeKcal))
+        }
         // V2.1阶段A：调整消耗影响今日剩余（运动补偿），刷新 OVERVIEW。
         refreshHook(context)
         return true

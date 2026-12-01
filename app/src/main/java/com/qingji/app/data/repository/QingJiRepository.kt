@@ -39,6 +39,9 @@ import com.qingji.app.data.remote.ai.AiRecognitionParser
 import com.qingji.app.data.remote.ai.AiRequest
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.domain.AiResultRules
+import com.qingji.app.domain.FoodRefinePatch
+import com.qingji.app.domain.FoodRefinePatchParser
+import com.qingji.app.domain.RefineRequestItem
 import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.OmniFoodDetail
 import com.qingji.app.domain.Per100g
@@ -1115,6 +1118,66 @@ class QingJiRepository(
             return Result.success(correctWithLocalFood(result.getOrThrow()))
         }
         return result
+    }
+
+    /**
+     * 食物识别的自然语言补充修正包装。
+     *
+     * 与识别共用同一道闸门（没配置 / 没启用 / 超日限），**只在真正成功解析到补丁后**
+     * 才计一次 AI 调用，失败不扣额度。AI 只回局部补丁，份量变化后的营养数值
+     * 由 domain 层用本地口径重算，不采信模型给的数字。
+     */
+    suspend fun refineFoodRecognition(
+        correctionText: String,
+        currentItems: List<RefineRequestItem>,
+        baseRevision: Int,
+        date: LocalDate = AppClock.today()
+    ): Result<FoodRefinePatch> = try {
+        val config = requireAi(date)
+        val requestJson = buildRefineItemsJson(currentItems, baseRevision)
+        val userMessage = buildString {
+            append("当前识别结果：").append(requestJson)
+            append("\n\n用户补充修正：").append(correctionText.trim())
+        }
+        val response = aiProvider.generate(
+            AiRequest(
+                config = config,
+                key = getApiKeyFor(config.id),
+                messages = listOf(AiMessage.system(AiPrompts.REFINE_FOOD_PROMPT), AiMessage.user(userMessage)),
+                temperature = 0.0,
+                forceJsonObject = true
+            )
+        )
+        val parsed = FoodRefinePatchParser.parse(response.content)
+        if (parsed.isSuccess) db.usageStatDao().increment(date, "ai")
+        parsed
+    } catch (e: AiException) {
+        Result.failure(e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(AiException("补充修正失败：${e.message?.take(100) ?: "未知错误"}"))
+    }
+
+    /** 发给模型的当前结果摘要：只给 clientId / 名称 / 克数 / 是否用户手动改过，不给营养值。 */
+    private fun buildRefineItemsJson(
+        items: List<RefineRequestItem>,
+        baseRevision: Int
+    ): String {
+        val array = org.json.JSONArray()
+        items.forEach { item ->
+            array.put(
+                org.json.JSONObject()
+                    .put("clientId", item.clientId)
+                    .put("name", item.name)
+                    .put("grams", item.grams)
+                    .put("userEdited", item.userEdited)
+            )
+        }
+        return org.json.JSONObject()
+            .put("baseRevision", baseRevision)
+            .put("items", array)
+            .toString()
     }
 
     suspend fun addWater(ml: Int, date: LocalDate) {

@@ -82,8 +82,10 @@ import java.time.LocalDate
 @Composable
 fun HomeScreen(
     onAddRecord: () -> Unit = {},
-    /** QJ-AI-HISTORY-DATE-V1：带首页当前选中日期进入 AI 分析（历史日期分析用）。 */
-    onOpenAnalysis: (LocalDate) -> Unit = {},
+    /** 阶段 D：复盘指定日期（历史日期照传选中日期），进入统一 AI 管家。 */
+    onOpenDailyReview: (LocalDate) -> Unit = {},
+    /** 阶段 D：本周复盘，进入统一 AI 管家。 */
+    onOpenWeeklyReview: () -> Unit = {},
     /** 统一 AI 管家入口：所有业务页上下文都进入同一会话系统。 */
     onOpenAiChat: () -> Unit = {},
     onOpenWeight: () -> Unit = {},
@@ -334,16 +336,30 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
+                // 阶段 D：不再有独立的 AI 分析页入口。复盘任务与管家入口一样，
+                // 全部落到同一个 AI 管家会话系统，只是 context 携带不同任务。
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = s("✦ AI 分析"),
+                        text = s(if (state.date == today) "复盘今天" else "复盘${state.date}"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
-                            .pressable { onOpenAnalysis(state.date) }
+                            // 历史日期照传 state.date，不能在这里退化成 today
+                            .pressable { onOpenDailyReview(state.date) }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = s("复盘本周"),
+                        fontSize = 11.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .pressable { onOpenWeeklyReview() }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }

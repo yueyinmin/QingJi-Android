@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Psychology
@@ -44,6 +45,8 @@ fun ChatMoreSheet(
     onOpenHistory: () -> Unit,
     onOpenMemory: () -> Unit,
     onOpenNudge: () -> Unit,
+    /** 阶段 D：去记一笔。把输入原样带去文字记录页，不在这里写库。 */
+    onOpenRecord: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
@@ -74,6 +77,13 @@ fun ChatMoreSheet(
                 subtitle = "开关、静默时段与提醒历史",
                 enabled = true,
                 onClick = onOpenNudge
+            )
+            MoreRow(
+                icon = Icons.Outlined.EditNote,
+                title = "去记一笔",
+                subtitle = "把描述带去文字记录页，确认后才正式保存",
+                enabled = true,
+                onClick = onOpenRecord
             )
             Spacer(Modifier.size(8.dp))
         }

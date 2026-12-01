@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -326,6 +327,22 @@ fun VoiceRecordScreen(
 
             if (items.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
+                FoodRefinePanel(
+                    items = items,
+                    refine = { text ->
+                        QingJiRepository(context).refineFoodRecognition(
+                            correctionText = text,
+                            currentItems = items.toRefineRequestItems(),
+                            baseRevision = items.refineBaseRevision(),
+                            date = recordDate
+                        )
+                    },
+                    onApply = { updated ->
+                        items.clear()
+                        items.addAll(updated)
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
                 EditableFoodList(
                     items = items,
                     onUpdate = { index, value -> items[index] = value },

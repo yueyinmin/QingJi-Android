@@ -245,9 +245,13 @@ class TrainingRepository(
                 result = combined
                 val sessionSourceType = sessionSourceTypeFor(combined.method)
                 // settleStrengthSession 会先落一条 STRENGTH_TRAINING 中间行；
-                // 这里必须删掉，再由整场汇总按真实构成写最终行，避免纯有氧场被误标成力量。
+                // 这里必须清掉该场次所有来源的旧行，再由整场汇总按真实构成写最终行。
+                // 否则 CARDIO→STRENGTH 切换时会残留旧 CARDIO 行，同一场次被双计。
                 healthRepository.ledgerDao().deleteBySource(
                     HealthRepository.SOURCE_STRENGTH_TRAINING, session.uuid
+                )
+                healthRepository.ledgerDao().deleteBySource(
+                    HealthRepository.SOURCE_CARDIO, session.uuid
                 )
                 // 若整场可计算热量为 0，不写“0 千卡成功结算”的账本行；历史行一并清除。
                 if (combined.totalKcal > 0.0) {

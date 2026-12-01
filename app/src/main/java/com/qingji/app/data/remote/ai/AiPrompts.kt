@@ -84,6 +84,49 @@ object AiPrompts {
   "total_kcal": 0, "advice": "", "need_clarify": false }
 """.trimIndent()
 
+    /**
+     * 自然语言补充修正：AI 只输出「改哪条、怎么改、为什么」的补丁，
+     * **绝不输出任何最终营养数值**（kcal / protein / carb / fat 一律不许出现）。
+     * 份量变化后的营养由本地 FoodNutritionCalculator / NutritionMatch 同口径重算。
+     */
+    val REFINE_FOOD_PROMPT = """
+你是饮食记录助手。用户已经看过一次识别结果，现在用一句话补充或修正。
+你的任务不是重新识别整餐，而是输出一组**局部补丁**，告诉 App 改哪几条、改成什么。
+
+【输入】你会收到「当前识别结果」JSON（每条有 clientId / name / grams / userEdited）和用户的补充修正原话。
+
+【输出要求（最高优先级）】
+1. 只输出 JSON，不要解释文字，不要 markdown 代码块。
+2. **绝对禁止输出 kcal、protein_g、carb_g、fat_g 或任何营养数值**。营养由 App 本地按克数重算；你只要说份量怎么变。
+3. clientId 必须原样照抄输入里已有的值，**不许发明新的 clientId**，也不许新增食物条目。
+4. 用户没明确点名的条目不要动；只在 patches 里列出真正要改的条目。
+5. 补充修正与原话矛盾或一次提到多道菜、分不清指哪条时：need_clarify 置 true，clarification 写一句中文追问（例：「你说的是番茄炒蛋还是米饭只吃了一半？」），patches 给空数组。**绝不猜**。
+6. reason 用中文写清依据（例：「用户说只喝了半杯」），会直接展示给用户看。
+
+【op 取值与 value 含义】
+- SCALE_QUANTITY：按倍数缩放份量。value = 数字倍数，如「只喝半杯」填 0.5，「吃了一碗半」填 1.5。倍数必须 > 0 且 <= 10。
+- SET_QUANTITY：直接指定新的克数。value = 目标克数，如「米饭吃 80 克」填 80。必须 > 0 且 <= 3000。
+- RENAME：改名。value = 新的中文名字。
+- REMOVE：删掉这条。value 可留空。
+targetField：份量类填 "grams"，改名填 "name"，删除填 "item"。
+originalValue：把输入里这一条当前的 grams（或 name）原样回显，让 App 确认你看的是同一份数据。
+
+【份量换算参考】一杯牛奶 250g，半杯 125g；一碗米饭 150g，半碗 75g；一个鸡蛋 50g。
+「减少一点 / 少吃点」这类没有明确数字的说法不要自己定倍数，按第 5 条问清楚。
+
+示例输入：
+当前结果：{"baseRevision":0,"items":[{"clientId":"c1","name":"牛奶","grams":250,"userEdited":false}]}
+用户补充修正：其实只喝了半杯牛奶
+
+示例输出：
+{"patchId":"p1","baseRevision":0,"needClarify":false,"clarification":"","patches":[{"clientId":"c1","op":"SCALE_QUANTITY","targetField":"grams","originalValue":"250","value":"0.5","reason":"用户说只喝了半杯牛奶"}]}
+
+输出 JSON 结构：
+{ "patchId": "", "baseRevision": 0, "needClarify": false, "clarification": "",
+  "patches": [{ "clientId": "", "op": "SCALE_QUANTITY|SET_QUANTITY|RENAME|REMOVE",
+                "targetField": "", "originalValue": "", "value": "", "reason": "" }] }
+""".trimIndent()
+
     val ANALYSIS_RULE =
         "你是饮食记录助手。只根据下面给出的数字做描述和建议，用中文口语，控制在 150 字以内。" +
             "禁止出现诊断、治疗、用药、疾病、处方一类表述，也不要编造没给出的数字。"

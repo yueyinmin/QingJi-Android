@@ -27,6 +27,16 @@ object QingJiRoutes {
     const val Settings = "settings"
     const val SearchFood = "search_food"
     const val TextAi = "text_ai"
+    /**
+     * 阶段 D：AI 管家「去记一笔」深链。带原始描述进入文字记录页，只预填输入框，
+     * 绝不直接写 food_log；保存仍走 TextAiScreen → RecordConfirm → AiSaveGate 原链路。
+     */
+    const val TextAiWithPrefill = "text_ai?prefill={prefill}"
+    fun textAi(prefill: String = ""): String =
+        if (prefill.isEmpty()) TextAi
+        else "text_ai?prefill=${java.net.URLEncoder.encode(prefill, "UTF-8")}"
+    fun textAiPrefill(raw: String?): String =
+        runCatching { java.net.URLDecoder.decode(raw.orEmpty(), "UTF-8") }.getOrDefault("")
     const val Weight = "weight"
     const val AiConfig = "ai_config"
     const val Profile = "profile"
@@ -151,7 +161,7 @@ object QingJiRoutes {
 
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
-        Settings, SearchFood, TextAi, Weight, AiConfig, Profile,
+        Settings, SearchFood, TextAi, TextAiWithPrefill, Weight, AiConfig, Profile,
         ImageRecord, VoiceRecord, Barcode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter,

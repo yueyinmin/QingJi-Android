@@ -228,15 +228,22 @@ fun ExercisePickerScreen(
                 // 2026-11-18：列出用户真正做过的训练。点一条调整它已计入的消耗；
                 // 保存走「覆盖同一账本行」，不新建运动记录，绝不双计。
                 items(sessions, key = { it.uuid }) { session ->
-                    val kcal = ledger.firstOrNull {
+                    val ledgerRow = ledger.firstOrNull {
                         it.sourceId == session.uuid &&
                             (it.sourceType == HealthRepository.SOURCE_STRENGTH_TRAINING ||
                                 it.sourceType == HealthRepository.SOURCE_CARDIO)
-                    }?.caloriesGross ?: 0.0
+                    }
+                    val kcal = ledgerRow?.caloriesGross ?: 0.0
+                    val kindLabel = when (ledgerRow?.sourceType) {
+                        HealthRepository.SOURCE_CARDIO -> "有氧训练"
+                        HealthRepository.SOURCE_WALKING -> "步行"
+                        else -> "力量训练"
+                    }
                     TrainingSessionRow(
                         date = session.date,
                         durationMinutes = session.durationMinutes,
                         kcal = kcal,
+                        kindLabel = kindLabel,
                         onClick = {
                             selectedSession = session
                             sessionKcalInput = if (kcal > 0.0) kcal.toInt().toString() else ""
@@ -496,6 +503,7 @@ private fun TrainingSessionRow(
     date: java.time.LocalDate,
     durationMinutes: Int,
     kcal: Double,
+    kindLabel: String = "力量训练",
     onClick: () -> Unit
 ) {
     Row(
@@ -518,7 +526,7 @@ private fun TrainingSessionRow(
         }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
             Text(
-                text = "${date.monthValue}月${date.dayOfMonth}日 力量训练",
+                text = "${date.monthValue}月${date.dayOfMonth}日 $kindLabel",
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
             )
             Spacer(Modifier.height(5.dp))

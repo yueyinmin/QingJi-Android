@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.prefs.DraftExercise
 import com.qingji.app.data.prefs.WorkoutDraftStore
 import com.qingji.app.domain.ExerciseRecordType
@@ -80,6 +81,10 @@ fun TrainingActiveScreen(
     val now by vm.now.collectAsState()
     val unit by vm.unit.collectAsState()
     val library by vm.exercises.collectAsState()
+    // 统一运动入口：选择器只读 unifiedOptions，不再直连 List<ExerciseEntity>。
+    val exerciseVm: com.qingji.app.ui.viewmodel.ExerciseViewModel = viewModel()
+    val unified by exerciseVm.unifiedOptions.collectAsState()
+    val presetList by exerciseVm.presets.collectAsState()
     val message by vm.message.collectAsState()
     // QJ 训练联动：初始化状态（进度 / 失败重试）
     val initState by vm.initState.collectAsState()
@@ -107,6 +112,22 @@ fun TrainingActiveScreen(
     // 草稿里的备注同步到输入框（编辑旧会话时要用）
     LaunchedEffect(draft?.sessionUuid) {
         noteText = draft?.note.orEmpty()
+    }
+
+    // Factory 缺省不带肌群/器械/素材，这里用训练页已收集的动作库实体补全；
+    // 预设项没有 uuid，保持 unifiedOptions 原样（展示 MET 与类型）。
+    val pickerOptions = remember(unified, library) {
+        val byUuid = library.associateBy { it.uuid }
+        unified.map { opt ->
+            val entity = opt.exerciseUuid?.let { byUuid[it] }
+            if (entity == null) opt else opt.copy(
+                primaryMuscles = opt.primaryMuscles.ifBlank { entity.primaryMuscles },
+                englishName = opt.englishName.ifBlank { entity.englishName },
+                equipment = opt.equipment.ifBlank { entity.equipment },
+                assetPath = opt.assetPath.ifBlank { entity.assetPath },
+                category = opt.category.ifBlank { entity.category }
+            )
+        }
     }
 
     val d = draft
@@ -352,8 +373,27 @@ fun TrainingActiveScreen(
 
     if (showPicker) {
         ExercisePickerSheet(
-            exercises = library,
-            onPick = { vm.addExercise(it) },
+            options = pickerOptions,
+            onPickOption = { opt ->
+                val presetId = opt.presetId
+                if (presetId != null) {
+                    // 预设项不写动作库表：借 AerobicLibrary 生成内存实体再交给 addExercise。
+                    // fromPreset 固定写 CARDIO，这里按 resolver 结果覆盖，力量预设不会被
+                    // 带成有氧；非力量（柔韧/HIIT）同理进各自编辑器。
+                    val preset = presetList.firstOrNull { it.id == presetId }
+                    if (preset != null) {
+                        val base = com.qingji.app.domain.AerobicLibrary.fromPreset(preset)
+                        vm.addExercise(
+                            if (opt.recordType == ExerciseRecordType.CARDIO) base
+                            else base.copy(recordType = opt.recordType.name)
+                        )
+                    }
+                } else {
+                    // 动作库项走原逻辑；自定义动作创建也在 Sheet 内保持原样。
+                    val entity = library.firstOrNull { it.uuid == opt.exerciseUuid }
+                    if (entity != null) vm.addExercise(entity)
+                }
+            },
             onAddCustom = { name, category -> vm.addCustomExercise(name, category) },
             onDismiss = { showPicker = false }
         )

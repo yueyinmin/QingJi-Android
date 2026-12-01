@@ -1,10 +1,12 @@
 package com.qingji.app.ui.screen.progress
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,10 +15,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.local.entity.BodyMeasure
 import com.qingji.app.data.local.entity.ExerciseLog
+import com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.ProgressPhoto
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.WeightLog
+import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.SleepScoreCalculator
 import com.qingji.app.domain.WeightForecastCalculator
@@ -60,7 +64,9 @@ data class ProgressCardData(
     val exerciseLogs: List<ExerciseLog> = emptyList(),
     val foodLogs: List<FoodLog> = emptyList(),
     /** 统一运动消耗账本（力量+有氧），运动消耗卡统计口径 */
-    val exerciseLedger: List<com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity> = emptyList(),
+    val exerciseLedger: List<ExerciseSessionCalorieEntity> = emptyList(),
+    /** 训练场次：账本 sourceId 指向它时用来还原训练标题 */
+    val exerciseSessions: List<WorkoutSession> = emptyList(),
     /** 日记日期查询：饮食/运动卡当前查看日期（独立于首页） */
     val diaryDate: LocalDate = AppClock.today()
 )
@@ -71,6 +77,9 @@ data class ProgressCardActions(
     val onDeleteExercise: (Long) -> Unit = {},
     /** v1.3.7：修改一条有氧记录（工单 4.4「改」） */
     val onEditExercise: (ExerciseLog) -> Unit = {},
+    /** 账本行来自训练场次时，编辑/删除要落到 trainingVm 而不是 ExerciseLog */
+    val onEditExerciseSession: (WorkoutSession) -> Unit = {},
+    val onDeleteExerciseSession: (String) -> Unit = {},
     val onSelectRange: (Int?) -> Unit = {},
     val onAddMeasure: () -> Unit = {},
     val onAddPhoto: () -> Unit = {},
@@ -85,6 +94,62 @@ data class ProgressCardActions(
     val onShiftDiaryDate: (Long) -> Unit = {},
     val onDiaryBackToToday: () -> Unit = {}
 )
+
+/**
+ * 运动日记统一行：账本（训练场次 + 独立运动记录）优先，
+ * 选中日期没有账本行时退回 ExerciseLog，保证老数据不丢。
+ */
+private data class ExerciseDiaryRow(
+    val id: String,
+    val title: String,
+    val kcal: Int,
+    val log: ExerciseLog? = null,
+    val session: WorkoutSession? = null
+)
+
+/** ledger + sessions + logs 合成单日运动日记行；账本为空按 ExerciseLog 展示。 */
+private fun exerciseDiaryRows(
+    logs: List<ExerciseLog>,
+    ledger: List<ExerciseSessionCalorieEntity>,
+    sessions: List<WorkoutSession>,
+    date: LocalDate
+): List<ExerciseDiaryRow> {
+    val dayLedger = ledger.filter { it.date == date }
+    if (dayLedger.isEmpty()) {
+        return logs.filter { it.date == date }.map { log ->
+            ExerciseDiaryRow(
+                id = "exlog:${log.id}",
+                title = "${log.type} · ${log.minutes}分钟",
+                kcal = log.kcal.toInt(),
+                log = log
+            )
+        }
+    }
+    return dayLedger.map { row ->
+        val log = row.sourceId.removePrefix("exlog:")
+            .takeIf { row.sourceId.startsWith("exlog:") }
+            ?.toLongOrNull()
+            ?.let { id -> logs.firstOrNull { it.id == id } }
+        val session = sessions.firstOrNull { it.uuid == row.sourceId }
+        val title = when {
+            log != null -> "${log.type} · ${log.minutes}分钟"
+            session != null -> "训练 · ${session.durationMinutes}分钟"
+            else -> when (row.sourceType) {
+                "CARDIO" -> "有氧"
+                "WALKING" -> "步行"
+                "STRENGTH_TRAINING" -> "力量训练"
+                else -> "运动"
+            }
+        }
+        ExerciseDiaryRow(
+            id = row.sourceId,
+            title = title,
+            kcal = row.caloriesGross.toInt(),
+            log = log,
+            session = session
+        )
+    }
+}
 
 /**
  * 进展页卡片渲染分派（TASK-07-B）。
@@ -201,56 +266,91 @@ fun ProgressCardRenderer(
         }
 
         ProgressCardCatalog.EXERCISE_DIARY ->  {
+            // 统一账本口径：优先账本（训练场次 + 独立运动记录镜像），
+            // 当天没有账本行时退回 ExerciseLog；标题按 session / log 还原。
+            val diaryRows = exerciseDiaryRows(
+                logs = data.exerciseLogs,
+                ledger = data.exerciseLedger,
+                sessions = data.exerciseSessions,
+                date = data.diaryDate
+            )
+            val dayTotal = diaryRows.sumOf { it.kcal }
             if (privacyVm != null) {
                 com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = "运动日记已隐藏") {
-    
-                // QJ 日记日期查询：只显示选中日期的运动记录，当天合计放日期行
-                DayQueryDiaryCard(
-                    title = s("运动日记"),
-                    selectedDate = data.diaryDate,
-                    items = data.exerciseLogs.filter { it.date == data.diaryDate },
-                    dayTotalKcal = data.exerciseLogs.filter { it.date == data.diaryDate }
-                        .sumOf { it.kcal.toInt() },
-                    emptyText = s("这天还没有运动记录"),
-                    emptyActionText = s("去记录"),
-                    onEmptyAction = actions.onOpenExercise,
-                    onSelectDate = actions.onSelectDiaryDate,
-                    onShiftDate = actions.onShiftDiaryDate,
-                    onBackToToday = actions.onDiaryBackToToday
-                ) { log ->
-                    Text("🏃 ${log.type} · ${log.minutes}${s("分钟")}",
-                        fontSize = TextSizes.Caption, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    Text("${log.kcal.toInt()} ${s("千卡")}",
-                        fontSize = TextSizes.Caption, color = QingJiGreen,
-                        fontWeight = FontWeight.SemiBold)
-                }
-            
+                    DayQueryDiaryCard(
+                        title = s("运动日记"),
+                        selectedDate = data.diaryDate,
+                        items = diaryRows,
+                        dayTotalKcal = dayTotal,
+                        emptyText = s("这天还没有运动记录"),
+                        emptyActionText = s("去记录"),
+                        onEmptyAction = actions.onOpenExercise,
+                        onSelectDate = actions.onSelectDiaryDate,
+                        onShiftDate = actions.onShiftDiaryDate,
+                        onBackToToday = actions.onDiaryBackToToday
+                    ) { row ->
+                        Text("🏃 ${row.title}",
+                            fontSize = TextSizes.Caption, color = TextPrimary,
+                            modifier = Modifier.weight(1f))
+                        Text("${row.kcal} ${s("千卡")}",
+                            fontSize = TextSizes.Caption, color = QingJiGreen,
+                            fontWeight = FontWeight.SemiBold)
+                        val log = row.log
+                        val session = row.session
+                        if (log != null) {
+                            Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                                modifier = Modifier.clickable { actions.onEditExercise(log) }
+                                    .padding(start = 6.dp))
+                            Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                                modifier = Modifier.clickable { actions.onDeleteExercise(log.id) }
+                                    .padding(start = 4.dp))
+                        } else if (session != null) {
+                            Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                                modifier = Modifier.clickable { actions.onEditExerciseSession(session) }
+                                    .padding(start = 6.dp))
+                            Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                                modifier = Modifier.clickable { actions.onDeleteExerciseSession(session.uuid) }
+                                    .padding(start = 4.dp))
+                        }
+                    }
                 }
             } else {
-    
-                // QJ 日记日期查询：只显示选中日期的运动记录，当天合计放日期行
                 DayQueryDiaryCard(
                     title = s("运动日记"),
                     selectedDate = data.diaryDate,
-                    items = data.exerciseLogs.filter { it.date == data.diaryDate },
-                    dayTotalKcal = data.exerciseLogs.filter { it.date == data.diaryDate }
-                        .sumOf { it.kcal.toInt() },
+                    items = diaryRows,
+                    dayTotalKcal = dayTotal,
                     emptyText = s("这天还没有运动记录"),
                     emptyActionText = s("去记录"),
                     onEmptyAction = actions.onOpenExercise,
                     onSelectDate = actions.onSelectDiaryDate,
                     onShiftDate = actions.onShiftDiaryDate,
                     onBackToToday = actions.onDiaryBackToToday
-                ) { log ->
-                    Text("🏃 ${log.type} · ${log.minutes}${s("分钟")}",
+                ) { row ->
+                    Text("🏃 ${row.title}",
                         fontSize = TextSizes.Caption, color = TextPrimary,
                         modifier = Modifier.weight(1f))
-                    Text("${log.kcal.toInt()} ${s("千卡")}",
+                    Text("${row.kcal} ${s("千卡")}",
                         fontSize = TextSizes.Caption, color = QingJiGreen,
                         fontWeight = FontWeight.SemiBold)
+                    val log = row.log
+                    val session = row.session
+                    if (log != null) {
+                        Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                            modifier = Modifier.clickable { actions.onEditExercise(log) }
+                                .padding(start = 6.dp))
+                        Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                            modifier = Modifier.clickable { actions.onDeleteExercise(log.id) }
+                                .padding(start = 4.dp))
+                    } else if (session != null) {
+                        Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                            modifier = Modifier.clickable { actions.onEditExerciseSession(session) }
+                                .padding(start = 6.dp))
+                        Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                            modifier = Modifier.clickable { actions.onDeleteExerciseSession(session.uuid) }
+                                .padding(start = 4.dp))
+                    }
                 }
-            
             }
         }
 

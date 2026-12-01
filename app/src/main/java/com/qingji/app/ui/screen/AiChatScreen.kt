@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.screen.aichat.AiChatTopBar
 import com.qingji.app.ui.screen.aichat.ChatComposer
@@ -80,6 +82,8 @@ fun AiChatScreen(
     context: String = "首页",
     onOpenMemory: () -> Unit = {},
     onOpenNudge: () -> Unit = {},
+    /** 阶段 D：去记一笔深链，参数是原始描述；只预填，不写库。 */
+    onOpenRecord: (String) -> Unit = {},
     vm: AiChatViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -154,6 +158,23 @@ fun AiChatScreen(
     // 阶段 J：进页面才算一次提醒，且只跑本地规则
     LaunchedEffect(context) { vm.loadNudge() }
 
+    // 阶段 D：context 携带复盘任务时自动发一次问题。
+    // reviewLaunched 按 context 记忆：同一 context 重组/滚动不重发；换 context 才重新发一次。
+    val reviewLaunched = rememberSaveable(context) { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        if (reviewLaunched.value) return@LaunchedEffect
+        val question = AiAnalysisLauncher.questionFor(context) ?: return@LaunchedEffect
+        reviewLaunched.value = true
+        sendNow(question)
+    }
+
+    // 阶段 D：「去记一笔」深链由页面消费一次。原始描述原样带去文字记录页。
+    LaunchedEffect(state.pendingDeepLink) {
+        val deepLink = state.pendingDeepLink ?: return@LaunchedEffect
+        onOpenRecord(deepLink.text)
+        vm.consumeDeepLink()
+    }
+
     val messageCount = state.messages.size
     val streamingLength = state.pendingMessage?.text?.length ?: 0
     // 快捷问题：输入框有内容或正在生成时就收起（工单 6.6），其余时候挂在消息列表末尾
@@ -223,7 +244,10 @@ fun AiChatScreen(
             onRetry = { messageId -> vm.retryFrom(messageId) },
             modifier = Modifier.weight(1f),
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
-            onQuickPrompt = { question -> sendNow(question) }
+            onQuickPrompt = { question -> sendNow(question) },
+            proposalBusyId = state.proposalBusyId,
+            onConfirmProposal = { id -> vm.confirmProposal(id) },
+            onIgnoreProposal = { id -> vm.ignoreProposal(id) }
         )
 
         Column(
@@ -317,6 +341,11 @@ fun AiChatScreen(
             onOpenNudge = {
                 showMore = false
                 onOpenNudge()
+            },
+            onOpenRecord = {
+                showMore = false
+                // 输入框里已有的文字原样带过去；没有就打开空白记录页
+                vm.requestRecordInput(state.input)
             },
             onDismiss = { showMore = false }
         )

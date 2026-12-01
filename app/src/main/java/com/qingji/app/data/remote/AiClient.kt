@@ -133,6 +133,47 @@ class AiClient(
         Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
     }
 
+    /**
+     * 自然语言补充修正：只发请求拿补丁 JSON，解析与应用交给 domain 层纯函数。
+     * 与 analyze 一样返回原始文本，解析失败由上层包装成用户能看懂的提示。
+     */
+    suspend fun refineFoodRecognition(
+        config: AiConfig,
+        key: String,
+        correctionText: String,
+        currentItemsJson: String,
+        extraRule: String = ""
+    ): Result<String> = try {
+        validateText(config, key)
+        val systemContent = if (extraRule.isBlank()) {
+            AiPrompts.REFINE_FOOD_PROMPT
+        } else {
+            AiPrompts.REFINE_FOOD_PROMPT + "\n\n用户偏好（优先遵守）：\n" + extraRule
+        }
+        val userMessage = buildString {
+            append("当前识别结果：").append(currentItemsJson)
+            append("\n\n用户补充修正：").append(correctionText.trim())
+        }
+        val response = provider.generate(
+            AiRequest(
+                config = config,
+                key = key,
+                messages = listOf(AiMessage.system(systemContent), AiMessage.user(userMessage)),
+                temperature = 0.0,
+                forceJsonObject = true
+            )
+        )
+        Result.success(response.content)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AiError) {
+        Result.failure(e.toLegacy())
+    } catch (e: AiException) {
+        Result.failure(e)
+    } catch (e: Exception) {
+        Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
+    }
+
     suspend fun testConnection(config: AiConfig, key: String): Result<String> = try {
         validateText(config, key)
         val result = provider.testConnection(config, key)

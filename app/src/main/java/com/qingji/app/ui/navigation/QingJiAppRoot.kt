@@ -54,7 +54,6 @@ import com.qingji.app.ui.viewmodel.ProgressViewModel
 import com.qingji.app.ui.viewmodel.DiaryViewModel
 import com.qingji.app.ui.viewmodel.MineViewModel
 import com.qingji.app.ui.screen.BackupScreen
-import com.qingji.app.ui.screen.AiAnalysisScreen
 import com.qingji.app.ui.screen.AiChatScreen
 import com.qingji.app.ui.screen.AiConfigScreen
 import com.qingji.app.ui.screen.DiaryEditScreen
@@ -496,8 +495,18 @@ fun QingJiAppRoot(
                         val recentSleepNights by sleepVm.recent30.collectAsState()
                         HomeScreen(
                             onAddRecord = { showAddSheet = true },
-                            // QJ-AI-HISTORY-DATE-V1：带首页选中日期进入 AI 分析（直达入口仍走无参路由=今天）
-                            onOpenAnalysis = { date -> navController.navigate(QingJiRoutes.aiAnalysis(date)) },
+                            // 阶段 D：AI 分析入口迁到统一 AI 管家，context 携带复盘任务 + 目标日期。
+                            // 历史日期必须用首页选中的 date，不能换成 AppClock.today()。
+                            onOpenDailyReview = { date ->
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date))
+                                )
+                            },
+                            onOpenWeeklyReview = {
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextForWeekly())
+                                )
+                            },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("首页")) },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
@@ -553,6 +562,8 @@ fun QingJiAppRoot(
                         )
                     }
                     composable(QingJiTab.Progress.route) {
+                        // 运动日记统一账本口径：训练场次由 trainingVm 提供
+                        val trainingSessions by trainingVm.sessions.collectAsState()
                         ProgressScreen(
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
@@ -573,6 +584,13 @@ fun QingJiAppRoot(
                                     navController.navigate(QingJiRoutes.ExercisePicker)
                                 }
                             },
+                            trainingSessions = trainingSessions,
+                            onEditTrainingSession = { session ->
+                                trainingVm.editSession(session.uuid) {
+                                    navController.navigate(QingJiRoutes.TrainingActive)
+                                }
+                            },
+                            onDeleteTrainingSession = { uuid -> trainingVm.deleteSession(uuid) },
                             // P1：睡眠日记卡空态直达睡眠页
                             onOpenSleepDiary = { navController.navigate(QingJiRoutes.Sleep) },
                             privacyVm = diaryPrivacyVm,
@@ -641,6 +659,25 @@ fun QingJiAppRoot(
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
                         )
                     }
+                    // 阶段 D：AI 管家「去记一笔」深链。仅预填输入，保存链路完全不变。
+                    composable(
+                        route = QingJiRoutes.TextAiWithPrefill,
+                        arguments = listOf(
+                            navArgument("prefill") {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            }
+                        )
+                    ) { entry ->
+                        val prefill = remember(entry) {
+                            QingJiRoutes.textAiPrefill(entry.arguments?.getString("prefill"))
+                        }
+                        TextAiScreen(
+                            initialInput = prefill,
+                            onBack = { navController.popBackStack() },
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                        )
+                    }
                     composable(QingJiRoutes.Weight) {
                         WeightScreen(
                             onBack = { navController.popBackStack() },
@@ -670,25 +707,8 @@ fun QingJiAppRoot(
                     composable(QingJiRoutes.Barcode) {
                         BarcodeScreen(onBack = { navController.popBackStack() })
                     }
-                    // QJ-AI-HISTORY-DATE-V1：无参入口（直达/小组件）默认今天，保持原行为
-                    composable(QingJiRoutes.AiAnalysis) {
-                        AiAnalysisScreen(
-                            targetDate = com.qingji.app.domain.AppClock.today(),
-                            onBack = { navController.popBackStack() },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
-                        )
-                    }
-                    // 带日期入口：从首页选中日期进入，参数非法时 QingJiRoutes.aiAnalysisDate 回退今天
-                    composable(
-                        route = QingJiRoutes.AiAnalysisWithDate,
-                        arguments = listOf(navArgument("date") { type = NavType.StringType })
-                    ) { entry ->
-                        AiAnalysisScreen(
-                            targetDate = QingJiRoutes.aiAnalysisDate(entry.arguments?.getString("date")),
-                            onBack = { navController.popBackStack() },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
-                        )
-                    }
+                    // 阶段 D：AiAnalysisScreen 的独立路由已下线（文件保留备查）。
+                    // 复盘任务改由首页 context 进入统一 AI 管家，见上面的 onOpenDailyReview / onOpenWeeklyReview。
                     composable(
                         route = QingJiRoutes.AiChat,
                         arguments = listOf(
@@ -703,7 +723,9 @@ fun QingJiAppRoot(
                             onBack = { navController.popBackStack() },
                             context = context,
                             onOpenMemory = { navController.navigate(QingJiRoutes.AiMemory) },
-                            onOpenNudge = { navController.navigate(QingJiRoutes.AiNudge) }
+                            onOpenNudge = { navController.navigate(QingJiRoutes.AiNudge) },
+                            // 阶段 D：去记一笔深链。只带原始描述预填，不在这里写任何库。
+                            onOpenRecord = { text -> navController.navigate(QingJiRoutes.textAi(text)) }
                         )
                     }
                     // 阶段 I：长期记忆管理（查看/纠正/失效/删除/关类别）
@@ -896,7 +918,21 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.screen.training.AerobicLibraryScreen(
                             planVm = planVm,
                             onBack = { navController.popBackStack() },
-                            onOpenDetail = { uuid -> navController.navigate(QingJiRoutes.exerciseDetail(uuid)) }
+                            onOpenDetail = { uuid -> navController.navigate(QingJiRoutes.exerciseDetail(uuid)) },
+                            onRecord = { uuid ->
+                                // 同一入口两类来源：预设带 MET 走旧确认页；302 条 CARDIO 动作
+                                // 寄存在 trainingVm，训练页第一帧取走后按 recordType 进非力量编辑器。
+                                val presetId = com.qingji.app.domain.AerobicLibrary.presetIdOf(uuid)
+                                if (presetId != null) {
+                                    navController.navigate(QingJiRoutes.exerciseConfirm(presetId, -1L))
+                                } else {
+                                    val entity = planVm.exercises.value.firstOrNull { it.uuid == uuid }
+                                    if (entity != null) {
+                                        trainingVm.queueExercise(entity)
+                                        navController.navigate(QingJiRoutes.TrainingActive)
+                                    }
+                                }
+                            }
                         )
                     }
                     composable(QingJiRoutes.ExerciseFavorites) {
@@ -916,7 +952,9 @@ fun QingJiAppRoot(
                             uuid = entry.arguments?.getString("uuid").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onStartRecord = { ex ->
-                                // 先寄存在 VM，进行中训练页第一帧取走
+                                // 力量动作与 302 条 CARDIO 动作共用此回调：
+                                // 先寄存在 VM，训练页第一帧取走；addExercise 按 recordType
+                                // 分流，CARDIO 进非力量编辑器，不会生成力量组。
                                 trainingVm.queueExercise(ex)
                                 navController.navigate(QingJiRoutes.TrainingActive)
                             },

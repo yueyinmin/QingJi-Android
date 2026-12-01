@@ -16,7 +16,12 @@ data class UnifiedExerciseOption(
     val exerciseUuid: String? = null, // 有值 → 走力量动作快速补记
     val category: String = "",
     val favorite: Boolean = false,
-    val recentOrder: Int = Int.MAX_VALUE
+    val recentOrder: Int = Int.MAX_VALUE,
+    /** 以下四项供选择器展示/筛选使用；缺省为空时由调用方用动作库实体补全。 */
+    val primaryMuscles: String = "",
+    val englishName: String = "",
+    val equipment: String = "",
+    val assetPath: String = ""
 ) {
     /** 是否走力量动作补记（动作库条目）。 */
     val isStrengthAction: Boolean get() = exerciseUuid != null && presetId == null
@@ -31,7 +36,9 @@ object UnifiedExerciseOptionFactory {
      */
     fun fromPreset(
         id: Long, name: String, met: Double, category: String,
-        favorite: Boolean, recentOrder: Int = Int.MAX_VALUE
+        favorite: Boolean, recentOrder: Int = Int.MAX_VALUE,
+        primaryMuscles: String = "", englishName: String = "",
+        equipment: String = "", assetPath: String = ""
     ): UnifiedExerciseOption {
         val type = TrainingTypeResolver.resolve(
             persistedRecordType = null, name = name, englishName = null,
@@ -46,7 +53,9 @@ object UnifiedExerciseOptionFactory {
         }
         return UnifiedExerciseOption(
             key = "preset:$id", name = name, recordType = resolved, met = met,
-            presetId = id, category = category, favorite = favorite, recentOrder = recentOrder
+            presetId = id, category = category, favorite = favorite, recentOrder = recentOrder,
+            primaryMuscles = primaryMuscles, englishName = englishName,
+            equipment = equipment, assetPath = assetPath
         )
     }
 
@@ -56,7 +65,8 @@ object UnifiedExerciseOptionFactory {
     fun fromAction(
         uuid: String, name: String, englishName: String = "", exerciseType: String = "",
         category: String = "", isStretch: Boolean = false, recordTypeStored: String = "",
-        favorite: Boolean = false, recentOrder: Int = Int.MAX_VALUE
+        favorite: Boolean = false, recentOrder: Int = Int.MAX_VALUE,
+        primaryMuscles: String = "", equipment: String = "", assetPath: String = ""
     ): UnifiedExerciseOption = UnifiedExerciseOption(
         key = "action:$uuid", name = name,
         recordType = TrainingTypeResolver.resolve(
@@ -64,7 +74,9 @@ object UnifiedExerciseOptionFactory {
             exerciseType = exerciseType, category = category, isStretch = isStretch,
             exerciseUuid = uuid
         ).type,
-        exerciseUuid = uuid, category = category, favorite = favorite, recentOrder = recentOrder
+        exerciseUuid = uuid, category = category, favorite = favorite, recentOrder = recentOrder,
+        primaryMuscles = primaryMuscles, englishName = englishName,
+        equipment = equipment, assetPath = assetPath
     )
 
     /** 合并排序：收藏/最近优先，其余按名称；力量动作与预设不重复（同名时动作库优先）。 */

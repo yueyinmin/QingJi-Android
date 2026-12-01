@@ -13,6 +13,8 @@ object ProposalStatus {
     const val EXECUTING = "EXECUTING"
     const val EXECUTED = "EXECUTED"
     const val REJECTED = "REJECTED"
+    /** 阶段 D：用户忽略提案。只改展示状态，不写主库执行台账、不碰训练计划。 */
+    const val IGNORED = "IGNORED"
     const val STALE = "STALE"
     const val FAILED = "FAILED"
     const val EXPIRED = "EXPIRED"
@@ -89,6 +91,21 @@ class ProposalManager(
         displayDao.updateProposalStatus(proposalId, ProposalStatus.REJECTED, clock())
         return ProposalResult.Done(ProposalStatus.REJECTED)
     }
+
+    /**
+     * 阶段 D：用户忽略提案。仅把展示状态改成 IGNORED：
+     * 不调用执行器、不写主库执行台账、不改训练计划、不写审计（没有正式写入就不该有审计）。
+     */
+    suspend fun ignore(proposalId: String): ProposalResult {
+        val proposal = displayDao.proposal(proposalId)
+            ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
+        if (proposal.status != ProposalStatus.PENDING) return existingResult(proposal)
+        displayDao.updateProposalStatus(proposalId, ProposalStatus.IGNORED, clock())
+        return ProposalResult.Done(ProposalStatus.IGNORED)
+    }
+
+    /** 会话页恢复时加载展示状态；主库权威状态仍由 reconcile/confirm 维护。 */
+    suspend fun allProposals(): List<AiProposalEntity> = displayDao.allProposals()
 
     /** 用户确认入口。成功/失败/STALE 都由主库记录决定。 */
     suspend fun confirm(proposalId: String): ProposalResult {

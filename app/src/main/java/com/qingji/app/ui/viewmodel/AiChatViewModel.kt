@@ -10,6 +10,12 @@ import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.QingJiAgent
 import com.qingji.app.ai.memory.MemoryManager
+import com.qingji.app.ai.proposal.PlanProposalDraft
+import com.qingji.app.ai.proposal.PlanProposalExecutor
+import com.qingji.app.ai.proposal.ProposalManager
+import com.qingji.app.ai.proposal.ProposalResult
+import com.qingji.app.ai.proposal.ProposalStatus
+import com.qingji.app.ai.proposal.ProposalUiRules
 import com.qingji.app.ai.nudge.NudgeManager
 import com.qingji.app.ai.nudge.RepositoryNudgeFactsSource
 import com.qingji.app.ai.tools.ReadonlyToolFactory
@@ -20,7 +26,10 @@ import com.qingji.app.data.ai.PersistedChatMessage
 import com.qingji.app.data.ai.RoomAiChatStore
 import com.qingji.app.data.ai.RoomMemoryStore
 import com.qingji.app.data.ai.RoomNudgeStore
+import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
+import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.ai.AiDatabase
+import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.data.prefs.NudgePrefs
 import com.qingji.app.data.remote.ai.AiError
@@ -29,11 +38,13 @@ import com.qingji.app.data.repository.HealthRepository
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.domain.nudge.NudgeRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -49,8 +60,15 @@ data class ChatMessageUi(
     val tools: List<AgentToolExecution> = emptyList(),
     val isError: Boolean = false,
     val pending: Boolean = false,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** 阶段 C：数据层已解析好的富消息，UI 直接读，不在重组里解析 JSON。 */
+    val rich: AiRichMessageEnvelope? = null,
+    /** 阶段 D：这条助手消息产生的计划提案；null = 普通消息。 */
+    val proposal: AiProposalEntity? = null
 )
+
+/** 阶段 D：「去记一笔」深链，只带原始描述，不在这里写库。 */
+data class RecordDeepLink(val text: String = "")
 
 data class AiChatUiState(
     val persistedMessages: List<ChatMessageUi> = emptyList(),
@@ -67,16 +85,31 @@ data class AiChatUiState(
     val justRemembered: String? = null,
     /** 阶段 J：本地规则算出的主动提醒；null = 这次没什么要说的 */
     val nudge: NudgeRecord? = null,
+    /** 阶段 D：会话里出现过的提案（PENDING / 已确认 / 已忽略 …）。 */
+    val proposals: List<AiProposalEntity> = emptyList(),
+    /** 阶段 D：正在确认/忽略的提案 id；非空时所有提案按钮禁用，防重复点击。 */
+    val proposalBusyId: String? = null,
+    /** 阶段 D：待处理的「去记一笔」深链，由页面消费后跳文字记录页。 */
+    val pendingDeepLink: RecordDeepLink? = null,
     val error: String? = null
 ) {
     val messages: List<ChatMessageUi>
         get() = if (persistedMessages.isEmpty() && pendingMessage == null) {
             listOf(WELCOME)
         } else {
-            persistedMessages + listOfNotNull(pendingMessage)
+            // 流式消息落库后 Room flow 可能先发出持久化副本，pending 才被清掉。
+            // 同一 id 只保留持久化那条，避免 LazyColumn key 重复 / 气泡闪两次。
+            val pending = pendingMessage?.takeIf { p -> persistedMessages.none { it.id == p.id } }
+            // 提案 id 由助手消息 id 派生；app 重启后仅凭消息 id 也能找回展示状态。
+            persistedMessages.map { message ->
+                message.copy(proposal = proposals.firstOrNull { it.id == proposalIdOf(message.id) })
+            } + listOfNotNull(pending?.copy(
+                proposal = proposals.firstOrNull { it.id == proposalIdOf(pending.id) }
+            ))
         }
 
     companion object {
+        fun proposalIdOf(messageId: String): String = "plan-$messageId"
         val WELCOME = ChatMessageUi(
             id = "welcome",
             role = ChatRole.ASSISTANT,
@@ -96,6 +129,7 @@ class AiChatViewModel private constructor(
 ) : AndroidViewModel(app) {
 
     private val repo by lazy { QingJiRepository(app) }
+    private val trainingRepo by lazy { TrainingRepository(app) }
     private val store: AiChatStore = injectedStore ?: RoomAiChatStore(AiDatabase.get(app))
     /** 阶段 I：长期记忆与 AI 会话同一个库（qingji_ai.db），会话删了记忆不跟着删。 */
     private val memoryStore: MemoryStore by lazy { RoomMemoryStore(AiDatabase.get(app)) }
@@ -131,6 +165,21 @@ class AiChatViewModel private constructor(
                     training = TrainingRepository(app)
                 ),
                 policySource = { NudgePrefs.policy(app) }
+            )
+        }
+    }
+    /**
+     * 阶段 D：提案状态机。只在真实存储下启用；测试注入 store 时不碰任何 Room 库。
+     * 写工具依旧不注册，提案只能由用户点确认才落到主库。
+     */
+    private val proposalManager: ProposalManager? by lazy {
+        if (!usesRealStore) {
+            null
+        } else {
+            ProposalManager(
+                mainDb = AppDatabase.get(app),
+                aiDb = AiDatabase.get(app),
+                executors = listOf(PlanProposalExecutor(trainingRepo))
             )
         }
     }
@@ -172,6 +221,8 @@ class AiChatViewModel private constructor(
     ) : this(app, testStore, null, testStreamRunner, testClock, Unit)
 
     init {
+        // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
+        refreshProposals()
         viewModelScope.launch {
             store.observeConversations().collect { conversations ->
                 _uiState.update { state ->
@@ -256,6 +307,99 @@ class AiChatViewModel private constructor(
         send(manager.analysisPrompt(record))
     }
 
+    // ==================== 阶段 D：去记一笔深链 + 计划提案 ====================
+
+    /** 页面「更多 → 去记一笔」：把当前输入框内容作为原始描述带去文字记录页。 */
+    fun requestRecordInput(text: String = _uiState.value.input) {
+        _uiState.update { it.copy(pendingDeepLink = RecordDeepLink(text.trim())) }
+    }
+
+    /** 页面消费掉深链后清掉，避免重组反复跳转。 */
+    fun consumeDeepLink() {
+        _uiState.update { it.copy(pendingDeepLink = null) }
+    }
+
+    private fun refreshProposals() {
+        val manager = proposalManager ?: return
+        viewModelScope.launch {
+            val list = runCatching { manager.allProposals() }.getOrDefault(emptyList())
+            _uiState.update { it.copy(proposals = list) }
+        }
+    }
+
+    private suspend fun maybeCreateProposal(result: AgentResult, assistantMessageId: String) {
+        val manager = proposalManager ?: return
+        // suggest_plan_change 是只读工具，草稿只来自它的成功调用；没调用就不凭空造提案。
+        val call = result.toolExecutions.firstOrNull {
+            it.name == PlanProposalDraft.TOOL_NAME && it.ok
+        } ?: return
+        val draft = runCatching {
+            PlanProposalDraft.resolve(
+                argumentsJson = call.argumentsJson,
+                snapshots = { trainingRepo.recentTrainingSnapshots(it) },
+                plans = { trainingRepo.observePlans().first() },
+                today = clock()
+            )
+        }.getOrNull() ?: return
+
+        // id 由助手消息 id 派生：重发/重试复用同一条，不重复落提案；
+        // 页面重建后也能凭消息 id 找回展示状态。
+        val proposalId = AiChatUiState.proposalIdOf(assistantMessageId)
+        runCatching {
+            manager.createProposal(
+                id = proposalId,
+                proposalType = draft.proposalType,
+                title = draft.title,
+                reason = draft.reason,
+                beforeJson = draft.beforeJson,
+                afterJson = draft.afterJson,
+                targetTable = PlanProposalDraft.TARGET_TABLE,
+                targetRecordId = draft.targetRecordId,
+                baseVersion = draft.baseVersion
+            )
+        }
+        refreshProposals()
+    }
+
+    /** 用户点「确认执行」。唯一会写正式数据的入口，且必须处于 PENDING。 */
+    fun confirmProposal(proposalId: String) {
+        val manager = proposalManager ?: return
+        val status = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.status
+        if (!ProposalUiRules.canDecide(status.orEmpty())) return
+        if (_uiState.value.proposalBusyId != null) return
+        _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
+        viewModelScope.launch {
+            val result = runCatching { manager.confirm(proposalId) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+            refreshProposals()
+            _uiState.update { state ->
+                state.copy(
+                    proposalBusyId = null,
+                    error = when (result) {
+                        is ProposalResult.Error -> result.reason
+                        is ProposalResult.Done -> if (result.status == ProposalStatus.STALE) {
+                            "提案已失效：数据已变化，请重新分析后再确认"
+                        } else null
+                    }
+                )
+            }
+        }
+    }
+
+    /** 用户点「忽略」：只标 IGNORED，不执行、不改训练计划、不写审计。 */
+    fun ignoreProposal(proposalId: String) {
+        val manager = proposalManager ?: return
+        val status = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.status
+        if (!ProposalUiRules.canDecide(status.orEmpty())) return
+        if (_uiState.value.proposalBusyId != null) return
+        _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
+        viewModelScope.launch {
+            runCatching { manager.ignore(proposalId) }
+            refreshProposals()
+            _uiState.update { it.copy(proposalBusyId = null) }
+        }
+    }
+
     fun setContext(context: String) {
         if (context.isBlank()) return
         _uiState.update { it.copy(context = context) }
@@ -322,6 +466,14 @@ class AiChatViewModel private constructor(
             return
         }
 
+        // 阶段 D：明确以「记一笔 / 去记一笔」开头的输入是记录指令，不是提问。
+        // 只把原始描述带去文字记录页，绝不在这里写 food_log，也不消耗一次 AI 额度。
+        val recordDescription = recordIntentText(question)
+        if (recordDescription != null) {
+            _uiState.update { it.copy(input = "", error = null, pendingDeepLink = RecordDeepLink(recordDescription)) }
+            return
+        }
+
         val userId = UUID.randomUUID().toString()
         val pendingId = UUID.randomUUID().toString()
         _uiState.update {
@@ -369,6 +521,8 @@ class AiChatViewModel private constructor(
                     }
                 }
                 store.appendAssistantMessage(pendingId, conversationId, result)
+                // 只读工具 suggest_plan_change 出草稿 → 落 PENDING 提案；不写正式计划。
+                maybeCreateProposal(result, pendingId)
             } catch (e: CancellationException) {
                 store.appendErrorMessage(pendingId, conversationId, "已取消")
             } catch (e: Throwable) {
@@ -481,6 +635,9 @@ class AiChatViewModel private constructor(
         // 阶段 I：按页面上下文取少量相关记忆；记忆读取失败不影响回答主流程
         val memories = runCatching { MemoryManager.retrieve(memoryStore, context).notes }
             .getOrDefault(emptyList())
+        // 阶段 D：额度与「当前日期」始终用实际调用当天；事实材料用复盘的目标日期。
+        // 历史复盘要读 dataDate 那天的记录，不能把今天的摘要当那天的证据。
+        val factsDate = AiAnalysisLauncher.targetDate(context) ?: date
         return AgentRequest(
             config = config,
             key = key,
@@ -488,7 +645,7 @@ class AiChatViewModel private constructor(
             taskType = "ai_chat",
             date = date,
             page = context,
-            recentSummary = repo.buildDailyFacts(date),
+            recentSummary = repo.buildDailyFacts(factsDate),
             imageBase64 = _uiState.value.attachedImageBase64,
             imageMime = _uiState.value.attachedImageMime,
             memories = memories
@@ -530,11 +687,27 @@ class AiChatViewModel private constructor(
         conclusions = message.conclusions,
         tools = message.tools,
         isError = message.isError,
-        warnings = message.warnings
+        warnings = message.warnings,
+        rich = message.rich
     )
 
     private companion object {
         const val MAX_IMAGE_BASE64_CHARS = 2_000_000
+
+        /**
+         * 只认显式前缀，避免把一句「我今天吃了牛肉面」误判成跳转指令而打断普通聊天。
+         * 返回的是原始描述（去掉指令前缀），交给文字记录页预填，不做任何识别或写库。
+         */
+        fun recordIntentText(question: String): String? {
+            val trimmed = question.trim()
+            val prefix = listOf("去记一笔", "记一笔").firstOrNull { trimmed.startsWith(it) }
+                ?: return null
+            return trimmed.removePrefix(prefix)
+                .trim()
+                .trimStart('：', ':', ' ')
+                .takeIf { it.isNotBlank() }
+                ?: ""
+        }
     }
 
     /**

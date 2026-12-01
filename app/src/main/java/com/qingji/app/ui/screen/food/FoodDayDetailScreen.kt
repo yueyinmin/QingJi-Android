@@ -278,7 +278,7 @@ private fun DaySummaryCard(totals: FoodDayNutrition) {
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${totals.itemCount} 项记录",
+                text = "${totals.itemCount} 道菜",
                 fontSize = TextSizes.Caption,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)

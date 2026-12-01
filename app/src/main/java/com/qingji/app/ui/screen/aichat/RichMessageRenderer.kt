@@ -1,0 +1,202 @@
+package com.qingji.app.ui.screen.aichat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiPlanProposalPayload
+import com.qingji.app.data.ai.rich.AiRichMessageType
+import com.qingji.app.data.ai.rich.AiSystemPayload
+import com.qingji.app.ui.screen.aichat.plan.PlanProposalCard
+import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.QingJiGreenDark
+import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.TextPrimary
+import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.viewmodel.ChatMessageUi
+
+/**
+ * 阶段 C：按 messageType 分发的唯一入口。
+ *
+ * TEXT / 无 rich → 原来的 [ChatBubble]，老消息展示完全不变；
+ * FOOD_ANALYSIS / PLAN_PROPOSAL → 占位富消息卡片（后续阶段替换真实卡片），
+ *   卡片占满消息区域宽度，不受 maxBubbleWidth 限制，只渲染 title/summary，不往文本框里塞 JSON；
+ * SYSTEM → 居中系统提示，不走气泡样式。
+ *
+ * 这里只读 ChatMessageUi.rich（数据层已解析好的结果），不解析 JSON，重组零解析开销。
+ */
+@Composable
+fun RichMessageRenderer(
+    message: ChatMessageUi,
+    maxBubbleWidth: Dp,
+    canRetry: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 阶段 D：提案卡的确认/忽略回调与防重复点击状态。 */
+    proposalBusyId: String? = null,
+    onConfirmProposal: (String) -> Unit = {},
+    onIgnoreProposal: (String) -> Unit = {}
+) {
+    val rich = message.rich
+    when {
+        // 阶段 D：提案卡挂在助手消息上。旧 assistant_result 会被解析成 TEXT envelope，
+        // 所以这里优先按 proposal 判断，不能只看 messageType。
+        message.proposal != null -> {
+            val proposal = message.proposal!!
+            Column(modifier) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                PlanProposalCard(
+                    proposal = proposal,
+                    busy = proposalBusyId == proposal.id,
+                    onConfirm = { onConfirmProposal(proposal.id) },
+                    onIgnore = { onIgnoreProposal(proposal.id) }
+                )
+            }
+        }
+
+        rich == null || rich.messageType == AiRichMessageType.TEXT -> PlainTextMessage(
+            message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier
+        )
+
+        rich.messageType == AiRichMessageType.FOOD_ANALYSIS -> {
+            val payload = rich.payload as? AiFoodAnalysisPayload
+            if (payload == null) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else {
+                RichPlaceholderCard(
+                    label = "饮食分析",
+                    title = payload.title,
+                    summary = payload.summary,
+                    modifier = modifier
+                )
+            }
+        }
+
+        rich.messageType == AiRichMessageType.PLAN_PROPOSAL -> {
+            val payload = rich.payload as? AiPlanProposalPayload
+            // 有 proposal 的消息已在上面统一渲染；这里只兼容没有落提案的历史富消息。
+            if (payload == null) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else {
+                RichPlaceholderCard(
+                    label = "计划建议",
+                    title = payload.title,
+                    summary = payload.summary,
+                    modifier = modifier
+                )
+            }
+        }
+
+        rich.messageType == AiRichMessageType.SYSTEM -> {
+            val payload = rich.payload as? AiSystemPayload
+            if (payload == null) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else {
+                SystemNotice(text = payload.text, modifier = modifier)
+            }
+        }
+
+        else -> PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+    }
+}
+
+/** 普通文本仍复用原气泡，包括结论、警告、工具摘要与失败重试入口。 */
+@Composable
+private fun PlainTextMessage(
+    message: ChatMessageUi,
+    maxBubbleWidth: Dp,
+    canRetry: Boolean,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier
+) {
+    ChatBubble(
+        message = message,
+        maxBubbleWidth = maxBubbleWidth,
+        canRetry = canRetry,
+        retryEnabled = retryEnabled,
+        onRetry = onRetry,
+        modifier = modifier
+    )
+}
+
+/**
+ * 富消息占位卡片：只展示标题与摘要。后续阶段在这里换成真实的饮食/计划卡片，
+ * 不需要再动消息列表或解析器。
+ */
+@Composable
+private fun RichPlaceholderCard(
+    label: String,
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(ChatDimens.BubbleCorner))
+            .background(CardWhite)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = QingJiGreenDark,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(QingJiGreenLight)
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = title.ifBlank { "AI 分析结果" },
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        )
+        if (summary.isNotBlank()) {
+            Spacer(Modifier.height(5.dp))
+            Text(
+                text = summary,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+/** 系统提示：居中一行小胶囊，不带「AI 管家」名字，也不带气泡圆角。 */
+@Composable
+private fun SystemNotice(text: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            color = TextSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(QingJiGreenLight)
+                .padding(horizontal = 12.dp, vertical = 5.dp)
+        )
+    }
+}

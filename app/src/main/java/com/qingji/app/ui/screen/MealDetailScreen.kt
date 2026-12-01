@@ -223,7 +223,7 @@ fun MealDetailScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "${state.logs.size} 项",
+                        text = "${state.logs.size} 道菜",
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )

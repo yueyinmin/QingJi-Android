@@ -3,6 +3,7 @@ package com.qingji.app.data.ai
 import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
+import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
 import kotlinx.coroutines.flow.Flow
 
 data class AiConversationSummary(
@@ -21,7 +22,9 @@ data class PersistedChatMessage(
     val conclusions: List<AgentConclusion> = emptyList(),
     val tools: List<AgentToolExecution> = emptyList(),
     val isError: Boolean = false,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    /** 阶段 C：从 content 解析出的富消息；null = 没有 envelope 的旧消息，按原字段展示。 */
+    val rich: AiRichMessageEnvelope? = null
 )
 
 /** AI 会话存储抽象，UI 不直接依赖 Room。 */

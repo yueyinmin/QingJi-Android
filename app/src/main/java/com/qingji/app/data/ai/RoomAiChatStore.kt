@@ -5,6 +5,8 @@ import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
+import com.qingji.app.data.ai.rich.AiRichMessageParser
+import com.qingji.app.data.ai.rich.AiTextPayload
 import com.qingji.app.data.local.ai.AiConversationEntity
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.ai.AiMessageEntity
@@ -213,15 +215,21 @@ class RoomAiChatStore(
     )
 
     private fun decode(entity: AiMessageEntity): PersistedChatMessage {
+        // 阶段 C：content 只在这里解析一次，结果随消息交给 UI，重组不会重复解析。
+        // 数据库列不变；旧 assistant_result 的结论/警告仍走下面的原有字段读取。
+        val rich = AiRichMessageParser.parse(entity.content)
+        val richText = (rich.payload as? AiTextPayload)?.text?.takeIf { it.isNotBlank() }
+
         if (entity.messageType != "assistant_result") {
             return PersistedChatMessage(
                 id = entity.id,
                 conversationId = entity.conversationId,
                 sequence = entity.sequence,
                 role = entity.role,
-                text = entity.content,
+                text = richText ?: entity.content,
                 isError = entity.messageType == "assistant_error",
-                tools = decodeTools(entity.toolCallsJson)
+                tools = decodeTools(entity.toolCallsJson),
+                rich = rich
             )
         }
 
@@ -248,10 +256,11 @@ class RoomAiChatStore(
                 conversationId = entity.conversationId,
                 sequence = entity.sequence,
                 role = entity.role,
-                text = root.optString("answer"),
+                text = richText ?: root.optString("answer"),
                 conclusions = conclusions,
                 tools = decodeTools(entity.toolCallsJson),
-                warnings = warnings
+                warnings = warnings,
+                rich = rich
             )
         } catch (_: Exception) {
             PersistedChatMessage(
@@ -259,8 +268,9 @@ class RoomAiChatStore(
                 conversationId = entity.conversationId,
                 sequence = entity.sequence,
                 role = entity.role,
-                text = entity.content,
-                tools = decodeTools(entity.toolCallsJson)
+                text = richText ?: entity.content,
+                tools = decodeTools(entity.toolCallsJson),
+                rich = rich
             )
         }
     }
