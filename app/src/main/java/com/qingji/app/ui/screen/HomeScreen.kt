@@ -112,6 +112,8 @@ fun HomeScreen(
     onOpenExercise: () -> Unit = {},
     /** 「本周运动消耗」卡改一条有氧记录（与进展页同一跳转逻辑，Root 传入） */
     onEditExercise: (com.qingji.app.data.local.entity.ExerciseLog) -> Unit = {},
+    /** 「本周运动消耗」卡改一条训练场次（力量 / 有氧训练） */
+    onEditTrainingSession: (String) -> Unit = {},
     /** 健康体系 V1.1（工单 10.3）：点睡眠摘要卡 → 进睡眠记录页 */
     onOpenSleep: () -> Unit = {},
     /** 健康体系 V1.1：昨晚睡眠数据（null = 尚未记录）。Root 层 collect，保持和其它卡同一数据流模式 */
@@ -398,9 +400,12 @@ fun HomeScreen(
         ExerciseWeekCard(
             list = exerciseMonth,
             ledger = exerciseLedger,
+            sessions = trainingSessions,
             onAdd = onOpenExercise,
             onEdit = onEditExercise,
-            onDelete = { id -> progressVm.deleteExercise(id) }
+            onEditSession = onEditTrainingSession,
+            onDelete = { id -> progressVm.deleteExercise(id) },
+            onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
         )
 
         // ---------- 今日训练（训练中心 P0，放在今日记录下面） ----------

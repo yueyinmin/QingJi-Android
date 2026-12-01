@@ -28,7 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.data.local.entity.ExerciseLog
 import com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity
+import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExerciseLedgerCalculator
 import com.qingji.app.domain.ExerciseRangeCalculator
@@ -226,24 +228,34 @@ internal fun MacroFigure(label: String, grams: Double, color: Color) {
 }
 
 
+/** 七天卡明细的统一行：既可能是旧的 ExerciseLog，也可能是训练场次账本行。 */
+internal data class ExerciseLedgerDetailRow(
+    val date: java.time.LocalDate,
+    val title: String,
+    val detail: String,
+    val kcal: Double,
+    val log: ExerciseLog? = null,
+    val sessionUuid: String? = null
+)
+
 /**
- * 运动消耗卡（v1.3.7 起支持 今日 / 近7天 / 近30天 切换，工单 4.4 日周月统计）。
- * 传入的 list 是近 30 天全量，卡片内部按所选范围自己过滤；
- * 这样切换维度不用重新查库，也不改表结构。
- *
- * 2026-11-18：统计数字改用统一账本 [ledger]（力量训练结算 + 有氧镜像都在内），
- * 解决「做完力量训练，近七天消耗纹丝不动」。明细列表仍用有氧记录（能改能删），
- * 力量场次在训练中心管理，这里只在数字和分类占比里体现。
+ * 运动消耗卡（今日 / 近7天 / 近30天）。
+ * 统计数字与明细都从统一账本读：账本行 `exlog:` 前缀映射回可编辑的有氧记录，
+ * 其余行按 sourceId 映射回训练场次；老调用不传账本时仍退回 ExerciseLog 口径。
  */
 @Composable
 fun ExerciseWeekCard(
-    list: List<com.qingji.app.data.local.entity.ExerciseLog>,
+    list: List<ExerciseLog>,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
-    /** v1.3.7：改一条（工单 4.4 增查改删）；可选参数，老调用不用改 */
-    onEdit: (com.qingji.app.data.local.entity.ExerciseLog) -> Unit = {},
-    /** 2026-11-18：统一运动消耗账本；统计口径以它为准，老调用不传则退回有氧表 */
-    ledger: List<ExerciseSessionCalorieEntity> = emptyList()
+    /** 改一条有氧记录 */
+    onEdit: (ExerciseLog) -> Unit = {},
+    /** 统一运动消耗账本；统计与明细口径都以它为准 */
+    ledger: List<ExerciseSessionCalorieEntity> = emptyList(),
+    /** 训练场次，供账本行映射回「改/删」 */
+    sessions: List<WorkoutSession> = emptyList(),
+    onEditSession: (String) -> Unit = {},
+    onDeleteSession: (String) -> Unit = {}
 ) {
     var range by remember { mutableStateOf(ExerciseRangeCalculator.RANGE_WEEK) }
     val today = AppClock.today()
@@ -258,17 +270,51 @@ fun ExerciseWeekCard(
     val count = if (useLedger) ledgerSummary.count else cardioSummary.count
     val minutes = if (useLedger) ledgerSummary.minutes else cardioSummary.minutes
     val total = if (useLedger) ledgerSummary.kcal else cardioSummary.kcal
-    // 明细只显示所选范围里最近的 3 条（旧的在下、新的在上），跟原来一致
-    val visibleLogs = remember(list, range, today) {
-        ExerciseRangeCalculator.filter(list, range, today).takeLast(3).reversed()
+    // 明细：账本优先，按 sourceId 映射回 ExerciseLog 或训练场次；只显示最近 3 条。
+    val visibleDetails = remember(list, ledger, sessions, range, today) {
+        if (ledger.isEmpty()) {
+            ExerciseRangeCalculator.filter(list, range, today).map { log ->
+                ExerciseLedgerDetailRow(
+                    date = log.date,
+                    title = log.type,
+                    detail = exerciseDetail(log),
+                    kcal = log.kcal,
+                    log = log
+                )
+            }
+        } else {
+            ExerciseLedgerCalculator.filter(ledger, range, today).mapNotNull { row ->
+                if (row.sourceId.startsWith("exlog:")) {
+                    val logId = row.sourceId.removePrefix("exlog:").toLongOrNull()
+                    val log = list.firstOrNull { it.id == logId }
+                    log?.let {
+                        ExerciseLedgerDetailRow(
+                            date = row.date,
+                            title = it.type,
+                            detail = exerciseDetail(it),
+                            kcal = row.caloriesGross,
+                            log = it
+                        )
+                    }
+                } else {
+                    val session = sessions.firstOrNull { it.uuid == row.sourceId }
+                    val kindTitle = when (ExerciseLedgerCalculator.kindOf(row.sourceType)) {
+                        ExerciseLedgerCalculator.KIND_STRENGTH -> "力量训练"
+                        ExerciseLedgerCalculator.KIND_CARDIO -> "有氧训练"
+                        ExerciseLedgerCalculator.KIND_WALK -> "步行"
+                        else -> "训练"
+                    }
+                    ExerciseLedgerDetailRow(
+                        date = row.date,
+                        title = session?.note?.takeIf { it.isNotBlank() }?.let { "$kindTitle · $it" } ?: kindTitle,
+                        detail = "${row.durationSeconds / 60} 分钟 · 训练场次",
+                        kcal = row.caloriesGross,
+                        sessionUuid = row.sourceId
+                    )
+                }
+            }
+        }.takeLast(3).reversed()
     }
-    // 账本里属于力量训练的条数，用来在明细区提示「力量场次在训练中心看」
-    val strengthCount = if (useLedger) {
-        ledgerSummary.byKind.firstOrNull { it.kind == ExerciseLedgerCalculator.KIND_STRENGTH }?.kcal?.let { kcal ->
-            if (kcal > 0.0) ledgerSummary.byKind.size else 0
-        } ?: 0
-    } else 0
-    val hasStrength = strengthCount > 0
 
     // 360dp 窄屏走查：右侧 QuickActionColumn 是 4 颗 52dp 圆按钮、右留 16dp，
     // 浮在内容之上，占住屏幕右侧 (W-68dp) ~ (W-16dp) 这一条。
@@ -351,9 +397,9 @@ fun ExerciseWeekCard(
             }
         }
 
-        if (visibleLogs.isNotEmpty()) {
+        if (visibleDetails.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            visibleLogs.forEach { log ->
+            visibleDetails.forEach { row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -363,59 +409,47 @@ fun ExerciseWeekCard(
                 ) {
                     Text(text = "🏃", fontSize = 14.sp)
                     Spacer(Modifier.size(8.dp))
-                    // v1.0.6：原来一行塞「日期 类型 N 分钟」，再想显示步数就放不下了。
-                    // 改成两行：第一行日期 + 类型，第二行明细（分钟一定有，步数/公里
-                    // 只在用户确实按那个方式记过时才出现，都记为 0 时不显示假数据）。
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${log.date.monthValue}/${log.date.dayOfMonth} ${log.type}",
+                            text = "${row.date.monthValue}/${row.date.dayOfMonth} ${row.title}",
                             fontSize = 12.sp,
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = exerciseDetail(log),
+                            text = row.detail,
                             fontSize = 11.sp,
                             color = TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(text = "${log.kcal.toInt()} 千卡", fontSize = 12.sp, color = QingJiGreenDark)
+                    Text(text = "${row.kcal.toInt()} 千卡", fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.size(6.dp))
-                    // v1.3.7：修改入口。跟删除一样给 36dp 热区，窄屏也点得中。
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clickable { onEdit(log) },
+                            .clickable {
+                                row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark)
                     }
-                    // 原来只是 Text 加 4dp 内边距，点击热区不到 24dp，
-                    // 就算没被悬浮栏挡住也很难点中；改成 36dp 透明方形热区，
-                    // 视觉上还是同一个「×」，只是更容易点。
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clickable { onDelete(log.id) },
+                            .clickable {
+                                row.log?.let { onDelete(it.id) }
+                                    ?: row.sessionUuid?.let(onDeleteSession)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(text = "×", fontSize = 14.sp, color = TextSecondary)
                     }
                 }
             }
-        }
-        // 力量训练的消耗已计入上面的总数，但场次明细在训练中心管理，
-        // 这里如实提示一声，免得主人以为「数字涨了却看不到那条记录」。
-        if (hasStrength) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = s("力量训练场次已计入消耗，明细请到训练中心查看"),
-                fontSize = TextSizes.Tiny,
-                color = TextSecondary
-            )
         }
     }
 }

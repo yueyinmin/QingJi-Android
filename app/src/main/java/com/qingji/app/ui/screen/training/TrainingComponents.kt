@@ -792,9 +792,17 @@ fun ExercisePickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
+    var typeFilter by remember { mutableStateOf<String?>(null) }
     var showCustom by remember { mutableStateOf(false) }
     var customName by remember { mutableStateOf("") }
-    val filtered = exercises.filter { e ->
+    val typed = exercises.filter { e ->
+        when (typeFilter) {
+            "力量" -> !com.qingji.app.domain.AerobicLibrary.isAerobic(e)
+            "有氧" -> com.qingji.app.domain.AerobicLibrary.isAerobic(e)
+            else -> true
+        }
+    }
+    val filtered = typed.filter { e ->
         (category == null || e.category == category) &&
             (query.isBlank() || e.name.contains(query.trim(), ignoreCase = true) ||
                 e.primaryMuscles.contains(query.trim(), ignoreCase = true))
@@ -809,6 +817,25 @@ fun ExercisePickerSheet(
         Column(modifier = Modifier.padding(horizontal = Dimens.ScreenPadding)) {
             Text("选一个动作", fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(null, "力量", "有氧").forEach { key ->
+                    val selected = typeFilter == key
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                            .background(if (selected) QingJiGreen else QingJiGreenLight)
+                            .clickable { typeFilter = key }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = key ?: "全部",
+                            fontSize = TextSizes.Tiny,
+                            color = if (selected) CardWhite else QingJiGreenDark
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier

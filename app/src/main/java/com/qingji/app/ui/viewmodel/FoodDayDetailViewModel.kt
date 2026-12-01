@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.data.local.entity.UserProfile
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.RecommendedFood
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +41,10 @@ class FoodDayDetailViewModel(app: Application) : AndroidViewModel(app) {
         .flatMapLatest { day -> repo.observeFoodLogs(day) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 营养目标：建议卡只读它，不重算目标。 */
+    val profile: StateFlow<UserProfile?> = repo.observeProfile()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** 导航参数喂进来（AndroidViewModel 拿不到路由参数）。 */
     fun bind(day: LocalDate) {
         _date.value = day
@@ -50,5 +56,19 @@ class FoodDayDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteLog(id: Long) {
         viewModelScope.launch { repo.deleteFoodLog(id) }
+    }
+
+    /** 推荐食物加入自定义食物库；同名返回 false，界面据此提示。 */
+    fun addRecommendedFood(food: RecommendedFood, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = repo.addUserFood(
+                name = food.name,
+                kcalPer100g = food.kcalPer100g,
+                protein = food.protein,
+                carb = food.carb,
+                fat = food.fat
+            )
+            onDone(ok)
+        }
     }
 }

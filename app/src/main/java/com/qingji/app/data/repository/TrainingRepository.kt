@@ -186,8 +186,8 @@ class TrainingRepository(
      *
      * 与原 saveSession 的区别：原方法纯力量、账本只结算力量；本方法额外写有氧明细，
      * 并用 WorkoutCalorieCalculator 把力量结算结果 + 有氧录入已确认热量汇总成
-     * 【一条整场账本】（sourceType=STRENGTH_TRAINING、sourceId=session.uuid），
-     * 力量和有氧项目都不各自写整场账本，杜绝双结算（工单 §5.1/§5.2）。
+     * 【一条整场账本】（sourceId=session.uuid；纯有氧写 CARDIO，力量/混合写
+     * STRENGTH_TRAINING），力量和有氧项目都不各自写整场账本，杜绝双结算。
      *
      * 幂等：账本走 upsert（唯一索引 sourceType+sourceId），明细整包 delete+insert，
      * 重复保存同一 session.uuid 只会有一行账本、一组明细——保存重试/双击不产生重复。
@@ -243,11 +243,17 @@ class TrainingRepository(
                 }
                 val combined = WorkoutCalorieCalculator.combine(strengthKcal, insertedCardio)
                 result = combined
-                // 若整场可计算热量为 0，不写“0 千卡成功结算”的账本行；历史行由 upsert 覆盖清除。
+                val sessionSourceType = sessionSourceTypeFor(combined.method)
+                // settleStrengthSession 会先落一条 STRENGTH_TRAINING 中间行；
+                // 这里必须删掉，再由整场汇总按真实构成写最终行，避免纯有氧场被误标成力量。
+                healthRepository.ledgerDao().deleteBySource(
+                    HealthRepository.SOURCE_STRENGTH_TRAINING, session.uuid
+                )
+                // 若整场可计算热量为 0，不写“0 千卡成功结算”的账本行；历史行一并清除。
                 if (combined.totalKcal > 0.0) {
                     healthRepository.ledgerDao().upsert(
                         com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity(
-                            sourceType = HealthRepository.SOURCE_STRENGTH_TRAINING,
+                            sourceType = sessionSourceType,
                             sourceId = session.uuid,
                             date = session.date,
                             durationSeconds = session.durationMinutes * 60,
@@ -260,9 +266,7 @@ class TrainingRepository(
                         )
                     )
                 } else {
-                    healthRepository.ledgerDao().deleteBySource(
-                        HealthRepository.SOURCE_STRENGTH_TRAINING, session.uuid
-                    )
+                    healthRepository.ledgerDao().deleteBySource(sessionSourceType, session.uuid)
                 }
             }
 
@@ -319,6 +323,13 @@ class TrainingRepository(
     }
 
     companion object {
+        /** 按整场结算方式决定账本来源：纯有氧写 CARDIO，其余（力量/混合）写力量训练。 */
+        fun sessionSourceTypeFor(method: String): String = when (method) {
+            WorkoutCalorieCalculator.METHOD_CARDIO_ONLY,
+            WorkoutCalorieCalculator.METHOD_MET_TYPE_DEFAULT -> HealthRepository.SOURCE_CARDIO
+            else -> HealthRepository.SOURCE_STRENGTH_TRAINING
+        }
+
         /** 力量训练写进运动日记的固定分类名（与手动「记一次运动」的力量分类同词）。 */
         const val DIARY_TYPE_STRENGTH = "力量"
         const val DIARY_TYPE_CARDIO = "有氧"
@@ -338,6 +349,9 @@ class TrainingRepository(
             sessionDao.deleteByUuid(uuid)
             healthRepository.ledgerDao().deleteBySource(
                 HealthRepository.SOURCE_STRENGTH_TRAINING, uuid
+            )
+            healthRepository.ledgerDao().deleteBySource(
+                HealthRepository.SOURCE_CARDIO, uuid
             )
             exerciseLogDao.deleteBySourceId(uuid)
             sessionDate != null && sessionDate == com.qingji.app.domain.AppClock.today()

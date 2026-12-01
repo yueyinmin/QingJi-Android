@@ -193,6 +193,7 @@ class HealthRepository(
         // 1) 孤儿行清理（备份恢复/清记录后对齐）：镜像行 + 强度行
         ledgerDao.deleteOrphanExerciseLogMirrors()
         ledgerDao.deleteOrphanStrengthRows()
+        ledgerDao.deleteOrphanSessionRows()
 
         // 2) exercise_log 镜像（全量 REPLACE，量小：几千行以内毫秒级）
         db.exerciseLogDao().findAll().forEach { mirrorExerciseLog(it) }
@@ -201,7 +202,8 @@ class HealthRepository(
         val sessionDao = db.workoutSessionDao()
         val workoutExerciseDao = db.workoutExerciseDao()
         val sessions = sessionDao.findAll()
-        val existingSourceIds = ledgerDao.findSourceIds(SOURCE_STRENGTH_TRAINING).toSet()
+        val existingSourceIds = (ledgerDao.findSourceIds(SOURCE_STRENGTH_TRAINING) +
+            ledgerDao.findSourceIds(SOURCE_CARDIO)).toSet()
         // P1-04：快速路径改为 sourceId 集合差集而非仅比数量（纯函数，见 LedgerBackfillDecision）。
         // 原实现「数量相等就跳过」在「删一场加一场」时会漏补。
         if (!com.qingji.app.domain.LedgerBackfillDecision.needBackfill(
@@ -263,7 +265,9 @@ class HealthRepository(
      * @return 是否找到并更新了那场训练的账本行（没找到返回 false，调用方如实提示）
      */
     suspend fun adjustTrainingCalorie(sessionUuid: String, kcal: Double): Boolean {
-        val row = ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid) ?: return false
+        val row = ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+            ?: ledgerDao.findBySource(SOURCE_CARDIO, sessionUuid)
+            ?: return false
         ledgerDao.upsert(
             row.copy(
                 caloriesGross = kcal.coerceAtLeast(0.0),
@@ -278,7 +282,8 @@ class HealthRepository(
 
     /** 取某场训练当前已计入的消耗（给选择弹层回填当前值），没记过返回 null。 */
     suspend fun trainingCalorie(sessionUuid: String): Double? =
-        ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)?.caloriesGross
+        (ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+            ?: ledgerDao.findBySource(SOURCE_CARDIO, sessionUuid))?.caloriesGross
 
     companion object {
         const val SOURCE_STRENGTH_TRAINING = "STRENGTH_TRAINING"

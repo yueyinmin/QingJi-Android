@@ -229,7 +229,9 @@ fun ExercisePickerScreen(
                 // 保存走「覆盖同一账本行」，不新建运动记录，绝不双计。
                 items(sessions, key = { it.uuid }) { session ->
                     val kcal = ledger.firstOrNull {
-                        it.sourceType == HealthRepository.SOURCE_STRENGTH_TRAINING && it.sourceId == session.uuid
+                        it.sourceId == session.uuid &&
+                            (it.sourceType == HealthRepository.SOURCE_STRENGTH_TRAINING ||
+                                it.sourceType == HealthRepository.SOURCE_CARDIO)
                     }?.caloriesGross ?: 0.0
                     TrainingSessionRow(
                         date = session.date,

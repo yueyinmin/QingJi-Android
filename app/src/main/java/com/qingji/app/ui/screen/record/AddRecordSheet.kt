@@ -79,10 +79,12 @@ fun AddRecordSheet(
     onBarcode: () -> Unit,
     /** 直接记一杯水（默认 200ml） */
     onWater: () -> Unit = {},
-    /** 训练中心 P0：开始一次力量训练 */
+    /** 训练中心：开始一次力量训练（保留兼容，主入口已改为运动二级弹窗） */
     onStartTraining: () -> Unit = {},
-    /** 训练中心 P0：记录有氧，直接复用现有「记录运动」流程，不另做新页 */
+    /** 训练中心：记录有氧（保留兼容，主入口已改为运动二级弹窗） */
     onAerobic: () -> Unit = {},
+    /** 运动二级弹窗：选择「记录有氧 / 开始训练」 */
+    onExercise: () -> Unit = {},
     /** 进进展页更新体型照片 */
     onBodyPhoto: () -> Unit = {},
     /** 健康体系 V1.1：睡眠记录（工单 9，记一笔直达，不先进设置页） */
@@ -219,16 +221,12 @@ fun AddRecordSheet(
                 }
             }
 
-            // ---------- D. 运动与身体区（工单 2.2 D）：四宫格，删除重复「记录运动」 ----------
-            // 原来的「记录运动」「记录有氧」两个入口跳的是同一个页面（重复），
-            // 按工单只保留「记录有氧」；力量训练继续走「开始训练」。
+            // ---------- D. 运动与身体区：运动入口统一，二级弹窗分流 ----------
+            // 力量/有氧不再并排两张卡；点「运动」由 Root 弹二级选择，避免误点。
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.weight(1f)) {
-                    go(onStartTraining)
-                }
-                SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.weight(1f)) {
-                    go(onAerobic)
+                SheetWideCard("运动", "🏃", MultiColor.Exercise, Modifier.fillMaxWidth()) {
+                    go(onExercise)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -244,6 +242,40 @@ fun AddRecordSheet(
             // QJ-HEALTH-DATE-WATER-004：删掉底部常驻 X 关闭键，压缩弹窗高度。
             // 关闭能力保留：下拉 / 点遮罩 / 系统返回键都走 ModalBottomSheet 的 onDismissRequest。
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 运动二级选择：记一笔 → 运动 → 记录有氧 / 开始训练。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExerciseChoiceSheet(
+    onDismiss: () -> Unit,
+    onAerobic: () -> Unit,
+    onStartTraining: () -> Unit
+) {
+    val go: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardWhite,
+        contentColor = TextPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            Text("运动", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(12.dp))
+            SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.fillMaxWidth()) {
+                go(onAerobic)
+            }
+            Spacer(Modifier.height(8.dp))
+            SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.fillMaxWidth()) {
+                go(onStartTraining)
+            }
         }
     }
 }

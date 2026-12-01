@@ -77,6 +77,7 @@ import com.qingji.app.ui.screen.ProfileScreen
 import com.qingji.app.ui.screen.ProgressScreen
 import com.qingji.app.ui.screen.SettingsScreen
 import com.qingji.app.ui.screen.record.AddRecordSheet
+import com.qingji.app.ui.screen.record.ExerciseChoiceSheet
 import com.qingji.app.ui.screen.record.BarcodeScreen
 import com.qingji.app.ui.screen.record.ImageRecordScreen
 import com.qingji.app.ui.screen.record.SearchFoodScreen
@@ -141,6 +142,9 @@ fun QingJiAppRoot(
 
     // 是否展开「记一笔」底部弹层
     var showAddSheet by remember { mutableStateOf(false) }
+
+    // 记一笔 → 运动 → 二级选择弹层
+    var showExerciseChoiceSheet by remember { mutableStateOf(false) }
 
     // V2 工单：四个一级页面 + 「＋」面板共用的喝水入口。
     // 这里只控制弹层显隐，绝不在这里写库 —— 写库只发生在弹层点「确认记录」之后。
@@ -509,6 +513,8 @@ fun QingJiAppRoot(
                             recentSleepNights = recentSleepNights,
                             onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDiscipline) },
                             onOpenExercise = { navController.navigate(QingJiRoutes.ExercisePicker) },
+                            // 七天卡里的训练场次「改」：直接进入进行中训练页
+                            onEditTrainingSession = { navController.navigate(QingJiRoutes.TrainingActive) },
                             // 首页「本周运动消耗」卡改一条有氧记录：与进展页同一跳转逻辑
                             onEditExercise = { log ->
                                 val presetId = progressVm.exercisePresets.value
@@ -753,7 +759,8 @@ fun QingJiAppRoot(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
-                            }
+                            },
+                            onOpenAiAdvice = { navController.navigate(QingJiRoutes.aiChat("饮食复盘")) }
                         )
                     }
                     composable(QingJiRoutes.UserBrandManage) {
@@ -912,6 +919,9 @@ fun QingJiAppRoot(
                                 // 先寄存在 VM，进行中训练页第一帧取走
                                 trainingVm.queueExercise(ex)
                                 navController.navigate(QingJiRoutes.TrainingActive)
+                            },
+                            onRecordPreset = { presetId ->
+                                navController.navigate(QingJiRoutes.exerciseConfirm(presetId, -1L))
                             }
                         )
                     }
@@ -1078,11 +1088,11 @@ fun QingJiAppRoot(
                 showAddSheet = false
                 showWaterSheet = true
             },
-            // v1.4（工单 2.2 D）：删除重复「记录运动」入口，力量训练走开始训练，
-            // 其他运动统一从「记录有氧」进运动选择页。
-            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
-            // 2026-11-24：记录有氧入口改跳有氧动作库（302 CARDIO + 有氧预设合并）
-            onAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+            // 运动入口统一为二级弹窗：先收起「+」面板，再显示记录有氧/开始训练选择。
+            onExercise = {
+                showAddSheet = false
+                showExerciseChoiceSheet = true
+            },
             onBodyPhoto = { navController.navigate(QingJiTab.Progress.route) },
             // v1.4（工单 9）：睡眠从记一笔直达记录页
             onSleep = { navController.navigate(QingJiRoutes.Sleep) },
@@ -1094,6 +1104,14 @@ fun QingJiAppRoot(
                     if (hasGoal) QingJiRoutes.SelfDisciplineGoals else QingJiRoutes.SelfDiscipline
                 )
             }
+        )
+    }
+
+    if (showExerciseChoiceSheet) {
+        ExerciseChoiceSheet(
+            onDismiss = { showExerciseChoiceSheet = false },
+            onAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) }
         )
     }
 

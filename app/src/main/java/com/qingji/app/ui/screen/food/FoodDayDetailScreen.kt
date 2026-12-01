@@ -35,6 +35,8 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodDayGrouping
 import com.qingji.app.domain.FoodDayNutrition
 import com.qingji.app.domain.MealRules
+import com.qingji.app.domain.NutritionBalanceAdvisor
+import com.qingji.app.ui.components.NutritionAdviceCard
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.RecordDateDialog
 import com.qingji.app.ui.components.SectionCard
@@ -75,6 +77,7 @@ fun FoodDayDetailScreen(
     dateIso: String,
     onBack: () -> Unit,
     onOpenMealDetail: (LocalDate, String) -> Unit,
+    onOpenAiAdvice: (String) -> Unit = {},
     vm: FoodDayDetailViewModel = viewModel()
 ) {
     // 导航参数 → ViewModel（非法日期回退今天，绝不因此空白或崩溃）
@@ -85,9 +88,18 @@ fun FoodDayDetailScreen(
 
     val date by vm.date.collectAsState()
     val logs by vm.logs.collectAsState()
+    val profile by vm.profile.collectAsState()
     // 分组与汇总都是纯函数，logs 不变就不重算
     val grouped = remember(logs) { FoodDayGrouping.group(logs) }
     val totals = remember(logs) { FoodDayGrouping.totals(logs) }
+    val advice = remember(totals, profile, grouped) {
+        NutritionBalanceAdvisor.advise(
+            actual = totals,
+            profile = profile,
+            eatenMeals = grouped.values.count { it.isNotEmpty() }
+        )
+    }
+    var adviceHint by remember { mutableStateOf("") }
     // 折叠态按「日期 + 餐次」存，切换日期不串状态（与首页一致）
     var mealExpanded by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var showDateWheel by remember { mutableStateOf(false) }
@@ -123,6 +135,23 @@ fun FoodDayDetailScreen(
 
             // ---------- 全天汇总 ----------
             DaySummaryCard(totals)
+
+            Spacer(Modifier.height(Dimens.Gap))
+
+            // ---------- 营养均衡建议（本地规则，可把推荐食物加入自定义食物库） ----------
+            NutritionAdviceCard(
+                advice = advice,
+                onAddFood = { food ->
+                    vm.addRecommendedFood(food) { ok ->
+                        adviceHint = if (ok) "已加入自定义食物库：${food.name}" else "自定义食物库已有：${food.name}"
+                    }
+                },
+                onOpenAi = { onOpenAiAdvice("这天饮食复盘") }
+            )
+            if (adviceHint.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(adviceHint, fontSize = 12.sp, color = TextSecondary)
+            }
 
             Spacer(Modifier.height(Dimens.Gap))
 

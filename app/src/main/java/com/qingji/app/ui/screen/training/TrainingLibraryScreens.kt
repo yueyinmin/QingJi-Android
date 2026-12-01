@@ -220,6 +220,8 @@ fun ExerciseDetailScreen(
     uuid: String,
     onBack: () -> Unit,
     onStartRecord: (ExerciseEntity) -> Unit,
+    /** 有氧预设项直接走旧确认页，保留步数/公里/自定义 MET 能力 */
+    onRecordPreset: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val all by vm.exercises.collectAsState()
@@ -361,10 +363,17 @@ fun ExerciseDetailScreen(
                 )
             }
             Button(
-                onClick = { onStartRecord(e) },
+                onClick = {
+                    val presetId = com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid)
+                    if (presetId != null) onRecordPreset(presetId) else onStartRecord(e)
+                },
                 modifier = Modifier.weight(2f)
             ) {
-                Text("用这个动作开始训练", fontSize = TextSizes.Body)
+                Text(
+                    if (com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) != null)
+                        "记一次有氧" else "用这个动作开始训练",
+                    fontSize = TextSizes.Body
+                )
             }
         }
     }
