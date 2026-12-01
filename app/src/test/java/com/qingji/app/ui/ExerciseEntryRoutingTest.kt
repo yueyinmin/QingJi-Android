@@ -51,6 +51,35 @@ class ExerciseEntryRoutingTest {
     }
 
     @Test
+    fun aerobicLibraryIsFullScreenWithoutMainBottomBar() {
+        assertTrue(
+            "有氧库是二级页，必须隐藏主导航底栏",
+            QingJiRoutes.AerobicLibrary in QingJiRoutes.fullScreenRoutes
+        )
+    }
+
+    @Test
+    fun ciUnpacksCardioPngAssets() {
+        val relative = ".github/workflows/build-apk.yml"
+        var dir = java.io.File(System.getProperty("user.dir"))
+        var workflow: String? = null
+        repeat(6) {
+            val candidate = java.io.File(dir, relative)
+            if (candidate.exists()) {
+                workflow = candidate.readText()
+                return@repeat
+            }
+            dir = dir.parentFile ?: throw AssertionError("找不到 $relative")
+        }
+        val text = workflow ?: throw AssertionError("向上 6 层仍找不到 $relative")
+        assertTrue(
+            "CI 必须解压 22 条有氧单帧 PNG，否则正式包里有氧库会显示首字占位",
+            text.contains("docs/exercise-cardio-22/exercises_cardio_png.zip") &&
+                text.contains("unzip -q docs/exercise-cardio-22/exercises_cardio_png.zip")
+        )
+    }
+
+    @Test
     fun choiceBranchesDoNotUseLegacyPickerRoute() {
         val choiceBlock = rootSource
             .substringAfter("if (showExerciseChoiceSheet)")

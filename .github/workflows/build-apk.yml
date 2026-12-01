@@ -92,7 +92,11 @@ jobs:
         run: |
           mkdir -p app/src/main/assets/exercises
           unzip -q docs/exercise-library-302/exercises_302_assets.zip -d app/src/main/assets/exercises
+          # 22 条新增有氧动作是单帧 PNG，不在 302 三帧 SVG 包里。
+          # assets 目录被 .gitignore 排除，必须在这里解压，否则打包后有氧库会显示首字占位。
+          unzip -q docs/exercise-cardio-22/exercises_cardio_png.zip -d app/src/main/assets/exercises
           echo "解压后帧数: $(find app/src/main/assets/exercises -name '*.svg' | wc -l)"
+          echo "有氧单帧PNG: $(find app/src/main/assets/exercises -name 'frame-1.png' | wc -l)"
           echo "动作目录数: $(find app/src/main/assets/exercises -mindepth 2 -maxdepth 2 -type d | wc -l)"
 
       - name: 缓存 Gradle 依赖
