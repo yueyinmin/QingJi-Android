@@ -143,7 +143,9 @@ fun QingJiAppRoot(
     var showAddSheet by remember { mutableStateOf(false) }
 
     // 记一笔 → 运动 → 二级选择弹层
+    // QJ-SPORTS-ENTRY-FINAL-01：首页「近七天运动消耗」的「+ 记一次」与「记一笔」共用同一入口。
     var showExerciseChoiceSheet by remember { mutableStateOf(false) }
+    val openExerciseChoiceSheet: () -> Unit = { showExerciseChoiceSheet = true }
 
     // V2 工单：四个一级页面 + 「＋」面板共用的喝水入口。
     // 这里只控制弹层显隐，绝不在这里写库 —— 写库只发生在弹层点「确认记录」之后。
@@ -521,7 +523,9 @@ fun QingJiAppRoot(
                             lastNightSleep = lastNightSleep,
                             recentSleepNights = recentSleepNights,
                             onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDiscipline) },
-                            onOpenExercise = { navController.navigate(QingJiRoutes.ExercisePicker) },
+                            // QJ-SPORTS-ENTRY-FINAL-01：首页七天运动消耗「+ 记一次」改走统一二级入口，
+                            // 与「记一笔」完全一致；旧 ExercisePicker 仅保留高级录入/历史管理能力。
+                            onOpenExercise = openExerciseChoiceSheet,
                             // 七天卡里的训练场次「改」：直接进入进行中训练页
                             onEditTrainingSession = { navController.navigate(QingJiRoutes.TrainingActive) },
                             // 首页「本周运动消耗」卡改一条有氧记录：与进展页同一跳转逻辑
@@ -1129,7 +1133,7 @@ fun QingJiAppRoot(
             // 运动入口统一为二级弹窗：先收起「+」面板，再显示记录有氧/开始训练选择。
             onExercise = {
                 showAddSheet = false
-                showExerciseChoiceSheet = true
+                openExerciseChoiceSheet()
             },
             onBodyPhoto = { navController.navigate(QingJiTab.Progress.route) },
             // v1.4（工单 9）：睡眠从记一笔直达记录页
