@@ -589,23 +589,25 @@ internal fun MealCard(
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
             }
-            // 右侧：N 道菜 · 查看明细 ›（进详情）+ 小计热量；竖排避免窄屏挤压左侧餐次名
+            // 右侧：有菜时才显示「N 道菜 · 查看明细 ›」；空餐次不再出现「0 道菜」。
             Column(horizontalAlignment = Alignment.End) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .pressable { onOpenDetail() }
-                        .padding(vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "${items.size} 道菜 · 查看明细",
-                        fontSize = 12.sp,
-                        color = QingJiGreenDark,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(Modifier.size(2.dp))
-                    Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
+                if (items.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .pressable { onOpenDetail() }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "${items.size} 道菜 · 查看明细",
+                            fontSize = 12.sp,
+                            color = QingJiGreenDark,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(Modifier.size(2.dp))
+                        Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
+                    }
                 }
                 Text(
                     text = "小计 $subtitle 千卡",

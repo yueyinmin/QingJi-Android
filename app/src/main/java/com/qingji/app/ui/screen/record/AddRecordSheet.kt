@@ -79,11 +79,11 @@ fun AddRecordSheet(
     onBarcode: () -> Unit,
     /** 直接记一杯水（默认 200ml） */
     onWater: () -> Unit = {},
-    /** 训练中心：开始一次力量训练（保留兼容，主入口已改为运动二级弹窗） */
+    /** 训练中心：开始一次力量训练（记一笔直达卡） */
     onStartTraining: () -> Unit = {},
-    /** 训练中心：记录有氧（保留兼容，主入口已改为运动二级弹窗） */
+    /** 训练中心：记录有氧（记一笔直达卡） */
     onAerobic: () -> Unit = {},
-    /** 运动二级弹窗：选择「记录有氧 / 开始训练」 */
+    /** 保留兼容：首页七天卡仍走运动二级弹窗，记一笔不再使用 */
     onExercise: () -> Unit = {},
     /** 进进展页更新体型照片 */
     onBodyPhoto: () -> Unit = {},
@@ -221,12 +221,15 @@ fun AddRecordSheet(
                 }
             }
 
-            // ---------- D. 运动与身体区：运动入口统一，二级弹窗分流 ----------
-            // 力量/有氧不再并排两张卡；点「运动」由 Root 弹二级选择，避免误点。
+            // ---------- D. 运动与身体区：按用户要求恢复两张直达卡 ----------
+            // 不再合成「运动」二级弹窗；记录有氧 / 开始训练各自直达对应页面。
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("运动", "🏃", MultiColor.Exercise, Modifier.fillMaxWidth()) {
-                    go(onExercise)
+                SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.weight(1f)) {
+                    go(onAerobic)
+                }
+                SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.weight(1f)) {
+                    go(onStartTraining)
                 }
             }
             Spacer(Modifier.height(8.dp))
