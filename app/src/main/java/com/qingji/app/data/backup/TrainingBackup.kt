@@ -4,6 +4,7 @@ import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.TrainingTemplateEntity
 import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
@@ -33,10 +34,13 @@ data class TrainingBackup(
     val sessions: List<WorkoutSession> = emptyList(),
     val workoutExercises: List<WorkoutExercise> = emptyList(),
     /** B1.1：有氧明细必须随备份往返，且其 rawInputJson 承载类型/目标/实际。 */
-    val cardioDetails: List<WorkoutCardioDetail> = emptyList()
+    val cardioDetails: List<WorkoutCardioDetail> = emptyList(),
+    /** QJ-TRAINING-PLAN-UX-V1：用户训练日模板。 */
+    val templates: List<TrainingTemplateEntity> = emptyList()
 ) {
     fun isEmpty(): Boolean = exercises.isEmpty() && plans.isEmpty() && planDays.isEmpty() &&
-        planExercises.isEmpty() && sessions.isEmpty() && workoutExercises.isEmpty() && cardioDetails.isEmpty()
+        planExercises.isEmpty() && sessions.isEmpty() && workoutExercises.isEmpty() &&
+        cardioDetails.isEmpty() && templates.isEmpty()
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("exercises", JSONArray().apply {
@@ -104,6 +108,13 @@ data class TrainingBackup(
                 put("calculationVersion", c.calculationVersion)
                 c.weightSnapshot?.let { put("weightSnapshot", it) }
                 put("rawInputJson", c.rawInputJson); put("createdAt", c.createdAt)
+            }) }
+        })
+        put("templates", JSONArray().apply {
+            templates.forEach { t -> put(JSONObject().apply {
+                put("uuid", t.uuid); put("name", t.name)
+                put("snapshotJson", t.snapshotJson); put("source", t.source)
+                put("createdAt", t.createdAt); put("updatedAt", t.updatedAt)
             }) }
         })
     }
@@ -196,6 +207,16 @@ fun parseTraining(o: JSONObject?): TrainingBackup? {
                     weightSnapshot = c.optDouble("weightSnapshot", Double.NaN).takeIf { it.isFinite() },
                     rawInputJson = c.optString("rawInputJson", ""),
                     createdAt = c.optLong("createdAt", 0L)
+                )
+            },
+            templates = o.items("templates") { t ->
+                val uuid = t.optString("uuid", "")
+                if (uuid.isEmpty()) null else TrainingTemplateEntity(
+                    uuid = uuid, name = t.optString("name", ""),
+                    snapshotJson = t.optString("snapshotJson", ""),
+                    source = t.optString("source", "custom"),
+                    createdAt = t.optLong("createdAt", 0L),
+                    updatedAt = t.optLong("updatedAt", 0L)
                 )
             }
         )

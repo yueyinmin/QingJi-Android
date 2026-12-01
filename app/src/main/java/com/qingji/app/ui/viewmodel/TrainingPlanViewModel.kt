@@ -8,6 +8,7 @@ import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.TrainingTemplateEntity
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
@@ -60,6 +61,10 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val planExercises: StateFlow<List<PlanExercise>> = repo.observePlanExercises()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** QJ-TRAINING-PLAN-UX-V1：用户自建训练日模板（独立于计划历史）。 */
+    val templates: StateFlow<List<TrainingTemplateEntity>> = repo.observeTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 按历史明细实时算个人最佳，1RM 是估算值，界面要带角标。 */
@@ -134,6 +139,53 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
                     say("已存为「$name」；${missing.size} 个动作在动作库找不到（${missing.take(3).joinToString("、")}）已按名字保留")
                 }
             }.onFailure { say("保存失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    // ---------- QJ-TRAINING-PLAN-UX-V1：改名 / 批量复制 / 用户模板 ----------
+    fun rename(uuid: String, name: String) {
+        viewModelScope.launch {
+            runCatching { repo.renamePlan(uuid, name) }
+                .onSuccess { say("已改名为「${name.trim()}」") }
+                .onFailure { say("改名失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun copySavedDay(
+        planUuid: String,
+        sourceWeekday: Int,
+        targetWeekdays: List<Int>,
+        strategy: com.qingji.app.domain.PlanDayBatchCopier.Strategy
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                repo.copyDayToWeekdays(planUuid, sourceWeekday, targetWeekdays, strategy)
+            }.onSuccess { say("已应用到 ${targetWeekdays.size} 天，各天可独立修改") }
+                .onFailure { say("复制失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun saveTemplate(name: String, days: List<com.qingji.app.data.local.TrainingTemplateData.TemplateDay>) {
+        viewModelScope.launch {
+            runCatching { repo.saveTemplate(name, days) }
+                .onSuccess { say("已存为模板「${name.trim()}」") }
+                .onFailure { say("存模板失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun applyTemplate(uuid: String) {
+        viewModelScope.launch {
+            runCatching { repo.applyTemplate(uuid) }
+                .onSuccess { say("已套用模板并启用新计划") }
+                .onFailure { say("套用失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun deleteTemplate(uuid: String) {
+        viewModelScope.launch {
+            runCatching { repo.deleteTemplate(uuid) }
+                .onSuccess { say("已删除模板") }
+                .onFailure { say("删除失败：${it.message ?: "未知错误"}") }
         }
     }
 

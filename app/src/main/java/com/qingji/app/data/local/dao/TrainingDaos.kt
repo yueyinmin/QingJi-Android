@@ -10,6 +10,7 @@ import com.qingji.app.data.local.entity.LibraryMeta
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.TrainingTemplateEntity
 import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
@@ -115,6 +116,16 @@ interface TrainingPlanDao {
     )
     suspend fun casSetActive(uuid: String, active: Boolean, baseVersion: Long, now: Long): Int
 
+    /**
+     * QJ-TRAINING-PLAN-UX-V1：只改计划名，不碰 source/isActive。
+     * 不能复用 casReplaceContent —— 那会覆盖 source，破坏 history:<uuid> 防重与 UI 来源标签。
+     */
+    @Query(
+        """UPDATE training_plan SET name = :name, version = version + 1,
+        updatedAt = :now WHERE uuid = :uuid AND version = :baseVersion"""
+    )
+    suspend fun casRename(uuid: String, name: String, baseVersion: Long, now: Long): Int
+
     /** 阶段 E：整包替换父计划内容，子表写入由调用方在同一事务内完成。 */
     @Query(
         """UPDATE training_plan SET name = :name, source = :source,
@@ -159,6 +170,10 @@ interface TrainingPlanDayDao {
 
     @Query("SELECT * FROM training_plan_day WHERE planUuid = :planUuid ORDER BY weekday ASC")
     suspend fun findByPlan(planUuid: String): List<TrainingPlanDay>
+
+    /** QJ-TRAINING-PLAN-UX-V1：批量复制时把目标日从休息日改成训练日并同步标题。 */
+    @Query("UPDATE training_plan_day SET title = :title, isRest = 0 WHERE id = :id")
+    suspend fun markDayTraining(id: Long, title: String)
 
     @Query("DELETE FROM training_plan_day WHERE planUuid = :planUuid")
     suspend fun deleteByPlan(planUuid: String)
@@ -313,6 +328,28 @@ interface WorkoutCardioDetailDao {
     suspend fun deleteBySession(sessionUuid: String)
 
     @Query("DELETE FROM workout_cardio_detail")
+    suspend fun clearAll()
+}
+
+/** QJ-TRAINING-PLAN-UX-V1：用户训练日模板（独立于训练计划，不参与激活/历史）。 */
+@Dao
+interface TrainingTemplateDao {
+    @Query("SELECT * FROM training_plan_template ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<TrainingTemplateEntity>>
+
+    @Query("SELECT * FROM training_plan_template ORDER BY updatedAt DESC")
+    suspend fun findAll(): List<TrainingTemplateEntity>
+
+    @Query("SELECT * FROM training_plan_template WHERE uuid = :uuid LIMIT 1")
+    suspend fun findByUuid(uuid: String): TrainingTemplateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: TrainingTemplateEntity)
+
+    @Query("DELETE FROM training_plan_template WHERE uuid = :uuid")
+    suspend fun deleteByUuid(uuid: String)
+
+    @Query("DELETE FROM training_plan_template")
     suspend fun clearAll()
 }
 

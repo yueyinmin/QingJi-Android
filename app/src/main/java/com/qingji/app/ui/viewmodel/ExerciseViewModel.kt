@@ -64,7 +64,10 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
                     uuid = a.uuid, name = a.name, englishName = a.englishName,
                     exerciseType = a.exerciseType, category = a.category,
                     isStretch = a.isStretch, recordTypeStored = a.recordType,
-                    favorite = a.isFavorite, recentOrder = order[a.name] ?: Int.MAX_VALUE
+                    favorite = a.isFavorite, recentOrder = order[a.name] ?: Int.MAX_VALUE,
+                    // QJ-TRAINING-PLAN-UX-V1：统一数据源缺这三/四项会让肌群搜索与图示失效。
+                    primaryMuscles = a.primaryMuscles, equipment = a.equipment,
+                    assetPath = a.assetPath
                 )
             }
             com.qingji.app.domain.UnifiedExerciseOptionFactory.merge(presetOpts, actionOpts)

@@ -30,6 +30,7 @@ import com.qingji.app.data.local.dao.ExerciseDao
 import com.qingji.app.data.local.dao.LibraryMetaDao
 import com.qingji.app.data.local.dao.TrainingPlanDao
 import com.qingji.app.data.local.dao.TrainingPlanDayDao
+import com.qingji.app.data.local.dao.TrainingTemplateDao
 import com.qingji.app.data.local.dao.PlanExerciseDao
 import com.qingji.app.data.local.dao.WorkoutSessionDao
 import com.qingji.app.data.local.dao.WorkoutExerciseDao
@@ -68,6 +69,7 @@ import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.LibraryMeta
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.TrainingTemplateEntity
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.data.local.entity.WorkoutExercise
@@ -138,6 +140,7 @@ class Converters {
         LibraryMeta::class,
         TrainingPlan::class,
         TrainingPlanDay::class,
+        TrainingTemplateEntity::class,
         PlanExercise::class,
         WorkoutSession::class,
         WorkoutExercise::class,
@@ -168,7 +171,7 @@ class Converters {
         AiProposalExecutionEntity::class,
         AiOperationLogEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -196,6 +199,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun trainingPlanDao(): TrainingPlanDao
     abstract fun trainingPlanDayDao(): TrainingPlanDayDao
+    abstract fun trainingTemplateDao(): TrainingTemplateDao
     abstract fun planExerciseDao(): PlanExerciseDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
     abstract fun workoutExerciseDao(): WorkoutExerciseDao
@@ -546,7 +550,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
                 MIGRATION_20_21,
                 MIGRATION_21_22,
-                MIGRATION_22_23
+                MIGRATION_22_23,
+                MIGRATION_23_24
             )
         }
 
@@ -1024,6 +1029,26 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_ai_operation_log_idempotencyKey` " +
                         "ON `ai_operation_log` (`idempotencyKey`)"
+                )
+            }
+        }
+
+        /**
+         * QJ-TRAINING-PLAN-UX-V1（Room 23→24）：用户训练日模板独立表。
+         * 不碰 training_plan 三张表，历史训练与正在执行的训练完全不受影响。
+         */
+        internal val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `training_plan_template` (
+                    `uuid` TEXT NOT NULL,
+                    `name` TEXT NOT NULL,
+                    `snapshotJson` TEXT NOT NULL DEFAULT '',
+                    `source` TEXT NOT NULL DEFAULT 'custom',
+                    `createdAt` INTEGER NOT NULL DEFAULT 0,
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`uuid`)
+                    )"""
                 )
             }
         }

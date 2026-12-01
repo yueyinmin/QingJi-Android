@@ -12,6 +12,7 @@ import com.qingji.app.data.local.entity.LibraryMeta
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.TrainingTemplateEntity
 import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
@@ -57,6 +58,7 @@ class TrainingRepository(
     private val planDao = db.trainingPlanDao()
     private val planDayDao = db.trainingPlanDayDao()
     private val planExerciseDao = db.planExerciseDao()
+    private val templateDao = db.trainingTemplateDao()
     private val sessionDao = db.workoutSessionDao()
     private val workoutExerciseDao = db.workoutExerciseDao()
     private val workoutCardioDao = db.workoutCardioDetailDao()
@@ -410,6 +412,7 @@ class TrainingRepository(
         val uuid = "plan-${java.util.UUID.randomUUID()}"
         val now = System.currentTimeMillis()
         val library = exerciseDao.findAll()
+        val byUuid = library.associateBy { it.uuid }
         db.withTransaction {
             // 阶段 E：被停用的旧计划也递增版本，保证所有写入入口都有版本痕迹。
             planDao.deactivateAllWithVersion(now)
@@ -442,7 +445,10 @@ class TrainingRepository(
                         // 预置模板没填 targets → 沿用原来的 3组×10次×0kg，行为不变。
                         val t = tplDay.targets?.get(exerciseName)
                         val cardioCfg = tplDay.cardioTargets?.get(exerciseName)
-                        val libExercise = library.firstOrNull { it.name == exerciseName }
+                        // QJ-TRAINING-PLAN-UX-V1：稳定 UUID 优先，老模板/名字兜底。
+                        val uuid = tplDay.exerciseUuids.getOrNull(i).takeUnless { it.isNullOrBlank() }
+                        val libExercise = if (uuid != null) byUuid[uuid]
+                            else library.firstOrNull { it.name == exerciseName }
                         val resolvedType = com.qingji.app.domain.TrainingTypeResolver.resolve(
                             persistedRecordType = libExercise?.recordType, name = exerciseName,
                             englishName = libExercise?.englishName, exerciseType = libExercise?.exerciseType,
@@ -475,6 +481,109 @@ class TrainingRepository(
 
     suspend fun useTemplate(template: TrainingTemplateData.Template): String =
         activatePlan(template.name, "template:${template.id}", template.days)
+
+    // ============================================================
+    // QJ-TRAINING-PLAN-UX-V1：计划改名 / 训练日批量复制 / 用户模板
+    // ============================================================
+
+    /** 只改计划名：不动 source、isActive，也不回写任何 WorkoutSession.source 快照。 */
+    suspend fun renamePlan(uuid: String, name: String) {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "计划名不能为空" }
+        val now = System.currentTimeMillis()
+        val affected = db.withTransaction {
+            val plan = planDao.findByUuid(uuid) ?: return@withTransaction 0
+            planDao.casRename(uuid, trimmed, plan.version, now)
+        }
+        if (affected == 0) throw com.qingji.app.domain.PlanVersionConflictException()
+    }
+
+    /**
+     * 把某个已保存计划的一天复制到多个星期。每次复制生成独立的 PlanExercise 行，
+     * 绝不复用自增 id（REPLACE 会覆盖源行）。
+     */
+    suspend fun copyDayToWeekdays(
+        planUuid: String,
+        sourceWeekday: Int,
+        targetWeekdays: Collection<Int>,
+        strategy: com.qingji.app.domain.PlanDayBatchCopier.Strategy
+    ) {
+        val now = System.currentTimeMillis()
+        val ok = db.withTransaction {
+            val plan = planDao.findByUuid(planUuid) ?: return@withTransaction false
+            val days = planDayDao.findByPlan(planUuid)
+            val sourceDay = days.firstOrNull { it.weekday == sourceWeekday } ?: return@withTransaction false
+            val sourceItems = planExerciseDao.findByDay(sourceDay.id)
+                .sortedBy { it.orderInDay }
+            if (sourceItems.isEmpty()) return@withTransaction false
+
+            val targets = targetWeekdays.distinct().filter { it in 1..7 && it != sourceWeekday }
+            if (targets.isEmpty()) return@withTransaction true
+
+            targets.forEach { weekday ->
+                val targetDay = days.firstOrNull { it.weekday == weekday }
+                val targetDayId = if (targetDay != null) targetDay.id else planDayDao.insertOne(
+                    TrainingPlanDay(
+                        planUuid = planUuid,
+                        weekday = weekday,
+                        title = sourceDay.title,
+                        isRest = false
+                    )
+                )
+                // 关键：只写 plan_exercise 不够，目标日原本是休息日时 UI 仍显示「休息」。
+                // 必须同步把 training_plan_day 改成训练日，并复制来源标题。
+                planDayDao.markDayTraining(targetDayId, sourceDay.title)
+                val existing = planExerciseDao.findByDay(targetDayId)
+                val toInsert = if (strategy == com.qingji.app.domain.PlanDayBatchCopier.Strategy.OVERWRITE) {
+                    if (existing.isNotEmpty()) planExerciseDao.deleteByDayIds(listOf(targetDayId))
+                    sourceItems.map { it.copy(id = 0L, dayId = targetDayId) }
+                } else {
+                    val existingKeys = existing.map { it.exerciseUuid.ifBlank { it.exerciseNameSnapshot } }.toSet()
+                    val nextOrder = (existing.maxOfOrNull { it.orderInDay } ?: -1) + 1
+                    sourceItems.mapIndexedNotNull { i, item ->
+                        val key = item.exerciseUuid.ifBlank { item.exerciseNameSnapshot }
+                        if (key in existingKeys) null
+                        else item.copy(id = 0L, dayId = targetDayId, orderInDay = nextOrder + i)
+                    }
+                }
+                if (toInsert.isNotEmpty()) planExerciseDao.insertAll(toInsert)
+            }
+            // 改名法只用来推进 CAS 版本，让在途提案立即变 STALE。
+            planDao.casRename(planUuid, plan.name, plan.version, now) == 1
+        }
+        if (!ok) throw com.qingji.app.domain.PlanVersionConflictException()
+    }
+
+    fun observeTemplates(): Flow<List<TrainingTemplateEntity>> = templateDao.observeAll()
+
+    /** 保存当前训练日安排为模板；套用时永远生成新计划，模板本身不会被改动。 */
+    suspend fun saveTemplate(name: String, days: List<TrainingTemplateData.TemplateDay>): String {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "模板名不能为空" }
+        require(days.any { it.exerciseNames.isNotEmpty() }) { "至少要有一天安排才能存模板" }
+        val now = System.currentTimeMillis()
+        val uuid = "tpl-${java.util.UUID.randomUUID()}"
+        templateDao.upsert(
+            TrainingTemplateEntity(
+                uuid = uuid,
+                name = trimmed,
+                snapshotJson = com.qingji.app.domain.TrainingTemplateSnapshot.encode(days),
+                source = "user",
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+        return uuid
+    }
+
+    suspend fun applyTemplate(uuid: String): String {
+        val template = templateDao.findByUuid(uuid) ?: throw IllegalArgumentException("模板不存在或已删除")
+        val days = com.qingji.app.domain.TrainingTemplateSnapshot.decode(template.snapshotJson)
+        require(days.isNotEmpty()) { "模板内容为空" }
+        return activatePlan(template.name, "user_template:$uuid", days)
+    }
+
+    suspend fun deleteTemplate(uuid: String) = templateDao.deleteByUuid(uuid)
 
     /**
      * v1.4 健康体系（工单 4.5）：把一场历史训练复制为「我的计划」（默认不激活）。

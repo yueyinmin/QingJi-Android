@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.TrainingTemplateData
 import com.qingji.app.data.local.entity.ExerciseEntity
+import com.qingji.app.domain.PlanDayBatchCopier
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.PageTopBar
@@ -89,6 +90,7 @@ fun TrainingPlanScreen(
     val days by vm.activePlanDays.collectAsState()
     val planExercises by vm.planExercises.collectAsState()
     val library by vm.exercises.collectAsState()
+    val templates by vm.templates.collectAsState()
     val message by vm.message.collectAsState()
     // v1.4 健康体系：最近训练列表，供「从历史训练生成计划」选择
     val recentSessions by vm.sessions.collectAsState()
@@ -102,6 +104,14 @@ fun TrainingPlanScreen(
     var exerciseQuery by remember { mutableStateOf("") }
     var exerciseCategory by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    // QJ-TRAINING-PLAN-UX-V1：改名 / 已保存计划的批量复制
+    var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var savedCopySource by remember { mutableStateOf<Int?>(null) }
+    var savedCopyTargets by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var savedCopyStrategy by remember {
+        mutableStateOf(PlanDayBatchCopier.Strategy.OVERWRITE)
+    }
     // QJ 动态列表治理：历史训练的日期筛选（null = 默认最近5次；选了则看该日全部）
     var historyFilterDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
     var showHistoryDatePicker by remember { mutableStateOf(false) }
@@ -139,12 +149,20 @@ fun TrainingPlanScreen(
                     Text("还没启用计划。选一个模板，或者自己排一周。",
                         fontSize = TextSizes.Body, color = TextSecondary)
                 } else {
-                    Text(active!!.name, fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold, color = QingJiGreen)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(active!!.name, fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, color = QingJiGreen,
+                            modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            renameTarget = active!!.uuid to active!!.name
+                            renameInput = active!!.name
+                        }) { Text("重命名", fontSize = TextSizes.Caption, color = QingJiGreen) }
+                    }
                     Spacer(Modifier.height(10.dp))
                     days.sortedBy { it.weekday }.forEach { d ->
                         val count = planExercises.count { it.dayId == d.id }
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
                             Text(WEEKDAYS[d.weekday - 1], fontSize = TextSizes.Caption,
                                 color = TextSecondary, modifier = Modifier.weight(1f))
                             Text(
@@ -152,6 +170,10 @@ fun TrainingPlanScreen(
                                 fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(3f)
                             )
+                            TextButton(onClick = {
+                                savedCopySource = d.weekday
+                                savedCopyTargets = emptySet()
+                            }) { Text("复制", fontSize = TextSizes.Caption, color = QingJiGreen) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -182,6 +204,28 @@ fun TrainingPlanScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+
+            if (templates.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text("我的训练日模板", fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                templates.forEach { t ->
+                    SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.name, fontSize = TextSizes.Body, color = TextPrimary,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = { vm.applyTemplate(t.uuid) }) {
+                                Text("套用", fontSize = TextSizes.Caption, color = QingJiGreen)
+                            }
+                            TextButton(onClick = { vm.deleteTemplate(t.uuid) }) {
+                                Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
             }
 
             PrimaryButton(
@@ -273,6 +317,10 @@ fun TrainingPlanScreen(
                                     },
                                     fontSize = TextSizes.Tiny, color = TextSecondary)
                             }
+                            TextButton(onClick = {
+                                renameTarget = p.uuid to p.name
+                                renameInput = p.name
+                            }) { Text("改名", fontSize = TextSizes.Caption, color = QingJiGreen) }
                             TextButton(onClick = { vm.reactivate(p.uuid) }) {
                                 Text("重新启用", fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
@@ -322,6 +370,95 @@ fun TrainingPlanScreen(
             onDismiss = { pendingDelete = null }
         ) {
             Text("只删计划安排，已经保存的训练记录不会动。", fontSize = 14.sp, color = TextPrimary)
+        }
+    }
+
+    renameTarget?.let { (uuid, oldName) ->
+        AppDialog(
+            title = "给计划改名",
+            confirmText = "保存",
+            onConfirm = {
+                if (renameInput.trim().isNotBlank()) vm.rename(uuid, renameInput.trim())
+                renameTarget = null
+            },
+            onDismiss = { renameTarget = null }
+        ) {
+            Text("原名称：$oldName", fontSize = TextSizes.Caption, color = TextSecondary)
+            Spacer(Modifier.height(8.dp))
+            BasicTextField(
+                value = renameInput,
+                onValueChange = { renameInput = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(Dimens.ItemCorner))
+                    .background(DividerColor.copy(alpha = 0.45f))
+                    .padding(10.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("只改名字，历史训练记录与来源关联不受影响。",
+                fontSize = TextSizes.Tiny, color = TextSecondary)
+        }
+    }
+
+    savedCopySource?.let { source ->
+        AppDialog(
+            title = "把${WEEKDAYS[source - 1]}复制到",
+            confirmText = "应用",
+            onConfirm = {
+                if (savedCopyTargets.isNotEmpty() && active != null) {
+                    vm.copySavedDay(active!!.uuid, source, savedCopyTargets.toList(), savedCopyStrategy)
+                }
+                savedCopySource = null
+            },
+            onDismiss = { savedCopySource = null }
+        ) {
+            Text("选目标星期（可多选）", fontSize = TextSizes.Caption, color = TextSecondary)
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                (1..7).filter { it != source }.chunked(3).forEach { chunk ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        chunk.forEach { wd ->
+                            val selected = wd in savedCopyTargets
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Dimens.PillCorner))
+                                    .background(if (selected) QingJiGreen else QingJiGreenLight)
+                                    .clickable {
+                                        savedCopyTargets = if (selected) savedCopyTargets - wd else savedCopyTargets + wd
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(WEEKDAYS[wd - 1], fontSize = TextSizes.Tiny, maxLines = 1,
+                                    color = if (selected) CardWhite else QingJiGreen)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("目标日已有动作时", fontSize = TextSizes.Caption, color = TextSecondary)
+            listOf(
+                PlanDayBatchCopier.Strategy.OVERWRITE to "覆盖：替换原有动作",
+                PlanDayBatchCopier.Strategy.MERGE to "合并：追加不重复的动作"
+            ).forEach { (strategy, label) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().clickable { savedCopyStrategy = strategy }
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (savedCopyStrategy == strategy) "● " else "○ ", color = QingJiGreen)
+                    Text(label, fontSize = TextSizes.Body, color = TextPrimary)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("复制后每一天都可独立修改；历史训练不受影响。",
+                fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }
 

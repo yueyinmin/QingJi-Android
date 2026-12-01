@@ -24,6 +24,11 @@ object TrainingTemplateData {
         val title: String,
         val exerciseNames: List<String>,
         /**
+         * QJ-TRAINING-PLAN-UX-V1：与 exerciseNames 一一对应的稳定动作 UUID。
+         * 空串表示老模板/名字兜底；新建计划优先按 UUID 解析，避免动作改名断链。
+         */
+        val exerciseUuids: List<String> = emptyList(),
+        /**
          * QJ 训练联动：每个动作的目标参数（组数, 次数, 重量kg），按动作名索引。
          * null = 沿用模板默认（3组×10次×0kg）；UI 编辑器会填它。
          * 预置模板不传此参数，行为完全不变。

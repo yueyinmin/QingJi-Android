@@ -193,7 +193,8 @@ class BackupManager(
             planExercises = db.planExerciseDao().findAll(),
             sessions = db.workoutSessionDao().findAll(),
             workoutExercises = db.workoutExerciseDao().findAll(),
-            cardioDetails = db.workoutCardioDetailDao().findAll()
+            cardioDetails = db.workoutCardioDetailDao().findAll(),
+            templates = db.trainingTemplateDao().findAll()
         )
         // v4：自律模块 7 张表整包带走，换手机不丢自律记录（settings 用已有的 getAll()）
         val selfDiscipline = SelfDisciplineBackup(
@@ -775,6 +776,7 @@ class BackupManager(
             target.workoutSessionDao().clearAll()
             target.workoutExerciseDao().clearAll()
             target.workoutCardioDetailDao().clearAll()
+            target.trainingTemplateDao().clearAll()
             // B1.1.2：训练段「已清表、未灌入」的中途点注入异常，验证整事务回滚。
             restoreHook()
             if (t.plans.isNotEmpty()) target.trainingPlanDao().insertAll(t.plans)
@@ -783,6 +785,7 @@ class BackupManager(
             if (t.sessions.isNotEmpty()) target.workoutSessionDao().insertAll(t.sessions)
             if (t.workoutExercises.isNotEmpty()) target.workoutExerciseDao().insertAll(t.workoutExercises)
             if (t.cardioDetails.isNotEmpty()) target.workoutCardioDetailDao().insertAll(t.cardioDetails)
+            t.templates.forEach { target.trainingTemplateDao().upsert(it) }
         }
 
         // ---------- v4 自律段 ----------
