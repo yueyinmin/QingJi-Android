@@ -127,7 +127,7 @@ object Motion {
 // ============================================================
 
 /**
- * 按下时轻微缩小到 96%。
+ * 按下时轻微缩小到 95%。
  *
  * 以前按钮只有系统自带的涟漪（很多自定义 Box 按钮根本看不到涟漪），
  * 按下去没有任何反应，像点在一张图上。
@@ -151,6 +151,22 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
         scaleY = scale
     }.clickable(
         interactionSource = interaction,
+        indication = null,
+        enabled = enabled,
+        onClick = onClick
+    )
+}
+
+/**
+ * 无涟漪点击：保留点击行为，但去掉 Material 默认的灰色块状高亮。
+ *
+ * 用于设置项这类「点了要么进页面、要么只是选中」的行——用户反馈点击时
+ * 灰块一闪很突兀；选中态本身由文字颜色 / 勾选图标 / 展开子项表达，不需要
+ * 额外的矩形高亮。与 pressable 的区别：这里不缩放，纯去反馈。
+ */
+fun Modifier.clickableNoRipple(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+    this.clickable(
+        interactionSource = remember { MutableInteractionSource() },
         indication = null,
         enabled = enabled,
         onClick = onClick

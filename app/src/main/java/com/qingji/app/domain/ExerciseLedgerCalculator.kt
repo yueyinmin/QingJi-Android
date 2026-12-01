@@ -60,14 +60,20 @@ object ExerciseLedgerCalculator {
     ): Summary {
         val from = ExerciseRangeCalculator.rangeStart(range, today)
         val picked = rows.filter { it.date >= from && it.date <= today }
-        val byKind = picked
+        // 历史坏数据可能出现同一 sourceId 的 CARDIO/STRENGTH 双行；统计层做最后一道去重，
+        // 同一场次只保留 updatedAt 最新的一行，避免来源切换残留导致双计。
+        val deduped = picked
+            .groupBy { it.sourceId }
+            .mapValues { (_, list) -> list.maxByOrNull { it.updatedAt } ?: list.first() }
+            .values
+        val byKind = deduped
             .groupBy { kindOf(it.sourceType) }
             .map { (kind, list) -> KindTotal(kind, list.sumOf { it.caloriesGross }) }
             .sortedByDescending { it.kcal }
         return Summary(
-            count = picked.size,
-            minutes = picked.sumOf { it.durationSeconds } / 60,
-            kcal = picked.sumOf { it.caloriesGross },
+            count = deduped.size,
+            minutes = deduped.sumOf { it.durationSeconds } / 60,
+            kcal = deduped.sumOf { it.caloriesGross },
             label = when (range) {
                 ExerciseRangeCalculator.RANGE_DAY -> "今日"
                 ExerciseRangeCalculator.RANGE_MONTH -> "近 30 天"

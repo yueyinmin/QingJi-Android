@@ -53,12 +53,12 @@ import com.qingji.app.ui.theme.pressable
  * ============================================================
  * 底部中间「+」弹出的记录面板（v3.2 按吃有数的排法重做）
  * ------------------------------------------------------------
- * 从上到下三层（v1.5 压缩版）：
+ * 从上到下四层（v9 重排）：
  * 1. 柔和绿渐变横幅「扫描食物」→ 拍照 AI 识别；
- * 2. 「日常记录」8 宫格（v1.5：原「饮食快捷」+「日常管理」合并）：语音输入 / 文字录入 /
- *    扫条形码 / 食物库 / 记录喝水 / 每日打卡 / 睡眠记录 / 自律管理；
- * 3. 2×2 浅底宽卡：开始训练 / 记录有氧 / 记录体重 / 体型照片。
- *    v1.5 底部悬浮关闭键删除——下滑或点遮罩即可关闭。
+ * 2. 2 行 4 列图标网格：语音输入 / 文字录入 / 扫条形码 / 食物库，
+ *    记录喝水 / 每日打卡 / 冲动记录 / 目标偏离（同一套卡片等比缩小）；
+ * 3. 2×2 浅底宽卡：记录运动 / 记录体重 / 开始训练 / 记录有氧；
+ * 4. 体型照片链接 + 悬浮关闭键。
  *
  * v3.2.2：用户要「参考图那种多彩」，这里改回固定语义色，
  * 颜色统一从 ui/theme/Color.kt 的 MultiColor 取，不随主题色开关变。
@@ -79,10 +79,12 @@ fun AddRecordSheet(
     onBarcode: () -> Unit,
     /** 直接记一杯水（默认 200ml） */
     onWater: () -> Unit = {},
-    /** 训练中心 P0：开始一次力量训练 */
+    /** 训练中心：开始一次力量训练（保留兼容，主入口已改为运动二级弹窗） */
     onStartTraining: () -> Unit = {},
-    /** 训练中心 P0：记录有氧，直接复用现有「记录运动」流程，不另做新页 */
+    /** 训练中心：记录有氧（保留兼容，主入口已改为运动二级弹窗） */
     onAerobic: () -> Unit = {},
+    /** 运动二级弹窗：选择「记录有氧 / 开始训练」 */
+    onExercise: () -> Unit = {},
     /** 进进展页更新体型照片 */
     onBodyPhoto: () -> Unit = {},
     /** 健康体系 V1.1：睡眠记录（工单 9，记一笔直达，不先进设置页） */
@@ -126,8 +128,7 @@ fun AddRecordSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
-                .padding(top = 4.dp)
-                .padding(bottom = 10.dp)
+                .padding(bottom = 12.dp)
         ) {
             // ---------- A. 主入口：扫描食物（v1.4 方案 A：明显加大视觉面积） ----------
             // 工单 2.2：横向大卡片、占据最明显视觉面积、不缩成普通宫格按钮。
@@ -141,7 +142,7 @@ fun AddRecordSheet(
                         )
                     )
                     .pressable { go(onImage) }
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -159,20 +160,14 @@ fun AddRecordSheet(
                     )
                 }
                 Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "扫描食物",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "拍照 AI 识别，智能估算热量",
-                        fontSize = 12.sp,
-                        color = Color.White.copy(alpha = 0.88f)
-                    )
-                }
+                // QJ-HEALTH-DATE-WATER-004：删掉标题下的重复辅助小字，只留记录类型名称
+                Text(
+                    text = "扫描食物",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.weight(1f)
+                )
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -189,8 +184,9 @@ fun AddRecordSheet(
                 }
             }
 
-            // ---------- B. 日常记录区（v1.5：原「饮食快捷」+「日常管理」合并为 8 宫格） ----------
-            SectionLabel("日常记录")
+            // ---------- B. 饮食快捷区（工单 2.2 B）----------
+            // 分区小标题已按用户要求移除，只保留功能入口；用间距维持分组感
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SheetIconCard("语音输入", Icons.Outlined.Mic, MultiColor.Voice, Modifier.weight(1f)) {
                     go(onVoice)
@@ -205,7 +201,11 @@ fun AddRecordSheet(
                     go(onSearchFood)
                 }
             }
-            Spacer(Modifier.height(6.dp))
+
+            // ---------- C. 日常管理区（工单 2.2 C）：喝水 / 每日打卡 / 睡眠 / 自律管理 ----------
+            // v1.4：每日打卡只有一个入口；冲动记录、目标偏离并入「自律管理」；
+            // 睡眠从记一笔直达（工单 9）。
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SheetIconCard("记录喝水", Icons.Outlined.WaterDrop, MultiColor.Drink, Modifier.weight(1f)) {
                     go(onWater)
@@ -221,17 +221,12 @@ fun AddRecordSheet(
                 }
             }
 
-            // ---------- C. 运动与身体区（工单 2.2 D）：四宫格，删除重复「记录运动」 ----------
-            // 原来的「记录运动」「记录有氧」两个入口跳的是同一个页面（重复），
-            // 按工单只保留「记录有氧」；力量训练继续走「开始训练」。
+            // ---------- D. 运动与身体区：运动入口统一，二级弹窗分流 ----------
+            // 力量/有氧不再并排两张卡；点「运动」由 Root 弹二级选择，避免误点。
             Spacer(Modifier.height(8.dp))
-            SectionLabel("运动与身体")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.weight(1f)) {
-                    go(onStartTraining)
-                }
-                SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.weight(1f)) {
-                    go(onAerobic)
+                SheetWideCard("运动", "🏃", MultiColor.Exercise, Modifier.fillMaxWidth()) {
+                    go(onExercise)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -244,9 +239,43 @@ fun AddRecordSheet(
                 }
             }
 
-            // v9/v1.4：原「更新我的体型照片」链接并入上方四宫格的「体型照片」卡。
-            // v1.5：底部悬浮关闭键删除——下滑或点遮罩即可关闭，弹层整体变矮。
-            Spacer(Modifier.height(4.dp))
+            // QJ-HEALTH-DATE-WATER-004：删掉底部常驻 X 关闭键，压缩弹窗高度。
+            // 关闭能力保留：下拉 / 点遮罩 / 系统返回键都走 ModalBottomSheet 的 onDismissRequest。
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 运动二级选择：记一笔 → 运动 → 记录有氧 / 开始训练。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExerciseChoiceSheet(
+    onDismiss: () -> Unit,
+    onAerobic: () -> Unit,
+    onStartTraining: () -> Unit
+) {
+    val go: (() -> Unit) -> Unit = { action -> onDismiss(); action() }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CardWhite,
+        contentColor = TextPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 20.dp)
+        ) {
+            Text("运动", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(12.dp))
+            SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.fillMaxWidth()) {
+                go(onAerobic)
+            }
+            Spacer(Modifier.height(8.dp))
+            SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.fillMaxWidth()) {
+                go(onStartTraining)
+            }
         }
     }
 }
@@ -325,35 +354,16 @@ private fun SheetWideCard(
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = color,
-                maxLines = 1
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(color),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(text = "去记录", fontSize = 11.sp, color = color)
-            }
-        }
-        Text(text = emoji, fontSize = 24.sp)
+        // QJ-HEALTH-DATE-WATER-004：删「去记录」辅助小字 + 箭头，只留类型名 + 图标
+        Text(
+            text = title,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        Text(text = emoji, fontSize = 22.sp)
     }
 }
 

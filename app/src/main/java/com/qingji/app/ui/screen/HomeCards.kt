@@ -1,7 +1,12 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +16,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,6 +31,7 @@ import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +66,7 @@ import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -76,6 +89,11 @@ internal fun TodaySummaryCard(
     waterGoal: Int = 3200,
     showWater: Boolean = true,
     animateProgress: Boolean = true,
+    /** QJ-PROGRESS-V2：进度条特效样式，默认 simple 保持旧版静态视觉 */
+    progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
+        com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
+    /** QJ-WATERCUP-V2：水杯动效开关（独立于进度条动效） */
+    waterCupAnimation: Boolean = true,
     /** 水杯气泡量（设置里可调）：0 关 / 1 少 / 2 标准 / 3 多 */
     waterBubbles: Int = 2,
     /** v3.4.0 R5：关掉后运动消耗不计入预计热量缺口 */
@@ -142,22 +160,34 @@ internal fun TodaySummaryCard(
     // 右侧高水杯上挂的完成度百分比
     val waterPercent = (state.waterMl * 100 / goalWater.coerceAtLeast(1)).coerceIn(0, 100)
 
+    // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
+    // 右侧贯穿的高水杯原样保留（主人明确：别去掉水杯，只改今日剩余那块）。
+    // 左侧顺序：标题行 → 大数字 → 运动消耗橙字 → 进度条 → 已吃/缺口 → 营养素。
     SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             // 右侧水杯跟卡片上下居中，不要贴着顶边或底边
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 左栏：热量 / 营养素 / 断食条；右栏：一根贯穿卡片的高水杯
+            // 左栏：热量 / 营养素；右栏：一根贯穿卡片的高水杯
             Column(modifier = Modifier.weight(1f)) {
+        // ---------- 标题行：今日剩余 ›  |  减脂胶囊 ----------
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = s("今日剩余"), fontSize = 14.sp, color = TextSecondary)
-            Spacer(Modifier.weight(1f))
-            // v1.0.7：目标状态从顶栏挪进来，和「今日剩余」同一行、水杯上方
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = s("今日剩余"),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+            }
+            // v1.0.7：目标状态（减脂/增肌/保持）胶囊，和标题同一行
             Text(
                 text = when (goalMode) {
                     "gain" -> s("增肌")
@@ -175,7 +205,7 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
 
         // 数字变化时上下滚动一下：吃完记一笔，能明显看到剩余额度往下掉
         com.qingji.app.ui.components.AnimatedNumber(
@@ -188,44 +218,47 @@ internal fun TodaySummaryCard(
             suffix = " 千卡"
         )
 
+        // 运动消耗橙色小字（参考图样式）：有运动记录才出现，
+        // 补偿开着说明加成了多少额度，关着提示「未计补偿」，不再藏在小字里
+        if (state.exerciseKcal > 0.0) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = if (exerciseBonus > 0) {
+                    "运动消耗 ${state.exerciseKcal.toInt()} · 补偿 +$exerciseBonus"
+                } else {
+                    "运动消耗 ${state.exerciseKcal.toInt()} · 未计补偿"
+                },
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = WarnOrange
+            )
+        }
+
         Spacer(Modifier.height(10.dp))
 
-        // 进度条上叠一颗主题色小圆点，标出「吃到哪儿了」
-        Box(
-            modifier = Modifier.fillMaxWidth(),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            ThinProgressBar(progress = animatedProgress)
-            androidx.compose.foundation.layout.BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val dotX = (maxWidth - 8.dp) * animatedProgress.coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .padding(start = dotX)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(QingJiGreen)
-                )
-            }
-        }
+        // QJ-PROGRESS-V2：主 kcal 进度条使用七种特效。
+        // 原先叠在条上的小圆点已移除：它会盖住彗星光核/流光高光，让特效看起来「开了跟没开一样」；
+        // 进度位置现在由特效自身的末端光核表达，barHeight 加大到 10dp 让差异真正可见。
+        com.qingji.app.ui.components.StyledProgressBar(
+            progress = animatedProgress,
+            style = progressBarStyle,
+            barHeight = 10.dp,
+            // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
+            animationEnabled = true
+        )
         Spacer(Modifier.height(8.dp))
-        // 主数字已含运动补偿；这里的小字改成「纯饮食剩余」对照，
-        // 让主人看清多出来的额度是运动挣的（主数字 − 小字 = 运动加成）。
-        // 开关关闭时两者相等，运动加成显示 0，符合「关了不加额度」的规矩。
+        // 左边「已吃/预算」；右边「预期缺口」= 纯饮食剩余（不含运动补偿），
+        // 吃超了变红字「反超 N 千卡」。主数字含补偿、缺口不含，两处对照着看。
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // 参考图用「已吃/预算」的分数形式，比「已吃 xx 千卡」更省地方
             Text(text = "$eatenKcal/$goalKcal", fontSize = 12.sp, color = TextSecondary)
             Text(
-                text = if (exerciseBonus > 0) {
-                    "纯饮食剩 $remainingFoodOnly · 运动 +$exerciseBonus"
-                } else if (remainingFoodOnly >= 0) {
-                    "预计缺口 $remainingFoodOnly 千卡"
+                text = if (remainingFoodOnly >= 0) {
+                    "预期缺口：$remainingFoodOnly"
                 } else {
-                    "反超 ${-remainingFoodOnly} 千卡"
+                    "反超 ${-remainingFoodOnly}"
                 },
                 fontSize = 12.sp,
                 color = if (remainingFoodOnly >= 0) TextSecondary else DangerRed
@@ -233,11 +266,23 @@ internal fun TodaySummaryCard(
         }
 
         Spacer(Modifier.height(14.dp))
-        // 灰线隔开「预计热量缺口」和「营养素」，但不分成两块卡片
+        // 灰线隔开热量区和「营养素」，但不分成两块卡片
         androidx.compose.material3.HorizontalDivider(color = DividerColor)
         Spacer(Modifier.height(14.dp))
 
-        Text(text = s("营养素 (g)"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = s("营养素 (g)"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+        }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NutrientColumn(
@@ -245,6 +290,7 @@ internal fun TodaySummaryCard(
                 current = state.totalProtein.toInt(),
                 goal = profile?.proteinGoalG ?: 0,
                 dotColor = MacroProtein,
+                progressBarStyle = progressBarStyle,
                 modifier = Modifier.weight(1f)
             )
             NutrientColumn(
@@ -252,6 +298,7 @@ internal fun TodaySummaryCard(
                 current = state.totalCarb.toInt(),
                 goal = profile?.carbGoalG ?: 0,
                 dotColor = MacroCarb,
+                progressBarStyle = progressBarStyle,
                 modifier = Modifier.weight(1f)
             )
             NutrientColumn(
@@ -259,17 +306,14 @@ internal fun TodaySummaryCard(
                 current = state.totalFat.toInt(),
                 goal = profile?.fatGoalG ?: 0,
                 dotColor = MacroFat,
+                progressBarStyle = progressBarStyle,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // 饮水不再单独占一块 + 四颗快捷按钮：进度收进右侧的高水杯，
-        // 加水操作收进「快速记录喝水」弹层（点杯子打开），卡片更接近参考样式。
-
-
             } // 左栏 Column 结束
 
-            // 右栏：一根贯穿整张卡的高水杯，中间挂完成度胶囊，下面写「已喝/目标」
+            // 右栏：一根贯穿整张卡的高水杯，下面写「已喝/目标」（原样保留）
             if (showWater) {
                 Spacer(Modifier.width(12.dp))
                 Column(
@@ -291,12 +335,10 @@ internal fun TodaySummaryCard(
                             outlineColor = MultiColor.WaterOutline,
                             // 气泡用浅水蓝，不要纯白 —— 白色小圆点看着像杯身上的脏点
                             bubbleTint = MultiColor.WaterSurface.copy(alpha = 0.9f),
+                            // QJ-WATERCUP-V2：独立开关控制水杯动效
+                            animationEnabled = waterCupAnimation,
                             // v1.5：杯内容量数字整个去掉（主人不要杯内计量数字）
                         )
-                        // v1.0.10：水杯上叠的那个白色圆按钮去掉了。
-                        // 它只是个可拖拽的完成度胶囊（纯视觉、不改水量），
-                        // 在杯身上凭空多一个白圆，主人反馈「不正常」。
-                        // 完成度改到杯子下方的文字里，一眼能看懂，杯身保持干净。
                     }
                     Spacer(Modifier.height(6.dp))
                     // 紧凑写法，窄屏也不会被截成「3200 /」；顺带带上完成度
@@ -328,14 +370,15 @@ internal fun TodaySummaryCard(
         val freeRunning = freeStart > 0L && freeStart <= statusNow
         val freeScheduled = freeStart > 0L && freeStart > statusNow
         val fasting = com.qingji.app.domain.FastingRules.status(
-            now = java.time.LocalTime.now(),
+            // P1-05：断食时段按业务时区，与 FastingService 同口径
+            now = com.qingji.app.domain.AppClock.now().toLocalTime(),
             planHours = fastingPlanHours,
             eatStartMinute = fastingEatStart,
             eatEndMinute = fastingEatEnd,
             enabled = fastingEnabled && freeStart <= 0L   // 自由断食优先，方案状态让位
         )
         val fastingDaySet = fastingDays.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
-        val isFastingDay = java.time.LocalDate.now().dayOfWeek.value in fastingDaySet
+        val isFastingDay = com.qingji.app.domain.AppClock.today().dayOfWeek.value in fastingDaySet
 
         val freeClock = TimeFormat.clock((statusNow - freeStart) / 1000L)
         val streakState = when {
@@ -399,66 +442,56 @@ internal fun TodaySummaryCard(
 }
 
 
-/** 营养素一列：名称、进度、目标。 */
+/**
+ * 营养素一列（2026-11-18 参考新版式）：名称 → 大数字（目标额度）→ 进度条 → 已吃/目标。
+ * 大数字恒显目标，动的是小字和进度条；吃超目标时大数字标红提醒。
+ * 档案没算过目标（=0）时兜底显示已吃，避免一列全是 0。
+ */
 @Composable
 internal fun NutrientColumn(
     name: String,
     current: Int,
     goal: Int,
-    /** 进度条下面那颗小圆点，用跟主题走的三大营养素色 */
+    /** 进度条用跟主题走的三大营养素色 */
     dotColor: Color,
+    /** QJ-PROGRESS-V2：与首页其它进度条共用特效样式 */
+    progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
+        com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
     modifier: Modifier = Modifier
 ) {
-    val percent = if (goal == 0) 0 else current * 100 / goal
+    val fraction = if (goal == 0) 0f else (current.toFloat() / goal).coerceIn(0f, 1f)
+    val overGoal = goal > 0 && current > goal
     Column(modifier = modifier) {
         Text(text = name, fontSize = 12.sp, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "$current/$goal",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
+            text = (if (goal > 0) goal else current).toString(),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (overGoal) DangerRed else TextPrimary
         )
         Spacer(Modifier.height(6.dp))
-        // v6：进度条按本列标注色（小圆点同款）做「浅 → 深」横向渐变，
-        // 不再是统一的主题绿；轨道照旧 DividerColor，超 100% 夹紧到满条。
-        val fraction = if (goal == 0) 0f else (current.toFloat() / goal).coerceIn(0f, 1f)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(DividerColor)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(dotColor.copy(alpha = 0.45f), dotColor)
-                        )
-                    )
-            )
-        }
-        // 参考图里每列下面还有百分比 + 一颗彩色小点
+        // QJ-PROGRESS-V2：营养素条接入同一套七种特效，颜色仍用本列标注色（浅→深渐变由特效色派生）
+        com.qingji.app.ui.components.StyledProgressBar(
+            progress = fraction,
+            color = dotColor,
+            barHeight = 6.dp,
+            style = progressBarStyle,
+            animationEnabled = true
+        )
+        // 小字是真正在动的数：已吃/目标
         Spacer(Modifier.height(5.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(text = "$percent%", fontSize = 10.sp, color = TextSecondary)
-        }
+        Text(
+            text = "$current/$goal",
+            fontSize = 11.sp,
+            color = if (overGoal) DangerRed else TextSecondary
+        )
     }
 }
 
 
 /** 一餐的卡片：列出这一餐吃过的每一条，右侧 × 可以删；整张卡片点进去看用餐详情。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MealCard(
     type: String,
@@ -466,8 +499,30 @@ internal fun MealCard(
     onDelete: (Long) -> Unit,
     onOpenDetail: () -> Unit,
     /** 是否在这一餐底部显示蛋白/碳水/脂肪的比例条（首页显示设置里可关） */
-    showMacro: Boolean = true
+    showMacro: Boolean = true,
+    /** 折叠态由外层按「日期+餐次」管理，切换日期不串状态 */
+    expanded: Boolean = true,
+    onToggleExpand: () -> Unit = {}
 ) {
+    // QJ 动态列表治理：每餐独立展开状态（前3条/查看全部），与整卡折叠相互独立
+    var expandedFoods by remember { mutableStateOf(false) }
+    // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
+    var selectedFoodId by remember { mutableStateOf<Long?>(null) }
+    val foodIds = items.map { it.id }
+    val rowRequesters = remember(foodIds) {
+        foodIds.associateWith { BringIntoViewRequester() }
+    }
+    LaunchedEffect(selectedFoodId, expanded, expandedFoods) {
+        val target = selectedFoodId ?: return@LaunchedEffect
+        // 整卡或列表折叠时目标行还没上屏，等展开后的重组再滚过去
+        rowRequesters[target]?.bringIntoView()
+    }
+    // 折叠箭头轻量旋转动画（不改测量高度）
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(180),
+        label = "meal_expand_arrow"
+    )
     // 四餐恢复参考图的固定语义色：早餐橙 / 午餐绿 / 晚餐蓝 / 加餐紫
     val badgeColor = when (type) {
         MealRules.BREAKFAST -> MultiColor.Breakfast
@@ -485,22 +540,27 @@ internal fun MealCard(
     val subtitle = items.sumOf { it.kcal }.toInt()
 
     SectionCard(
-        contentPadding = 14.dp,
-        modifier = Modifier.clickable { onOpenDetail() }
+        contentPadding = 14.dp
+        // 折叠改造：解除整卡统一点击，改为 header 折叠 / 右侧小计进详情 / 食物区保留滑动删除
     ) {
         // v10：右侧 44dp 让位取消——快捷按钮已默认收起，点开展开时浮到内容
         // 上层即可，主人明确「不要怕遮挡」；餐卡内容恢复满宽。
-        Column {
+        Column(modifier = Modifier.animateContentSize()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // 左侧：点餐次名/图标控制展开收起（带清晰点击区域，不误进详情）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .pressable { onToggleExpand() }
+                    .padding(vertical = 2.dp)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(30.dp)
-                        // 图标底板改成小圆角方形，和设置/我的页的图标语言统一
                         .clip(RoundedCornerShape(9.dp))
                         .background(badgeColor.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
@@ -519,20 +579,125 @@ internal fun MealCard(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "小计 $subtitle 千卡", fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.size(4.dp))
-                Text(text = "›", fontSize = 18.sp, color = TextSecondary)
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = TextSecondary,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = arrowRotation }
+                )
+            }
+            // 右侧：N 道菜 · 查看明细 ›（进详情）+ 小计热量；竖排避免窄屏挤压左侧餐次名
+            Column(horizontalAlignment = Alignment.End) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .pressable { onOpenDetail() }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "${items.size} 道菜 · 查看明细",
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(Modifier.size(2.dp))
+                    Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
+                }
+                Text(
+                    text = "小计 $subtitle 千卡",
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
 
+        // F 阶段：菜式摘要 chips（折叠/展开态都显示）。横滑不占主按钮宽度；
+        // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度写「⚠待核对」而不只靠颜色。
+        if (items.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.take(6).forEach { log ->
+                    val lowConfidence = log.aiConfidence?.let { it < 0.6 } == true
+                    val selected = selectedFoodId == log.id
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) QingJiGreenLight else PageBackground)
+                            .pressable {
+                                selectedFoodId = log.id
+                                if (!expanded) onToggleExpand()
+                                // 目标不在首屏 3 条里时先把列表展开，否则定位不到
+                                if (items.indexOfFirst { it.id == log.id } >= 3) expandedFoods = true
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = buildString {
+                                append(log.foodName)
+                                append(" ${log.kcal.toInt()} 千卡")
+                                when {
+                                    lowConfidence -> append("  ⚠待核对")
+                                    log.aiConfidence != null -> append("  ✓")
+                                }
+                            },
+                            fontSize = 11.sp,
+                            color = if (lowConfidence) WarnOrange else TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                if (items.size > 6) {
+                    Text(
+                        text = "+${items.size - 6} 道",
+                        fontSize = 11.sp,
+                        color = QingJiGreen,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .pressable {
+                                expandedFoods = !expandedFoods
+                                if (!expanded) onToggleExpand()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+
+        // 收起态隐藏食物明细，但保留餐次名/数量/小计热量与下方三大营养素信息
+        if (expanded) {
         Spacer(Modifier.height(8.dp))
 
         if (items.isEmpty()) {
             Text(text = s("暂无记录"), fontSize = 13.sp, color = TextSecondary)
         } else {
-            items.forEachIndexed { index, log ->
+            // QJ 动态列表治理：默认显示前3条；超出时「查看全部」展开（300dp 内滚 + 收起 + 动画）。
+            // 只约束展示层，食物删除 / 点击 / 营养统计全部保留，数据一条不删。
+            val shownFoods = if (expandedFoods) items else items.take(3)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (expandedFoods) Modifier.heightIn(max = 300.dp) else Modifier)
+                    .then(if (expandedFoods) {
+                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                    } else Modifier)
+                    .animateContentSize()
+            ) {
+            shownFoods.forEachIndexed { index, log ->
                 if (index > 0) {
                     Box(
                         modifier = Modifier
@@ -546,7 +711,17 @@ internal fun MealCard(
                     onDelete = { onDelete(log.id) }
                 ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (selectedFoodId == log.id) {
+                                Modifier.background(QingJiGreenLight, RoundedCornerShape(8.dp))
+                            } else Modifier
+                        )
+                        .then(
+                            rowRequesters[log.id]?.let { Modifier.bringIntoViewRequester(it) }
+                                ?: Modifier
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 食物图标：按名字归类，认不出来给个通用餐盘
@@ -591,16 +766,32 @@ internal fun MealCard(
                 }   // SwipeToRevealDelete content
                 Spacer(Modifier.height(8.dp))
             }
+            // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
+            if (items.size > 3) {
+                Text(
+                    text = if (expandedFoods) "收起" else if (items.size >= 6) {
+                        "展开全部（${items.size} 道菜）"
+                    } else "查看全部（${items.size}）",
+                    fontSize = 12.sp, color = QingJiGreen,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pressable { expandedFoods = !expandedFoods }
+                        .padding(vertical = 4.dp)
+                )
+            }
+            }   // Column 结束（QJ 动态列表高度约束）
         }
+        }   // if (expanded) 结束：收起态不显示食物明细
 
-        // 营养素比例条：一眼看出这一餐是碳水多、还是蛋白多
+        // 营养素比例条：收起/展开都保留，一眼看出这一餐是碳水多、还是蛋白多
         if (showMacro && items.isNotEmpty()) {
             val proteinKcal = items.sumOf { it.proteinG } * NutritionCalculator.KCAL_PER_G_PROTEIN
             val carbKcal = items.sumOf { it.carbG } * NutritionCalculator.KCAL_PER_G_CARB
             val fatKcal = items.sumOf { it.fatG } * NutritionCalculator.KCAL_PER_G_FAT
             val total = proteinKcal + carbKcal + fatKcal
             if (total > 0) {
-                Spacer(Modifier.height(10.dp))
+                // 收起态没有明细区，营养条紧贴 header，避免多余空白
+                Spacer(Modifier.height(if (expanded) 10.dp else 6.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

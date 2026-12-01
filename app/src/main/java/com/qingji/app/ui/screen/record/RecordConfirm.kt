@@ -19,6 +19,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.domain.PortionRules
+import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
@@ -44,6 +50,18 @@ import com.qingji.app.ui.theme.TextSecondary
 import java.time.LocalDate
 import kotlin.math.round
 import com.qingji.app.ui.i18n.s
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Checkbox
+import com.qingji.app.domain.FoodRefineApplyResult
+import com.qingji.app.domain.FoodRefineOperation
+import com.qingji.app.domain.FoodRefinePatch
+import com.qingji.app.domain.FoodRefinePatchApplier
+import com.qingji.app.domain.RefineItem
+import com.qingji.app.domain.RefineRequestItem
+import kotlinx.coroutines.launch
 
 /**
  * ============================================================
@@ -79,7 +97,16 @@ data class EditableItem(
     val baseCarbG: String = carbG,
     val baseFatG: String = fatG,
     /** 最近一次点过的快捷倍数，只用于展示语义，不参与计算。 */
-    val multiplier: Double = 1.0
+    val multiplier: Double = 1.0,
+    /**
+     * 稳定客户端 id：一次识别内生成后不再变化，补丁靠它精确定位条目。
+     * 默认 UUID 只在构造时生成，copy() 会原样保留。
+     */
+    val clientId: String = java.util.UUID.randomUUID().toString(),
+    /** 用户是否手动改过这一条；补丁默认不覆盖，除非用户在差异预览里确认。 */
+    val userEdited: Boolean = false,
+    /** 修订版本：手动编辑或应用补丁后 +1，用来挡掉过期的旧补丁。 */
+    val baseRevision: Int = 0
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -169,6 +196,62 @@ fun EditableItem.rebase(): EditableItem = copy(
 )
 
 /**
+ * 用户手动改过名称 / 克数 / 营养：标记为已编辑，并把修订版本 +1。
+ * 这样一来，基于旧版本的补丁就盖不到用户新改的数据上。
+ */
+fun EditableItem.markUserEdited(): EditableItem =
+    copy(userEdited = true, baseRevision = baseRevision + 1)
+
+/** 发给 AI 的当前结果摘要：只给定位字段和份量，不给营养数值。 */
+fun List<EditableItem>.toRefineRequestItems(): List<RefineRequestItem> = map {
+    RefineRequestItem(
+        clientId = it.clientId,
+        name = it.name,
+        grams = it.grams.toDoubleOrNull() ?: 0.0,
+        userEdited = it.userEdited
+    )
+}
+
+/** 当前整体修订版本；补丁的 baseRevision 必须等于它才允许应用。 */
+fun List<EditableItem>.refineBaseRevision(): Int = maxOfOrNull { it.baseRevision } ?: 0
+
+/** 界面条目 → 补丁应用器输入。 */
+fun List<EditableItem>.toRefineItems(): List<RefineItem> = map {
+    RefineItem(
+        clientId = it.clientId,
+        name = it.name,
+        grams = it.grams.toDoubleOrNull() ?: 0.0,
+        kcal = it.kcal.toDoubleOrNull() ?: 0.0,
+        proteinG = it.proteinG.toDoubleOrNull() ?: 0.0,
+        carbG = it.carbG.toDoubleOrNull() ?: 0.0,
+        fatG = it.fatG.toDoubleOrNull() ?: 0.0,
+        userEdited = it.userEdited,
+        baseRevision = it.baseRevision
+    )
+}
+
+/**
+ * 把应用后的结果合并回界面条目：只覆盖补丁真正改过的数值字段，
+ * amountText / aiName / confidence 等原始信息全部保留，并把当前份立为新基准。
+ */
+fun List<EditableItem>.mergeRefineResult(result: FoodRefineApplyResult): List<EditableItem> {
+    val byId = result.items.associateBy { it.clientId }
+    return mapNotNull { original ->
+        val updated = byId[original.clientId] ?: return@mapNotNull original
+        original.copy(
+            name = updated.name,
+            grams = oneDecimal(updated.grams),
+            kcal = oneDecimal(updated.kcal),
+            proteinG = oneDecimal(updated.proteinG),
+            carbG = oneDecimal(updated.carbG),
+            fatG = oneDecimal(updated.fatG),
+            userEdited = updated.userEdited,
+            baseRevision = updated.baseRevision
+        ).rebase()
+    }
+}
+
+/**
  * 唯一的缩放入口：目标克数 / 基准克数 得到比例，五个数值全部一起换算。
  * 改克数和点倍数都走这里，所以操作顺序不同结果也相同，连点 2x 也不会累积成 4x。
  */
@@ -197,6 +280,248 @@ fun EditableItem.withMultiplier(value: Double): EditableItem {
     val base = baseGrams.toDoubleOrNull() ?: return this
     if (base <= 0.0) return this
     return fromBase(PortionRules.scaled(base, value), value)
+}
+
+/**
+ * 补充修正入口（文字 / 图片 / 语音三条识别链路共用）。
+ *
+ * 文字输入，或点「语音输入」调系统 RecognizerIntent 把话转成文字
+ * （和语音记录页同一套 Intent，不申请新权限、不花 AI 额度）；
+ * 点「应用补充」才真正调用一次 AI，拿到局部补丁后先出差异预览，
+ * 用户确认后才写回列表。歧义 / 版本过期 / 用户已手动改过的条目一律不猜、不覆盖。
+ */
+@Composable
+fun FoodRefinePanel(
+    items: List<EditableItem>,
+    refine: suspend (String) -> Result<FoodRefinePatch>,
+    onApply: (List<EditableItem>) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var correctionText by remember { mutableStateOf("") }
+    var isRefining by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf("") }
+    var patch by remember { mutableStateOf<FoodRefinePatch?>(null) }
+    var operations by remember { mutableStateOf<List<FoodRefineOperation>>(emptyList()) }
+    var preview by remember { mutableStateOf<FoodRefineApplyResult?>(null) }
+    var overwriteUserEdited by remember { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf<List<EditableItem>?>(null) }
+    /** 补丁已写入列表：仍允许一键整体回退到修订前。 */
+    var applied by remember { mutableStateOf(false) }
+
+    // 系统语音输入：与 VoiceRecordScreen 的降级分支完全相同的 Intent，
+    // 不需要 RECORD_AUDIO 权限（系统界面自己管），转文字这一步完全免费。
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val text = result.data
+            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+        if (!text.isNullOrBlank()) correctionText = text
+    }
+
+    fun recompute(ops: List<FoodRefineOperation>, overwrite: Boolean): FoodRefineApplyResult? {
+        val currentPatch = patch ?: return null
+        return FoodRefinePatchApplier.apply(
+            current = items.toRefineItems(),
+            patch = currentPatch.copy(operations = ops),
+            expectedBaseRevision = items.refineBaseRevision(),
+            overwriteUserEdited = overwrite
+        )
+    }
+
+    fun resetDraft() {
+        patch = null
+        operations = emptyList()
+        preview = null
+        overwriteUserEdited = false
+        correctionText = ""
+    }
+
+    SectionCard(contentPadding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "补充修正",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "说一句「其实只喝了半杯牛奶」这样的修正。应用一次消耗 1 次 AI 额度；语音转文字免费。",
+            fontSize = 11.sp,
+            color = TextSecondary
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = correctionText,
+            onValueChange = { correctionText = it },
+            label = { Text(text = "要补充修正什么？", fontSize = 11.sp) },
+            singleLine = false,
+            minLines = 2,
+            shape = RoundedCornerShape(8.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = CardWhite,
+                unfocusedContainerColor = CardWhite,
+                focusedIndicatorColor = QingJiGreen,
+                unfocusedIndicatorColor = DividerColor,
+                cursorColor = QingJiGreen
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(QingJiGreenLight)
+                .clickable {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(
+                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                        )
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "说说要补充修正什么")
+                    }
+                    runCatching { voiceLauncher.launch(intent) }
+                        .onFailure { errorText = "这台手机没有系统语音输入，请直接打字" }
+                }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = "语音输入（免费）", fontSize = 12.sp, color = QingJiGreenDark)
+        }
+        Spacer(Modifier.height(8.dp))
+        PrimaryButton(
+            text = if (isRefining) "修正中…" else "应用补充",
+            enabled = !isRefining && correctionText.isNotBlank() && items.isNotEmpty(),
+            onClick = {
+                scope.launch {
+                    isRefining = true
+                    errorText = ""
+                    applied = false
+                    snapshot = items.toList()
+                    refine(correctionText.trim()).fold(
+                        onSuccess = { result ->
+                            patch = result
+                            operations = result.operations
+                            overwriteUserEdited = false
+                            preview = recompute(result.operations, false)
+                        },
+                        onFailure = { e -> errorText = e.message ?: "补充修正失败，请重试" }
+                    )
+                    isRefining = false
+                }
+            }
+        )
+
+        if (errorText.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(text = errorText, fontSize = 11.sp, color = DangerRed)
+        }
+
+        val currentPreview: FoodRefineApplyResult? = preview
+        if (currentPreview != null) {
+            if (currentPreview.needClarify) {
+                Spacer(Modifier.height(8.dp))
+                HintBox(
+                    text = currentPreview.clarification.ifBlank { "说得有点含糊，请指明是哪一条、改多少" },
+                    isError = true
+                )
+            }
+            if (currentPreview.rejectionReason.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(text = currentPreview.rejectionReason, fontSize = 11.sp, color = DangerRed)
+            }
+
+            if (currentPreview.changes.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(text = "差异预览（确认后才写入）", fontSize = 12.sp, color = TextPrimary)
+                for (change in currentPreview.changes) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${change.before} → ${change.after}",
+                                fontSize = 12.sp,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "原因：${change.reason}",
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
+                        Text(
+                            text = "撤销此条",
+                            fontSize = 12.sp,
+                            color = QingJiGreenDark,
+                            modifier = Modifier
+                                .clickable {
+                                    val next = operations.filterNot { op -> op.clientId == change.clientId }
+                                    operations = next
+                                    preview = recompute(next, overwriteUserEdited)
+                                }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            val protectedCount = currentPreview.skipped.count { skip -> skip.reason.contains("手动改过") }
+            if (protectedCount > 0) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = overwriteUserEdited,
+                        onCheckedChange = { checked ->
+                            overwriteUserEdited = checked
+                            preview = recompute(operations, checked)
+                        }
+                    )
+                    Text(
+                        text = "仍要覆盖这 $protectedCount 条手动修改",
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                }
+            }
+            for (skipped in currentPreview.skipped) {
+                Text(text = "已跳过：${skipped.reason}", fontSize = 11.sp, color = DangerRed)
+            }
+
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(
+                text = "确认应用（${currentPreview.changes.size} 条）",
+                enabled = currentPreview.applied,
+                onClick = {
+                    onApply(items.mergeRefineResult(currentPreview))
+                    applied = true
+                    resetDraft()
+                }
+            )
+        }
+
+        // 预览阶段和应用之后都保留同一个回退点，用户随时能整体恢复到修订前。
+        val revertSnapshot = snapshot
+        if (revertSnapshot != null && (currentPreview != null || applied)) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "整体恢复到修订前",
+                fontSize = 12.sp,
+                color = QingJiGreenDark,
+                modifier = Modifier
+                    .clickable {
+                        onApply(revertSnapshot)
+                        snapshot = null
+                        applied = false
+                        resetDraft()
+                    }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+            )
+        }
+    }
 }
 
 /** 结果列表：标题 + 合计 + 每一条可编辑行。 */
@@ -229,14 +554,14 @@ fun EditableFoodList(
         EditableFoodRow(
             item = item,
             issue = verdict.issues.firstOrNull { it.index == index }?.reason,
-            onNameChange = { onUpdate(index, item.copy(name = it)) },
-            onGramsChange = { onUpdate(index, item.withGrams(it)) },
+            onNameChange = { onUpdate(index, item.copy(name = it).markUserEdited()) },
+            onGramsChange = { onUpdate(index, item.withGrams(it).markUserEdited()) },
             // 手动改任何一个数值都把当前份立为新基准，再触发一次实时校验。
             // 刻意不自动联动其它数值：改完对不对得上，由红字如实告诉用户。
-            onKcalChange = { onUpdate(index, item.copy(kcal = it).rebase()) },
-            onProteinChange = { onUpdate(index, item.copy(proteinG = it).rebase()) },
-            onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase()) },
-            onFatChange = { onUpdate(index, item.copy(fatG = it).rebase()) },
+            onKcalChange = { onUpdate(index, item.copy(kcal = it).rebase().markUserEdited()) },
+            onProteinChange = { onUpdate(index, item.copy(proteinG = it).rebase().markUserEdited()) },
+            onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase().markUserEdited()) },
+            onFatChange = { onUpdate(index, item.copy(fatG = it).rebase().markUserEdited()) },
             onScale = { onScale(index, it) },
             onDelete = { onDelete(index) }
         )

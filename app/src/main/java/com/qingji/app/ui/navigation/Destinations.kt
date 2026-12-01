@@ -27,6 +27,16 @@ object QingJiRoutes {
     const val Settings = "settings"
     const val SearchFood = "search_food"
     const val TextAi = "text_ai"
+    /**
+     * 阶段 D：AI 管家「去记一笔」深链。带原始描述进入文字记录页，只预填输入框，
+     * 绝不直接写 food_log；保存仍走 TextAiScreen → RecordConfirm → AiSaveGate 原链路。
+     */
+    const val TextAiWithPrefill = "text_ai?prefill={prefill}"
+    fun textAi(prefill: String = ""): String =
+        if (prefill.isEmpty()) TextAi
+        else "text_ai?prefill=${java.net.URLEncoder.encode(prefill, "UTF-8")}"
+    fun textAiPrefill(raw: String?): String =
+        runCatching { java.net.URLDecoder.decode(raw.orEmpty(), "UTF-8") }.getOrDefault("")
     const val Weight = "weight"
     const val AiConfig = "ai_config"
     const val Profile = "profile"
@@ -34,6 +44,26 @@ object QingJiRoutes {
     const val VoiceRecord = "voice_record"
     const val Barcode = "barcode"
     const val AiAnalysis = "ai_analysis"
+    /**
+     * QJ-AI-HISTORY-DATE-V1：带目标分析日期进入 AI 分析页。
+     * 无参的 AiAnalysis 保留，兼容直达入口（默认今天）。
+     * 日期用 ISO yyyy-MM-dd（LocalDate.toString()），只含数字与连字符，URL 安全。
+     */
+    const val AiAnalysisWithDate = "ai_analysis/{date}"
+    fun aiAnalysis(date: java.time.LocalDate) =
+        "ai_analysis/${java.net.URLEncoder.encode(date.toString(), "UTF-8")}"
+    /** 路由参数合法性校验：非法日期一律回退今天。 */
+    fun aiAnalysisDate(raw: String?): java.time.LocalDate =
+        if (raw.isNullOrBlank()) com.qingji.app.domain.AppClock.today()
+        else runCatching { java.time.LocalDate.parse(raw) }
+            .getOrDefault(com.qingji.app.domain.AppClock.today())
+    /** 统一 AI 管家入口。context 表示来源业务页，所有入口进入同一会话系统。 */
+    const val AiChat = "ai_chat/{context}"
+    fun aiChat(context: String = "首页") = "ai_chat/$context"
+    /** 阶段 I：AI 长期记忆管理页（查看/纠正/失效/删除/关类别）。 */
+    const val AiMemory = "ai_memory"
+    /** 阶段 J：管家提醒的设置与历史（开关/静默时段/条数/回看）。 */
+    const val AiNudge = "ai_nudge"
     /** M9 数据备份 / 导出 / 导入。 */
     const val Backup = "backup"
     /** 0 = 新写一篇；大于 0 = 编辑已有那篇的 id。 */
@@ -46,15 +76,37 @@ object QingJiRoutes {
     /** 食物库 */
     const val FoodLibrary = "food_library"
 
+    /** v1.5 新增/编辑自定义食物：editFoodId=0 新建，>0 编辑 */
+    const val CustomFoodEdit = "custom_food_edit/{editFoodId}"
+    fun customFoodEdit(editFoodId: Long = 0L) = "custom_food_edit/$editFoodId"
+
+    /** v1.5 阶段四：用户自建外卖品牌管理 */
+    const val UserBrandManage = "user_brand_manage"
+
+    /** v1.5 阶段四：食物库独立全局搜索 */
+    const val FoodLibrarySearch = "food_library_search"
+
     /** 饮食偏好与忌口 */
     const val FoodPreference = "food_preference"
 
     /** 轻断食页 */
     const val Fasting = "fasting"
 
+    /** 2026-11-24：工具页 / 卡路里换算二级页 */
+    const val Tools = "tools"
+    const val CalorieConverter = "calorie_converter"
+
     /** 用餐详情：某一天某一餐。日期用 2026-11-08 这种格式传。 */
     const val MealDetail = "meal_detail/{date}/{mealType}"
     fun mealDetail(date: java.time.LocalDate, mealType: String) = "meal_detail/$date/$mealType"
+
+    /**
+     * QJ-RECORD-INPUT-UNIFIED-V3（B5）：日级饮食详情。
+     * 某一天的全部饮食记录，四餐复用首页 MealCard，可翻日期、可点进单餐。
+     * 日期同样用 ISO yyyy-MM-dd，只含数字与连字符，URL 安全。
+     */
+    const val FoodDayDetail = "food_day_detail/{date}"
+    fun foodDayDetail(date: java.time.LocalDate) = "food_day_detail/$date"
 
     /** v3.3.0 运动模块：二级「记录运动」 → 三级「确认记录」。 */
     const val ExercisePicker = "exercise_picker"
@@ -62,6 +114,9 @@ object QingJiRoutes {
     /** editLogId > 0 表示修改已有记录，默认 -1 = 新建。可选参数，老调用不用改。 */
     fun exerciseConfirm(presetId: Long, editLogId: Long = -1L) =
         "exercise_confirm/$presetId?editLogId=$editLogId"
+    /** 阶段 C：力量动作快速补记（uuid 可能含冒号，传参时 encode）。 */
+    const val StrengthQuickRecord = "strength_quick/{uuid}"
+    fun strengthQuick(uuid: String) = "strength_quick/${java.net.URLEncoder.encode(uuid, "UTF-8")}"
 
     /** 训练中心 P0：进行中训练 / 训练日记。 */
     const val TrainingActive = "training_active"
@@ -69,10 +124,13 @@ object QingJiRoutes {
 
     /** 训练中心 P1：动作库 / 收藏 / 动作详情 / 我的计划 / 个人最佳。 */
     const val ExerciseLibrary = "exercise_library"
+    /** 2026-11-24：有氧动作库（302 条 CARDIO + 记录有氧预设） */
+    const val AerobicLibrary = "aerobic_library"
     const val ExerciseFavorites = "exercise_favorites"
     const val ExerciseDetail = "exercise_detail/{uuid}"
     fun exerciseDetail(uuid: String) = "exercise_detail/$uuid"
     const val TrainingPlan = "training_plan"
+    const val CustomPlanEdit = "custom_plan_edit"   // QJ 训练联动：自定义计划全屏编辑页
     const val PersonalBest = "personal_best"
 
     // ---------- 健康体系 V1.1：睡眠（工单 9，记一笔直达） ----------
@@ -103,13 +161,28 @@ object QingJiRoutes {
 
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
-        Settings, SearchFood, TextAi, Weight, AiConfig, Profile,
-        ImageRecord, VoiceRecord, Barcode, AiAnalysis, Backup, DiaryEdit, MealDetail,
-        Fasting, FoodPreference, FoodLibrary, WidgetSettings, ExercisePicker, ExerciseConfirm,
+        Settings, SearchFood, TextAi, TextAiWithPrefill, Weight, AiConfig, Profile,
+        ImageRecord, VoiceRecord, Barcode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
+        Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
+        Tools, CalorieConverter,
+        WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingActive, TrainingHistory,
-        ExerciseLibrary, ExerciseFavorites, ExerciseDetail, TrainingPlan, PersonalBest,
+        ExerciseLibrary, ExerciseFavorites, ExerciseDetail, TrainingPlan, CustomPlanEdit, PersonalBest,
         Sleep,
         SelfDiscipline, SelfDisciplineGoals, SelfDisciplineGoalEdit, SelfDisciplineCheckin,
         SelfDisciplineUrge, SelfDisciplineDeviation, SelfDisciplineHistory, SelfDisciplineSettings
+    )
+
+    /**
+     * 日记隐私锁覆盖的「日记区域」路由（导航层与单测共用）。
+     * 必须与所有挂 DiaryPrivacyGate 的页面一致，否则会出现「页面显示 Gate，
+     * 但 _inDiaryArea=false → 认证成功仍被 onAuthenticated 拒绝 → 一直锁着」。
+     * 覆盖：日记 Tab、进展 Tab（三张日记卡）、日记编辑页、睡眠独立页。
+     */
+    val privacyAreaRoutes: Set<String> = setOf(
+        QingJiTab.Diary.route,
+        QingJiTab.Progress.route,
+        DiaryEdit,
+        Sleep
     )
 }

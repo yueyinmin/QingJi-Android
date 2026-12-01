@@ -9,6 +9,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.qingji.app.data.local.dao.AiConfigDao
+import com.qingji.app.data.local.dao.AiProposalDao
 import com.qingji.app.data.local.dao.BodyMeasureDao
 import com.qingji.app.data.local.dao.DiaryDao
 import com.qingji.app.data.local.dao.ExerciseLogDao
@@ -20,6 +21,8 @@ import com.qingji.app.data.local.dao.FoodSearchHistoryDao
 import com.qingji.app.data.local.dao.ProgressPhotoDao
 import com.qingji.app.data.local.dao.UsageStatDao
 import com.qingji.app.data.local.dao.UserFoodDao
+import com.qingji.app.data.local.dao.UserFoodGroupDao
+import com.qingji.app.data.local.dao.UserBrandDao
 import com.qingji.app.data.local.dao.UserProfileDao
 import com.qingji.app.data.local.dao.WaterLogDao
 import com.qingji.app.data.local.dao.WeightLogDao
@@ -30,6 +33,7 @@ import com.qingji.app.data.local.dao.TrainingPlanDayDao
 import com.qingji.app.data.local.dao.PlanExerciseDao
 import com.qingji.app.data.local.dao.WorkoutSessionDao
 import com.qingji.app.data.local.dao.WorkoutExerciseDao
+import com.qingji.app.data.local.dao.WorkoutCardioDetailDao
 import com.qingji.app.data.local.dao.SelfDisciplineGoalDao
 import com.qingji.app.data.local.dao.SelfDisciplinePeriodDao
 import com.qingji.app.data.local.dao.SelfDisciplineCheckinDao
@@ -53,6 +57,10 @@ import com.qingji.app.data.local.entity.FoodSearchHistory
 import com.qingji.app.data.local.entity.ProgressPhoto
 import com.qingji.app.data.local.entity.UsageStat
 import com.qingji.app.data.local.entity.UserFood
+import com.qingji.app.data.local.entity.UserFoodGroup
+import com.qingji.app.data.local.entity.UserFoodGroupItem
+import com.qingji.app.data.local.entity.UserBrand
+import com.qingji.app.data.local.entity.UserBrandDish
 import com.qingji.app.data.local.entity.UserProfile
 import com.qingji.app.data.local.entity.WaterLog
 import com.qingji.app.data.local.entity.WeightLog
@@ -63,6 +71,7 @@ import com.qingji.app.data.local.entity.TrainingPlanDay
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.data.local.entity.WorkoutExercise
+import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.SelfDisciplineGoalEntity
 import com.qingji.app.data.local.entity.SelfDisciplinePeriodEntity
 import com.qingji.app.data.local.entity.SelfDisciplineCheckinEntity
@@ -74,6 +83,8 @@ import com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity
 import com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.DailyHealthSummaryEntity
+import com.qingji.app.data.local.entity.AiProposalExecutionEntity
+import com.qingji.app.data.local.entity.AiOperationLogEntity
 import java.time.LocalDate
 
 /**
@@ -144,9 +155,20 @@ class Converters {
         // v1.4 健康体系 V1.1（Room 14）：睡眠记录（工单 9），旧表一列不动
         SleepRecordEntity::class,
         // v1.4 健康体系 V1.1（Room 15）：每日健康汇总缓存（工单 10.2，可重建），旧表一列不动
-        DailyHealthSummaryEntity::class
+        DailyHealthSummaryEntity::class,
+        // v1.5 食物创建体系重构（Room 16→17）：用户自建外卖品牌 + 品牌菜品，旧表一列不动
+        UserBrand::class,
+        UserBrandDish::class,
+        // v1.6 食物库整体重构（Room 18→19）：自定义食物组 + 组食物关联，旧表一列不动
+        UserFoodGroup::class,
+        UserFoodGroupItem::class,
+        // 统一训练体系（Room 19→20）：有氧项目明细，旧表一列不动
+        WorkoutCardioDetail::class,
+        // 阶段 E（Room 22→23）：提案执行权威记录 + 审计，旧表只加版本列
+        AiProposalExecutionEntity::class,
+        AiOperationLogEntity::class
     ],
-    version = 15,
+    version = 23,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -165,6 +187,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun fastingLogDao(): FastingLogDao
     abstract fun exercisePresetDao(): ExercisePresetDao
     abstract fun userFoodDao(): UserFoodDao
+    abstract fun userFoodGroupDao(): UserFoodGroupDao
+    abstract fun userBrandDao(): UserBrandDao
     abstract fun foodFavoriteDao(): FoodFavoriteDao
     abstract fun foodSearchHistoryDao(): FoodSearchHistoryDao
 
@@ -175,6 +199,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun planExerciseDao(): PlanExerciseDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
     abstract fun workoutExerciseDao(): WorkoutExerciseDao
+    abstract fun workoutCardioDetailDao(): WorkoutCardioDetailDao
     abstract fun libraryMetaDao(): LibraryMetaDao
 
     // ---------- 自律管理模块（Room 11） ----------
@@ -191,6 +216,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun exerciseSessionCalorieDao(): ExerciseSessionCalorieDao
     abstract fun sleepDao(): SleepDao
     abstract fun dailyHealthSummaryDao(): DailyHealthSummaryDao
+    abstract fun aiProposalDao(): AiProposalDao
 
     companion object {
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
@@ -516,7 +542,11 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
                 MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
                 MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
-                MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15
+                MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
+                MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
+                MIGRATION_20_21,
+                MIGRATION_21_22,
+                MIGRATION_22_23
             )
         }
 
@@ -760,6 +790,241 @@ abstract class AppDatabase : RoomDatabase() {
                         "`lastCalculatedAt` INTEGER NOT NULL DEFAULT 0)"
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_daily_health_summary_date` ON `daily_health_summary` (`date`)")
+            }
+        }
+
+        /**
+         * v1.5 食物创建体系重构（Room 15 → 16）：user_food 加两列。
+         *   · nutritionBasis 营养计量基准，老数据统一按「每100g」看待（默认 PER_100G）
+         *   · note           用户备注（选填）
+         * 两条都是 ALTER TABLE ADD COLUMN + NOT NULL DEFAULT，一行旧数据都不动；
+         * 默认值与 UserFood 的 @ColumnInfo(defaultValue=...) 逐字一致（四件套纪律③）。
+         * 标准库 food_catalog.db 在另一个文件，这次完全不碰。
+         */
+        internal val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `user_food` ADD COLUMN `nutritionBasis` TEXT NOT NULL DEFAULT 'PER_100G'")
+                db.execSQL("ALTER TABLE `user_food` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * v1.5 食物创建体系重构（Room 16 → 17）：用户自建外卖品牌 + 品牌菜品。
+         * 两张全新表 + 索引，旧表一列不碰、一行不动。
+         * 建在用户库而非只读标准库（标准库升级会删库重拷，自建数据会被冲掉）。
+         * 字段/默认值与 UserBrand、UserBrandDish 的 @ColumnInfo 逐字一致（四件套纪律）。
+         */
+        internal val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_brand` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`icon` TEXT NOT NULL DEFAULT '🏪', " +
+                        "`note` TEXT NOT NULL DEFAULT '', " +
+                        "`sourceLabel` TEXT NOT NULL DEFAULT '', " +
+                        "`sortOrder` INTEGER NOT NULL DEFAULT 0, " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_user_brand_name` ON `user_brand` (`name`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_brand_dish` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`brandId` INTEGER NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL DEFAULT '其他', " +
+                        "`kcal` REAL NOT NULL DEFAULT 0.0, " +
+                        "`protein` REAL NOT NULL DEFAULT 0.0, " +
+                        "`fat` REAL NOT NULL DEFAULT 0.0, " +
+                        "`carb` REAL NOT NULL DEFAULT 0.0, " +
+                        "`nutritionBasis` TEXT NOT NULL DEFAULT 'PER_100G', " +
+                        "`servingGrams` REAL NOT NULL DEFAULT 100.0, " +
+                        "`source` TEXT NOT NULL DEFAULT 'USER_BRAND', " +
+                        "`note` TEXT NOT NULL DEFAULT '', " +
+                        "`favorite` INTEGER NOT NULL DEFAULT 0, " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_user_brand_dish_brandId` ON `user_brand_dish` (`brandId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_user_brand_dish_name` ON `user_brand_dish` (`name`)")
+            }
+        }
+
+        /**
+         * v1.4.2（Room 17 → 18）：运动日记数据来源统一。
+         * 力量训练结束要写一条 exercise_log 进运动日记，需要一个和 workout_session
+         * 关联的标记来做防重复 / 编辑复用 / 删除联动。加一列 sourceId（默认空串），
+         * 老行全部是空串、行为不变；只加一列，不建索引、不动任何存量数据。
+         * 默认值必须和 ExerciseLog.@ColumnInfo(defaultValue = "") 逐字一致。
+         */
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `exercise_log` ADD COLUMN `sourceId` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * v1.6（Room 18 → 19）：自定义食物组 + 组食物关联。
+         * 两张全新表 + 索引，旧表一列不碰、一行不动（非破坏性迁移）。
+         * 建在用户库而非只读标准库（标准库升级会删库重拷，用户建的组会被冲掉）。
+         * 字段/默认值/索引与 UserFoodGroup、UserFoodGroupItem 的注解逐字一致（四件套纪律）。
+         */
+        internal val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_food_group` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`coverUri` TEXT NOT NULL DEFAULT '', " +
+                        "`sortOrder` INTEGER NOT NULL DEFAULT 0, " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0, " +
+                        "`updatedAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_user_food_group_name` ON `user_food_group` (`name`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `user_food_group_item` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`groupId` INTEGER NOT NULL, " +
+                        "`foodId` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_user_food_group_item_groupId_foodId` ON `user_food_group_item` (`groupId`, `foodId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_user_food_group_item_foodId` ON `user_food_group_item` (`foodId`)")
+            }
+        }
+
+        /**
+         * 统一训练体系（Room 19 → 20）：有氧项目明细表 workout_cardio_detail。
+         * 一张全新表 + 一个 sessionUuid 索引，旧表一列不碰、一行不动（非破坏性）。
+         *
+         * 列/默认值/可空性与 WorkoutCardioDetail 的 @ColumnInfo 逐字一致（四件套纪律③）：
+         *   - 非空列都有 DEFAULT，且字面量与 Entity 一致（'' / 0 / 0.0）；
+         *   - distanceMeters、weightSnapshot 是可空列（Entity 用 Double? 且无 defaultValue），
+         *     这里对应写 `REAL`（可空、不写 DEFAULT），不能写 NOT NULL 否则 schema 校验失败。
+         *
+         * 只建 sessionUuid 普通索引，不建 (sessionUuid, exerciseUuid) 唯一索引——
+         * 一场训练允许同一动作重复出现（热身跑 + 间歇跑），工单 §3.2 明确禁止该唯一约束。
+         */
+        internal val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `workout_cardio_detail` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`sessionUuid` TEXT NOT NULL DEFAULT '', " +
+                        "`exerciseUuid` TEXT NOT NULL DEFAULT '', " +
+                        "`exerciseNameSnapshot` TEXT NOT NULL DEFAULT '', " +
+                        "`orderInSession` INTEGER NOT NULL DEFAULT 0, " +
+                        "`durationSeconds` INTEGER NOT NULL DEFAULT 0, " +
+                        "`distanceMeters` REAL, " +
+                        "`calculatedKcal` REAL NOT NULL DEFAULT 0.0, " +
+                        "`calculationMethod` TEXT NOT NULL DEFAULT '', " +
+                        "`calculationVersion` TEXT NOT NULL DEFAULT '', " +
+                        "`weightSnapshot` REAL, " +
+                        "`rawInputJson` TEXT NOT NULL DEFAULT '', " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_workout_cardio_detail_sessionUuid` " +
+                        "ON `workout_cardio_detail` (`sessionUuid`)"
+                )
+            }
+        }
+
+        /**
+         * AI 多服务（Room 20 → 21）：ai_config 增加 displayName 列。
+         * 非破坏性——只 ALTER TABLE 加一列，旧行 displayName=''，id 与全部字段原样保留。
+         * 老用户唯一的 id=1 配置照常可用，多服务由 Repository 分配新 id（max+1），
+         * 不改主键策略、不重建表、不碰任何其它表。
+         * defaultValue='' 与 AiConfig.displayName 的 @ColumnInfo 逐字一致（四件套纪律）。
+         */
+        internal val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ai_config` ADD COLUMN `displayName` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * 统一运动体系（Room 21 → 22）：四处非破坏性加列，零回填。
+         *
+         * 关键设计：recordType 列默认空串 = 「未修正，用 ExerciseRecordTypeMap 的 302 条正式映射
+         * 按 UUID 精确解析」，因此【不需要批量回填数据库】（规避 G1 门禁的不可逆改写风险）。
+         * 用户手动修正才写入合法值，且优先于动作库分类变化，不被后续覆盖。
+         * - exercise_entity.recordType：用户修正的记录类型
+         * - plan_exercise.recordType：计划类型快照（空串=继承动作库）
+         * - plan_exercise.targetConfigJson：版本化目标（空串=用旧 target* 三列）
+         * - workout_exercise.itemMetaJson：项目元数据（mode/身份/顺序，空串=旧数据 NORMAL）
+         * 所有新列 NOT NULL DEFAULT ''，与 Entity @ColumnInfo 逐字一致（六件套纪律）。
+         */
+        internal val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `exercise` ADD COLUMN `recordType` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `plan_exercise` ADD COLUMN `recordType` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `plan_exercise` ADD COLUMN `targetConfigJson` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `workout_exercise` ADD COLUMN `itemMetaJson` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /**
+         * 阶段 E（Room 22→23）：训练计划/营养目标加版本源，新增提案执行权威表与审计表。
+         * 设计文档写的是 v15→v16（当时基线），当前 main 已到 v22，故顺延为 22→23。
+         * SQL 语义与《迁移SQL与别名覆盖率收口报告》一致；defaultValue 与 Entity 逐字一致。
+         */
+        internal val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `training_plan` ADD COLUMN `version` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `training_plan` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `goalVersion` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `user_profile` ADD COLUMN `goalUpdatedAt` INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `ai_proposal_execution` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `proposalId` TEXT NOT NULL,
+                    `proposalType` TEXT NOT NULL,
+                    `targetTable` TEXT NOT NULL DEFAULT '',
+                    `targetRecordId` TEXT NOT NULL DEFAULT '',
+                    `baseVersion` INTEGER NOT NULL DEFAULT 0,
+                    `status` TEXT NOT NULL,
+                    `idempotencyKey` TEXT NOT NULL,
+                    `errorCode` TEXT NOT NULL DEFAULT '',
+                    `errorMessage` TEXT NOT NULL DEFAULT '',
+                    `createdAt` INTEGER NOT NULL,
+                    `executedAt` INTEGER NOT NULL DEFAULT 0,
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_proposal_execution_idempotencyKey` " +
+                        "ON `ai_proposal_execution` (`idempotencyKey`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_proposal_execution_proposalId` " +
+                        "ON `ai_proposal_execution` (`proposalId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_proposal_execution_status` " +
+                        "ON `ai_proposal_execution` (`status`)"
+                )
+
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `ai_operation_log` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `proposalId` TEXT NOT NULL DEFAULT '',
+                    `action` TEXT NOT NULL,
+                    `result` TEXT NOT NULL,
+                    `errorCode` TEXT NOT NULL DEFAULT '',
+                    `detailsJson` TEXT NOT NULL DEFAULT '',
+                    `idempotencyKey` TEXT NOT NULL DEFAULT '',
+                    `executedAt` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_operation_log_proposalId` " +
+                        "ON `ai_operation_log` (`proposalId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_ai_operation_log_idempotencyKey` " +
+                        "ON `ai_operation_log` (`idempotencyKey`)"
+                )
             }
         }
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.qingji.app.data.remote.ImageRecorder
+import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
@@ -304,6 +305,22 @@ fun ImageRecordScreen(
                     Spacer(Modifier.height(10.dp))
                 }
 
+                FoodRefinePanel(
+                    items = items,
+                    refine = { text ->
+                        QingJiRepository(context).refineFoodRecognition(
+                            correctionText = text,
+                            currentItems = items.toRefineRequestItems(),
+                            baseRevision = items.refineBaseRevision(),
+                            date = recordDate
+                        )
+                    },
+                    onApply = { updated ->
+                        items.clear()
+                        items.addAll(updated)
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
                 EditableFoodList(
                     items = items,
                     onUpdate = { index, value -> items[index] = value },

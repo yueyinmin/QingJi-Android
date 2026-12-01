@@ -42,6 +42,24 @@ interface UserProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(profile: UserProfile)
 
+    /**
+     * 阶段 E：营养目标 CAS。影响 1 行 = 成功，0 行 = 版本冲突（STALE）。
+     * 字段名用 camelCase，与 Room schema 逐字一致。
+     */
+    @Query(
+        """UPDATE user_profile SET dailyKcalGoal = :kcal, proteinGoalG = :protein,
+        carbGoalG = :carb, fatGoalG = :fat, goalVersion = goalVersion + 1,
+        goalUpdatedAt = :now WHERE id = 1 AND goalVersion = :baseVersion"""
+    )
+    suspend fun casUpdateGoals(
+        kcal: Int,
+        protein: Int,
+        carb: Int,
+        fat: Int,
+        baseVersion: Long,
+        now: Long
+    ): Int
+
     @Query("DELETE FROM user_profile")
     suspend fun clear()
 }
@@ -57,6 +75,18 @@ interface WeightLogDao {
 
     @Query("SELECT * FROM weight_log ORDER BY date DESC LIMIT 1")
     suspend fun latest(): WeightLog?
+
+    /**
+     * Widget 专用「当前有效体重」：只取业务日期 <= today 的记录，
+     * 同日多条按 createdAt 再按 id 倒序取最新一条。
+     * 未来日期的回填/误录不会覆盖今天的有效体重（工单 A3）。
+     * 不改动 [latest] 的既有语义，避免影响首页/图表等其他页面。
+     */
+    @Query(
+        "SELECT * FROM weight_log WHERE date <= :today " +
+            "ORDER BY date DESC, createdAt DESC, id DESC LIMIT 1"
+    )
+    suspend fun latestEffective(today: LocalDate): WeightLog?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(log: WeightLog)
@@ -136,6 +166,10 @@ interface FoodLogDao {
     @Query("DELETE FROM food_log WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** 返回实际删除行数：0 = 记录不存在；>0 = 删除成功。仅供「删成功才刷新 Widget」判定。 */
+    @Query("DELETE FROM food_log WHERE id = :id")
+    suspend fun deleteByIdCount(id: Long): Int
+
     /** 用餐详情：把这一餐的几条记录整体挪到别的日期/餐次。 */
     @Query("UPDATE food_log SET date = :newDate, mealType = :newMealType WHERE id IN (:ids)")
     suspend fun moveLogs(ids: List<Long>, newDate: LocalDate, newMealType: String)
@@ -184,6 +218,10 @@ interface WaterLogDao {
     @Query("SELECT SUM(ml) FROM water_log WHERE date = :date")
     fun observeTodayMl(date: LocalDate): Flow<Int?>
 
+    /** QJ-HEALTH-DATE-WATER-004：饮水详情逐笔明细（当前查看日期，按时间升序）。 */
+    @Query("SELECT * FROM water_log WHERE date = :date ORDER BY createdAt ASC")
+    fun observeByDate(date: LocalDate): Flow<List<WaterLog>>
+
     /** 进展页「近一周饮水」：按日期区间取原始记录，在仓库层按天汇总。 */
     @Query("SELECT * FROM water_log WHERE date BETWEEN :from AND :to ORDER BY date ASC")
     fun observeRange(from: LocalDate, to: LocalDate): Flow<List<WaterLog>>
@@ -230,17 +268,33 @@ interface DiaryDao {
     suspend fun clearAll()
 }
 
-/** AI 配置。 */
+/**
+ * AI 配置（多服务）。
+ * 老方法 observe()/get() 保留兼容：语义变为「按指定 id 取」，由 Repository 传当前激活 id。
+ * 不再有写死 id=1 的查询——切换服务只改激活 id，不动任何配置行。
+ */
 @Dao
 interface AiConfigDao {
-    @Query("SELECT * FROM ai_config WHERE id = 1")
-    fun observe(): Flow<AiConfig?>
+    @Query("SELECT * FROM ai_config ORDER BY id ASC")
+    fun observeAll(): Flow<List<AiConfig>>
 
-    @Query("SELECT * FROM ai_config WHERE id = 1")
-    suspend fun get(): AiConfig?
+    @Query("SELECT * FROM ai_config ORDER BY id ASC")
+    suspend fun getAll(): List<AiConfig>
+
+    @Query("SELECT * FROM ai_config WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Int): AiConfig?
+
+    @Query("SELECT * FROM ai_config WHERE id = :id LIMIT 1")
+    fun observeById(id: Int): Flow<AiConfig?>
+
+    @Query("SELECT MAX(id) FROM ai_config")
+    suspend fun maxId(): Int?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(config: AiConfig)
+
+    @Query("DELETE FROM ai_config WHERE id = :id")
+    suspend fun deleteById(id: Int)
 
     @Query("DELETE FROM ai_config")
     suspend fun clearAll()
@@ -361,12 +415,24 @@ interface ExerciseLogDao {
     @Query("DELETE FROM exercise_log WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    /** 返回实际删除行数，供删除成功后的定向刷新判定（0 = 记录不存在）。 */
+    @Query("DELETE FROM exercise_log WHERE id = :id")
+    suspend fun deleteByIdCount(id: Long): Int
+
     @Query("SELECT * FROM exercise_log ORDER BY date ASC")
     suspend fun findAll(): List<ExerciseLog>
 
     /** v3.3.0：「最近」页签按写入时间倒序取最近记录过的运动。 */
     @Query("SELECT * FROM exercise_log ORDER BY createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ExerciseLog>>
+
+    /** v1.4.2：力量训练写进运动日记，按来源 ID 找那条日志（防重复 / 编辑复用）。 */
+    @Query("SELECT * FROM exercise_log WHERE sourceId = :sourceId LIMIT 1")
+    suspend fun findBySourceId(sourceId: String): ExerciseLog?
+
+    /** v1.4.2：删除训练时联动删掉它写进运动日记的那条日志。 */
+    @Query("DELETE FROM exercise_log WHERE sourceId = :sourceId")
+    suspend fun deleteBySourceId(sourceId: String)
 
     /** v1.0.6：清除记录 / 恢复出厂要能整表清空。 */
     @Query("DELETE FROM exercise_log")

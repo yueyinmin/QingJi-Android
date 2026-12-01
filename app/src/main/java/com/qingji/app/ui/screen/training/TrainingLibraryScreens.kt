@@ -39,9 +39,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.decode.SvgDecoder
 import coil.request.ImageRequest
+import org.json.JSONObject
 import com.qingji.app.data.local.TrainingSeed
 import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.training.media.ExerciseMediaMapping
@@ -59,8 +61,10 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 
 /**
- * P1 动作库 / 我的收藏。同一个页面，favoritesOnly=true 时只列收藏。
+ * 力训动作库 / 我的收藏（2026-11-24：原「动作库」改名）。
+ * 同一个页面，favoritesOnly=true 时只列收藏。
  * 搜索支持中文名、英文名、slug、肌群、器械；分类胶囊复用 7 类。
+ * 有氧动作（CARDIO）已移到「有氧动作库」，这里只列非有氧动作。
  */
 @Composable
 fun ExerciseLibraryScreen(
@@ -76,7 +80,9 @@ fun ExerciseLibraryScreen(
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
 
-    val source = if (favoritesOnly) favorites else all
+    // 力训库只显示非 CARDIO；有氧项统一从「有氧动作库」进
+    val source = (if (favoritesOnly) favorites else all)
+        .filterNot { com.qingji.app.domain.AerobicLibrary.isAerobic(it) }
     val q = query.trim()
     val shown = source.filter { e ->
         (category == null || e.category == category) &&
@@ -90,7 +96,7 @@ fun ExerciseLibraryScreen(
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = if (favoritesOnly) "我的动作收藏" else "动作库",
+            title = if (favoritesOnly) "我的动作收藏" else "力训动作库",
             onBack = onBack
         )
         // v1.4 性能专项（工单 11）：旧写法 Column+verticalScroll 会把 302 张动作卡
@@ -156,7 +162,7 @@ fun ExerciseLibraryScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // V2：左侧 54dp 统一圆角浅底板 + 本地 SVG 首帧。
                             // 自建动作 / 图片加载失败时用动作名首字占位，卡片高度不变。
-                            val media = ExerciseMediaMapping.forUuid(e.uuid)
+                            val media = ExerciseMediaMapping.forEntity(e.uuid, e.assetPath)
                             Box(
                                 modifier = Modifier
                                     .size(54.dp)
@@ -214,10 +220,19 @@ fun ExerciseDetailScreen(
     uuid: String,
     onBack: () -> Unit,
     onStartRecord: (ExerciseEntity) -> Unit,
+    /** 有氧预设项直接走旧确认页，保留步数/公里/自定义 MET 能力 */
+    onRecordPreset: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val all by vm.exercises.collectAsState()
-    val e = all.firstOrNull { it.uuid == uuid }
+    // 有氧库里的「记录有氧」预设项是内存实体（uuid 带 preset: 前缀），不在动作库表里；
+    // 详情页按需读预设并转换，让两套数据源统一走同一详情流程。
+    val exerciseVm: com.qingji.app.ui.viewmodel.ExerciseViewModel = viewModel()
+    val presets by exerciseVm.presets.collectAsState()
+    val extra = remember(presets) {
+        presets.map(com.qingji.app.domain.AerobicLibrary::fromPreset)
+    }
+    val e = (all + extra).firstOrNull { it.uuid == uuid }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(title = e?.name ?: "动作详情", onBack = onBack)
@@ -240,7 +255,7 @@ fun ExerciseDetailScreen(
             }
             // V2：原 130dp 文字占位换成 190dp 动作插画（本地 SVG 首帧）。
             // 透明底、完整显示、不裁切不拉伸；自建动作 / 加载失败回退原来的文字占位。
-            val media = ExerciseMediaMapping.forUuid(e.uuid)
+            val media = ExerciseMediaMapping.forEntity(e.uuid, e.assetPath)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -263,16 +278,25 @@ fun ExerciseDetailScreen(
                     }
                 }
             }
-            // 302 条素材来自 Workout Guide 上游 manifest 的显式 slug，本地离线加载。
-            // 结构已逐帧校验，但不冒充「真人姿势已审核」：仍标注素材来源与授权。
+            // 素材来源按逐条 attribution 显示：302 条 Workout Guide 走 CC BY-SA，
+            // 11-24 新增 22 条是 AI 生成 PNG，不能冒充 CC BY-SA 署名。
             if (media != null) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "素材来源：Workout Guide · CC BY-SA 4.0；动作示意仅供参考",
+                    "素材来源：${attributionText(media.attribution)}；动作示意仅供参考",
                     fontSize = TextSizes.Tiny, color = TextSecondary
                 )
             }
             Spacer(Modifier.height(12.dp))
+
+            // 记录有氧预设项：没有图示/步骤，也不写动作库，给一句来源说明占位
+            val presetHint = aerobicPresetHint(e)
+            if (presetHint.isNotBlank()) {
+                SectionCard {
+                    Text(presetHint, fontSize = TextSizes.Body, color = TextSecondary)
+                }
+                Spacer(Modifier.height(10.dp))
+            }
 
             SectionCard {
                 InfoLine("英文名", e.englishName.ifBlank { "—" })
@@ -287,12 +311,7 @@ fun ExerciseDetailScreen(
             if (media != null) {
                 Spacer(Modifier.height(10.dp))
                 SectionCard {
-                    InfoLine(
-                        "素材署名",
-                        if (media.attribution.contains("Everkinetic"))
-                            "Bryl Lim / Everkinetic · CC BY-SA 4.0"
-                        else "Bryl Lim · CC BY-SA 4.0"
-                    )
+                    InfoLine("素材署名", attributionText(media.attribution))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -324,6 +343,10 @@ fun ExerciseDetailScreen(
             )
             Spacer(Modifier.height(16.dp))
         }
+        // 统一口径：302 条里被正式映射为 CARDIO 的动作（22 条）和「记录有氧」预设
+        // 都按有氧处理；不再只看 preset 前缀。两者入口文案一致，落点由 Root 分流：
+        // preset → 确认页（MET/步数/公里），CARDIO action → 训练页纯有氧草稿。
+        val isAerobic = com.qingji.app.domain.AerobicLibrary.isAerobic(e)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -331,19 +354,51 @@ fun ExerciseDetailScreen(
                 .padding(horizontal = Dimens.ScreenPadding, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // 预设项只在内存里，收藏不能写动作库，按钮禁用并说明
             OutlinedButton(
                 onClick = { vm.toggleFavorite(e.uuid, !e.isFavorite) },
+                enabled = com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) == null,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(if (e.isFavorite) "取消收藏" else "收藏", fontSize = TextSizes.Body)
+                Text(
+                    if (com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) != null) "预设项不可收藏"
+                    else if (e.isFavorite) "取消收藏" else "收藏",
+                    fontSize = TextSizes.Body
+                )
             }
             Button(
-                onClick = { onStartRecord(e) },
+                onClick = {
+                    val presetId = com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid)
+                    if (presetId != null) onRecordPreset(presetId) else onStartRecord(e)
+                },
                 modifier = Modifier.weight(2f)
             ) {
-                Text("用这个动作开始训练", fontSize = TextSizes.Body)
+                Text(
+                    if (isAerobic) "记一次有氧" else "用这个动作开始训练",
+                    fontSize = TextSizes.Body
+                )
             }
         }
+    }
+}
+
+/**
+ * 素材署名逐条解析：302 条 Workout Guide 用原授权；11-24 新增 22 条是
+ * AI 生成 PNG，明确标 AI-generated，绝不泛化成 CC BY-SA 4.0。
+ */
+internal fun attributionText(raw: String): String {
+    if (raw.isBlank()) return "未标注"
+    val json = try { JSONObject(raw) } catch (_: Exception) { return "未标注" }
+    val creator = json.optString("creator").ifBlank { "未标注" }
+    val license = json.optString("license").ifBlank { "" }
+    return when {
+        license.equals("AI-generated", ignoreCase = true) ->
+            "$creator · AI 生成（无 CC 授权）"
+        creator.contains("Everkinetic", ignoreCase = true) ->
+            "$creator · CC BY-SA 4.0"
+        license.contains("CC BY-SA", ignoreCase = true) ->
+            "$creator · CC BY-SA 4.0"
+        else -> "$creator · ${license.ifBlank { "未标注" }}"
     }
 }
 
@@ -370,7 +425,7 @@ private fun InfoLine(label: String, value: String) {
  *    资产全在 assets/ 里，走 file:///android_asset，完全离线、不依赖网络。
  */
 @Composable
-private fun ExerciseMediaImage(
+internal fun ExerciseMediaImage(
     media: ExerciseMediaMapping.ExerciseMedia?,
     modifier: Modifier = Modifier,
     fallback: @Composable () -> Unit
@@ -379,16 +434,17 @@ private fun ExerciseMediaImage(
         fallback()
         return
     }
-    var failed by remember(media.slug) { mutableStateOf(false) }
+    var failed by remember(media.assetPath) { mutableStateOf(false) }
     if (failed) {
         fallback()
         return
     }
+    val isSvg = media.assetPath.endsWith(".svg", ignoreCase = true)
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
-            // 走三帧体系的首帧；老单帧动作（legacy）自动回退旧目录，见 frameUri
+            // SVG 三帧用 SvgDecoder；AI 生成 PNG 是单帧静态图，必须交给 Coil 默认解码器。
             .data(media.frameUri(1))
-            .decoderFactory(SvgDecoder.Factory())
+            .apply { if (isSvg) decoderFactory(SvgDecoder.Factory()) }
             .build(),
         contentDescription = null,
         contentScale = ContentScale.Fit,
@@ -415,8 +471,13 @@ private fun ExerciseAnimatedMedia(
         fallback()
         return
     }
+    // AI 生成 PNG 是单帧静态素材，不进入三帧动画循环。
+    if (!media.isAnimated) {
+        ExerciseMediaImage(media = media, modifier = modifier, fallback = fallback)
+        return
+    }
     val slug = media.slug
-    var failed by remember(slug) { mutableStateOf(false) }
+    var failed by remember(media.assetPath) { mutableStateOf(false) }
     var useFirstFrame by remember(slug) { mutableStateOf(false) }
     if (failed) {
         fallback()

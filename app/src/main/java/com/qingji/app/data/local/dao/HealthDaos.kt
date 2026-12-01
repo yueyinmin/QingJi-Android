@@ -130,6 +130,20 @@ interface ExerciseSessionCalorieDao {
         """
     )
     suspend fun deleteOrphanStrengthRows()
+
+    /**
+     * 训练场账本自愈：纯有氧场写 CARDIO、力量/混合写 STRENGTH_TRAINING，
+     * 两者都以 sourceId = 场次 uuid 关联；场次已不存在就一起删，且不能误删 exlog 镜像。
+     */
+    @Query(
+        """
+        DELETE FROM exercise_session_calorie
+        WHERE sourceType IN ('STRENGTH_TRAINING','CARDIO')
+          AND sourceId NOT LIKE 'exlog:%'
+          AND sourceId NOT IN (SELECT uuid FROM workout_session)
+        """
+    )
+    suspend fun deleteOrphanSessionRows()
 }
 
 /** 每日汇总：消耗账本按来源当日聚合（健康体系 V1.1）。 */

@@ -2,6 +2,7 @@ package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.EditNote
@@ -43,8 +44,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.Food
 import com.qingji.app.domain.AllergenRules
 import com.qingji.app.domain.FoodCategory
+import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.FoodIcon
-import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
@@ -59,6 +60,9 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.EatenFood
 import com.qingji.app.ui.viewmodel.FoodLibraryViewModel
+
+/** v1.5 阶段二：家庭厨房顶部「全部」分类的哨兵值（不与任何真实分类重名）。 */
+private const val ALL_CATEGORY = "__ALL__"
 
 /**
  * ============================================================
@@ -76,9 +80,17 @@ import com.qingji.app.ui.viewmodel.FoodLibraryViewModel
 @Composable
 fun FoodLibraryScreen(
     onBack: () -> Unit,
+    onAddCustomFood: () -> Unit = {},
+    onEditCustomFood: (Long) -> Unit = {},
+    // QJ-FOOD-UI-003：品牌新增/管理入口已移除，此回调保留兼容导航签名（当前不触发）。
+    onManageBrands: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    /** QJ-RECORD-INPUT-UNIFIED-V3：从记录弹层进「饮食日详情」，返回后弹层自动恢复 */
+    onOpenFoodDayDetail: (java.time.LocalDate) -> Unit = {},
     vm: FoodLibraryViewModel = viewModel()
 ) {
     val allFoods by vm.allFoods.collectAsState()
+    val catalogFoods by vm.catalogFoods.collectAsState()
     val userFoods by vm.userFoods.collectAsState()
     val eatenFoods by vm.eatenFoods.collectAsState()
 
@@ -87,13 +99,31 @@ fun FoodLibraryScreen(
     val settings = com.qingji.app.ui.LocalAppSettings.current
     val allergens = settings.allergens.split(",").map { it.trim() }.filter { it.isNotBlank() }
 
-    var tab by remember { mutableStateOf(0) }
-    var kitchenTab by remember { mutableStateOf(0) }
-    var category by remember { mutableStateOf(FoodCategory.STAPLE) }
+    // v1.5 阶段四（工单 5.6）：来源/品牌/分类/收藏筛选改用 rememberSaveable，
+    // 旋转屏幕/进程回收后自动恢复；配合「独立搜索页」方案（退出只 pop 搜索页、
+    // 本页 Composable 一直在返回栈里没销毁），滚动位置与各筛选状态天然保留。
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var kitchenTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var category by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ALL_CATEGORY) }
+    // 家庭厨房的横排细类（大类右上的那排小胶囊）。空串 = 全部。
+    var subCategory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var pick by remember { mutableStateOf<Food?>(null) }
-    var showSearch by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var showFavorites by remember { mutableStateOf(false) }
+    // QJ-RECORD-INPUT-UNIFIED-V3 / B4：食物记录草稿。
+    // 用 rememberSaveable：进「饮食日详情」再返回、旋转屏幕、进程被回收都能恢复
+    // 未确认的重量/餐次/日期/时间（工单 10.2）。
+    var recordDraft by androidx.compose.runtime.saveable.rememberSaveable(
+        stateSaver = com.qingji.app.ui.screen.food.FoodRecordDraft.Saver
+    ) { mutableStateOf(com.qingji.app.ui.screen.food.FoodRecordDraft()) }
+    var recordOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
+    // v1.5 阶段四：搜索改为独立全屏页，食物库页内不再有搜索框/搜索词。
+    // query 保留空串仅供旧的家常菜"相关食物"逻辑读取（恒不触发），不影响分类。
+    val query = ""
+    var showFavorites by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // 家庭厨房列表滚动位置：用 Saver 存进 savedState，退出搜索/旋转后回到原来的位置
+    val homeListState = androidx.compose.runtime.saveable.rememberSaveable(
+        saver = androidx.compose.foundation.lazy.LazyListState.Saver
+    ) { androidx.compose.foundation.lazy.LazyListState() }
 
     // 「我的收藏」当成第 4 个 tab：原来三页的内容一行都不用动
     val effectiveTab = if (showFavorites) 3 else tab
@@ -152,128 +182,223 @@ fun FoodLibraryScreen(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = s("搜索食物"),
-                tint = QingJiGreen,
-                modifier = Modifier
-                    .size(22.dp)
-                    .pressable { showSearch = !showSearch }
-            )
+            // QJ-FOOD-UI-003：标题栏右侧图标按页签分流——
+            // 标准食物库=搜索；自定义食物=加号（进新增自定义食物）；吃过的=不显示图标。
+            // 三个分支都放同尺寸 22.dp 占位：隐藏图标时标题不会左右偏移。
+            when (effectiveTab) {
+                3 -> Spacer(Modifier.size(22.dp)) // 我的收藏：不显示图标
+                1 -> Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = s("新增自定义食物"),
+                    tint = QingJiGreen,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .pressable { onAddCustomFood() }
+                )
+                2 -> Spacer(Modifier.size(22.dp)) // 吃过的：不显示搜索图标
+                else -> Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = s("搜索食物"),
+                    tint = QingJiGreen,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .pressable { onOpenSearch() }
+                )
+            }
         }
 
-        if (showSearch) {
-            androidx.compose.material3.OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(text = s("搜食物名或拼音首字母（如 sp）"), fontSize = 12.sp, color = TextSecondary) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = QingJiGreen,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            )
-        }
+        // v1.5 阶段四：搜索框已移到独立全屏页（点上面的放大镜进入），
+        // 本页不再条件插入输入框，页面结构/分类/底栏不再被搜索破坏。
 
-        // 免责：654 条营养值是初采估算（PRD 13.1 口径）
-        Text(
-            text = s("食物热量按常见值估算，日常记账够用，别当营养学依据"),
-            fontSize = 11.sp,
-            color = TextSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp)
-        )
-        Spacer(Modifier.height(8.dp))
+        // 2026-11-18：去掉标题下那行免责小字（主人嫌它是多余的小黑字备注）
 
         // 内容区占满剩余高度，底栏才不会被列表挤出屏幕
         Column(modifier = Modifier.weight(1f)) {
         when (effectiveTab) {
             0 -> {
-                Segmented(listOf(s("家庭厨房"), s("外卖快餐")), kitchenTab) { kitchenTab = it }
+                // QJ-FOOD-UI-003：标题栏与分类分段之间拉开间距（8dp → 16dp），
+                // 让「家庭厨房 / 外卖快餐」不再贴着标题；Segmented 自身已是独立分段组件。
                 Spacer(Modifier.height(8.dp))
+                Segmented(listOf(s("家庭厨房"), s("外卖快餐")), kitchenTab) { kitchenTab = it }
+                Spacer(Modifier.height(16.dp))
 
                 if (kitchenTab == 0) {
-                    // 家庭厨房：左边分类，右边列表
-                    val homeFoods = allFoods.filter {
+                    // v1.6 TASK-05 数据隔离：标准库只显示 food_catalog 的标准食物，不掺自定义
+                    val homeFoods = catalogFoods.filter {
                         it.category != FoodCategory.FAST_FOOD && matchesFood(it)
                     }
                     val available = FoodCategory.ALL.filter { cat ->
                         homeFoods.any { it.category == cat }
                     }
-                    if (category !in available && available.isNotEmpty()) {
-                        category = available.first()
+                    // 选中分类若无数据则回落「全部」（而不是强选第一个）
+                    if (category != ALL_CATEGORY && category !in available && available.isNotEmpty()) {
+                        category = ALL_CATEGORY
                     }
 
-                    Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        Column(
-                            modifier = Modifier
-                                .width(88.dp)
-                                .background(CardWhite)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            available.forEach { cat ->
-                                val selected = cat == category
+                    // v1.3.10 搜索升级：搜索时不再被左侧分类卡住——
+                    // 命中跨全部分类显示；命中不足 3 条时自动补「相关食物」
+                    // （NutritionMatch 相似度 ≥45，如搜姜母鸭带出啤酒鸭/盐水鸭），
+                    // 解决「搜一道菜只出一条，看着少一大截」的问题。
+                    val searching = query.trim().isNotEmpty()
+                    val related = if (searching) {
+                        catalogFoods.filter {
+                            it.category != FoodCategory.FAST_FOOD &&
+                                !matchesFood(it) &&
+                                NutritionMatch.score(query.trim(), it.name) >= 45
+                        }.take(12)
+                    } else {
+                        emptyList()
+                    }
+
+                    // 2026-11-18：右上横排细类（照外卖快餐同款样式）。
+                    // 细类来自数据里的 subcategory 字段，按食物条数多的排前面；
+                    // 纯英文的值（staple/dish/fruit 这类录入痕迹）不上横栏，
+                    // 那些食物照样能在「全部」里翻到。
+                    val subs = homeFoods
+                        .filter { (category == ALL_CATEGORY || it.category == category) && it.subcategory.isNotBlank() }
+                        .groupingBy { it.subcategory }
+                        .eachCount()
+                        .entries
+                        .filter { (it.key.firstOrNull()?.code ?: 0) > 127 } // 只要中文细类
+                        .sortedByDescending { it.value }
+                        .map { it.key }
+                    val effectiveSub = if (subCategory in subs) subCategory else ""
+                    val allSubLabel = s("全部")
+
+                    // v1.6：恢复双栏——左侧主分类竖排，右侧细类横排 + 食物列表。
+                    // 左右独立滚动，切分类只换右侧数据、不重建页面。
+                    val twoPaneAllLabel = s("全部")
+                    com.qingji.app.ui.components.FoodTwoPane(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        categories = listOf(ALL_CATEGORY) + available,
+                        selected = category,
+                        labelOf = { cat -> if (cat == ALL_CATEGORY) twoPaneAllLabel else catEmoji(cat) + " " + cat },
+                        onSelect = { cat -> category = cat; subCategory = "" }
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // 横排细类胶囊：和外卖快餐右上那排同款（搜索模式下隐藏）
+                            if (!searching && subs.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(if (selected) QingJiGreenLight else Color.Transparent)
-                                        .clickable { category = cat }
-                                        .padding(vertical = 12.dp, horizontal = 10.dp),
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = catEmoji(cat),
-                                        fontSize = 13.sp
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = cat,
-                                        fontSize = 12.sp,
-                                        color = if (selected) QingJiGreenDark else TextSecondary,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                                    listOf(allSubLabel).forEach { label ->
+                                        val selected = effectiveSub == ""
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            color = if (selected) Color.White else TextSecondary,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (selected) QingJiGreen else CardWhite)
+                                                .clickable { subCategory = "" }
+                                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    subs.forEach { sub ->
+                                        val selected = sub == effectiveSub
+                                        Text(
+                                            text = sub,
+                                            fontSize = 12.sp,
+                                            color = if (selected) Color.White else TextSecondary,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (selected) QingJiGreen else CardWhite)
+                                                .clickable { subCategory = sub }
+                                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(60.dp))
-                        }
 
-                        // v1.4 性能专项（工单 11）：Column 全量组合 → LazyColumn 只组合可见行。
-                        // 家常菜 190 条、全库 1121 条时，旧写法每次进分类都要把整个列表
-                        // 的组件全部建出来，来回切换明显卡顿；LazyColumn 视口外不组合。
-                        val filtered = homeFoods.filter { it.category == category }
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 10.dp)
-                        ) {
-                            item { Spacer(Modifier.height(4.dp)) }
-                            items(
-                                count = filtered.size,
-                                key = { i -> filtered[i].id },
-                                contentType = { "food_row" }
-                            ) { i ->
-                                val food = filtered[i]
-                                LibraryFoodRow(
-                                    name = food.name,
-                                    kcalPer100g = food.kcalPer100g,
-                                    favorite = food.favorite,
-                                    risky = AllergenRules.isRisky(food.name, allergens),
-                                    onFavorite = { vm.toggleFavorite(food) },
-                                    onClick = { pick = food }
-                                )
+                            // v1.4 性能专项（工单 11）：Column 全量组合 → LazyColumn 只组合可见行。
+                            // 家常菜 190 条、全库 1121 条时，旧写法每次进分类都要把整个列表
+                            // 的组件全部建出来，来回切换明显卡顿；LazyColumn 视口外不组合。
+                            // 2026-11-18：再叠加细类过滤。
+                            val filtered = if (searching) {
+                                homeFoods
+                            } else {
+                                homeFoods.filter {
+                                    (category == ALL_CATEGORY || it.category == category) &&
+                                        (effectiveSub == "" || it.subcategory == effectiveSub)
+                                }
                             }
-                            item { Spacer(Modifier.height(80.dp)) }
+                            androidx.compose.foundation.lazy.LazyColumn(
+                                state = homeListState,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 10.dp)
+                            ) {
+                                item { Spacer(Modifier.height(4.dp)) }
+                                if (searching) {
+                                    item {
+                                        Text(
+                                            text = s("匹配结果") + " · " + filtered.size,
+                                            fontSize = 11.sp,
+                                            color = TextSecondary,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (filtered.isEmpty() && related.isEmpty()) {
+                                    item {
+                                        HintBox(text = s("这道分类下暂时没有菜品"))
+                                    }
+                                }
+                                items(
+                                    count = filtered.size,
+                                    key = { i -> filtered[i].id },
+                                    contentType = { "food_row" }
+                                ) { i ->
+                                    val food = filtered[i]
+                                    LibraryFoodRow(
+                                        name = if (searching) food.name + "（" + food.category + "）" else food.name,
+                                        kcalPer100g = food.kcalPer100g,
+                                        favorite = food.favorite,
+                                        risky = AllergenRules.isRisky(food.name, allergens),
+                                        onFavorite = { vm.toggleFavorite(food) },
+                                        onClick = { pick = food }
+                                    )
+                                }
+                                if (searching && related.isNotEmpty()) {
+                                    item {
+                                        Text(
+                                            text = s("相关食物") + " · " + related.size,
+                                            fontSize = 11.sp,
+                                            color = TextSecondary,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+                                items(
+                                    count = related.size,
+                                    key = { i -> "rel_" + related[i].id },
+                                    contentType = { "food_row" }
+                                ) { i ->
+                                    val food = related[i]
+                                    LibraryFoodRow(
+                                        name = food.name + "（" + food.category + "）",
+                                        kcalPer100g = food.kcalPer100g,
+                                        favorite = food.favorite,
+                                        risky = AllergenRules.isRisky(food.name, allergens),
+                                        onFavorite = { vm.toggleFavorite(food) },
+                                        onClick = { pick = food }
+                                    )
+                                }
+                                item { Spacer(Modifier.height(80.dp)) }
+                            }
                         }
-                    }
+                    } // FoodTwoPane 结束
                 } else {
-                    // 外卖快餐（第六阶段）：品牌选择 → 品牌菜单 → 溯源详情。
+                    // QJ-FOOD-UI-003：删除「+ 管理我的外卖品牌」入口按钮。
+                    // 品牌数据、品牌菜单、菜品营养、溯源关联全部保留，仍由 BrandMenuScreen 正常展示。
+                    // 外卖快餐（第六阶段）：品牌选择 → 品牌菜单 → 菜品列表。
                     // 品牌由数据库动态驱动；堂食菜当菜单；外卖商品空态如实提示。
                     // 家庭厨房分支、底栏、收藏、记录链路都不动。
                     BrandMenuScreen(
@@ -285,35 +410,15 @@ fun FoodLibraryScreen(
                 }
             }
 
-            1 -> Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Dimens.ScreenPadding)
-            ) {
-                Spacer(Modifier.height(4.dp))
-                HintBox(text = "你自己加的食物都在这里；AI 识别过的也能从「用餐详情 → 更多」存进来")
-                Spacer(Modifier.height(8.dp))
-                if (userFoods.isEmpty()) {
-                    Text(text = "还没有自定义食物，左滑可以删除", fontSize = 13.sp, color = TextSecondary)
-                } else {
-                    userFoods.filter { matchesFood(it) }.forEach { food ->
-                        com.qingji.app.ui.components.SwipeToRevealDelete(
-                            onDelete = { vm.deleteCustomFood(food) }
-                        ) {
-                            LibraryFoodRow(
-                                name = food.name,
-                                kcalPer100g = food.kcalPer100g,
-                                favorite = food.favorite,
-                                risky = AllergenRules.isRisky(food.name, allergens),
-                                onFavorite = { vm.toggleFavorite(food) },
-                                onClick = { pick = food }
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(80.dp))
+            1 -> Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                // v1.6：自定义食物库整体重构（就地搜索 + 食物/食物组双胶囊 + 多对多食物组）
+                CustomFoodLibraryScreen(
+                    vm = vm,
+                    allergens = allergens,
+                    onAddCustomFood = onAddCustomFood,
+                    onEditCustomFood = onEditCustomFood,
+                    onPick = { food -> pick = food }
+                )
             }
 
             2 -> Column(
@@ -370,107 +475,76 @@ fun FoodLibraryScreen(
             }
         }
         } // 内容区 Column 结束
-
-        // ---------- 底栏：标准 / 自定义 / 吃过的 ----------
-        FoodLibraryBottomBar(
-            selected = if (showFavorites) -1 else tab,
-            onSelect = { index ->
-                tab = index
-                showFavorites = false
-            }
-        )
     } // Column 结束
 
-    // ---------- 右下角收藏悬浮按钮 ----------
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = 78.dp)
-            .size(52.dp)
-            .clip(CircleShape)
-            .background(if (showFavorites) QingJiGreenDark else QingJiGreen)
-            .pressable {
-                showFavorites = !showFavorites
-                showSearch = false
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Favorite,
-            contentDescription = if (showFavorites) s("返回食物库") else s("只看收藏"),
-            tint = Color.White,
-            modifier = Modifier.size(24.dp)
+    // ---------- v1.6 悬浮 Dock：标准 / 自定义 / 吃过的 + 独立收藏按钮 ----------
+    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+        com.qingji.app.ui.components.FoodLibraryDock(
+            items = listOf(
+                com.qingji.app.ui.components.FoodDockItem(s("标准"), Icons.Outlined.Description),
+                com.qingji.app.ui.components.FoodDockItem(s("自定义"), Icons.Outlined.EditNote),
+                com.qingji.app.ui.components.FoodDockItem(s("吃过的"), Icons.Outlined.History)
+            ),
+            selectedIndex = tab,
+            onSelect = { index -> tab = index; showFavorites = false },
+            favoriteActive = showFavorites,
+            onFavoriteClick = { showFavorites = !showFavorites }
         )
     }
     } // 外层 Box 结束
 
-    // ---------- 加到某一餐 ----------
-    pick?.let { food ->
-        AddToMealDialog(
+    // ---------- 统一食物记录弹层（标准库 / 自定义 / 吃过的 共用一份） ----------
+    // 选中食物 → 生成草稿（只生成一次）；之后所有修改都只改草稿，点确认才落库
+    androidx.compose.runtime.LaunchedEffect(pick) {
+        val food = pick ?: return@LaunchedEffect
+        recordDraft = com.qingji.app.ui.screen.food.FoodRecordDraft.create(
             foodName = food.name,
+            basis = food.nutritionBasis,
             defaultGrams = food.defaultGrams,
-            onDismiss = { pick = null },
-            onConfirm = { meal, grams, dayOffset ->
-                vm.addToMeal(
-                    food.name,
-                    food.kcalPer100g,
-                    grams,
-                    meal,
-                    dayOffset,
-                    food.proteinPer100g,
-                    food.carbPer100g,
-                    food.fatPer100g
-                )
-                pick = null
-            }
+            servingGrams = food.defaultGrams,
+            kcalPerBasis = food.kcalPer100g,
+            proteinPerBasis = food.proteinPer100g,
+            carbPerBasis = food.carbPer100g,
+            fatPerBasis = food.fatPer100g
         )
+        recordOpen = true
     }
-}
 
-/** 食物库底栏：三个页签 + 对应图标，选中的跟主题色。 */
-@Composable
-private fun FoodLibraryBottomBar(
-    selected: Int,
-    onSelect: (Int) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CardWhite)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        val items = listOf(
-            Triple(s("标准"), Icons.Outlined.Description, 0),
-            Triple(s("自定义"), Icons.Outlined.EditNote, 1),
-            Triple(s("吃过的"), Icons.Outlined.History, 2)
-        )
-        items.forEach { (label, icon, index) ->
-            val active = selected == index
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .pressable { onSelect(index) }
-                    .padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = if (active) QingJiGreen else TextSecondary,
-                    modifier = Modifier.size(20.dp)
+    if (recordOpen) {
+        com.qingji.app.ui.screen.food.FoodRecordSheet(
+            draft = recordDraft,
+            onDraftChange = { recordDraft = it },
+            onCancel = {
+                // 取消：不写库，丢弃草稿
+                recordOpen = false
+                pick = null
+                recordDraft = com.qingji.app.ui.screen.food.FoodRecordDraft()
+            },
+            onConfirm = { d ->
+                val grams = d.grams ?: return@FoodRecordSheet
+                vm.addToMealAt(
+                    foodName = d.foodName,
+                    perBasisKcal = d.kcalPerBasis,
+                    grams = grams,
+                    mealType = d.meal,
+                    date = d.date,
+                    time = d.time,
+                    perBasisProtein = d.proteinPerBasis,
+                    perBasisCarb = d.carbPerBasis,
+                    perBasisFat = d.fatPerBasis,
+                    basis = d.basis,
+                    servingGrams = d.servingGrams
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    color = if (active) QingJiGreen else TextSecondary,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                )
+                // 提交成功：关闭并清空草稿，下次打开不再恢复旧值
+                recordOpen = false
+                pick = null
+                recordDraft = com.qingji.app.ui.screen.food.FoodRecordDraft()
+            },
+            onOpenDetail = { d ->
+                // 只是去看详情：不保存、不清草稿；返回时弹层按草稿原样恢复
+                onOpenFoodDayDetail(d.date)
             }
-        }
+        )
     }
 }
 
@@ -609,73 +683,6 @@ private fun EatenRow(item: EatenFood, onClick: () -> Unit) {
         }
     }
     Spacer(Modifier.height(6.dp))
-}
-
-/** 选餐次 + 填克数。 */
-@Composable
-private fun AddToMealDialog(
-    foodName: String,
-    defaultGrams: Double,
-    onDismiss: () -> Unit,
-    onConfirm: (String, Double, Int) -> Unit
-) {
-    var meal by remember { mutableStateOf(MealRules.guess()) }
-    var grams by remember { mutableStateOf(defaultGrams.toInt().toString()) }
-    var dayOffset by remember { mutableStateOf(0L) }
-
-    com.qingji.app.ui.components.AppBottomSheet(
-        title = s("加到哪一餐"),
-        subtitle = foodName,
-        confirmText = s("加入"),
-        onConfirm = {
-            val g = grams.toDoubleOrNull()?.coerceIn(1.0, 3000.0) ?: defaultGrams
-            onConfirm(meal, g, dayOffset.toInt())
-        },
-        onDismiss = onDismiss
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MealRules.ALL.forEach { type ->
-                val selected = type == meal
-                Text(
-                    text = MealRules.label(type),
-                    fontSize = 12.sp,
-                    color = if (selected) Color.White else TextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Dimens.TinyCorner))
-                        .background(if (selected) QingJiGreen else PageBackground)
-                        .clickable { meal = type }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(text = s("记到哪一天"), fontSize = 12.sp, color = TextSecondary)
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0L to s("今天"), 1L to s("昨天"), 2L to s("前天")).forEach { (offset, label) ->
-                val selected = dayOffset == offset
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    color = if (selected) Color.White else TextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) QingJiGreen else PageBackground)
-                        .clickable { dayOffset = offset }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        com.qingji.app.ui.components.LabeledTextField(
-            label = s("份量（克）"),
-            value = grams,
-            onValueChange = { grams = it },
-            hint = "100",
-            numberOnly = true
-        )
-    }
 }
 
 /** 分类的小图标，纯装饰。 */

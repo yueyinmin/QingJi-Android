@@ -23,12 +23,43 @@ class QingJiApp : Application() {
         // --------------------------------------------------------
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // P1-05：在任何业务读取日期之前恢复记录时区。
+                // 放后台协程 + 挂起读 DataStore，不在 onCreate 主线程同步读。
+                com.qingji.app.domain.BusinessClock.restore(this@QingJiApp)
+
+                // 小组件快照 SP 首次读取会同步加载 XML；在 IO 线程预热，
+                // 避免用户添加小组件时在主线程碰到这段首次 I/O 而卡顿。
+                com.qingji.app.widget.WidgetSnapshotRepo.warmUp(this@QingJiApp)
+                // 工单 B2：小组件外观设置同样在 IO 线程预热，避免首次渲染主线程冷读 DataStore。
+                com.qingji.app.widget.WidgetSettingsCache.warmUp(this@QingJiApp)
+
                 val repo = QingJiRepository(this@QingJiApp)
                 // 只是确认标准库能打开、顺便把实例预热好，不再写任何标准食物
                 repo.ensurePresetFoods()
                 repo.ensurePresetExercises()
 
                 // v2.8：默认档案不灌入——首次启动走引导页让用户填自己的数据。
+
+                // --------------------------------------------------------
+                // 阶段 L：异常恢复 —— 把上次卡在 EXECUTING 的提案收尾。
+                // 进程被系统杀掉、断电、或执行到一半闪退时，台账会停在 EXECUTING；
+                // 不处理的话这条记录永远「正在执行」，用户界面上也一直转圈。
+                // 这里只做收尾（已落库标 EXECUTED，否则标 FAILED），不重试写入。
+                // --------------------------------------------------------
+                runCatching {
+                    com.qingji.app.ai.proposal.ProposalManager(
+                        mainDb = com.qingji.app.data.local.AppDatabase.get(this@QingJiApp),
+                        aiDb = com.qingji.app.data.local.ai.AiDatabase.get(this@QingJiApp),
+                        executors = listOf(
+                            com.qingji.app.ai.proposal.PlanProposalExecutor(
+                                com.qingji.app.data.repository.TrainingRepository(this@QingJiApp)
+                            )
+                        )
+                    ).recoverExecuting()
+                }.onFailure { e ->
+                    // 收尾失败不该拦着 App 启动，下次启动会再试一次
+                    android.util.Log.w("QingJiApp", "启动时收尾未完成的提案失败", e)
+                }
             } catch (e: Exception) {
                 // 以前这里是裸协程，一旦写库失败（磁盘满、数据库损坏）异常没人接，
                 // 会直接抛到主线程把 App 干掉，表现就是「一打开就闪退」。

@@ -1,13 +1,19 @@
 package com.qingji.app.ui.screen.training
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,29 +23,38 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.screen.DietHeatmapCard
+import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.TrainingMath
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -56,11 +71,35 @@ import java.time.YearMonth
  * 日记页「训练日记」胶囊和「我的 → 训练记录」全屏页共用这一块，
  * 全屏页把 showModeSwitch 关掉，避免顶上出现两个切换条。
  */
+/**
+ * 日期切换内容容器（2026-11-21 闪烁修复）：
+ * 旧实现用 key(date) + 初始 alpha=0 再淡入，切日期瞬间内容先"消失"再出现，
+ * 真机录屏里就是下方整块内容闪一下——用户明确反馈像 bug。
+ * 现在内容随 date 直接渲染、alpha 恒 1；高度平滑交给外层 animateContentSize，
+ * 不再做"先消失后淡入"。日期变化时数据由调用的 daySummary/dayFoods 携带日期校验。
+ * date 参数保留仅为调用点语义清晰（内容自身已按 activeDate 计算）。
+ */
+@Composable
+private fun DateFadeBox(date: java.time.LocalDate, content: @Composable () -> Unit) {
+    Box { content() }
+}
+
+/** 无 ripple 点击：日期切换类小控件不要灰色涟漪，避免被误认为「灰色选中卡片」。 */
+@Composable
+private fun Modifier.dateClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = this.clickable(
+    enabled = enabled,
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    onClick = onClick
+)
+
 @Composable
 fun TrainingDiaryContent(
     vm: TrainingViewModel,
     onStartTraining: () -> Unit,
     onEditSession: () -> Unit,
+    /** 2026-11-18：补记一次力量训练（先进补记模式再跳进行中页）。 */
+    onBackfill: () -> Unit = {},
     /** 饮食 30 天热力图的数据（从进展页搬过来的模块，口径保持一致） */
     foodLogs: List<com.qingji.app.data.local.entity.FoodLog> = emptyList(),
     dailyKcalGoal: Double = 2000.0,
@@ -73,15 +112,66 @@ fun TrainingDiaryContent(
      */
     month: YearMonth = YearMonth.now(),
     onMonthChange: (YearMonth) -> Unit = {},
-    scrollState: ScrollState = rememberScrollState()
+    scrollState: ScrollState = rememberScrollState(),
+    /**
+     * 日期切换修复工单：selectedDate 也提到外层（与 month 同理，AnimatedContent 切
+     * Tab 会 dispose 重建，留在这里会在切心情日记再回来时重置为今天）。
+     * 默认 null = 本组件内部持有（全屏训练记录页走此路径，行为不变）。
+     */
+    selectedDate: java.time.LocalDate? = null,
+    onSelectedDateChange: (java.time.LocalDate) -> Unit = {}
 ) {
     val sessions by vm.sessions.collectAsState()
     val allExercises by vm.allWorkoutExercises.collectAsState()
+    // B1.1：历史展示的统一数据源（力量 + 有氧 + HIIT/柔韧/其他）
+    val allItems by vm.allSessionItems.collectAsState()
     val unit by vm.unit.collectAsState()
     val message by vm.message.collectAsState()
 
     var detailUuid by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
+    // QJ 日记日期查询：点「训练记录」旁的日期弹首页同款月历（不动外层月份/Tab 状态）
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    // ---------- 健康体系 V1.1（工单 10.4）：月历选日期 → 每日健康汇总 ----------
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val healthRepo = remember(context) {
+        com.qingji.app.data.repository.DailyHealthRepository(context)
+    }
+    // 受控/非受控双模：外层传了就用外层状态（切 Tab 保留），否则内部自持（全屏页）
+    var internalSelectedDate by remember { mutableStateOf(com.qingji.app.domain.AppClock.today()) }
+    val activeDate = selectedDate ?: internalSelectedDate
+    fun pickDate(date: java.time.LocalDate) {
+        if (selectedDate != null) onSelectedDateChange(date) else internalSelectedDate = date
+    }
+    // 闪烁修复（2026-11-23）：按日期缓存查询结果。切到已看过的日期立刻有数据、
+    // 不发空态；切到新日期虽要查一次，但 Room 本地查询通常一帧内完成。
+    // 缓存键就是日期，天然不会把旧日期数据误显示到新日期。
+    val summaryCache = remember { mutableStateMapOf<java.time.LocalDate, com.qingji.app.data.local.entity.DailyHealthSummaryEntity?>() }
+    val latestActiveDate = rememberUpdatedState(activeDate)
+    LaunchedEffect(activeDate) {
+        val target = activeDate
+        if (target in summaryCache) return@LaunchedEffect  // 已缓存，直接渲染，零空态
+        val result = healthRepo.summaryFor(target)
+        // 竞态防护：查询期间用户又切了日期，丢弃这次结果。
+        if (target == latestActiveDate.value) summaryCache[target] = result
+    }
+    val daySummary = summaryCache[activeDate]
+
+    // 当天饮食明细：同样按日期缓存，切回看过的日期不再清空闪空态。
+    val foodRepo = remember(context) { com.qingji.app.data.repository.QingJiRepository(context) }
+    val foodCache = remember { mutableStateMapOf<java.time.LocalDate, List<FoodLog>>() }
+    LaunchedEffect(activeDate, foodRepo) {
+        val target = activeDate
+        foodRepo.observeFoodLogs(target).collect { logs ->
+            if (target == latestActiveDate.value) {
+                foodCache[target] = logs.filter { it.date == target }
+            }
+        }
+    }
+    val dayFoods by remember(activeDate, foodCache) {
+        derivedStateOf { foodCache[activeDate].orEmpty() }
+    }
 
     // ---------- 健康体系 V1.1（工单 10.4）：月历选日期 → 每日健康汇总 ----------
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -95,6 +185,7 @@ fun TrainingDiaryContent(
     }
 
     val bySession = remember(allExercises) { allExercises.groupBy { it.sessionUuid } }
+    val byItemSession = remember(allItems) { allItems.groupBy { it.sessionUuid } }
     val trainingDates = remember(sessions) { sessions.map { it.date }.toSet() }
     val monthSessions = sessions.filter { YearMonth.from(it.date) == month }
     val monthMinutes = monthSessions.sumOf { it.durationMinutes }
@@ -133,6 +224,16 @@ fun TrainingDiaryContent(
 
             // 与心情日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
             DiaryPrimaryButton("开始训练", onStartTraining)
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    vm.startBackfill()
+                    onBackfill()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("补记一次（昨天忘了记？点这里）", fontSize = TextSizes.Body)
+            }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 本月总结：数字全部由明细累加，不手写 ----------
@@ -151,40 +252,92 @@ fun TrainingDiaryContent(
             TrainingCalendarCard(
                 month = month,
                 trainingDates = trainingDates,
+                selectedDate = activeDate,
                 onPrevMonth = { onMonthChange(month.minusMonths(1)) },
                 onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { selectedDate = it }
+                onSelectDate = { pickDate(it) }
             )
             Spacer(Modifier.height(12.dp))
 
             // ---------- 每日健康汇总（健康体系 V1.1，工单 10.4：选日期看当天全部模块） ----------
-            DailyHealthSummaryCard(
-                summary = daySummary?.takeIf { it.date == selectedDate }
-            )
+            // 切日期时内容从 4 行塌成 1 行空态再填回，原来高度硬切导致下方内容跳动。
+            // animateContentSize 让高度平滑过渡（不改滚动位置、不重播日历动画）。
+            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
+                durationMillis = 200, easing = FastOutSlowInEasing
+            ))) {
+                DateFadeBox(activeDate) {
+                    DailyHealthSummaryCard(
+                        summary = daySummary?.takeIf { it.date == activeDate }
+                    )
+                }
+            }
             Spacer(Modifier.height(12.dp))
 
-            Text("训练记录", fontSize = TextSizes.CardTitle,
-                fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            // ---------- 当天饮食明细：按选中日期真实查询，四餐次 + 小计 + 合计 ----------
+            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
+                durationMillis = 200, easing = FastOutSlowInEasing
+            ))) {
+                DateFadeBox(activeDate) { DayFoodDetailCard(foods = dayFoods) }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // QJ 日记日期查询：标题行带日期入口（复用首页 MonthPickerSheet）+ 前后一天切换；
+            // 只显示选中日期的训练记录，没有就简洁空态，不回退、不平铺其它日期。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("训练记录", fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                    modifier = Modifier.weight(1f))
+                Text("‹", fontSize = 20.sp, color = TextSecondary,
+                    modifier = Modifier.dateClickable {
+                        val next = activeDate.minusDays(1)
+                        pickDate(next)
+                        onMonthChange(YearMonth.from(next))
+                    }.padding(horizontal = 8.dp))
+                Text(
+                    text = if (activeDate == com.qingji.app.domain.AppClock.today())
+                        "今天" else activeDate.toString(),
+                    fontSize = TextSizes.Caption, color = com.qingji.app.ui.theme.QingJiGreen,
+                    modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
+                )
+                Text("›", fontSize = 20.sp,
+                    color = if (activeDate >= com.qingji.app.domain.AppClock.today())
+                        TextSecondary.copy(alpha = 0.4f) else TextSecondary,
+                    modifier = Modifier.dateClickable(enabled = activeDate < com.qingji.app.domain.AppClock.today()) {
+                        val next = activeDate.plusDays(1)
+                        pickDate(next)
+                        onMonthChange(YearMonth.from(next))
+                    }.padding(horizontal = 8.dp))
+            }
             Spacer(Modifier.height(8.dp))
 
-            if (sessions.isEmpty()) {
-                SectionCard {
-                    Text("还没有训练记录。点上面的「开始训练」，记下第一组就行。",
-                        fontSize = TextSizes.Body, color = TextSecondary)
-                }
-            } else {
-                sessions.forEach { s ->
-                    SessionRow(
-                        session = s,
-                        exercises = bySession[s.uuid].orEmpty(),
-                        unit = unit,
-                        onDetail = { detailUuid = s.uuid },
-                        onEdit = {
-                            vm.editSession(s.uuid) { onEditSession() }
-                        },
-                        onDelete = { pendingDelete = s.uuid }
-                    )
-                    Spacer(Modifier.height(8.dp))
+            // 日期切换动画修复：原来用 Crossfade，新旧两套内容会同时参与测量、
+            // 高度取 max 再收缩，配合下方汇总卡清空，视觉上就是「下方内容跳一下像 bug」。
+            // 改为直接渲染当天内容 + animateContentSize：只有高度平滑过渡，
+            // 日历/统计卡与外层 verticalScroll 位置完全不动。
+            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
+                durationMillis = 200, easing = FastOutSlowInEasing
+            ))) {
+                DateFadeBox(activeDate) {
+                    val daySessions = sessions.filter { it.date == activeDate }
+                    if (daySessions.isEmpty()) {
+                        SectionCard {
+                            Text("这一天还没有训练记录", fontSize = TextSizes.Body, color = TextSecondary)
+                        }
+                    } else {
+                        daySessions.forEach { s ->
+                            SessionRow(
+                                session = s,
+                                exercises = bySession[s.uuid].orEmpty(),
+                                extraItems = byItemSession[s.uuid].orEmpty()
+                                    .filter { it !is com.qingji.app.domain.WorkoutItem.Strength },
+                                unit = unit,
+                                onDetail = { detailUuid = s.uuid },
+                                onEdit = { vm.editSession(s.uuid) { onEditSession() } },
+                                onDelete = { pendingDelete = s.uuid }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -204,16 +357,59 @@ fun TrainingDiaryContent(
     detailUuid?.let { uuid ->
         val session = sessions.firstOrNull { it.uuid == uuid }
         val items = bySession[uuid].orEmpty()
+        val sessionItems = byItemSession[uuid].orEmpty()
+        val nonStrengthItems = sessionItems.filter { it !is com.qingji.app.domain.WorkoutItem.Strength }
+        val sheetTitle = session?.note?.takeIf { it.isNotBlank() }
+            ?: when {
+                items.isEmpty() -> "训练记录"
+                nonStrengthItems.isEmpty() -> "力量训练"
+                else -> "混合训练"
+            }
         AppBottomSheet(
-            title = "训练明细",
+            title = sheetTitle,
             subtitle = session?.date?.toString().orEmpty(),
             skipPartiallyExpanded = true,
             onDismiss = { detailUuid = null }
         ) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                // QJ 来源信息：从计划启动的训练显示来源快照，手动训练不显示
+                session?.source?.takeIf { it.startsWith("plan:") }?.let { src ->
+                    Text(
+                        "来自计划：${src.removePrefix("plan:")}",
+                        fontSize = TextSizes.Caption, color = QingJiGreen
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                // 标题 / 速记：历史会话也能补/改，走 note 单列更新，不重算消耗。
+                var noteDraft by remember(uuid) { mutableStateOf(session?.note.orEmpty()) }
+                OutlinedTextField(
+                    value = noteDraft,
+                    onValueChange = { noteDraft = it },
+                    label = { Text("训练标题 / 速记") },
+                    placeholder = { Text("给这次训练留个备注，例如：胸部强化、卧推突破60kg") },
+                    singleLine = true,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = { vm.updateSessionNote(uuid, noteDraft) },
+                    enabled = noteDraft != session?.note.orEmpty()
+                ) {
+                    Text("保存备注", fontSize = TextSizes.Caption, color = QingJiGreen)
+                }
+                Spacer(Modifier.height(12.dp))
+
                 items.forEach { item ->
-                    Text(item.exerciseNameSnapshot, fontSize = TextSizes.CardTitle,
-                        fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // QJ UI 统一：与计划/开始训练同款动作缩略图
+                        com.qingji.app.ui.components.TrainingExerciseThumbnail(
+                            exerciseUuid = item.exerciseUuid, fallbackName = item.exerciseNameSnapshot
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.exerciseNameSnapshot, fontSize = TextSizes.CardTitle,
+                            fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
                     Spacer(Modifier.height(4.dp))
                     TrainingMath.decodeSets(item.setsJson).forEachIndexed { i, set ->
                         val weightText = if (set.weightKg > 0.0) {
@@ -228,10 +424,32 @@ fun TrainingDiaryContent(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
+                // B1.1：有氧 / HIIT / 柔韧 / 其他按各自字段展示，不再空白组或混入力量。
+                nonStrengthItems.sortedBy { it.order }.forEach { item ->
+                    val (label, detail) = when (item) {
+                        is com.qingji.app.domain.WorkoutItem.Cardio -> "有氧" to buildString {
+                            if (item.durationSec > 0) append("${item.durationSec / 60} 分钟")
+                            item.distanceMeters?.let { append(" · ${"%.2f".format(it / 1000.0)} 公里") }
+                            item.intensity?.let { append(" · 强度 $it") }
+                            if (item.calculatedKcal > 0) append(" · 约 ${item.calculatedKcal.toInt()} 千卡")
+                        }
+                        is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT" to
+                            "${item.workSec}s 工作 / ${item.restSec}s 休息 × ${item.rounds} 轮"
+                        is com.qingji.app.domain.WorkoutItem.Flexibility -> "柔韧" to
+                            "${item.durationSec / 60} 分钟${item.content.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}"
+                        is com.qingji.app.domain.WorkoutItem.Other -> "其他" to
+                            "${item.durationSec / 60} 分钟${item.reps?.let { " · $it 次" }.orEmpty()}"
+                        else -> "未知" to "保留原始数据"
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("$label · ${item.name}", fontSize = TextSizes.CardTitle,
+                        fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text("  $detail", fontSize = TextSizes.Body, color = TextPrimary)
+                }
                 val allSets = items.flatMap { TrainingMath.decodeSets(it.setsJson) }
                 val volume = TrainingMath.sessionVolume(allSets)
                 Text(
-                    "总时长 ${session?.durationMinutes ?: 0} 分钟 · 总组数 ${allSets.size} 组 · 训练量 %.1f kg".format(volume),
+                    "总时长 ${session?.durationMinutes ?: 0} 分钟 · 总组数 ${allSets.size} 组 · 训练量 ${TrainingMath.formatVolume(volume)}",
                     fontSize = TextSizes.Caption, color = TextSecondary
                 )
                 Text("训练量是「重量 × 次数」的加总，估算值，仅供参考。",
@@ -258,12 +476,25 @@ fun TrainingDiaryContent(
                 fontSize = 14.sp, color = TextPrimary)
         }
     }
+
+    // QJ 日记日期查询：复用首页 MonthPickerSheet（只改本页选日期，不动外层月份/Tab）
+    if (showDatePicker) {
+        MonthPickerSheet(
+            selected = activeDate,
+            onSelect = {
+                pickDate(it)
+                onMonthChange(YearMonth.from(it))
+            },
+            onDismiss = { showDatePicker = false }
+        )
+    }
 }
 
 @Composable
 private fun SessionRow(
     session: WorkoutSession,
     exercises: List<WorkoutExercise>,
+    extraItems: List<com.qingji.app.domain.WorkoutItem> = emptyList(),
     unit: String,
     onDetail: () -> Unit,
     onEdit: () -> Unit,
@@ -277,16 +508,67 @@ private fun SessionRow(
         Column {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(session.date.toString(), fontSize = TextSizes.CardTitle,
+                Text(session.note.takeIf { it.isNotBlank() }
+                    ?: if (extraItems.isEmpty()) "力量训练" else "混合训练",
+                    fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "${session.durationMinutes} 分钟 · ${exercises.size} 个动作 · ${allSets.size} 组 · 训练量 %.1f kg".format(volume),
+                    "${session.date} · ${session.durationMinutes} 分钟 · ${exercises.size + extraItems.size} 个动作 · ${allSets.size} 组 · 训练量 ${TrainingMath.formatVolume(volume)}",
                     fontSize = TextSizes.Tiny, color = TextSecondary
                 )
             }
             Text("明细", fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clickable { onDetail() }.padding(6.dp))
+        }
+        // 动作内容直接展示：按 orderInSession 原始顺序（DAO 已排序），快照名，逐组准确渲染。
+        exercises.forEach { item ->
+            val sets = TrainingMath.decodeSets(item.setsJson)
+            Spacer(Modifier.height(6.dp))
+            Text(item.exerciseNameSnapshot.ifBlank { "未命名动作" },
+                fontSize = TextSizes.Body, color = TextPrimary)
+            if (sets.isEmpty()) {
+                Text("  无组数据", fontSize = TextSizes.Tiny, color = TextSecondary)
+            } else {
+                // 各组重量/次数全一致时才合并成「重量×次数×组数」，否则逐组列出。
+                val uniform = sets.all { it.weightKg == sets.first().weightKg && it.reps == sets.first().reps }
+                if (uniform) {
+                    val w = sets.first().weightKg
+                    val weightText = if (w > 0.0) {
+                        val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
+                        "%.1f %s × ".format(shown, unit)
+                    } else ""
+                    Text("  $weightText${sets.first().reps} 次 × ${sets.size} 组",
+                        fontSize = TextSizes.Tiny, color = TextSecondary)
+                } else {
+                    sets.forEachIndexed { i, set ->
+                        val weightText = if (set.weightKg > 0.0) {
+                            val shown = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg
+                            "%.1f %s × ".format(shown, unit)
+                        } else ""
+                        Text("  第 ${i + 1} 组：$weightText${set.reps} 次",
+                            fontSize = TextSizes.Tiny, color = TextSecondary)
+                    }
+                }
+            }
+        }
+        extraItems.sortedBy { it.order }.forEach { item ->
+            Spacer(Modifier.height(6.dp))
+            val label = when (item) {
+                is com.qingji.app.domain.WorkoutItem.Cardio -> "有氧"
+                is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT"
+                is com.qingji.app.domain.WorkoutItem.Flexibility -> "柔韧"
+                else -> "其他"
+            }
+            val sub = when (item) {
+                is com.qingji.app.domain.WorkoutItem.Cardio ->
+                    "${item.durationSec / 60} 分钟" + (item.distanceMeters?.let { " · ${"%.2f".format(it / 1000.0)} 公里" }.orEmpty())
+                is com.qingji.app.domain.WorkoutItem.Hiit -> "${item.workSec}s/${item.restSec}s × ${item.rounds} 轮"
+                is com.qingji.app.domain.WorkoutItem.Flexibility -> "${item.durationSec / 60} 分钟"
+                is com.qingji.app.domain.WorkoutItem.Other -> "${item.durationSec / 60} 分钟"
+                else -> "已保留"
+            }
+            Text("$label · ${item.name} · $sub", fontSize = TextSizes.Tiny, color = TextPrimary)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             if (session.date == AppClock.today()) {
@@ -294,6 +576,36 @@ private fun SessionRow(
             }
             TextButton(onClick = onDelete) { Text("删除", fontSize = TextSizes.Caption, color = TextSecondary) }
         }
+        }
+    }
+}
+
+/**
+ * 当天饮食明细（训练日记日期联动用）：只显示名称/克数/热量 + 每餐小计 + 合计。
+ * 刻意不展示蛋白/碳水/脂肪等指标——保留饮食日记「快速看吃了什么」的简洁原则。
+ */
+@Composable
+private fun DayFoodDetailCard(foods: List<FoodLog>) {
+    SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+        val total = foods.sumOf { it.kcal }
+        Text("当天饮食 · 合计 ${total.toInt()} 千卡",
+            fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Spacer(Modifier.height(8.dp))
+        if (foods.isEmpty()) {
+            Text("这天还没有饮食记录。", fontSize = TextSizes.Body, color = TextSecondary)
+            return@SectionCard
+        }
+        MealRules.ALL.forEach { meal ->
+            val items = foods.filter { it.mealType == meal }
+            if (items.isEmpty()) return@forEach
+            val sub = items.sumOf { it.kcal }
+            Text("${MealRules.label(meal)} · 小计 ${sub.toInt()} 千卡",
+                fontSize = TextSizes.Caption, color = QingJiGreen)
+            items.forEach { food ->
+                Text("  ${food.foodName} · ${food.grams.toInt()}g · ${food.kcal.toInt()} 千卡",
+                    fontSize = TextSizes.Tiny, color = TextPrimary)
+            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }

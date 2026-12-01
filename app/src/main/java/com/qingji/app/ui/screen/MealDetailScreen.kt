@@ -87,6 +87,7 @@ fun MealDetailScreen(
     mealType: String,
     onBack: () -> Unit,
     onOpenDiary: (Long) -> Unit,
+    onOpenAiChat: () -> Unit = {},
     vm: MealDetailViewModel = viewModel()
 ) {
     // 导航参数喂给 ViewModel（AndroidViewModel 是系统创建的，拿不到参数）
@@ -143,6 +144,15 @@ fun MealDetailScreen(
             onBack = onBack,
             actionText = "更多",
             onAction = { showMenu = true }
+        )
+
+        Text(
+            text = "问 AI 管家这一餐",
+            fontSize = 12.sp,
+            color = QingJiGreenDark,
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .clickable { onOpenAiChat() }
         )
 
         Column(
@@ -213,7 +223,7 @@ fun MealDetailScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "${state.logs.size} 项",
+                        text = "${state.logs.size} 道菜",
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
@@ -319,11 +329,15 @@ fun MealDetailScreen(
                     MenuRow("把这一餐存进我的食物库") {
                         showMenu = false
                         scope.launch {
-                            val n = vm.saveToFoodLibrary()
+                            val (added, skipped, invalid) = vm.saveToFoodLibrary()
+                            val msg = when {
+                                added > 0 && skipped == 0 && invalid == 0 -> "已存 $added 条到自定义食物库"
+                                added > 0 -> "已存 $added 条；$skipped 条库里已有同名跳过，$invalid 条没记克数存不了"
+                                skipped > 0 -> "这餐的食物自定义库里都有了，没有新增"
+                                else -> "这一餐没有可存的食物"
+                            }
                             android.widget.Toast.makeText(
-                                context,
-                                if (n > 0) "已存 $n 条到自定义食物库" else "这一餐没有可存的食物",
-                                android.widget.Toast.LENGTH_SHORT
+                                context, msg, android.widget.Toast.LENGTH_SHORT
                             ).show()
                         }
                     }

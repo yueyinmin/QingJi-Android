@@ -46,7 +46,10 @@ data class UserProfile(
     @ColumnInfo(defaultValue = "800")
     val calciumGoalMg: Int = 800,
     val unit: String = "kg",             // 展示单位：kg / jin（斤）
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** 阶段 E：营养目标版本，与训练计划版本分开。 */
+    @ColumnInfo(defaultValue = "0") val goalVersion: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val goalUpdatedAt: Long = 0L
 )
 
 /**
@@ -108,7 +111,11 @@ data class Food(
     val brand: String = "",
     /** 收藏：心形按钮 */
     val favorite: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** v1.5：营养数据的计量基准 PER_100G / PER_100ML / PER_SERVING（标准库恒为 PER_100G） */
+    val nutritionBasis: String = "PER_100G",
+    /** v1.5：用户备注（选填，标准库恒为空） */
+    val note: String = ""
 )
 
 /**
@@ -170,7 +177,14 @@ data class Diary(
  */
 @Entity(tableName = "ai_config")
 data class AiConfig(
-    @PrimaryKey val id: Int = 1,
+    /**
+     * 稳定唯一 ID（多服务）。默认 0 = 新建占位，实际 ID 由 Repository 取 max(id)+1 分配，
+     * 编辑/切换都保留原 ID，绝不因改名或切换而改变。老用户的唯一一行仍是 id=1，迁移不动它。
+     * 不用 autoGenerate 是为了避免重建表（SQLite 不支持直接改主键）——新增列即可，零风险。
+     */
+    @PrimaryKey val id: Int = 0,
+    /** 用户自定义服务名（如「公益站 A」），与 provider 解耦：同一 provider 可存多条不同 Base URL。 */
+    @androidx.room.ColumnInfo(defaultValue = "") val displayName: String = "",
     val provider: String = "custom",     // deepseek / qwen / doubao / kimi / glm / siliconflow / openai / custom
     val baseUrl: String = "",            // 例如 https://api.deepseek.com/v1
     val textModel: String = "",          // 纯文字识别用的模型名
@@ -245,6 +259,14 @@ data class ExerciseLog(
     @ColumnInfo(defaultValue = "0") val steps: Int = 0,
     /** 用户按「公里」记录时填的公里数；其它方式记为 0.0 */
     @ColumnInfo(defaultValue = "0.0") val distanceKm: Double = 0.0,
+    /**
+     * 关联来源 ID（v1.4.2）：力量训练写进运动日记时，这里存 workout_session 的 uuid，
+     * 用于防重复（一次训练一条）/编辑复用（改同一条）/删除联动。
+     * 手动记的运动保持空串——历史行迁移后也是空串，互不影响。
+     * 注意：带 sourceId 的力量训练日志【不生成账本镜像】，因为训练保存时已结算账本，
+     * 镜像会让同一场训练的消耗算两次（HealthRepository.mirrorExerciseLog 会跳过）。
+     */
+    @ColumnInfo(defaultValue = "") val sourceId: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
 

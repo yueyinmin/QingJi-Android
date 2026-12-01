@@ -25,12 +25,25 @@ object BackupFormat {
      *     断食 fastings、自建运动 exercisePresets
      * 3 = 训练中心起，多一段 training（动作库/计划 3 表/训练会话 2 表，共 6 张表）
      * 4 = 自律模块起，多一段 selfDiscipline（目标/周期/打卡/冲动/设置/里程碑/应对，7 张表整段）
+     * 5 = 食物创建体系重构起，多一段 userBrands（用户自建外卖品牌 + 品牌菜品，2 张表整段）
+     * 6 = 食物库整体重构起，多一段 userFoodGroups（自定义食物组 + 组食物关联，2 张表整段）
+     * 7 = AI 多服务起，多一段 aiConfigs（全部服务配置数组，仍不含 API Key）；
+     *     旧 aiConfig 单对象段保留兼容，老备份照常导入为一条服务。
      *
      * 导入端基本不按版本号分支：新段缺失就当空列表，所以 v3 能直接读 v1/v2 的备份。
-     * 唯一例外是训练段 / 自律段：version < 3 / < 4 的老备份**不清本机对应表**（那时还没有这个模块），
-     * 免得导旧备份把新记的数据弄丢；version >= 3 / >= 4 才按对应段整包覆盖。
+     * 唯一例外是训练段 / 自律段 / 自建品牌段 / 食物组段 / AI 多服务段：
+     * version < 3 / < 4 / < 5 / < 6 / < 7 的老备份**不清本机对应表**（那时还没有这个模块），
+     * 免得导旧备份把新记的数据弄丢；version >= 对应版本才整包覆盖。
      */
-    const val VERSION = 4
+    /**
+     * 8 = B1.1 训练段补入 workout_cardio_detail 与 recordType/targetConfigJson/itemMetaJson。
+     *     老备份缺这些字段时按安全默认值读取；version < 8 的训练段仍按 v3 规则整包覆盖，
+     *     有氧明细缺省为空，不会把老备份误判成“没有训练模块”。
+     * 9 = 阶段 L 起，多一段 aiData（AI 会话 / 消息 / 长期记忆 / 提醒历史）。
+     *     version < 9 的备份没有这段，导入时**不清本机 AI 数据**（那时还没有 AI 模块），
+     *     免得导旧备份把现在的对话和记忆清空；version >= 9 才整段覆盖。
+     */
+    const val VERSION = 9
 
     /** CSV 表头，顺序不能乱，Excel 里看到的列顺序就是它。 */
     val CSV_HEADER = listOf(

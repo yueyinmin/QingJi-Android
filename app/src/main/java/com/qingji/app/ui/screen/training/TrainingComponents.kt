@@ -1,5 +1,10 @@
 package com.qingji.app.ui.screen.training
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -54,17 +60,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.TrainingSeed
-import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.data.prefs.WorkoutDraft
+import com.qingji.app.domain.ExerciseRecordType
 import com.qingji.app.domain.TrainingMath
+import com.qingji.app.domain.UnifiedExerciseOption
 import com.qingji.app.domain.WorkoutSet
+import com.qingji.app.data.training.media.ExerciseMediaMapping
+import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -154,6 +164,15 @@ fun TodayTrainingCard(
     arrangement: com.qingji.app.ui.viewmodel.TodayArrangement? = null,
     modifier: Modifier = Modifier
 ) {
+    // 折叠状态纯 UI 本地：展开/收起不触发任何 ViewModel/数据库重查。
+    // 无计划且无记录时不提供展开（空态不展开空白）。
+    var expanded by remember { mutableStateOf(false) }
+    val hasContent = arrangement != null || todaySessions.isNotEmpty()
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(180),
+        label = "training_expand_arrow"
+    )
     val status = when {
         draft != null -> if (draft.editingUuid.isNotEmpty()) "正在修改一次训练" else "训练进行中 · 点这里继续"
         arrangement != null -> if (arrangement.isRest) {
@@ -161,18 +180,61 @@ fun TodayTrainingCard(
         } else {
             "${arrangement.title} · ${arrangement.exercises.size} 个动作（${arrangement.planName}）"
         }
-        todaySessions.isNotEmpty() -> {
-            val minutes = todaySessions.sumOf { it.durationMinutes }
-            "今天已练 ${todaySessions.size} 次 · $minutes 分钟"
-        }
+        todaySessions.isNotEmpty() -> "点这里记录下一次训练"
         else -> "还没开始，点这里记录第一次训练"
     }
-    SectionCard(modifier = modifier.clickable { onClick() }) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("今日训练", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(4.dp))
-                Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
+    // 训练次数与总时长拆成独立摘要行：原来它是 status 的一个分支，
+    // 有草稿/计划时会被覆盖，收起态看不到（工单要求收起保留该摘要）。
+    val summary = if (todaySessions.isNotEmpty()) {
+        val minutes = todaySessions.sumOf { it.durationMinutes }
+        "今天已练 ${todaySessions.size} 次 · $minutes 分钟"
+    } else null
+
+    SectionCard(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // 左侧标题点击切换折叠；右侧 + 按钮进入训练，两者互不误触
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = hasContent) { expanded = !expanded }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("今日训练", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    if (hasContent) {
+                        Spacer(Modifier.size(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = if (expanded) "收起" else "展开",
+                            tint = TextSecondary,
+                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation }
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(QingJiGreenLight)
+                        .clickable { onClick() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "开始训练",
+                        tint = QingJiGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
+            if (summary != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(summary, fontSize = TextSizes.Caption, color = TextSecondary)
+            }
+            if (expanded && hasContent) {
                 if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -185,20 +247,6 @@ fun TodayTrainingCard(
                     Spacer(Modifier.height(3.dp))
                     Text(arrangement.notice, fontSize = TextSizes.Tiny, color = TextSecondary)
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(QingJiGreenLight),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = "开始训练",
-                    tint = QingJiGreen,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
     }
@@ -217,6 +265,12 @@ fun TrainingCalendarCard(
      * 不传就是训练日记原来的「练过的日子打绿点」。
      */
     dateColors: Map<LocalDate, Color>? = null,
+    /**
+     * 训练日记传当前选中日期：格子显示主题色胶囊 + 高对比文字 + 轻微缩放动画。
+     * 默认 null = 不显示选中态——心情日记 / 自律历史页沿用原来的颜色表达，零影响。
+     * 工单要求「不改变布局结构」：只在既有 36dp 格子上加背景/缩放，不动行列排布。
+     */
+    selectedDate: LocalDate? = null,
     /**
      * 右侧要给悬浮快捷按钮让出的宽度。
      * 训练日记 / 心情日记右侧有 4 颗 50dp 悬浮按钮，不留白的话
@@ -239,10 +293,21 @@ fun TrainingCalendarCard(
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
+            // 翻月文字与日期格同口径：去掉矩形 ripple，避免点出灰色方块
             Text("上个月", fontSize = TextSizes.Caption, color = QingJiGreen,
-                modifier = Modifier.clickable { onPrevMonth() }.padding(horizontal = 8.dp, vertical = 4.dp))
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onPrevMonth() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp))
             Text("下个月", fontSize = TextSizes.Caption, color = QingJiGreen,
-                modifier = Modifier.clickable { onNextMonth() }.padding(horizontal = 8.dp, vertical = 4.dp))
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onNextMonth() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd)) {
@@ -267,46 +332,97 @@ fun TrainingCalendarCard(
                         val index = row * 7 + col
                         val dayNumber = index - leading + 1
                         val date = if (dayNumber in 1..days) month.atDay(dayNumber) else null
-                        val moodColor = if (dateColors != null && date != null) dateColors[date] else null
+                        CalendarDayCell(
+                            date = date,
+                            dayNumber = dayNumber,
+                            trainingDates = trainingDates,
+                            dateColors = dateColors,
+                            selectedDate = selectedDate,
+                            onSelectDate = onSelectDate,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 月历单个日期格子（从 TrainingCalendarCard 抽出，便于每格独立持有动画状态）。
+ *
+ * 选中态只在「训练日记模式」(dateColors == null) 且传入 selectedDate 时启用：
+ * animateColorAsState 背景浅绿胶囊 + 文字转主题深绿，animateFloatAsState 轻微放大，
+ * 180ms / FastOutSlowInEasing，与内容切换节奏一致。训练标记绿点独立绘制，
+ * 选中态不覆盖它。心情/自律历史传 dateColors，保持原颜色语义、无选中动画。
+ */
+@Composable
+private fun CalendarDayCell(
+    date: LocalDate?,
+    dayNumber: Int,
+    trainingDates: Set<LocalDate>,
+    dateColors: Map<LocalDate, Color>?,
+    selectedDate: LocalDate?,
+    onSelectDate: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isTrainingMode = dateColors == null
+    val isSelected = isTrainingMode && selectedDate != null && date == selectedDate
+    val moodColor = if (dateColors != null && date != null) dateColors[date] else null
+
+    // 训练日记选中日期不再铺背景色块：用户反馈浅灰/浅蓝方块像「灰色选中特效」。
+    // 选中态只靠日期数字变主题深绿 + 训练绿点表达；心情日记的月份色块语义保留不变。
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> Color.Transparent
+            moodColor != null -> moodColor
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "dayCellBg"
+    )
+    // 去掉选中放大动画：1.08 缩放让相邻格子一放大一缩小，快速切日期时
+    // 视觉上就是「闪一下」，用户反馈像 bug。选中反馈只靠背景/文字颜色平滑过渡。
+    val numberColor by animateColorAsState(
+        targetValue = when {
+            isSelected -> QingJiGreenDark
+            isTrainingMode && date != null && date in trainingDates -> QingJiGreen
+            else -> TextPrimary
+        },
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "dayCellText"
+    )
+
+    Box(
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            // 去掉 Material 灰色 ripple：点击时出现灰色圆形涟漪压在选中格子上，
+            // 看起来像「灰色选中卡片」，很丑。选中态已由背景/文字色明确表达。
+            .clickable(
+                enabled = date != null,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { if (date != null) onSelectDate(date) },
+        contentAlignment = Alignment.Center
+    ) {
+        if (date != null) {
+            if (!isTrainingMode) {
+                // 心情 / 自律历史：颜色已铺在格子上，只留日期数字（原有行为不变）
+                Text(text = dayNumber.toString(), fontSize = TextSizes.Tiny, color = TextPrimary)
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = dayNumber.toString(), fontSize = TextSizes.Tiny, color = numberColor)
+                    // 有训练的日期保留绿点；选中态下照常显示，不被背景覆盖
+                    if (date in trainingDates) {
                         Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(moodColor ?: Color.Transparent)
-                                .clickable(enabled = date != null) {
-                                    if (date != null) onSelectDate(date)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (date != null) {
-                                if (dateColors != null) {
-                                    // 心情日记：颜色已经铺在格子上，只留日期数字
-                                    Text(
-                                        text = dayNumber.toString(),
-                                        fontSize = TextSizes.Tiny,
-                                        color = TextPrimary
-                                    )
-                                } else {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = dayNumber.toString(),
-                                            fontSize = TextSizes.Tiny,
-                                            color = if (date in trainingDates) QingJiGreen else TextPrimary
-                                        )
-                                        if (date in trainingDates) {
-                                            Box(
-                                                Modifier
-                                                    .padding(top = 2.dp)
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(QingJiGreen)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                            Modifier
+                                .padding(top = 2.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(QingJiGreen)
+                        )
                     }
                 }
             }
@@ -318,6 +434,10 @@ fun TrainingCalendarCard(
 @Composable
 fun SetEditorCard(
     name: String,
+    /** QJ UI 统一：动作 UUID，用于加载与计划/日记同款缩略图 */
+    exerciseUuid: String = "",
+    /** 实体自带素材路径，AI 生成 PNG 单帧靠它命中 */
+    assetPath: String = "",
     sets: List<WorkoutSet>,
     unit: String,
     fromLast: Boolean,
@@ -336,6 +456,11 @@ fun SetEditorCard(
         contentPadding = Dimens.CardPaddingCompact
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // QJ UI 统一：与计划/日记同款动作缩略图
+            com.qingji.app.ui.components.TrainingExerciseThumbnail(
+                exerciseUuid = exerciseUuid, fallbackName = name, assetPath = assetPath
+            )
+            Spacer(Modifier.width(10.dp))
             Text(name, fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary, modifier = Modifier.weight(1f))
             if (fromLast) {
@@ -379,6 +504,10 @@ fun SetEditorCard(
                 NumberField(
                     value = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg,
                     isDecimal = true,
+                    // QJ 训练联动：计划目标重量作为占位提示（实际值仍独立存 weightKg）
+                    placeholder = (set.targetWeightKg?.takeIf { it > 0.0 }?.let {
+                        if (unit == "lb") "%.0f".format(TrainingMath.kgToLb(it)) else "${it.toInt()}"
+                    } ?: ""),
                     onValue = { raw ->
                         val kg = if (unit == "lb") TrainingMath.lbToKg(raw) else raw
                         onUpdate(index, set.copy(weightKg = kg))
@@ -388,6 +517,8 @@ fun SetEditorCard(
                 NumberField(
                     value = set.reps.toDouble(),
                     isDecimal = false,
+                    // QJ 训练联动：计划目标次数作为占位提示
+                    placeholder = (set.targetReps?.takeIf { it > 0 }?.toString() ?: ""),
                     onValue = { raw -> onUpdate(index, set.copy(reps = raw.toInt())) },
                     modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
                 )
@@ -414,10 +545,18 @@ fun SetEditorCard(
             }
             Spacer(Modifier.height(6.dp))
         }
-        OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text("添加一组", fontSize = TextSizes.Body)
+        PrimaryButton(text = "添加一组", icon = Icons.Filled.Add, onClick = onAdd)
+        // 每组估算热量：只列已记的组（次数或重量至少填一个），数字随
+        // 次数/RPE/休息时长自然变化，不是固定值；整体是估算，仅供参考。
+        if (setKcal.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "各组热量（估算）：" + setKcal.withIndex().joinToString(" · ") { (i, kcal) ->
+                    "第${i + 1}组 ≈ ${com.qingji.app.domain.SessionCalorieCalculator.displayKcal(kcal)} 千卡"
+                },
+                fontSize = TextSizes.Tiny,
+                color = TextSecondary
+            )
         }
         // 每组估算热量：只列已记的组（次数或重量至少填一个），数字随
         // 次数/RPE/休息时长自然变化，不是固定值；整体是估算，仅供参考。
@@ -471,29 +610,156 @@ private fun NumberField(
     )
 }
 
-/** 进行中训练的计时条。存的是开始时间戳，暂停时长在草稿里累计。 */
+/**
+ * 进行中训练的计时条。存的是开始时间戳，暂停时长在草稿里累计。
+ * 2026-11-18：时长可以手动指定（点右边的「改时长」），补记模式下这条
+ * 变成「日期 + 指定时长」两行，计时器不跑。
+ */
 @Composable
 fun WorkoutTimerBar(
     elapsedSeconds: Long,
     paused: Boolean,
     editing: Boolean,
     onTogglePause: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 手动指定的时长（分钟）。0 = 没指定，按计时走。 */
+    durationOverrideMin: Int = 0,
+    /** 点「改时长」弹滚轮。 */
+    onDurationClick: () -> Unit = {},
+    /** 点「恢复计时」清掉手动指定的时长。 */
+    onResetDuration: () -> Unit = {},
+    /** 非空 = 补记模式，显示补记日期，不显示计时。 */
+    backfillDate: String = "",
+    /** 补记模式下点日期行弹日期滚轮。 */
+    onDateClick: () -> Unit = {},
+    /** 编辑旧记录时的原始时长（分钟），大数字直接显示它而不是 misleading 的计时。 */
+    editingDurationMin: Int = 0
+) {
+    SectionCard(modifier = modifier, contentPadding = Dimens.CardPaddingCompact) {
+        if (backfillDate.isNotBlank()) {
+            // 补记：日期行 + 时长行，没有计时器
+            val dateText = runCatching {
+                val d = java.time.LocalDate.parse(backfillDate)
+                "${d.year}年${d.monthValue}月${d.dayOfMonth}日"
+            }.getOrDefault(backfillDate)
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onDateClick() },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("补记日期", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(dateText, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                }
+                Text("改日期", fontSize = TextSizes.Body, color = QingJiGreen)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onDurationClick() },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("训练时长", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text("${durationOverrideMin.coerceAtLeast(1)} 分钟",
+                        fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                }
+                Text("改时长", fontSize = TextSizes.Body, color = QingJiGreen)
+            }
+        } else {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    modifier = Modifier.weight(1f).clickable { onDurationClick() },
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(if (editing) "修改这次训练 · 时长" else "本次训练时长",
+                        fontSize = TextSizes.Caption, color = TextSecondary)
+                    // 大数字只放纯时长，不再缀「点这里可改」小尾巴；
+                    // 入口是右边的绿字「改时长」，整个大数字区域照样能点。
+                    Text(
+                        text = when {
+                            durationOverrideMin > 0 -> "${durationOverrideMin} 分钟"
+                            editing && editingDurationMin > 0 -> "${editingDurationMin} 分钟"
+                            else -> TrainingMath.formatDuration(elapsedSeconds)
+                        },
+                        fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                    )
+                }
+                Text(
+                    text = if (durationOverrideMin > 0) "恢复计时" else "改时长",
+                    fontSize = TextSizes.Body,
+                    color = QingJiGreen,
+                    modifier = Modifier.clickable {
+                        if (durationOverrideMin > 0) onResetDuration() else onDurationClick()
+                    }
+                )
+                if (!editing) {
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = onTogglePause) {
+                        Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * v1.4 健康体系：组间休息倒计时条。
+ * 剩余时间由「结束时间戳 - now」算出来，页面怎么重组都不会丢；
+ * 走完后条子变成浅绿提示「休息结束」，点「知道了」关掉，
+ * 不弹窗不抢焦点，不阻塞用户记组。
+ */
+@Composable
+fun RestTimerBar(
+    totalSeconds: Long,
+    remainingSeconds: Long,
+    paused: Boolean,
+    finished: Boolean,
+    onPauseResume: () -> Unit,
+    onSkip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     SectionCard(modifier = modifier, contentPadding = Dimens.CardPaddingCompact) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(if (editing) "修改这次训练" else "本次训练时长",
-                    fontSize = TextSizes.Caption, color = TextSecondary)
                 Text(
-                    text = if (editing) "时长保持原样" else TrainingMath.formatDuration(elapsedSeconds),
-                    fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                    text = if (finished) "休息结束，开练！" else "组间休息",
+                    fontSize = TextSizes.Caption,
+                    color = if (finished) QingJiGreen else TextSecondary
+                )
+                Text(
+                    text = if (finished) "搞定" else TrainingMath.formatDuration(remainingSeconds),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (finished) QingJiGreen else TextPrimary
                 )
             }
-            if (!editing) {
-                OutlinedButton(onClick = onTogglePause) {
+            if (!finished) {
+                OutlinedButton(onClick = onPauseResume) {
                     Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
                 }
+                Spacer(Modifier.width(8.dp))
+            }
+            OutlinedButton(onClick = onSkip) {
+                Text(if (finished) "知道了" else "跳过", fontSize = TextSizes.Body)
+            }
+        }
+        // 进度条：按总时长画剩余比例，总时长为 0 时不画（防除零）
+        if (totalSeconds > 0 && !finished) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(DividerColor)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(remainingSeconds.toFloat() / totalSeconds.toFloat())
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(QingJiGreen)
+                )
             }
         }
     }
@@ -593,23 +859,38 @@ fun MuscleCategoryTabs(
     }
 }
 
-/** 动作选择弹层：搜索 + 肌群筛选 + 一键开始记录 + 自建动作。 */
+/**
+ * 动作选择弹层：统一数据源 [options]（ExerciseViewModel.unifiedOptions）。
+ * 搜索 + 类型 Tab（含收藏）+ 肌群筛选 + 自建动作；选中项原样回传，由调用方按
+ * preset/action、recordType 分流落点。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExercisePickerSheet(
-    exercises: List<ExerciseEntity>,
-    onPick: (ExerciseEntity) -> Unit,
+    options: List<UnifiedExerciseOption>,
+    onPickOption: (UnifiedExerciseOption) -> Unit,
     onAddCustom: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
+    var typeFilter by remember { mutableStateOf<String?>(null) }
     var showCustom by remember { mutableStateOf(false) }
     var customName by remember { mutableStateOf("") }
-    val filtered = exercises.filter { e ->
-        (category == null || e.category == category) &&
-            (query.isBlank() || e.name.contains(query.trim(), ignoreCase = true) ||
-                e.primaryMuscles.contains(query.trim(), ignoreCase = true))
+    val q = query.trim()
+    val typed = options.filter { o ->
+        when (typeFilter) {
+            "力量" -> o.recordType == ExerciseRecordType.STRENGTH
+            "有氧" -> o.recordType == ExerciseRecordType.CARDIO
+            "收藏" -> o.favorite
+            else -> true
+        }
+    }
+    val filtered = typed.filter { o ->
+        (category == null || o.category == category) &&
+            (q.isBlank() || o.name.contains(q, ignoreCase = true) ||
+                o.englishName.contains(q, ignoreCase = true) ||
+                o.primaryMuscles.contains(q, ignoreCase = true))
     }
 
     ModalBottomSheet(
@@ -621,6 +902,25 @@ fun ExercisePickerSheet(
         Column(modifier = Modifier.padding(horizontal = Dimens.ScreenPadding)) {
             Text("选一个动作", fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.Bold, color = TextPrimary)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(null, "力量", "有氧", "收藏").forEach { key ->
+                    val selected = typeFilter == key
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                            .background(if (selected) QingJiGreen else QingJiGreenLight)
+                            .clickable { typeFilter = key }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = key ?: "全部",
+                            fontSize = TextSizes.Tiny,
+                            color = if (selected) CardWhite else QingJiGreenDark
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier
@@ -655,24 +955,63 @@ fun ExercisePickerSheet(
                     .heightIn(max = 340.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                items(filtered, key = { it.uuid }) { e ->
+                items(filtered, key = { it.key }) { o ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .clickable { onPick(e); onDismiss() }
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .clickable { onPickOption(o); onDismiss() }
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // 64dp 统一圆角缩略图：本地 SVG 首帧，走 coil 内存/磁盘缓存不重复下载；
+                        // 自建动作 / 预设 / 加载失败 / 无图时用动作名首字占位，行高不变（T01/T03/T05）
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(Dimens.ItemCorner))
+                                .background(QingJiGreenLight),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ExerciseMediaImage(
+                                media = ExerciseMediaMapping.forEntity(
+                                    o.exerciseUuid.orEmpty(), o.assetPath
+                                ),
+                                modifier = Modifier.size(64.dp)
+                            ) {
+                                Text(
+                                    o.name.take(1),
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = QingJiGreenDark
+                                )
+                            }
+                        }
+                        Spacer(Modifier.size(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(e.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(o.name, fontSize = TextSizes.Body, color = TextPrimary)
                             Text(
-                                listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
-                                    .joinToString(" · "),
+                                listOf(o.primaryMuscles, o.equipment).filter { it.isNotBlank() }
+                                    .joinToString(" · ").ifBlank {
+                                        o.met?.let { "MET $it" } ?: when (o.recordType) {
+                                            ExerciseRecordType.CARDIO -> "有氧"
+                                            ExerciseRecordType.STRENGTH -> "力量"
+                                            ExerciseRecordType.FLEXIBILITY -> "柔韧"
+                                            ExerciseRecordType.HIIT -> "间歇"
+                                            else -> "其它"
+                                        }
+                                    },
                                 fontSize = TextSizes.Tiny, color = TextSecondary
                             )
                         }
-                        if (e.isFavorite) Text("★", fontSize = 14.sp, color = QingJiGreen)
+                        if (o.favorite) Text("★", fontSize = 14.sp, color = QingJiGreen)
+                        Spacer(Modifier.size(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = QingJiGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
                 if (filtered.isEmpty()) {
@@ -713,11 +1052,13 @@ fun ExercisePickerSheet(
                     }) { Text("添加", fontSize = TextSizes.Body) }
                 }
             } else {
-                OutlinedButton(onClick = { showCustom = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("动作库里没有？自己加一个", fontSize = TextSizes.Body)
-                }
+                // v1.4.2（工单四）：主要操作改一级按钮——主题色实心 + 白色文字/加号，
+                // 文案更直白，用户一眼知道这是可点的主入口（T09）
+                PrimaryButton(
+                    text = "添加自定义动作",
+                    icon = Icons.Filled.Add,
+                    onClick = { showCustom = true }
+                )
             }
             Spacer(Modifier.height(20.dp))
         }

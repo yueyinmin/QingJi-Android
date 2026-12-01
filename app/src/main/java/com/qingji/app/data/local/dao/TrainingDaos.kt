@@ -10,6 +10,7 @@ import com.qingji.app.data.local.entity.LibraryMeta
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
+import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
 import kotlinx.coroutines.flow.Flow
@@ -91,12 +92,45 @@ interface TrainingPlanDao {
     @Query("SELECT * FROM training_plan WHERE isActive = 1 LIMIT 1")
     suspend fun findActive(): TrainingPlan?
 
-    /** 启用新计划前，先把旧的置 false（调用方包在事务里，保证同时只有一个 true）。 */
+    @Query("SELECT * FROM training_plan WHERE uuid = :uuid LIMIT 1")
+    suspend fun findByUuid(uuid: String): TrainingPlan?
+
+    @Query("SELECT version FROM training_plan WHERE uuid = :uuid LIMIT 1")
+    suspend fun versionOf(uuid: String): Long?
+
+    /** 启用新计划前，先把旧的置 false 并递增版本（调用方包在事务里）。 */
+    @Query("UPDATE training_plan SET isActive = 0, version = version + 1, updatedAt = :now WHERE isActive = 1")
+    suspend fun deactivateAllWithVersion(now: Long)
+
     @Query("UPDATE training_plan SET isActive = 0")
     suspend fun deactivateAll()
 
     @Query("UPDATE training_plan SET isActive = :active WHERE uuid = :uuid")
     suspend fun setActive(uuid: String, active: Boolean)
+
+    /** 阶段 E：isActive 变更也走 CAS，防止提案确认前人工改过计划。 */
+    @Query(
+        """UPDATE training_plan SET isActive = :active, version = version + 1,
+        updatedAt = :now WHERE uuid = :uuid AND version = :baseVersion"""
+    )
+    suspend fun casSetActive(uuid: String, active: Boolean, baseVersion: Long, now: Long): Int
+
+    /** 阶段 E：整包替换父计划内容，子表写入由调用方在同一事务内完成。 */
+    @Query(
+        """UPDATE training_plan SET name = :name, source = :source,
+        version = version + 1, updatedAt = :now WHERE uuid = :uuid AND version = :baseVersion"""
+    )
+    suspend fun casReplaceContent(
+        uuid: String,
+        name: String,
+        source: String,
+        baseVersion: Long,
+        now: Long
+    ): Int
+
+    /** 存在即冲突语义：版本不匹配不删。 */
+    @Query("DELETE FROM training_plan WHERE uuid = :uuid AND version = :baseVersion")
+    suspend fun deleteByVersion(uuid: String, baseVersion: Long): Int
 
     @Query("DELETE FROM training_plan WHERE uuid = :uuid")
     suspend fun deleteByUuid(uuid: String)
@@ -171,6 +205,14 @@ interface WorkoutSessionDao {
     @Query("SELECT DISTINCT date FROM workout_session")
     suspend fun findAllDates(): List<LocalDate>
 
+    /**
+     * 训练日记「标题/速记」专用：只更新 note 一列。
+     * 刻意不复用 saveSession 的整包 REPLACE——那会重新结算运动消耗、写账本和
+     * exercise_log，改个备注不该碰这些。无表结构变更、无 Migration。
+     */
+    @Query("UPDATE workout_session SET note = :note WHERE uuid = :uuid")
+    suspend fun updateSessionNote(uuid: String, note: String)
+
     /** 健康体系 V1.1：当日训练场次轻量聚合（次数+时长和），供每日汇总共用。 */
     @Query(
         "SELECT COUNT(*) AS count, " +
@@ -243,6 +285,35 @@ interface WorkoutExerciseDao {
         """
     )
     suspend fun findLatestSets(exerciseUuid: String, nameSnapshot: String): String?
+}
+
+/**
+ * 统一训练体系（Room 20）：有氧项目明细的读写入口。
+ * 与 WorkoutExerciseDao 对称——力量明细写 workout_exercise，有氧明细写本表，
+ * 两者都挂同一个 sessionUuid。按会话读取、整包替换，和无力量明细同一套事务纪律。
+ */
+@Dao
+interface WorkoutCardioDetailDao {
+    @Query("SELECT * FROM workout_cardio_detail WHERE sessionUuid = :sessionUuid ORDER BY orderInSession ASC, id ASC")
+    fun observeBySession(sessionUuid: String): Flow<List<WorkoutCardioDetail>>
+
+    @Query("SELECT * FROM workout_cardio_detail WHERE sessionUuid = :sessionUuid ORDER BY orderInSession ASC, id ASC")
+    suspend fun findBySession(sessionUuid: String): List<WorkoutCardioDetail>
+
+    @Query("SELECT * FROM workout_cardio_detail ORDER BY id ASC")
+    suspend fun findAll(): List<WorkoutCardioDetail>
+
+    @Query("SELECT * FROM workout_cardio_detail ORDER BY id ASC")
+    fun observeAll(): Flow<List<WorkoutCardioDetail>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<WorkoutCardioDetail>)
+
+    @Query("DELETE FROM workout_cardio_detail WHERE sessionUuid = :sessionUuid")
+    suspend fun deleteBySession(sessionUuid: String)
+
+    @Query("DELETE FROM workout_cardio_detail")
+    suspend fun clearAll()
 }
 
 /** 每日汇总：训练场次当日聚合（健康体系 V1.1）。 */

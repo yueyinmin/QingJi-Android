@@ -19,10 +19,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -49,11 +51,14 @@ import kotlinx.coroutines.launch
 fun TextAiScreen(
     onBack: () -> Unit,
     onOpenAiConfig: () -> Unit,
+    /** 阶段 D：AI 管家「去记一笔」深链带入的原始描述；只预填输入框，不直接写库。 */
+    initialInput: String = "",
     vm: TextAiViewModel = viewModel()
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
-    var input by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(initialInput) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
@@ -151,6 +156,22 @@ fun TextAiScreen(
             }
 
             if (items.isNotEmpty()) {
+                FoodRefinePanel(
+                    items = items,
+                    refine = { text ->
+                        QingJiRepository(context).refineFoodRecognition(
+                            correctionText = text,
+                            currentItems = items.toRefineRequestItems(),
+                            baseRevision = items.refineBaseRevision(),
+                            date = recordDate
+                        )
+                    },
+                    onApply = { updated ->
+                        items.clear()
+                        items.addAll(updated)
+                    }
+                )
+                Spacer(Modifier.height(12.dp))
                 EditableFoodList(
                     items = items,
                     onUpdate = { index, value -> items[index] = value },

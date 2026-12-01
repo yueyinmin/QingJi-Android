@@ -34,9 +34,18 @@ import java.time.LocalDate
  * 所以它不进备份文件——备份恢复后重跑补算即可，备份 schema 不用动。
  * ============================================================
  */
-class HealthRepository(private val context: Context) {
+class HealthRepository(
+    private val context: Context,
+    /** V2.1阶段A：账本变化可注入刷新钩子（默认 OVERVIEW，测试可记录）。 */
+    private val refreshHook: (Context) -> Unit = { c ->
+        com.qingji.app.widget.WidgetRefresher.refresh(c,
+            setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    },
+    /** V2.1阶段A4：独立数据库注入（仅测试用）。 */
+    dbOverride: com.qingji.app.data.local.AppDatabase? = null
+) {
 
-    private val db = AppDatabase.get(context)
+    private val db = dbOverride ?: AppDatabase.get(context)
     private val configDao = db.exerciseCalorieConfigDao()
     private val ledgerDao = db.exerciseSessionCalorieDao()
 
@@ -134,6 +143,10 @@ class HealthRepository(private val context: Context) {
      * REPLACE 保证同一 id 永远只有一行、且值和源记录一致。
      */
     suspend fun mirrorExerciseLog(log: ExerciseLog) {
+        // v1.4.2：力量训练写进运动日记的日志带 sourceId（= 场次 uuid），
+        // 那场训练保存时账本已经有 STRENGTH_TRAINING 结算行了，这里再镜像就重复计消耗。
+        // 实时写入和 ensureLedgerBackfill 历史补算都走这里，一处拦截两条路径都覆盖。
+        if (log.sourceId.isNotBlank()) return
         ledgerDao.upsert(
             ExerciseSessionCalorieEntity(
                 sourceType = sourceTypeForExerciseLog(log.type),
@@ -175,10 +188,12 @@ class HealthRepository(private val context: Context) {
      * 快速路径：训练场次数 == 账本里 STRENGTH_TRAINING 行数时跳过场次补算，
      * 日常启动零成本；训练删除/新增都会让两边计数变化，自动触发重跑。
      */
-    suspend fun ensureLedgerBackfill(weightKg: Double) {
+    suspend fun ensureLedgerBackfill(weightKg: Double) = db.withTransaction {
+        // P1-04：整段补算放入同一 Room 事务，中途失败整批回滚（幂等可重跑）。
         // 1) 孤儿行清理（备份恢复/清记录后对齐）：镜像行 + 强度行
         ledgerDao.deleteOrphanExerciseLogMirrors()
         ledgerDao.deleteOrphanStrengthRows()
+        ledgerDao.deleteOrphanSessionRows()
 
         // 2) exercise_log 镜像（全量 REPLACE，量小：几千行以内毫秒级）
         db.exerciseLogDao().findAll().forEach { mirrorExerciseLog(it) }
@@ -187,15 +202,43 @@ class HealthRepository(private val context: Context) {
         val sessionDao = db.workoutSessionDao()
         val workoutExerciseDao = db.workoutExerciseDao()
         val sessions = sessionDao.findAll()
-        val settledCount = ledgerDao.countByType(SOURCE_STRENGTH_TRAINING)
-        if (sessions.size == settledCount) return
+        val existingSourceIds = (ledgerDao.findSourceIds(SOURCE_STRENGTH_TRAINING) +
+            ledgerDao.findSourceIds(SOURCE_CARDIO)).toSet()
+        // P1-04：快速路径改为 sourceId 集合差集而非仅比数量（纯函数，见 LedgerBackfillDecision）。
+        // 原实现「数量相等就跳过」在「删一场加一场」时会漏补。
+        if (!com.qingji.app.domain.LedgerBackfillDecision.needBackfill(
+                sessions.map { it.uuid }, existingSourceIds
+            )
+        ) return@withTransaction
 
-        val existingSourceIds = ledgerDao.findSourceIds(SOURCE_STRENGTH_TRAINING).toSet()
         val metCache = typeMetDefaults()
         sessions.forEach { session ->
             if (session.uuid in existingSourceIds) return@forEach
             val items = workoutExerciseDao.findBySession(session.uuid)
-            if (items.isEmpty()) {
+            val cardioRows = db.workoutCardioDetailDao().findBySession(session.uuid)
+            val cardioKcal = cardioRows.sumOf { it.calculatedKcal.coerceAtLeast(0.0) }
+            if (items.isEmpty() && cardioRows.isNotEmpty() && cardioKcal > 0.0) {
+                // 备份恢复后纯有氧场：直接用录入时已确认的有氧热量，不能再补算成力量。
+                ledgerDao.insertMissing(
+                    ExerciseSessionCalorieEntity(
+                        sourceType = SOURCE_CARDIO,
+                        sourceId = session.uuid,
+                        date = session.date,
+                        durationSeconds = session.durationMinutes * 60,
+                        caloriesGross = cardioKcal,
+                        weightSnapshot = cardioRows.firstOrNull { it.weightSnapshot != null }?.weightSnapshot
+                            ?: weightKg,
+                        calculationMethod = cardioRows.firstOrNull()?.calculationMethod
+                            ?.takeIf { it.isNotBlank() }
+                            ?: com.qingji.app.domain.WorkoutCalorieCalculator.METHOD_CARDIO_ONLY,
+                        calculationVersion = cardioRows.firstOrNull()?.calculationVersion
+                            ?.takeIf { it.isNotBlank() }
+                            ?: SessionCalorieCalculator.VERSION,
+                        createdAt = System.currentTimeMillis(),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            } else if (items.isEmpty()) {
                 // 只有时长：保守估算（中等力量 MET × 0.7）；连时长都没有就不造数
                 val met = metCache["strength_moderate"]?.second ?: 5.0
                 val kcal = SessionCalorieCalculator.estimateFromDurationOnly(
@@ -245,20 +288,33 @@ class HealthRepository(private val context: Context) {
      * @return 是否找到并更新了那场训练的账本行（没找到返回 false，调用方如实提示）
      */
     suspend fun adjustTrainingCalorie(sessionUuid: String, kcal: Double): Boolean {
-        val row = ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid) ?: return false
+        val row = ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+            ?: ledgerDao.findBySource(SOURCE_CARDIO, sessionUuid)
+            ?: return false
+        val safeKcal = kcal.coerceAtLeast(0.0)
+        // 历史坏数据可能存在双行；只保留被调整的一行，避免同一场次双计。
+        ledgerDao.deleteBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+        ledgerDao.deleteBySource(SOURCE_CARDIO, sessionUuid)
         ledgerDao.upsert(
             row.copy(
-                caloriesGross = kcal.coerceAtLeast(0.0),
+                caloriesGross = safeKcal,
                 calculationMethod = "user_direct",
                 updatedAt = System.currentTimeMillis()
             )
         )
+        // 运动日记卡读 exercise_log 投影，必须同步，否则首页与日记卡数字不一致。
+        db.exerciseLogDao().findBySourceId(sessionUuid)?.let { log ->
+            db.exerciseLogDao().update(log.copy(kcal = safeKcal))
+        }
+        // V2.1阶段A：调整消耗影响今日剩余（运动补偿），刷新 OVERVIEW。
+        refreshHook(context)
         return true
     }
 
     /** 取某场训练当前已计入的消耗（给选择弹层回填当前值），没记过返回 null。 */
     suspend fun trainingCalorie(sessionUuid: String): Double? =
-        ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)?.caloriesGross
+        (ledgerDao.findBySource(SOURCE_STRENGTH_TRAINING, sessionUuid)
+            ?: ledgerDao.findBySource(SOURCE_CARDIO, sessionUuid))?.caloriesGross
 
     companion object {
         const val SOURCE_STRENGTH_TRAINING = "STRENGTH_TRAINING"

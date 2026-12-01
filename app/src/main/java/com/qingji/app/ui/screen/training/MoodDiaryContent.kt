@@ -1,8 +1,13 @@
 package com.qingji.app.ui.screen.training
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,11 +26,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.Diary
 import com.qingji.app.domain.DiaryRules
 import com.qingji.app.ui.components.AppBottomSheet
+import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -57,6 +65,26 @@ import java.time.YearMonth
  * 「按 DiaryRules.level 的四档心情给格子着色」，规则仍在 domain 层，不重写。
  * ============================================================
  */
+/**
+ * 日期切换内容容器（2026-11-21 闪烁修复）：
+ * 旧实现 key(date) + alpha 从 0 淡入，会让内容在切日期瞬间先消失再出现；
+ * 现在直接渲染、alpha 恒 1，高度平滑交给外层 animateContentSize。
+ * date 参数保留仅为调用点语义清晰（内容自身按 queryDate 计算）。
+ */
+@Composable
+private fun DateFadeBox(date: java.time.LocalDate, content: @Composable () -> Unit) {
+    Box { content() }
+}
+
+/** 无 ripple 点击：日期切换类小控件不要灰色涟漪，避免被误认为「灰色选中卡片」。 */
+@Composable
+private fun Modifier.dateClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = this.clickable(
+    enabled = enabled,
+    interactionSource = remember { MutableInteractionSource() },
+    indication = null,
+    onClick = onClick
+)
+
 @Composable
 fun MoodDiaryContent(
     diaries: List<Diary>,
@@ -74,6 +102,9 @@ fun MoodDiaryContent(
     modifier: Modifier = Modifier
 ) {
     var detailDate by remember { mutableStateOf<LocalDate?>(null) }
+    // QJ 日记日期查询：点「日记记录」旁的日期弹首页同款月历，只显示该日记录
+    var queryDate by remember { mutableStateOf(com.qingji.app.domain.AppClock.today()) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     // 一天可能写多篇，取当天最高的那次评分（和原来近 30 天格子同一套规则）
     val ratingByDate = remember(diaries) {
@@ -140,17 +171,46 @@ fun MoodDiaryContent(
             }
             Spacer(Modifier.height(12.dp))
 
-            Text("日记记录", fontSize = TextSizes.CardTitle,
-                fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            // QJ 日记日期查询：标题行带日期入口 + 前后一天；列表只显示选中日期
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("日记记录", fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                    modifier = Modifier.weight(1f))
+                Text("‹", fontSize = 20.sp, color = TextSecondary,
+                    modifier = Modifier.dateClickable {
+                        queryDate = queryDate.minusDays(1)
+                        onMonthChange(YearMonth.from(queryDate))
+                    }.padding(horizontal = 8.dp))
+                Text(
+                    text = if (queryDate == com.qingji.app.domain.AppClock.today())
+                        "今天" else queryDate.toString(),
+                    fontSize = TextSizes.Caption, color = QingJiGreen,
+                    modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
+                )
+                Text("›", fontSize = 20.sp,
+                    color = if (queryDate >= com.qingji.app.domain.AppClock.today())
+                        TextSecondary.copy(alpha = 0.4f) else TextSecondary,
+                    modifier = Modifier.dateClickable(enabled = queryDate < com.qingji.app.domain.AppClock.today()) {
+                        queryDate = queryDate.plusDays(1)
+                        onMonthChange(YearMonth.from(queryDate))
+                    }.padding(horizontal = 8.dp))
+            }
             Spacer(Modifier.height(8.dp))
 
-            if (diaries.isEmpty()) {
+            // 切日期时列表 0↔N 张卡高度突变，原来硬切会让下方内容跳动。
+            // animateContentSize 让高度平滑过渡，月历与滚动位置不动。
+            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
+                durationMillis = 200, easing = FastOutSlowInEasing
+            ))) {
+            DateFadeBox(queryDate) {
+            val dayDiaries = diaries.filter { it.date == queryDate }
+            if (dayDiaries.isEmpty()) {
                 SectionCard {
-                    Text("还没有日记。点上面的「写一篇日记」，记下今天心情怎么样。",
+                    Text("这天没有日记。点上面的「写一篇日记」，记下心情怎么样。",
                         fontSize = TextSizes.Body, color = TextSecondary)
                 }
             } else {
-                diaries.forEach { diary ->
+                dayDiaries.forEach { diary ->
                     SectionCard(
                         modifier = Modifier.clickable { onOpenEdit(diary.id) },
                         contentPadding = Dimens.CardPaddingCompact
@@ -178,6 +238,8 @@ fun MoodDiaryContent(
                     Spacer(Modifier.height(8.dp))
                 }
             }
+            }   // DateFadeBox 结束
+            }   // animateContentSize 包裹结束
             // v9：悬浮底栏会盖住页尾内容，滚动尾部让出 Dock 高度
             // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
             val settings = com.qingji.app.ui.LocalAppSettings.current
@@ -223,6 +285,18 @@ fun MoodDiaryContent(
                 }
             }
         }
+    }
+
+    // QJ 日记日期查询：复用首页 MonthPickerSheet（只改本页查询日期，不动外层月份）
+    if (showDatePicker) {
+        MonthPickerSheet(
+            selected = queryDate,
+            onSelect = {
+                queryDate = it
+                onMonthChange(YearMonth.from(it))
+            },
+            onDismiss = { showDatePicker = false }
+        )
     }
 }
 

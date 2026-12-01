@@ -2,6 +2,7 @@ package com.qingji.app.data.backup
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.room.withTransaction
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.entity.ExerciseEntity
@@ -32,9 +33,49 @@ import java.io.File
  * 用系统分享面板发到微信 / 网盘 / 电脑，不需要存储权限。
  * ============================================================
  */
-class BackupManager(private val context: Context) {
+/**
+ * B1.1.2.1：恢复落库阶段产生的、必须等 Room 事务提交后才能应用的外部存储副作用。
+ * 不放进 ParsedBackup，也不写新表——只是一次性把待写值带回调用方。
+ */
+internal data class RestoreSideEffects(
+    val aiActiveProviderId: Int? = null
+)
 
-    private val db = AppDatabase.get(context)
+private const val TAG = "BackupManager"
+
+class BackupManager(
+    private val context: Context,
+    /** B1.1.2.2：生产不传；测试注入独立 Room 实例，验证 importJson() 真实入口。 */
+    dbOverride: AppDatabase? = null,
+    /**
+     * 阶段 L：AI 库同样可注入。
+     * 测试如果走 `AppDatabase.get(context)` / `AiDatabase.get(context)` 这类全局单例，
+     * Robolectric 下会跨测试类共用已关闭的连接（Illegal connection pointer），
+     * 所以导出/恢复测试一律用内存库，不碰单例。
+     */
+    aiDbOverride: com.qingji.app.data.local.ai.AiDatabase? = null,
+    /** B1.1.2.2：生产写真实 DataStore；测试可注入失败，验证副作用失败不误报恢复失败。 */
+    private val aiSettingWriter: suspend (Int) -> Unit = { id ->
+        com.qingji.app.data.prefs.SettingsStore.set(
+            context, com.qingji.app.data.prefs.SettingsKeys.AI_ACTIVE_PROVIDER_ID, id
+        )
+    },
+    /** B1.1.2.2：生产刷新真实桌面组件；测试可注入失败，验证两类日志可区分。 */
+    private val widgetRefresher: () -> Unit = { com.qingji.app.widget.WidgetRefresher.refresh(context) }
+) {
+
+    private val db = dbOverride ?: AppDatabase.get(context)
+
+    private val aiDb: com.qingji.app.data.local.ai.AiDatabase by lazy {
+        aiDbOverride ?: com.qingji.app.data.local.ai.AiDatabase.get(context)
+    }
+
+    /**
+     * B1.1.2：恢复事务中途钩子，生产为空操作。
+     * internal + 默认空操作，仅测试可注入异常；测试在训练段清表之后、灌入之前注入异常，
+     * 真实验证 db.withTransaction 的整事务回滚，不暴露给业务 UI。
+     */
+    internal var restoreHook: suspend () -> Unit = {}
 
     /** 备份目录：App 私有外部目录，卸载 App 会被清掉，所以务必先分享出去。 */
     private fun backupDir(): File {
@@ -122,12 +163,19 @@ class BackupManager(private val context: Context) {
         // v1.0.4：只备份「用户自己的」食物。标准食物随 App 预置，不进备份文件，
         // 备份体积从几百条缩到几条，也不会因为换食物库版本把旧数据带回来。
         val foods = db.userFoodDao().findAll()
+        // v5：用户自建外卖品牌 + 菜品，换手机不丢
+        val userBrands = db.userBrandDao().allBrands()
+        val userBrandDishes = userBrands.flatMap { db.userBrandDao().dishesOfBrand(it.id) }
+        // v6：自定义食物组 + 组食物关联，换手机不丢
+        val userFoodGroups = db.userFoodGroupDao().backupGroups()
+        val userFoodGroupItems = db.userFoodGroupDao().backupItems()
         val favorites = db.foodFavoriteDao().allNames()
         val foodLogs = db.foodLogDao().findAll()
         val waters = db.waterLogDao().findAll()
         val diaries = db.diaryDao().findAll()
         val usage = db.usageStatDao().findAll()
-        val ai = db.aiConfigDao().get()
+        val ai = db.aiConfigDao().getAll().firstOrNull()
+        val aiConfigs = db.aiConfigDao().getAll()
         // v1.0.6：下面这五类以前完全没进备份，换手机就静默丢了（界面上还写着「全量」）
         val bodyMeasures = db.bodyMeasureDao().findAll()
         val photos = db.progressPhotoDao().findAll()
@@ -144,7 +192,18 @@ class BackupManager(private val context: Context) {
             planDays = db.trainingPlanDayDao().findAll(),
             planExercises = db.planExerciseDao().findAll(),
             sessions = db.workoutSessionDao().findAll(),
-            workoutExercises = db.workoutExerciseDao().findAll()
+            workoutExercises = db.workoutExerciseDao().findAll(),
+            cardioDetails = db.workoutCardioDetailDao().findAll()
+        )
+        // v4：自律模块 7 张表整包带走，换手机不丢自律记录（settings 用已有的 getAll()）
+        val selfDiscipline = SelfDisciplineBackup(
+            goals = db.selfDisciplineGoalDao().findAll(),
+            periods = db.selfDisciplinePeriodDao().findAll(),
+            checkins = db.selfDisciplineCheckinDao().findAll(),
+            urgeLogs = db.selfDisciplineUrgeDao().findAll(),
+            settings = db.selfDisciplineSettingDao().getAll(),
+            milestones = db.selfDisciplineMilestoneDao().findAll(),
+            interventions = db.selfDisciplineInterventionDao().findAll()
         )
         // v4：自律模块 7 张表整包带走，换手机不丢自律记录（settings 用已有的 getAll()）
         val selfDiscipline = SelfDisciplineBackup(
@@ -228,6 +287,76 @@ class BackupManager(private val context: Context) {
                         put("brand", f.brand)
                         put("favorite", f.favorite)
                         put("createdAt", f.createdAt)
+                        // v1.5：计量基准 + 备注，老备份缺这两键时导入端有默认值兜底
+                        put("nutritionBasis", f.nutritionBasis)
+                        put("note", f.note)
+                    })
+                }
+            }.toString()
+        ).append(",\n")
+
+        // v5：用户自建外卖品牌 + 品牌菜品整段导出
+        sb.append("  \"userBrands\": ").append(
+            JSONArray().apply {
+                userBrands.forEach { b ->
+                    put(JSONObject().apply {
+                        put("id", b.id)
+                        put("name", b.name)
+                        put("icon", b.icon)
+                        put("note", b.note)
+                        put("sourceLabel", b.sourceLabel)
+                        put("sortOrder", b.sortOrder)
+                        put("createdAt", b.createdAt)
+                    })
+                }
+            }.toString()
+        ).append(",\n")
+        sb.append("  \"userBrandDishes\": ").append(
+            JSONArray().apply {
+                userBrandDishes.forEach { d ->
+                    put(JSONObject().apply {
+                        put("id", d.id)
+                        put("brandId", d.brandId)
+                        put("name", d.name)
+                        put("category", d.category)
+                        put("kcal", d.kcal)
+                        put("protein", d.protein)
+                        put("fat", d.fat)
+                        put("carb", d.carb)
+                        put("nutritionBasis", d.nutritionBasis)
+                        put("servingGrams", d.servingGrams)
+                        put("source", d.source)
+                        put("note", d.note)
+                        put("favorite", d.favorite)
+                        put("createdAt", d.createdAt)
+                    })
+                }
+            }.toString()
+        ).append(",\n")
+
+        // v6：自定义食物组 + 组食物关联整段导出
+        sb.append("  \"userFoodGroups\": ").append(
+            JSONArray().apply {
+                userFoodGroups.forEach { g ->
+                    put(JSONObject().apply {
+                        put("id", g.id)
+                        put("name", g.name)
+                        put("coverUri", g.coverUri)
+                        put("sortOrder", g.sortOrder)
+                        put("createdAt", g.createdAt)
+                        put("updatedAt", g.updatedAt)
+                    })
+                }
+            }.toString()
+        ).append(",\n")
+        sb.append("  \"userFoodGroupItems\": ").append(
+            JSONArray().apply {
+                userFoodGroupItems.forEach { it2 ->
+                    put(JSONObject().apply {
+                        put("id", it2.id)
+                        put("groupId", it2.groupId)
+                        put("foodId", it2.foodId)
+                        put("createdAt", it2.createdAt)
                     })
                 }
             }.toString()
@@ -302,19 +431,27 @@ class BackupManager(private val context: Context) {
             }.toString()
         ).append(",\n")
 
-        // AI 配置：只留服务商和模型名，Key 不在数据库里，天然导不出去
-        sb.append("  \"aiConfig\": ").append(
-            if (ai == null) "null" else JSONObject().apply {
-                put("provider", ai.provider)
-                put("baseUrl", ai.baseUrl)
-                put("textModel", ai.textModel)
-                put("visionModel", ai.visionModel)
-                put("temperature", ai.temperature)
-                put("timeoutSec", ai.timeoutSec)
-                put("dailyLimit", ai.dailyLimit)
-                put("enabled", ai.enabled)
-            }.toString()
-        ).append(",\n")
+        // AI 配置：只留服务商和模型名，Key 不在数据库里，天然导不出去。
+        // aiConfig 单对象段保留给老版本读；aiConfigs 数组是多服务完整数据（v7）。
+        fun aiJson(c: com.qingji.app.data.local.entity.AiConfig) = JSONObject().apply {
+            put("id", c.id)
+            put("displayName", c.displayName)
+            put("provider", c.provider)
+            put("baseUrl", c.baseUrl)
+            put("textModel", c.textModel)
+            put("visionModel", c.visionModel)
+            put("temperature", c.temperature)
+            put("timeoutSec", c.timeoutSec)
+            put("dailyLimit", c.dailyLimit)
+            put("enabled", c.enabled)
+        }
+        sb.append("  \"aiConfig\": ").append(if (ai == null) "null" else aiJson(ai).toString()).append(",\n")
+        sb.append("  \"aiConfigs\": [")
+        aiConfigs.forEachIndexed { idx, c ->
+            if (idx > 0) sb.append(",")
+            sb.append(aiJson(c).toString())
+        }
+        sb.append("],\n")
 
         // ---------- v2 新增的五段 ----------
 
@@ -359,6 +496,7 @@ class BackupManager(private val context: Context) {
                         put("kcal", e.kcal)
                         put("steps", e.steps)
                         put("distanceKm", e.distanceKm)
+                        put("sourceId", e.sourceId)
                         put("createdAt", e.createdAt)
                     })
                 }
@@ -401,11 +539,35 @@ class BackupManager(private val context: Context) {
         sb.append("  \"selfDiscipline\": ").append(selfDiscipline.toJson().toString()).append(",\n")
 
         // ---------- v3 新增：训练中心 ----------
-        sb.append("  \"training\": ").append(training.toJson().toString()).append("\n")
+        sb.append("  \"training\": ").append(training.toJson().toString()).append(",\n")
+
+        // ---------- v9 新增：AI 数据（阶段 L）----------
+        // 放在最后一段：上面所有段都以逗号收尾，这一段是唯一不带逗号的。
+        sb.append("  \"aiData\": ").append(buildAiBackup().toJson().toString()).append("\n")
 
         sb.append("}\n")
         return sb.toString()
     }
+
+    /**
+     * 阶段 L：把 AI 库的「内容类」数据整段取出。
+     *
+     * 只取会话 / 消息 / 记忆 / 提醒；工具调用与 Token 用量属于过程数据，
+     * 提案是待确认的展示镜像（恢复后一律作废），都不进备份。
+     * AI 库读失败时返回空段——不能因为 AI 库坏了就让整份业务备份导不出来。
+     */
+    private suspend fun buildAiBackup(): AiBackup = runCatching {
+        val dao = aiDb.aiChatDao()
+        val conversations = dao.conversations()
+        AiBackup(
+            conversations = conversations,
+            messages = conversations.flatMap { dao.messages(it.id) },
+            memories = aiDb.aiMemoryDao().all(),
+            nudges = aiDb.aiNudgeDao().all()
+        )
+    }.onFailure { e ->
+        Log.w(TAG, "AI 数据读取失败，本次备份不含 aiData 段内容", e)
+    }.getOrDefault(AiBackup())
 
     // ============================================================
     // 导入（覆盖恢复）
@@ -431,14 +593,63 @@ class BackupManager(private val context: Context) {
 
             // ---------- 第二步：解析全部成功，才开事务落库 ----------
             // 清「记录类」+ 灌入新数据都在 restoreInto 里，任何一步失败整事务回滚。
-            db.withTransaction {
+            // restoreInto 只返回「待应用的外部存储副作用」，不在事务内写 SettingsStore(DataStore)。
+            val sideEffects = db.withTransaction {
                 restoreInto(db, parsed)
             }
+            // 阶段B：仅在整份恢复事务成功提交后才应用外部存储副作用/刷新。
+            // 外部存储（DataStore / 桌面组件）不属于 Room 事务，无法被它回滚；
+            // 这两步失败只分别记日志，绝不把已经提交的数据库恢复误报成整体失败（B1.1.2.2）。
+            runCatching {
+                sideEffects.aiActiveProviderId?.let { id -> aiSettingWriter(id) }
+            }.onFailure { e ->
+                val reason = e.message ?: "未知原因"
+                Log.w(TAG, "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
+            }
+            runCatching { widgetRefresher() }.onFailure { e ->
+                val reason = e.message ?: "未知原因"
+                Log.w(TAG, "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
+            }
 
-            Result.success(summaryText(parsed))
+            // ---------- 第三步：AI 库（独立数据库，不在主库事务里） ----------
+            // 顺序刻意放在最后：主库先提交成功，才写 AI 库。
+            // 反过来如果 AI 库先写、主库回滚，会出现「对话指向一套已经不存在的记录」的错位。
+            // AI 库失败不推翻已提交的业务恢复，但要如实告诉用户（摘要里加一句）。
+            val aiRestored = runCatching { restoreAiData(parsed) }.onFailure { e ->
+                val reason = e.message ?: "未知原因"
+                Log.w(TAG, "业务数据已恢复，AI 数据恢复失败（$reason）", e)
+            }.isSuccess
+
+            Result.success(summaryText(parsed, aiRestored))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 阶段 L：恢复 AI 数据。
+     *
+     * 兼容：version < 9 或文件里没有 aiData 段 → 一行都不动（老备份不该清空现在的对话）。
+     * 恢复后做两件收尾：
+     * 1. 主库卡在 EXECUTING 的执行台账标 STALE —— 业务数据已经整包换掉，不可能再有结果；
+     * 2. 记忆来源自检 —— 备份里的记忆可能指向已经不存在的消息（比如用户删过会话）。
+     *
+     * internal + 可注入 aiDb：单测用内存库验证，不碰真实文件库。
+     */
+    internal suspend fun restoreAiData(
+        p: ParsedBackup,
+        aiDb: com.qingji.app.data.local.ai.AiDatabase = this.aiDb
+    ) {
+        if (p.version < AiBackup.VERSION || !p.hasAiData) return
+        val now = System.currentTimeMillis()
+        aiDb.withTransaction { p.aiData.restoreInto(aiDb) }
+        db.aiProposalDao().markExecutingStale(
+            status = com.qingji.app.ai.proposal.ProposalStatus.STALE,
+            errorCode = "RESTORED",
+            errorMessage = "恢复了备份，这条执行记录已作废",
+            updatedAt = now
+        )
+        aiDb.aiMemoryDao().invalidateDanglingSourceRefs(now)
     }
 
     /**
@@ -452,7 +663,10 @@ class BackupManager(private val context: Context) {
      * - API Key 依然不进备份、不恢复，保留本机安全边界。
      * 抽成 internal 并显式传库：单测可以直接灌内存 Room 验证这套语义。
      */
-    internal suspend fun restoreInto(target: AppDatabase, p: ParsedBackup) {
+    internal suspend fun restoreInto(target: AppDatabase, p: ParsedBackup): RestoreSideEffects {
+        // B1.1.2.1：Room 事务内只改数据库；外部存储写入攒到副作用里，事务提交后再应用。
+        var pendingAiActiveProviderId: Int? = null
+
         // 清「记录类」+ 用户自建食物/收藏。
         // 预置运动库不动 —— 它是 App 自带的，不是用户数据。
         target.foodLogDao().clearAll()
@@ -470,11 +684,42 @@ class BackupManager(private val context: Context) {
         target.exercisePresetDao()
             .deleteByCategory(com.qingji.app.domain.ExerciseCalculator.CUSTOM_CATEGORY)
 
+        // v5 自建品牌段：只有 version>=5 的备份才整段覆盖，
+        // 老备份（那时还没有品牌功能）导入时不清本机品牌，避免误删。
+        if (p.version >= 5 && p.hasUserBrands) {
+            target.userBrandDao().clearAll()
+            if (p.userBrands.isNotEmpty()) target.userBrandDao().insertAllBrands(p.userBrands)
+            if (p.userBrandDishes.isNotEmpty()) target.userBrandDao().insertAllDishes(p.userBrandDishes)
+        }
+
+        // v6 食物组段：只有 version>=6 的备份才整段覆盖，
+        // 老备份（那时还没有食物组功能）导入时绝不清本机食物组，避免误删用户刚建的组。
+        // 红线：清表绝不能放进上面「无条件清记录」那批（那批对 v1~v5 老备份也执行）。
+        if (p.version >= 6 && p.hasUserFoodGroups) {
+            target.userFoodGroupDao().clearAllItems()
+            target.userFoodGroupDao().clearAllGroups()
+            if (p.userFoodGroups.isNotEmpty()) target.userFoodGroupDao().insertAllGroups(p.userFoodGroups)
+            if (p.userFoodGroupItems.isNotEmpty()) target.userFoodGroupDao().insertAllItems(p.userFoodGroupItems)
+        }
+
         if (p.hasProfile) {
             val dao = target.userProfileDao()
             if (p.profile != null) dao.save(p.profile!!) else dao.clear()
         }
-        if (p.hasAiConfig) {
+        // AI 配置：v7 多服务数组优先（整包覆盖），老备份只有单条 aiConfig 时保留为一条服务。
+        // Key 仍不随备份走——恢复后若没有对应 Key，界面会显示「Key 未保存」要求重填。
+        if (p.version >= 7 && p.hasAiConfigs) {
+            val dao = target.aiConfigDao()
+            dao.clearAll()
+            p.aiConfigs.forEach { dao.save(it) }
+            // 激活 ID 重新校验：指向不存在的配置时回退到第一条，没有则置 0（未配置）
+            val restoredIds = p.aiConfigs.map { it.id }
+            val active = com.qingji.app.data.prefs.SettingsStore.observe(context).first().aiActiveProviderId
+            val valid = if (active in restoredIds) active else (restoredIds.firstOrNull() ?: 0)
+            // 只记录待写值：SettingsStore 是 DataStore，属于 Room 事务之外的存储系统，
+            // 在事务内 set 会导致「DB 回滚了但设置已改」的不一致（B1.1.2.1 P1）。
+            pendingAiActiveProviderId = valid
+        } else if (p.hasAiConfig) {
             val dao = target.aiConfigDao()
             if (p.aiConfig != null) dao.save(p.aiConfig!!) else dao.clearAll()
         }
@@ -539,11 +784,15 @@ class BackupManager(private val context: Context) {
             target.planExerciseDao().clearAll()
             target.workoutSessionDao().clearAll()
             target.workoutExerciseDao().clearAll()
+            target.workoutCardioDetailDao().clearAll()
+            // B1.1.2：训练段「已清表、未灌入」的中途点注入异常，验证整事务回滚。
+            restoreHook()
             if (t.plans.isNotEmpty()) target.trainingPlanDao().insertAll(t.plans)
             if (t.planDays.isNotEmpty()) target.trainingPlanDayDao().insertAll(t.planDays)
             if (t.planExercises.isNotEmpty()) target.planExerciseDao().insertAll(t.planExercises)
             if (t.sessions.isNotEmpty()) target.workoutSessionDao().insertAll(t.sessions)
             if (t.workoutExercises.isNotEmpty()) target.workoutExerciseDao().insertAll(t.workoutExercises)
+            if (t.cardioDetails.isNotEmpty()) target.workoutCardioDetailDao().insertAll(t.cardioDetails)
         }
 
         // ---------- v4 自律段 ----------
@@ -570,13 +819,19 @@ class BackupManager(private val context: Context) {
             if (sd.interventions.isNotEmpty()) target.selfDisciplineInterventionDao().insertAll(sd.interventions)
             if (sd.settings.isNotEmpty()) target.selfDisciplineSettingDao().insertAll(sd.settings)
         }
+
+        // P1-01：备份恢复后清掉每日健康汇总缓存，否则下次查询仍读到恢复前的旧汇总。
+        // 仍在调用方的 db.withTransaction 内，整份恢复失败时连带回滚。
+        target.dailyHealthSummaryDao().clearAll()
+
+        return RestoreSideEffects(pendingAiActiveProviderId)
     }
 
     /**
      * 导入完成后给用户看的一句话摘要：导进了多少、哪些东西没跟过来。
      * 只统计记录类数据（含 v4 自律摘要），与「记录类 JSON」的导出范围一致。
      */
-    private fun summaryText(p: ParsedBackup): String {
+    private fun summaryText(p: ParsedBackup, aiRestored: Boolean = true): String {
         val parts = mutableListOf<String>()
         if (p.foodLogs.isNotEmpty()) parts.add("饮食 ${p.foodLogs.size} 条")
         if (p.weights.isNotEmpty()) parts.add("体重 ${p.weights.size} 条")
@@ -596,10 +851,19 @@ class BackupManager(private val context: Context) {
                 sd.urgeLogs.size + sd.settings.size + sd.milestones.size + sd.interventions.size
             if (total > 0) parts.add("自律 $total 条")
         }
+        val brandTotal = p.userBrands.size + p.userBrandDishes.size
+        if (brandTotal > 0) parts.add("自建品牌 $brandTotal 条")
+        if (p.userFoodGroups.isNotEmpty()) parts.add("食物组 ${p.userFoodGroups.size} 个")
+        // 阶段 L：AI 数据（会话 / 消息 / 记忆 / 提醒）
+        if (p.aiData.conversations.isNotEmpty()) parts.add("AI 会话 ${p.aiData.conversations.size} 段")
+        if (p.aiData.memories.isNotEmpty()) parts.add("AI 记忆 ${p.aiData.memories.size} 条")
+        if (p.aiData.nudges.isNotEmpty()) parts.add("管家提醒 ${p.aiData.nudges.size} 条")
 
         val body = if (parts.isEmpty()) "这份备份里没有记录" else parts.joinToString("、")
         val photoNote = if (p.photos.isNotEmpty()) "照片文件本身不在备份里，需要从旧手机把图片拷过来。" else ""
-        return "导入完成：$body。$photoNote AI Key 不随备份走，需要重新填一次。"
+        // AI 库写入失败：主库已经恢复成功，不能整单报失败，但必须让用户知道
+        val aiNote = if (!aiRestored) "AI 对话与记忆这次没能恢复，可以稍后重试。" else ""
+        return "导入完成：$body。$photoNote$aiNote AI Key 不随备份走，需要重新填一次。"
     }
 
 

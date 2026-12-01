@@ -26,20 +26,35 @@ import com.qingji.app.data.local.entity.WaterLog
 import com.qingji.app.data.local.entity.WeightLog
 import com.qingji.app.data.prefs.ApiKeyStore
 import com.qingji.app.data.prefs.SettingsStore
+import com.qingji.app.data.prefs.SettingsKeys
 import com.qingji.app.data.remote.AiClient
 import com.qingji.app.data.remote.AiException
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.data.remote.OpenFoodFactsClient
+import com.qingji.app.data.remote.ai.AiError
+import com.qingji.app.data.remote.ai.AiMessage
+import com.qingji.app.data.remote.ai.AiPrompts
+import com.qingji.app.data.remote.ai.AiProvider
+import com.qingji.app.data.remote.ai.AiRecognitionParser
+import com.qingji.app.data.remote.ai.AiRequest
+import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.domain.AiResultRules
+import com.qingji.app.domain.FoodRefinePatch
+import com.qingji.app.domain.FoodRefinePatchParser
+import com.qingji.app.domain.RefineRequestItem
 import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.OmniFoodDetail
 import com.qingji.app.domain.Per100g
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * ============================================================
@@ -49,20 +64,40 @@ import java.time.LocalDate
  * 所有返回 Flow 的方法都是「数据一变，界面自动跟着变」。
  * ============================================================
  */
-class QingJiRepository(private val context: Context) {
+class QingJiRepository(
+    private val context: Context,
+    /** 阶段B：可注入刷新钩子（生产走 WidgetRefresher，测试记录 Target）。 */
+    private val refreshHook: (Context, Set<com.qingji.app.widget.WidgetTarget>) -> Unit =
+        { c, targets -> com.qingji.app.widget.WidgetRefresher.refresh(c, targets) },
+    /** V2.1阶段A4：独立数据库注入（仅测试用；生产 null 走进程单例）。 */
+    private val dbOverride: com.qingji.app.data.local.AppDatabase? = null,
+    /**
+     * QJ-AI-HISTORY-DATE-V1：仅测试注入的文本分析执行器（生产 null 走 AiProvider）。
+     * 用于在单测里捕获真正发给模型的 facts，验证历史日期数据未串到今天。
+     */
+    private val analyzeExecutor: (suspend (AiConfig, String, String) -> Result<String>)? = null,
+    /** B01：AI 服务提供者，生产走 OpenAI 兼容实现。 */
+    private val aiProvider: AiProvider = OpenAiCompatibleProvider()
+) {
 
     /** 用户自己的数据（可写） */
-    private val db = AppDatabase.get(context)
+    private val db = dbOverride ?: AppDatabase.get(context)
     /** 标准食物库（只读，随 APK 预置） */
     private val catalog = FoodCatalogDatabase.get(context)
-    private val aiClient = AiClient()
-    private val foodApi = OpenFoodFactsClient()
+    /**
+     * QJ-GOV-2026-04 / P2-03：网络客户端延迟初始化。
+     * 本地只读场景（读档案/体重/历史）不再构造 OkHttp 客户端，
+     * 首次真正调用 AI 或条码查询时才创建。数据库/标准库仍是进程单例，不重复创建。
+     */
+    private val foodApi: OpenFoodFactsClient by lazy { OpenFoodFactsClient() }
 
     private val catalogDao = catalog.catalogDao()
     private val omniDao = catalog.omniFoodDao()
     private val brandDao = catalog.brandCatalogDao()
     private val takeawayDao = catalog.takeawayDao()
     private val userFoodDao = db.userFoodDao()
+    private val userFoodGroupDao = db.userFoodGroupDao()
+    private val userBrandDao = db.userBrandDao()
     private val favoriteDao = db.foodFavoriteDao()
 
     /** 标准库 id 从 100001 起，用户库 id 从 1 起，用这个数字区分来源，永不撞号。 */
@@ -76,32 +111,190 @@ class QingJiRepository(private val context: Context) {
 
     // ---------- 个人档案 ----------
     fun observeProfile(): Flow<UserProfile?> = db.userProfileDao().observe()
-    suspend fun saveProfile(profile: UserProfile) = db.userProfileDao().save(profile)
+    /** 阶段B：档案字段差异 → 刷新目标（纯函数，可单测；不动 DB）。 */
+    internal fun targetsForProfileChange(
+        old: UserProfile?, new: UserProfile
+    ): Set<com.qingji.app.widget.WidgetTarget> {
+        val targets = mutableSetOf<com.qingji.app.widget.WidgetTarget>()
+        if (old == null || old.dailyKcalGoal != new.dailyKcalGoal ||
+            old.proteinGoalG != new.proteinGoalG ||
+            old.carbGoalG != new.carbGoalG || old.fatGoalG != new.fatGoalG
+        ) targets.add(com.qingji.app.widget.WidgetTarget.OVERVIEW)
+        if (old == null || old.heightCm != new.heightCm || old.birthday != new.birthday ||
+            old.gender != new.gender || old.targetWeight != new.targetWeight ||
+            old.startWeight != new.startWeight || old.unit != new.unit
+        ) targets.add(com.qingji.app.widget.WidgetTarget.BODY_DATA)
+        // V2.1：单位变化同时影响体重闪记显示
+        if (old != null && old.unit != new.unit) targets.add(com.qingji.app.widget.WidgetTarget.WEIGHT)
+        return targets
+    }
 
-    // ---------- AI 配置 ----------
-    fun observeAiConfig(): Flow<AiConfig?> = db.aiConfigDao().observe()
-    suspend fun getAiConfig(): AiConfig? = db.aiConfigDao().get()
-    suspend fun saveAiConfig(config: AiConfig) = db.aiConfigDao().save(config)
+    suspend fun saveProfile(profile: UserProfile) {
+        val old = db.userProfileDao().observe().firstOrNull()
+        db.userProfileDao().save(profile)
+        // 阶段B：按实际字段差异定向刷新，不一律 ALL。
+        val targets = targetsForProfileChange(old, profile)
+        if (targets.isNotEmpty()) refreshHook(context, targets)
+    }
 
-    /** Key 单独走加密存储，不进数据库。 */
-    fun getApiKey(): String = ApiKeyStore.load(context).orEmpty()
-    fun saveApiKey(key: String) = ApiKeyStore.save(context, key)
-    fun hasApiKey(): Boolean = ApiKeyStore.isSet(context)
+    // ---------- AI 配置（多服务统一入口） ----------
+    /** 观察全部服务配置（配置页列表用）。 */
+    fun observeAiConfigs(): Flow<List<AiConfig>> = db.aiConfigDao().observeAll()
+    suspend fun getAiConfigs(): List<AiConfig> = db.aiConfigDao().getAll()
+
+    /**
+     * 当前激活配置。统一入口：所有 AI 业务经这里取配置，绝不各自读固定 id。
+     * 读取流程：Settings 里的激活 id → 命中则用它；id=0（老用户首次升级/未配置）
+     * 则取现有第一条配置并把它的 id 写回 Settings（迁移），以后就固定了。
+     */
+    suspend fun getActiveAiConfig(): AiConfig? {
+        val dao = db.aiConfigDao()
+        val savedId = SettingsStore.observe(context).first().aiActiveProviderId
+        if (savedId > 0) {
+            val hit = dao.getById(savedId)
+            if (hit != null) return hit
+        }
+        // 未设置或指向已删配置：回退到第一条现存配置并写回（删当前服务后自动选其它）
+        val fallback = dao.getAll().firstOrNull()
+        if (fallback != null) setActiveAiConfig(fallback.id)
+        return fallback
+    }
+
+    /** 当前激活配置的 API Key（按该配置 id 从加密存储读）。 */
+    suspend fun getActiveApiKey(): String =
+        getActiveAiConfig()?.let { ApiKeyStore.load(context, it.id).orEmpty() }.orEmpty()
+
+    /** 切换当前服务：只写激活 id，不碰任何配置行、不清 Key。 */
+    suspend fun setActiveAiConfig(id: Int) {
+        SettingsStore.set(context, SettingsKeys.AI_ACTIVE_PROVIDER_ID, id)
+    }
+
+    /**
+     * 新增或更新服务。id=0 = 新增，分配 max(id)+1 保证唯一且稳定；
+     * 编辑传入原 id 保留。改名/改地址都不动 id。
+     */
+    suspend fun saveAiConfig(config: AiConfig, key: String? = null): AiConfig {
+        val id = if (config.id > 0) config.id else (db.aiConfigDao().maxId() ?: 0) + 1
+        val saved = config.copy(id = id, updatedAt = System.currentTimeMillis())
+        db.aiConfigDao().save(saved)
+        // 传了 key 才覆盖该配置的 Key；null = 保持原 Key（编辑留空）
+        if (key != null) ApiKeyStore.save(context, id, key)
+        // 首次保存（还没有激活服务）自动激活第一条，避免用户存完还要手动切
+        if (getActiveAiConfig() == null) setActiveAiConfig(id)
+        return saved
+    }
+
+    /** 删除服务：只删指定 id 的行与 Key；若删的是当前激活，自动切到其余第一条，没有则置 0。 */
+    suspend fun deleteAiConfig(id: Int) {
+        db.aiConfigDao().deleteById(id)
+        ApiKeyStore.clear(context, id)
+        val active = SettingsStore.observe(context).first().aiActiveProviderId
+        if (active == id) {
+            val next = db.aiConfigDao().getAll().firstOrNull()?.id ?: 0
+            setActiveAiConfig(next)
+        }
+    }
+
+    suspend fun hasApiKey(id: Int): Boolean = ApiKeyStore.isSet(context, id)
+    /** 按指定 id 读 Key（编辑某配置时「留空保持原 Key」用）。 */
+    fun getApiKeyFor(id: Int): String = ApiKeyStore.load(context, id).orEmpty()
+
+    /**
+     * 观察当前激活配置（随切换实时刷新）。
+     * 与 getActiveAiConfig() 同样处理「active id 未设置（0）或指向已删配置」：
+     * 回退到第一条现存配置，避免配置页显示「无当前服务」而实际 AI 调用在用第一条。
+     * 注意 Flow 里不写 DataStore（getActiveAiConfig 会在首次调用时写回），这里只做只读回退。
+     */
+    fun observeAiConfig(): Flow<AiConfig?> =
+        SettingsStore.observe(context).map { it.aiActiveProviderId }
+            .flatMapLatest { id ->
+                db.aiConfigDao().observeById(id).flatMapLatest { hit ->
+                    if (hit != null) flowOf(hit)
+                    else db.aiConfigDao().observeAll().map { it.firstOrNull() }
+                }
+            }
+    suspend fun getAiConfig(): AiConfig? = getActiveAiConfig()
+
+    /**
+     * B01：所有 AI 识别统一走 AiProvider。
+     * 保留旧的 Result<AiRecognitionResult> 契约，ViewModel 与屏幕不需要改调用方式。
+     */
+    private suspend fun recognizeWithProvider(
+        config: AiConfig,
+        key: String,
+        systemPrompt: String,
+        userMessage: AiMessage,
+        temperature: Double,
+        forceJsonObject: Boolean
+    ): Result<AiRecognitionResult> = try {
+        val response = aiProvider.generate(
+            AiRequest(
+                config = config,
+                key = key,
+                messages = listOf(AiMessage.system(systemPrompt), userMessage),
+                temperature = temperature,
+                forceJsonObject = forceJsonObject
+            )
+        )
+        Result.success(AiRecognitionParser.parse(response.content))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AiError) {
+        Result.failure(e.toLegacy())
+    } catch (e: AiException) {
+        Result.failure(e)
+    } catch (e: Exception) {
+        Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
+    }
+
+    private fun AiError.toLegacy(): AiException =
+        AiException(message ?: code)
 
     // ---------- 首页当天数据 ----------
     fun observeDailySummary(date: LocalDate): Flow<DailySummary?> = db.foodLogDao().observeDailySummary(date)
     fun observeMealSummary(date: LocalDate): Flow<List<MealSummary>> = db.foodLogDao().observeMealSummary(date)
     fun observeFoodLogs(date: LocalDate): Flow<List<FoodLog>> = db.foodLogDao().observeByDate(date)
+
+    /**
+     * 阶段 H：一段日期内的饮食记录，供综合健康报告统计「记录完整度 / 蛋白达标天数」。
+     * 只读、不分餐次，聚合放在规则层做，SQL 里不堆统计。
+     */
+    fun observeFoodLogsRange(from: LocalDate, to: LocalDate): Flow<List<FoodLog>> =
+        db.foodLogDao().observeRange(from, to)
+
     fun observeWaterMl(date: LocalDate): Flow<Int?> = db.waterLogDao().observeTodayMl(date)
+
+    /** QJ-HEALTH-DATE-WATER-004：指定日期的逐笔饮水明细，按 createdAt 升序。 */
+    fun observeWaterLogs(date: LocalDate): Flow<List<WaterLog>> = db.waterLogDao().observeByDate(date)
 
     // ---------- 体重 ----------
     fun observeWeightLogs(): Flow<List<WeightLog>> = db.weightLogDao().observeAll()
     suspend fun latestWeight(): WeightLog? = db.weightLogDao().latest()
+
+    /**
+     * Widget 专用当前有效体重（工单 A3）：排除未来日期回填/误录，同日多条取最新一条。
+     * 既有 latest() 保持不变，避免影响首页/曲线页的历史语义。
+     */
+    suspend fun latestEffectiveWeight(today: LocalDate): WeightLog? =
+        db.weightLogDao().latestEffective(today)
+
     suspend fun saveWeight(log: WeightLog) {
         db.weightLogDao().save(log)
         db.usageStatDao().increment(log.date, "weight")
-        // 桌面小组件显示「当前体重」，写完立刻推一把（PRD 要求 3 秒内数字变化）
-        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT))
+        // 阶段B：体重变化 → 体重闪记 + 身体数据
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT,
+            com.qingji.app.widget.WidgetTarget.BODY_DATA))
+    }
+
+    /** 阶段B：单条体重删除（DAO 已有 deleteByDate）。删 0 行不刷新；成功刷 WEIGHT + BODY_DATA。 */
+    suspend fun deleteWeight(date: java.time.LocalDate): Boolean {
+        // DAO deleteByDate 返回 Unit，先查存在性才知道是否真的删到行（删除 0 行不刷新）。
+        val exists = db.weightLogDao().findAll().any { it.date == date }
+        if (!exists) return false
+        db.weightLogDao().deleteByDate(date)
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT,
+            com.qingji.app.widget.WidgetTarget.BODY_DATA))
+        return true
     }
 
     // ---------- 进展页：身体维度 / 进度照片 / 运动 / 饮水区间 ----------
@@ -127,10 +320,19 @@ class QingJiRepository(private val context: Context) {
         db.exerciseLogDao().observeRange(from, to)
 
     suspend fun addExercise(log: ExerciseLog) {
-        val newId = db.exerciseLogDao().insert(log)
-        // v1.4 健康体系：同步镜像进统一运动消耗账本（幂等，唯一索引去重）
-        runCatching { healthRepository().mirrorExerciseLog(log.copy(id = newId)) }
-        db.usageStatDao().increment(log.date, "body")
+        // 统一训练体系：日志 + 账本镜像放在同一事务里，失败一起回滚，
+        // 不会出现「有运动记录没账本」的半成品（工单 §8 保存原子性）。
+        db.withTransaction {
+            val newId = db.exerciseLogDao().insert(log)
+            // P1-04：账本镜像与源记录同事务、异常同回滚。移除原 runCatching 吞异常的写法，
+            // 镜像失败不再伪装成「运动记录保存成功但账本没有」。
+            healthRepository().mirrorExerciseLog(log.copy(id = newId))
+            db.usageStatDao().increment(log.date, "body")
+        }
+        // 阶段B：新增运动 → 今日剩余（运动补偿）。仅当日影响 OVERVIEW。
+        if (log.date == com.qingji.app.domain.AppClock.today()) {
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        }
     }
 
     /** v1.3.7：按 id 取一条有氧记录，给确认页回填「修改」。 */
@@ -141,22 +343,44 @@ class QingJiRepository(private val context: Context) {
      * 旧镜像残留（sourceId 虽然一样，但 sourceType 会随 type 变）。
      */
     suspend fun updateExercise(log: ExerciseLog) {
-        db.exerciseLogDao().update(log)
-        runCatching {
+        // V2.1阶段A4：原日期必须在 update 前查（update 后查到的是新日期，会漏判"今天改历史"）。
+        val oldDate = db.exerciseLogDao().findById(log.id)?.date
+        db.withTransaction {
+            db.exerciseLogDao().update(log)
+            // P1-04：先删旧镜像再重建，同事务、异常同回滚（不再 runCatching）
             healthRepository().deleteExerciseLogMirror(log.id)
             healthRepository().mirrorExerciseLog(log)
+        }
+        // 原日期或新日期任一是今天都刷。
+        if (oldDate == com.qingji.app.domain.AppClock.today() ||
+            log.date == com.qingji.app.domain.AppClock.today()
+        ) {
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
     }
 
     suspend fun deleteExercise(id: Long) {
-        db.exerciseLogDao().deleteById(id)
-        // 账本镜像联动删除：删运动记录，消耗也跟着消失，不会残留旧数字
-        runCatching { healthRepository().deleteExerciseLogMirror(id) }
+        // P1-04：删源记录与删账本镜像放在同一事务，同时成功或同时回滚，
+        // 杜绝「源没了但账本残留孤儿行导致消耗多计」。
+        // 工单 A2：只有删除真的发生（影响行数 > 0）才刷新 OVERVIEW——
+        // Widget 的「今日剩余」含运动补偿，删运动后必须与首页同口径即时更新。
+        val deleted = db.withTransaction {
+            // 删除前先取日期：历史日期的删除不影响今日剩余，避免无差别刷新。
+            val logDate = db.exerciseLogDao().findById(id)?.date
+            val n = db.exerciseLogDao().deleteByIdCount(id)
+            if (n > 0) {
+                healthRepository().deleteExerciseLogMirror(id)
+                logDate == AppClock.today() || logDate == null
+            } else false
+        }
+        if (deleted) {
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        }
     }
 
     /** 统一运动消耗账本（健康体系 V1.0）。懒加载避免和 AppDatabase 初始化抢顺序。 */
     private fun healthRepository(): HealthRepository =
-        _healthRepository ?: HealthRepository(context).also { _healthRepository = it }
+        _healthRepository ?: HealthRepository(context, dbOverride = dbOverride).also { _healthRepository = it }
     private var _healthRepository: HealthRepository? = null
 
     /** 近一周饮水：取原始记录，界面里按天汇总。 */
@@ -227,6 +451,16 @@ class QingJiRepository(private val context: Context) {
             custom.map { it.toFood(favorite = it.name in names || it.favorite) }
         }
 
+    /**
+     * v1.6 TASK-05 数据隔离：「标准库」页签只显示 food_catalog.db 的标准食物，
+     * 绝不掺 user_food。收藏仍复用 food_favorite（按名字），不新建第二套。
+     */
+    fun observeCatalogFoods(): Flow<List<Food>> =
+        combine(catalogDao.observeAll(), favoriteDao.observeAll()) { preset, favs ->
+            val names = favs.map { it.name }.toSet()
+            preset.map { it.toFood(favorite = it.name in names) }
+        }
+
     /** 一次性取全量，给 AI 识别结果校正营养值、查重用。 */
     private suspend fun allFoodsOnce(): List<Food> =
         mergeFoods(catalogDao.findAll(), userFoodDao.findAll(), favoriteDao.allNames().toSet())
@@ -234,6 +468,9 @@ class QingJiRepository(private val context: Context) {
     /** 删除自定义食物；标准库只读，id >= 100001 的一律不删。 */
     suspend fun deleteFood(id: Long) {
         if (id >= CATALOG_ID_START) return
+        // v1.6：删自定义食物前先清掉它在所有食物组里的关联，避免留孤立关联行。
+        // 只删关联、不碰组本身，更不碰 food_log 历史快照。
+        userFoodGroupDao.clearItemsOfFood(id)
         userFoodDao.deleteById(id)
     }
 
@@ -248,11 +485,24 @@ class QingJiRepository(private val context: Context) {
         if (id < CATALOG_ID_START) userFoodDao.setFavorite(id, favorite)
     }
 
-    /** 把 AI 识别出来的食物存进用户库（source = user，绝不写只读标准库）。 */
-    suspend fun addUserFood(name: String, kcalPer100g: Double, protein: Double, carb: Double, fat: Double) {
-        if (name.isBlank()) return
+    /**
+     * 把 AI 识别出来的食物存进用户库（source = user，绝不写只读标准库）。
+     * 2026-11-18 修复：原来和标准库同名就直接静默跳过，但 AI 识别的餐名
+     * 基本都来自标准库，导致「存进我的食物库」永远存不进去；
+     * 现在改成允许与标准库同名（这是主人这一餐自己的折算值，跟标准库是两回事），
+     * 只和自定义库自己重名的才去重。
+     * @return true = 真的写进去了；false = 自定义库已有同名，跳过
+     */
+    suspend fun addUserFood(
+        name: String,
+        kcalPer100g: Double,
+        protein: Double,
+        carb: Double,
+        fat: Double
+    ): Boolean {
+        if (name.isBlank()) return false
         val trimmed = name.trim()
-        if (catalogDao.findByName(trimmed) != null || userFoodDao.findByName(trimmed) != null) return
+        if (userFoodDao.findByName(trimmed) != null) return false
         userFoodDao.insert(
             UserFood(
                 name = trimmed,
@@ -263,6 +513,325 @@ class QingJiRepository(private val context: Context) {
                 source = "user",
                 category = com.qingji.app.domain.FoodCategory.guess(trimmed)
             )
+        )
+        return true
+    }
+
+    /**
+     * v1.5 阶段二：从「新增/编辑自定义食物」表单整条保存。
+     * @param id 0 = 新增；>0 = 编辑已有自定义食物（标准库 id 一律拒绝）
+     * @return 保存后的记录 id；名字为空返回 -1；编辑标准库返回 -2
+     */
+    suspend fun saveCustomFood(
+        id: Long = 0,
+        name: String,
+        brand: String = "",
+        kcalPerBasis: Double,
+        protein: Double,
+        carb: Double,
+        fat: Double,
+        fiber: Double? = null,
+        sodiumMg: Double? = null,
+        basis: String = com.qingji.app.domain.FoodNutritionCalculator.PER_100G,
+        servingGrams: Double = 100.0,
+        barcode: String? = null,
+        category: String = "其他",
+        note: String = ""
+    ): Long {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return -1L
+        if (id >= CATALOG_ID_START) return -2L
+        val safeBasis = com.qingji.app.domain.FoodNutritionCalculator.normalizeBasis(basis)
+        return if (id > 0) {
+            val old = userFoodDao.findById(id) ?: return -1L
+            val updated = old.copy(
+                name = trimmed,
+                brand = brand.trim(),
+                kcalPer100g = kcalPerBasis.coerceAtLeast(0.0),
+                proteinPer100g = protein.coerceAtLeast(0.0),
+                carbPer100g = carb.coerceAtLeast(0.0),
+                fatPer100g = fat.coerceAtLeast(0.0),
+                fiberPer100g = fiber?.takeIf { it >= 0.0 },
+                sodiumMgPer100g = sodiumMg?.takeIf { it >= 0.0 },
+                defaultGrams = if (servingGrams > 0) servingGrams else old.defaultGrams,
+                nutritionBasis = safeBasis,
+                barcode = barcode?.trim()?.takeIf { it.isNotEmpty() },
+                category = category,
+                note = note.trim(),
+                source = "user"
+            )
+            userFoodDao.update(updated)
+            id
+        } else {
+            userFoodDao.insert(
+                UserFood(
+                    name = trimmed,
+                    brand = brand.trim(),
+                    kcalPer100g = kcalPerBasis.coerceAtLeast(0.0),
+                    proteinPer100g = protein.coerceAtLeast(0.0),
+                    carbPer100g = carb.coerceAtLeast(0.0),
+                    fatPer100g = fat.coerceAtLeast(0.0),
+                    fiberPer100g = fiber?.takeIf { it >= 0.0 },
+                    sodiumMgPer100g = sodiumMg?.takeIf { it >= 0.0 },
+                    defaultGrams = if (servingGrams > 0) servingGrams else 100.0,
+                    nutritionBasis = safeBasis,
+                    barcode = barcode?.trim()?.takeIf { it.isNotEmpty() },
+                    category = category,
+                    note = note.trim(),
+                    source = "user"
+                )
+            )
+        }
+    }
+
+    /** v1.5：按 id 取一条自定义食物（编辑页回填用），标准库 id 返回 null。 */
+    suspend fun findCustomFood(id: Long): com.qingji.app.data.local.entity.Food? {
+        if (id <= 0 || id >= CATALOG_ID_START) return null
+        return userFoodDao.findById(id)?.toFood()
+    }
+
+    // ---------- v1.6 食物库整体重构：自定义食物组（多对多） ----------
+
+    fun observeFoodGroups(): Flow<List<com.qingji.app.data.local.entity.UserFoodGroup>> =
+        userFoodGroupDao.observeGroups()
+
+    suspend fun allFoodGroups(): List<com.qingji.app.data.local.entity.UserFoodGroup> =
+        userFoodGroupDao.allGroups()
+
+    /** 新建食物组。重名返回 -1，界面提示「已有同名组」。 */
+    suspend fun createFoodGroup(name: String, coverUri: String = ""): Long {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || userFoodGroupDao.allGroups().any { it.name == trimmed }) return -1L
+        val order = userFoodGroupDao.allGroups().maxOfOrNull { it.sortOrder }?.plus(1) ?: 0
+        return userFoodGroupDao.insertGroup(
+            com.qingji.app.data.local.entity.UserFoodGroup(
+                name = trimmed,
+                coverUri = coverUri,
+                sortOrder = order
+            )
+        )
+    }
+
+    suspend fun updateFoodGroup(group: com.qingji.app.data.local.entity.UserFoodGroup) =
+        userFoodGroupDao.updateGroup(group.copy(updatedAt = System.currentTimeMillis()))
+
+    /** 删组：DAO 事务里先清关联再删组，组内食物本身不动。 */
+    suspend fun deleteFoodGroup(groupId: Long) = userFoodGroupDao.deleteGroupCascade(groupId)
+
+    /** 组内食物 id 列表（界面据此从 observeUserFoods 里过滤出成员）。 */
+    fun observeGroupFoodIds(groupId: Long): Flow<List<Long>> =
+        userFoodGroupDao.observeFoodIdsInGroup(groupId)
+
+    suspend fun groupFoodIds(groupId: Long): List<Long> =
+        userFoodGroupDao.foodIdsInGroup(groupId)
+
+    /** 每个组的成员数，界面显示「N 个食物」。 */
+    fun observeGroupFoodCount(groupId: Long): Flow<Int> =
+        userFoodGroupDao.observeGroupCount(groupId)
+
+    /** 某个食物被加进了哪些组（食物卡片「已归入 N 组」）。 */
+    fun observeGroupsOfFood(foodId: Long): Flow<List<Long>> =
+        userFoodGroupDao.observeGroupsOfFood(foodId)
+
+    /** 一次性查某食物所在的组（打开「加入组」弹窗时用）。 */
+    suspend fun groupsOfFoodOnce(foodId: Long): List<Long> =
+        userFoodGroupDao.observeGroupsOfFood(foodId).first()
+
+    /** 把一个食物加入组；重复加入被 DAO 的 IGNORE 吞掉，不会报错。 */
+    suspend fun addFoodToGroup(groupId: Long, foodId: Long) =
+        userFoodGroupDao.insertItem(
+            com.qingji.app.data.local.entity.UserFoodGroupItem(
+                groupId = groupId,
+                foodId = foodId
+            )
+        )
+
+    suspend fun removeFoodFromGroup(groupId: Long, foodId: Long) =
+        userFoodGroupDao.removeItem(groupId, foodId)
+
+    // ---------- v1.5 阶段四：用户自建外卖品牌 + 品牌菜品 ----------
+
+    fun observeUserBrands(): Flow<List<com.qingji.app.data.local.entity.UserBrand>> =
+        userBrandDao.observeBrands()
+
+    suspend fun allUserBrands(): List<com.qingji.app.data.local.entity.UserBrand> =
+        userBrandDao.allBrands()
+
+    suspend fun findUserBrand(id: Long): com.qingji.app.data.local.entity.UserBrand? =
+        userBrandDao.brandById(id)
+
+    /** 新建品牌。重名返回 -1，界面提示「已有同名品牌」。 */
+    suspend fun createUserBrand(
+        name: String,
+        icon: String = "🏪",
+        note: String = "",
+        sourceLabel: String = ""
+    ): Long {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || userBrandDao.brandByName(trimmed) != null) return -1L
+        val order = userBrandDao.brandCount()
+        return userBrandDao.insertBrand(
+            com.qingji.app.data.local.entity.UserBrand(
+                name = trimmed,
+                icon = icon.ifBlank { "🏪" },
+                note = note.trim(),
+                sourceLabel = sourceLabel.trim(),
+                sortOrder = order
+            )
+        )
+    }
+
+    suspend fun updateUserBrand(brand: com.qingji.app.data.local.entity.UserBrand) =
+        userBrandDao.updateBrand(brand)
+
+    /** 删品牌：DAO 事务里先清菜品再删品牌，杜绝孤立菜品；food_log 是快照不受影响。 */
+    suspend fun deleteUserBrand(brandId: Long) = userBrandDao.deleteBrandCascading(brandId)
+
+    fun observeBrandDishes(brandId: Long): Flow<List<com.qingji.app.data.local.entity.UserBrandDish>> =
+        userBrandDao.observeDishes(brandId)
+
+    suspend fun findBrandDish(id: Long): com.qingji.app.data.local.entity.UserBrandDish? =
+        userBrandDao.dishById(id)
+
+    /** 保存菜品：id<=0 新建，否则整行更新。营养基准非法时回落 PER_100G。 */
+    suspend fun saveBrandDish(dish: com.qingji.app.data.local.entity.UserBrandDish): Long {
+        val safeBasis = com.qingji.app.domain.FoodNutritionCalculator.normalizeBasis(dish.nutritionBasis)
+        val safeSource = com.qingji.app.domain.FoodDataSource.normalize(dish.source)
+        val fixed = dish.copy(
+            name = dish.name.trim(),
+            nutritionBasis = safeBasis,
+            source = safeSource,
+            servingGrams = if (fixedServingValid(dish.servingGrams)) dish.servingGrams else 100.0,
+            kcal = dish.kcal.coerceAtLeast(0.0),
+            protein = dish.protein.coerceAtLeast(0.0),
+            fat = dish.fat.coerceAtLeast(0.0),
+            carb = dish.carb.coerceAtLeast(0.0)
+        )
+        return if (dish.id <= 0) userBrandDao.insertDish(fixed.copy(id = 0))
+        else { userBrandDao.updateDish(fixed); dish.id }
+    }
+
+    private fun fixedServingValid(v: Double) = v.isFinite() && v > 0.0
+
+    suspend fun deleteBrandDish(id: Long) = userBrandDao.deleteDishById(id)
+
+    suspend fun setBrandDishFavorite(id: Long, favorite: Boolean) =
+        userBrandDao.setDishFavorite(id, favorite)
+
+    /** 搜索页用：全局搜自建菜品。 */
+    suspend fun searchUserBrandDishes(keyword: String): List<com.qingji.app.data.local.entity.UserBrandDish> =
+        userBrandDao.searchDishes(keyword.trim())
+
+    /**
+     * v1.5 阶段四：全局搜索，一次覆盖标准食物/自定义/自建品牌/品牌菜品。
+     * @param scope 搜索范围（全部/家庭厨房/外卖快餐/自定义）
+     */
+    suspend fun searchAllFoods(
+        keyword: String,
+        scope: com.qingji.app.domain.FoodSearchResult.Scope
+    ): List<com.qingji.app.domain.FoodSearchResult> {
+        val key = keyword.trim()
+        if (key.isEmpty()) return emptyList()
+        val out = mutableListOf<com.qingji.app.domain.FoodSearchResult>()
+
+        // 标准 + 自定义食物（现有 searchFood 已支持中文/拼音/别名）
+        if (scope == com.qingji.app.domain.FoodSearchResult.Scope.ALL ||
+            scope == com.qingji.app.domain.FoodSearchResult.Scope.KITCHEN ||
+            scope == com.qingji.app.domain.FoodSearchResult.Scope.CUSTOM
+        ) {
+            val foods = searchFood(key)
+            foods.forEach { f ->
+                val isCustom = f.id > 0 && f.id < CATALOG_ID_START
+                val isTakeaway = f.brand.isNotBlank() || f.category == com.qingji.app.domain.FoodCategory.FAST_FOOD
+                val include = when (scope) {
+                    com.qingji.app.domain.FoodSearchResult.Scope.KITCHEN -> !isTakeaway
+                    com.qingji.app.domain.FoodSearchResult.Scope.CUSTOM -> isCustom
+                    else -> true
+                }
+                if (include) out.add(com.qingji.app.domain.FoodSearchResult.FoodItem(f))
+            }
+        }
+
+        // 自建品牌 + 品牌菜品
+        if (scope == com.qingji.app.domain.FoodSearchResult.Scope.ALL ||
+            scope == com.qingji.app.domain.FoodSearchResult.Scope.TAKEAWAY
+        ) {
+            val lower = key.lowercase()
+            val brands = userBrandDao.allBrands().filter { it.name.contains(key, true) || it.name.lowercase().contains(lower) }
+            brands.forEach { b -> out.add(com.qingji.app.domain.FoodSearchResult.BrandItem(b)) }
+            val brandNames = userBrandDao.allBrands().associateBy({ it.id }, { it.name })
+            userBrandDao.searchDishes(key).forEach { d ->
+                out.add(com.qingji.app.domain.FoodSearchResult.DishItem(d, brandNames[d.brandId] ?: ""))
+            }
+        }
+        return out
+    }
+
+    /**
+     * 自建菜品按实际食用量折算后写入饮食记录（快照式 food_log）。
+     * 热量/三宏量走统一折算工具，同一基准，历史记录不受菜品后续编辑影响。
+     * @return 写入的克数对应折算是否成功（份量非法时 ratio=0，仍写入 0 值记录）
+     */
+    suspend fun addBrandDishToMeal(
+        dish: com.qingji.app.data.local.entity.UserBrandDish,
+        grams: Double,
+        mealType: String,
+        dayOffset: Int = 0
+    ) {
+        val consumed = com.qingji.app.domain.FoodNutritionCalculator.compute(
+            kcalPerBasis = dish.kcal,
+            proteinPerBasis = dish.protein,
+            carbPerBasis = dish.carb,
+            fatPerBasis = dish.fat,
+            basis = dish.nutritionBasis,
+            servingGrams = dish.servingGrams,
+            grams = grams
+        )
+        addFoodLog(
+            com.qingji.app.data.local.entity.FoodLog(
+                date = AppClock.today().minusDays(dayOffset.toLong()),
+                mealType = mealType,
+                foodName = dish.name,
+                grams = grams,
+                kcal = consumed.kcal,
+                proteinG = consumed.proteinG,
+                carbG = consumed.carbG,
+                fatG = consumed.fatG,
+                source = "manual"
+            )
+        )
+    }
+
+    /**
+     * QJ-RECORD-INPUT-UNIFIED-V3：品牌菜品按「日期 + 时刻」写入。
+     * 营养折算复用同一个 FoodNutritionCalculator，口径与按天数的版本一致。
+     */
+    suspend fun addBrandDishToMealAt(
+        dish: com.qingji.app.data.local.entity.UserBrandDish,
+        grams: Double,
+        mealType: String,
+        date: java.time.LocalDate,
+        time: java.time.LocalTime
+    ) {
+        val consumed = com.qingji.app.domain.FoodNutritionCalculator.compute(
+            kcalPerBasis = dish.kcal,
+            proteinPerBasis = dish.protein,
+            carbPerBasis = dish.carb,
+            fatPerBasis = dish.fat,
+            basis = dish.nutritionBasis,
+            servingGrams = dish.servingGrams,
+            grams = grams
+        )
+        addFoodLogAt(
+            date = date,
+            time = time,
+            mealType = mealType,
+            foodName = dish.name,
+            grams = grams,
+            kcal = consumed.kcal,
+            proteinG = consumed.proteinG,
+            carbG = consumed.carbG,
+            fatG = consumed.fatG
         )
     }
 
@@ -441,7 +1010,57 @@ class QingJiRepository(private val context: Context) {
         logs.forEach { addFoodLog(it) }
     }
 
-    suspend fun deleteFoodLog(id: Long) = db.foodLogDao().deleteById(id)
+    /**
+     * QJ-RECORD-INPUT-UNIFIED-V3 / 8.1：按「日期 + 具体时刻」写一条饮食记录。
+     *
+     * 与饮水 addWater(ml, date, time) 完全同构：不新增 time 字段、不改 DAO、
+     * 不升数据库版本，只把 (date, time) 按 AppClock.zone 换算成 createdAt 毫秒。
+     * · date 仍用于统计过滤（首页/详情按 date 查）；
+     * · createdAt 只用于时间展示与同日排序（DAO 已按 createdAt ASC 排）。
+     * 旧的两参/带 dayOffset 的调用点全部保持原样。
+     */
+    suspend fun addFoodLogAt(
+        date: java.time.LocalDate,
+        time: java.time.LocalTime,
+        mealType: String,
+        foodName: String,
+        grams: Double,
+        kcal: Double,
+        proteinG: Double,
+        carbG: Double,
+        fatG: Double,
+        source: String = "manual"
+    ) {
+        val createdAt = java.time.LocalDateTime.of(date, time)
+            .atZone(com.qingji.app.domain.AppClock.zone)
+            .toInstant().toEpochMilli()
+        addFoodLog(
+            FoodLog(
+                date = date,
+                mealType = mealType,
+                foodName = foodName,
+                grams = grams,
+                kcal = kcal,
+                proteinG = proteinG,
+                carbG = carbG,
+                fatG = fatG,
+                source = source,
+                createdAt = createdAt
+            )
+        )
+    }
+
+    /**
+     * 工单 A1：删除饮食记录后必须让 Widget 的今日总览即时反映新热量/营养。
+     * 只有实际删除了行（影响行数 > 0）才触发 OVERVIEW 定向刷新；
+     * id 不存在 / 删除失败 / 事务回滚时不发「数据已更新」的副作用。
+     */
+    suspend fun deleteFoodLog(id: Long) {
+        val deleted = db.foodLogDao().deleteByIdCount(id)
+        if (deleted > 0) {
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        }
+    }
 
     // ---------- 用餐详情 ----------
 
@@ -484,13 +1103,81 @@ class QingJiRepository(private val context: Context) {
             )
         }
 
-        val rule = buildRecognitionRules() + "\n\n" + extraRule
-        val result = aiClient.recognizeText(config, getApiKey(), description, rule)
+        val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（优先遵守）：\n" +
+            buildRecognitionRules() + "\n\n" + extraRule
+        val result = recognizeWithProvider(
+            config = config,
+            key = getApiKeyFor(config.id),
+            systemPrompt = rule,
+            userMessage = AiMessage.user(description),
+            temperature = 0.1,
+            forceJsonObject = true
+        )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
             return Result.success(correctWithLocalFood(result.getOrThrow()))
         }
         return result
+    }
+
+    /**
+     * 食物识别的自然语言补充修正包装。
+     *
+     * 与识别共用同一道闸门（没配置 / 没启用 / 超日限），**只在真正成功解析到补丁后**
+     * 才计一次 AI 调用，失败不扣额度。AI 只回局部补丁，份量变化后的营养数值
+     * 由 domain 层用本地口径重算，不采信模型给的数字。
+     */
+    suspend fun refineFoodRecognition(
+        correctionText: String,
+        currentItems: List<RefineRequestItem>,
+        baseRevision: Int,
+        date: LocalDate = AppClock.today()
+    ): Result<FoodRefinePatch> = try {
+        val config = requireAi(date)
+        val requestJson = buildRefineItemsJson(currentItems, baseRevision)
+        val userMessage = buildString {
+            append("当前识别结果：").append(requestJson)
+            append("\n\n用户补充修正：").append(correctionText.trim())
+        }
+        val response = aiProvider.generate(
+            AiRequest(
+                config = config,
+                key = getApiKeyFor(config.id),
+                messages = listOf(AiMessage.system(AiPrompts.REFINE_FOOD_PROMPT), AiMessage.user(userMessage)),
+                temperature = 0.0,
+                forceJsonObject = true
+            )
+        )
+        val parsed = FoodRefinePatchParser.parse(response.content)
+        if (parsed.isSuccess) db.usageStatDao().increment(date, "ai")
+        parsed
+    } catch (e: AiException) {
+        Result.failure(e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(AiException("补充修正失败：${e.message?.take(100) ?: "未知错误"}"))
+    }
+
+    /** 发给模型的当前结果摘要：只给 clientId / 名称 / 克数 / 是否用户手动改过，不给营养值。 */
+    private fun buildRefineItemsJson(
+        items: List<RefineRequestItem>,
+        baseRevision: Int
+    ): String {
+        val array = org.json.JSONArray()
+        items.forEach { item ->
+            array.put(
+                org.json.JSONObject()
+                    .put("clientId", item.clientId)
+                    .put("name", item.name)
+                    .put("grams", item.grams)
+                    .put("userEdited", item.userEdited)
+            )
+        }
+        return org.json.JSONObject()
+            .put("baseRevision", baseRevision)
+            .put("items", array)
+            .toString()
     }
 
     suspend fun addWater(ml: Int, date: LocalDate) {
@@ -500,9 +1187,41 @@ class QingJiRepository(private val context: Context) {
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
+    /**
+     * QJ-HEALTH-DATE-WATER-004：支持指定日期 + 时间的饮水记录。
+     * 只复用 WaterLog.createdAt（不新增时间字段/表）：把 (date, time) 按
+     * AppClock.zone 转成 epoch 毫秒写进 createdAt，时区口径与全 App 一致（不假设 UTC）。
+     * 上面两参的 addWater(ml, date) 保持不变，所有旧调用点无需改动。
+     */
+    suspend fun addWater(ml: Int, date: LocalDate, time: java.time.LocalTime) {
+        if (ml <= 0) return
+        val createdAt = java.time.LocalDateTime.of(date, time)
+            .atZone(com.qingji.app.domain.AppClock.zone)
+            .toInstant().toEpochMilli()
+        db.waterLogDao().insert(WaterLog(date = date, ml = ml, createdAt = createdAt))
+        db.usageStatDao().increment(date, "water")
+        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    }
+
     // ---------- AI 调用（带单日熔断） ----------
     private suspend fun todayAiCalls(date: LocalDate): Int =
         db.usageStatDao().countByType(date, "ai") ?: 0
+
+    /** AI 管家/聊天入口复用同一配置闸门：未配置、关闭、超日限都在这里挡住。 */
+    suspend fun ensureAiAvailable(date: LocalDate): AiConfig {
+        val config = getAiConfig()
+            ?: throw AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次")
+        if (!config.enabled) throw AiException("AI 功能已关闭，去 设置 → AI 服务配置 打开开关")
+        if (todayAiCalls(date) >= config.dailyLimit) {
+            throw AiException("今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用")
+        }
+        return config
+    }
+
+    /** 一次助手任务记一次调用，不按内部 Agent 轮次重复扣。 */
+    suspend fun recordAiCall(date: LocalDate) {
+        db.usageStatDao().increment(date, "ai")
+    }
 
     /**
      * v3.4.0：把用户在确认页改过的名字记下来，下次识别到同样的 AI 原名自动套用。
@@ -548,14 +1267,41 @@ class QingJiRepository(private val context: Context) {
         }
 
         val candidates = try {
-            allFoodsOnce().map {
-                it.name to Per100g(
+            val foods = allFoodsOnce()
+            // v1.3.10：候选表带上别名（split "|"），AI 叫别名时也能命中同名库条目。
+            val base = foods.flatMap {
+                val per = Per100g(
                     kcal = it.kcalPer100g,
                     protein = it.proteinPer100g,
                     carb = it.carbPer100g,
                     fat = it.fatPer100g
                 )
+                val primary = it.name to per
+                val aliasList = it.aliases.split("|")
+                    .map { a -> a.trim() }
+                    .filter { a -> a.isNotEmpty() && a != it.name }
+                    .map { a -> a to per }
+                listOf(primary) + aliasList
             }
+            // F 阶段：版本化只读别名补丁只追加召回候选，不写回公共食物库。
+            // 版本不匹配时 loader 返回失败，这里跳过补丁，保持旧行为不误伤。
+            val patch = com.qingji.app.domain.FoodAliasPatchLoader.load(context).getOrNull()
+            val patchCandidates = if (patch == null) emptyList() else {
+                val byId = foods.associateBy { it.id }
+                patch.aliases.flatMap { entry ->
+                    entry.candidateFoodIds.mapNotNull { id ->
+                        byId[id]?.let { food ->
+                            entry.alias to Per100g(
+                                kcal = food.kcalPer100g,
+                                protein = food.proteinPer100g,
+                                carb = food.carbPer100g,
+                                fat = food.fatPer100g
+                            )
+                        }
+                    }
+                }
+            }
+            base + patchCandidates
         } catch (e: Exception) {
             emptyList()
         }
@@ -577,8 +1323,32 @@ class QingJiRepository(private val context: Context) {
                 item.copy(grams = grams, kcal = NutritionMatch.saneKcal(item.kcal, grams))
             }
         }
+        // v1.3.10 兜底：命不中库（或命中的库条目本身宏量全 0）时，AI 偷懒只给热量，
+        // 蛋白/碳水/脂肪就会落成 0（用户吃了个 250 千卡的姜母鸭三大营养素全是 0）。
+        // 对这些条目按「精确名（含别名）」回查一次库，命中就用库宏量按克数折算；
+        // 查不到 / 库里本身是真实 0（白酒、无糖茶）就保持原样，不编数。
+        val backfilled = items.map { item ->
+            if (!(item.kcal > 0 && item.proteinG <= 0 && item.carbG <= 0 && item.fatG <= 0)) {
+                return@map item
+            }
+            val key = NutritionMatch.normalizeName(item.name)
+            val hasMacro: (Per100g) -> Boolean =
+                { per -> per.protein > 0 || per.carb > 0 || per.fat > 0 }
+            val exact = candidates.firstOrNull { (name, per) ->
+                NutritionMatch.normalizeName(name) == key && hasMacro(per)
+            } ?: candidates.firstOrNull { (name, per) ->
+                val n = NutritionMatch.normalizeName(name)
+                (n.contains(key) || key.contains(n)) && hasMacro(per)
+            }
+            if (exact == null) {
+                item
+            } else {
+                val per = NutritionMatch.compute(exact.second, item.grams)
+                item.copy(proteinG = per.protein, carbG = per.carb, fatG = per.fat)
+            }
+        }
         return auditNutritionConsistency(
-            renamed.copy(items = items, totalKcal = items.sumOf { it.kcal })
+            renamed.copy(items = backfilled, totalKcal = backfilled.sumOf { it.kcal })
         )
     }
 
@@ -634,7 +1404,15 @@ class QingJiRepository(private val context: Context) {
             )
         }
 
-        val result = aiClient.recognizeText(config, getApiKey(), input, buildRecognitionRules())
+        val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（优先遵守）：\n" + buildRecognitionRules()
+        val result = recognizeWithProvider(
+            config = config,
+            key = getApiKeyFor(config.id),
+            systemPrompt = rule,
+            userMessage = AiMessage.user(input),
+            temperature = 0.1,
+            forceJsonObject = true
+        )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
             return Result.success(correctWithLocalFood(result.getOrThrow()))
@@ -643,8 +1421,17 @@ class QingJiRepository(private val context: Context) {
     }
 
     /** 测试连接不走熔断计数，也不要求「已启用」。 */
-    suspend fun testConnection(config: AiConfig, key: String): Result<String> =
-        aiClient.testConnection(config, key)
+    suspend fun testConnection(config: AiConfig, key: String): Result<String> = try {
+        val result = aiProvider.testConnection(config, key)
+        if (result.success) Result.success(result.message)
+        else Result.failure(AiException(result.message))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AiError) {
+        Result.failure(e.toLegacy())
+    } catch (e: Exception) {
+        Result.failure(AiException("连不上：${e.message?.take(100) ?: "未知错误"}"))
+    }
 
     /** 图片识别和分析共用的一道闸：没配 / 没启用 / 超上限都在这里挡住。 */
     private suspend fun requireAi(date: LocalDate): AiConfig {
@@ -660,7 +1447,15 @@ class QingJiRepository(private val context: Context) {
     /** 图片识别（M3.2）。成功才计一次 AI 调用，失败不扣额度。 */
     suspend fun recognizeImage(base64Jpeg: String, date: LocalDate): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
-        val result = aiClient.recognizeImage(config, getApiKey(), base64Jpeg, buildRecognitionRules())
+        val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（优先遵守）：\n" + buildRecognitionRules()
+        val result = recognizeWithProvider(
+            config = config,
+            key = getApiKeyFor(config.id),
+            systemPrompt = rule,
+            userMessage = AiMessage.userImage("识别这份食物并估算份量", base64Jpeg),
+            temperature = 0.1,
+            forceJsonObject = false
+        )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
             Result.success(correctWithLocalFood(result.getOrThrow()))
@@ -710,17 +1505,45 @@ class QingJiRepository(private val context: Context) {
         }.trim()
     }
 
-    /** AI 分析（M3.8）：facts 是仓库层聚合好的数字，prompt 里不许模型编数据。 */
-    suspend fun analyze(facts: String, date: LocalDate): Result<String> = try {
-        val config = requireAi(date)
-        val result = aiClient.analyze(config, getApiKey(), facts)
-        if (result.isSuccess) db.usageStatDao().increment(date, "ai")
+    /**
+     * AI 分析（M3.8）：facts 是仓库层聚合好的数字，prompt 里不许模型编数据。
+     * QJ-AI-HISTORY-DATE-V1：第二参 usageDate = 实际调用当天，仅用于每日额度查询与调用统计写入；
+     * 分析对象日期（dataDate）已经体现在 facts 里，不得用 usageDate 反推或替换。
+     */
+    suspend fun analyze(facts: String, usageDate: LocalDate): Result<String> = try {
+        val config = requireAi(usageDate)
+        val result = if (analyzeExecutor != null) {
+            analyzeExecutor(config, getApiKeyFor(config.id), facts)
+        } else {
+            val response = aiProvider.generate(
+                AiRequest(
+                    config = config,
+                    key = getApiKeyFor(config.id),
+                    messages = listOf(
+                        AiMessage.system(AiPrompts.ANALYSIS_RULE),
+                        AiMessage.user(facts)
+                    ),
+                    temperature = config.temperature,
+                    forceJsonObject = false
+                )
+            )
+            val text = response.content.replace("```json", "").replace("```", "").trim()
+            Result.success(text.ifBlank { "AI 没有给出内容，换个时间范围再试" })
+        }
+        if (result.isSuccess) db.usageStatDao().increment(usageDate, "ai")
         result
     } catch (e: AiException) {
         Result.failure(e)
+    } catch (e: Exception) {
+        Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
     }
 
-    /** 今日复盘的事实材料：预算、已摄入、三大营养素、吃了几餐、饮水。 */
+    /**
+     * 指定日期复盘的事实材料：当天饮食、餐次、营养素、饮水；目标值为用户当前配置。
+     * QJ-AI-HISTORY-DATE-V1：date = dataDate（分析哪天），所有记录查询都锚定它；
+     * 热量预算/三大营养素目标是当前档案配置，不是历史快照，必须如实告诉模型，
+     * 不能说成「那天定的目标」，更不能拿今天的数据补空缺。
+     */
     suspend fun buildDailyFacts(date: LocalDate): String {
         val profile = db.userProfileDao().get()
         val summary = db.foodLogDao().observeDailySummary(date).first()
@@ -728,17 +1551,20 @@ class QingJiRepository(private val context: Context) {
         val water = db.waterLogDao().observeTodayMl(date).first() ?: 0
         val kcal = summary?.totalKcal?.toInt() ?: 0
         val goal = profile?.dailyKcalGoal ?: 0
-        val mealText = if (meals.isEmpty()) "今天还没有饮食记录" else meals.joinToString("、") {
+        val isToday = date == AppClock.today()
+        val dayLabel = if (isToday) "今天" else "$date"
+        val mealText = if (meals.isEmpty()) "${dayLabel}没有饮食记录" else meals.joinToString("、") {
             "${it.mealType}:${it.kcal?.toInt() ?: 0}千卡/${it.itemCount}项"
         }
         return buildString {
-            append("【今日复盘】日期 $date。")
-            append("热量预算 ${goal}千卡，已摄入 ${kcal}千卡，差额 ${goal - kcal}千卡。")
+            append("【${if (isToday) "今日复盘" else "历史复盘"}】分析日期：$date（$dayLabel）。")
+            append("热量预算 ${goal}千卡（用户当前配置的目标，非该日历史目标），${dayLabel}摄入 ${kcal}千卡，按当前预算差额 ${goal - kcal}千卡。")
             append("蛋白 ${summary?.totalProtein?.toInt() ?: 0}/${profile?.proteinGoalG ?: 0}g，")
             append("碳水 ${summary?.totalCarb?.toInt() ?: 0}/${profile?.carbGoalG ?: 0}g，")
-            append("脂肪 ${summary?.totalFat?.toInt() ?: 0}/${profile?.fatGoalG ?: 0}g。")
-            append("饮水 ${water}ml。各餐：$mealText。")
-            append("请给出 1-2 条具体、可执行、不带医疗表述的建议。")
+            append("脂肪 ${summary?.totalFat?.toInt() ?: 0}/${profile?.fatGoalG ?: 0}g（目标均为当前配置）。")
+            append("${dayLabel}饮水 ${water}ml。${dayLabel}各餐：$mealText。")
+            append("只针对 $date 的上述记录给 1-2 条具体、可执行、不带医疗表述的建议；")
+            append("没有记录的项明确说明该日无数据，不要编造，也不要混入其他日期的数据。")
         }
     }
 
@@ -912,6 +1738,9 @@ class QingJiRepository(private val context: Context) {
         // 还没保存的「进行中训练」也算记录，一并作废
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clear()
 
+        // P1-01：清记录后失效每日健康汇总缓存，避免首页/进展页读到旧汇总
+        com.qingji.app.data.repository.DailyHealthRepository(context).invalidateAll()
+
         // 断食/饮水的通知文案依赖记录，清完顺手刷一次桌面
         com.qingji.app.widget.WidgetRefresher.refresh(context)
     }
@@ -920,7 +1749,7 @@ class QingJiRepository(private val context: Context) {
      * 恢复出厂：回到「刚装完这个 App」的状态。
      *
      * 28 张表全清（含训练中心 6 张 + 自律模块 7 张）+ DataStore 设置全清 + 训练草稿/单位偏好全清
-     * + API Key 清掉 + 本地图片全删 + 闹钟全取消。
+     * + API Key 清掉 + 本地图片全删 + 闹钟全取消 + AI 库 6 张表全清（阶段 I 起含长期记忆）。
      * 清完之后 `onboarding_done` 变成 false，QingJiAppRoot 订阅的 settings 流
      * 会自动把界面切回引导页 —— 不需要重启 App，也不用自己写导航逻辑。
      *
@@ -959,14 +1788,22 @@ class QingJiRepository(private val context: Context) {
             db.selfDisciplineSettingDao().clearAll()
             db.selfDisciplineMilestoneDao().clearAll()
             db.selfDisciplineInterventionDao().clearAll()
+            db.aiProposalDao().clearExecutions()
+            db.aiProposalDao().clearLogs()
         }
+        // AI 库是独立数据库，不在主库事务里；主库清完再单独清。
+        com.qingji.app.data.local.ai.AiDatabase.get(context).aiChatDao().clearAll()
 
         // 设置里含主题、昵称、目标模式、AI 纠错表、引导完成标记，一起清
         SettingsStore.clear(context)
+        // 阶段 I：长期记忆的「不再记住此类」开关也在独立 DataStore 里，一并清
+        com.qingji.app.data.prefs.AiMemoryPrefs.clear(context)
+        // 阶段 J：主动提醒的开关与静默时段同样单独存，恢复出厂要一起回到默认
+        com.qingji.app.data.prefs.NudgePrefs.clear(context)
         // 训练草稿与 kg/lb 偏好（SharedPreferences，跟 DataStore 不是一个地方）
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clearAll()
-        // Key 在 AndroidKeyStore 加密存储里，跟 DataStore 是两个地方
-        ApiKeyStore.clear(context)
+        // Key 在 AndroidKeyStore 加密存储里，跟 DataStore 是两个地方（清全部服务 + 旧字段）
+        ApiKeyStore.clearAll(context)
 
         // 图片：头像、记录图、进度照片整目录重建（不删目录本身，省得后面要判空）。
         // 清单里补了 filesDir/progress（TASK-03）；备份目录 getExternalFilesDir/backup 不在清单里，保留。
@@ -981,6 +1818,9 @@ class QingJiRepository(private val context: Context) {
         runCatching {
             com.qingji.app.notify.Reminders.apply(context, com.qingji.app.data.prefs.QingJiSettings())
         }
+
+        // P1-01：恢复出厂一并清掉每日健康汇总缓存（否则空数据下仍显示旧汇总）
+        com.qingji.app.data.repository.DailyHealthRepository(context).invalidateAll()
 
         com.qingji.app.widget.WidgetRefresher.refresh(context)
     }

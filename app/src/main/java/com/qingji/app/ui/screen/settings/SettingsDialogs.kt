@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
+import com.qingji.app.ui.theme.clickableNoRipple
 import com.qingji.app.ui.theme.QingJiThemeState
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -79,7 +80,7 @@ fun ConfirmDialog(
  * 刻意另起一套组件，不改动老组件 —— 二级页 / 小组件页还在用老的那两个。
  */
 @Composable
-private fun SettingIconBadge(icon: ImageVector, color: Color) {
+internal fun SettingIconBadge(icon: ImageVector, color: Color) {
     // UI 统一工单：34dp 实心圆 + 白图标 → 38dp 圆角方形 + 浅色底 + 同色系图标。
     // 形状统一、线条统一、配色统一，设置页和「我的」页共用这一套。
     Box(
@@ -113,7 +114,7 @@ fun SettingIconRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clickable { onClick() }
+            .clickableNoRipple { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

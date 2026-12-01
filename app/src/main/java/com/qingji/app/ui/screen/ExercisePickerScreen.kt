@@ -20,9 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Icon
@@ -51,6 +49,7 @@ import com.qingji.app.ui.components.ExerciseIcon
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.components.TrainingExerciseThumbnail
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
@@ -67,7 +66,7 @@ import com.qingji.app.ui.viewmodel.ExerciseViewModel
  * ============================================================
  * 记录运动（v3.3.0 二级菜单）
  * ------------------------------------------------------------
- * 参考图要求：运动类目之上的东西（顶栏 / 拍照识别 / 搜索 / 分类标签）
+ * 参考图要求：运动类目之上的东西（顶栏 / 搜索 / 分类标签）
  * **全部固定**，下滑只滚动下面的运动列表，所以这里是
  * Column（固定头） + LazyColumn(weight(1f))（唯一滚动区），不是整页 verticalScroll。
  *
@@ -89,6 +88,10 @@ fun ExercisePickerScreen(
     onBack: () -> Unit,
     /** 选中一条运动 → 进「确认记录」三级页 */
     onPick: (Long) -> Unit,
+    /** 旧参数保留兼容（阶段 C 不再使用） */
+    onOpenStrengthTraining: () -> Unit = {},
+    /** 阶段 C：选力量动作 → 直接快速补记（不再只跳训练中心） */
+    onOpenStrengthQuick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     vm: ExerciseViewModel = viewModel()
 ) {
@@ -97,11 +100,12 @@ fun ExercisePickerScreen(
     // 2026-11-18：「训练记录」页签的数据
     val sessions by vm.sessions.collectAsState()
     val ledger by vm.ledger.collectAsState()
+    // 阶段 C：动作库力量动作（统一入口顶栏快捷区）
+    val strengthActions by vm.unifiedOptions.collectAsState()
 
     var keyword by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(TAB_COMMON) }
     var showNewDialog by remember { mutableStateOf(false) }
-    var showPhotoHint by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var newMet by remember { mutableStateOf("5.0") }
     var error by remember { mutableStateOf("") }
@@ -120,7 +124,8 @@ fun ExercisePickerScreen(
                 presets.filter { order.containsKey(it.name) }
                     .sortedBy { order[it.name] ?: Int.MAX_VALUE }
             }
-            TAB_FAVORITE -> presets.filter { it.favorite }
+            // 收藏：排除力量类 preset（力量动作统一从「开始训练」进，不在有氧记录页出现）
+            TAB_FAVORITE -> presets.filter { it.favorite && it.category != "力量" }
             TAB_CUSTOM -> presets.filter { it.category == ExerciseCalculator.CUSTOM_CATEGORY }
             TAB_ALL -> presets
             // 常用 = 预置运动（DAO 已经把收藏置顶、按名称排好）
@@ -145,53 +150,13 @@ fun ExercisePickerScreen(
             }
         )
 
-        // ---------- 固定区 2：拍照识别 / 搜索 / 分类 ----------
+        // ---------- 固定区 2：搜索 / 分类（拍照识别已不做，入口移除）----------
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(8.dp))
-            SectionCard(contentPadding = 14.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .pressable { showPhotoHint = true },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(QingJiGreenLight),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.PhotoCamera,
-                            contentDescription = null,
-                            tint = QingJiGreenDark,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(
-                            text = "拍照识别",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Text(text = "拍一张，估算运动消耗", fontSize = 12.sp, color = TextSecondary)
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = DividerColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = keyword,
                 onValueChange = { keyword = it },
@@ -263,13 +228,22 @@ fun ExercisePickerScreen(
                 // 2026-11-18：列出用户真正做过的训练。点一条调整它已计入的消耗；
                 // 保存走「覆盖同一账本行」，不新建运动记录，绝不双计。
                 items(sessions, key = { it.uuid }) { session ->
-                    val kcal = ledger.firstOrNull {
-                        it.sourceType == HealthRepository.SOURCE_STRENGTH_TRAINING && it.sourceId == session.uuid
-                    }?.caloriesGross ?: 0.0
+                    val ledgerRow = ledger.firstOrNull {
+                        it.sourceId == session.uuid &&
+                            (it.sourceType == HealthRepository.SOURCE_STRENGTH_TRAINING ||
+                                it.sourceType == HealthRepository.SOURCE_CARDIO)
+                    }
+                    val kcal = ledgerRow?.caloriesGross ?: 0.0
+                    val kindLabel = when (ledgerRow?.sourceType) {
+                        HealthRepository.SOURCE_CARDIO -> "有氧训练"
+                        HealthRepository.SOURCE_WALKING -> "步行"
+                        else -> "力量训练"
+                    }
                     TrainingSessionRow(
                         date = session.date,
                         durationMinutes = session.durationMinutes,
                         kcal = kcal,
+                        kindLabel = kindLabel,
                         onClick = {
                             selectedSession = session
                             sessionKcalInput = if (kcal > 0.0) kcal.toInt().toString() else ""
@@ -291,6 +265,39 @@ fun ExercisePickerScreen(
                     }
                 }
             } else {
+            // 阶段 C：力量动作直接快速补记（去分流后统一入口的第一类）
+            val strengthItems = strengthActions.filter {
+                it.isStrengthAction && it.recordType == com.qingji.app.domain.ExerciseRecordType.STRENGTH &&
+                    (keyword.isBlank() || it.name.contains(keyword.trim(), ignoreCase = true))
+            }
+            // 力量快捷区只在「最近/常用/全部」显示；收藏/自定义/训练记录不显示，
+            // 否则收藏 tab 会凭空多出一排力量动作（用户反馈）。
+            if (strengthItems.isNotEmpty() && tab != TAB_TRAINING &&
+                tab != TAB_FAVORITE && tab != TAB_CUSTOM) {
+                item {
+                    SectionCard(contentPadding = 12.dp) {
+                        strengthItems.take(8).forEach { a ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CardWhite)
+                                    .pressable { a.exerciseUuid?.let { onOpenStrengthQuick(it) } }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // 复用训练选择动作同款缩略图（本地 SVG 首帧 + 首字兜底）
+                                a.exerciseUuid?.let { uuid ->
+                                    TrainingExerciseThumbnail(exerciseUuid = uuid, fallbackName = a.name, size = 40.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                }
+                                Text(a.name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                                Text("记组数 ›", fontSize = 11.sp, color = QingJiGreen)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                    }
+                }
+            }
             items(visible, key = { it.id }) { item ->
                 ExercisePresetRow(
                     item = item,
@@ -424,28 +431,6 @@ fun ExercisePickerScreen(
             }
         }
     }
-    // ---------- 拍照识别：诚实说明还没做，不摆一个点了没反应的假入口 ----------
-    if (showPhotoHint) {
-        AppBottomSheet(
-            title = "拍照识别运动",
-            confirmText = "知道了",
-            onConfirm = {},
-            onDismiss = { showPhotoHint = false }
-        ) {
-            Text(
-                text = "拍一张运动截图或器材照片来估算消耗，这个功能还没做。" +
-                    "现在先用下面的运动库选一项、填时长，消耗会自动按 MET × 体重 × 时长 算好。",
-                fontSize = 14.sp,
-                color = TextPrimary
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "想加运动库里没有的项目，点右上角「新建」。",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-        }
-    }
 }
 
 /** 运动列表里的一条：图标 + 名称 + 类型标签 + MET + 收藏星标。 */
@@ -518,6 +503,7 @@ private fun TrainingSessionRow(
     date: java.time.LocalDate,
     durationMinutes: Int,
     kcal: Double,
+    kindLabel: String = "力量训练",
     onClick: () -> Unit
 ) {
     Row(
@@ -540,7 +526,7 @@ private fun TrainingSessionRow(
         }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
             Text(
-                text = "${date.monthValue}月${date.dayOfMonth}日 力量训练",
+                text = "${date.monthValue}月${date.dayOfMonth}日 $kindLabel",
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
             )
             Spacer(Modifier.height(5.dp))

@@ -1,7 +1,6 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,12 +31,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.WaterQuickAdd
+import com.qingji.app.domain.input.NumericEmptyPolicy
+import com.qingji.app.domain.input.NumericInputState
+import com.qingji.app.ui.components.RecordDateDialog
+import com.qingji.app.ui.components.RecordDateTimeRow
+import com.qingji.app.ui.components.RecordTimeDialog
+import com.qingji.app.ui.components.SheetActionBar
+import com.qingji.app.ui.components.SheetScaffoldContent
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
-import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -48,6 +52,9 @@ import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.HomeUiState
 import java.time.LocalDate
 
+/** 饮水弹层的默认待记录水量（工单沿用 200ml）。 */
+private const val DEFAULT_WATER_ML = 200
+
 
 /**
  * 记录饮水（V2 工单 · 确认式）：首页水杯、四个一级页面的悬浮水滴、
@@ -55,7 +62,7 @@ import java.time.LocalDate
  *
  * 关键行为（工单第六部分）：
  * - 打开弹层**不写库**，只是把默认 200ml 摆出来；
- * - 档位 / [-][+] / 自定义输入都只改「待记录」的数值，不落库；
+ * - 快捷档位（100/200/300 累加）、[-][+]（±50）、数字键盘都只改「待记录」的数值，不落库；
  * - 只有点「确认记录」才回调 onAdd（一次），随后关闭；
  * - 点「取消」、下拉关闭、点遮罩都不写任何数据；
  * - submitted 标志防止极快的连续点击产生两条记录。
@@ -69,20 +76,39 @@ import java.time.LocalDate
 fun QuickWaterSheet(
     waterMl: Int,
     goalMl: Int,
-    onAdd: (Int) -> Unit,
+    onAdd: (Int, LocalDate, java.time.LocalTime) -> Unit,
     onDismiss: () -> Unit,
     onOpenDetail: (() -> Unit)? = null
 ) {
-    // 默认 200ml；只在确认时把这个值交给业务层
-    var pendingMl by remember { mutableStateOf(200) }
-    var customMl by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
+    // QJ-RECORD-INPUT-UNIFIED-V3 / B3：待记录水量交给统一数字状态机。
+    // min = 1 沿用 WaterQuickAdd 口径；空值策略 = 恢复原值 ——
+    // 清空后「完成」/失焦回到 200，绝不把空值偷偷变成 1ml（旧实现的毛病）。
+    var mlState by remember {
+        mutableStateOf(
+            NumericInputState.of(
+                value = DEFAULT_WATER_ML.toDouble(),
+                min = WaterQuickAdd.MIN_ML.toDouble(),
+                max = WaterQuickAdd.MAX_ML.toDouble(),
+                decimals = 0,
+                emptyPolicy = NumericEmptyPolicy.RESTORE_ORIGINAL,
+                emptyFallback = DEFAULT_WATER_ML.toDouble()
+            )
+        )
+    }
     var submitted by remember { mutableStateOf(false) }
-    val timeText = "${AppClock.today().monthValue}月${AppClock.today().dayOfMonth}日 " +
-        java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    // QJ-HEALTH-DATE-WATER-004：日期默认今天、时间默认当前（走 AppClock 时区）；
+    // 用户可用滚轮改历史日期与具体时间，取消不写库。
+    var pendingDate by remember { mutableStateOf(AppClock.today()) }
+    var pendingTime by remember { mutableStateOf(AppClock.now().toLocalTime().withSecond(0).withNano(0)) }
+    var showDateWheel by remember { mutableStateOf(false) }
+    var showTimeWheel by remember { mutableStateOf(false) }
 
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // 一打开就展开到内容需要的高度：默认的半屏会把底部操作区挤出屏幕
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true
+        ),
         containerColor = CardWhite,
         contentColor = TextPrimary,
         scrimColor = Color.Black.copy(alpha = 0.28f),
@@ -96,30 +122,29 @@ fun QuickWaterSheet(
             )
         }
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "💧", fontSize = 18.sp)
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = s("记录饮水"),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "已喝 $waterMl / 目标 ${goalMl}ml",
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
+        // 三段式：标题固定 / 中间可滚 / 底部固定。
+        // Insets 由 ModalBottomSheet 自己消费，这里绝不再叠 imePadding。
+        SheetScaffoldContent(
+            header = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "💧", fontSize = 18.sp)
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = s("记录饮水"),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "已喝 $waterMl / 目标 ${goalMl}ml",
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+            },
+            content = {
 
             // ---------- 当前待记录的水量（大字 + 加减） ----------
             Text(text = s("今日饮水"), fontSize = 12.sp, color = TextSecondary)
@@ -135,17 +160,26 @@ fun QuickWaterSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(QingJiGreenLight)
                         .pressable {
-                            pendingMl = (pendingMl - 50).coerceAtLeast(50)
-                            customMl = ""
-                            error = ""
+                            // 加减沿用 WaterQuickAdd.step 的 1..3000 夹紧口径，不重写业务规则；
+                            // 基准值取当前文本，文本为空时退回最近一次确认值（不会从 0 起算）。
+                            val base = mlState.value?.toInt() ?: mlState.committedValue.toInt()
+                            mlState = mlState.setValue(WaterQuickAdd.step(base, -50).toDouble())
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("−", fontSize = 20.sp, color = QingJiGreenDark)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 中间数字整体可点：进入编辑态并自动全选，直接打 350 就是 350（不再是 200350）
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (mlState.isEditing) QingJiGreenLight else Color.Transparent)
+                        .pressable { mlState = mlState.beginEdit() }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
                     Text(
-                        text = "$pendingMl",
+                        text = mlState.text.ifEmpty { "0" },
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
                         color = MultiColor.WaterText
@@ -158,174 +192,123 @@ fun QuickWaterSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(QingJiGreenLight)
                         .pressable {
-                            pendingMl = (pendingMl + 50).coerceAtMost(3000)
-                            customMl = ""
-                            error = ""
+                            val base = mlState.value?.toInt() ?: mlState.committedValue.toInt()
+                            mlState = mlState.setValue(WaterQuickAdd.step(base, 50).toDouble())
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("+", fontSize = 20.sp, color = QingJiGreenDark)
                 }
             }
+            // 空值/越界时给明确反馈：确认按钮同步置灰，不写库、不静默失败
+            if (!mlState.canSubmit) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = s("请输入 1–3000 之间的饮水量"),
+                    fontSize = 11.sp,
+                    color = com.qingji.app.ui.theme.DangerRed
+                )
+            }
 
             Spacer(Modifier.height(14.dp))
 
-            // ---------- 常用档位：只选中，不写库 ----------
+            // ---------- 常用档位：QJ-WATER-SHEET-V2.1 的「累加」口径原样保留 ----------
             Text(text = s("常用饮水量"), fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(150, 200, 300).forEach { ml ->
-                    val selected = pendingMl == ml
+                listOf(100, 200, 300).forEach { ml ->
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) QingJiGreen else QingJiGreenLight)
-                            .pressable { pendingMl = ml; customMl = ""; error = "" }
+                            .background(QingJiGreenLight)
+                            .pressable {
+                                // 累加到当前待记录值（WaterQuickAdd 负责 1..3000 夹紧与非法基准兜底）
+                                mlState = mlState.setValue(WaterQuickAdd.add(mlState.text, ml).toDouble())
+                            }
                             .padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "${ml}ml",
+                            text = "+$ml ml",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (selected) CardWhite else QingJiGreenDark,
+                            color = QingJiGreenDark,
                             maxLines = 1
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 自定义：输入后按「用这个数」替换待记录值，仍不写库 ----------
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = customMl,
-                    onValueChange = { customMl = it; error = "" },
-                    singleLine = true,
-                    placeholder = {
-                        Text(text = s("自定义水量"), fontSize = 12.sp, color = TextSecondary)
-                    },
-                    trailingIcon = {
-                        Text(
-                            text = "ml",
-                            fontSize = 12.sp,
-                            color = TextSecondary,
-                            modifier = Modifier.padding(end = 10.dp)
-                        )
-                    },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
+            // ---------- 整数数字键盘，仅编辑态显示；点「完成」即归一化退出 ----------
+            if (mlState.isEditing) {
+                Spacer(Modifier.height(10.dp))
+                WaterNumberKeypad(
+                    value = mlState.text,
+                    onValueChange = { mlState = mlState.onTextChange(it) },
+                    // 完成时统一收尾：空值/越界恢复原值（不是 1ml），合法值提交
+                    onDone = { mlState = mlState.endEdit() }
                 )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(QingJiGreenLight)
-                        .pressable {
-                            val ml = customMl.toIntOrNull()
-                            if (ml != null && ml in 1..3000) {
-                                pendingMl = ml
-                                error = ""
-                            } else {
-                                error = "1 到 3000 之间都行"
-                            }
-                        }
-                        .padding(horizontal = 14.dp, vertical = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = s("用这个数"),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = QingJiGreenDark
-                    )
-                }
-            }
-            if (error.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(text = error, fontSize = 11.sp, color = DangerRed)
             }
 
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PageBackground)
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = "🕐", fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
-                Text(text = timeText, fontSize = 13.sp, color = QingJiGreenDark)
-            }
-
-            // ---------- 取消 / 确认：唯一的写库时机 ----------
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(QingJiGreenLight)
-                        // 取消不写库，直接关
-                        .pressable { onDismiss() }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(s("取消"), fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium, color = QingJiGreenDark)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1.6f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(QingJiGreen)
-                        .pressable {
-                            if (submitted) return@pressable
-                            submitted = true
-                            onAdd(pendingMl)
+            // 日期/时间统一走 RecordDateTimeRow（与食物记录弹层同一套组件与格式）
+            RecordDateTimeRow(
+                date = pendingDate,
+                time = pendingTime,
+                onPickDate = { showDateWheel = true },
+                onPickTime = { showTimeWheel = true }
+            )
+            },
+            footer = {
+                // 固定底部：取消 / 确认。这是本弹层唯一的写库时机。
+                SheetActionBar(
+                    confirmText = s("确认记录"),
+                    onConfirm = {
+                        if (submitted) return@SheetActionBar
+                        // 合法值才提交；按钮已按 canSubmit 置灰，这里再兜一层防重复
+                        val committed = mlState.commit() ?: return@SheetActionBar
+                        submitted = true
+                        mlState = committed
+                        onAdd(committed.committedValue.toInt(), pendingDate, pendingTime)
+                        onDismiss()
+                    },
+                    confirmEnabled = mlState.canSubmit && !submitted,
+                    cancelText = s("取消"),
+                    onCancel = onDismiss,
+                    tertiaryText = if (onOpenDetail != null) s("查看饮水详情") else null,
+                    onTertiary = onOpenDetail?.let { open ->
+                        {
                             onDismiss()
+                            open.invoke()
                         }
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(s("确认记录"), fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
+                    }
+                )
             }
+        )
+    }
 
-            // ---------- 今日详情：只有首页有对应的详情弹层 ----------
-            if (onOpenDetail != null) {
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, MultiColor.WaterText, RoundedCornerShape(10.dp))
-                        .pressable {
-                            onDismiss()
-                            onOpenDetail.invoke()
-                        }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = s("查看今日饮水详情"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MultiColor.WaterText
-                    )
-                }
+    // ---------- 日期 / 时间滚轮：统一组件（禁未来 + 最近一年 + 非法日期拦截） ----------
+    if (showDateWheel) {
+        RecordDateDialog(
+            initialDate = pendingDate,
+            onDismiss = { showDateWheel = false },
+            onConfirm = { picked ->
+                pendingDate = picked
+                showDateWheel = false
             }
-        }
+        )
+    }
+
+    if (showTimeWheel) {
+        RecordTimeDialog(
+            initialTime = pendingTime,
+            onDismiss = { showTimeWheel = false },
+            onConfirm = { picked ->
+                pendingTime = picked
+                showTimeWheel = false
+            }
+        )
     }
 }
 

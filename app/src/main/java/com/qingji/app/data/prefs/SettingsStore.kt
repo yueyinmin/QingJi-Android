@@ -101,6 +101,10 @@ object SettingsKeys {
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
     val PROGRESS_ANIMATION = booleanPreferencesKey("progress_animation")
+    /** QJ-PROGRESS-V2：进度条特效样式 key（simple/comet/...）；未知值回落 simple。 */
+    val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
+    /** QJ-WATERCUP-V2：水杯动效开关（波浪/气泡/按压/水位补间），独立于进度条动效。 */
+    val WATER_CUP_ANIMATION = booleanPreferencesKey("water_cup_animation")
     val SWIPE_NAVIGATE = booleanPreferencesKey("swipe_navigate")
     val PAGE_TRANSITION = booleanPreferencesKey("page_transition")
     /** 底栏悬浮 Dock 皮肤（设置 → 显示与外观）：关 = 经典通栏，开 = 悬浮圆角栏 */
@@ -137,6 +141,11 @@ object SettingsKeys {
     val FASTING_FREE_START = longPreferencesKey("fasting_free_start")
     /** 界面语言：zh 简体中文（默认）/ en English。只影响核心页文案，未翻译条目回落中文 */
     val UI_LANGUAGE = stringPreferencesKey("ui_language")
+    /**
+     * AI 多服务：当前激活的 ai_config.id。默认 0 = 未配置/需迁移老 id=1。
+     * 只存 ID，配置本体在 Room、Key 在加密 SP——切换服务只改这个值，不碰其它数据。
+     */
+    val AI_ACTIVE_PROVIDER_ID = intPreferencesKey("ai_active_provider_id")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -190,6 +199,10 @@ data class QingJiSettings(
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
     val progressAnimation: Boolean = true,
+    /** QJ-PROGRESS-V2：进度条特效样式 key，默认 simple（与旧版静态细条一致）。 */
+    val progressBarStyle: String = com.qingji.app.ui.components.ProgressBarStyle.DEFAULT_KEY,
+    /** QJ-WATERCUP-V2：水杯动效开关，默认开（老用户行为不变）。 */
+    val waterCupAnimation: Boolean = true,
     // 一级页面左右滑动切换（默认开）
     val swipeNavigate: Boolean = true,
     // 页面切换动画（关掉只留淡入淡出，老机器更稳）
@@ -218,7 +231,9 @@ data class QingJiSettings(
     val fastingPhaseAlert: Boolean = false,
     /** 断食常驻通知开关（前台服务显示计时）；自由断食开始时刻（0 = 未进行） */
     val fastingOngoingNotification: Boolean = false,
-    val fastingFreeStart: Long = 0L
+    val fastingFreeStart: Long = 0L,
+    /** 当前激活的 AI 服务 ID（0 = 未配置/待迁移）。 */
+    val aiActiveProviderId: Int = 0
 )
 
 object SettingsStore {
@@ -235,7 +250,13 @@ object SettingsStore {
                     proteinPct = p[SettingsKeys.PROTEIN_PCT] ?: 25,
                     carbPct = p[SettingsKeys.CARB_PCT] ?: 50,
                     fatPct = p[SettingsKeys.FAT_PCT] ?: 25,
-                    exerciseCompensation = p[SettingsKeys.EXERCISE_COMPENSATION] ?: false,
+                    // 2026-11-18 修复：补偿开关以比例为唯一真源（比例 >0 即开启，
+                    // 0% = 关闭）。旧逻辑只读布尔键，而设置页从来没有开关 UI，
+                    // 只能调比例——导致布尔键永远是 false，补偿永远不加回额度，
+                    // 主人「开了补偿但今日剩余纹丝不动」就是这里。
+                    exerciseCompensation =
+                        (p[SettingsKeys.EXERCISE_COMPENSATION] ?: false) ||
+                            (p[SettingsKeys.EXERCISE_COMPENSATION_PCT] ?: 50) > 0,
                     exerciseCompensationPct = p[SettingsKeys.EXERCISE_COMPENSATION_PCT] ?: 50,
                     dietPreference = p[SettingsKeys.DIET_PREFERENCE] ?: "",
                     autoMeal = p[SettingsKeys.AUTO_MEAL] ?: true,
@@ -276,6 +297,10 @@ object SettingsStore {
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
                     progressAnimation = p[SettingsKeys.PROGRESS_ANIMATION] ?: true,
+                    progressBarStyle = com.qingji.app.ui.components.ProgressBarStyle.fromKey(
+                        p[SettingsKeys.PROGRESS_BAR_STYLE]
+                    ).key,
+                    waterCupAnimation = p[SettingsKeys.WATER_CUP_ANIMATION] ?: true,
                     swipeNavigate = p[SettingsKeys.SWIPE_NAVIGATE] ?: true,
                     pageTransition = p[SettingsKeys.PAGE_TRANSITION] ?: true,
                     floatingBottomBar = p[SettingsKeys.FLOATING_BOTTOM_BAR] ?: true,
@@ -286,7 +311,7 @@ object SettingsStore {
                     waterReminder = p[SettingsKeys.WATER_REMINDER] ?: false,
                     waterReminderHour = p[SettingsKeys.WATER_REMINDER_HOUR] ?: 15,
                     waterReminderMinute = p[SettingsKeys.WATER_REMINDER_MINUTE] ?: 0,
-                    widgetAlpha = (p[SettingsKeys.WIDGET_ALPHA] ?: 100).coerceIn(30, 100),
+                    widgetAlpha = (p[SettingsKeys.WIDGET_ALPHA] ?: 100).coerceIn(com.qingji.app.widget.WidgetSpec.ALPHA_MIN, com.qingji.app.widget.WidgetSpec.ALPHA_MAX),
                     widgetShowWater = p[SettingsKeys.WIDGET_SHOW_WATER] ?: true,
                     widgetShowMacro = p[SettingsKeys.WIDGET_SHOW_MACRO] ?: true,
                     widgetShowWeight = p[SettingsKeys.WIDGET_SHOW_WEIGHT] ?: true,
@@ -296,7 +321,8 @@ object SettingsStore {
                     fastingDays = p[SettingsKeys.FASTING_DAYS] ?: "1,2,3,4,5,6,7",
                     fastingPhaseAlert = p[SettingsKeys.FASTING_PHASE_ALERT] ?: false,
                     fastingOngoingNotification = p[SettingsKeys.FASTING_ONGOING_NOTIFICATION] ?: false,
-                    fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L
+                    fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L,
+                    aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0
                 )
             }
 
