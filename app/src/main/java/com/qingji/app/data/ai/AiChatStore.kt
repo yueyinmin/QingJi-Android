@@ -39,6 +39,9 @@ interface AiChatStore {
 
     suspend fun countMessages(conversationId: String): Int = 0
 
+    /** 一次性读取会话列表。setContext 在 Flow 首次发射前用它避免重复建同名会话。 */
+    suspend fun conversationsOnce(): List<AiConversationSummary> = emptyList()
+
     suspend fun ensureConversation(entryPage: String): AiConversationSummary
     suspend fun createConversation(entryPage: String): AiConversationSummary
     suspend fun appendUserMessage(id: String, conversationId: String, text: String)

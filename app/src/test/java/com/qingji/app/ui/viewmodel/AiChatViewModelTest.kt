@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -29,12 +30,17 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.util.UUID
 
-private class FakeAiChatStore : AiChatStore {
+private class FakeAiChatStore(private val suppressConversationFlow: Boolean = false) : AiChatStore {
     private val conversationsFlow = MutableStateFlow<List<AiConversationSummary>>(emptyList())
     private val messages = LinkedHashMap<String, MutableList<PersistedChatMessage>>()
     private val messageFlows = LinkedHashMap<String, MutableStateFlow<List<PersistedChatMessage>>>()
 
-    override fun observeConversations(): Flow<List<AiConversationSummary>> = conversationsFlow
+    override fun observeConversations(): Flow<List<AiConversationSummary>> =
+        if (suppressConversationFlow) flow { } else conversationsFlow
+
+    override suspend fun conversationsOnce(): List<AiConversationSummary> = conversationsFlow.value
+
+    fun conversationCount(): Int = conversationsFlow.value.size
 
     override fun observeMessages(conversationId: String): Flow<List<PersistedChatMessage>> =
         messageFlows.getOrPut(conversationId) { MutableStateFlow(emptyList()) }
@@ -351,5 +357,23 @@ class AiChatViewModelTest {
 
         assertEquals("答：问题A", vm.uiState.value.messages.last().text)
         assertFalse(vm.uiState.value.messages.last().isError)
+    }
+
+    /** 会话 Flow 首帧未到时，setContext 必须读库复用同名会话，不能重复建一条。 */
+    @Test
+    fun setContext_reusesExistingConversationBeforeFlowEmit() = runTest {
+        val store = FakeAiChatStore(suppressConversationFlow = true)
+        val existing = store.createConversation("复盘:2026-11-25")
+        val vm = AiChatViewModel(
+            app,
+            testStore = store,
+            testRunner = { _, _ -> AgentResult("ok", emptyList(), 1, emptyList()) },
+            testClock = { date }
+        )
+
+        vm.setContext("复盘:2026-11-25")
+
+        assertEquals(1, store.conversationCount())
+        assertEquals(existing.id, vm.uiState.value.activeConversationId)
     }
 }

@@ -52,7 +52,7 @@ class RoomAiChatStore(
     override suspend fun countMessages(conversationId: String): Int =
         dao.countMessages(conversationId)
 
-    suspend fun conversationsOnce(): List<AiConversationSummary> =
+    override suspend fun conversationsOnce(): List<AiConversationSummary> =
         dao.conversations().map { summary(it) }
 
     suspend fun messagesOnce(conversationId: String): List<PersistedChatMessage> =

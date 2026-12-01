@@ -404,13 +404,18 @@ class AiChatViewModel private constructor(
     fun setContext(context: String) {
         if (context.isBlank()) return
         _uiState.update { it.copy(context = context) }
-        val active = _uiState.value.conversations.firstOrNull { it.id == _uiState.value.activeConversationId }
-        if (active == null || active.entryPage != context) {
-            viewModelScope.launch {
-                val target = _uiState.value.conversations.firstOrNull { it.entryPage == context }
-                    ?: store.createConversation(context)
-                selectConversationInternal(target.id)
-            }
+        val current = _uiState.value
+        val active = current.conversations.firstOrNull { it.id == current.activeConversationId }
+        if (active != null && active.entryPage == context) return
+
+        viewModelScope.launch {
+            // observeConversations() 的首帧可能还没到；此时直接读库，避免每次进同一入口都新建会话。
+            val candidates = _uiState.value.conversations.ifEmpty { store.conversationsOnce() }
+            val currentActive = candidates.firstOrNull { it.id == _uiState.value.activeConversationId }
+            if (currentActive != null && currentActive.entryPage == context) return@launch
+            val target = candidates.firstOrNull { it.entryPage == context }
+                ?: store.createConversation(context)
+            selectConversationInternal(target.id)
         }
     }
 
