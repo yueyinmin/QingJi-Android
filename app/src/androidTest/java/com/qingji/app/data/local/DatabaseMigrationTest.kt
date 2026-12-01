@@ -30,10 +30,10 @@ class DatabaseMigrationTest {
     )
 
     @Test
-    fun `空库从版本1逐级迁移到11每一步都通过schema校验`() {
+    fun `空库从版本1逐级迁移到24每一步都通过schema校验`() {
         helper.createDatabase(DB_NAME, 1).close()
         var version = 1
-        while (version < 11) {
+        while (version < 24) {
             val migration = AppDatabase.ALL_MIGRATIONS.first { it.startVersion == version }
             helper.runMigrationsAndValidate(DB_NAME, version + 1, true, migration).close()
             version++
@@ -73,6 +73,46 @@ class DatabaseMigrationTest {
                 assertEquals(0, c.getInt(0))
                 c.close()
             }
+        } finally {
+            migrated.close()
+        }
+    }
+
+    /**
+     * QJ-TRAINING-PLAN-UX-V1（Room 23→24）：新增训练日模板表。
+     * 曾出现迁移 SQL 里 source DEFAULT 'custom' 而 Entity 是 DEFAULT '' 的
+     * 不一致，导致覆盖安装后 Room 校验失败直接闪退。这里用真实迁移校验兜住。
+     */
+    @Test
+    fun `23到24迁移后模板表默认值与实体一致且旧计划保留`() {
+        val name = "migration-23-24.db"
+        helper.createDatabase(name, 23).apply {
+            execSQL(
+                "INSERT INTO `training_plan` (`uuid`,`name`,`source`,`isActive`,`createdAt`,`version`,`updatedAt`) " +
+                    "VALUES ('plan-old','旧计划','custom',1,123,1,123)"
+            )
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            name, 24, true, AppDatabase.MIGRATION_23_24
+        )
+        try {
+            val c = migrated.query("PRAGMA table_info(`training_plan_template`)")
+            var sourceDefault: String? = null
+            while (c.moveToNext()) {
+                if (c.getString(c.getColumnIndexOrThrow("name")) == "source") {
+                    sourceDefault = c.getString(c.getColumnIndexOrThrow("dflt_value"))
+                }
+            }
+            c.close()
+            assertEquals("模板表 source 默认值必须与 Entity 完全一致", "''", sourceDefault)
+
+            val old = migrated.query("SELECT `name`,`source` FROM `training_plan` WHERE `uuid`='plan-old'")
+            assertTrue(old.moveToFirst())
+            assertEquals("旧计划", old.getString(0))
+            assertEquals("custom", old.getString(1))
+            old.close()
         } finally {
             migrated.close()
         }

@@ -1044,7 +1044,7 @@ abstract class AppDatabase : RoomDatabase() {
                     `uuid` TEXT NOT NULL,
                     `name` TEXT NOT NULL,
                     `snapshotJson` TEXT NOT NULL DEFAULT '',
-                    `source` TEXT NOT NULL DEFAULT 'custom',
+                    `source` TEXT NOT NULL DEFAULT '',
                     `createdAt` INTEGER NOT NULL DEFAULT 0,
                     `updatedAt` INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(`uuid`)
