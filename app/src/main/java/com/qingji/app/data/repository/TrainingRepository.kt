@@ -65,9 +65,6 @@ class TrainingRepository(
     /** 健康体系 V1.0：统一运动消耗账本（结算/删除联动都在这里做）。 */
     private val healthRepository = HealthRepository(context, dbOverride = dbOverride)
 
-    /** 健康体系 V1.0：统一运动消耗账本（结算/删除联动都在这里做）。 */
-    private val healthRepository = HealthRepository(context)
-
     /** 进行中草稿与 kg/lb 偏好（SharedPreferences，不进数据库）。 */
     val draftStore = WorkoutDraftStore(context)
 

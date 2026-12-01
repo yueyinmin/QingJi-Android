@@ -174,42 +174,4 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
             onDone(ok)
         }
     }
-
-    // ---------- v1.3.7：有氧记录「改」（工单 4.4 增查改删） ----------
-    /** 编辑前先把那条记录读出来，确认页拿它回填当时的输入方式和原始数字。 */
-    suspend fun findForEdit(id: Long): ExerciseLog? = repo.findExercise(id)
-
-    /** 修改一条（保留原 id），账本镜像在 repo 里先删后重插。 */
-    fun update(log: ExerciseLog, onDone: () -> Unit = {}) {
-        viewModelScope.launch {
-            repo.updateExercise(log)
-            onDone()
-        }
-    }
-
-    // ---------- 2026-11-18：「记一次 → 选择训练」 ----------
-    /** 训练场次（近的在前），给选择页列出用户真正做过的训练。 */
-    val sessions: StateFlow<List<com.qingji.app.data.local.entity.WorkoutSession>> =
-        trainingRepo.observeSessions()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** 账本行（查某场训练当前已计入的消耗），UI 按 sourceId 匹配。 */
-    val ledger: StateFlow<List<com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity>> =
-        healthRepo.observeAllLedger()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** 取某场训练当前已计入的消耗（选弹层回填当前值）。 */
-    suspend fun trainingCalorie(sessionUuid: String): Double? =
-        healthRepo.trainingCalorie(sessionUuid)
-
-    /**
-     * 调整某场训练的消耗：upsert 覆盖原账本行，不新建运动记录、不双计。
-     * @return 是否成功（false = 那场训练没有账本行，UI 如实提示）
-     */
-    fun adjustTrainingCalorie(sessionUuid: String, kcal: Double, onDone: (Boolean) -> Unit = {}) {
-        viewModelScope.launch {
-            val ok = healthRepo.adjustTrainingCalorie(sessionUuid, kcal)
-            onDone(ok)
-        }
-    }
 }

@@ -201,14 +201,6 @@ fun ProgressScreen(
     val cardHidden = com.qingji.app.domain.progress.ProgressCardCatalog.parseHidden(settings.progressCardHidden)
     var showCardManager by remember { mutableStateOf(false) }
 
-    // v11：卡片管理——右上角按钮弹层里调顺序/显隐（参考吃有数）。
-    // TASK-07-A：顺序 / 显隐的解析逻辑搬到 domain/ProgressCardCatalog，这里只拿结果。
-    // 语义不变：空串 = 默认顺序 / 全显示；未知 ID 丢弃；新卡自动补到末尾。
-    // 「身体数据」卡固定最上，不在目录里，也不进管理列表。
-    val cardOrder = com.qingji.app.domain.progress.ProgressCardCatalog.parseOrder(settings.progressCardOrder)
-    val cardHidden = com.qingji.app.domain.progress.ProgressCardCatalog.parseHidden(settings.progressCardHidden)
-    var showCardManager by remember { mutableStateOf(false) }
-
     Box(
         modifier = modifier
             .fillMaxSize()

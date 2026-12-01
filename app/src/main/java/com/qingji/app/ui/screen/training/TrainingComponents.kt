@@ -558,18 +558,6 @@ fun SetEditorCard(
                 color = TextSecondary
             )
         }
-        // 每组估算热量：只列已记的组（次数或重量至少填一个），数字随
-        // 次数/RPE/休息时长自然变化，不是固定值；整体是估算，仅供参考。
-        if (setKcal.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "各组热量（估算）：" + setKcal.withIndex().joinToString(" · ") { (i, kcal) ->
-                    "第${i + 1}组 ≈ ${com.qingji.app.domain.SessionCalorieCalculator.displayKcal(kcal)} 千卡"
-                },
-                fontSize = TextSizes.Tiny,
-                color = TextSecondary
-            )
-        }
     }
 }
 
@@ -697,69 +685,6 @@ fun WorkoutTimerBar(
                         Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * v1.4 健康体系：组间休息倒计时条。
- * 剩余时间由「结束时间戳 - now」算出来，页面怎么重组都不会丢；
- * 走完后条子变成浅绿提示「休息结束」，点「知道了」关掉，
- * 不弹窗不抢焦点，不阻塞用户记组。
- */
-@Composable
-fun RestTimerBar(
-    totalSeconds: Long,
-    remainingSeconds: Long,
-    paused: Boolean,
-    finished: Boolean,
-    onPauseResume: () -> Unit,
-    onSkip: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    SectionCard(modifier = modifier, contentPadding = Dimens.CardPaddingCompact) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (finished) "休息结束，开练！" else "组间休息",
-                    fontSize = TextSizes.Caption,
-                    color = if (finished) QingJiGreen else TextSecondary
-                )
-                Text(
-                    text = if (finished) "搞定" else TrainingMath.formatDuration(remainingSeconds),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (finished) QingJiGreen else TextPrimary
-                )
-            }
-            if (!finished) {
-                OutlinedButton(onClick = onPauseResume) {
-                    Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
-                }
-                Spacer(Modifier.width(8.dp))
-            }
-            OutlinedButton(onClick = onSkip) {
-                Text(if (finished) "知道了" else "跳过", fontSize = TextSizes.Body)
-            }
-        }
-        // 进度条：按总时长画剩余比例，总时长为 0 时不画（防除零）
-        if (totalSeconds > 0 && !finished) {
-            Spacer(Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(DividerColor)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(remainingSeconds.toFloat() / totalSeconds.toFloat())
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(QingJiGreen)
-                )
             }
         }
     }

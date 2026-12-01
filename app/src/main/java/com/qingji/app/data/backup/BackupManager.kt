@@ -205,16 +205,6 @@ class BackupManager(
             milestones = db.selfDisciplineMilestoneDao().findAll(),
             interventions = db.selfDisciplineInterventionDao().findAll()
         )
-        // v4：自律模块 7 张表整包带走，换手机不丢自律记录（settings 用已有的 getAll()）
-        val selfDiscipline = SelfDisciplineBackup(
-            goals = db.selfDisciplineGoalDao().findAll(),
-            periods = db.selfDisciplinePeriodDao().findAll(),
-            checkins = db.selfDisciplineCheckinDao().findAll(),
-            urgeLogs = db.selfDisciplineUrgeDao().findAll(),
-            settings = db.selfDisciplineSettingDao().getAll(),
-            milestones = db.selfDisciplineMilestoneDao().findAll(),
-            interventions = db.selfDisciplineInterventionDao().findAll()
-        )
 
         val sb = StringBuilder(1024)
         sb.append("{\n")

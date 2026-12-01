@@ -2,6 +2,7 @@ package com.qingji.app.ui.screen.training
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -241,37 +242,6 @@ fun TrainingPlanScreen(
                             }
                         }
                     }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // ---------- v1.4 健康体系：从历史训练生成计划（工单 4.5） ----------
-            // 取最近 5 次训练，点「存为我的计划」就把那场的动作安排复制成一份
-            // 不激活的计划副本；动作库缺了的动作会按名字保留并提示。
-            val historyCandidates = recentSessions
-                .filter { it.uuid != active?.source?.removePrefix("history:") }  // 防重复存同一场
-                .take(5)
-            if (historyCandidates.isNotEmpty()) {
-                Text("从历史训练生成", fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(4.dp))
-                Text("把练过的一场动作安排存成计划副本，之后可随时启用；不影响历史记录。",
-                    fontSize = TextSizes.Tiny, color = TextSecondary)
-                Spacer(Modifier.height(8.dp))
-                historyCandidates.forEach { s ->
-                    SectionCard(contentPadding = Dimens.CardPaddingCompact) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(s.date.toString(), fontSize = TextSizes.Body, color = TextPrimary)
-                                Text("${s.durationMinutes} 分钟", fontSize = TextSizes.Tiny, color = TextSecondary)
-                            }
-                            TextButton(onClick = { vm.saveHistoryAsTemplate(s) }) {
-                                Text("存为我的计划", fontSize = TextSizes.Caption, color = QingJiGreen)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
                 }
             }
 

@@ -173,17 +173,6 @@ fun TrainingDiaryContent(
         derivedStateOf { foodCache[activeDate].orEmpty() }
     }
 
-    // ---------- 健康体系 V1.1（工单 10.4）：月历选日期 → 每日健康汇总 ----------
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val healthRepo = remember(context) {
-        com.qingji.app.data.repository.DailyHealthRepository(context)
-    }
-    var selectedDate by remember { mutableStateOf(java.time.LocalDate.now()) }
-    var daySummary by remember { mutableStateOf<com.qingji.app.data.local.entity.DailyHealthSummaryEntity?>(null) }
-    LaunchedEffect(selectedDate) {
-        daySummary = healthRepo.summaryFor(selectedDate)
-    }
-
     val bySession = remember(allExercises) { allExercises.groupBy { it.sessionUuid } }
     val byItemSession = remember(allItems) { allItems.groupBy { it.sessionUuid } }
     val trainingDates = remember(sessions) { sessions.map { it.date }.toSet() }
