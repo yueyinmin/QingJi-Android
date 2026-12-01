@@ -246,6 +246,7 @@ fun TrainingActiveScreen(
                         SetEditorCard(
                             name = e.name,
                             exerciseUuid = e.exerciseUuid,
+                            assetPath = entity?.assetPath.orEmpty(),
                             sets = e.sets,
                             unit = unit,
                             fromLast = e.fromLast,

@@ -445,7 +445,7 @@ fun TrainingPlanScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         ExerciseMediaImage(
-                                            media = com.qingji.app.data.training.media.ExerciseMediaMapping.forUuid(e.uuid),
+                                            media = com.qingji.app.data.training.media.ExerciseMediaMapping.forEntity(e.uuid, e.assetPath),
                                             modifier = Modifier.size(40.dp)
                                         ) {
                                             Text(e.name.take(1), fontSize = 16.sp,

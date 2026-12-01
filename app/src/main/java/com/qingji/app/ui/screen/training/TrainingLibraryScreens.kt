@@ -431,16 +431,17 @@ internal fun ExerciseMediaImage(
         fallback()
         return
     }
-    var failed by remember(media.slug) { mutableStateOf(false) }
+    var failed by remember(media.assetPath) { mutableStateOf(false) }
     if (failed) {
         fallback()
         return
     }
+    val isSvg = media.assetPath.endsWith(".svg", ignoreCase = true)
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
-            // 走三帧体系的首帧；老单帧动作（legacy）自动回退旧目录，见 frameUri
+            // SVG 三帧用 SvgDecoder；AI 生成 PNG 是单帧静态图，必须交给 Coil 默认解码器。
             .data(media.frameUri(1))
-            .decoderFactory(SvgDecoder.Factory())
+            .apply { if (isSvg) decoderFactory(SvgDecoder.Factory()) }
             .build(),
         contentDescription = null,
         contentScale = ContentScale.Fit,
@@ -467,8 +468,13 @@ private fun ExerciseAnimatedMedia(
         fallback()
         return
     }
+    // AI 生成 PNG 是单帧静态素材，不进入三帧动画循环。
+    if (!media.isAnimated) {
+        ExerciseMediaImage(media = media, modifier = modifier, fallback = fallback)
+        return
+    }
     val slug = media.slug
-    var failed by remember(slug) { mutableStateOf(false) }
+    var failed by remember(media.assetPath) { mutableStateOf(false) }
     var useFirstFrame by remember(slug) { mutableStateOf(false) }
     if (failed) {
         fallback()

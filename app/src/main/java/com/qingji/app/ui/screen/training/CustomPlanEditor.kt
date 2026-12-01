@@ -185,7 +185,7 @@ fun CustomPlanEditor(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.qingji.app.ui.components.TrainingExerciseThumbnail(
-                            exerciseUuid = e.uuid, fallbackName = e.name
+                            exerciseUuid = e.uuid, fallbackName = e.name, assetPath = e.assetPath
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(e.name, fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))

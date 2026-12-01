@@ -435,6 +435,8 @@ fun SetEditorCard(
     name: String,
     /** QJ UI 统一：动作 UUID，用于加载与计划/日记同款缩略图 */
     exerciseUuid: String = "",
+    /** 实体自带素材路径，AI 生成 PNG 单帧靠它命中 */
+    assetPath: String = "",
     sets: List<WorkoutSet>,
     unit: String,
     fromLast: Boolean,
@@ -455,7 +457,7 @@ fun SetEditorCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             // QJ UI 统一：与计划/日记同款动作缩略图
             com.qingji.app.ui.components.TrainingExerciseThumbnail(
-                exerciseUuid = exerciseUuid, fallbackName = name
+                exerciseUuid = exerciseUuid, fallbackName = name, assetPath = assetPath
             )
             Spacer(Modifier.width(10.dp))
             Text(name, fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
@@ -889,7 +891,7 @@ fun ExercisePickerSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             ExerciseMediaImage(
-                                media = ExerciseMediaMapping.forUuid(e.uuid),
+                                media = ExerciseMediaMapping.forEntity(e.uuid, e.assetPath),
                                 modifier = Modifier.size(64.dp)
                             ) {
                                 Text(

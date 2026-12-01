@@ -20,9 +20,16 @@ object ExerciseMediaMapping {
         val attribution: String,
         val reviewStatus: String = REVIEW_UPSTREAM
     ) {
-        /** 第 index 帧的本地 asset URI（1..3），离线、不联网。 */
-        fun frameUri(index: Int): String =
-            "file:///android_asset/" + assetPath.replace("frame-1.svg", "frame-" + index + ".svg")
+        /** 302 条 Workout Guide 是三帧 SVG；22 条 AI 生成 PNG 是单帧静态图。 */
+        val isAnimated: Boolean get() = assetPath.contains("frame-1.svg", ignoreCase = true)
+
+        /** 第 index 帧的本地 asset URI（1..3）；静态 PNG 永远只返回自身。 */
+        fun frameUri(index: Int): String {
+            val path = if (isAnimated) {
+                assetPath.replace("frame-1.svg", "frame-" + index + ".svg", ignoreCase = true)
+            } else assetPath
+            return "file:///android_asset/" + path
+        }
     }
 
     /** 1 → 2 → 3 → 2 循环，每帧 420ms。 */

@@ -26,6 +26,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 fun TrainingExerciseThumbnail(
     exerciseUuid: String,
     fallbackName: String,
+    assetPath: String = "",
     modifier: Modifier = Modifier,
     size: Dp = 40.dp
 ) {
@@ -37,7 +38,7 @@ fun TrainingExerciseThumbnail(
         contentAlignment = Alignment.Center
     ) {
         com.qingji.app.ui.screen.training.ExerciseMediaImage(
-            media = ExerciseMediaMapping.forUuid(exerciseUuid),
+            media = ExerciseMediaMapping.forEntity(exerciseUuid, assetPath),
             modifier = Modifier.size(size)
         ) {
             Text(
