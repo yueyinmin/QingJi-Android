@@ -22,6 +22,7 @@ import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
 import com.qingji.app.data.ai.rich.AiPlanProposalPayload
 import com.qingji.app.data.ai.rich.AiRichMessageType
 import com.qingji.app.data.ai.rich.AiSystemPayload
+import com.qingji.app.ui.screen.aichat.food.FoodAnalysisCard
 import com.qingji.app.ui.screen.aichat.plan.PlanProposalCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -34,8 +35,8 @@ import com.qingji.app.ui.viewmodel.ChatMessageUi
  * 阶段 C：按 messageType 分发的唯一入口。
  *
  * TEXT / 无 rich → 原来的 [ChatBubble]，老消息展示完全不变；
- * FOOD_ANALYSIS / PLAN_PROPOSAL → 占位富消息卡片（后续阶段替换真实卡片），
- *   卡片占满消息区域宽度，不受 maxBubbleWidth 限制，只渲染 title/summary，不往文本框里塞 JSON；
+ * FOOD_ANALYSIS → [FoodAnalysisCard] 完整卡片（本地数字 + AI 解读），占满消息区宽度；
+ * PLAN_PROPOSAL → 计划建议占位卡（真实交互由 message.proposal 的 [PlanProposalCard] 承载）；
  * SYSTEM → 居中系统提示，不走气泡样式。
  *
  * 这里只读 ChatMessageUi.rich（数据层已解析好的结果），不解析 JSON，重组零解析开销。
@@ -80,12 +81,7 @@ fun RichMessageRenderer(
             if (payload == null) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
-                RichPlaceholderCard(
-                    label = "饮食分析",
-                    title = payload.title,
-                    summary = payload.summary,
-                    modifier = modifier
-                )
+                FoodAnalysisCard(payload = payload, modifier = modifier)
             }
         }
 

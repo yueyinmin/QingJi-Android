@@ -1,6 +1,11 @@
 package com.qingji.app.data.ai
 
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiFoodGoalSnapshot
+import com.qingji.app.data.ai.rich.AiFoodMealSnapshot
+import com.qingji.app.data.ai.rich.AiFoodSnapshot
+import com.qingji.app.data.ai.rich.AiFoodTotalsSnapshot
+import com.qingji.app.data.ai.rich.AiRichMessageEncoder
 import com.qingji.app.data.ai.rich.AiPlanProposalPayload
 import com.qingji.app.data.ai.rich.AiRichMessageParser
 import com.qingji.app.data.ai.rich.AiRichMessageType
@@ -143,6 +148,50 @@ class AiRichMessageParserTest {
 
         assertEquals(AiRichMessageType.TEXT, parsed.messageType)
         assertEquals(AiTextPayload(""), parsed.payload)
+    }
+
+    @Test
+    fun `FOOD_ANALYSIS 完整卡片字段编码后往返一致`() {
+        val payload = AiFoodAnalysisPayload(
+            title = "2026-12-01 饮食复盘",
+            summary = "共 3 道菜，合计 1500 千卡",
+            dataDate = "2026-12-01",
+            totals = AiFoodTotalsSnapshot(1500.0, 90.0, 180.0, 45.0, 3),
+            goals = AiFoodGoalSnapshot(kcal = 1800.0, proteinG = 100.0),
+            meals = listOf(
+                AiFoodMealSnapshot(
+                    mealType = "lunch",
+                    label = "午餐",
+                    kcal = 700.0,
+                    itemCount = 2,
+                    foods = listOf(AiFoodSnapshot("米饭", 150.0, 174.0, true))
+                )
+            ),
+            localAdviceTitle = "蛋白质还差 10 g",
+            localAdviceDetail = "可以补一份高蛋白食物",
+            recommendedFoods = listOf("水煮鸡蛋", "鸡胸肉"),
+            aiExplanation = "今天整体稳定。"
+        )
+
+        val parsed = AiRichMessageParser.parse(AiRichMessageEncoder.foodAnalysis("m2", 456L, payload))
+
+        assertEquals(AiRichMessageType.FOOD_ANALYSIS, parsed.messageType)
+        assertEquals("m2", parsed.messageId)
+        assertEquals(456L, parsed.createdAt)
+        assertEquals(payload, parsed.payload)
+    }
+
+    @Test
+    fun `目标为 0 时解析成未设置而不是 0`() {
+        val raw = envelope(
+            "FOOD_ANALYSIS",
+            """{"title":"复盘","summary":"","goals":{"kcal":0,"proteinG":0}}"""
+        )
+
+        val parsed = AiRichMessageParser.parse(raw)
+        val payload = parsed.payload as AiFoodAnalysisPayload
+
+        assertEquals(AiFoodGoalSnapshot(null, null, null, null), payload.goals)
     }
 
     private fun envelope(

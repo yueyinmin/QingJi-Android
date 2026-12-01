@@ -4,6 +4,7 @@ import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
+import com.qingji.app.data.ai.rich.AiRichPayload
 import kotlinx.coroutines.flow.Flow
 
 data class AiConversationSummary(
@@ -42,6 +43,18 @@ interface AiChatStore {
     suspend fun createConversation(entryPage: String): AiConversationSummary
     suspend fun appendUserMessage(id: String, conversationId: String, text: String)
     suspend fun appendAssistantMessage(id: String, conversationId: String, result: AgentResult)
+
+    /**
+     * 带富消息 payload 的助手消息落库。默认降级为普通文本，测试替身无需实现；
+     * RoomAiChatStore 会把 payload 编进 content 的 envelope，不新增 Room 字段。
+     */
+    suspend fun appendAssistantMessage(
+        id: String,
+        conversationId: String,
+        result: AgentResult,
+        richPayload: AiRichPayload?
+    ) = appendAssistantMessage(id, conversationId, result)
+
     suspend fun appendErrorMessage(id: String, conversationId: String, text: String)
     suspend fun deleteMessage(id: String)
     suspend fun renameConversation(id: String, title: String)

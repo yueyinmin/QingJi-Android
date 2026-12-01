@@ -39,6 +39,7 @@ import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ai.AiAnalysisLauncher
+import com.qingji.app.domain.ai.AiFoodAnalysisCardBuilder
 import com.qingji.app.domain.nudge.NudgeRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -520,7 +521,31 @@ class AiChatViewModel private constructor(
                         }
                     }
                 }
-                store.appendAssistantMessage(pendingId, conversationId, result)
+                // 饮食复盘的首问落一张本地数据卡：数字由 FoodLog/UserProfile 装配，
+                // 模型 answer 只作为卡片里的「AI 解读」。后续追问仍是普通文本，
+                // 避免每次补问都重复塞一张同样的卡。
+                val isDailyReviewQuestion =
+                    AiAnalysisLauncher.questionFor(context, clock())?.let { it == question } ?: false
+                val foodPayload = if (isDailyReviewQuestion) {
+                    AiAnalysisLauncher.targetDate(context, clock())?.let { dataDate ->
+                        runCatching {
+                            AiFoodAnalysisCardBuilder.build(
+                                date = dataDate,
+                                logs = repo.observeFoodLogs(dataDate).first(),
+                                profile = repo.observeProfile().first(),
+                                aiExplanation = result.answer
+                            )
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+
+                if (foodPayload != null) {
+                    store.appendAssistantMessage(pendingId, conversationId, result, foodPayload)
+                } else {
+                    store.appendAssistantMessage(pendingId, conversationId, result)
+                }
                 // 只读工具 suggest_plan_change 出草稿 → 落 PENDING 提案；不写正式计划。
                 maybeCreateProposal(result, pendingId)
             } catch (e: CancellationException) {

@@ -5,7 +5,10 @@ import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
+import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiRichMessageEncoder
 import com.qingji.app.data.ai.rich.AiRichMessageParser
+import com.qingji.app.data.ai.rich.AiRichPayload
 import com.qingji.app.data.ai.rich.AiTextPayload
 import com.qingji.app.data.local.ai.AiConversationEntity
 import com.qingji.app.data.local.ai.AiDatabase
@@ -100,7 +103,17 @@ class RoomAiChatStore(
     }
 
     override suspend fun appendAssistantMessage(id: String, conversationId: String, result: AgentResult) {
-        val content = JSONObject()
+        appendAssistantMessage(id, conversationId, result, null)
+    }
+
+    override suspend fun appendAssistantMessage(
+        id: String,
+        conversationId: String,
+        result: AgentResult,
+        richPayload: AiRichPayload?
+    ) {
+        val now = System.currentTimeMillis()
+        val base = JSONObject()
             .put("answer", result.answer)
             .put("conclusions", JSONArray().apply {
                 result.conclusions.forEach { conclusion ->
@@ -113,7 +126,21 @@ class RoomAiChatStore(
                 }
             })
             .put("warnings", JSONArray().apply { result.warnings.forEach { put(it) } })
-            .toString()
+
+        // 富消息只写 content envelope，沿用 assistant_result 列，不动 Room schema。
+        // 顶层 answer/conclusions/warnings 保留，老版本 decode 和历史消息兼容。
+        val content = if (richPayload is AiFoodAnalysisPayload) {
+            val envelope = JSONObject(AiRichMessageEncoder.foodAnalysis(id, now, richPayload))
+            base
+                .put("schemaVersion", envelope.optInt("schemaVersion"))
+                .put("messageId", id)
+                .put("messageType", envelope.optString("messageType"))
+                .put("createdAt", now)
+                .put("payload", envelope.optJSONObject("payload"))
+                .toString()
+        } else {
+            base.toString()
+        }
 
         append(
             AiMessageEntity(
@@ -125,7 +152,7 @@ class RoomAiChatStore(
                 messageType = "assistant_result",
                 toolCallsJson = encodeTools(result.toolExecutions),
                 status = "success",
-                createdAt = System.currentTimeMillis()
+                createdAt = now
             )
         )
 
