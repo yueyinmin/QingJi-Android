@@ -63,7 +63,7 @@ class FoodRefinePatchV2Test {
         assertEquals(1, result.items.size)
         assertEquals(247.5, result.items[0].kcal, 0.05)
         assertEquals(30.0, result.items[0].proteinG, 0.05)
-        assertEquals(listOf("n1", "c1", "c2"), result.items[0].sourceClientIds)
+        assertEquals(listOf("c1", "c2"), result.items[0].sourceClientIds)
     }
 
     @Test

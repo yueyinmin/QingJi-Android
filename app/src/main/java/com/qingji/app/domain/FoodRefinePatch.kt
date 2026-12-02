@@ -299,10 +299,13 @@ object FoodRefinePatchParser {
         val array = root["patches"] as? List<*>
         array?.forEach { raw ->
             val item = raw as? Map<*, *> ?: return@forEach
+            val op = item.text("op").uppercase()
+            val sourceIds = item.stringList("sourceClientIds", "source_client_ids")
             val clientId = item.text("clientId")
                 .ifBlank { item.text("sourceClientId") }
                 .ifBlank { item.text("source_client_id") }
-            if (clientId.isBlank() && item.stringList("sourceClientIds", "source_client_ids").isEmpty()) return@forEach
+            // ADD 只靠 items[0].clientId，patch 本身不需要 clientId。
+            if (clientId.isBlank() && sourceIds.isEmpty() && op != "ADD") return@forEach
             val items = (item["items"] as? List<*>).orEmpty().mapNotNull { nested ->
                 val n = nested as? Map<*, *> ?: return@mapNotNull null
                 val nid = n.text("clientId").ifBlank { n.text("client_id") }
@@ -325,13 +328,13 @@ object FoodRefinePatchParser {
             operations.add(
                 FoodRefineOperation(
                     clientId = clientId,
-                    op = item.text("op").uppercase(),
+                    op = op,
                     targetField = item.text("targetField").ifBlank { item.text("field") },
                     originalValue = item.text("originalValue"),
                     value = item.text("value"),
                     reason = item.text("reason").ifBlank { item.text("changeReason") },
                     items = items,
-                    sourceClientIds = item.stringList("sourceClientIds", "source_client_ids"),
+                    sourceClientIds = sourceIds,
                     changeReason = item.text("changeReason").ifBlank { item.text("reason") }
                 )
             )
