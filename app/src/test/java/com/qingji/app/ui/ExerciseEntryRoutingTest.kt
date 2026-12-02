@@ -181,7 +181,7 @@ class ExerciseEntryRoutingTest {
         val image = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         val voice = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt")
         assertTrue(text.contains("vm.recognize(input.trim(), recordDate, perfId)"))
-        assertTrue(image.contains("vm.recognize(info.base64, recordDate, rid)"))
+        assertTrue(image.contains("vm.recognize(info.base64, recordDate, rid, userHint)"))
         assertTrue(voice.contains("vm.recognize(recognizedText.trim(), recordDate, perfId)"))
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         assertTrue(root.contains("AiAnalysisLauncher.contextFor(target)"))

@@ -84,4 +84,23 @@ class AiRecognitionQualityTest {
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"parse\")"))
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"match\")"))
     }
+    @Test
+    fun `空items按软失败返回而不是硬报错`() {
+        val json = """{"meal_type":"lunch","items":[],"advice":"看不清是不是两道菜","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertTrue(result.items.isEmpty())
+        assertTrue(result.needClarify)
+        assertTrue(result.advice.contains("补充一句"))
+    }
+
+    @Test
+    fun `拍照页支持用户补充描述并传入仓储`() {
+        val vm = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/ImageRecordViewModel.kt")
+        val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
+        val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        assertTrue(vm.contains("userHint"))
+        assertTrue(repo.contains("用户补充描述（优先采用）"))
+        assertTrue(screen.contains("vm.recognize(info.base64, recordDate, rid, userHint)"))
+    }
+
 }

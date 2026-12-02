@@ -1490,14 +1490,26 @@ class QingJiRepository(
     }
 
     /** 图片识别（M3.2）。成功才计一次 AI 调用，失败不扣额度。 */
-    suspend fun recognizeImage(base64Jpeg: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> = try {
+    suspend fun recognizeImage(
+        base64Jpeg: String,
+        date: LocalDate,
+        requestId: String = "",
+        userHint: String = ""
+    ): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
         val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（优先遵守）：\n" + buildRecognitionRules()
         val result = recognizeWithProvider(
             config = config,
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
-            userMessage = AiMessage.userImage("识别这份食物并估算份量，多道独立菜请逐条输出", base64Jpeg),
+            userMessage = AiMessage.userImage(
+                buildString {
+                    append("识别这份食物并估算份量，多道独立菜请逐条输出")
+                    val hint = userHint.trim().take(300)
+                    if (hint.isNotBlank()) append("\n用户补充描述（优先采用）：").append(hint)
+                },
+                base64Jpeg
+            ),
             temperature = 0.1,
             forceJsonObject = false,
             requestId = requestId,

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -87,6 +89,7 @@ fun ImageRecordScreen(
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }
+    var userHint by remember { mutableStateOf("") }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
@@ -222,6 +225,26 @@ fun ImageRecordScreen(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = userHint,
+                    onValueChange = { userHint = it },
+                    label = { Text("补充一句（可选）", fontSize = 11.sp) },
+                    placeholder = { Text("例如：上面是奥尔良烤鸡肉，下面是黑豆花煮蘑菇", fontSize = 11.sp) },
+                    minLines = 2,
+                    maxLines = 3,
+                    shape = RoundedCornerShape(8.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = CardWhite,
+                        unfocusedContainerColor = CardWhite,
+                        focusedIndicatorColor = QingJiGreen,
+                        unfocusedIndicatorColor = DividerColor,
+                        cursorColor = QingJiGreen
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text("看不清或多道菜混在一起时，补一句通常比反复拍照更有效。", fontSize = 11.sp, color = TextSecondary)
+                Spacer(Modifier.height(12.dp))
                 Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 MealSelector(selected = mealType, onSelect = { mealType = it })
@@ -239,7 +262,7 @@ fun ImageRecordScreen(
                         val job = scope.launch {
                             isLoading = true
                             errorText = ""
-                            vm.recognize(info.base64, recordDate, rid).fold(
+                            vm.recognize(info.base64, recordDate, rid, userHint).fold(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())

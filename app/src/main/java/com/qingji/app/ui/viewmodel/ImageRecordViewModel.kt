@@ -19,8 +19,12 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
     fun endRecognition() = guard.end()
     fun cancelRecognition() = guard.cancel()
 
-    suspend fun recognize(base64Jpeg: String, date: java.time.LocalDate, requestId: String = ""): Result<AiRecognitionResult> =
-        repo.recognizeImage(base64Jpeg, date, requestId)
+    suspend fun recognize(
+        base64Jpeg: String,
+        date: java.time.LocalDate,
+        requestId: String = "",
+        userHint: String = ""
+    ): Result<AiRecognitionResult> = repo.recognizeImage(base64Jpeg, date, requestId, userHint)
 
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(

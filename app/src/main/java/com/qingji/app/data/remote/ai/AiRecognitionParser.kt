@@ -70,17 +70,16 @@ object AiRecognitionParser {
 
         val advice = withSuspectNotes(rawAdvice, notes)
 
-        if (items.isEmpty() && AiResultRules.isLegalEmptyResult(array.length(), needClarify)) {
+        // 空条目不再是硬失败：保留照片和页面状态，让用户补一句描述再识别。
+        // needClarify=false 但 items 为空同样按软失败处理，避免整页只剩红色错误。
+        if (items.isEmpty()) {
             return AiRecognitionResult(
                 mealType = mealTypeOf(obj),
                 items = emptyList(),
                 totalKcal = 0.0,
-                advice = advice.ifBlank { "没看清楚吃了什么，补充一句再试一次吧" },
+                advice = advice.ifBlank { "这次没拆出食物条目。补充一句「上面是…下面是…」再试，或手动搜索。" },
                 needClarify = true
             )
-        }
-        if (items.isEmpty()) {
-            throw AiException("AI 没拆出食物条目，换个说法或改用手动搜索")
         }
 
         return AiRecognitionResult(
