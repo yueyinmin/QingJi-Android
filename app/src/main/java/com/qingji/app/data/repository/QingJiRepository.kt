@@ -1143,7 +1143,7 @@ class QingJiRepository(
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
-            return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
+            return Result.success(correctWithLocalFood(result.getOrThrow()))
         }
         return result
     }
@@ -1460,7 +1460,7 @@ class QingJiRepository(
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
-            return Result.success(correctWithLocalFood(result.getOrThrow()))
+            return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         }
         return result
     }
