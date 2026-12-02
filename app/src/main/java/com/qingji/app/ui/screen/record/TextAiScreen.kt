@@ -143,7 +143,7 @@ fun TextAiScreen(
                 )
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
-                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                    Text("取消", fontSize = 12.sp, color = com.qingji.app.ui.theme.QingJiGreen,
                         modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
                 }
             }

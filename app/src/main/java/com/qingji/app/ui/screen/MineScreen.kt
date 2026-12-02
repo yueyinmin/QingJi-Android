@@ -540,7 +540,7 @@ private fun TrainingGroup(
         GroupDivider()
         SettingsRow("我的动作收藏", Icons.Filled.Favorite, IconTones.Pink, onClick = onOpenFavorites)
         GroupDivider()
-        SettingsRow("我的自定义动作", Icons.Outlined.Edit, IconTones.Orange, onClick = onOpenCustomExerciseManage)
+        SettingsRow("我的自定义动作", Icons.Outlined.LibraryBooks, IconTones.Orange, onClick = onOpenCustomExerciseManage)
         GroupDivider()
         SettingsRow("个人最佳", Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
     }
