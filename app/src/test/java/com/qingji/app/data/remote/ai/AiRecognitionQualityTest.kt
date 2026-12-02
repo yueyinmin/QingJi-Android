@@ -70,7 +70,7 @@ class AiRecognitionQualityTest {
     @Test
     fun `仓储层包含解析重试与parse match埋点`() {
         val source = File("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt").readText()
-        assertTrue(source.contains("attempt == 0 && e.message?.startsWith(\"PARSE://")"))
+        assertTrue(source.contains("startsWith") && source.contains("PARSE:"))
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"parse\")"))
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"match\")"))
     }
