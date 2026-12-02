@@ -247,18 +247,19 @@ fun MealDetailScreen(
                                     .background(DividerColor)
                             )
                         }
-                        FoodLogRow(log = log, onDelete = { vm.deleteLog(log.id) })
+                        FoodLogRow(
+                            log = log,
+                            onDelete = { vm.deleteLog(log.id) },
+                            onVerify = { verifyLog ->
+                                refineSeed = "把「${verifyLog.foodName} ${verifyLog.grams.toInt()}克」核对得更准："
+                                showRefine = true
+                            }
+                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(Dimens.Gap))
-
-            // ---------- 说明 ----------
-            HintBox(
-                text = "照片不在这里显示：这一页只关心「吃了什么、多少量」。" +
-                    "想改份量就点重新识别，或者直接删掉重记。"
-            )
 
             Spacer(Modifier.height(Dimens.FabSpace))
         }
@@ -471,7 +472,11 @@ private fun NutrientRow(name: String, grams: Double, ratio: Double, color: Color
 
 /** 一条食物：图标 + 名字 + 克数/蛋白 + 热量 + 删除。 */
 @Composable
-private fun FoodLogRow(log: FoodLog, onDelete: () -> Unit) {
+private fun FoodLogRow(
+    log: FoodLog,
+    onDelete: () -> Unit,
+    onVerify: (FoodLog) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -501,6 +506,15 @@ private fun FoodLogRow(log: FoodLog, onDelete: () -> Unit) {
                             .padding(horizontal = 3.dp, vertical = 1.dp)
                     )
                 }
+            }
+            if (log.aiConfidence != null && log.aiConfidence < 0.6) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "待核对 · 点击核对",
+                    fontSize = 11.sp,
+                    color = QingJiGreenDark,
+                    modifier = Modifier.clickable { onVerify(log) }
+                )
             }
             Spacer(Modifier.height(2.dp))
             Text(

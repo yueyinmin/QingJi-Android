@@ -63,7 +63,11 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         date to meal
     }.flatMapLatest { (date, meal) ->
         repo.observeFoodLogs(date).map { list ->
-            MealDetailState(date, meal, list.filter { it.mealType == meal })
+            MealDetailState(
+                date, meal,
+                // 按 id 升序 = 识别/录入顺序，避免 DAO 返回顺序变化导致菜品乱跳。
+                list.filter { it.mealType == meal }.sortedBy { it.id }
+            )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MealDetailState())
 

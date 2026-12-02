@@ -497,18 +497,6 @@ fun QingJiAppRoot(
                         val recentSleepNights by sleepVm.recent30.collectAsState()
                         HomeScreen(
                             onAddRecord = { showAddSheet = true },
-                            // 阶段 D：AI 分析入口迁到统一 AI 管家，context 携带复盘任务 + 目标日期。
-                            // 历史日期必须用首页选中的 date，不能换成 AppClock.today()。
-                            onOpenDailyReview = { date ->
-                                navController.navigate(
-                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date))
-                                )
-                            },
-                            onOpenWeeklyReview = {
-                                navController.navigate(
-                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextForWeekly())
-                                )
-                            },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("首页")) },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
@@ -599,6 +587,16 @@ fun QingJiAppRoot(
                             onOpenSleepDiary = { navController.navigate(QingJiRoutes.Sleep) },
                             privacyVm = diaryPrivacyVm,
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("统计页")) },
+                            onOpenDailyReview = { date ->
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date))
+                                )
+                            },
+                            onOpenWeeklyReview = {
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextForWeekly())
+                                )
+                            },
                             scrollState = tabScrollStates.getValue(QingJiTab.Progress),
                             weeklySummary = weeklySummary,
                             vm = progressVm
@@ -712,7 +710,7 @@ fun QingJiAppRoot(
                         BarcodeScreen(onBack = { navController.popBackStack() })
                     }
                     // 阶段 D：AiAnalysisScreen 的独立路由已下线（文件保留备查）。
-                    // 复盘任务改由首页 context 进入统一 AI 管家，见上面的 onOpenDailyReview / onOpenWeeklyReview。
+                    // 复盘任务改由进展页 context 进入统一 AI 管家，见 ProgressScreen 的 onOpenDailyReview / onOpenWeeklyReview。
                     composable(
                         route = QingJiRoutes.AiChat,
                         arguments = listOf(

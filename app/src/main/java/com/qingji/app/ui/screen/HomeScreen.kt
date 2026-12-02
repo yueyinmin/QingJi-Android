@@ -82,10 +82,6 @@ import java.time.LocalDate
 @Composable
 fun HomeScreen(
     onAddRecord: () -> Unit = {},
-    /** 阶段 D：复盘指定日期（历史日期照传选中日期），进入统一 AI 管家。 */
-    onOpenDailyReview: (LocalDate) -> Unit = {},
-    /** 阶段 D：本周复盘，进入统一 AI 管家。 */
-    onOpenWeeklyReview: () -> Unit = {},
     /** 统一 AI 管家入口：所有业务页上下文都进入同一会话系统。 */
     onOpenAiChat: () -> Unit = {},
     onOpenWeight: () -> Unit = {},
@@ -336,14 +332,11 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                // 阶段 D：不再有独立的 AI 分析页入口。复盘任务与管家入口一样，
-                // 全部落到同一个 AI 管家会话系统，只是 context 携带不同任务。
+                // 复盘入口已迁到进展页，首页只保留 AI 管家，避免两个入口重复。
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        // 文案固定，不把选中日期拼进来：历史日期下长文案会挤压「当日记录」行。
-                        // 复盘目标仍是 state.date —— 对当前查看的那一天来说，它就是「今日」。
-                        text = s("复盘今日"),
+                        text = s("✦ AI 管家"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         maxLines = 1,
@@ -351,37 +344,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
-                            // 历史日期照传 state.date，不能在这里退化成 today
-                            .pressable { onOpenDailyReview(state.date) }
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = s("复盘本周"),
-                        fontSize = 11.sp,
-                        color = QingJiGreenDark,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
-                            .pressable { onOpenWeeklyReview() }
+                            .pressable { onOpenAiChat() }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = s("✦ AI 管家"),
-                    fontSize = 11.sp,
-                    color = QingJiGreenDark,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
-                        .pressable { onOpenAiChat() }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
             }
             // 2026-11-24：右侧工具图标 → 工具页（卡路里换算等）
             androidx.compose.material3.IconButton(onClick = onOpenTools) {

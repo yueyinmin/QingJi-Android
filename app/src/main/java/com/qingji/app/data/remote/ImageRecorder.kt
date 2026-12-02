@@ -182,7 +182,7 @@ object ImageRecorder {
             }
 
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
                 out.toByteArray()
             }
 
@@ -235,7 +235,7 @@ object ImageRecorder {
             }
 
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
                 out.toByteArray()
             }
 

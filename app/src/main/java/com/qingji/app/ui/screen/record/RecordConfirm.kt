@@ -55,6 +55,10 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Mic
 import com.qingji.app.domain.FoodRefineApplyResult
 import com.qingji.app.domain.FoodRefineOperation
 import com.qingji.app.domain.FoodRefinePatch
@@ -349,7 +353,7 @@ fun FoodRefinePanel(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "说一句「其实只喝了半杯牛奶」这样的修正。应用一次消耗 1 次 AI 额度；语音转文字免费。",
+            text = "说一句「其实只喝了半杯牛奶」这样的修正。应用一次消耗 1 次 AI 额度。",
             fontSize = 11.sp,
             color = TextSecondary
         )
@@ -361,21 +365,9 @@ fun FoodRefinePanel(
             singleLine = false,
             minLines = 2,
             shape = RoundedCornerShape(8.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
-                focusedIndicatorColor = QingJiGreen,
-                unfocusedIndicatorColor = DividerColor,
-                cursorColor = QingJiGreen
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(QingJiGreenLight)
-                .clickable {
+            trailingIcon = {
+                // 语音入口收进输入框尾部，不再单独占一整块绿色卡片。
+                IconButton(onClick = {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(
                             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -386,12 +378,19 @@ fun FoodRefinePanel(
                     }
                     runCatching { voiceLauncher.launch(intent) }
                         .onFailure { errorText = "这台手机没有系统语音输入，请直接打字" }
+                }) {
+                    Icon(Icons.Outlined.Mic, contentDescription = "语音输入", tint = QingJiGreenDark)
                 }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = "语音输入（免费）", fontSize = 12.sp, color = QingJiGreenDark)
-        }
+            },
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = CardWhite,
+                unfocusedContainerColor = CardWhite,
+                focusedIndicatorColor = QingJiGreen,
+                unfocusedIndicatorColor = DividerColor,
+                cursorColor = QingJiGreen
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
         PrimaryButton(
             text = if (isRefining) "修正中…" else "应用补充",
@@ -609,6 +608,8 @@ private fun EditableFoodRow(
     onDelete: () -> Unit
 ) {
     SectionCard(contentPadding = 12.dp) {
+        var showDetails by remember { mutableStateOf(false) }
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             SmallField(
                 value = item.name,
@@ -629,9 +630,35 @@ private fun EditableFoodRow(
             )
         }
 
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            SmallField(
+                value = item.grams,
+                onValueChange = onGramsChange,
+                label = "克数 g",
+                modifier = Modifier.weight(1f),
+                isNumber = true
+            )
+            SmallField(
+                value = item.kcal,
+                onValueChange = onKcalChange,
+                label = "热量 kcal",
+                modifier = Modifier.weight(1f),
+                isNumber = true
+            )
+            Text(
+                text = if (showDetails) "收起" else "营养详情",
+                fontSize = 12.sp,
+                color = QingJiGreenDark,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clickable { showDetails = !showDetails }
+                    .padding(vertical = 6.dp)
+            )
+        }
+
         // 一条只显示一行状态：数据不自洽优先说清原因，否则才提示置信度低。
-        // 以前这里按 confidence 显示一条、顶部 HintBox 再叠两条同样的 ⚠，
-        // 而且改完数据后还是识别时的旧快照；现在每次重组都按当前数值重算。
         val status = when {
             issue != null -> "需要核对：$issue"
             item.confidence < 0.6 ->
@@ -644,6 +671,7 @@ private fun EditableFoodRow(
         }
 
         // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             PortionRules.MULTIPLIERS.forEach { multiplier ->
                 Box(
@@ -664,46 +692,32 @@ private fun EditableFoodRow(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallField(
-                value = item.grams,
-                onValueChange = onGramsChange,
-                label = "实际吃了 g",
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-            SmallField(
-                value = item.kcal,
-                onValueChange = onKcalChange,
-                label = "热量 kcal",
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SmallField(
-                value = item.proteinG,
-                onValueChange = onProteinChange,
-                label = "蛋白 g",
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-            SmallField(
-                value = item.carbG,
-                onValueChange = onCarbChange,
-                label = "碳水 g",
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-            SmallField(
-                value = item.fatG,
-                onValueChange = onFatChange,
-                label = "脂肪 g",
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
+        // 三大营养素默认折叠，需要时再展开，避免每条都铺满三行输入框。
+        if (showDetails) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallField(
+                    value = item.proteinG,
+                    onValueChange = onProteinChange,
+                    label = "蛋白 g",
+                    modifier = Modifier.weight(1f),
+                    isNumber = true
+                )
+                SmallField(
+                    value = item.carbG,
+                    onValueChange = onCarbChange,
+                    label = "碳水 g",
+                    modifier = Modifier.weight(1f),
+                    isNumber = true
+                )
+                SmallField(
+                    value = item.fatG,
+                    onValueChange = onFatChange,
+                    label = "脂肪 g",
+                    modifier = Modifier.weight(1f),
+                    isNumber = true
+                )
+            }
         }
     }
 }

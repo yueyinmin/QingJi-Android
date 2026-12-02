@@ -639,10 +639,15 @@ internal fun MealCard(
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) QingJiGreenLight else PageBackground)
                             .pressable {
-                                selectedFoodId = log.id
-                                if (!expanded) onToggleExpand()
-                                // 目标不在首屏 3 条里时先把列表展开，否则定位不到
-                                if (items.indexOfFirst { it.id == log.id } >= 3) expandedFoods = true
+                                if (lowConfidence) {
+                                    // 待核对必须能真正操作：直接进这一餐明细，那里有核对入口。
+                                    onOpenDetail()
+                                } else {
+                                    selectedFoodId = log.id
+                                    if (!expanded) onToggleExpand()
+                                    // 目标不在首屏 3 条里时先把列表展开，否则定位不到
+                                    if (items.indexOfFirst { it.id == log.id } >= 3) expandedFoods = true
+                                }
                             }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {

@@ -108,11 +108,33 @@ class ExerciseEntryRoutingTest {
     }
 
     @Test
-    fun dailyReviewChipUsesStableLabelAndSelectedDate() {
-        val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
-        assertTrue("复盘胶囊文案必须固定为复盘今日", source.contains("text = s(\"复盘今日\")"))
-        assertFalse("复盘胶囊不得再把日期拼进文案", source.contains("复盘\${state.date}"))
-        assertTrue("复盘目标仍应传当前选中日期", source.contains("onOpenDailyReview(state.date)"))
+    fun reviewEntriesMovedFromHomeToProgress() {
+        val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
+        assertFalse("首页今日记录不应再放复盘入口", home.contains("onOpenDailyReview"))
+        assertFalse("首页今日记录不应再显示复盘今日", home.contains("复盘今日"))
+
+        val progress = sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt")
+        assertTrue("进展页应有复盘今日入口", progress.contains("Text(\"复盘今日\""))
+        assertTrue("进展页应有复盘本周入口", progress.contains("Text(\"复盘本周\""))
+        assertTrue("复盘今日应传当天日期", progress.contains("onOpenDailyReview(AppClock.today())"))
+    }
+
+    @Test
+    fun recognitionConfirmUiIsTidy() {
+        val confirm = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/RecordConfirm.kt")
+        assertFalse("语音入口不应再显示突兀的免费字样", confirm.contains("语音输入（免费）"))
+        assertTrue("营养字段应默认折叠", confirm.contains("营养详情"))
+        assertFalse("识别结果不应每条铺满三行输入", confirm.contains("label = \"实际吃了 g\""))
+    }
+
+    @Test
+    fun lowConfidenceFoodIsVerifiable() {
+        val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        assertTrue("待核对芯片点击后应进明细", cards.contains("lowConfidence") && cards.contains("onOpenDetail()"))
+
+        val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
+        assertTrue("明细页应提供可点击的核对入口", detail.contains("待核对 · 点击核对"))
+        assertFalse("明细页不应再显示图片不在这里的提示", detail.contains("照片不在这里显示"))
     }
 
     @Test
