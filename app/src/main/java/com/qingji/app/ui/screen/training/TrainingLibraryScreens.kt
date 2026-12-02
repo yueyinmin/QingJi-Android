@@ -82,6 +82,8 @@ fun ExerciseLibraryScreen(
 
     // 力训库只显示非 CARDIO；有氧项统一从「有氧动作库」进
     val source = (if (favoritesOnly) favorites else all)
+        // 公共力训库只放系统内置动作；用户自建动作走「我的自定义动作」管理页。
+        .filter { it.isBuiltIn }
         .filterNot { com.qingji.app.domain.AerobicLibrary.isAerobic(it) }
     val q = query.trim()
     val shown = source.filter { e ->

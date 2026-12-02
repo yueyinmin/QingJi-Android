@@ -488,6 +488,10 @@ interface ExercisePresetDao {
      */
     @Query("DELETE FROM exercise_preset WHERE category = :category")
     suspend fun deleteByCategory(category: String)
+
+    /** QJ-UNIFIED-REPAIR-V1：只删用户自建预设（category = 自定义），按 id 精确删除。 */
+    @Query("DELETE FROM exercise_preset WHERE id = :id AND category = '自定义'")
+    suspend fun deleteCustomById(id: Long): Int
 }
 
 /** 每日汇总：饮食当日聚合（健康体系 V1.1）。 */

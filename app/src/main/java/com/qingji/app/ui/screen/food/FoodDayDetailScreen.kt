@@ -146,7 +146,7 @@ fun FoodDayDetailScreen(
                         adviceHint = if (ok) "已加入自定义食物库：${food.name}" else "自定义食物库已有：${food.name}"
                     }
                 },
-                onOpenAi = { onOpenAiAdvice("这天饮食复盘") }
+                onOpenAi = { onOpenAiAdvice(dateIso) }
             )
             if (adviceHint.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))

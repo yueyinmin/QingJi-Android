@@ -160,8 +160,18 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching {
                 repo.copyDayToWeekdays(planUuid, sourceWeekday, targetWeekdays, strategy)
-            }.onSuccess { say("已应用到 ${targetWeekdays.size} 天，各天可独立修改") }
-                .onFailure { say("复制失败：${it.message ?: "未知错误"}") }
+            }.onSuccess { applied ->
+                if (applied <= 0) say("来源日没有动作，未复制")
+                else say("已应用到 $applied 天，各天可独立修改")
+            }.onFailure { say("复制失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun renameTemplate(uuid: String, name: String) {
+        viewModelScope.launch {
+            runCatching { repo.renameTemplate(uuid, name) }
+                .onSuccess { say("模板已改名为「${name.trim()}」") }
+                .onFailure { say("改名失败：${it.message ?: "未知错误"}") }
         }
     }
 

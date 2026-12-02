@@ -87,7 +87,7 @@ fun MealDetailScreen(
     mealType: String,
     onBack: () -> Unit,
     onOpenDiary: (Long) -> Unit,
-    onOpenAiChat: () -> Unit = {},
+    onOpenAiChat: (java.time.LocalDate) -> Unit = {},
     vm: MealDetailViewModel = viewModel()
 ) {
     // 导航参数喂给 ViewModel（AndroidViewModel 是系统创建的，拿不到参数）
@@ -152,7 +152,7 @@ fun MealDetailScreen(
             color = QingJiGreenDark,
             modifier = Modifier
                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                .clickable { onOpenAiChat() }
+                .clickable { onOpenAiChat(state.date) }
         )
 
         Column(

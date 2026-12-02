@@ -199,6 +199,10 @@ interface PlanExerciseDao {
     @Query("DELETE FROM plan_exercise WHERE dayId IN (:dayIds)")
     suspend fun deleteByDayIds(dayIds: List<Long>)
 
+    /** QJ-UNIFIED-REPAIR-V1：删除自定义动作前检查训练计划引用。 */
+    @Query("SELECT COUNT(*) FROM plan_exercise WHERE exerciseUuid = :uuid")
+    suspend fun countByExerciseUuid(uuid: String): Int
+
     @Query("DELETE FROM plan_exercise")
     suspend fun clearAll()
 }
@@ -348,6 +352,9 @@ interface TrainingTemplateDao {
 
     @Query("DELETE FROM training_plan_template WHERE uuid = :uuid")
     suspend fun deleteByUuid(uuid: String)
+
+    @Query("UPDATE training_plan_template SET name = :name, updatedAt = :now WHERE uuid = :uuid")
+    suspend fun rename(uuid: String, name: String, now: Long): Int
 
     @Query("DELETE FROM training_plan_template")
     suspend fun clearAll()

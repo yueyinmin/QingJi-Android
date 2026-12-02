@@ -227,13 +227,15 @@ fun CustomPlanEditor(
 
         val q = exerciseQuery.trim()
         val filtered = options
-            .filter { it.exerciseUuid != null }
+            // 合法有氧预设也要能进训练计划：用 preset:<id> 作为稳定 UUID。
+            .filter { it.exerciseUuid != null || it.presetId != null }
             .filter { o ->
                 when (exerciseTypeFilter) {
                     "力量" -> o.recordType == ExerciseRecordType.STRENGTH
                     "有氧" -> o.recordType != ExerciseRecordType.STRENGTH
                     "收藏" -> o.favorite
-                    "自定义" -> o.exerciseUuid?.startsWith("user-") == true
+                    "自定义" -> o.exerciseUuid?.startsWith("user-") == true ||
+                        (o.presetId != null && o.category == com.qingji.app.domain.ExerciseCalculator.CUSTOM_CATEGORY)
                     else -> true
                 }
             }
@@ -247,7 +249,9 @@ fun CustomPlanEditor(
 
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
             items(filtered, key = { it.key }) { opt ->
-                val uuid = opt.exerciseUuid!!
+                val uuid = opt.exerciseUuid
+                    ?: opt.presetId?.let { "${com.qingji.app.domain.AerobicLibrary.PRESET_UUID_PREFIX}$it" }
+                    ?: return@items
                 val checked = uuid in day.exerciseUuids
                 val preset = day.targets[opt.name] ?: Triple(3, 10, 0.0)
                 val isStrengthTarget = opt.recordType == ExerciseRecordType.STRENGTH

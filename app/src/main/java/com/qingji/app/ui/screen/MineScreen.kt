@@ -126,6 +126,7 @@ fun MineScreen(
     /** 2026-11-24：工具页（卡路里换算等） */
     onOpenTools: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
+    onOpenCustomExerciseManage: () -> Unit = {},
     onOpenPersonalBest: () -> Unit = {},
     /** 自律管理（SD-001）：模块首页 */
     onOpenSelfDiscipline: () -> Unit = {},
@@ -232,6 +233,7 @@ fun MineScreen(
             onOpenExerciseLibrary = onOpenExerciseLibrary,
             onOpenAerobicLibrary = onOpenAerobicLibrary,
             onOpenFavorites = onOpenFavorites,
+            onOpenCustomExerciseManage = onOpenCustomExerciseManage,
             onOpenPersonalBest = onOpenPersonalBest
         )
 
@@ -522,6 +524,7 @@ private fun TrainingGroup(
     onOpenExerciseLibrary: () -> Unit,
     onOpenAerobicLibrary: () -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenCustomExerciseManage: () -> Unit,
     onOpenPersonalBest: () -> Unit
 ) {
     GroupCard {
@@ -536,6 +539,8 @@ private fun TrainingGroup(
         SettingsRow("有氧动作库", Icons.Outlined.DirectionsRun, IconTones.Blue, onClick = onOpenAerobicLibrary)
         GroupDivider()
         SettingsRow("我的动作收藏", Icons.Filled.Favorite, IconTones.Pink, onClick = onOpenFavorites)
+        GroupDivider()
+        SettingsRow("我的自定义动作", Icons.Outlined.Edit, IconTones.Orange, onClick = onOpenCustomExerciseManage)
         GroupDivider()
         SettingsRow("个人最佳", Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
     }

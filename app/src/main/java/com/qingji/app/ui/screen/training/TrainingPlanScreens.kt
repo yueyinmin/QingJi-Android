@@ -108,6 +108,9 @@ fun TrainingPlanScreen(
     var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var renameInput by remember { mutableStateOf("") }
     var savedCopySource by remember { mutableStateOf<Int?>(null) }
+    var renamingTemplate by remember { mutableStateOf<com.qingji.app.data.local.entity.TrainingTemplateEntity?>(null) }
+    var templateNameInput by remember { mutableStateOf("") }
+    var deletingTemplate by remember { mutableStateOf<com.qingji.app.data.local.entity.TrainingTemplateEntity?>(null) }
     var savedCopyTargets by remember { mutableStateOf<Set<Int>>(emptySet()) }
     var savedCopyStrategy by remember {
         mutableStateOf(PlanDayBatchCopier.Strategy.OVERWRITE)
@@ -219,7 +222,13 @@ fun TrainingPlanScreen(
                             TextButton(onClick = { vm.applyTemplate(t.uuid) }) {
                                 Text("套用", fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
-                            TextButton(onClick = { vm.deleteTemplate(t.uuid) }) {
+                            TextButton(onClick = {
+                                templateNameInput = t.name
+                                renamingTemplate = t
+                            }) {
+                                Text("改名", fontSize = TextSizes.Caption, color = QingJiGreen)
+                            }
+                            TextButton(onClick = { deletingTemplate = t }) {
                                 Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                         }
@@ -398,6 +407,48 @@ fun TrainingPlanScreen(
             Spacer(Modifier.height(6.dp))
             Text("只改名字，历史训练记录与来源关联不受影响。",
                 fontSize = TextSizes.Tiny, color = TextSecondary)
+        }
+    }
+
+    renamingTemplate?.let { t ->
+        AppDialog(
+            title = "给模板改名",
+            confirmText = "保存",
+            onConfirm = {
+                if (templateNameInput.trim().isNotBlank()) vm.renameTemplate(t.uuid, templateNameInput.trim())
+                renamingTemplate = null
+            },
+            onDismiss = { renamingTemplate = null }
+        ) {
+            BasicTextField(
+                value = templateNameInput,
+                onValueChange = { templateNameInput = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(Dimens.ItemCorner))
+                    .background(DividerColor.copy(alpha = 0.45f))
+                    .padding(10.dp)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("只改模板名，已套用出来的计划不受影响。",
+                fontSize = TextSizes.Tiny, color = TextSecondary)
+        }
+    }
+
+    deletingTemplate?.let { t ->
+        AppDialog(
+            title = "删除模板",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                vm.deleteTemplate(t.uuid)
+                deletingTemplate = null
+            },
+            onDismiss = { deletingTemplate = null }
+        ) {
+            Text("确定删除模板「${t.name}」吗？已经套用出来的训练计划不受影响。",
+                fontSize = TextSizes.Caption, color = TextSecondary)
         }
     }
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.repository.QingJiRepository
+import com.qingji.app.data.remote.RecognitionPerf
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -61,6 +63,7 @@ fun TextAiScreen(
     var input by remember { mutableStateOf(initialInput) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
+    val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }
@@ -109,13 +112,17 @@ fun TextAiScreen(
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
                     text = if (isLoading) "识别中…" else "开始识别",
-                    enabled = !isLoading && input.isNotBlank(),
+                    enabled = !isLoading && !busy && input.isNotBlank(),
                     onClick = {
-                        scope.launch {
+                        if (!vm.beginRecognition()) return@PrimaryButton
+                        val perfId = com.qingji.app.data.remote.RecognitionPerf.start("text")
+                        val job = scope.launch {
                             isLoading = true
                             errorText = ""
-                            val result = vm.recognize(input.trim(), AppClock.today())
+                            com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
+                            val result = vm.recognize(input.trim(), recordDate)
                             isLoading = false
+                            vm.endRecognition()
                             result.fold(
                                 onSuccess = { data ->
                                     items.clear()
@@ -123,12 +130,22 @@ fun TextAiScreen(
                                     mealType = data.mealType
                                     advice = data.advice
                                     needClarify = data.needClarify
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)
                                 },
-                                onFailure = { e -> errorText = e.message ?: "识别失败，请重试" }
+                                onFailure = { e ->
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
+                                    errorText = e.message ?: "识别失败，请重试"
+                                }
                             )
                         }
+                        vm.attachRecognition(job)
                     }
                 )
+                if (busy) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
+                }
             }
 
             Spacer(Modifier.height(12.dp))

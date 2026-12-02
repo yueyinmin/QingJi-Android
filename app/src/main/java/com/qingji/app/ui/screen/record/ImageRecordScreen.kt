@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +60,7 @@ import java.io.File
  * ============================================================
  * 拍照识别（M3.2）
  * ------------------------------------------------------------
- * 流程：拍照 / 相册选图 → 压缩到长边 1024 → 视觉模型 → 可编辑列表 → 保存。
+ * 流程：拍照 / 相册选图 → 压缩到长边 768 → 视觉模型 → 可编辑列表 → 保存。
  * 三条硬规矩（需求 M3.2 / 1.4）：
  * 1. 页面常驻「AI 估算，仅供参考」提示条；
  * 2. 结果必须能一条条改份量；
@@ -80,6 +81,8 @@ fun ImageRecordScreen(
     var previewUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var imageInfo by remember { mutableStateOf<ImageRecorder.ImageResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+    var perfId by remember { mutableStateOf("") }
+    val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
@@ -95,10 +98,13 @@ fun ImageRecordScreen(
     fun handleUri(uri: android.net.Uri) {
         previewUri = uri
         errorText = ""
+        perfId = com.qingji.app.data.remote.RecognitionPerf.start("image")
         scope.launch {
             isLoading = true
+            com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "copy_source")
             ImageRecorder.copyToStable(context, uri).fold(
                 onSuccess = { source ->
+                    com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "decode_compress", "bytes=${source.length()}")
                     ImageRecorder.compressFileToBase64(context, source).fold(
                         onSuccess = { imageInfo = it },
                         onFailure = { e -> errorText = e.message ?: "处理图片失败" }
@@ -218,25 +224,39 @@ fun ImageRecordScreen(
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
                     text = if (isLoading) "处理中…" else "开始识别",
-                    enabled = !isLoading && imageInfo != null,
+                    enabled = !isLoading && !busy && imageInfo != null,
                     onClick = {
                         val info = imageInfo ?: return@PrimaryButton
-                        scope.launch {
+                        if (!vm.beginRecognition()) return@PrimaryButton
+                        val rid = perfId.ifBlank { com.qingji.app.data.remote.RecognitionPerf.start("image_recognize") }
+                        com.qingji.app.data.remote.RecognitionPerf.stage(rid, "request")
+                        val job = scope.launch {
                             isLoading = true
                             errorText = ""
-                            vm.recognize(info.base64).fold(
+                            vm.recognize(info.base64, recordDate).fold(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())
                                     mealType = data.mealType
                                     advice = data.advice
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, data.items.size)
                                 },
-                                onFailure = { e -> errorText = e.message ?: "识别失败" }
+                                onFailure = { e ->
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, -1, "recognize_failed")
+                                    errorText = e.message ?: "识别失败"
+                                }
                             )
                             isLoading = false
+                            vm.endRecognition()
                         }
+                        vm.attachRecognition(job)
                     }
                 )
+                if (busy) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
+                }
             }
 
             if (errorText.isNotBlank()) {

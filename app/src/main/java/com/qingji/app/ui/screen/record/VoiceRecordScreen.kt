@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,7 @@ fun VoiceRecordScreen(
     var recognizedText by remember { mutableStateOf("") }
     var isListening by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
     // AI 专项：以前语音页完全不接 advice，低置信度 / 异常说明在这儿是哑的。
     // 文字页和图片页都有，补齐同一套状态，仍只显示一条、不堆叠。
@@ -266,25 +268,39 @@ fun VoiceRecordScreen(
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
                     text = if (isLoading) "拆条中…" else "用 AI 拆成食物条目",
-                    enabled = !isLoading && recognizedText.isNotBlank(),
+                    enabled = !isLoading && !busy && recognizedText.isNotBlank(),
                     onClick = {
-                        scope.launch {
+                        if (!vm.beginRecognition()) return@PrimaryButton
+                        val perfId = com.qingji.app.data.remote.RecognitionPerf.start("voice")
+                        val job = scope.launch {
                             isLoading = true
                             errorText = ""
                             advice = ""
-                            vm.recognize(recognizedText.trim(), AppClock.today()).fold(
+                            com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
+                            vm.recognize(recognizedText.trim(), recordDate).fold(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())
                                     mealType = data.mealType
                                     advice = data.advice
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)
                                 },
-                                onFailure = { e -> errorText = e.message ?: "识别失败" }
+                                onFailure = { e ->
+                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
+                                    errorText = e.message ?: "识别失败"
+                                }
                             )
                             isLoading = false
+                            vm.endRecognition()
                         }
+                        vm.attachRecognition(job)
                     }
                 )
+                if (busy) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
+                }
             }
 
             Spacer(Modifier.height(12.dp))

@@ -140,6 +140,25 @@ class TrainingRepository(
 
     suspend fun deleteCustomExercise(uuid: String) = exerciseDao.deleteCustom(uuid)
 
+    /**
+     * QJ-UNIFIED-REPAIR-V1：删除自定义动作的安全入口。
+     * 同一事务内完成：系统动作保护、计划引用检查、草稿引用检查、删除。
+     * 历史训练只存名称快照，不在这里删除，因此删动作不会让历史详情丢名称。
+     */
+    suspend fun deleteCustomExerciseChecked(uuid: String): Result<Unit> = runCatching {
+        db.withTransaction {
+            val item = exerciseDao.findByUuid(uuid)
+                ?: throw IllegalStateException("动作不存在或已被删除")
+            require(!item.isBuiltIn) { "系统动作不能删除" }
+            require(planExerciseDao.countByExerciseUuid(uuid) == 0) {
+                "该动作已被训练计划引用，请先从计划中移除"
+            }
+            val inDraft = draftStore.load()?.exercises?.any { it.exerciseUuid == uuid } == true
+            require(!inDraft) { "该动作正在未保存的训练中使用，请先完成或丢弃草稿" }
+            exerciseDao.deleteCustom(uuid)
+        }
+    }
+
     /** 「上次成绩自动带出」。动作被改名/删除时由 DAO 的名字快照回退匹配兜底。 */
     suspend fun lastSets(exerciseUuid: String, nameSnapshot: String): List<WorkoutSet> =
         TrainingMath.decodeSets(workoutExerciseDao.findLatestSets(exerciseUuid, nameSnapshot))
@@ -445,11 +464,15 @@ class TrainingRepository(
                         // 预置模板没填 targets → 沿用原来的 3组×10次×0kg，行为不变。
                         val t = tplDay.targets?.get(exerciseName)
                         val cardioCfg = tplDay.cardioTargets?.get(exerciseName)
-                        // QJ-TRAINING-PLAN-UX-V1：稳定 UUID 优先，老模板/名字兜底。
+                        // QJ-UNIFIED-REPAIR-V1：稳定 UUID 优先，老模板/名字兜底；
+                        // preset:<id> 是有氧预设，固定按 CARDIO 落库，不再被同名力量动作抢走。
                         val uuid = tplDay.exerciseUuids.getOrNull(i).takeUnless { it.isNullOrBlank() }
-                        val libExercise = if (uuid != null) byUuid[uuid]
-                            else library.firstOrNull { it.name == exerciseName }
-                        val resolvedType = com.qingji.app.domain.TrainingTypeResolver.resolve(
+                        val presetId = uuid?.let { com.qingji.app.domain.AerobicLibrary.presetIdOf(it) }
+                        val libExercise = if (uuid != null && presetId == null) byUuid[uuid]
+                            else if (uuid == null) library.firstOrNull { it.name == exerciseName } else null
+                        val resolvedType = if (presetId != null)
+                            com.qingji.app.domain.ExerciseRecordType.CARDIO
+                        else com.qingji.app.domain.TrainingTypeResolver.resolve(
                             persistedRecordType = libExercise?.recordType, name = exerciseName,
                             englishName = libExercise?.englishName, exerciseType = libExercise?.exerciseType,
                             category = libExercise?.category, isStretch = libExercise?.isStretch ?: false,
@@ -457,7 +480,7 @@ class TrainingRepository(
                         ).type
                         PlanExercise(
                             dayId = dayId,
-                            exerciseUuid = libExercise?.uuid.orEmpty(),
+                            exerciseUuid = if (presetId != null) uuid.orEmpty() else libExercise?.uuid.orEmpty(),
                             exerciseNameSnapshot = exerciseName,
                             targetSets = t?.first ?: 3,
                             targetReps = t?.second ?: 10,
@@ -465,10 +488,12 @@ class TrainingRepository(
                             // 统一体系 V2.1：非力量动作写 recordType + 版本化目标 JSON
                             recordType = if (resolvedType == com.qingji.app.domain.ExerciseRecordType.STRENGTH)
                                 "" else resolvedType.key,
-                            targetConfigJson = if (cardioCfg != null)
-                                com.qingji.app.domain.TargetConfigJson.encode(
-                                    cardioCfg.copy(type = resolvedType)
-                                ) else "",
+                            targetConfigJson = if (resolvedType != com.qingji.app.domain.ExerciseRecordType.STRENGTH) {
+                                val cfg = cardioCfg ?: com.qingji.app.domain.TargetConfig(
+                                    type = resolvedType
+                                )
+                                com.qingji.app.domain.TargetConfigJson.encode(cfg.copy(type = resolvedType))
+                            } else "",
                             orderInDay = i
                         )
                     }
@@ -507,18 +532,20 @@ class TrainingRepository(
         sourceWeekday: Int,
         targetWeekdays: Collection<Int>,
         strategy: com.qingji.app.domain.PlanDayBatchCopier.Strategy
-    ) {
+    ): Int {
         val now = System.currentTimeMillis()
-        val ok = db.withTransaction {
-            val plan = planDao.findByUuid(planUuid) ?: return@withTransaction false
+        val applied = db.withTransaction {
+            val plan = planDao.findByUuid(planUuid) ?: return@withTransaction -1
             val days = planDayDao.findByPlan(planUuid)
-            val sourceDay = days.firstOrNull { it.weekday == sourceWeekday } ?: return@withTransaction false
+            val sourceDay = days.firstOrNull { it.weekday == sourceWeekday }
+                ?: return@withTransaction -1
             val sourceItems = planExerciseDao.findByDay(sourceDay.id)
                 .sortedBy { it.orderInDay }
-            if (sourceItems.isEmpty()) return@withTransaction false
+            // 空源日是无操作，不是版本冲突；UI 会给出明确提示。
+            if (sourceItems.isEmpty()) return@withTransaction 0
 
             val targets = targetWeekdays.distinct().filter { it in 1..7 && it != sourceWeekday }
-            if (targets.isEmpty()) return@withTransaction true
+            if (targets.isEmpty()) return@withTransaction 0
 
             targets.forEach { weekday ->
                 val targetDay = days.firstOrNull { it.weekday == weekday }
@@ -530,9 +557,12 @@ class TrainingRepository(
                         isRest = false
                     )
                 )
-                // 关键：只写 plan_exercise 不够，目标日原本是休息日时 UI 仍显示「休息」。
-                // 必须同步把 training_plan_day 改成训练日，并复制来源标题。
-                planDayDao.markDayTraining(targetDayId, sourceDay.title)
+                // 保留目标日自定义标题；只有目标本来是休息占位时才用来源标题，
+                // 避免把周一标题错误覆盖到周二/周三。
+                val targetTitle = targetDay?.title
+                    ?.takeIf { it.isNotBlank() && it != "休息" }
+                    ?: sourceDay.title
+                planDayDao.markDayTraining(targetDayId, targetTitle)
                 val existing = planExerciseDao.findByDay(targetDayId)
                 val toInsert = if (strategy == com.qingji.app.domain.PlanDayBatchCopier.Strategy.OVERWRITE) {
                     if (existing.isNotEmpty()) planExerciseDao.deleteByDayIds(listOf(targetDayId))
@@ -549,12 +579,20 @@ class TrainingRepository(
                 if (toInsert.isNotEmpty()) planExerciseDao.insertAll(toInsert)
             }
             // 改名法只用来推进 CAS 版本，让在途提案立即变 STALE。
-            planDao.casRename(planUuid, plan.name, plan.version, now) == 1
+            if (planDao.casRename(planUuid, plan.name, plan.version, now) != 1) -1 else targets.size
         }
-        if (!ok) throw com.qingji.app.domain.PlanVersionConflictException()
+        if (applied < 0) throw com.qingji.app.domain.PlanVersionConflictException()
+        return applied
     }
 
     fun observeTemplates(): Flow<List<TrainingTemplateEntity>> = templateDao.observeAll()
+
+    /** QJ-UNIFIED-REPAIR-V1：模板改名，不影响已套用出来的独立计划。 */
+    suspend fun renameTemplate(uuid: String, name: String) {
+        val trimmed = name.trim()
+        require(trimmed.isNotEmpty()) { "模板名不能为空" }
+        require(templateDao.rename(uuid, trimmed, System.currentTimeMillis()) == 1) { "模板不存在" }
+    }
 
     /** 保存当前训练日安排为模板；套用时永远生成新计划，模板本身不会被改动。 */
     suspend fun saveTemplate(name: String, days: List<TrainingTemplateData.TemplateDay>): String {

@@ -127,6 +127,7 @@ object QingJiRoutes {
     /** 2026-11-24：有氧动作库（302 条 CARDIO + 记录有氧预设） */
     const val AerobicLibrary = "aerobic_library"
     const val ExerciseFavorites = "exercise_favorites"
+    const val CustomExerciseManage = "custom_exercise_manage"
     const val ExerciseDetail = "exercise_detail/{uuid}"
     fun exerciseDetail(uuid: String) = "exercise_detail/$uuid"
     const val TrainingPlan = "training_plan"
@@ -167,7 +168,7 @@ object QingJiRoutes {
         Tools, CalorieConverter,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingActive, TrainingHistory,
-        ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, TrainingPlan, CustomPlanEdit, PersonalBest,
+        ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,
         Sleep,
         SelfDiscipline, SelfDisciplineGoals, SelfDisciplineGoalEdit, SelfDisciplineCheckin,
         SelfDisciplineUrge, SelfDisciplineDeviation, SelfDisciplineHistory, SelfDisciplineSettings

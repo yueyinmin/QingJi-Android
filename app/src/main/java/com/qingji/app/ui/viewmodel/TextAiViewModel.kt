@@ -13,6 +13,12 @@ import java.time.LocalDate
 class TextAiViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = QingJiRepository(app)
+    private val guard = RecognitionRequestGuard()
+    val busy: kotlinx.coroutines.flow.StateFlow<Boolean> = guard.busy
+    fun beginRecognition(): Boolean = guard.begin()
+    fun attachRecognition(job: kotlinx.coroutines.Job) = guard.attach(job)
+    fun endRecognition() = guard.end()
+    fun cancelRecognition() = guard.cancel()
 
     suspend fun recognize(input: String, date: LocalDate): Result<AiRecognitionResult> =
         repo.recognizeText(input, date)

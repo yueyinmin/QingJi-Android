@@ -66,7 +66,8 @@ class FoodDayDetailViewModel(app: Application) : AndroidViewModel(app) {
                 kcalPer100g = food.kcalPer100g,
                 protein = food.protein,
                 carb = food.carb,
-                fat = food.fat
+                fat = food.fat,
+                defaultGrams = food.servingGrams
             )
             onDone(ok)
         }

@@ -74,7 +74,8 @@ fun AerobicLibraryScreen(
     var sourceFilter by remember { mutableStateOf<String?>(null) }
 
     // 两套数据源合并；力量/柔韧预设必须先挡掉，再按规范化名称去重。
-    val cardioEntities = remember(all) { all.filter(AerobicLibrary::isAerobic) }
+    // 自有氧动作库只放系统内置动作；用户自建有氧动作走「我的自定义动作」管理页。
+    val cardioEntities = remember(all) { all.filter { it.isBuiltIn && AerobicLibrary.isAerobic(it) } }
     val presetEntities = remember(presets) {
         presets.filter(AerobicLibrary::isAerobicPreset).map(AerobicLibrary::fromPreset)
     }

@@ -1,0 +1,188 @@
+package com.qingji.app.ui.screen.training
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.local.entity.ExerciseEntity
+import com.qingji.app.data.local.entity.ExercisePreset
+import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.PageTopBar
+import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.DangerRed
+import com.qingji.app.ui.theme.Dimens
+import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiGreenDark
+import com.qingji.app.ui.theme.TextPrimary
+import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.viewmodel.ExerciseViewModel
+import kotlinx.coroutines.delay
+
+/**
+ * QJ-UNIFIED-REPAIR-V1：我的自定义动作统一管理。
+ * 只列 isBuiltIn=false 的 ExerciseEntity 和 category=自定义 的 ExercisePreset；
+ * 删除前后都走 Repository 的安全校验（系统动作、计划引用、训练草稿）。
+ */
+@Composable
+fun CustomExerciseManageScreen(
+    onBack: () -> Unit,
+    vm: ExerciseViewModel = viewModel()
+) {
+    val exercises by vm.customExercises.collectAsState()
+    val presets by vm.customPresets.collectAsState()
+    val message by vm.customMessage.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var pendingExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var pendingPreset by remember { mutableStateOf<ExercisePreset?>(null) }
+
+    LaunchedEffect(message) {
+        if (message.isNotBlank()) {
+            delay(2500)
+            vm.clearCustomMessage()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+        PageTopBar(title = "我的自定义动作", onBack = onBack)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.ScreenPadding)
+        ) {
+            Spacer(Modifier.height(10.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = TextPrimary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Dimens.ItemCorner))
+                    .background(CardWhite)
+                    .padding(12.dp),
+                decorationBox = { inner ->
+                    if (query.isEmpty()) Text("搜索自定义动作 / 预设", fontSize = 14.sp, color = TextSecondary)
+                    inner()
+                }
+            )
+            Spacer(Modifier.height(12.dp))
+
+            val q = query.trim()
+            val shownExercises = exercises.filter {
+                q.isBlank() || it.name.contains(q, ignoreCase = true) ||
+                    it.englishName.contains(q, ignoreCase = true)
+            }
+            SectionCard {
+                Text("自定义力量 / 有氧动作（${shownExercises.size}）", fontSize = 15.sp, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                if (shownExercises.isEmpty()) {
+                    Text("还没有自定义动作。训练时点「添加自定义动作」即可创建。", fontSize = 12.sp, color = TextSecondary)
+                }
+                shownExercises.forEach { e ->
+                    ManageRow(
+                        name = e.name,
+                        subtitle = if (com.qingji.app.domain.AerobicLibrary.isAerobic(e)) "有氧动作" else "力量动作",
+                        onDelete = { pendingExercise = e }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            val shownPresets = presets.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+            SectionCard {
+                Text("自定义运动预设（${shownPresets.size}）", fontSize = 15.sp, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                if (shownPresets.isEmpty()) {
+                    Text("还没有自定义运动预设。", fontSize = 12.sp, color = TextSecondary)
+                }
+                shownPresets.forEach { p ->
+                    ManageRow(
+                        name = p.name,
+                        subtitle = "MET ${p.met}",
+                        onDelete = { pendingPreset = p }
+                    )
+                }
+            }
+
+            if (message.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Text(message, fontSize = 12.sp, color = QingJiGreenDark)
+            }
+            Spacer(Modifier.height(Dimens.FabSpace))
+        }
+    }
+
+    pendingExercise?.let { e ->
+        AppDialog(
+            title = "删除自定义动作",
+            onDismiss = { pendingExercise = null },
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                vm.deleteCustomExercise(e.uuid)
+                pendingExercise = null
+            }
+        ) {
+            Text("确定删除「${e.name}」吗？系统动作、训练计划引用和未保存草稿中的动作不会被删除。历史训练记录保留原名称快照。", fontSize = 13.sp, color = TextSecondary)
+        }
+    }
+    pendingPreset?.let { p ->
+        AppDialog(
+            title = "删除运动预设",
+            onDismiss = { pendingPreset = null },
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                vm.deleteCustomPreset(p.id)
+                pendingPreset = null
+            }
+        ) {
+            Text("确定删除「${p.name}」吗？系统预设不会受影响。", fontSize = 13.sp, color = TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun ManageRow(name: String, subtitle: String, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(name, fontSize = 14.sp, color = TextPrimary)
+            Text(subtitle, fontSize = 11.sp, color = TextSecondary)
+        }
+        Text(
+            text = "删除",
+            fontSize = 13.sp,
+            color = DangerRed,
+            modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}

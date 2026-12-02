@@ -415,6 +415,11 @@ class QingJiRepository(
             )
         )
 
+    /** QJ-UNIFIED-REPAIR-V1：只删用户自建运动预设，系统预设按 category 保护。 */
+    suspend fun deleteCustomExercisePreset(id: Long): Result<Unit> = runCatching {
+        require(db.exercisePresetDao().deleteCustomById(id) == 1) { "只能删除自建运动预设" }
+    }
+
     /** v3.3.0：「最近」页签的数据源，界面里再去重、按这个顺序排。 */
     fun observeRecentExercises(limit: Int = 60) =
         db.exerciseLogDao().observeRecent(limit)
@@ -498,7 +503,8 @@ class QingJiRepository(
         kcalPer100g: Double,
         protein: Double,
         carb: Double,
-        fat: Double
+        fat: Double,
+        defaultGrams: Double = 100.0
     ): Boolean {
         if (name.isBlank()) return false
         val trimmed = name.trim()
@@ -511,6 +517,7 @@ class QingJiRepository(
                 carbPer100g = carb,
                 fatPer100g = fat,
                 source = "user",
+                defaultGrams = defaultGrams,
                 category = com.qingji.app.domain.FoodCategory.guess(trimmed)
             )
         )

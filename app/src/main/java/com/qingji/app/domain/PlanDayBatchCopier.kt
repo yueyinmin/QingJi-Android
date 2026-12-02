@@ -31,7 +31,10 @@ object PlanDayBatchCopier {
         targets.forEach { target ->
             val existing = result.firstOrNull { it.weekday == target }
             val copied = when (strategy) {
-                Strategy.OVERWRITE -> source.deepCopy(weekday = target)
+                // 覆盖只替换动作，不覆盖目标日自定义标题；休息占位才用来源标题。
+                Strategy.OVERWRITE -> source.deepCopy(weekday = target).copy(
+                    title = existing?.title?.takeIf { it.isNotBlank() && it != "休息" } ?: source.title
+                )
                 Strategy.MERGE -> merge(source, existing, target)
             }
             result = if (existing == null) {

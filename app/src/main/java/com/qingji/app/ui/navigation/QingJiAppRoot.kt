@@ -563,8 +563,8 @@ fun QingJiAppRoot(
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
                             // V2：点水滴只开弹层，不再直接写 200ml
                             onOpenWaterSheet = openWaterSheet,
-                            // v1.0.6：运动卡片的「+ 记一次」走二级页，才能填步数 / 公里
-                            onOpenExercise = { navController.navigate(QingJiRoutes.ExercisePicker) },
+                            // QJ-UNIFIED-REPAIR-V1：进展页运动卡也走共享二级入口，与首页一致。
+                            onOpenExercise = openExerciseChoiceSheet,
                             // v1.3.7：改一条有氧记录。用类型名找预设拿 id，
                             // 自建/已删的预设找不到就回去让用户重新记，不跳到空白确认页。
                             onEditExercise = { log ->
@@ -631,6 +631,7 @@ fun QingJiAppRoot(
                             onOpenAerobicLibrary = { navController.navigate(QingJiRoutes.AerobicLibrary) },
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
                             onOpenFavorites = { navController.navigate(QingJiRoutes.ExerciseFavorites) },
+                            onOpenCustomExerciseManage = { navController.navigate(QingJiRoutes.CustomExerciseManage) },
                             onOpenPersonalBest = { navController.navigate(QingJiRoutes.PersonalBest) },
                             onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDiscipline) },
                             onOpenSelfDisciplineSettings = { navController.navigate(QingJiRoutes.SelfDisciplineSettings) },
@@ -784,7 +785,15 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
-                            onOpenAiAdvice = { navController.navigate(QingJiRoutes.aiChat("饮食复盘")) }
+                            onOpenAiAdvice = { dateIso ->
+                                val target = runCatching { java.time.LocalDate.parse(dateIso) }
+                                    .getOrDefault(com.qingji.app.domain.AppClock.today())
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(
+                                        com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(target)
+                                    )
+                                )
+                            }
                         )
                     }
                     composable(QingJiRoutes.UserBrandManage) {
@@ -843,7 +852,13 @@ fun QingJiAppRoot(
                             mealType = entry.arguments?.getString("mealType").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenDiary = { id -> navController.navigate(QingJiRoutes.diaryEdit(id)) },
-                            onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("饮食页")) }
+                            onOpenAiChat = { date ->
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(
+                                        com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date)
+                                    )
+                                )
+                            }
                         )
                     }
                     // v3.3.0 运动模块：二级选运动 → 三级确认记录
@@ -935,6 +950,11 @@ fun QingJiAppRoot(
                                     }
                                 }
                             }
+                        )
+                    }
+                    composable(QingJiRoutes.CustomExerciseManage) {
+                        com.qingji.app.ui.screen.training.CustomExerciseManageScreen(
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable(QingJiRoutes.ExerciseFavorites) {
@@ -1128,7 +1148,11 @@ fun QingJiAppRoot(
                 showAddSheet = false
                 showWaterSheet = true
             },
-            // 运动入口统一为二级弹窗：先收起「+」面板，再显示记录有氧/开始训练选择。
+            // 用户确认保留「记录有氧 / 开始训练」直达卡：必须真实接线，不能只留空回调。
+            // AddRecordSheet 的 go() 会先收起弹层，这里只负责导航。
+            onAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
+            // 保留兼容：首页七天卡等仍使用共享二级弹窗；记一笔不再经过它。
             onExercise = {
                 showAddSheet = false
                 openExerciseChoiceSheet()

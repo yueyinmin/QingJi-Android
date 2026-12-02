@@ -177,4 +177,35 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
             onDone(ok)
         }
     }
+
+    // ---------- QJ-UNIFIED-REPAIR-V1：我的自定义动作管理 ----------
+    private val _customMessage = kotlinx.coroutines.flow.MutableStateFlow("")
+    val customMessage: StateFlow<String> = _customMessage
+
+    fun clearCustomMessage() { _customMessage.value = "" }
+
+    /** 用户创建的力量/有氧动作（isBuiltIn=false），公共动作库不再混入。 */
+    val customExercises: StateFlow<List<com.qingji.app.data.local.entity.ExerciseEntity>> =
+        trainingRepo.observeExercises()
+            .map { list -> list.filter { !it.isBuiltIn } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 用户自建运动预设（category=自定义），和系统预设隔离。 */
+    val customPresets: StateFlow<List<com.qingji.app.data.local.entity.ExercisePreset>> =
+        presets.map { list -> list.filter { it.category == com.qingji.app.domain.ExerciseCalculator.CUSTOM_CATEGORY } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun deleteCustomExercise(uuid: String) {
+        viewModelScope.launch {
+            _customMessage.value = trainingRepo.deleteCustomExerciseChecked(uuid)
+                .fold({ "已删除自定义动作" }) { it.message ?: "删除失败" }
+        }
+    }
+
+    fun deleteCustomPreset(id: Long) {
+        viewModelScope.launch {
+            _customMessage.value = repo.deleteCustomExercisePreset(id)
+                .fold({ "已删除自定义运动预设" }) { it.message ?: "删除失败" }
+        }
+    }
 }

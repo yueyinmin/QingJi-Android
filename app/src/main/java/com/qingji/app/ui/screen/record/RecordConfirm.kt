@@ -458,7 +458,9 @@ fun FoodRefinePanel(
                             color = QingJiGreenDark,
                             modifier = Modifier
                                 .clickable {
-                                    val next = operations.filterNot { op -> op.clientId == change.clientId }
+                                    val next = operations.filterNot { op ->
+                                        op.clientId == change.clientId && op.op == change.op
+                                    }
                                     operations = next
                                     preview = recompute(next, overwriteUserEdited)
                                 }

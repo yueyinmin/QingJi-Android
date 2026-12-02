@@ -149,4 +149,53 @@ class ExerciseEntryRoutingTest {
         assertNotEquals(QingJiRoutes.ExercisePicker, QingJiRoutes.AerobicLibrary)
         assertNotEquals(QingJiRoutes.ExercisePicker, QingJiRoutes.TrainingActive)
     }
+    @Test
+    fun repairDirectSportCardsAreWiredInRoot() {
+        val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        val addBlock = root.substringAfter("if (showAddSheet)")
+            .substringBefore("if (showExerciseChoiceSheet)")
+        assertTrue("记一笔记录有氧必须真实接线", addBlock.contains("onAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) }"))
+        assertTrue("记一笔开始训练必须真实接线", addBlock.contains("onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) }"))
+    }
+
+    @Test
+    fun repairProgressExerciseEntryUsesSharedSheet() {
+        val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        val progressBlock = root.substringAfter("composable(QingJiTab.Progress.route)")
+            .substringBefore("composable(QingJiTab.Diary.route)")
+        assertTrue("进展页运动入口不得再回退旧 ExercisePicker", !progressBlock.contains("onOpenExercise = { navController.navigate(QingJiRoutes.ExercisePicker) }"))
+        assertTrue("进展页运动入口应复用共享二级弹层", progressBlock.contains("onOpenExercise = openExerciseChoiceSheet"))
+    }
+
+    @Test
+    fun repairPublicLibrariesExcludeCustomExercises() {
+        val strength = sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingLibraryScreens.kt")
+        val aerobic = sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/AerobicLibraryScreen.kt")
+        assertTrue("力训公共库必须按 isBuiltIn 过滤", strength.contains(".filter { it.isBuiltIn }"))
+        assertTrue("有氧公共库必须按 isBuiltIn 过滤", aerobic.contains("it.isBuiltIn && AerobicLibrary.isAerobic(it)"))
+    }
+
+    @Test
+    fun repairRecognitionDateAndAiContext() {
+        val text = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/TextAiScreen.kt")
+        val image = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        val voice = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt")
+        assertTrue(text.contains("vm.recognize(input.trim(), recordDate)"))
+        assertTrue(image.contains("vm.recognize(info.base64, recordDate)"))
+        assertTrue(voice.contains("vm.recognize(recognizedText.trim(), recordDate)"))
+        val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        assertTrue(root.contains("AiAnalysisLauncher.contextFor(target)"))
+        assertTrue(root.contains("AiAnalysisLauncher.contextFor(date)"))
+    }
+
+    @Test
+    fun repairRecognitionGuardsAndTiming() {
+        val guard = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/RecognitionRequestGuard.kt")
+        assertTrue(guard.contains("AtomicBoolean") && guard.contains("cancel()"))
+        val perf = sourceOf("app/src/main/java/com/qingji/app/data/remote/RecognitionPerf.kt")
+        assertTrue(perf.contains("RecognitionPerf") && perf.contains("stage"))
+        val confirm = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/RecordConfirm.kt")
+        assertTrue(confirm.contains("op.clientId == change.clientId && op.op == change.op"))
+    }
+
 }
