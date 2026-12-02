@@ -77,7 +77,10 @@ object AiRecognitionParser {
                 mealType = mealTypeOf(obj),
                 items = emptyList(),
                 totalKcal = 0.0,
-                advice = advice.ifBlank { "这次没拆出食物条目。补充一句「上面是…下面是…」再试，或手动搜索。" },
+                advice = buildString {
+                    if (advice.isNotBlank()) append(advice.trim()).append('\n')
+                    append("这次没拆出食物条目。补充一句「上面是…下面是…」再试，或手动搜索。")
+                },
                 needClarify = true
             )
         }
