@@ -29,10 +29,21 @@ object AiRecognitionParser {
             val name = item.optString("name", "").trim()
             if (name.isEmpty()) continue
 
-            val rawGrams = item.optDouble("grams", AiResultRules.DEFAULT_GRAMS)
+            val rawGrams = item.optDouble("grams", -1.0)
             val rawKcal = item.optDouble("kcal", 0.0)
-            val grams = AiResultRules.saneGrams(rawGrams)
-            var confidence = AiResultRules.saneConfidence(item.optDouble("confidence", 0.5))
+            if (rawGrams <= 0.0) notes.add("「$name」没有份量，已按常见份量估算，请核对")
+            val grams = AiResultRules.saneGrams(
+                if (rawGrams > 0.0) rawGrams else AiResultRules.DEFAULT_GRAMS
+            )
+            var confidence = AiResultRules.saneConfidence(
+                item.optDouble("confidence", if (rawGrams <= 0.0) 0.4 else 0.5)
+            )
+            val rawSource = item.optString("nutrition_source", "").ifBlank { item.optString("nutritionSource", "") }
+            var nutritionSource = when (rawSource.lowercase()) {
+                "catalog", "label" -> rawSource.lowercase()
+                else -> "estimate"
+            }
+            if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
 
             val overKcal = rawKcal.isFinite() && rawGrams > 0.0 &&
                 rawKcal / rawGrams * 100.0 > AiResultRules.MAX_KCAL_PER_100G
@@ -50,7 +61,8 @@ object AiRecognitionParser {
                     proteinG = AiResultRules.saneMacro(item.optDouble("protein_g", 0.0)),
                     carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0)),
                     fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0)),
-                    confidence = confidence
+                    confidence = confidence,
+                    nutritionSource = nutritionSource
                 )
             )
         }
@@ -83,7 +95,7 @@ object AiRecognitionParser {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         if (start < 0 || end <= start) {
-            throw AiException("AI 返回的不是 JSON，无法自动拆条：${text.take(120)}")
+            throw AiException("PARSE:AI 返回的不是 JSON，无法自动拆条")
         }
         return text.substring(start, end + 1)
     }

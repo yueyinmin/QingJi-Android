@@ -1,0 +1,77 @@
+package com.qingji.app.data.remote.ai
+
+import com.qingji.app.data.remote.AiFoodItem
+import com.qingji.app.data.remote.AiRecognitionResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** QJ-UNIFIED-REPAIR-V2 第二部分：初次识别质量与可观测性回归。 */
+class AiRecognitionQualityTest {
+
+    private fun item(name: String, grams: Double, kcal: Double = 100.0, confidence: Double = 0.9) =
+        AiFoodItem(name, "", grams, kcal, 5.0, 10.0, 3.0, confidence)
+
+    @Test
+    fun `parser读取营养来源并压低估算置信度`() {
+        val json = """{"meal_type":"lunch","items":[{"name":"米饭","grams":150,"kcal":174,"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.9,"nutrition_source":"catalog"},{"name":"神秘炖菜","grams":200,"kcal":220,"protein_g":8,"carb_g":20,"fat_g":8,"confidence":0.9,"nutrition_source":"estimate"}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals("catalog", result.items[0].nutritionSource)
+        assertEquals("estimate", result.items[1].nutritionSource)
+        assertTrue(result.items[1].confidence <= 0.59)
+    }
+
+    @Test
+    fun `缺份量时按常见份量估算并降低置信度`() {
+        val json = """{"meal_type":"lunch","items":[{"name":"鸡蛋","kcal":72,"protein_g":6,"carb_g":1,"fat_g":5,"confidence":0.9,"nutrition_source":"catalog"}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals(100.0, result.items[0].grams, 0.01)
+        assertTrue(result.items[0].confidence <= 0.4)
+        assertTrue(result.advice.contains("份量"))
+    }
+
+    @Test
+    fun `少量调味料并入主菜不单独成条`() {
+        val result = AiRecognitionResult(
+            mealType = "lunch",
+            items = listOf(item("番茄炒蛋", 250.0, 300.0), item("食用油", 8.0, 72.0)),
+            totalKcal = 372.0, advice = "", needClarify = false
+        )
+        val cleaned = AiRecognitionSanitizer.sanitize(result)
+        assertEquals(1, cleaned.items.size)
+        assertEquals(258.0, cleaned.items[0].grams, 0.01)
+        assertEquals(372.0, cleaned.items[0].kcal, 0.01)
+        assertTrue(cleaned.advice.contains("调味料"))
+    }
+
+    @Test
+    fun `原料被误拆时保留记录但降置信度`() {
+        val result = AiRecognitionResult(
+            mealType = "lunch",
+            items = listOf(item("番茄炒蛋", 250.0), item("番茄", 50.0)),
+            totalKcal = 150.0, advice = "", needClarify = false
+        )
+        val cleaned = AiRecognitionSanitizer.sanitize(result)
+        assertEquals(2, cleaned.items.size)
+        assertTrue(cleaned.items[1].confidence <= 0.4)
+        assertTrue(cleaned.advice.contains("原料"))
+    }
+
+    @Test
+    fun `提示词明确多菜独立且禁止编造营养`() {
+        val source = File("app/src/main/java/com/qingji/app/data/remote/ai/AiPrompts.kt").readText()
+        assertTrue(source.contains("即使写在同一句话"))
+        assertTrue(source.contains("禁止凭空编造精确数字"))
+        assertTrue(source.contains("nutrition_source"))
+        assertTrue(source.contains("每一道独立菜各一条"))
+    }
+
+    @Test
+    fun `仓储层包含解析重试与parse match埋点`() {
+        val source = File("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt").readText()
+        assertTrue(source.contains("attempt == 0 && e.message?.startsWith(\"PARSE:/")"))
+        assertTrue(source.contains("RecognitionPerf.stage(requestId, \"parse\")"))
+        assertTrue(source.contains("RecognitionPerf.stage(requestId, \"match\")"))
+    }
+}

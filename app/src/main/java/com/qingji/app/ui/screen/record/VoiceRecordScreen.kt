@@ -88,6 +88,7 @@ fun VoiceRecordScreen(
     // AI 专项：以前语音页完全不接 advice，低置信度 / 异常说明在这儿是哑的。
     // 文字页和图片页都有，补齐同一套状态，仍只显示一条、不堆叠。
     var advice by remember { mutableStateOf("") }
+    var needClarify by remember { mutableStateOf(false) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
@@ -277,12 +278,13 @@ fun VoiceRecordScreen(
                             errorText = ""
                             advice = ""
                             com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
-                            vm.recognize(recognizedText.trim(), recordDate).fold(
+                            vm.recognize(recognizedText.trim(), recordDate, perfId).fold(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())
                                     mealType = data.mealType
                                     advice = data.advice
+                                    needClarify = data.needClarify
                                     com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)
                                 },
                                 onFailure = { e ->
@@ -306,7 +308,7 @@ fun VoiceRecordScreen(
             Spacer(Modifier.height(12.dp))
 
             if (advice.isNotBlank()) {
-                HintBox(text = advice)
+                HintBox(text = (if (needClarify) "⚠ 信息不足：" else "") + advice, isError = needClarify)
                 Spacer(Modifier.height(8.dp))
             }
             if (errorText.isNotBlank()) {

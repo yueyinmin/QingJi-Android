@@ -118,7 +118,9 @@ data class EditableItem(
     /** V2：拆分/合并来源关系，用于展示与撤销追踪。 */
     val sourceClientIds: List<String> = emptyList(),
     /** V2：最近一次修订原因。 */
-    val changeReason: String = ""
+    val changeReason: String = "",
+    /** 初次识别营养来源：catalog / estimate / label。 */
+    val nutritionSource: String = "estimate"
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -134,7 +136,8 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         fatG = oneDecimal(it.fatG),
         confidence = it.confidence,
         amountText = it.amountText,
-        aiName = it.name
+        aiName = it.name,
+        nutritionSource = it.nutritionSource
     )
 }
 
@@ -277,7 +280,8 @@ fun List<EditableItem>.mergeRefineResult(result: FoodRefineApplyResult): List<Ed
                 userEdited = false,
                 baseRevision = refined.baseRevision,
                 sourceClientIds = refined.sourceClientIds,
-                changeReason = refined.changeReason
+                changeReason = refined.changeReason,
+                nutritionSource = "estimate"
             )
         } else {
             original.copy(
@@ -292,7 +296,8 @@ fun List<EditableItem>.mergeRefineResult(result: FoodRefineApplyResult): List<Ed
                 baseRevision = refined.baseRevision,
                 editedFields = emptySet(),
                 sourceClientIds = refined.sourceClientIds,
-                changeReason = refined.changeReason
+                changeReason = refined.changeReason,
+                nutritionSource = original.nutritionSource
             ).rebase()
         }
     }
@@ -747,7 +752,16 @@ private fun EditableFoodRow(
         }
         if (status != null) {
             Spacer(Modifier.height(6.dp))
-            Text(text = status, fontSize = 11.sp, color = DangerRed)
+            Text(
+                text = status,
+                fontSize = 11.sp,
+                // 数据自洽只是估算不准时不用红字，红色留给真正的校验错误。
+                color = if (issue != null) DangerRed else TextSecondary
+            )
+        }
+        if (item.nutritionSource == "estimate" && issue == null) {
+            Spacer(Modifier.height(2.dp))
+            Text("未命中食物库 · 营养为估算", fontSize = 11.sp, color = TextSecondary)
         }
 
         // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份

@@ -20,8 +20,8 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
     fun endRecognition() = guard.end()
     fun cancelRecognition() = guard.cancel()
 
-    suspend fun recognize(input: String, date: LocalDate): Result<AiRecognitionResult> =
-        repo.recognizeText(input, date)
+    suspend fun recognize(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> =
+        repo.recognizeText(input, date, requestId)
 
     /** v3.4.0：保存这一餐时顺手记下用户改过的名字，下次识别自动套用。 */
     suspend fun save(

@@ -225,26 +225,47 @@ class QingJiRepository(
         systemPrompt: String,
         userMessage: AiMessage,
         temperature: Double,
-        forceJsonObject: Boolean
-    ): Result<AiRecognitionResult> = try {
-        val response = aiProvider.generate(
-            AiRequest(
-                config = config,
-                key = key,
-                messages = listOf(AiMessage.system(systemPrompt), userMessage),
-                temperature = temperature,
-                forceJsonObject = forceJsonObject
-            )
-        )
-        Result.success(AiRecognitionParser.parse(response.content))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: AiError) {
-        Result.failure(e.toLegacy())
-    } catch (e: AiException) {
-        Result.failure(e)
-    } catch (e: Exception) {
-        Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
+        forceJsonObject: Boolean,
+        requestId: String = "",
+        maxTokens: Int? = null
+    ): Result<AiRecognitionResult> {
+        var lastFailure: Result<AiRecognitionResult>? = null
+        for (attempt in 0 until 2) {
+            try {
+                val response = aiProvider.generate(
+                    AiRequest(
+                        config = config,
+                        key = key,
+                        messages = listOf(AiMessage.system(systemPrompt), userMessage),
+                        temperature = temperature,
+                        maxTokens = maxTokens,
+                        forceJsonObject = forceJsonObject
+                    )
+                )
+                if (requestId.isNotBlank()) {
+                    com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "network")
+                }
+                val parsed = AiRecognitionParser.parse(response.content)
+                if (requestId.isNotBlank()) {
+                    com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "parse")
+                }
+                return Result.success(parsed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AiError) {
+                lastFailure = Result.failure(e.toLegacy())
+                if (attempt == 0 && (e.retryable || e.message?.contains("JSON") == true)) continue
+                return lastFailure!!
+            } catch (e: AiException) {
+                lastFailure = Result.failure(e)
+                // 只重试一次可恢复的解析失败；网络/配置错误按原样返回，不重复扣额度。
+                if (attempt == 0 && e.message?.startsWith("PARSE:") == true) continue
+                return lastFailure!!
+            } catch (e: Exception) {
+                return Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
+            }
+        }
+        return lastFailure ?: Result.failure(AiException("AI 结果解析失败，请重试"))
     }
 
     private fun AiError.toLegacy(): AiException =
@@ -1122,7 +1143,7 @@ class QingJiRepository(
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
-            return Result.success(correctWithLocalFood(result.getOrThrow()))
+            return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         }
         return result
     }
@@ -1263,16 +1284,17 @@ class QingJiRepository(
      * v3.4.0：先套用用户的名字纠错，再拿改后的名字去本地库匹配，
      * 否则「改了名却还是按 AI 原名算热量」会让人以为改了没用。
      */
-    private suspend fun correctWithLocalFood(result: AiRecognitionResult): AiRecognitionResult {
+    private suspend fun correctWithLocalFood(result: AiRecognitionResult, requestId: String = ""): AiRecognitionResult {
+        val sanitized = com.qingji.app.data.remote.ai.AiRecognitionSanitizer.sanitize(result)
         val corrections = try {
             SettingsStore.observe(context).first().aiNameCorrections
         } catch (e: Exception) {
             ""
         }
         val renamed = if (corrections.isBlank()) {
-            result
+            sanitized
         } else {
-            result.copy(
+            sanitized.copy(
                 items = result.items.map {
                     it.copy(name = com.qingji.app.domain.AiNameCorrections.apply(corrections, it.name))
                 }
@@ -1330,10 +1352,15 @@ class QingJiRepository(
                     kcal = per.kcal,
                     proteinG = per.protein,
                     carbG = per.carb,
-                    fatG = per.fat
+                    fatG = per.fat,
+                    nutritionSource = "catalog"
                 )
             } else {
-                item.copy(grams = grams, kcal = NutritionMatch.saneKcal(item.kcal, grams))
+                item.copy(
+                    grams = grams,
+                    kcal = NutritionMatch.saneKcal(item.kcal, grams),
+                    nutritionSource = item.nutritionSource.ifBlank { "estimate" }
+                )
             }
         }
         // v1.3.10 兜底：命不中库（或命中的库条目本身宏量全 0）时，AI 偷懒只给热量，
@@ -1359,6 +1386,9 @@ class QingJiRepository(
                 val per = NutritionMatch.compute(exact.second, item.grams)
                 item.copy(proteinG = per.protein, carbG = per.carb, fatG = per.fat)
             }
+        }
+        if (requestId.isNotBlank()) {
+            com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "match")
         }
         return auditNutritionConsistency(
             renamed.copy(items = backfilled, totalKcal = backfilled.sumOf { it.kcal })
@@ -1405,7 +1435,7 @@ class QingJiRepository(
      * 文字识别。发起请求前先做三道检查：没配置 / 没启用 / 超上限。
      * 只有真正调用成功才计数，失败不扣额度。
      */
-    suspend fun recognizeText(input: String, date: LocalDate): Result<AiRecognitionResult> {
+    suspend fun recognizeText(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> {
         val config = getAiConfig()
             ?: return Result.failure(AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次"))
         if (!config.enabled) {
@@ -1422,9 +1452,11 @@ class QingJiRepository(
             config = config,
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
-            userMessage = AiMessage.user(input),
+            userMessage = AiMessage.user(input.take(800)),
             temperature = 0.1,
-            forceJsonObject = true
+            forceJsonObject = true,
+            requestId = requestId,
+            maxTokens = 800
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
@@ -1458,20 +1490,22 @@ class QingJiRepository(
     }
 
     /** 图片识别（M3.2）。成功才计一次 AI 调用，失败不扣额度。 */
-    suspend fun recognizeImage(base64Jpeg: String, date: LocalDate): Result<AiRecognitionResult> = try {
+    suspend fun recognizeImage(base64Jpeg: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
         val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（优先遵守）：\n" + buildRecognitionRules()
         val result = recognizeWithProvider(
             config = config,
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
-            userMessage = AiMessage.userImage("识别这份食物并估算份量", base64Jpeg),
+            userMessage = AiMessage.userImage("识别这份食物并估算份量，多道独立菜请逐条输出", base64Jpeg),
             temperature = 0.1,
-            forceJsonObject = false
+            forceJsonObject = false,
+            requestId = requestId,
+            maxTokens = 800
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
-            Result.success(correctWithLocalFood(result.getOrThrow()))
+            Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         } else {
             result
         }

@@ -82,9 +82,11 @@ fun ImageRecordScreen(
     var imageInfo by remember { mutableStateOf<ImageRecorder.ImageResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var perfId by remember { mutableStateOf("") }
+    val compressionGuard = remember { com.qingji.app.ui.viewmodel.RecognitionRequestGuard() }
     val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
+    var needClarify by remember { mutableStateOf(false) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
@@ -96,10 +98,12 @@ fun ImageRecordScreen(
     // 或者干脆读不了，就报「打不开这张图片」。
     // 现在只读 uri 一次，先抢成本地文件；压缩、预览、留档全部走文件。
     fun handleUri(uri: android.net.Uri) {
+        compressionGuard.cancel()
         previewUri = uri
         errorText = ""
         perfId = com.qingji.app.data.remote.RecognitionPerf.start("image")
-        scope.launch {
+        val job = scope.launch {
+            if (!compressionGuard.begin()) return@launch
             isLoading = true
             com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "copy_source")
             ImageRecorder.copyToStable(context, uri).fold(
@@ -113,7 +117,9 @@ fun ImageRecordScreen(
                 onFailure = { e -> errorText = e.message ?: "打不开这张图片" }
             )
             isLoading = false
+            compressionGuard.end()
         }
+        compressionGuard.attach(job)
     }
 
     val takePicture = rememberLauncherForActivityResult(
@@ -233,12 +239,13 @@ fun ImageRecordScreen(
                         val job = scope.launch {
                             isLoading = true
                             errorText = ""
-                            vm.recognize(info.base64, recordDate).fold(
+                            vm.recognize(info.base64, recordDate, rid).fold(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())
                                     mealType = data.mealType
                                     advice = data.advice
+                                    needClarify = data.needClarify
                                     com.qingji.app.data.remote.RecognitionPerf.finish(rid, data.items.size)
                                 },
                                 onFailure = { e ->
@@ -281,7 +288,7 @@ fun ImageRecordScreen(
 
             if (advice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                HintBox(text = "AI 说明：$advice")
+                HintBox(text = (if (needClarify) "⚠ 信息不足：" else "AI 说明：") + advice, isError = needClarify)
             }
 
             if (items.isNotEmpty()) {

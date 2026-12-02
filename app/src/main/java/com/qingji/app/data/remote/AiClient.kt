@@ -19,7 +19,9 @@ data class AiFoodItem(
     val proteinG: Double,
     val carbG: Double,
     val fatG: Double,
-    val confidence: Double
+    val confidence: Double,
+    /** catalog=命中本地食物库；estimate=AI 估算；label=包装标签。 */
+    val nutritionSource: String = "estimate"
 )
 
 /** 一次识别的完整结果。 */

@@ -120,7 +120,7 @@ fun TextAiScreen(
                             isLoading = true
                             errorText = ""
                             com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
-                            val result = vm.recognize(input.trim(), recordDate)
+                            val result = vm.recognize(input.trim(), recordDate, perfId)
                             isLoading = false
                             vm.endRecognition()
                             result.fold(
