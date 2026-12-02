@@ -108,6 +108,14 @@ class ExerciseEntryRoutingTest {
     }
 
     @Test
+    fun dailyReviewChipUsesStableLabelAndSelectedDate() {
+        val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
+        assertTrue("复盘胶囊文案必须固定为复盘今日", source.contains("text = s(\"复盘今日\")"))
+        assertFalse("复盘胶囊不得再把日期拼进文案", source.contains("复盘\${state.date}"))
+        assertTrue("复盘目标仍应传当前选中日期", source.contains("onOpenDailyReview(state.date)"))
+    }
+
+    @Test
     fun choiceBranchesDoNotUseLegacyPickerRoute() {
         val choiceBlock = rootSource
             .substringAfter("if (showExerciseChoiceSheet)")

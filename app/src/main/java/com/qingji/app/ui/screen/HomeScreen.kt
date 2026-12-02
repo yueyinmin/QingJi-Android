@@ -341,9 +341,13 @@ fun HomeScreen(
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = s(if (state.date == today) "复盘今天" else "复盘${state.date}"),
+                        // 文案固定，不把选中日期拼进来：历史日期下长文案会挤压「当日记录」行。
+                        // 复盘目标仍是 state.date —— 对当前查看的那一天来说，它就是「今日」。
+                        text = s("复盘今日"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
@@ -356,6 +360,8 @@ fun HomeScreen(
                         text = s("复盘本周"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
@@ -368,6 +374,8 @@ fun HomeScreen(
                     text = s("✦ AI 管家"),
                     fontSize = 11.sp,
                     color = QingJiGreenDark,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(QingJiGreenLight)
