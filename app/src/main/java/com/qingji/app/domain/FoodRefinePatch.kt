@@ -17,27 +17,40 @@ package com.qingji.app.domain
  * ============================================================
  */
 
-/** 补丁支持的操作类型。 */
+/** 补丁支持的操作类型。V2 兼容 V1 的旧常量。 */
 object FoodRefineOps {
+    const val UPDATE = "UPDATE"
+    const val SCALE = "SCALE"
+    const val SPLIT = "SPLIT"
+    const val MERGE = "MERGE"
+    const val ADD = "ADD"
+    const val DELETE = "DELETE"
+
+    // V1 兼容别名
     const val SCALE_QUANTITY = "SCALE_QUANTITY"
     const val SET_QUANTITY = "SET_QUANTITY"
     const val RENAME = "RENAME"
     const val REMOVE = "REMOVE"
 
-    /** 比例上限：超过 10 倍视为模型算飞了，不应用。 */
     const val MAX_SCALE = 10.0
-    /** 份量上限，与 NutritionMatch.saneGrams 的口径一致。 */
     const val MAX_GRAMS = 3000.0
+    const val MAX_KCAL = 5000.0
+    const val MAX_MACRO = 1000.0
 
-    val ALL = listOf(SCALE_QUANTITY, SET_QUANTITY, RENAME, REMOVE)
+    val ALL = listOf(UPDATE, SCALE, SPLIT, MERGE, ADD, DELETE)
 }
 
-/** 发给 AI 的一条「当前识别结果」摘要，不含营养数值（营养由本地算）。 */
+/** 发给 AI 的当前条目摘要。V2 带上营养上下文，便于拆分/合并时独立估算。 */
 data class RefineRequestItem(
     val clientId: String,
     val name: String,
     val grams: Double,
-    val userEdited: Boolean = false
+    val kcal: Double = 0.0,
+    val proteinG: Double = 0.0,
+    val carbG: Double = 0.0,
+    val fatG: Double = 0.0,
+    val userEdited: Boolean = false,
+    val editedFields: Set<String> = emptySet()
 )
 
 /** 应用器视角的一条食物条目。 */
@@ -50,49 +63,76 @@ data class RefineItem(
     val carbG: Double,
     val fatG: Double,
     val userEdited: Boolean = false,
-    val baseRevision: Int = 0
+    val baseRevision: Int = 0,
+    val confidence: Double = 1.0,
+    val sourceClientIds: List<String> = emptyList(),
+    val changeReason: String = "",
+    /** 字段级手动修改保护：AI 默认不得覆盖这些字段。 */
+    val editedFields: Set<String> = emptySet()
+)
+
+/** V2 补丁里新增/拆分/合并产生的一条条目；营养字段允许缺省，由应用器推断。 */
+data class RefineItemPatch(
+    val clientId: String,
+    val name: String,
+    val grams: Double,
+    val kcal: Double? = null,
+    val proteinG: Double? = null,
+    val carbG: Double? = null,
+    val fatG: Double? = null,
+    val confidence: Double? = null,
+    val sourceClientIds: List<String> = emptyList(),
+    val changeReason: String = ""
 )
 
 /**
  * AI 返回的单条补丁。
- * [value] 的含义随 op 变化：SCALE_QUANTITY=倍数(0.5)，SET_QUANTITY=目标克数(125)，
- * RENAME=新名字，REMOVE 忽略。AI 永远不提供 kcal/三大营养素字段。
+ * V1: clientId/op/targetField/originalValue/value/reason。
+ * V2: sourceClientId(s)/items/changeReason，op 可为 UPDATE/SCALE/SPLIT/MERGE/ADD/DELETE。
+ * [value] 对 V1 的含义：SCALE_QUANTITY=倍数，SET_QUANTITY=目标克数，RENAME=新名字。
  */
 data class FoodRefineOperation(
     val clientId: String,
     val op: String,
-    val targetField: String,
-    val originalValue: String,
-    val value: String,
-    val reason: String
+    val targetField: String = "",
+    val originalValue: String = "",
+    val value: String = "",
+    val reason: String = "",
+    val items: List<RefineItemPatch> = emptyList(),
+    val sourceClientIds: List<String> = emptyList(),
+    val changeReason: String = ""
 )
 
 /** AI 返回的完整补丁包。 */
 data class FoodRefinePatch(
     val patchId: String,
     val baseRevision: Int,
+    /** V2 语义：软提示。有 operations 时仍应用，提示展示为「部分不确定」。 */
     val needClarify: Boolean,
     val clarification: String,
-    val operations: List<FoodRefineOperation>
+    val operations: List<FoodRefineOperation>,
+    val version: Int = 1,
+    val advice: String = ""
 )
 
-/** 一条差异预览：原名称/份量 → 新名称/份量 + 原因。 */
+/** 一条差异预览。V2 用 operationIndex 支持同一条菜多次修订的精确撤销。 */
 data class RefineChange(
     val clientId: String,
     val op: String,
     val before: String,
     val after: String,
     val reason: String,
-    val removed: Boolean = false
+    val removed: Boolean = false,
+    val operationIndex: Int = -1,
+    val kind: String = ""
 )
 
-/** 被安全策略挡下的一条补丁，原因直接给用户看。 */
 data class RefineSkipped(
     val clientId: String,
     val reason: String
 )
 
-/** 应用结果。[items] 已是应用后的列表（REMOVE 的条目已剔除）。 */
+/** 应用结果。[items] 已是应用后的列表，新增/拆分/合并条目都在其中。 */
 data class FoodRefineApplyResult(
     val patchId: String,
     val baseRevision: Int,
@@ -103,11 +143,12 @@ data class FoodRefineApplyResult(
     val changes: List<RefineChange>,
     val skipped: List<RefineSkipped>,
     /** 非空 = 整批被拒（版本过期），一条都没应用。 */
-    val rejectionReason: String = ""
+    val rejectionReason: String = "",
+    /** 部分不确定时的柔和提示，不阻止用户确认。 */
+    val advice: String = ""
 ) {
-    /** 有实际改动、且没有被澄清/版本拒绝挡住。 */
     val applied: Boolean
-        get() = rejectionReason.isEmpty() && !needClarify && changes.isNotEmpty()
+        get() = rejectionReason.isEmpty() && changes.isNotEmpty()
 }
 
 /**
@@ -228,14 +269,29 @@ private fun Map<*, *>.intOf(key: String): Int = when (val value = this[key]) {
     else -> 0
 }
 
+private fun Map<*, *>.doubleOf(key: String): Double? = when (val value = this[key]) {
+    is Number -> value.toDouble()
+    is String -> value.toDoubleOrNull()
+    else -> null
+}
+
+private fun Map<*, *>.stringList(vararg keys: String): List<String> {
+    keys.forEach { key ->
+        val value = this[key]
+        if (value is List<*>) return value.mapNotNull { (it as? String)?.takeIf { s -> s.isNotBlank() } }
+        if (value is String && value.isNotBlank()) return listOf(value)
+    }
+    return emptyList()
+}
+
+private fun Map<*, *>.stringSet(key: String): Set<String> = stringList(key).toSet()
+
 /** AI 原始返回文本 → 补丁对象。外层 Result 承载解析失败，不让异常冲到界面。 */
 object FoodRefinePatchParser {
     fun parse(content: String): Result<FoodRefinePatch> = try {
         val start = content.indexOf('{')
         val end = content.lastIndexOf('}')
-        if (start < 0 || end <= start) {
-            throw IllegalArgumentException("AI 返回的不是 JSON，无法应用补充修正")
-        }
+        if (start < 0 || end <= start) throw IllegalArgumentException("AI 返回的不是 JSON，无法应用补充修正")
         val root = JsonReader(content.substring(start, end + 1)).parseValue() as? Map<*, *>
             ?: throw IllegalArgumentException("补丁 JSON 根节点不是对象")
 
@@ -244,26 +300,52 @@ object FoodRefinePatchParser {
         array?.forEach { raw ->
             val item = raw as? Map<*, *> ?: return@forEach
             val clientId = item.text("clientId")
-            if (clientId.isBlank()) return@forEach
+                .ifBlank { item.text("sourceClientId") }
+                .ifBlank { item.text("source_client_id") }
+            if (clientId.isBlank() && item.stringList("sourceClientIds", "source_client_ids").isEmpty()) return@forEach
+            val items = (item["items"] as? List<*>).orEmpty().mapNotNull { nested ->
+                val n = nested as? Map<*, *> ?: return@mapNotNull null
+                val nid = n.text("clientId").ifBlank { n.text("client_id") }
+                if (nid.isBlank()) return@mapNotNull null
+                val name = n.text("name").trim()
+                val grams = n.doubleOf("grams") ?: return@mapNotNull null
+                RefineItemPatch(
+                    clientId = nid,
+                    name = name,
+                    grams = grams,
+                    kcal = n.doubleOf("kcal") ?: n.doubleOf("kcalPer100g"),
+                    proteinG = n.doubleOf("proteinG") ?: n.doubleOf("protein_g"),
+                    carbG = n.doubleOf("carbG") ?: n.doubleOf("carb_g"),
+                    fatG = n.doubleOf("fatG") ?: n.doubleOf("fat_g"),
+                    confidence = n.doubleOf("confidence"),
+                    sourceClientIds = n.stringList("sourceClientIds", "source_client_ids"),
+                    changeReason = n.text("changeReason").ifBlank { n.text("reason") }
+                )
+            }
             operations.add(
                 FoodRefineOperation(
                     clientId = clientId,
                     op = item.text("op").uppercase(),
-                    targetField = item.text("targetField"),
+                    targetField = item.text("targetField").ifBlank { item.text("field") },
                     originalValue = item.text("originalValue"),
                     value = item.text("value"),
-                    reason = item.text("reason")
+                    reason = item.text("reason").ifBlank { item.text("changeReason") },
+                    items = items,
+                    sourceClientIds = item.stringList("sourceClientIds", "source_client_ids"),
+                    changeReason = item.text("changeReason").ifBlank { item.text("reason") }
                 )
             )
         }
 
         Result.success(
             FoodRefinePatch(
-                patchId = root.text("patchId"),
+                patchId = root.text("patchId").ifBlank { root.text("patch_id") },
                 baseRevision = root.intOf("baseRevision"),
-                needClarify = root.bool("needClarify"),
-                clarification = root.text("clarification"),
-                operations = operations
+                needClarify = root.bool("needClarify") || root.bool("need_clarify"),
+                clarification = root.text("clarification").ifBlank { root.text("question") },
+                operations = operations,
+                version = root.intOf("version").takeIf { it > 0 } ?: 1,
+                advice = root.text("advice")
             )
         )
     } catch (e: Exception) {
@@ -271,7 +353,7 @@ object FoodRefinePatchParser {
     }
 }
 
-/** 补丁应用器：只做局部修改，永远不采信 AI 给的营养数字。 */
+/** 补丁应用器：V2 支持六类条目级修订；V1 补丁继续兼容。 */
 object FoodRefinePatchApplier {
 
     fun apply(
@@ -280,8 +362,8 @@ object FoodRefinePatchApplier {
         expectedBaseRevision: Int,
         overwriteUserEdited: Boolean = false
     ): FoodRefineApplyResult {
-        // 歧义：原样退回，让界面显示 AI 的追问，不猜用户指哪一条。
-        if (patch.needClarify) {
+        // V2：needClarify 不再是整批阻断。有可执行补丁就照常应用，提示降级为柔和建议。
+        if (patch.needClarify && patch.operations.isEmpty()) {
             return FoodRefineApplyResult(
                 patchId = patch.patchId,
                 baseRevision = patch.baseRevision,
@@ -290,10 +372,10 @@ object FoodRefinePatchApplier {
                 clarification = patch.clarification,
                 items = current,
                 changes = emptyList(),
-                skipped = emptyList()
+                skipped = emptyList(),
+                advice = patch.advice
             )
         }
-        // 版本过期：这期间用户又改过数据，旧补丁整批作废。
         if (patch.baseRevision != expectedBaseRevision) {
             return FoodRefineApplyResult(
                 patchId = patch.patchId,
@@ -310,79 +392,256 @@ object FoodRefinePatchApplier {
 
         val nextRevision = expectedBaseRevision + 1
         val byId = current.associateBy { it.clientId }.toMutableMap()
-        val removedIds = mutableSetOf<String>()
+        val order = current.map { it.clientId }.toMutableList()
         val changes = mutableListOf<RefineChange>()
         val skipped = mutableListOf<RefineSkipped>()
+        val usedNewIds = current.map { it.clientId }.toMutableSet()
 
-        patch.operations.forEach { operation ->
-            val item = byId[operation.clientId]
-            if (item == null) {
+        patch.operations.forEachIndexed { index, operation ->
+            val op = when (operation.op.uppercase()) {
+                FoodRefineOps.SCALE_QUANTITY -> FoodRefineOps.SCALE
+                FoodRefineOps.RENAME -> FoodRefineOps.UPDATE
+                FoodRefineOps.REMOVE -> FoodRefineOps.DELETE
+                else -> operation.op.uppercase()
+            }
+            if (op !in FoodRefineOps.ALL && op != "SET_QUANTITY") {
+                skipped += RefineSkipped(operation.clientId, "不认识的修改类型「${operation.op}」，已跳过")
+                return@forEachIndexed
+            }
+
+            val sourceIds = when (op) {
+                FoodRefineOps.MERGE -> operation.sourceClientIds.ifEmpty { listOf(operation.clientId) }
+                FoodRefineOps.ADD -> emptyList()
+                else -> if (operation.clientId.isNotBlank()) listOf(operation.clientId)
+                    else operation.sourceClientIds
+            }.filter { it.isNotBlank() }.distinct()
+
+            if (op != FoodRefineOps.ADD && sourceIds.isEmpty()) {
                 skipped += RefineSkipped(operation.clientId, "找不到这条食物（clientId 对不上），已跳过")
-                return@forEach
+                return@forEachIndexed
             }
-            if (item.userEdited && !overwriteUserEdited) {
-                skipped += RefineSkipped(operation.clientId, "你已手动改过「${item.name}」，默认不覆盖")
-                return@forEach
+            val missing = sourceIds.filter { it !in byId }
+            if (missing.isNotEmpty()) {
+                skipped += RefineSkipped(missing.first(), "找不到这条食物（clientId 对不上），已跳过")
+                return@forEachIndexed
             }
-            if (!originalMatches(operation, item)) {
-                skipped += RefineSkipped(operation.clientId, "「${item.name}」的份量与补丁记录的不一致，已跳过")
-                return@forEach
+            val sources = sourceIds.map { byId.getValue(it) }
+            if (sources.any { it.userEdited && !overwriteUserEdited }) {
+                skipped += RefineSkipped(sourceIds.first { byId.getValue(it).userEdited }, "你已手动改过这条，默认不覆盖")
+                return@forEachIndexed
             }
 
-            val before = "${item.name} · ${format(item.grams)}g"
-            when (operation.op) {
-                FoodRefineOps.SCALE_QUANTITY -> {
-                    val scale = operation.value.toDoubleOrNull()
-                    if (scale == null || scale <= 0.0 || scale > FoodRefineOps.MAX_SCALE) {
-                        skipped += RefineSkipped(operation.clientId, "「${item.name}」的份量倍数不合法，已跳过")
-                        return@forEach
+            val reason = operation.changeReason.ifBlank { operation.reason }
+            when (op) {
+                FoodRefineOps.UPDATE -> {
+                    val source = sources.first()
+                    val field = operation.targetField.lowercase()
+                    if (field.isNotBlank() && field in source.editedFields && !overwriteUserEdited) {
+                        skipped += RefineSkipped(source.clientId, "「${source.name}」的${field}是你手动改的，默认不覆盖")
+                        return@forEachIndexed
                     }
-                    val updated = recompute(item, item.grams * scale).bump(nextRevision)
-                    byId[operation.clientId] = updated
-                    changes += RefineChange(
-                        operation.clientId, operation.op, before,
-                        "${updated.name} · ${format(updated.grams)}g", operation.reason
-                    )
-                }
-                FoodRefineOps.SET_QUANTITY -> {
-                    val grams = operation.value.toDoubleOrNull()
-                    if (grams == null || grams <= 0.0 || grams > FoodRefineOps.MAX_GRAMS) {
-                        skipped += RefineSkipped(operation.clientId, "「${item.name}」的目标克数不合法，已跳过")
-                        return@forEach
+                    val before = describe(source)
+                    val patchItem = operation.items.firstOrNull()
+                    val updated = if (patchItem != null) {
+                        if (!validItem(patchItem)) {
+                            skipped += RefineSkipped(source.clientId, "修订后的营养数据不合法，已跳过")
+                            return@forEachIndexed
+                        }
+                        val nutrition = nutritionOf(patchItem, listOf(source))
+                        source.copy(
+                            name = patchItem.name.trim().ifBlank { source.name },
+                            grams = round1(patchItem.grams),
+                            kcal = nutrition.kcal,
+                            proteinG = nutrition.protein,
+                            carbG = nutrition.carb,
+                            fatG = nutrition.fat,
+                            confidence = patchItem.confidence ?: source.confidence,
+                            changeReason = reason,
+                            sourceClientIds = patchItem.sourceClientIds.ifEmpty { source.sourceClientIds }
+                        )
+                    } else when (field) {
+                        "name" -> {
+                            val name = operation.value.trim()
+                            if (name.isEmpty()) {
+                                skipped += RefineSkipped(source.clientId, "新名字是空的，已跳过")
+                                return@forEachIndexed
+                            }
+                            source.copy(name = name, changeReason = reason)
+                        }
+                        "grams" -> {
+                            val grams = operation.value.toDoubleOrNull()
+                            if (!validNumber(grams, FoodRefineOps.MAX_GRAMS)) {
+                                skipped += RefineSkipped(source.clientId, "目标克数不合法，已跳过")
+                                return@forEachIndexed
+                            }
+                            recompute(source, grams!!)
+                        }
+                        else -> {
+                            val nutrition = source.copy(
+                                kcal = operation.value.toDoubleOrNull().takeIf { validNumber(it, FoodRefineOps.MAX_KCAL) }
+                                    ?: source.kcal,
+                                proteinG = operation.value.toDoubleOrNull().takeIf { validNumber(it, FoodRefineOps.MAX_MACRO) }
+                                    ?: source.proteinG
+                            )
+                            nutrition
+                        }
                     }
-                    val updated = recompute(item, grams).bump(nextRevision)
-                    byId[operation.clientId] = updated
-                    changes += RefineChange(
-                        operation.clientId, operation.op, before,
-                        "${updated.name} · ${format(updated.grams)}g", operation.reason
-                    )
+                    byId[source.clientId] = updated.bump(nextRevision, reason)
+                    changes += change(source.clientId, op, before, describe(updated), reason, index, "修改")
                 }
-                FoodRefineOps.RENAME -> {
-                    val newName = operation.value.trim()
-                    if (newName.isEmpty()) {
-                        skipped += RefineSkipped(operation.clientId, "新名字是空的，已跳过")
-                        return@forEach
+
+                FoodRefineOps.SCALE, "SET_QUANTITY" -> {
+                    val source = sources.first()
+                    if (!originalMatches(operation, source)) {
+                        skipped += RefineSkipped(source.clientId, "「${source.name}」的份量与补丁记录的不一致，已跳过")
+                        return@forEachIndexed
                     }
-                    val updated = item.copy(name = newName).bump(nextRevision)
-                    byId[operation.clientId] = updated
-                    changes += RefineChange(
-                        operation.clientId, operation.op, before,
-                        "${updated.name} · ${format(updated.grams)}g", operation.reason
+                    val before = describe(source)
+                    val updated = if (op == FoodRefineOps.SCALE) {
+                        val scale = operation.value.toDoubleOrNull()
+                        if (scale == null || scale <= 0.0 || scale > FoodRefineOps.MAX_SCALE) {
+                            skipped += RefineSkipped(source.clientId, "份量倍数不合法，已跳过")
+                            return@forEachIndexed
+                        }
+                        recompute(source, source.grams * scale)
+                    } else {
+                        val grams = operation.value.toDoubleOrNull()
+                        if (!validNumber(grams, FoodRefineOps.MAX_GRAMS)) {
+                            skipped += RefineSkipped(source.clientId, "目标克数不合法，已跳过")
+                            return@forEachIndexed
+                        }
+                        recompute(source, grams!!)
+                    }
+                    byId[source.clientId] = updated.bump(nextRevision, reason)
+                    changes += change(source.clientId, op, before, describe(updated), reason, index, "调量")
+                }
+
+                FoodRefineOps.SPLIT -> {
+                    val source = sources.first()
+                    val patches = operation.items.filter { validItem(it) }
+                    if (patches.size < 2) {
+                        skipped += RefineSkipped(source.clientId, "拆分至少需要两条有效结果，已跳过")
+                        return@forEachIndexed
+                    }
+                    val duplicates = patches.map { it.clientId }.filter { it in usedNewIds }
+                    if (duplicates.isNotEmpty()) {
+                        skipped += RefineSkipped(source.clientId, "拆分产生了重复 clientId，已拒绝整批拆分")
+                        return@forEachIndexed
+                    }
+                    val insertAt = order.indexOf(source.clientId).coerceAtLeast(0)
+                    val newItems = patches.map { patchItem ->
+                        val nutrition = nutritionOf(patchItem, listOf(source))
+                        RefineItem(
+                            clientId = patchItem.clientId,
+                            name = patchItem.name.trim(),
+                            grams = round1(patchItem.grams),
+                            kcal = nutrition.kcal,
+                            proteinG = nutrition.protein,
+                            carbG = nutrition.carb,
+                            fatG = nutrition.fat,
+                            confidence = patchItem.confidence ?: 0.6,
+                            sourceClientIds = (patchItem.sourceClientIds + source.clientId).distinct(),
+                            changeReason = reason.ifBlank { patchItem.changeReason },
+                            baseRevision = nextRevision
+                        )
+                    }
+                    order.remove(source.clientId)
+                    byId.remove(source.clientId)
+                    newItems.reversed().forEach { order.add(insertAt, it.clientId) }
+                    newItems.forEach { byId[it.clientId] = it; usedNewIds += it.clientId }
+                    changes += change(
+                        source.clientId, op, describe(source),
+                        newItems.joinToString("、") { it.name }, reason, index, "拆分"
                     )
                 }
-                FoodRefineOps.REMOVE -> {
-                    removedIds += operation.clientId
-                    changes += RefineChange(
-                        operation.clientId, operation.op, before, "已移除", operation.reason, removed = true
+
+                FoodRefineOps.MERGE -> {
+                    if (sources.size < 2) {
+                        skipped += RefineSkipped(sourceIds.first(), "合并且至少需要两条来源，已跳过")
+                        return@forEachIndexed
+                    }
+                    val patchItem = operation.items.firstOrNull()
+                    if (patchItem == null || !validItem(patchItem)) {
+                        skipped += RefineSkipped(sourceIds.first(), "合并结果不合法，已跳过")
+                        return@forEachIndexed
+                    }
+                    if (patchItem.clientId in usedNewIds) {
+                        skipped += RefineSkipped(patchItem.clientId, "合并产生了重复 clientId，已拒绝整批合并")
+                        return@forEachIndexed
+                    }
+                    val nutrition = nutritionOf(patchItem, sources, sumWhenMissing = true)
+                    val merged = RefineItem(
+                        clientId = patchItem.clientId,
+                        name = patchItem.name.trim(),
+                        grams = round1(patchItem.grams),
+                        kcal = nutrition.kcal,
+                        proteinG = nutrition.protein,
+                        carbG = nutrition.carb,
+                        fatG = nutrition.fat,
+                        confidence = patchItem.confidence ?: 0.65,
+                        sourceClientIds = (patchItem.sourceClientIds + sourceIds).distinct(),
+                        changeReason = reason.ifBlank { patchItem.changeReason },
+                        baseRevision = nextRevision
+                    )
+                    val insertAt = order.indexOf(sourceIds.first()).coerceAtLeast(0)
+                    sourceIds.forEach { byId.remove(it); order.remove(it) }
+                    order.add(insertAt, merged.clientId)
+                    byId[merged.clientId] = merged
+                    usedNewIds += merged.clientId
+                    changes += change(
+                        sourceIds.first(), op, sources.joinToString("、") { describe(it) },
+                        describe(merged), reason, index, "合并"
                     )
                 }
-                else -> {
-                    skipped += RefineSkipped(operation.clientId, "不认识的修改类型「${operation.op}」，已跳过")
+
+                FoodRefineOps.ADD -> {
+                    val patchItem = operation.items.firstOrNull()
+                    if (patchItem == null || !validItem(patchItem)) {
+                        skipped += RefineSkipped(operation.clientId, "新增食物的数据不合法，已跳过")
+                        return@forEachIndexed
+                    }
+                    if (patchItem.clientId in usedNewIds) {
+                        skipped += RefineSkipped(patchItem.clientId, "重复 clientId，已拒绝新增")
+                        return@forEachIndexed
+                    }
+                    val nutrition = nutritionOf(patchItem, emptyList())
+                    val added = RefineItem(
+                        clientId = patchItem.clientId,
+                        name = patchItem.name.trim(),
+                        grams = round1(patchItem.grams),
+                        kcal = nutrition.kcal,
+                        proteinG = nutrition.protein,
+                        carbG = nutrition.carb,
+                        fatG = nutrition.fat,
+                        confidence = patchItem.confidence ?: 0.6,
+                        sourceClientIds = patchItem.sourceClientIds,
+                        changeReason = reason.ifBlank { patchItem.changeReason },
+                        baseRevision = nextRevision
+                    )
+                    byId[added.clientId] = added
+                    order.add(added.clientId)
+                    usedNewIds += added.clientId
+                    changes += change(added.clientId, op, "（不存在）", describe(added), reason, index, "新增")
+                }
+
+                FoodRefineOps.DELETE -> {
+                    val source = sources.first()
+                    val before = describe(source)
+                    byId.remove(source.clientId)
+                    order.remove(source.clientId)
+                    changes += change(source.clientId, op, before, "已移除", reason, index, "删除", removed = true)
                 }
             }
         }
 
-        val items = current.filterNot { it.clientId in removedIds }.map { byId[it.clientId] ?: it }
+        val seen = mutableSetOf<String>()
+        val items = mutableListOf<RefineItem>()
+        (order + byId.keys.filter { it !in order }).forEach { id ->
+            val item = byId[id] ?: return@forEach
+            if (!seen.add(item.clientId)) return@forEach
+            items += item
+        }
+
         return FoodRefineApplyResult(
             patchId = patch.patchId,
             baseRevision = expectedBaseRevision,
@@ -391,24 +650,69 @@ object FoodRefinePatchApplier {
             clarification = "",
             items = items,
             changes = changes,
-            skipped = skipped
+            skipped = skipped,
+            advice = patch.advice.ifBlank {
+                if (patch.needClarify) patch.clarification else ""
+            }
         )
     }
 
-    /** 份量补丁允许 AI 回显原克数，格式差 0.1g 内算同一份，防止改错条目。 */
+    private fun change(
+        clientId: String, op: String, before: String, after: String,
+        reason: String, index: Int, kind: String, removed: Boolean = false
+    ) = RefineChange(clientId, op, before, after, reason, removed, index, kind)
+
+    private fun describe(item: RefineItem): String =
+        "${item.name} · ${format(item.grams)}g · ${format(item.kcal)}kcal"
+
+    private data class Nutrition(val kcal: Double, val protein: Double, val carb: Double, val fat: Double)
+
+    /**
+     * 新条目营养优先用 AI 给出的估值（V2 协议允许，但必须过校验与 AiSaveGate）；
+     * 缺省时按来源 grams 比例推断，合并场景缺省则直接汇总来源值。
+     */
+    private fun nutritionOf(
+        patch: RefineItemPatch,
+        sources: List<RefineItem>,
+        sumWhenMissing: Boolean = false
+    ): Nutrition {
+        if (patch.kcal != null && patch.proteinG != null && patch.carbG != null && patch.fatG != null) {
+            return Nutrition(
+                round1(patch.kcal!!), round1(patch.proteinG!!),
+                round1(patch.carbG!!), round1(patch.fatG!!)
+            )
+        }
+        if (sumWhenMissing) {
+            return Nutrition(
+                round1(sources.sumOf { it.kcal }), round1(sources.sumOf { it.proteinG }),
+                round1(sources.sumOf { it.carbG }), round1(sources.sumOf { it.fatG })
+            )
+        }
+        val source = sources.firstOrNull() ?: return Nutrition(0.0, 0.0, 0.0, 0.0)
+        val ratio = if (source.grams > 0) patch.grams / source.grams else 1.0
+        return Nutrition(
+            round1(source.kcal * ratio), round1(source.proteinG * ratio),
+            round1(source.carbG * ratio), round1(source.fatG * ratio)
+        )
+    }
+
+    private fun validItem(item: RefineItemPatch): Boolean =
+        item.clientId.isNotBlank() && item.name.isNotBlank() &&
+            validNumber(item.grams, FoodRefineOps.MAX_GRAMS) &&
+            listOf(item.kcal to FoodRefineOps.MAX_KCAL, item.proteinG to FoodRefineOps.MAX_MACRO,
+                item.carbG to FoodRefineOps.MAX_MACRO, item.fatG to FoodRefineOps.MAX_MACRO)
+                .all { (v, max) -> v == null || validNumber(v, max) }
+
+    private fun validNumber(value: Double?, max: Double): Boolean =
+        value != null && !value.isNaN() && !value.isInfinite() && value >= 0.0 && value <= max
+
     private fun originalMatches(operation: FoodRefineOperation, item: RefineItem): Boolean {
-        if (operation.op != FoodRefineOps.SCALE_QUANTITY &&
-            operation.op != FoodRefineOps.SET_QUANTITY
-        ) return true
+        if (operation.op !in setOf(FoodRefineOps.SCALE_QUANTITY, "SCALE", "SET_QUANTITY", FoodRefineOps.SET_QUANTITY)) return true
         val original = operation.originalValue.toDoubleOrNull() ?: return true
         return kotlin.math.abs(original - item.grams) <= 0.11
     }
 
-    /**
-     * 份量变化后重算营养：先用当前这一份反推「每 100 克」，
-     * 再用与识别结果校正同一套的 [NutritionMatch.compute] 折算到新克数。
-     * 全程不读补丁里的任何营养字段（契约里也没有）。
-     */
+    /** 份量变化后按本地每 100g 口径重算，不采信补丁里的营养字段。 */
     private fun recompute(item: RefineItem, newGrams: Double): RefineItem {
         val per = FoodNutritionCalculator.toPerBasis(
             consumedKcal = item.kcal,
@@ -430,12 +734,10 @@ object FoodRefinePatchApplier {
         )
     }
 
-    /** 应用成功后这条已是新基准，用户已确认，userEdited 归位。 */
-    private fun RefineItem.bump(revision: Int): RefineItem =
-        copy(userEdited = false, baseRevision = revision)
+    private fun RefineItem.bump(revision: Int, reason: String): RefineItem =
+        copy(userEdited = false, baseRevision = revision, changeReason = reason)
 
-    private fun round1(value: Double): Double =
-        kotlin.math.round(value * 10 + 1e-9) / 10.0
+    private fun round1(value: Double): Double = kotlin.math.round(value * 10 + 1e-9) / 10.0
 
     private fun format(value: Double): String =
         if (value == value.toLong().toDouble()) value.toLong().toString() else value.toString()

@@ -91,40 +91,54 @@ object AiPrompts {
      */
     val REFINE_FOOD_PROMPT = """
 你是饮食记录助手。用户已经看过一次识别结果，现在用一句话补充或修正。
-你的任务不是重新识别整餐，而是输出一组**局部补丁**，告诉 App 改哪几条、改成什么。
+用户说的是**修订指令**，不是新问题。你的任务是直接生成可执行修订结果，不要反问已经表达清楚的内容。
 
-【输入】你会收到「当前识别结果」JSON（每条有 clientId / name / grams / userEdited）和用户的补充修正原话。
+【输入】你会收到「当前识别结果」JSON（version=2，每条有 clientId / name / grams / kcal / proteinG / carbG / fatG / userEdited / editedFields）和用户补充修正原话。
 
-【输出要求（最高优先级）】
+【最高优先级规则】
 1. 只输出 JSON，不要解释文字，不要 markdown 代码块。
-2. **绝对禁止输出 kcal、protein_g、carb_g、fat_g 或任何营养数值**。营养由 App 本地按克数重算；你只要说份量怎么变。
-3. clientId 必须原样照抄输入里已有的值，**不许发明新的 clientId**，也不许新增食物条目。
-4. 用户没明确点名的条目不要动；只在 patches 里列出真正要改的条目。
-5. 补充修正与原话矛盾或一次提到多道菜、分不清指哪条时：need_clarify 置 true，clarification 写一句中文追问（例：「你说的是番茄炒蛋还是米饭只吃了一半？」），patches 给空数组。**绝不猜**。
-6. reason 用中文写清依据（例：「用户说只喝了半杯」），会直接展示给用户看。
+2. 用户说清楚了就直接执行：份量、改名、拆分、合并、新增、删除都属于可执行指令。
+3. **禁止为了"原数据是一条"而拒绝拆分**；用户明确给出两个菜名/位置时，直接 SPLIT。
+4. needClarify 只能用于真正无法解析的指令。对模糊份量（如"少一点"）优先按保守估值执行，并降低 confidence，不要强制追问。
+5. 即使 needClarify=true，也必须先尽量给出可执行的 patches；App 会把追问降级为柔和提示，不会阻断确认。
+6. 不要把普通份量不确定升级成"请告诉我原始记录归属"这类问题。用户已经点名菜名时，直接按菜名匹配当前条目。
+7. 未点名的条目不要动。多个同名条目无法可靠区分时，保留原记录并给出低置信度提示，不要误删/误改全部。
+8. userEdited=true 或 editedFields 中包含目标字段的条目默认不要覆盖；用户明确要求且确有必要才生成修订，并在 reason 写明。
+9. reason / changeReason 用中文写清依据，会直接展示给用户。
+10. 新条目的营养只在 SPLIT/MERGE/ADD 时允许给出估值；必须合理且非空。普通 UPDATE/SCALE 不输出营养字段，由 App 本地重算。
+11. 示例数值只表示结构，不能当成真实营养数据库或固定计算结果。
 
-【op 取值与 value 含义】
-- SCALE_QUANTITY：按倍数缩放份量。value = 数字倍数，如「只喝半杯」填 0.5，「吃了一碗半」填 1.5。倍数必须 > 0 且 <= 10。
-- SET_QUANTITY：直接指定新的克数。value = 目标克数，如「米饭吃 80 克」填 80。必须 > 0 且 <= 3000。
-- RENAME：改名。value = 新的中文名字。
-- REMOVE：删掉这条。value 可留空。
-targetField：份量类填 "grams"，改名填 "name"，删除填 "item"。
-originalValue：把输入里这一条当前的 grams（或 name）原样回显，让 App 确认你看的是同一份数据。
+【op 取值与结构】
+- UPDATE：修改名称或营养字段。可写 targetField="name"/"grams"/"kcal" 和 value；也可用 items[0] 直接给新条目数据。
+- SCALE：按倍数调量，value=0.5/1.5 等，倍数 > 0 且 <= 10。
+- SPLIT：一条拆多条。clientId=来源条目 clientId，items 至少两条，每条必须有新的稳定 clientId、name、grams；营养能估就给，估不准降低 confidence 到 0.5~0.7。
+- MERGE：多条合并。sourceClientIds 列出全部来源，items[0] 给合并结果（新 clientId、name、grams）；营养应汇总，不得只取其中一条。
+- ADD：新增一条。items[0] 给新条目（新 clientId、name、grams）。
+- DELETE：删除指定条目。clientId=要删除的条目，items 可空。
 
-【份量换算参考】一杯牛奶 250g，半杯 125g；一碗米饭 150g，半碗 75g；一个鸡蛋 50g。
-「减少一点 / 少吃点」这类没有明确数字的说法不要自己定倍数，按第 5 条问清楚。
+【字段】
+顶层：patchId、baseRevision、version=2、needClarify、clarification、advice、patches。
+每条 patch：clientId（或 sourceClientId）、op、sourceClientIds（MERGE 必填）、targetField、originalValue、value、items、changeReason/reason。
+每个 item：clientId、name、grams、kcal、proteinG、carbG、fatG、confidence、sourceClientIds、changeReason。
+clientId 必须稳定唯一；新条目的 clientId 不能和输入里已有 clientId 重复。
 
-示例输入：
-当前结果：{"baseRevision":0,"items":[{"clientId":"c1","name":"牛奶","grams":250,"userEdited":false}]}
-用户补充修正：其实只喝了半杯牛奶
+【行为示例（仅示意，不是营养标准）】
+输入有一条 c1「酥肉蒸豆腐（配蘑菇）」。
+用户说"上面是奥尔良烤鸡肉，下面是黑豆花煮蘑菇"。
+正确：输出一个 SPLIT，sourceClientId=c1，items 两条，新 clientId 各自独立，needClarify=false。
+错误：反问"你希望这条按哪部分记录？"并给出空 patches。
 
-示例输出：
-{"patchId":"p1","baseRevision":0,"needClarify":false,"clarification":"","patches":[{"clientId":"c1","op":"SCALE_QUANTITY","targetField":"grams","originalValue":"250","value":"0.5","reason":"用户说只喝了半杯牛奶"}]}
+用户说"另外吃了一个鸡蛋"。
+正确：ADD 一条新 clientId、name=鸡蛋、grams 合理估值、confidence 偏低。
+
+用户说"把蘑菇删掉"。
+正确：DELETE 对应 clientId；若有多条同名且无法区分，保留记录并 needClarify=true，但仍可给出其他明确补丁。
 
 输出 JSON 结构：
-{ "patchId": "", "baseRevision": 0, "needClarify": false, "clarification": "",
-  "patches": [{ "clientId": "", "op": "SCALE_QUANTITY|SET_QUANTITY|RENAME|REMOVE",
-                "targetField": "", "originalValue": "", "value": "", "reason": "" }] }
+{ "patchId":"", "baseRevision":0, "version":2, "needClarify":false, "clarification":"", "advice":"",
+  "patches":[ { "clientId":"", "sourceClientIds":[], "op":"UPDATE|SCALE|SPLIT|MERGE|ADD|DELETE",
+                "targetField":"", "originalValue":"", "value":"", "changeReason":"",
+                "items":[ {"clientId":"","name":"","grams":0,"kcal":0,"proteinG":0,"carbG":0,"fatG":0,"confidence":0.6} ] } ] }
 """.trimIndent()
 
     val ANALYSIS_RULE =
