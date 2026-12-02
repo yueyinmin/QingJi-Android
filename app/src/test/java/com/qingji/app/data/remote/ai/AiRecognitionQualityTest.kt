@@ -10,6 +10,16 @@ import java.io.File
 /** QJ-UNIFIED-REPAIR-V2 第二部分：初次识别质量与可观测性回归。 */
 class AiRecognitionQualityTest {
 
+    private fun sourceOf(relative: String): String {
+        var dir = java.io.File(System.getProperty("user.dir"))
+        repeat(6) {
+            val candidate = java.io.File(dir, relative)
+            if (candidate.exists()) return candidate.readText()
+            dir = dir.parentFile ?: return ""
+        }
+        return ""
+    }
+
     private fun item(name: String, grams: Double, kcal: Double = 100.0, confidence: Double = 0.9) =
         AiFoodItem(name, "", grams, kcal, 5.0, 10.0, 3.0, confidence)
 
@@ -60,7 +70,7 @@ class AiRecognitionQualityTest {
 
     @Test
     fun `提示词明确多菜独立且禁止编造营养`() {
-        val source = File("app/src/main/java/com/qingji/app/data/remote/ai/AiPrompts.kt").readText()
+        val source = sourceOf("app/src/main/java/com/qingji/app/data/remote/ai/AiPrompts.kt")
         assertTrue(source.contains("即使写在同一句话"))
         assertTrue(source.contains("禁止凭空编造精确数字"))
         assertTrue(source.contains("nutrition_source"))
@@ -69,7 +79,7 @@ class AiRecognitionQualityTest {
 
     @Test
     fun `仓储层包含解析重试与parse match埋点`() {
-        val source = File("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt").readText()
+        val source = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
         assertTrue(source.contains("startsWith") && source.contains("PARSE:"))
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"parse\")"))
         assertTrue(source.contains("RecognitionPerf.stage(requestId, \"match\")"))

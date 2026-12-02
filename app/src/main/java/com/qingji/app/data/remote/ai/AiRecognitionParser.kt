@@ -38,6 +38,7 @@ object AiRecognitionParser {
             var confidence = AiResultRules.saneConfidence(
                 item.optDouble("confidence", if (rawGrams <= 0.0) 0.4 else 0.5)
             )
+            if (rawGrams <= 0.0) confidence = minOf(confidence, 0.4)
             val rawSource = item.optString("nutrition_source", "").ifBlank { item.optString("nutritionSource", "") }
             var nutritionSource = when (rawSource.lowercase()) {
                 "catalog", "label" -> rawSource.lowercase()
