@@ -25,9 +25,9 @@ mockWebServer = "4.12.0"               # AI Provider 契约测试用的本地假
 zxing = "3.5.3"                        # 扫条码：纯 Java 解码，约 0.5MB（ML Kit 会让 APK 涨到 40MB，已弃用）
 glance = "1.1.1"                       # Jetpack Glance：桌面小组件（M8）
 junit = "4.13.2"                       # 本地单元测试
-robolectric = "4.14.1"                 # 在电脑上「真运行」安卓界面，不需要手机/模拟器
+robolectric = "4.16"                 # 在电脑上「真运行」安卓界面，不需要手机/模拟器
 androidxTestCore = "1.6.1"             # Robolectric 配套的测试基础库
-androidxTestExtJunit = "1.2.1"         # AndroidJUnit4 运行器
+androidxTestExtJunit = "1.3.0"         # AndroidJUnit4 运行器
 orgJson = "20231013"                   # 单元测试里用「真的」org.json（安卓自带那个在 JVM 单测里是空壳，一调就抛 not mocked）
 
 [libraries]
