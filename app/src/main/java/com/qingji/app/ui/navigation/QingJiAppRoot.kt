@@ -67,6 +67,7 @@ import com.qingji.app.ui.screen.CustomFoodEditScreen
 import com.qingji.app.ui.screen.UserBrandManageScreen
 import com.qingji.app.ui.screen.FoodLibrarySearchScreen
 import com.qingji.app.ui.screen.WidgetSettingsScreen
+import com.qingji.app.ui.screen.health.HealthDataCenterScreen
 import com.qingji.app.ui.screen.FoodPreferenceScreen
 import com.qingji.app.ui.screen.OnboardingScreen
 import com.qingji.app.ui.screen.HomeScreen
@@ -647,6 +648,7 @@ fun QingJiAppRoot(
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
                             onOpenProfile = { navController.navigate(QingJiRoutes.Profile) },
                             onOpenBackup = { navController.navigate(QingJiRoutes.Backup) },
+                            onOpenHealthData = { navController.navigate(QingJiRoutes.HealthDataCenter) },
                             privacyVm = diaryPrivacyVm
                         )
                     }
@@ -762,6 +764,9 @@ fun QingJiAppRoot(
                             onBack = { navController.popBackStack() },
                             privacyVm = diaryPrivacyVm
                         )
+                    }
+                    composable(QingJiRoutes.HealthDataCenter) {
+                        HealthDataCenterScreen(onBack = { navController.popBackStack() })
                     }
                     composable(QingJiRoutes.WidgetSettings) {
                         WidgetSettingsScreen(onBack = { navController.popBackStack() })

@@ -30,10 +30,10 @@ class DatabaseMigrationTest {
     )
 
     @Test
-    fun `空库从版本1逐级迁移到24每一步都通过schema校验`() {
+    fun `空库从版本1逐级迁移到25每一步都通过schema校验`() {
         helper.createDatabase(DB_NAME, 1).close()
         var version = 1
-        while (version < 24) {
+        while (version < 25) {
             val migration = AppDatabase.ALL_MIGRATIONS.first { it.startVersion == version }
             helper.runMigrationsAndValidate(DB_NAME, version + 1, true, migration).close()
             version++
@@ -345,4 +345,31 @@ class DatabaseMigrationTest {
     private companion object {
         const val DB_NAME = "migration-test.db"
     }
+    @Test
+    fun `24到25迁移后旧数据保留且同步表可用`() {
+        val name = "migration-24-25.db"
+        helper.createDatabase(name, 24).apply {
+            execSQL(
+                "INSERT INTO `weight_log` (`date`,`weightKg`,`bodyFat`,`note`,`createdAt`) " +
+                    "VALUES ('2026-12-03', 70.5, NULL, '迁移前', 123)"
+            )
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(name, 25, true, AppDatabase.MIGRATION_24_25)
+        try {
+            val cursor = migrated.query("SELECT `note` FROM `weight_log` WHERE `date`='2026-12-03'")
+            assertTrue(cursor.moveToFirst())
+            assertEquals("迁移前", cursor.getString(0))
+            cursor.close()
+            listOf(
+                "health_connect_sync_record", "health_connect_sync_state",
+                "health_connect_sync_log", "health_connect_daily_snapshot"
+            ).forEach { table ->
+                val c = migrated.query("SELECT count(*) FROM `$table`")
+                assertTrue("$table 应该已建好", c.moveToFirst())
+                c.close()
+            }
+        } finally { migrated.close() }
+    }
+
 }

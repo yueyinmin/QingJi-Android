@@ -1629,6 +1629,14 @@ class QingJiRepository(
             append("碳水 ${summary?.totalCarb?.toInt() ?: 0}/${profile?.carbGoalG ?: 0}g，")
             append("脂肪 ${summary?.totalFat?.toInt() ?: 0}/${profile?.fatGoalG ?: 0}g（目标均为当前配置）。")
             append("${dayLabel}饮水 ${water}ml。${dayLabel}各餐：$mealText。")
+            db.healthConnectDailySnapshotDao().get(date.toString())?.let { hc ->
+                append("外部健康数据（Health Connect）：来源=").append(hc.sourcesCsv.ifBlank { "未知" })
+                append("；步数=").append(hc.steps)
+                append("；活动消耗=").append(hc.activeKcal)
+                append("kcal；运动会话=").append(hc.exerciseSessions)
+                append("；睡眠=").append(hc.sleepMinutes)
+                append("分钟。该汇总独立保存，不与其他运动消耗重复累计。")
+            }
             append("只针对 $date 的上述记录给 1-2 条具体、可执行、不带医疗表述的建议；")
             append("没有记录的项明确说明该日无数据，不要编造，也不要混入其他日期的数据。")
         }

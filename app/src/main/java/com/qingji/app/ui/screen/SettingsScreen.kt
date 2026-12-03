@@ -119,7 +119,7 @@ private enum class DialogKind {
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
-private enum class PageRoute { PROFILE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET }
+private enum class PageRoute { PROFILE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET, HEALTH_DATA }
 
 /** 一级分类卡片定义——集中管理，避免多处维护重复列表。 */
 private data class CategoryDef(
@@ -165,6 +165,7 @@ fun SettingsScreen(
     onOpenBackup: () -> Unit,
     onOpenFoodPreference: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
+    onOpenHealthData: () -> Unit = {},
     modifier: Modifier = Modifier,
     vm: SettingsViewModel = viewModel(),
     /** V1：日记隐私锁设置（Activity 作用域统一状态）。 */
@@ -229,6 +230,7 @@ fun SettingsScreen(
                 PageRoute.AI_CONFIG -> onOpenAiConfig()
                 PageRoute.BACKUP -> onOpenBackup()
                 PageRoute.WIDGET -> onOpenWidget()
+                PageRoute.HEALTH_DATA -> onOpenHealthData()
             }
         }
     }
@@ -270,7 +272,9 @@ fun SettingsScreen(
             EntryRow(s("饮水目标"), "首页水杯按这个目标灌满", Icons.Filled.Info, SettingsIconBlueLight,
                 EntryDest.Dlg(DialogKind.WATER_GOAL)),
             EntryRow(s("饮食偏好与忌口"), "过敏原、忌口、菜系、烹饪时长", Icons.Filled.Favorite, SettingsIconCoral,
-                EntryDest.Page(PageRoute.FOOD_PREF))
+                EntryDest.Page(PageRoute.FOOD_PREF)),
+            EntryRow(s("健康数据中心"), "Health Connect 授权、同步与数据来源", Icons.Filled.Favorite, SettingsIconGreen,
+                EntryDest.Page(PageRoute.HEALTH_DATA))
         ),
         DialogKind.CAT_GENERAL to listOf(
             EntryRow(s("识别偏好"), "自动识别餐次、估算口径、AI 语言", Icons.Filled.Info, SettingsIconPurple,
