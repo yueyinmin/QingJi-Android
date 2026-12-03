@@ -9,6 +9,10 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.qingji.app.data.local.dao.AiConfigDao
+import com.qingji.app.data.local.dao.HealthConnectDailySnapshotDao
+import com.qingji.app.data.local.dao.HealthConnectSyncRecordDao
+import com.qingji.app.data.local.dao.HealthConnectSyncStateDao
+import com.qingji.app.data.local.dao.HealthConnectSyncLogDao
 import com.qingji.app.data.local.dao.AiProposalDao
 import com.qingji.app.data.local.dao.BodyMeasureDao
 import com.qingji.app.data.local.dao.DiaryDao
@@ -86,6 +90,10 @@ import com.qingji.app.data.local.entity.ExerciseSessionCalorieEntity
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.DailyHealthSummaryEntity
 import com.qingji.app.data.local.entity.AiProposalExecutionEntity
+import com.qingji.app.data.local.entity.HealthConnectDailySnapshotEntity
+import com.qingji.app.data.local.entity.HealthConnectSyncRecordEntity
+import com.qingji.app.data.local.entity.HealthConnectSyncStateEntity
+import com.qingji.app.data.local.entity.HealthConnectSyncLogEntity
 import com.qingji.app.data.local.entity.AiOperationLogEntity
 import java.time.LocalDate
 
@@ -169,13 +177,23 @@ class Converters {
         WorkoutCardioDetail::class,
         // 阶段 E（Room 22→23）：提案执行权威记录 + 审计，旧表只加版本列
         AiProposalExecutionEntity::class,
-        AiOperationLogEntity::class
+        AiOperationLogEntity::class,
+        // QJ-HEALTH-CONNECT-V1（Room 24→25）：外部健康数据同步追踪，旧表一列不动
+        HealthConnectSyncRecordEntity::class,
+        HealthConnectSyncStateEntity::class,
+        HealthConnectSyncLogEntity::class,
+        HealthConnectDailySnapshotEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
+
+    abstract fun healthConnectDailySnapshotDao(): HealthConnectDailySnapshotDao
+    abstract fun healthConnectSyncRecordDao(): HealthConnectSyncRecordDao
+    abstract fun healthConnectSyncStateDao(): HealthConnectSyncStateDao
+    abstract fun healthConnectSyncLogDao(): HealthConnectSyncLogDao
 
     abstract fun userProfileDao(): UserProfileDao
     abstract fun weightLogDao(): WeightLogDao
@@ -551,7 +569,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_20_21,
                 MIGRATION_21_22,
                 MIGRATION_22_23,
-                MIGRATION_23_24
+                MIGRATION_23_24,
+                MIGRATION_24_25
             )
         }
 
@@ -1048,6 +1067,84 @@ abstract class AppDatabase : RoomDatabase() {
                     `createdAt` INTEGER NOT NULL DEFAULT 0,
                     `updatedAt` INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(`uuid`)
+                    )"""
+                )
+            }
+        }
+
+        /** QJ-HEALTH-CONNECT-V1（Room 24→25）：新增同步追踪表，不碰任何历史业务表。 */
+        internal val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `health_connect_sync_record` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `recordType` TEXT NOT NULL,
+                    `sourcePackage` TEXT NOT NULL,
+                    `externalRecordId` TEXT NOT NULL,
+                    `clientRecordId` TEXT NOT NULL DEFAULT '',
+                    `localEntityType` TEXT NOT NULL DEFAULT '',
+                    `localEntityId` TEXT NOT NULL DEFAULT '',
+                    `startTime` INTEGER NOT NULL DEFAULT 0,
+                    `endTime` INTEGER NOT NULL DEFAULT 0,
+                    `lastModifiedTime` INTEGER NOT NULL DEFAULT 0,
+                    `lastSyncedAt` INTEGER NOT NULL DEFAULT 0,
+                    `payloadHash` TEXT NOT NULL DEFAULT '',
+                    `syncDirection` TEXT NOT NULL DEFAULT 'read',
+                    `syncStatus` TEXT NOT NULL DEFAULT 'synced',
+                    `deletedAt` INTEGER,
+                    `createdAt` INTEGER NOT NULL DEFAULT 0,
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    UNIQUE (`recordType`, `sourcePackage`, `externalRecordId`)
+                    )"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_client` ON `health_connect_sync_record` (`clientRecordId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_local` ON `health_connect_sync_record` (`localEntityType`, `localEntityId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_updated` ON `health_connect_sync_record` (`updatedAt`)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `health_connect_sync_state` (
+                    `recordType` TEXT NOT NULL,
+                    `changesToken` TEXT NOT NULL DEFAULT '',
+                    `lastSyncTime` INTEGER NOT NULL DEFAULT 0,
+                    `lastSuccessfulSyncTime` INTEGER NOT NULL DEFAULT 0,
+                    `lastSyncStatus` TEXT NOT NULL DEFAULT 'idle',
+                    `lastError` TEXT NOT NULL DEFAULT '',
+                    `historyStartTime` INTEGER NOT NULL DEFAULT 0,
+                    `createdAt` INTEGER NOT NULL DEFAULT 0,
+                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`recordType`)
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `health_connect_sync_log` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `startedAt` INTEGER NOT NULL,
+                    `endedAt` INTEGER NOT NULL DEFAULT 0,
+                    `direction` TEXT NOT NULL,
+                    `recordType` TEXT NOT NULL,
+                    `readCount` INTEGER NOT NULL DEFAULT 0,
+                    `insertedCount` INTEGER NOT NULL DEFAULT 0,
+                    `updatedCount` INTEGER NOT NULL DEFAULT 0,
+                    `deletedCount` INTEGER NOT NULL DEFAULT 0,
+                    `skippedCount` INTEGER NOT NULL DEFAULT 0,
+                    `failedCount` INTEGER NOT NULL DEFAULT 0,
+                    `error` TEXT NOT NULL DEFAULT ''
+                    )"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_log_started` ON `health_connect_sync_log` (`startedAt`)")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `health_connect_daily_snapshot` (
+                    `date` TEXT NOT NULL,
+                    `steps` INTEGER NOT NULL DEFAULT 0,
+                    `distanceMeters` REAL NOT NULL DEFAULT 0,
+                    `activeKcal` REAL NOT NULL DEFAULT 0,
+                    `exerciseSessions` INTEGER NOT NULL DEFAULT 0,
+                    `sleepMinutes` INTEGER NOT NULL DEFAULT 0,
+                    `nutritionCount` INTEGER NOT NULL DEFAULT 0,
+                    `hydrationMl` REAL NOT NULL DEFAULT 0,
+                    `weightKg` REAL,
+                    `sourcesCsv` TEXT NOT NULL DEFAULT '',
+                    `syncedAt` INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(`date`)
                     )"""
                 )
             }
