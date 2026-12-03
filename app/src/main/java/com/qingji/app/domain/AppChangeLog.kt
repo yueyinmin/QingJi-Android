@@ -25,6 +25,19 @@ object AppChangeLog {
     /** 按版本号倒序：最新的放最上面。 */
     val releases: List<Release> = listOf(
         Release(
+            versionName = "1.4.6",
+            versionCode = 146,
+            date = "2026-12-03",
+            items = listOf(
+                "闪退热修：保留 Android 16 SDK 编译能力，但将目标版本回落到 Android 15，避免部分厂商系统对目标版本 36 的启动兼容问题",
+                "AI 识别升级：图片和补充描述在同一请求中识别，支持重新拆分、多道菜独立成条、营养字段缺失标记与空结果软失败",
+                "AI 管家升级：食物修订支持六类操作与版本保护；餐食上下文可真实自动提问并回复；推荐食物以结构化卡片进入确认保存流程",
+                "首页饮食卡片：左滑删除按钮明确可见，普通列表收起待核对与 AI 标签，保留底层数据字段",
+                "新增健康数据中心入口：可检测 Health Connect 状态、按类型授权、查看来源和同步历史；数据仅存本机，不伪造缺失值",
+                "测试体系治理：精简 10 项重复或恒真测试，新增 AI 自动发送链路测试，建立 core/food/exercise/sleep/ai/widget/database/integration/full 分级运行脚本"
+            )
+        ),
+        Release(
             versionName = "1.4.5",
             versionCode = 145,
             date = "2026-11-24",

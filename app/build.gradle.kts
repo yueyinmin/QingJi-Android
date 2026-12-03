@@ -48,7 +48,7 @@ android {
         // v1.1.0：迁移链测试（androidTest）用的运行器 —— 此前项目没有任何 androidTest，从未配置过
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26                      // 最低支持 Android 8.0（覆盖 95% 以上设备）
-        targetSdk = 36                   // 目标版本
+        targetSdk = 35                   // 目标版本
         // v1.5（2026-11-09）：① 杯内计量数字整个去掉；② 引导新增昵称一问（不填随机「轻er~XXX」），共 10 步；
         // ③ 「我的」页资料卡与使用情况拆开、「数据（目标/成就）」挪到使用情况上方、使用情况加说明；④ 我的页和设置页都能改昵称；
         // ⑤ 进展页身体数据卡与目标预估卡之间补间距。功能次版本：versionCode 150。
@@ -122,8 +122,8 @@ android {
         //   睡眠日期/饮水记录 + 日记日期查询与动态列表治理 + 训练闭环重构（计划→训练→日记联动）。
         // v1.4.5 = 145（2026-11-24）：AI 分析支持首页历史日期 + WaterCup 安全重构 +
         //   从零新增七种进度条特效（统一动画架构与设置预览）。
-        versionCode = 145
-        versionName = "1.4.5"
+        versionCode = 146
+        versionName = "1.4.6"
     }
 
     signingConfigs {
