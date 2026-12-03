@@ -31,10 +31,10 @@ class HealthConnectDataWriter(
     )
 
     private fun mealTypeOf(value: String): Int = when (value.lowercase()) {
-        "breakfast" -> NutritionRecord.MEAL_TYPE_BREAKFAST
-        "lunch" -> NutritionRecord.MEAL_TYPE_LUNCH
-        "dinner" -> NutritionRecord.MEAL_TYPE_DINNER
-        else -> NutritionRecord.MEAL_TYPE_SNACK
+        "breakfast" -> 1
+        "lunch" -> 2
+        "dinner" -> 3
+        else -> 4
     }
 
     suspend fun writeFood(

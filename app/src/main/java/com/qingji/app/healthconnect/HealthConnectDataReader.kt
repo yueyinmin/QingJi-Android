@@ -38,7 +38,7 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
         val filter = TimeRangeFilter.between(start, end)
         val sources = mutableSetOf<String>()
 
-        fun <T : androidx.health.connect.client.records.Record> read(type: kotlin.reflect.KClass<T>): List<T> =
+        suspend fun <T : androidx.health.connect.client.records.Record> read(type: kotlin.reflect.KClass<T>): List<T> =
             try {
                 client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = filter)).records
             } catch (e: Throwable) {

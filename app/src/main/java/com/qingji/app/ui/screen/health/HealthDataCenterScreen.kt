@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -36,11 +37,11 @@ fun HealthDataCenterScreen(
     onBack: () -> Unit,
     vm: HealthDataCenterViewModel = viewModel()
 ) {
-    val availability by vm.availability
-    val granted by vm.grantedTypes
-    val logs by vm.recentLogs
-    val sources by vm.sources
-    val syncing by vm.syncing
+    val availability by vm.availability.collectAsState()
+    val granted by vm.grantedTypes.collectAsState()
+    val logs by vm.recentLogs.collectAsState()
+    val sources by vm.sources.collectAsState()
+    val syncing by vm.syncing.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(contract = vm.repoRequestContract()) { vm.refresh() }
     LaunchedEffect(Unit) { vm.refresh() }
