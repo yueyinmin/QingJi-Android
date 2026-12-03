@@ -3342,8 +3342,7 @@
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
-            "notNull": true,
-            "primaryKey": true
+            "notNull": true
           },
           {
             "fieldPath": "recordType",
@@ -3454,9 +3453,12 @@
             "defaultValue": "0"
           }
         ],
-        "primaryKey": [
-          "id"
-        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
         "indices": [
           {
             "name": "index_health_connect_sync_record_recordType_sourcePackage_externalRecordId",
@@ -3470,7 +3472,8 @@
               "ASC",
               "ASC",
               "ASC"
-            ]
+            ],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_health_connect_sync_record_recordType_sourcePackage_externalRecordId` ON `${TABLE_NAME}` (`recordType`, `sourcePackage`, `externalRecordId`)"
           },
           {
             "name": "index_hc_sync_client",
@@ -3480,7 +3483,8 @@
             ],
             "orders": [
               "ASC"
-            ]
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_client` ON `${TABLE_NAME}` (`clientRecordId`)"
           },
           {
             "name": "index_hc_sync_local",
@@ -3492,7 +3496,8 @@
             "orders": [
               "ASC",
               "ASC"
-            ]
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_local` ON `${TABLE_NAME}` (`localEntityType`, `localEntityId`)"
           },
           {
             "name": "index_hc_sync_updated",
@@ -3502,7 +3507,8 @@
             ],
             "orders": [
               "ASC"
-            ]
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_updated` ON `${TABLE_NAME}` (`updatedAt`)"
           }
         ],
         "foreignKeys": []
@@ -3516,8 +3522,7 @@
             "columnName": "recordType",
             "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "''",
-            "primaryKey": true
+            "defaultValue": "''"
           },
           {
             "fieldPath": "changesToken",
@@ -3576,9 +3581,12 @@
             "defaultValue": "0"
           }
         ],
-        "primaryKey": [
-          "recordType"
-        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "recordType"
+          ]
+        },
         "indices": [],
         "foreignKeys": []
       },
@@ -3590,8 +3598,7 @@
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
-            "notNull": true,
-            "primaryKey": true
+            "notNull": true
           },
           {
             "fieldPath": "startedAt",
@@ -3668,9 +3675,12 @@
             "defaultValue": "''"
           }
         ],
-        "primaryKey": [
-          "id"
-        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
         "indices": [
           {
             "name": "index_hc_sync_log_started",
@@ -3680,7 +3690,8 @@
             ],
             "orders": [
               "ASC"
-            ]
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_log_started` ON `${TABLE_NAME}` (`startedAt`)"
           }
         ],
         "foreignKeys": []
@@ -3693,8 +3704,7 @@
             "fieldPath": "date",
             "columnName": "date",
             "affinity": "TEXT",
-            "notNull": true,
-            "primaryKey": true
+            "notNull": true
           },
           {
             "fieldPath": "steps",
@@ -3766,9 +3776,12 @@
             "defaultValue": "0"
           }
         ],
-        "primaryKey": [
-          "date"
-        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date"
+          ]
+        },
         "indices": [],
         "foreignKeys": []
       }
