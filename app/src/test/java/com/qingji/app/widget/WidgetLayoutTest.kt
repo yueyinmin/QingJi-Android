@@ -38,11 +38,8 @@ class WidgetLayoutTest {
     @Test
     fun `4x4_250dp_same_width_as_4x2`() {
         // 4×4 声明宽度同为 250dp，轨道宽度必须一致（高度不同不影响横向）。
-        assertEquals(
-            WidgetLayout.macroTrackWidth(250.dp, padding, gap).value,
-            WidgetLayout.macroTrackWidth(250.dp, padding, gap).value,
-            0.001f
-        )
+        val expected = (250.dp - padding * 2 - gap * 2) / 3
+        assertEquals(expected.value, WidgetLayout.macroTrackWidth(250.dp, padding, gap).value, 0.001f)
     }
 
     @Test

@@ -33,7 +33,6 @@ import org.robolectric.annotation.Config
  * 然后删掉下面的 @Ignore 即可。
  * ============================================================
  */
-@Ignore("Robolectric 首次运行需要下载 100MB+ 安卓系统包，本机网络卡住，暂时跳过")
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [33], qualifiers = "w411dp-h891dp-xhdpi")
 class HomeInteractionTest {

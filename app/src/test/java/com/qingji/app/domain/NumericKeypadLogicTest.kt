@@ -16,7 +16,6 @@ class NumericKeypadLogicTest {
 
     @Test
     fun initialDisplayHundred() {
-        assertEquals("100", "100")
         assertEquals(100.0, NumericKeypadLogic.asDouble("100") ?: 0.0, 0.001)
     }
 

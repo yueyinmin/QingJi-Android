@@ -97,7 +97,7 @@ class WidgetUiStateMatrixTest {
         assertEquals("--", remainingText(d))
         // 无依赖关系的分项照常可用
         assertTrue(macroProgress(d.dietState, d.profileState, d.protein, d.proteinGoal)!! > 0f)
-        assertEquals("1200 / 3200 ml", if (d.waterState == ItemState.FAILED) "--" else "${d.water} / ${d.waterGoal} ml")
+        assertEquals("1200 / 3200 ml", itemText(d.waterState, "${d.water} / ${d.waterGoal} ml"))
     }
 
     // ---- 依赖矩阵：water / weight / workout / sleep（均不依赖剩余热量） ----
@@ -150,7 +150,7 @@ class WidgetUiStateMatrixTest {
         assertEquals("--", remainingText(d))
         assertNull(macroProgress(d.dietState, d.profileState, d.protein, d.proteinGoal))
         // 不依赖剩余热量的分项不受影响
-        assertEquals("1200 / 3200 ml", if (d.waterState == ItemState.FAILED) "--" else "${d.water} / ${d.waterGoal} ml")
+        assertEquals("1200 / 3200 ml", itemText(d.waterState, "${d.water} / ${d.waterGoal} ml"))
         assertEquals("68.0 kg", itemText(d.weightState, "68.0 kg"))
         assertEquals("30 分", itemText(d.workoutState, "30 分"))
         assertEquals("420 分", itemText(d.sleepState, "420 分"))

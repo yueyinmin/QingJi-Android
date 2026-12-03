@@ -6,6 +6,7 @@ import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
+import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.data.ai.AiChatStore
 import com.qingji.app.data.ai.AiConversationSummary
 import com.qingji.app.data.ai.PersistedChatMessage
@@ -20,6 +21,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -376,4 +379,45 @@ class AiChatViewModelTest {
         assertEquals(1, store.conversationCount())
         assertEquals(existing.id, vm.uiState.value.activeConversationId)
     }
+    @Test
+    fun mealContext_autoSend_runsRealRequestAndPersistsAssistantReply() = runTest {
+        var calls = 0
+        var seenQuestion = ""
+        val vm = AiChatViewModel(
+            app,
+            testStore = FakeAiChatStore(),
+            testRunner = { q, _ ->
+                calls++
+                seenQuestion = q
+                AgentResult("这一餐蛋白质略低", emptyList(), 1, emptyList())
+            },
+            testClock = { date }
+        )
+        val context = AiAnalysisLauncher.contextForMeal(date, "lunch")
+        val question = vm.consumeAutoContext(context)
+        assertNotNull(question)
+        vm.send(question!!)
+        assertEquals(1, calls)
+        assertTrue(seenQuestion.contains("这一餐"))
+        assertTrue(seenQuestion.contains("lunch"))
+        val messages = vm.uiState.value.messages
+        assertTrue(messages.size >= 2)
+        assertEquals("assistant", messages.last().role)
+        assertFalse(messages.last().isError)
+        assertEquals("这一餐蛋白质略低", messages.last().text)
+    }
+
+    @Test
+    fun mealContext_autoSend_isIdempotentPerContext() {
+        val vm = AiChatViewModel(
+            app,
+            testStore = FakeAiChatStore(),
+            testRunner = { q, _ -> AgentResult(q, emptyList(), 1, emptyList()) },
+            testClock = { date }
+        )
+        val context = AiAnalysisLauncher.contextForMeal(date, "lunch")
+        assertNotNull(vm.consumeAutoContext(context))
+        assertNull(vm.consumeAutoContext(context))
+    }
+
 }
