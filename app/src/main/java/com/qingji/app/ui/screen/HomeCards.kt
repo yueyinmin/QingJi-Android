@@ -589,7 +589,7 @@ internal fun MealCard(
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
             }
-            // 右侧：有菜时才显示「N 道菜 · 查看明细 ›」；空餐次不再出现「0 道菜」。
+            // 右侧：有菜时才显示「查看明细」；空餐次不出现明细入口。
             Column(horizontalAlignment = Alignment.End) {
                 if (items.isNotEmpty()) {
                     Row(
@@ -620,7 +620,7 @@ internal fun MealCard(
         }
 
         // F 阶段：菜式摘要 chips（折叠/展开态都显示）。横滑不占主按钮宽度；
-        // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度写「⚠待核对」而不只靠颜色。
+        // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度只用柔和颜色提示，普通列表不展示状态文字。
         if (items.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Row(

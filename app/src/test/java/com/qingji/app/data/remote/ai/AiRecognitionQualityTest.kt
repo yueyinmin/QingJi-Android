@@ -100,7 +100,7 @@ class AiRecognitionQualityTest {
         val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         assertTrue(vm.contains("userHint"))
         assertTrue(repo.contains("用户补充描述（优先采用）"))
-        assertTrue(screen.contains("vm.recognize(info.base64, recordDate, rid, userHint)"))
+        assertTrue(screen.contains("vm.recognize(info.base64, recordDate, rid, userHint, mealType, taskId, reSplit)"))
     }
 
     @Test

@@ -100,7 +100,7 @@ class ExerciseEntryRoutingTest {
     @Test
     fun emptyMealHidesDishCountHint() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        val marker = "text = \"\${items.size} 道菜 · 查看明细\""
+        val marker = "text = \"查看明细\""
         val idx = source.indexOf(marker)
         assertTrue("找不到餐次明细文案", idx >= 0)
         val before = source.substring(maxOf(0, idx - 400), idx)
@@ -181,7 +181,7 @@ class ExerciseEntryRoutingTest {
         val image = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         val voice = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt")
         assertTrue(text.contains("vm.recognize(input.trim(), recordDate, perfId)"))
-        assertTrue(image.contains("vm.recognize(info.base64, recordDate, rid, userHint)"))
+        assertTrue(image.contains("vm.recognize(info.base64, recordDate, rid, userHint, mealType, taskId, reSplit)"))
         assertTrue(voice.contains("vm.recognize(recognizedText.trim(), recordDate, perfId)"))
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         assertTrue(root.contains("AiAnalysisLauncher.contextFor(target)"))
