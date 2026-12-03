@@ -402,7 +402,7 @@ class AiChatViewModelTest {
         assertTrue(seenQuestion.contains("lunch"))
         val messages = vm.uiState.value.messages
         assertTrue(messages.size >= 2)
-        assertEquals("ASSISTANT", messages.last().role)
+        assertEquals("ASSISTANT", messages.last().role.name)
         assertFalse(messages.last().isError)
         assertEquals("这一餐蛋白质略低", messages.last().text)
     }

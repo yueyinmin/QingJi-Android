@@ -35,8 +35,8 @@ class HomeInteractionTest {
     @Test
     fun clickSearchEntry_opensSearchPageWithFoods() {
         val sheet = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/AddRecordSheet.kt")
-        assertTrue(sheet.contains("手动搜"))
-        assertTrue(sheet.contains("onManual"))
+        assertTrue(sheet.contains("食物库"))
+        assertTrue(sheet.contains("onSearchFood"))
     }
 
     /** 保存链路必须仍走可编辑确认 + AiSaveGate，而不是直接写库。 */
