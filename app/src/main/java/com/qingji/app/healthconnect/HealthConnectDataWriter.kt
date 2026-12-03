@@ -6,48 +6,54 @@ import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Mass
-import androidx.health.connect.client.units.Percent
+import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Volume
 import java.time.Instant
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 
 /** 只写入轻记真实存在的记录；不写估算步数、心率或睡眠阶段。 */
 class HealthConnectDataWriter(
     private val manager: HealthConnectManager,
-    private val context: Context
+    @Suppress("UNUSED_PARAMETER") private val context: Context
 ) {
-    private val zone: ZoneId = ZoneId.systemDefault()
-
-    private fun metadata(clientRecordId: String): Metadata = Metadata(
-        clientRecordId = clientRecordId.ifBlank { UUID.randomUUID().toString() }
+    private fun metadata(clientRecordId: String): Metadata = Metadata.activelyRecorded(
+        clientRecordId = clientRecordId.ifBlank { UUID.randomUUID().toString() },
+        clientRecordVersion = System.currentTimeMillis(),
+        device = Device(type = Device.TYPE_PHONE)
     )
+
+    private fun mealTypeOf(value: String): Int = when (value.lowercase()) {
+        "breakfast" -> NutritionRecord.MEAL_TYPE_BREAKFAST
+        "lunch" -> NutritionRecord.MEAL_TYPE_LUNCH
+        "dinner" -> NutritionRecord.MEAL_TYPE_DINNER
+        else -> NutritionRecord.MEAL_TYPE_SNACK
+    }
 
     suspend fun writeFood(
         name: String, mealType: String, grams: Double, kcal: Double,
         protein: Double, carb: Double, fat: Double,
         time: Instant, clientRecordId: String
     ): Result<String> = runCatching {
-        val client = manager.requireClient()
         val id = clientRecordId.ifBlank { UUID.randomUUID().toString() }
-        client.writeRecords(
+        val zone = ZoneOffset.UTC
+        manager.requireClient().insertRecords(
             listOf(
                 NutritionRecord(
                     startTime = time,
+                    startZoneOffset = zone,
                     endTime = time.plusSeconds(60),
+                    endZoneOffset = zone,
                     name = name,
-                    mealType = when (mealType.lowercase()) {
-                        "breakfast" -> NutritionRecord.MEAL_TYPE_BREAKFAST
-                        "lunch" -> NutritionRecord.MEAL_TYPE_LUNCH
-                        "dinner" -> NutritionRecord.MEAL_TYPE_DINNER
-                        else -> NutritionRecord.MEAL_TYPE_SNACK
-                    },
-                    energy = Energy.kcal(kcal),
+                    mealType = mealTypeOf(mealType),
+                    energy = Energy.kilocalories(kcal),
                     protein = Mass.grams(protein),
                     totalCarbohydrate = Mass.grams(carb),
                     totalFat = Mass.grams(fat),
@@ -59,13 +65,15 @@ class HealthConnectDataWriter(
     }
 
     suspend fun writeWater(ml: Int, time: Instant, clientRecordId: String): Result<String> = runCatching {
-        val client = manager.requireClient()
         val id = clientRecordId.ifBlank { UUID.randomUUID().toString() }
-        client.writeRecords(
+        val zone = ZoneOffset.UTC
+        manager.requireClient().insertRecords(
             listOf(
                 HydrationRecord(
                     startTime = time,
+                    startZoneOffset = zone,
                     endTime = time.plusSeconds(60),
+                    endZoneOffset = zone,
                     volume = Volume.milliliters(ml.toDouble()),
                     metadata = metadata(id)
                 )
@@ -75,34 +83,43 @@ class HealthConnectDataWriter(
     }
 
     suspend fun writeWeight(kg: Double, bodyFat: Double?, time: Instant, clientRecordId: String): Result<String> = runCatching {
-        val client = manager.requireClient()
         val id = clientRecordId.ifBlank { UUID.randomUUID().toString() }
-        val records = mutableListOf<androidx.health.connect.client.records.Record>(
-            WeightRecord(time = time, weight = Mass.kilograms(kg), metadata = metadata(id + "-weight"))
+        val zone = ZoneOffset.UTC
+        val records = mutableListOf<Record>(
+            WeightRecord(
+                time = time,
+                zoneOffset = zone,
+                weight = Mass.kilograms(kg),
+                metadata = metadata(id + "-weight")
+            )
         )
-        if (bodyFat > 0) {
+        if (bodyFat != null && bodyFat > 0) {
             records += BodyFatRecord(
                 time = time,
-                percentage = Percent(bodyFat),
+                zoneOffset = zone,
+                percentage = Percentage(bodyFat),
                 metadata = metadata(id + "-fat")
             )
         }
-        client.writeRecords(records)
+        manager.requireClient().insertRecords(records)
         id
     }
 
     suspend fun writeExercise(
         title: String, start: Instant, end: Instant, kcal: Double?, clientRecordId: String
     ): Result<String> = runCatching {
-        val client = manager.requireClient()
         val id = clientRecordId.ifBlank { UUID.randomUUID().toString() }
-        client.writeRecords(
+        val zone = ZoneOffset.UTC
+        manager.requireClient().insertRecords(
             listOf(
                 ExerciseSessionRecord(
                     startTime = start,
+                    startZoneOffset = zone,
                     endTime = end,
-                    title = title,
+                    endZoneOffset = zone,
                     exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_OTHER_WORKOUT,
+                    title = title,
+                    notes = kcal?.let { "轻记记录消耗 ${it.toInt()} 千卡" },
                     metadata = metadata(id)
                 )
             )
@@ -113,13 +130,15 @@ class HealthConnectDataWriter(
     suspend fun writeSleep(
         start: Instant, end: Instant, clientRecordId: String
     ): Result<String> = runCatching {
-        val client = manager.requireClient()
         val id = clientRecordId.ifBlank { UUID.randomUUID().toString() }
-        client.writeRecords(
+        val zone = ZoneOffset.UTC
+        manager.requireClient().insertRecords(
             listOf(
                 SleepSessionRecord(
                     startTime = start,
+                    startZoneOffset = zone,
                     endTime = end,
+                    endZoneOffset = zone,
                     title = "轻记睡眠",
                     metadata = metadata(id)
                 )
@@ -128,23 +147,18 @@ class HealthConnectDataWriter(
         id
     }
 
-    suspend fun updateRecord(record: androidx.health.connect.client.records.Record): Result<Unit> = runCatching {
-        manager.requireClient().updateRecord(record)
+    suspend fun updateRecords(records: List<Record>): Result<Unit> = runCatching {
+        manager.requireClient().updateRecords(records)
     }
 
-    suspend fun deleteRecord(
-        recordType: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>,
+    suspend fun deleteByClientRecordId(
+        recordType: kotlin.reflect.KClass<out Record>,
         clientRecordId: String
     ): Result<Unit> = runCatching {
-        val client = manager.requireClient()
-        val found = client.readRecords(
-            androidx.health.connect.client.request.ReadRecordsRequest(
-                recordType = recordType,
-                timeRangeFilter = androidx.health.connect.client.time.TimeRangeFilter.between(
-                    Instant.EPOCH, Instant.now().plusSeconds(86400)
-                )
-            )
-        ).records.firstOrNull { it.metadata.clientRecordId == clientRecordId }
-        if (found != null) client.deleteRecord(recordType, found.metadata.id)
+        manager.requireClient().deleteRecords(
+            recordType = recordType,
+            recordIdsList = emptyList(),
+            clientRecordIdsList = listOf(clientRecordId)
+        )
     }
 }

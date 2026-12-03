@@ -8,6 +8,7 @@ import com.qingji.app.data.local.entity.HealthConnectSyncStateEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.ZoneId
 
 data class HealthConnectSyncSummary(
     val date: LocalDate,
@@ -57,7 +58,7 @@ class HealthConnectSyncEngine(context: Context) {
                                 lastSyncTime = started,
                                 lastSuccessfulSyncTime = started,
                                 lastSyncStatus = "synced",
-                                historyStartTime = date.atStartOfDay().toEpochDay() * 86400000L,
+                                historyStartTime = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
                                 createdAt = started,
                                 updatedAt = started
                             )

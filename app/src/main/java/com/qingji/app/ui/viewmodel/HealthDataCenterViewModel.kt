@@ -59,8 +59,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSystemSettings(): Boolean = try {
-        val intent = android.content.Intent(android.provider.Settings.ACTION_HEALTH_CONNECT_SETTINGS)
-        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = android.content.Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:com.google.android.apps.healthdata")
+        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         getApplication<Application>().startActivity(intent)
         true
     } catch (e: Throwable) { false }

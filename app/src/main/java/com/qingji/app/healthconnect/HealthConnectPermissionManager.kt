@@ -1,23 +1,20 @@
 package com.qingji.app.healthconnect
 
-import androidx.activity.result.ActivityResultContract
 import androidx.health.connect.client.PermissionController
 
 class HealthConnectPermissionManager(
     private val manager: HealthConnectManager
 ) {
-    /** 系统权限申请合同由 UI 的 ActivityResultLauncher 注册，不用 Context 强转 Activity。 */
-    fun requestContract(): ActivityResultContract<Set<String>, Set<String>> =
-        PermissionController.createRequestPermissionResultContract()
+    /** 返回系统权限合同；具体 launcher 由 Compose 页面注册。 */
+    fun requestContract() = PermissionController.createRequestPermissionResultContract()
 
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> =
         HealthConnectDataTypes.permissionsFor(type, includeWrite)
 
     suspend fun grantedPermissionKeys(): Set<String> {
         val client = manager.clientOrNull() ?: return emptySet()
-        val all = HealthConnectDataTypes.allPermissions()
         val granted = try {
-            client.permissionController.getGrantedPermissions(all)
+            client.permissionController.getGrantedPermissions()
         } catch (e: Throwable) {
             return emptySet()
         }
@@ -25,16 +22,17 @@ class HealthConnectPermissionManager(
         return granted.mapNotNull { mapping[it] }.toSet()
     }
 
-    suspend fun hasRead(type: String): Boolean =
-        type in grantedPermissionKeys()
+    suspend fun hasRead(type: String): Boolean = type in grantedPermissionKeys()
 
     suspend fun hasWrite(type: String): Boolean {
         if (!HealthConnectDataTypes.supportsWrite(type)) return false
-        val client = manager.clientOrNull() ?: return false
         val permission = HealthConnectDataTypes.permissionsFor(type, true)
             .firstOrNull { it.contains("WRITE") } ?: return false
-        return try {
-            permission in client.permissionController.getGrantedPermissions(setOf(permission))
-        } catch (e: Throwable) { false }
+        return permission in grantedPermissionKeysRaw()
+    }
+
+    private suspend fun grantedPermissionKeysRaw(): Set<String> {
+        val client = manager.clientOrNull() ?: return emptySet()
+        return try { client.permissionController.getGrantedPermissions() } catch (e: Throwable) { emptySet() }
     }
 }

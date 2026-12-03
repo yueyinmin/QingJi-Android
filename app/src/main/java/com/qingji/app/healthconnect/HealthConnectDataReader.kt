@@ -73,8 +73,9 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
 
     suspend fun readChangesToken(types: Collection<String>): Map<String, String> {
         val client = manager.requireClient()
-        return types.associateWith { type ->
-            try {
+        val result = mutableMapOf<String, String>()
+        for (type in types) {
+            result[type] = try {
                 client.getChangesToken(
                     androidx.health.connect.client.request.ChangesTokenRequest(
                         recordTypes = HealthConnectDataTypes.ALL_RECORD_CLASSES
@@ -82,6 +83,7 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
                 )
             } catch (e: Throwable) { "" }
         }
+        return result
     }
 
     companion object {

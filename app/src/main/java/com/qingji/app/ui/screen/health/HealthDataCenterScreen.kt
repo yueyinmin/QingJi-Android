@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -41,7 +42,7 @@ fun HealthDataCenterScreen(
     val sources by vm.sources
     val syncing by vm.syncing
 
-    val permissionLauncher = rememberLauncherForActivityResult(vm.repoRequestContract()) { vm.refresh() }
+    val permissionLauncher = rememberLauncherForActivityResult(contract = vm.repoRequestContract()) { vm.refresh() }
     LaunchedEffect(Unit) { vm.refresh() }
 
     Column(Modifier.fillMaxSize().background(PageBackground)) {
