@@ -99,7 +99,9 @@ class MainActivity : FragmentActivity() {
                     //
                     // 引导流程没走完就不弹：全新安装的用户第一眼该是引导页，
                     // 不是一屏更新日志 —— 两件事叠在一起，弹窗还盖住引导页的「下一步」。
-                    if (settings.onboardingDone) {
+                    // QJ-1.4.7 热修：发布版不再自动弹更新说明，避免弹窗关闭时闪退；
+                    // 更新记录仍保留在「设置 → 版本信息」，Debug 包继续弹用于验证。
+                    if (BuildConfig.DEBUG && settings.onboardingDone) {
                         val updateStore = remember { UpdateNoticeStore(context) }
                         var pendingUpdates by remember {
                             mutableStateOf(updateStore.pendingReleases(BuildConfig.VERSION_CODE))

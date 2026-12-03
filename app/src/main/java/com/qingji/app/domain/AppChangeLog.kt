@@ -25,6 +25,16 @@ object AppChangeLog {
     /** 按版本号倒序：最新的放最上面。 */
     val releases: List<Release> = listOf(
         Release(
+            versionName = "1.4.7",
+            versionCode = 147,
+            date = "2026-12-03",
+            items = listOf(
+                "修复 1.4.6 更新说明弹窗关闭后退回桌面的问题：发布版不再自动弹出更新说明，更新记录仍保留在「设置 → 版本信息」",
+                "新增崩溃日志落盘：若后续仍发生异常，堆栈会写入应用私有 files/crash 目录，便于定位",
+                "沿用 1.4.6 的全部 AI、健康数据中心与测试治理内容"
+            )
+        ),
+        Release(
             versionName = "1.4.6",
             versionCode = 146,
             date = "2026-12-03",

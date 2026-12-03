@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -92,21 +93,15 @@ fun UpdateNoticeDialog(
             }
         },
         confirmButton = {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(QingJiGreen)
-                    .pressable { onDismiss() }
-                    .padding(horizontal = 22.dp, vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(
                     text = "我知道了",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Color.White
+                    color = QingJiGreen
                 )
             }
+        }
         }
     )
 }

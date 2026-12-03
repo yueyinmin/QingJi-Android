@@ -14,6 +14,7 @@ class QingJiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        installCrashLogger()
 
         // --------------------------------------------------------
         // v1.0.4：食物库拆成两个数据库文件之后，启动时不再灌 654 条数据。
@@ -66,6 +67,24 @@ class QingJiApp : Application() {
                 // 现在吞掉异常：标准库没读到顶多搜索列表空，不该让整个 App 起不来。
                 android.util.Log.e("QingJiApp", "初始化数据失败", e)
             }
+        }
+    }
+
+    /** 崩溃时把堆栈写到 files/crash/，便于用户回传；不拦截默认处理。 */
+    private fun installCrashLogger() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            runCatching {
+                val dir = java.io.File(filesDir, "crash")
+                if (!dir.exists()) dir.mkdirs()
+                val file = java.io.File(dir, "crash-${System.currentTimeMillis()}.txt")
+                file.printWriter().use { writer ->
+                    writer.println("thread=${thread.name}")
+                    writer.println("time=${java.time.Instant.now()}")
+                    throwable.printStackTrace(writer)
+                }
+            }
+            previous?.uncaughtException(thread, throwable)
         }
     }
 }
