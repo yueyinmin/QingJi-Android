@@ -599,7 +599,7 @@ internal fun MealCard(
                             .padding(vertical = 2.dp)
                     ) {
                         Text(
-                            text = "${items.size} 道菜 · 查看明细",
+                            text = "查看明细",
                             fontSize = 12.sp,
                             color = QingJiGreenDark,
                             maxLines = 1,
@@ -655,10 +655,6 @@ internal fun MealCard(
                             text = buildString {
                                 append(log.foodName)
                                 append(" ${log.kcal.toInt()} 千卡")
-                                when {
-                                    lowConfidence -> append("  ⚠待核对")
-                                    log.aiConfidence != null -> append("  ✓")
-                                }
                             },
                             fontSize = 11.sp,
                             color = if (lowConfidence) WarnOrange else TextSecondary,
@@ -745,18 +741,6 @@ internal fun MealCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = log.foodName, fontSize = 14.sp, color = TextPrimary)
-                            if (isAiGenerated(log)) {
-                                Spacer(Modifier.size(5.dp))
-                                Text(
-                                    text = "AI",
-                                    fontSize = 9.sp,
-                                    color = QingJiGreenDark,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(QingJiGreenLight)
-                                        .padding(horizontal = 3.dp, vertical = 1.dp)
-                                )
-                            }
                         }
                         Text(
                             text = "${log.grams.toInt()} g · 蛋白 ${log.proteinG.toInt()}g",

@@ -6,6 +6,7 @@ import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiRichMessageEncoder
 import com.qingji.app.data.ai.rich.AiRichMessageParser
 import com.qingji.app.data.ai.rich.AiRichPayload
@@ -129,8 +130,14 @@ class RoomAiChatStore(
 
         // 富消息只写 content envelope，沿用 assistant_result 列，不动 Room schema。
         // 顶层 answer/conclusions/warnings 保留，老版本 decode 和历史消息兼容。
-        val content = if (richPayload is AiFoodAnalysisPayload) {
-            val envelope = JSONObject(AiRichMessageEncoder.foodAnalysis(id, now, richPayload))
+        val envelope = when (richPayload) {
+            is AiFoodAnalysisPayload -> JSONObject(AiRichMessageEncoder.foodAnalysis(id, now, richPayload))
+            is AiFoodRecommendationPayload -> JSONObject(
+                AiRichMessageEncoder.foodRecommendation(id, now, richPayload)
+            )
+            else -> null
+        }
+        val content = if (envelope != null) {
             base
                 .put("schemaVersion", envelope.optInt("schemaVersion"))
                 .put("messageId", id)

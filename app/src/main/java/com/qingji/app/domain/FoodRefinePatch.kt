@@ -112,7 +112,9 @@ data class FoodRefinePatch(
     val clarification: String,
     val operations: List<FoodRefineOperation>,
     val version: Int = 1,
-    val advice: String = ""
+    val advice: String = "",
+    val taskId: String = "",
+    val revisionId: String = ""
 )
 
 /** 一条差异预览。V2 用 operationIndex 支持同一条菜多次修订的精确撤销。 */
@@ -348,7 +350,11 @@ object FoodRefinePatchParser {
                 clarification = root.text("clarification").ifBlank { root.text("question") },
                 operations = operations,
                 version = root.intOf("version").takeIf { it > 0 } ?: 1,
-                advice = root.text("advice")
+                advice = root.text("advice"),
+                taskId = root.text("taskId").ifBlank { root.text("task_id") },
+                revisionId = root.text("revisionId").ifBlank {
+                    root.text("revision_id").ifBlank { root.text("patchId") }
+                }
             )
         )
     } catch (e: Exception) {

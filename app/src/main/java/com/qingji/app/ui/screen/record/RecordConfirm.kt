@@ -120,7 +120,9 @@ data class EditableItem(
     /** V2：最近一次修订原因。 */
     val changeReason: String = "",
     /** 初次识别营养来源：catalog / estimate / label。 */
-    val nutritionSource: String = "estimate"
+    val nutritionSource: String = "estimate",
+    /** 营养字段缺失，界面显示待补，保存门禁仍按当前值校验。 */
+    val nutritionUnknown: Boolean = false
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -137,7 +139,8 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         confidence = it.confidence,
         amountText = it.amountText,
         aiName = it.name,
-        nutritionSource = it.nutritionSource
+        nutritionSource = it.nutritionSource,
+        nutritionUnknown = it.nutritionUnknown
     )
 }
 
@@ -239,6 +242,22 @@ fun List<EditableItem>.toRefineRequestItems(): List<RefineRequestItem> = map {
 /** 当前整体修订版本；补丁的 baseRevision 必须等于它才允许应用。 */
 fun List<EditableItem>.refineBaseRevision(): Int = maxOfOrNull { it.baseRevision } ?: 0
 
+/** AI 推荐卡预填 → 可编辑条目，仍然必须经过 AiSaveGate 才能保存。 */
+fun prefillEditableItems(items: List<com.qingji.app.domain.ai.AiRecordPrefillStore.Item>): List<EditableItem> =
+    items.map { item ->
+        EditableItem(
+            name = item.name,
+            grams = oneDecimal(item.grams),
+            kcal = oneDecimal(item.kcal),
+            proteinG = oneDecimal(item.proteinG),
+            carbG = oneDecimal(item.carbG),
+            fatG = oneDecimal(item.fatG),
+            confidence = 0.7,
+            aiName = item.name,
+            nutritionSource = "estimate"
+        )
+    }
+
 /** 界面条目 → 补丁应用器输入。 */
 fun List<EditableItem>.toRefineItems(): List<RefineItem> = map {
     RefineItem(
@@ -281,7 +300,8 @@ fun List<EditableItem>.mergeRefineResult(result: FoodRefineApplyResult): List<Ed
                 baseRevision = refined.baseRevision,
                 sourceClientIds = refined.sourceClientIds,
                 changeReason = refined.changeReason,
-                nutritionSource = "estimate"
+                nutritionSource = "estimate",
+                nutritionUnknown = refined.nutritionUnknown
             )
         } else {
             original.copy(
@@ -297,7 +317,8 @@ fun List<EditableItem>.mergeRefineResult(result: FoodRefineApplyResult): List<Ed
                 editedFields = emptySet(),
                 sourceClientIds = refined.sourceClientIds,
                 changeReason = refined.changeReason,
-                nutritionSource = original.nutritionSource
+                nutritionSource = original.nutritionSource,
+                nutritionUnknown = original.nutritionUnknown
             ).rebase()
         }
     }
@@ -346,11 +367,12 @@ fun EditableItem.withMultiplier(value: Double): EditableItem {
 fun FoodRefinePanel(
     items: List<EditableItem>,
     refine: suspend (String) -> Result<FoodRefinePatch>,
-    onApply: (List<EditableItem>) -> Unit
+    onApply: (List<EditableItem>) -> Unit,
+    refineGuard: com.qingji.app.ui.viewmodel.RecognitionRequestGuard
 ) {
     val scope = rememberCoroutineScope()
     var correctionText by remember { mutableStateOf("") }
-    var isRefining by remember { mutableStateOf(false) }
+    val isRefining by refineGuard.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
     var patch by remember { mutableStateOf<FoodRefinePatch?>(null) }
     var operations by remember { mutableStateOf<List<FoodRefineOperation>>(emptyList()) }
@@ -457,8 +479,8 @@ fun FoodRefinePanel(
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (canApplyRefine) QingJiGreenLight else PageBackground)
                 .clickable(enabled = canApplyRefine) {
-                    scope.launch {
-                        isRefining = true
+                    if (!refineGuard.begin()) return@clickable
+                    val job = scope.launch {
                         errorText = ""
                         applied = false
                         snapshot = items.toList()
@@ -471,8 +493,9 @@ fun FoodRefinePanel(
                             },
                             onFailure = { e -> errorText = e.message ?: "补充修正失败，请重试" }
                         )
-                        isRefining = false
+                        refineGuard.end()
                     }
+                    refineGuard.attach(job)
                 }
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center
@@ -762,6 +785,10 @@ private fun EditableFoodRow(
         if (item.nutritionSource == "estimate" && issue == null) {
             Spacer(Modifier.height(2.dp))
             Text("未命中食物库 · 营养为估算", fontSize = 11.sp, color = TextSecondary)
+        }
+        if (item.nutritionUnknown) {
+            Spacer(Modifier.height(2.dp))
+            Text("营养字段未给全 · 请核对", fontSize = 11.sp, color = TextSecondary)
         }
 
         // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份

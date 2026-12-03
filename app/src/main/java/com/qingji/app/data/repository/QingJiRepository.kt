@@ -1494,7 +1494,10 @@ class QingJiRepository(
         base64Jpeg: String,
         date: LocalDate,
         requestId: String = "",
-        userHint: String = ""
+        userHint: String = "",
+        mealType: String = "",
+        taskId: String = "",
+        reSplit: Boolean = false
     ): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
         val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（优先遵守）：\n" + buildRecognitionRules()
@@ -1503,11 +1506,15 @@ class QingJiRepository(
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
             userMessage = AiMessage.userImage(
-                buildString {
-                    append("识别这份食物并估算份量，多道独立菜请逐条输出")
-                    val hint = userHint.trim().take(300)
-                    if (hint.isNotBlank()) append("\n用户补充描述（优先采用）：").append(hint)
-                },
+                com.qingji.app.domain.RecognitionRequestBuilder.visionText(
+                    com.qingji.app.domain.RecognitionRequestBuilder.Context(
+                        taskId = taskId.ifBlank { requestId },
+                        date = date.toString(),
+                        mealType = mealType,
+                        hint = userHint.take(300),
+                        reSplit = reSplit
+                    )
+                ),
                 base64Jpeg
             ),
             temperature = 0.1,

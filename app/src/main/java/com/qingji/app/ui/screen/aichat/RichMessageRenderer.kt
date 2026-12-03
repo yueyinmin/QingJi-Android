@@ -19,10 +19,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiPlanProposalPayload
 import com.qingji.app.data.ai.rich.AiRichMessageType
 import com.qingji.app.data.ai.rich.AiSystemPayload
 import com.qingji.app.ui.screen.aichat.food.FoodAnalysisCard
+import com.qingji.app.ui.screen.aichat.food.FoodRecommendationCard
 import com.qingji.app.ui.screen.aichat.plan.PlanProposalCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -52,7 +54,8 @@ fun RichMessageRenderer(
     /** 阶段 D：提案卡的确认/忽略回调与防重复点击状态。 */
     proposalBusyId: String? = null,
     onConfirmProposal: (String) -> Unit = {},
-    onIgnoreProposal: (String) -> Unit = {}
+    onIgnoreProposal: (String) -> Unit = {},
+    onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
 ) {
     val rich = message.rich
     when {
@@ -82,6 +85,19 @@ fun RichMessageRenderer(
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
                 FoodAnalysisCard(payload = payload, modifier = modifier)
+            }
+        }
+
+        rich.messageType == AiRichMessageType.FOOD_RECOMMENDATION -> {
+            val payload = rich.payload as? AiFoodRecommendationPayload
+            if (payload == null || payload.items.isEmpty()) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else {
+                FoodRecommendationCard(
+                    payload = payload,
+                    onRecord = onRecordRecommendation,
+                    modifier = modifier
+                )
             }
         }
 

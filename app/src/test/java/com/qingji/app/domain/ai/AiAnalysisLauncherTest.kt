@@ -68,4 +68,18 @@ class AiAnalysisLauncherTest {
             AiAnalysisLauncher.questionFor(AiAnalysisLauncher.contextFor(date), today)
         )
     }
+    @Test
+    fun `这一餐context携带日期和餐次并生成真实自动问题`() {
+        val date = LocalDate.of(2026, 11, 22)
+        val context = AiAnalysisLauncher.contextForMeal(date, "lunch")
+        assertTrue(AiAnalysisLauncher.isMeal(context))
+        assertEquals("lunch", AiAnalysisLauncher.mealTypeOf(context))
+        assertEquals(date, AiAnalysisLauncher.targetDate(context, today))
+        val question = AiAnalysisLauncher.questionFor(context, today)
+        assertTrue(question!!.contains("这一餐"))
+        assertTrue(question.contains("lunch"))
+        assertTrue(question.contains(date.toString()))
+        assertTrue(question.contains("不要混入其他餐次"))
+    }
+
 }

@@ -1,6 +1,8 @@
 package com.qingji.app.domain.ai
 
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiFoodRecommendationItem
+import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiFoodGoalSnapshot
 import com.qingji.app.data.ai.rich.AiFoodMealSnapshot
 import com.qingji.app.data.ai.rich.AiFoodSnapshot
@@ -80,6 +82,45 @@ object AiFoodAnalysisCardBuilder {
             aiExplanation = aiExplanation.trim()
         )
     }
+
+    /** 结构化推荐卡：营养全部来自本地 RecommendedFood 的每100g值，不调用模型编数字。 */
+    fun buildRecommendation(
+        date: LocalDate,
+        logs: List<FoodLog>,
+        profile: UserProfile?
+    ): AiFoodRecommendationPayload? {
+        val grouped = rememberGrouping(logs)
+        val totals = FoodDayGrouping.totals(logs)
+        val advice = NutritionBalanceAdvisor.advise(
+            actual = totals,
+            profile = profile,
+            eatenMeals = grouped.values.count { it.isNotEmpty() }
+        )
+        if (!advice.visible || advice.recommended.isEmpty()) return null
+        val ratio = 1.0 / 100.0
+        return AiFoodRecommendationPayload(
+            title = "按今天缺口推荐",
+            dataDate = date.toString(),
+            reason = advice.detail,
+            items = advice.recommended.take(4).map { food ->
+                val grams = food.servingGrams.coerceAtLeast(1.0)
+                AiFoodRecommendationItem(
+                    candidateId = java.util.UUID.randomUUID().toString(),
+                    name = food.name,
+                    grams = grams,
+                    kcal = round1(food.kcalPer100g * grams * ratio),
+                    proteinG = round1(food.protein * grams * ratio),
+                    carbG = round1(food.carb * grams * ratio),
+                    fatG = round1(food.fat * grams * ratio),
+                    reason = food.reason,
+                    suggestedMeal = "snack",
+                    estimated = true
+                )
+            }
+        )
+    }
+
+    private fun round1(value: Double): Double = kotlin.math.round(value * 10 + 1e-9) / 10.0
 
     /** 分组是纯函数，但这里只调用一次；单独抽出来是为了让 build 的意图更清楚。 */
     private fun rememberGrouping(logs: List<FoodLog>): Map<String, List<FoodLog>> =

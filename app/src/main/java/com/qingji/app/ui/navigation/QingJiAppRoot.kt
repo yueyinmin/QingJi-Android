@@ -676,7 +676,8 @@ fun QingJiAppRoot(
                             QingJiRoutes.textAiPrefill(entry.arguments?.getString("prefill"))
                         }
                         TextAiScreen(
-                            initialInput = prefill,
+                            initialInput = "",
+                            prefillToken = prefill,
                             onBack = { navController.popBackStack() },
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
                         )
@@ -728,7 +729,13 @@ fun QingJiAppRoot(
                             onOpenMemory = { navController.navigate(QingJiRoutes.AiMemory) },
                             onOpenNudge = { navController.navigate(QingJiRoutes.AiNudge) },
                             // 阶段 D：去记一笔深链。只带原始描述预填，不在这里写任何库。
-                            onOpenRecord = { text -> navController.navigate(QingJiRoutes.textAi(text)) }
+                            onOpenRecord = { link ->
+                                if (link.prefillToken.isNotBlank()) {
+                                    navController.navigate(QingJiRoutes.textAiPrefill(link.prefillToken))
+                                } else {
+                                    navController.navigate(QingJiRoutes.textAi(link.text))
+                                }
+                            }
                         )
                     }
                     // 阶段 I：长期记忆管理（查看/纠正/失效/删除/关类别）
@@ -852,10 +859,10 @@ fun QingJiAppRoot(
                             mealType = entry.arguments?.getString("mealType").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenDiary = { id -> navController.navigate(QingJiRoutes.diaryEdit(id)) },
-                            onOpenAiChat = { date ->
+                            onOpenAiChat = { date, meal ->
                                 navController.navigate(
                                     QingJiRoutes.aiChat(
-                                        com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date)
+                                        com.qingji.app.domain.ai.AiAnalysisLauncher.contextForMeal(date, meal)
                                     )
                                 )
                             }

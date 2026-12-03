@@ -19,12 +19,20 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
     fun endRecognition() = guard.end()
     fun cancelRecognition() = guard.cancel()
 
+    /** 食物修订请求守卫：与识别请求分开，防止修订连点。 */
+    val refineGuard = RecognitionRequestGuard()
+
     suspend fun recognize(
         base64Jpeg: String,
         date: java.time.LocalDate,
         requestId: String = "",
-        userHint: String = ""
-    ): Result<AiRecognitionResult> = repo.recognizeImage(base64Jpeg, date, requestId, userHint)
+        userHint: String = "",
+        mealType: String = "",
+        taskId: String = "",
+        reSplit: Boolean = false
+    ): Result<AiRecognitionResult> = repo.recognizeImage(
+        base64Jpeg, date, requestId, userHint, mealType, taskId, reSplit
+    )
 
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(

@@ -49,7 +49,8 @@ fun ChatMessageList(
     /** 阶段 D：提案卡回调由页面从 ViewModel 透传。 */
     proposalBusyId: String? = null,
     onConfirmProposal: (String) -> Unit = {},
-    onIgnoreProposal: (String) -> Unit = {}
+    onIgnoreProposal: (String) -> Unit = {},
+    onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxBubbleWidth = maxWidth * ChatDimens.BubbleMaxWidthAi
@@ -87,7 +88,8 @@ fun ChatMessageList(
                     onRetry = { onRetry(message.id) },
                     proposalBusyId = proposalBusyId,
                     onConfirmProposal = onConfirmProposal,
-                    onIgnoreProposal = onIgnoreProposal
+                    onIgnoreProposal = onIgnoreProposal,
+                    onRecordRecommendation = onRecordRecommendation
                 )
             }
             if (quickPrompts.isNotEmpty()) {

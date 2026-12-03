@@ -358,7 +358,8 @@ fun VoiceRecordScreen(
                     onApply = { updated ->
                         items.clear()
                         items.addAll(updated)
-                    }
+                    },
+                    refineGuard = vm.refineGuard
                 )
                 Spacer(Modifier.height(12.dp))
                 EditableFoodList(

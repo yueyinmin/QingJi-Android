@@ -14,6 +14,11 @@ import org.json.JSONObject
  * 从 AiClient 抽出，供兼容门面与 QingJiRepository 共用。
  * 这里只做结构化解析与数值清洗，不负责网络请求。
  */
+private fun hasNumber(obj: JSONObject, key: String): Boolean {
+    val value = obj.opt(key)
+    return value is Number && value.toDouble().isFinite()
+}
+
 object AiRecognitionParser {
 
     fun parse(content: String): AiRecognitionResult {
@@ -30,6 +35,9 @@ object AiRecognitionParser {
             if (name.isEmpty()) continue
 
             val rawGrams = item.optDouble("grams", -1.0)
+            val nutritionUnknown = !hasNumber(item, "kcal") || !hasNumber(item, "protein_g") ||
+                !hasNumber(item, "carb_g") || !hasNumber(item, "fat_g")
+            if (nutritionUnknown) notes.add("「$name」营养字段不完整，已标记为待补")
             val rawKcal = item.optDouble("kcal", 0.0)
             if (rawGrams <= 0.0) notes.add("「$name」没有份量，已按常见份量估算，请核对")
             val grams = AiResultRules.saneGrams(
@@ -45,6 +53,7 @@ object AiRecognitionParser {
                 else -> "estimate"
             }
             if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
+            if (nutritionUnknown) confidence = minOf(confidence, 0.45)
 
             val overKcal = rawKcal.isFinite() && rawGrams > 0.0 &&
                 rawKcal / rawGrams * 100.0 > AiResultRules.MAX_KCAL_PER_100G
@@ -63,7 +72,8 @@ object AiRecognitionParser {
                     carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0)),
                     fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0)),
                     confidence = confidence,
-                    nutritionSource = nutritionSource
+                    nutritionSource = nutritionSource,
+                    nutritionUnknown = nutritionUnknown
                 )
             )
         }

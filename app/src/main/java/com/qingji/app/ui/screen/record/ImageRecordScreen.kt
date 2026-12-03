@@ -92,6 +92,8 @@ fun ImageRecordScreen(
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }
     var userHint by remember { mutableStateOf("") }
+    var taskId by remember { mutableStateOf("") }
+    var recognized by remember { mutableStateOf(false) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
     val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
@@ -125,6 +127,46 @@ fun ImageRecordScreen(
             compressionGuard.end()
         }
         compressionGuard.attach(job)
+    }
+
+    fun startRecognition(reSplit: Boolean) {
+        val info = imageInfo ?: return
+        if (!vm.beginRecognition()) return
+        val rid = if (reSplit) {
+            com.qingji.app.data.remote.RecognitionPerf.start("image_resplit")
+        } else {
+            perfId.ifBlank { com.qingji.app.data.remote.RecognitionPerf.start("image_recognize") }
+        }
+        if (taskId.isBlank()) taskId = rid
+        com.qingji.app.data.remote.RecognitionPerf.stage(rid, "request")
+        val job = scope.launch {
+            isLoading = true
+            errorText = ""
+            vm.recognize(info.base64, recordDate, rid, userHint, mealType, taskId, reSplit).fold(
+                onSuccess = { data ->
+                    items.clear()
+                    items.addAll(data.toEditableItems())
+                    mealType = data.mealType
+                    advice = data.advice
+                    needClarify = data.needClarify
+                    recognized = true
+                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, data.items.size)
+                },
+                onFailure = { e ->
+                    val kind = when {
+                        e.message?.contains("JSON") == true -> "parse_failed"
+                        e.message?.contains("额度") == true -> "quota_exceeded"
+                        e.message?.contains("网络") == true -> "network_failed"
+                        else -> "recognize_failed"
+                    }
+                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, -1, kind)
+                    errorText = e.message ?: "识别失败"
+                }
+            )
+            isLoading = false
+            vm.endRecognition()
+        }
+        vm.attachRecognition(job)
     }
 
     val takePicture = rememberLauncherForActivityResult(
@@ -256,34 +298,19 @@ fun ImageRecordScreen(
                 PrimaryButton(
                     text = if (isLoading) "处理中…" else "开始识别",
                     enabled = !isLoading && !busy && imageInfo != null,
-                    onClick = {
-                        val info = imageInfo ?: return@PrimaryButton
-                        if (!vm.beginRecognition()) return@PrimaryButton
-                        val rid = perfId.ifBlank { com.qingji.app.data.remote.RecognitionPerf.start("image_recognize") }
-                        com.qingji.app.data.remote.RecognitionPerf.stage(rid, "request")
-                        val job = scope.launch {
-                            isLoading = true
-                            errorText = ""
-                            vm.recognize(info.base64, recordDate, rid, userHint).fold(
-                                onSuccess = { data ->
-                                    items.clear()
-                                    items.addAll(data.toEditableItems())
-                                    mealType = data.mealType
-                                    advice = data.advice
-                                    needClarify = data.needClarify
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, data.items.size)
-                                },
-                                onFailure = { e ->
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(rid, -1, "recognize_failed")
-                                    errorText = e.message ?: "识别失败"
-                                }
-                            )
-                            isLoading = false
-                            vm.endRecognition()
-                        }
-                        vm.attachRecognition(job)
-                    }
+                    onClick = { startRecognition(false) }
                 )
+                if (recognized && (needClarify || items.size <= 1)) {
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton(
+                        text = "重新拆分食物",
+                        enabled = !isLoading && !busy && imageInfo != null,
+                        onClick = { startRecognition(true) }
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("会复用原图和原补充文字，并追加「逐条拆分」指令，不用重新拍照。",
+                        fontSize = 11.sp, color = TextSecondary)
+                }
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
                     Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
@@ -370,7 +397,8 @@ fun ImageRecordScreen(
                     onApply = { updated ->
                         items.clear()
                         items.addAll(updated)
-                    }
+                    },
+                    refineGuard = vm.refineGuard
                 )
                 Spacer(Modifier.height(12.dp))
                 EditableFoodList(

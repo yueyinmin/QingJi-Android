@@ -79,43 +79,15 @@ fun ChatBubble(
                 color = if (message.isError) DangerRed else TextPrimary
             )
 
-            if (message.tools.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = "已查 " + message.tools.size + " 项 · " +
-                        message.tools.joinToString("、") { it.name },
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = TextSecondary
-                )
-            }
-
+            // 内部 FACT/CALCULATED 标签和工具名不再展示；只保留用户可读的结论文本。
             message.conclusions.forEach { conclusion ->
                 Spacer(Modifier.height(5.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(QingJiGreenLight)
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                    ) {
-                        Text(
-                            text = conclusion.trust.name,
-                            fontSize = 9.sp,
-                            color = if (
-                                conclusion.trust == TrustLabel.FACT ||
-                                conclusion.trust == TrustLabel.CALCULATED
-                            ) QingJiGreenDark else TextSecondary
-                        )
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = conclusion.text + conclusion.dataRange?.let { "（$it）" }.orEmpty(),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = TextPrimary
-                    )
-                }
+                Text(
+                    text = conclusion.text,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = TextPrimary
+                )
             }
 
             if (message.warnings.isNotEmpty()) {

@@ -55,6 +55,7 @@ fun TextAiScreen(
     onOpenAiConfig: () -> Unit,
     /** 阶段 D：AI 管家「去记一笔」深链带入的原始描述；只预填输入框，不直接写库。 */
     initialInput: String = "",
+    prefillToken: String = "",
     vm: TextAiViewModel = viewModel()
 ) {
     val scope = rememberCoroutineScope()
@@ -71,6 +72,15 @@ fun TextAiScreen(
     // v3.5.0：记到哪一天可选（默认今天），复用运动模块那套日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(prefillToken) {
+        if (prefillToken.isBlank()) return@LaunchedEffect
+        val prefill = com.qingji.app.domain.ai.AiRecordPrefillStore.take(prefillToken) ?: return@LaunchedEffect
+        items.clear()
+        items.addAll(prefillEditableItems(prefill.items))
+        mealType = prefill.mealType
+        runCatching { java.time.LocalDate.parse(prefill.date) }.getOrNull()?.let { recordDate = it }
+    }
 
     Column(
         modifier = Modifier
@@ -186,7 +196,8 @@ fun TextAiScreen(
                     onApply = { updated ->
                         items.clear()
                         items.addAll(updated)
-                    }
+                    },
+                    refineGuard = vm.refineGuard
                 )
                 Spacer(Modifier.height(12.dp))
                 EditableFoodList(

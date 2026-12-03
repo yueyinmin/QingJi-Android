@@ -103,4 +103,57 @@ class AiRecognitionQualityTest {
         assertTrue(screen.contains("vm.recognize(info.base64, recordDate, rid, userHint)"))
     }
 
+    @Test
+    fun `V01请求文本包含taskId日期餐次与用户描述`() {
+        val text = com.qingji.app.domain.RecognitionRequestBuilder.visionText(
+            com.qingji.app.domain.RecognitionRequestBuilder.Context(
+                taskId = "task-1", date = "2026-12-02", mealType = "lunch",
+                hint = "上面是奥尔良烤鸡肉，下面是黑豆花煮蘑菇"
+            )
+        )
+        assertTrue(text.contains("taskId=task-1"))
+        assertTrue(text.contains("记录日期=2026-12-02"))
+        assertTrue(text.contains("餐次=lunch"))
+        assertTrue(text.contains("上面是奥尔良烤鸡肉"))
+    }
+
+    @Test
+    fun `重新拆解请求保留原上下文并追加拆分指令`() {
+        val text = com.qingji.app.domain.RecognitionRequestBuilder.visionText(
+            com.qingji.app.domain.RecognitionRequestBuilder.Context(
+                taskId = "task-1", date = "2026-12-02", mealType = "lunch",
+                hint = "上面鸡肉下面豆腐", reSplit = true
+            )
+        )
+        assertTrue(text.contains("重新拆分请求"))
+        assertTrue(text.contains("逐条输出"))
+        assertTrue(text.contains("上面鸡肉下面豆腐"))
+    }
+
+    @Test
+    fun `营养字段缺失时标记unknown`() {
+        val json = """{"meal_type":"lunch","items":[{"name":"神秘菜","grams":100,"kcal":120,"protein_g":5,"confidence":0.7,"nutrition_source":"estimate"}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertTrue(result.items[0].nutritionUnknown)
+        assertTrue(result.items[0].confidence <= 0.45)
+    }
+
+    @Test
+    fun `拍照页有重新拆分入口`() {
+        val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        assertTrue(screen.contains("重新拆分食物"))
+        assertTrue(screen.contains("startRecognition(true)"))
+    }
+
+    @Test
+    fun `修订请求守卫由ViewModel持有`() {
+        val textVm = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/TextAiViewModel.kt")
+        val imageVm = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/ImageRecordViewModel.kt")
+        val panel = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/RecordConfirm.kt")
+        assertTrue(textVm.contains("val refineGuard = RecognitionRequestGuard()"))
+        assertTrue(imageVm.contains("val refineGuard = RecognitionRequestGuard()"))
+        assertTrue(panel.contains("refineGuard.begin()"))
+        assertTrue(panel.contains("refineGuard.attach(job)"))
+    }
+
 }

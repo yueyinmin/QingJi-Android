@@ -12,6 +12,7 @@ import org.json.JSONObject
 enum class AiRichMessageType(val wireName: String) {
     TEXT("TEXT"),
     FOOD_ANALYSIS("FOOD_ANALYSIS"),
+    FOOD_RECOMMENDATION("FOOD_RECOMMENDATION"),
     PLAN_PROPOSAL("PLAN_PROPOSAL"),
     SYSTEM("SYSTEM");
 
@@ -79,6 +80,27 @@ data class AiFoodAnalysisPayload(
     val aiExplanation: String = ""
 ) : AiRichPayload
 
+/** 结构化食物推荐卡：数字来自本地食物库/规则，模型只负责解释。 */
+data class AiFoodRecommendationItem(
+    val candidateId: String,
+    val name: String,
+    val grams: Double,
+    val kcal: Double,
+    val proteinG: Double,
+    val carbG: Double,
+    val fatG: Double,
+    val reason: String,
+    val suggestedMeal: String = "lunch",
+    val estimated: Boolean = true
+)
+
+data class AiFoodRecommendationPayload(
+    val title: String = "适合你的补充",
+    val dataDate: String = "",
+    val reason: String = "",
+    val items: List<AiFoodRecommendationItem> = emptyList()
+) : AiRichPayload
+
 data class AiPlanProposalPayload(val title: String, val summary: String) : AiRichPayload
 
 data class AiSystemPayload(val text: String) : AiRichPayload
@@ -130,6 +152,11 @@ object AiRichMessageParser {
     private const val KEY_LOCAL_ADVICE_DETAIL = "localAdviceDetail"
     private const val KEY_RECOMMENDED = "recommendedFoods"
     private const val KEY_AI_EXPLANATION = "aiExplanation"
+    private const val KEY_CANDIDATE_ID = "candidateId"
+    private const val KEY_ITEMS = "items"
+    private const val KEY_REASON = "reason"
+    private const val KEY_MEAL_TYPE = "mealType"
+    private const val KEY_ESTIMATED = "estimated"
     private const val KEY_KCAL = "kcal"
     private const val KEY_PROTEIN = "proteinG"
     private const val KEY_CARB = "carbG"
@@ -185,6 +212,7 @@ object AiRichMessageParser {
             payload = when (type) {
                 AiRichMessageType.TEXT -> AiTextPayload(payloadObject.optString(KEY_TEXT))
                 AiRichMessageType.FOOD_ANALYSIS -> parseFoodAnalysis(payloadObject)
+                AiRichMessageType.FOOD_RECOMMENDATION -> parseFoodRecommendation(payloadObject)
                 AiRichMessageType.PLAN_PROPOSAL -> AiPlanProposalPayload(
                     title = payloadObject.optString(KEY_TITLE),
                     summary = payloadObject.optString(KEY_SUMMARY)
@@ -225,6 +253,32 @@ object AiRichMessageParser {
             aiExplanation = payload.optString(KEY_AI_EXPLANATION)
         )
     }
+
+    private fun parseFoodRecommendation(payload: JSONObject): AiFoodRecommendationPayload =
+        AiFoodRecommendationPayload(
+            title = payload.optString(KEY_TITLE),
+            dataDate = payload.optString(KEY_DATA_DATE),
+            reason = payload.optString(KEY_REASON),
+            items = (payload.optJSONArray(KEY_ITEMS) ?: JSONArray()).let { array ->
+                (0 until array.length()).mapNotNull { index ->
+                    val obj = array.optJSONObject(index) ?: return@mapNotNull null
+                    val name = obj.optString(KEY_NAME).trim()
+                    if (name.isBlank()) return@mapNotNull null
+                    AiFoodRecommendationItem(
+                        candidateId = obj.optString(KEY_CANDIDATE_ID),
+                        name = name,
+                        grams = obj.optDouble(KEY_GRAMS, 0.0),
+                        kcal = obj.optDouble(KEY_KCAL, 0.0),
+                        proteinG = obj.optDouble(KEY_PROTEIN, 0.0),
+                        carbG = obj.optDouble(KEY_CARB, 0.0),
+                        fatG = obj.optDouble(KEY_FAT, 0.0),
+                        reason = obj.optString(KEY_REASON),
+                        suggestedMeal = obj.optString(KEY_MEAL_TYPE, "lunch"),
+                        estimated = obj.optBoolean(KEY_ESTIMATED, true)
+                    )
+                }
+            }
+        )
 
     private fun parseMeals(array: JSONArray?): List<AiFoodMealSnapshot> {
         if (array == null) return emptyList()
@@ -285,6 +339,33 @@ object AiRichMessageEncoder {
             .put(KEY_MESSAGE_TYPE, AiRichMessageType.FOOD_ANALYSIS.wireName)
             .put(KEY_CREATED_AT, createdAt)
             .put(KEY_PAYLOAD, foodPayload(payload))
+            .toString()
+
+    fun foodRecommendation(messageId: String, createdAt: Long, payload: AiFoodRecommendationPayload): String =
+        JSONObject()
+            .put(KEY_SCHEMA_VERSION, AiRichMessageParser.SCHEMA_VERSION)
+            .put(KEY_MESSAGE_ID, messageId)
+            .put(KEY_MESSAGE_TYPE, AiRichMessageType.FOOD_RECOMMENDATION.wireName)
+            .put(KEY_CREATED_AT, createdAt)
+            .put(KEY_PAYLOAD, JSONObject()
+                .put(KEY_TITLE, payload.title)
+                .put(KEY_DATA_DATE, payload.dataDate)
+                .put(KEY_REASON, payload.reason)
+                .put(KEY_ITEMS, JSONArray().apply {
+                    payload.items.forEach { item ->
+                        put(JSONObject()
+                            .put(KEY_CANDIDATE_ID, item.candidateId)
+                            .put(KEY_NAME, item.name)
+                            .put(KEY_GRAMS, item.grams)
+                            .put(KEY_KCAL, item.kcal)
+                            .put(KEY_PROTEIN, item.proteinG)
+                            .put(KEY_CARB, item.carbG)
+                            .put(KEY_FAT, item.fatG)
+                            .put(KEY_REASON, item.reason)
+                            .put(KEY_MEAL_TYPE, item.suggestedMeal)
+                            .put(KEY_ESTIMATED, item.estimated))
+                    }
+                }))
             .toString()
 
     private fun foodPayload(payload: AiFoodAnalysisPayload): JSONObject = JSONObject()
@@ -351,6 +432,11 @@ object AiRichMessageEncoder {
     private const val KEY_LOCAL_ADVICE_DETAIL = "localAdviceDetail"
     private const val KEY_RECOMMENDED = "recommendedFoods"
     private const val KEY_AI_EXPLANATION = "aiExplanation"
+    private const val KEY_CANDIDATE_ID = "candidateId"
+    private const val KEY_ITEMS = "items"
+    private const val KEY_REASON = "reason"
+    private const val KEY_MEAL_TYPE = "mealType"
+    private const val KEY_ESTIMATED = "estimated"
     private const val KEY_KCAL = "kcal"
     private const val KEY_PROTEIN = "proteinG"
     private const val KEY_CARB = "carbG"

@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +65,7 @@ fun SwipeToRevealDelete(
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
-    val maxSwipePx = with(density) { 92.dp.toPx() }
+    val maxSwipePx = with(density) { 112.dp.toPx() }
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     var revealed by remember { mutableStateOf(false) }
@@ -83,13 +86,23 @@ fun SwipeToRevealDelete(
                 .clickable(enabled = revealed) { onDelete() },
             contentAlignment = Alignment.CenterEnd
         ) {
-            Text(
-                text = "删除",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White,
-                modifier = Modifier.padding(end = 26.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 18.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "删除",
+                    tint = Color.White
+                )
+                Spacer(Modifier.padding(horizontal = 3.dp))
+                Text(
+                    text = "删除",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
+            }
         }
 
         // ---------- 前景：内容本体，横向拖动 ----------
@@ -101,6 +114,12 @@ fun SwipeToRevealDelete(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(CardWhite)
+                .clickable(enabled = revealed) {
+                    scope.launch {
+                        offsetX.animateTo(0f)
+                        revealed = false
+                    }
+                }
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(

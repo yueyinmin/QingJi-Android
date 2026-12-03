@@ -69,7 +69,12 @@ data class ChatMessageUi(
 )
 
 /** 阶段 D：「去记一笔」深链，只带原始描述，不在这里写库。 */
-data class RecordDeepLink(val text: String = "")
+data class RecordDeepLink(
+    val text: String = "",
+    val prefillToken: String = "",
+    val date: String = "",
+    val mealType: String = ""
+)
 
 data class AiChatUiState(
     val persistedMessages: List<ChatMessageUi> = emptyList(),
@@ -464,6 +469,41 @@ class AiChatViewModel private constructor(
     suspend fun countMemoriesFrom(conversationId: String): Int =
         runCatching { store.countMemoriesFrom(conversationId) }.getOrDefault(0)
 
+    /** 推荐卡 → 结构化预填 → RecordConfirm；不在这里写 food_log。 */
+    fun queueRecommendationForRecord(
+        date: String,
+        mealType: String,
+        items: List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>
+    ) {
+        val token = com.qingji.app.domain.ai.AiRecordPrefillStore.put(
+            date = date,
+            mealType = mealType,
+            items = items.map {
+                com.qingji.app.domain.ai.AiRecordPrefillStore.Item(
+                    name = it.name,
+                    grams = it.grams,
+                    kcal = it.kcal,
+                    proteinG = it.proteinG,
+                    carbG = it.carbG,
+                    fatG = it.fatG,
+                    reason = it.reason
+                )
+            }
+        )
+        _uiState.update {
+            it.copy(pendingDeepLink = RecordDeepLink("", token, date, mealType))
+        }
+    }
+
+    /** 自动复盘/这一餐任务的幂等键：同一个 context 只消费一次。 */
+    private val consumedAutoContexts = mutableSetOf<String>()
+
+    fun consumeAutoContext(context: String): String? {
+        val question = com.qingji.app.domain.ai.AiAnalysisLauncher.questionFor(context) ?: return null
+        if (!consumedAutoContexts.add(context)) return null
+        return question
+    }
+
     fun send(overrideQuestion: String? = null) {
         if (_uiState.value.isRunning) return
         val question = (overrideQuestion ?: _uiState.value.input).trim()
@@ -546,8 +586,36 @@ class AiChatViewModel private constructor(
                     null
                 }
 
+                val recommendationPayload = if (isDailyReviewQuestion) {
+                    AiAnalysisLauncher.targetDate(context, clock())?.let { dataDate ->
+                        runCatching {
+                            com.qingji.app.domain.ai.AiFoodAnalysisCardBuilder.buildRecommendation(
+                                date = dataDate,
+                                logs = repo.observeFoodLogs(dataDate).first(),
+                                profile = repo.observeProfile().first()
+                            )
+                        }.getOrNull()
+                    }
+                } else null
+
                 if (foodPayload != null) {
                     store.appendAssistantMessage(pendingId, conversationId, result, foodPayload)
+                    if (recommendationPayload != null) {
+                        store.appendAssistantMessage(
+                            java.util.UUID.randomUUID().toString(),
+                            conversationId,
+                            result.copy(
+                                answer = "已按今天缺口整理出可记录的推荐食物。",
+                                conclusions = emptyList(),
+                                warnings = emptyList(),
+                                toolExecutions = emptyList(),
+                                usage = null
+                            ),
+                            recommendationPayload
+                        )
+                    }
+                } else if (recommendationPayload != null) {
+                    store.appendAssistantMessage(pendingId, conversationId, result, recommendationPayload)
                 } else {
                     store.appendAssistantMessage(pendingId, conversationId, result)
                 }

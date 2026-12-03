@@ -20,6 +20,9 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
     fun endRecognition() = guard.end()
     fun cancelRecognition() = guard.cancel()
 
+    /** 食物修订请求守卫：与识别请求分开，防止修订连点。 */
+    val refineGuard = RecognitionRequestGuard()
+
     suspend fun recognize(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> =
         repo.recognizeText(input, date, requestId)
 

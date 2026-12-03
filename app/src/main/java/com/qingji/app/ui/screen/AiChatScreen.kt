@@ -83,7 +83,7 @@ fun AiChatScreen(
     onOpenMemory: () -> Unit = {},
     onOpenNudge: () -> Unit = {},
     /** 阶段 D：去记一笔深链，参数是原始描述；只预填，不写库。 */
-    onOpenRecord: (String) -> Unit = {},
+    onOpenRecord: (com.qingji.app.ui.viewmodel.RecordDeepLink) -> Unit = {},
     vm: AiChatViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -163,7 +163,7 @@ fun AiChatScreen(
     val reviewLaunched = rememberSaveable(context) { mutableStateOf(false) }
     LaunchedEffect(context) {
         if (reviewLaunched.value) return@LaunchedEffect
-        val question = AiAnalysisLauncher.questionFor(context) ?: return@LaunchedEffect
+        val question = vm.consumeAutoContext(context) ?: return@LaunchedEffect
         reviewLaunched.value = true
         sendNow(question)
     }
@@ -171,7 +171,7 @@ fun AiChatScreen(
     // 阶段 D：「去记一笔」深链由页面消费一次。原始描述原样带去文字记录页。
     LaunchedEffect(state.pendingDeepLink) {
         val deepLink = state.pendingDeepLink ?: return@LaunchedEffect
-        onOpenRecord(deepLink.text)
+        onOpenRecord(deepLink)
         vm.consumeDeepLink()
     }
 
@@ -247,7 +247,10 @@ fun AiChatScreen(
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,
             onConfirmProposal = { id -> vm.confirmProposal(id) },
-            onIgnoreProposal = { id -> vm.ignoreProposal(id) }
+            onIgnoreProposal = { id -> vm.ignoreProposal(id) },
+            onRecordRecommendation = { date, meal, items ->
+                vm.queueRecommendationForRecord(date, meal, items)
+            }
         )
 
         Column(

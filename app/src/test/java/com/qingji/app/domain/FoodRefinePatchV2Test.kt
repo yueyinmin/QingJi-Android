@@ -151,4 +151,12 @@ class FoodRefinePatchV2Test {
         assertEquals("鸡蛋", second.items[1].name)
         assertEquals(0, second.changes.first().operationIndex)
     }
+    @Test
+    fun `修订协议读取taskId与revisionId`() {
+        val json = """{"patchId":"p-old","taskId":"task-9","revisionId":"rev-9","baseRevision":0,"needClarify":false,"patches":[]}"""
+        val parsed = FoodRefinePatchParser.parse(json).getOrThrow()
+        assertEquals("task-9", parsed.taskId)
+        assertEquals("rev-9", parsed.revisionId)
+    }
+
 }

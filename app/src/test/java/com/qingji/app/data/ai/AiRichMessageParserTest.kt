@@ -1,6 +1,8 @@
 package com.qingji.app.data.ai
 
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiFoodRecommendationItem
+import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiFoodGoalSnapshot
 import com.qingji.app.data.ai.rich.AiFoodMealSnapshot
 import com.qingji.app.data.ai.rich.AiFoodSnapshot
@@ -202,4 +204,28 @@ class AiRichMessageParserTest {
         version: Int = AiRichMessageParser.SCHEMA_VERSION
     ): String =
         """{"schemaVersion":$version,"messageId":"$id","messageType":"$type","createdAt":$createdAt,"payload":$payload}"""
+    @Test
+    fun `结构化食物推荐卡可编码并解析回真实条目`() {
+        val payload = AiFoodRecommendationPayload(
+            title = "按今天缺口推荐",
+            dataDate = "2026-12-02",
+            reason = "蛋白质略低",
+            items = listOf(
+                AiFoodRecommendationItem(
+                    candidateId = "c1", name = "水煮鸡蛋", grams = 50.0,
+                    kcal = 72.0, proteinG = 6.0, carbG = 1.0, fatG = 5.0,
+                    reason = "补蛋白", suggestedMeal = "snack"
+                )
+            )
+        )
+        val encoded = AiRichMessageEncoder.foodRecommendation("m-rec", 456L, payload)
+        val parsed = AiRichMessageParser.parse(encoded)
+        assertEquals(AiRichMessageType.FOOD_RECOMMENDATION, parsed.messageType)
+        val parsedPayload = parsed.payload as AiFoodRecommendationPayload
+        assertEquals("2026-12-02", parsedPayload.dataDate)
+        assertEquals(1, parsedPayload.items.size)
+        assertEquals("水煮鸡蛋", parsedPayload.items[0].name)
+        assertEquals(50.0, parsedPayload.items[0].grams, 0.01)
+    }
+
 }
