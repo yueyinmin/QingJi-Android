@@ -41,14 +41,14 @@ val hasReleaseKey = !ksPath.isNullOrBlank() && File(ksPath).exists() && !ksPass.
 
 android {
     namespace = "com.qingji.app"         // 代码包名
-    compileSdk = 35                      // 用哪个版本的安卓 SDK 编译
+    compileSdk = 36                      // 用哪个版本的安卓 SDK 编译
 
     defaultConfig {
         applicationId = "com.qingji.app" // 手机上唯一标识，上架后不能改
         // v1.1.0：迁移链测试（androidTest）用的运行器 —— 此前项目没有任何 androidTest，从未配置过
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26                      // 最低支持 Android 8.0（覆盖 95% 以上设备）
-        targetSdk = 35                   // 目标版本
+        targetSdk = 36                   // 目标版本
         // v1.5（2026-11-09）：① 杯内计量数字整个去掉；② 引导新增昵称一问（不填随机「轻er~XXX」），共 10 步；
         // ③ 「我的」页资料卡与使用情况拆开、「数据（目标/成就）」挪到使用情况上方、使用情况加说明；④ 我的页和设置页都能改昵称；
         // ⑤ 进展页身体数据卡与目标预估卡之间补间距。功能次版本：versionCode 150。
@@ -204,6 +204,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)   // 后台线程：首次启动灌假数据
+    implementation(libs.androidx.health.connect.client) // QJ-HEALTH-CONNECT-V1
+    implementation(libs.androidx.work.runtime.ktx)     // 增量同步后台任务
 
     // 界面（用 BOM 统一版本，下面的 ui / material3 不写版本号）
     implementation(platform(libs.androidx.compose.bom))
