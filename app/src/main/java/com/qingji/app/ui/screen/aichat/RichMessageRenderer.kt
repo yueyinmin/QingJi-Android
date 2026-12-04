@@ -19,10 +19,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiPlanProposalPayload
 import com.qingji.app.data.ai.rich.AiRichMessageType
 import com.qingji.app.data.ai.rich.AiSystemPayload
+import com.qingji.app.ui.screen.aichat.action.ActionCard
 import com.qingji.app.ui.screen.aichat.food.FoodAnalysisCard
 import com.qingji.app.ui.screen.aichat.food.FoodRecommendationCard
 import com.qingji.app.ui.screen.aichat.plan.PlanProposalCard
@@ -96,6 +98,23 @@ fun RichMessageRenderer(
                 FoodRecommendationCard(
                     payload = payload,
                     onRecord = onRecordRecommendation,
+                    modifier = modifier
+                )
+            }
+        }
+
+        rich.messageType == AiRichMessageType.ACTION_CARD -> {
+            val payload = rich.payload as? AiActionCardPayload
+            if (payload == null) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else {
+                val proposal = message.proposal
+                ActionCard(
+                    payload = payload,
+                    canConfirm = proposal != null,
+                    busy = proposalBusyId == proposal?.id,
+                    onConfirm = { proposal?.let { onConfirmProposal(it.id) } },
+                    onIgnore = { proposal?.let { onIgnoreProposal(it.id) } },
                     modifier = modifier
                 )
             }

@@ -6,6 +6,7 @@ import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
+import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
 import com.qingji.app.data.ai.rich.AiRichMessageEncoder
 import com.qingji.app.data.ai.rich.AiRichMessageParser
@@ -144,6 +145,9 @@ class RoomAiChatStore(
             is AiFoodAnalysisPayload -> JSONObject(AiRichMessageEncoder.foodAnalysis(id, now, richPayload))
             is AiFoodRecommendationPayload -> JSONObject(
                 AiRichMessageEncoder.foodRecommendation(id, now, richPayload)
+            )
+            is AiActionCardPayload -> JSONObject(
+                AiRichMessageEncoder.actionCard(id, now, richPayload)
             )
             else -> null
         }

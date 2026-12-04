@@ -190,7 +190,7 @@ class AiChatViewModel private constructor(
             ProposalManager(
                 mainDb = AppDatabase.get(app),
                 aiDb = AiDatabase.get(app),
-                executors = listOf(PlanProposalExecutor(trainingRepo))
+                executors = listOf(PlanProposalExecutor(trainingRepo), com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(repo))
             )
         }
     }

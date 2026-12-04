@@ -13,6 +13,7 @@ enum class AiRichMessageType(val wireName: String) {
     TEXT("TEXT"),
     FOOD_ANALYSIS("FOOD_ANALYSIS"),
     FOOD_RECOMMENDATION("FOOD_RECOMMENDATION"),
+    ACTION_CARD("ACTION_CARD"),
     PLAN_PROPOSAL("PLAN_PROPOSAL"),
     SYSTEM("SYSTEM");
 
@@ -101,6 +102,16 @@ data class AiFoodRecommendationPayload(
     val items: List<AiFoodRecommendationItem> = emptyList()
 ) : AiRichPayload
 
+/** V3.1：统一操作卡片承载层。业务对象放在 payloadJson，由类型化 Proposal/Executor 解释。 */
+data class AiActionCardPayload(
+    val actionType: String = "",
+    val proposalId: String = "",
+    val title: String = "",
+    val summary: String = "",
+    val status: String = "PENDING",
+    val payloadJson: String = "{}"
+) : AiRichPayload
+
 data class AiPlanProposalPayload(val title: String, val summary: String) : AiRichPayload
 
 data class AiSystemPayload(val text: String) : AiRichPayload
@@ -152,6 +163,10 @@ object AiRichMessageParser {
     private const val KEY_LOCAL_ADVICE_DETAIL = "localAdviceDetail"
     private const val KEY_RECOMMENDED = "recommendedFoods"
     private const val KEY_AI_EXPLANATION = "aiExplanation"
+    private const val KEY_ACTION_TYPE = "actionType"
+    private const val KEY_PROPOSAL_ID = "proposalId"
+    private const val KEY_STATUS = "status"
+    private const val KEY_PAYLOAD_JSON = "payloadJson"
     private const val KEY_CANDIDATE_ID = "candidateId"
     private const val KEY_ITEMS = "items"
     private const val KEY_REASON = "reason"
@@ -212,6 +227,7 @@ object AiRichMessageParser {
                 AiRichMessageType.TEXT -> AiTextPayload(payloadObject.optString(KEY_TEXT))
                 AiRichMessageType.FOOD_ANALYSIS -> parseFoodAnalysis(payloadObject)
                 AiRichMessageType.FOOD_RECOMMENDATION -> parseFoodRecommendation(payloadObject)
+                AiRichMessageType.ACTION_CARD -> parseActionCard(payloadObject)
                 AiRichMessageType.PLAN_PROPOSAL -> AiPlanProposalPayload(
                     title = payloadObject.optString(KEY_TITLE),
                     summary = payloadObject.optString(KEY_SUMMARY)
@@ -278,6 +294,15 @@ object AiRichMessageParser {
                 }
             }
         )
+
+    private fun parseActionCard(payload: JSONObject): AiActionCardPayload = AiActionCardPayload(
+        actionType = payload.optString(KEY_ACTION_TYPE),
+        proposalId = payload.optString(KEY_PROPOSAL_ID),
+        title = payload.optString(KEY_TITLE),
+        summary = payload.optString(KEY_SUMMARY),
+        status = payload.optString(KEY_STATUS, "PENDING"),
+        payloadJson = payload.optString(KEY_PAYLOAD_JSON, "{}")
+    )
 
     private fun parseMeals(array: JSONArray?): List<AiFoodMealSnapshot> {
         if (array == null) return emptyList()
@@ -367,6 +392,21 @@ object AiRichMessageEncoder {
                 }))
             .toString()
 
+    fun actionCard(messageId: String, createdAt: Long, payload: AiActionCardPayload): String =
+        JSONObject()
+            .put(KEY_SCHEMA_VERSION, AiRichMessageParser.SCHEMA_VERSION)
+            .put(KEY_MESSAGE_ID, messageId)
+            .put(KEY_MESSAGE_TYPE, AiRichMessageType.ACTION_CARD.wireName)
+            .put(KEY_CREATED_AT, createdAt)
+            .put(KEY_PAYLOAD, JSONObject()
+                .put(KEY_ACTION_TYPE, payload.actionType)
+                .put(KEY_PROPOSAL_ID, payload.proposalId)
+                .put(KEY_TITLE, payload.title)
+                .put(KEY_SUMMARY, payload.summary)
+                .put(KEY_STATUS, payload.status)
+                .put(KEY_PAYLOAD_JSON, payload.payloadJson))
+            .toString()
+
     private fun foodPayload(payload: AiFoodAnalysisPayload): JSONObject = JSONObject()
         .put(KEY_TITLE, payload.title)
         .put(KEY_SUMMARY, payload.summary)
@@ -431,6 +471,10 @@ object AiRichMessageEncoder {
     private const val KEY_LOCAL_ADVICE_DETAIL = "localAdviceDetail"
     private const val KEY_RECOMMENDED = "recommendedFoods"
     private const val KEY_AI_EXPLANATION = "aiExplanation"
+    private const val KEY_ACTION_TYPE = "actionType"
+    private const val KEY_PROPOSAL_ID = "proposalId"
+    private const val KEY_STATUS = "status"
+    private const val KEY_PAYLOAD_JSON = "payloadJson"
     private const val KEY_CANDIDATE_ID = "candidateId"
     private const val KEY_ITEMS = "items"
     private const val KEY_REASON = "reason"

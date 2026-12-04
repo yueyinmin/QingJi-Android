@@ -1,5 +1,6 @@
 package com.qingji.app.data.ai
 
+import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
 import com.qingji.app.data.ai.rich.AiFoodRecommendationItem
 import com.qingji.app.data.ai.rich.AiFoodRecommendationPayload
@@ -226,6 +227,23 @@ class AiRichMessageParserTest {
         assertEquals(1, parsedPayload.items.size)
         assertEquals("水煮鸡蛋", parsedPayload.items[0].name)
         assertEquals(50.0, parsedPayload.items[0].grams, 0.01)
+    }
+
+    @Test
+    fun `ACTION_CARD envelope round trip`() {
+        val payload = AiActionCardPayload(
+            actionType = "CUSTOM_FOOD_ADD", proposalId = "p1",
+            title = "加入自定义食物库", summary = "虾仁滑蛋盖饭", status = "PENDING",
+            payloadJson = """{"name":"虾仁滑蛋盖饭","kcalPer100g":160}"""
+        )
+        val parsed = AiRichMessageParser.parse(
+            AiRichMessageEncoder.actionCard("m1", 1L, payload)
+        )
+        assertEquals(AiRichMessageType.ACTION_CARD, parsed.messageType)
+        val card = parsed.payload as AiActionCardPayload
+        assertEquals("CUSTOM_FOOD_ADD", card.actionType)
+        assertEquals("p1", card.proposalId)
+        assertTrue(card.payloadJson.contains("虾仁滑蛋盖饭"))
     }
 
 }
