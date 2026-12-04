@@ -1094,7 +1094,7 @@ class QingJiRepository(
     /** 用户手动修正已识别饮食记录：保留原 id/日期/餐次，只更新可编辑字段。 */
     suspend fun updateFoodLog(log: FoodLog) {
         db.foodLogDao().update(log)
-        WidgetRefresher.refresh(context, setOf(WidgetTarget.OVERVIEW))
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
     suspend fun deleteFoodLog(id: Long) {

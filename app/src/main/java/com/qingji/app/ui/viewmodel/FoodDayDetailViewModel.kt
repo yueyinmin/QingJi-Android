@@ -54,6 +54,10 @@ class FoodDayDetailViewModel(app: Application) : AndroidViewModel(app) {
         _date.value = day
     }
 
+    fun updateLog(log: com.qingji.app.data.local.entity.FoodLog) {
+        viewModelScope.launch { repo.updateFoodLog(log) }
+    }
+
     fun deleteLog(id: Long) {
         viewModelScope.launch { repo.deleteFoodLog(id) }
     }

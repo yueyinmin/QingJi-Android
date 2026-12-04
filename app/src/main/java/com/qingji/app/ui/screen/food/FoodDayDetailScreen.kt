@@ -165,6 +165,7 @@ fun FoodDayDetailScreen(
                         type = type,
                         items = items,
                         onDelete = { id -> vm.deleteLog(id) },
+                        onEditLog = vm::updateLog,
                         onOpenDetail = { onOpenMealDetail(date, type) },
                         expanded = expanded,
                         onToggleExpand = { mealExpanded = mealExpanded + (key to !expanded) }
