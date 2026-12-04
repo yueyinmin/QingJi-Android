@@ -74,16 +74,7 @@ class QingJiApp : Application() {
     private fun installCrashLogger() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
-                val dir = java.io.File(filesDir, "crash")
-                if (!dir.exists()) dir.mkdirs()
-                val file = java.io.File(dir, "crash-${System.currentTimeMillis()}.txt")
-                file.printWriter().use { writer ->
-                    writer.println("thread=${thread.name}")
-                    writer.println("time=${java.time.Instant.now()}")
-                    throwable.printStackTrace(writer)
-                }
-            }
+            com.qingji.app.util.CrashLogStore.save(this@QingJiApp, thread, throwable)
             previous?.uncaughtException(thread, throwable)
         }
     }
