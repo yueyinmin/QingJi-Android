@@ -78,7 +78,6 @@ fun RichMessageRenderer(
                     busy = proposalBusyId == proposal.id,
                     onConfirm = { onConfirmProposal(proposal.id) },
                     onIgnore = { onIgnoreProposal(proposal.id) },
-                    onEdit = { json -> onEditProposal(proposal.id, json) },
                     onEditAndConfirm = { json -> onEditAndConfirmProposal(proposal.id, json) },
                     modifier = modifier
                 )
