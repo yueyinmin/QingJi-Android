@@ -87,13 +87,15 @@ class RoomAiChatStore(
         imageMime: String
     ) {
         database.withTransaction {
+            val effectiveClientId = clientMessageId.ifBlank { id }
+            if (dao.messageByClientId(conversationId, effectiveClientId) != null) return@withTransaction
             val conversation = dao.conversation(conversationId)
             val message = AiMessageEntity(
                 id = id,
                 conversationId = conversationId,
                 sequence = dao.nextSequence(conversationId),
                 role = "user",
-                clientMessageId = clientMessageId.ifBlank { id },
+                clientMessageId = effectiveClientId,
                 imagePath = imagePath,
                 imageMime = imageMime,
                 content = text,

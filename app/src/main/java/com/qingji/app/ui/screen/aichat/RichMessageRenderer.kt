@@ -96,7 +96,10 @@ fun RichMessageRenderer(
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
                 FoodRecommendationCard(
-                    payload = payload,
+                    payload = payload.copy(
+                        status = proposal?.status?.let { com.qingji.app.ai.proposal.ProposalUiRules.label(it) }
+                            ?: payload.status
+                    ),
                     onRecord = onRecordRecommendation,
                     modifier = modifier
                 )

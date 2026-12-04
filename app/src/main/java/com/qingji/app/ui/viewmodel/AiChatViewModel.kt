@@ -113,14 +113,20 @@ data class AiChatUiState(
             val pending = pendingMessage?.takeIf { p -> persistedMessages.none { it.id == p.id } }
             // 提案 id 由助手消息 id 派生；app 重启后仅凭消息 id 也能找回展示状态。
             persistedMessages.map { message ->
-                message.copy(proposal = proposals.firstOrNull { it.id == proposalIdOf(message.id) })
+                message.copy(proposal = proposals.firstOrNull { it.id == proposalKeyOf(message) })
             } + listOfNotNull(pending?.copy(
-                proposal = proposals.firstOrNull { it.id == proposalIdOf(pending.id) }
+                proposal = proposals.firstOrNull { it.id == proposalKeyOf(pending) }
             ))
         }
 
     companion object {
         fun proposalIdOf(messageId: String): String = "plan-$messageId"
+
+        /** V3.2：ACTION_CARD 用 payload.proposalId，旧 PLAN_PROPOSAL 继续兼容消息派生 ID。 */
+        fun proposalKeyOf(message: ChatMessageUi): String {
+            val actionId = (message.rich?.payload as? AiActionCardPayload)?.proposalId
+            return actionId?.takeIf { it.isNotBlank() } ?: proposalIdOf(message.id)
+        }
         val WELCOME = ChatMessageUi(
             id = "welcome",
             role = ChatRole.ASSISTANT,
@@ -190,7 +196,9 @@ class AiChatViewModel private constructor(
             ProposalManager(
                 mainDb = AppDatabase.get(app),
                 aiDb = AiDatabase.get(app),
-                executors = listOf(PlanProposalExecutor(trainingRepo), com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(repo))
+                executors = listOf(PlanProposalExecutor(trainingRepo), com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(
+                                repo, AppDatabase.get(app).aiProposalDao()
+                            ))
             )
         }
     }
@@ -553,6 +561,9 @@ class AiChatViewModel private constructor(
                 error = null,
                 justRemembered = null,
                 isRunning = true,
+                attachedImageBase64 = null,
+                attachedImageMime = "image/jpeg",
+                attachedImagePath = "",
                 pendingMessage = ChatMessageUi(pendingId, ChatRole.ASSISTANT, "正在查询本地记录…", pending = true)
             )
         }
@@ -661,10 +672,7 @@ class AiChatViewModel private constructor(
                 _uiState.update {
                     it.copy(
                         isRunning = false,
-                        pendingMessage = null,
-                        attachedImageBase64 = null,
-                        attachedImageMime = "image/jpeg",
-                        attachedImagePath = ""
+                        pendingMessage = null
                     )
                 }
             }
