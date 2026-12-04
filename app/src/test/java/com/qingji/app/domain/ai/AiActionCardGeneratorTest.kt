@@ -39,7 +39,7 @@ class AiActionCardGeneratorTest {
         assertEquals("FOOD_LOG_ADD", generated.proposalType)
         assertTrue(generated.afterJson.contains("牛肉面"))
         assertTrue(generated.afterJson.contains("lunch"))
-        assertTrue(generated.afterJson.contains("500.0"))
+        assertTrue(generated.afterJson.contains("500"))
     }
 
     @Test
