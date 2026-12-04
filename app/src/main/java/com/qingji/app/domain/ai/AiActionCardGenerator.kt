@@ -26,10 +26,15 @@ object AiActionCardGenerator {
     fun clarification(question: String): String? {
         if (!hasWriteIntent(question)) return null
         val name = foodNameFromQuestion(question)
-        if (name.isNullOrBlank()) return "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
+        if (name.isNullOrBlank() || name in setOf("了", "一碗", "一份", "一个", "一杯", "半碗", "半份")) return "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
         if (!hasMeal(question)) return "这份记录算早餐、午餐、晚餐还是加餐？确认后我生成记录卡。"
         if (!hasAmount(question)) return "这份${name}大概多少克或几份？不确定也没关系，我会按估算标记。"
         return null
+    }
+
+    private fun gramsFromQuestion(q: String): Double {
+        val match = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
+        return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
     }
 
     private fun hasWriteIntent(q: String): Boolean = listOf("记下来", "记录一下", "帮我记", "帮我记录", "计入", "添加", "加入", "记录到", "加到").any { q.contains(it) }
@@ -76,8 +81,9 @@ object AiActionCardGenerator {
     }
 
     fun forFoodLog(question: String, answer: String): Generated? {
-        if (!hasWriteIntent(question) || !hasMeal(question) || !hasAmount(question)) return null
+        if (!hasWriteIntent(question)) return null
         val foodName = foodNameFromQuestion(question) ?: return null
+        if (foodName in setOf("了", "一碗", "一份", "一个", "一杯", "半碗", "半份")) return null
         val meal = when {
             question.contains("早餐") -> "breakfast"
             question.contains("晚餐") -> "dinner"
@@ -91,7 +97,7 @@ object AiActionCardGenerator {
             .put("date", java.time.LocalDate.now().toString())
             .put("mealType", meal)
             .put("foodName", name)
-            .put("grams", 250.0)
+            .put("grams", gramsFromQuestion(question))
             .put("kcal", round1(kcalPerServing))
             .put("proteinG", 20.0)
             .put("carbG", 50.0)
