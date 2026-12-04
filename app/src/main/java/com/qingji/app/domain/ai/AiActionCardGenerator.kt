@@ -125,8 +125,11 @@ object AiActionCardGenerator {
     private fun extractName(question: String, answer: String): String? {
         val quoted = Regex("「([^」]{1,40})」").find(answer)?.groupValues?.get(1)
         if (!quoted.isNullOrBlank()) return quoted.trim()
+        val fromMeal = Regex("(?:记录到|加到|加入)(?:早餐|午餐|晚餐|加餐)[：:]?\s*([^，。；,;]{1,40})")
+            .find(question)?.groupValues?.get(1)
         val fromQuestion = Regex("(?:想吃|创建|添加|加入)([^，。；,;]{1,40})")
             .find(question)?.groupValues?.get(1)
+        fromMeal?.takeIf { it.isNotBlank() } ?: fromQuestion
         return fromQuestion?.trim()?.takeIf { it.isNotBlank() }
     }
 
