@@ -43,7 +43,7 @@ object AiActionCardGenerator {
 
     fun forCustomFood(question: String, answer: String): Generated? {
         if (!Regex("自定义食物|食物库").containsMatchIn(question)) return null
-        val name = foodName
+        val name = extractName(question, answer) ?: return null
         val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull()
         val kcalPer100g = if (kcalPerServing != null && kcalPerServing > 0) kcalPerServing / 2.5 else 160.0
