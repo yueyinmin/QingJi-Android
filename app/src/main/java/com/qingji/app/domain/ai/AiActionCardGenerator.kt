@@ -90,7 +90,7 @@ object AiActionCardGenerator {
             question.contains("加餐") -> "snack"
             else -> "lunch"
         }
-        val name = extractName(question, answer) ?: return null
+        val name = foodName
         val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull() ?: 400.0
         val after = JSONObject()
