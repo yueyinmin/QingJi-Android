@@ -145,7 +145,10 @@ object AiActionCardGenerator {
 
     private fun foodNameFromQuestion(question: String): String? {
         Regex("(?:吃(?:了)?(?:一碗|一份|半个|半碗|一杯)?|想吃|记录到(?:早餐|午餐|晚餐|加餐)[：:]?)([^，。；,;]{1,40})")
-            .find(question)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+            .find(question)?.groupValues?.get(1)?.let { raw ->
+                val cleaned = raw.trim().replace(Regex("(?:一碗|一份|一个|一杯|半碗|半份)$"), "").trim()
+                if (cleaned.isNotBlank()) return cleaned
+            }
         return extractName(question, "")
     }
 
