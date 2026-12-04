@@ -3,7 +3,7 @@ package com.qingji.app.ai.proposal
 import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.local.dao.AiProposalDao
 import com.qingji.app.data.repository.TrainingRepository
-import com.qingji.app.domain.TrainingTemplateData
+import com.qingji.app.data.local.TrainingTemplateData
 import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 

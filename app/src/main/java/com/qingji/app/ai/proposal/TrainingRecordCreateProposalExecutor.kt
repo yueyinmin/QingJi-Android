@@ -5,7 +5,6 @@ import com.qingji.app.data.local.dao.AiProposalDao
 import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.WorkoutItem
-import com.qingji.app.domain.WorkoutItemJson
 import com.qingji.app.data.local.entity.WorkoutSession
 import org.json.JSONObject
 import java.time.LocalDate
@@ -21,7 +20,7 @@ class TrainingRecordCreateProposalExecutor(
         val o = runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: return false
         val date = runCatching { LocalDate.parse(o.optString("date")) }.getOrDefault(AppClock.today())
         val array = o.optJSONArray("items") ?: return false
-        val items = (0 until array.length()).mapNotNull { WorkoutItemJson.fromJson(array.optString(it)) }
+        val items = (0 until array.length()).mapNotNull { WorkoutItem.fromJson(array.optString(it)) }
         if (items.isEmpty()) return false
         val session = WorkoutSession(
             uuid = "ai-session-${proposal.id}",
@@ -32,7 +31,7 @@ class TrainingRecordCreateProposalExecutor(
             createdAt = System.currentTimeMillis()
         )
         val strength = items.filter { it !is WorkoutItem.Cardio }
-        val cardio = items.filterIsInstance<WorkoutItem.Cardio>()
+        val cardio = items.filter { it is WorkoutItem.Cardio }.map { it as WorkoutItem.Cardio }
         repo.saveUnifiedSession(
             session = session,
             items = strength,

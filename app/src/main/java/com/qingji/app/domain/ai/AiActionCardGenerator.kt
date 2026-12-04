@@ -103,7 +103,7 @@ object AiActionCardGenerator {
             .findAll(answer).map { it.value }.distinct().take(6).toList()
             .ifEmpty { listOf("深蹲", "俯卧撑", "平板支撑") }
         val days = JSONObject().put("weekday", java.time.LocalDate.now().dayOfWeek.value)
-            .put("title", "AI 训练日").put("exercises", org.json.JSONArray(exercises))
+            .put("title", "AI 训练日").put("exercises", org.json.JSONArray().also { arr -> exercises.forEach { arr.put(it) } })
         val after = JSONObject()
             .put("name", name)
             .put("days", org.json.JSONArray().put(days))
