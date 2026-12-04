@@ -32,7 +32,10 @@ import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -497,6 +500,7 @@ internal fun MealCard(
     type: String,
     items: List<FoodLog>,
     onDelete: (Long) -> Unit,
+    onEditLog: (FoodLog) -> Unit,
     onOpenDetail: () -> Unit,
     /** 是否在这一餐底部显示蛋白/碳水/脂肪的比例条（首页显示设置里可关） */
     showMacro: Boolean = true,
@@ -508,6 +512,7 @@ internal fun MealCard(
     var expandedFoods by remember { mutableStateOf(false) }
     // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
     var selectedFoodId by remember { mutableStateOf<Long?>(null) }
+    var editingLog by remember { mutableStateOf<FoodLog?>(null) }
     val foodIds = items.map { it.id }
     val rowRequesters = remember(foodIds) {
         foodIds.associateWith { BringIntoViewRequester() }
@@ -638,17 +643,7 @@ internal fun MealCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) QingJiGreenLight else PageBackground)
-                            .pressable {
-                                if (lowConfidence) {
-                                    // 待核对必须能真正操作：直接进这一餐明细，那里有核对入口。
-                                    onOpenDetail()
-                                } else {
-                                    selectedFoodId = log.id
-                                    if (!expanded) onToggleExpand()
-                                    // 目标不在首屏 3 条里时先把列表展开，否则定位不到
-                                    if (items.indexOfFirst { it.id == log.id } >= 3) expandedFoods = true
-                                }
-                            }
+                            .pressable { editingLog = log }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         Text(
@@ -716,6 +711,7 @@ internal fun MealCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .pressable { editingLog = log }
                         .then(
                             if (selectedFoodId == log.id) {
                                 Modifier.background(QingJiGreenLight, RoundedCornerShape(8.dp))
@@ -780,6 +776,17 @@ internal fun MealCard(
         }
         }   // if (expanded) 结束：收起态不显示食物明细
 
+        editingLog?.let { target ->
+            FoodLogEditDialog(
+                log = target,
+                onDismiss = { editingLog = null },
+                onSave = { updated ->
+                    onEditLog(updated)
+                    editingLog = null
+                }
+            )
+        }
+
         // 营养素比例条：收起/展开都保留，一眼看出这一餐是碳水多、还是蛋白多
         if (showMacro && items.isNotEmpty()) {
             val proteinKcal = items.sumOf { it.proteinG } * NutritionCalculator.KCAL_PER_G_PROTEIN
@@ -832,3 +839,58 @@ internal fun MealCard(
 /** 这条记录是不是 AI 识别出来的（手动搜索/条码不算）。 */
 internal fun isAiGenerated(log: FoodLog): Boolean =
     log.source in setOf("text", "image", "voice")
+
+
+@Composable
+private fun FoodLogEditDialog(
+    log: FoodLog,
+    onDismiss: () -> Unit,
+    onSave: (FoodLog) -> Unit
+) {
+    var name by remember { mutableStateOf(log.foodName) }
+    var grams by remember { mutableStateOf(if (log.grams > 0) log.grams.toString() else "") }
+    var kcal by remember { mutableStateOf(log.kcal.toString()) }
+    var protein by remember { mutableStateOf(log.proteinG.toString()) }
+    var carb by remember { mutableStateOf(log.carbG.toString()) }
+    var fat by remember { mutableStateOf(log.fatG.toString()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun save() {
+        val g = grams.toDoubleOrNull() ?: 0.0
+        val k = kcal.toDoubleOrNull()
+        val p = protein.toDoubleOrNull()
+        val c = carb.toDoubleOrNull()
+        val f = fat.toDoubleOrNull()
+        if (name.isBlank()) { error = "食物名称不能为空"; return }
+        if (k == null || p == null || c == null || f == null) { error = "营养数据必须是数字"; return }
+        if (listOf(g, k, p, c, f).any { it < 0.0 }) { error = "不能填负数"; return }
+        onSave(log.copy(
+            foodName = name.trim(),
+            grams = g,
+            kcal = k,
+            proteinG = p,
+            carbG = c,
+            fatG = f,
+            aiConfidence = null
+        ))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑食物记录") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("份量（g）") }, singleLine = true)
+                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text("热量（千卡）") }, singleLine = true)
+                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("蛋白质（g）") }, singleLine = true)
+                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("碳水（g）") }, singleLine = true)
+                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("脂肪（g）") }, singleLine = true)
+                error?.let { Text(it, fontSize = 11.sp, color = DangerRed) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { save() }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}

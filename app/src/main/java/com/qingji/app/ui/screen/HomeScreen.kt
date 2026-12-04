@@ -373,6 +373,7 @@ fun HomeScreen(
                         type = type,
                         items = items,
                         onDelete = vm::deleteLog,
+                        onEditLog = vm::updateLog,
                         onOpenDetail = { onOpenMealDetail(state.date, type) },
                         showMacro = settings.showMealMacro,
                         expanded = expanded,

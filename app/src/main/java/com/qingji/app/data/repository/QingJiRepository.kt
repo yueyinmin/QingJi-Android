@@ -1091,6 +1091,12 @@ class QingJiRepository(
      * 只有实际删除了行（影响行数 > 0）才触发 OVERVIEW 定向刷新；
      * id 不存在 / 删除失败 / 事务回滚时不发「数据已更新」的副作用。
      */
+    /** 用户手动修正已识别饮食记录：保留原 id/日期/餐次，只更新可编辑字段。 */
+    suspend fun updateFoodLog(log: FoodLog) {
+        db.foodLogDao().update(log)
+        WidgetRefresher.refresh(context, setOf(WidgetTarget.OVERVIEW))
+    }
+
     suspend fun deleteFoodLog(id: Long) {
         val deleted = db.foodLogDao().deleteByIdCount(id)
         if (deleted > 0) {

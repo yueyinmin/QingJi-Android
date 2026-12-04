@@ -144,6 +144,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.addWater(ml, date, time) }
     }
 
+    fun updateLog(log: com.qingji.app.data.local.entity.FoodLog) {
+        viewModelScope.launch { repo.updateFoodLog(log) }
+    }
+
     fun deleteLog(id: Long) {
         viewModelScope.launch { repo.deleteFoodLog(id) }
     }
