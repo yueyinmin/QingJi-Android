@@ -1,7 +1,7 @@
 package com.qingji.app.data.local.ai
 
 import androidx.room.Dao
-import androidx.room.Insert
+import androidx.room.Upsert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
@@ -79,7 +79,7 @@ interface AiChatDao {
     @Query("SELECT COALESCE(MAX(sequence), 0) + 1 FROM ai_message WHERE conversationId = :conversationId")
     suspend fun nextSequence(conversationId: String): Int
 
-    @Insert
+    @Upsert
     suspend fun insertMessage(message: AiMessageEntity)
 
     @Query("DELETE FROM ai_message WHERE id = :id")

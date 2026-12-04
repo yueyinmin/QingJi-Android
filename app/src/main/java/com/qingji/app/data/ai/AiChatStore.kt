@@ -24,6 +24,9 @@ data class PersistedChatMessage(
     val tools: List<AgentToolExecution> = emptyList(),
     val isError: Boolean = false,
     val warnings: List<String> = emptyList(),
+    val clientMessageId: String = "",
+    val imagePath: String = "",
+    val imageMime: String = "",
     /** 阶段 C：从 content 解析出的富消息；null = 没有 envelope 的旧消息，按原字段展示。 */
     val rich: AiRichMessageEnvelope? = null
 )
@@ -44,7 +47,14 @@ interface AiChatStore {
 
     suspend fun ensureConversation(entryPage: String): AiConversationSummary
     suspend fun createConversation(entryPage: String): AiConversationSummary
-    suspend fun appendUserMessage(id: String, conversationId: String, text: String)
+    suspend fun appendUserMessage(
+        id: String,
+        conversationId: String,
+        text: String,
+        clientMessageId: String = id,
+        imagePath: String = "",
+        imageMime: String = ""
+    )
     suspend fun appendAssistantMessage(id: String, conversationId: String, result: AgentResult)
 
     /**

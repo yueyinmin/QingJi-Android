@@ -65,7 +65,11 @@ data class ChatMessageUi(
     /** 阶段 C：数据层已解析好的富消息，UI 直接读，不在重组里解析 JSON。 */
     val rich: AiRichMessageEnvelope? = null,
     /** 阶段 D：这条助手消息产生的计划提案；null = 普通消息。 */
-    val proposal: AiProposalEntity? = null
+    val proposal: AiProposalEntity? = null,
+    /** V3.1：用户消息幂等键与附件。 */
+    val clientMessageId: String = "",
+    val imagePath: String = "",
+    val imageMime: String = ""
 )
 
 /** 阶段 D：「去记一笔」深链，只带原始描述，不在这里写库。 */
@@ -85,6 +89,7 @@ data class AiChatUiState(
     val context: String = "首页",
     val attachedImageBase64: String? = null,
     val attachedImageMime: String = "image/jpeg",
+    val attachedImagePath: String = "",
     val isRunning: Boolean = false,
     val hasOlderMessages: Boolean = false,
     /** 刚记住的内容，展示一行提示后自动消失；null = 没有新记忆 */
@@ -201,6 +206,8 @@ class AiChatViewModel private constructor(
         }
 
     private var job: Job? = null
+    private var pendingImageBase64: String? = null
+    private var pendingImageMime: String = "image/jpeg"
     private var messagesJob: Job? = null
     private var messageLimit = 100
 
@@ -258,10 +265,18 @@ class AiChatViewModel private constructor(
             _uiState.update { it.copy(error = "图片太大，请换一张小一些的") }
             return
         }
+        val path = runCatching {
+            val dir = java.io.File(getApplication<Application>().filesDir, "chat_images")
+            if (!dir.exists()) dir.mkdirs()
+            val file = java.io.File(dir, "${UUID.randomUUID()}.jpg")
+            file.writeBytes(android.util.Base64.decode(base64, android.util.Base64.NO_WRAP))
+            file.absolutePath
+        }.getOrDefault("")
         _uiState.update {
             it.copy(
                 attachedImageBase64 = base64,
                 attachedImageMime = mime,
+                attachedImagePath = path,
                 error = null
             )
         }
@@ -504,7 +519,13 @@ class AiChatViewModel private constructor(
         return question
     }
 
-    fun send(overrideQuestion: String? = null) {
+    fun send(
+        overrideQuestion: String? = null,
+        clientMessageId: String? = null,
+        imagePath: String? = null,
+        imageMime: String? = null,
+        imageBase64: String? = null
+    ) {
         if (_uiState.value.isRunning) return
         val question = (overrideQuestion ?: _uiState.value.input).trim()
         if (question.isBlank()) {
@@ -520,8 +541,12 @@ class AiChatViewModel private constructor(
             return
         }
 
-        val userId = UUID.randomUUID().toString()
-        val pendingId = UUID.randomUUID().toString()
+        val userId = clientMessageId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+        val pendingId = "assistant-$userId"
+        val snapshotImagePath = imagePath ?: _uiState.value.attachedImagePath
+        val snapshotImageMime = imageMime ?: _uiState.value.attachedImageMime
+        pendingImageBase64 = imageBase64 ?: _uiState.value.attachedImageBase64
+        pendingImageMime = snapshotImageMime
         _uiState.update {
             it.copy(
                 input = "",
@@ -537,7 +562,14 @@ class AiChatViewModel private constructor(
             val conversationId = _uiState.value.activeConversationId
                 ?: store.ensureConversation(_uiState.value.context).id.also { selectConversationInternal(it) }
             val context = _uiState.value.context
-            store.appendUserMessage(userId, conversationId, question)
+            store.appendUserMessage(
+                id = userId,
+                conversationId = conversationId,
+                text = question,
+                clientMessageId = userId,
+                imagePath = snapshotImagePath,
+                imageMime = snapshotImageMime
+            )
 
             // 阶段 I：只有用户明说「记住…」才写长期记忆；聊天正文不会被自动收集
             if (usesRealStore) {
@@ -631,7 +663,8 @@ class AiChatViewModel private constructor(
                         isRunning = false,
                         pendingMessage = null,
                         attachedImageBase64 = null,
-                        attachedImageMime = "image/jpeg"
+                        attachedImageMime = "image/jpeg",
+                        attachedImagePath = ""
                     )
                 }
             }
@@ -654,7 +687,13 @@ class AiChatViewModel private constructor(
         state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
             viewModelScope.launch { store.deleteMessage(errorMessage.id) }
         }
-        send(lastUser.text)
+        send(
+            overrideQuestion = lastUser.text,
+            clientMessageId = lastUser.clientMessageId.ifBlank { lastUser.id },
+            imagePath = lastUser.imagePath.ifBlank { null },
+            imageMime = lastUser.imageMime.ifBlank { "image/jpeg" },
+            imageBase64 = base64FromPath(lastUser.imagePath)
+        )
     }
 
     /**
@@ -668,17 +707,22 @@ class AiChatViewModel private constructor(
         if (_uiState.value.isRunning) return
         val messages = _uiState.value.persistedMessages
         val index = messages.indexOfFirst { it.id == errorMessageId }
-        val question = if (index > 0) {
-            messages.subList(0, index).lastOrNull { it.role == ChatRole.USER }?.text
-        } else {
-            null
-        }
+        val source = if (index > 0) {
+            messages.subList(0, index).lastOrNull { it.role == ChatRole.USER }
+        } else null
+        val question = source?.text
         if (question.isNullOrBlank()) {
             retry()
             return
         }
         viewModelScope.launch { runCatching { store.deleteMessage(errorMessageId) } }
-        send(question)
+        send(
+            overrideQuestion = question,
+            clientMessageId = source?.clientMessageId?.ifBlank { source.id },
+            imagePath = source?.imagePath?.ifBlank { null },
+            imageMime = source?.imageMime?.ifBlank { "image/jpeg" },
+            imageBase64 = base64FromPath(source?.imagePath.orEmpty())
+        )
     }
 
     fun clear() {
@@ -744,8 +788,8 @@ class AiChatViewModel private constructor(
             date = date,
             page = context,
             recentSummary = repo.buildDailyFacts(factsDate),
-            imageBase64 = _uiState.value.attachedImageBase64,
-            imageMime = _uiState.value.attachedImageMime,
+            imageBase64 = pendingImageBase64,
+            imageMime = pendingImageMime,
             memories = memories
         )
     }
@@ -786,8 +830,24 @@ class AiChatViewModel private constructor(
         tools = message.tools,
         isError = message.isError,
         warnings = message.warnings,
-        rich = message.rich
+        rich = message.rich,
+        clientMessageId = message.clientMessageId,
+        imagePath = message.imagePath,
+        imageMime = message.imageMime
     )
+
+    private fun base64FromPath(path: String): String? = runCatching {
+        if (path.isBlank()) null
+        else android.util.Base64.encodeToString(
+            java.io.File(path).readBytes(), android.util.Base64.NO_WRAP
+        )
+    }.getOrNull()
+
+    fun autoClientMessageId(context: String): String = "auto-" + runCatching {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(context.toByteArray(Charsets.UTF_8))
+        digest.joinToString("") { "%02x".format(it) }.take(24)
+    }.getOrDefault(context.hashCode().toString())
 
     private companion object {
         const val MAX_IMAGE_BASE64_CHARS = 2_000_000

@@ -64,9 +64,20 @@ private class FakeAiChatStore(private val suppressConversationFlow: Boolean = fa
         return summary
     }
 
-    override suspend fun appendUserMessage(id: String, conversationId: String, text: String) {
+    override suspend fun appendUserMessage(
+        id: String,
+        conversationId: String,
+        text: String,
+        clientMessageId: String,
+        imagePath: String,
+        imageMime: String
+    ) {
+        if (messages[conversationId].orEmpty().any { it.clientMessageId == clientMessageId }) return
         add(
-            PersistedChatMessage(id, conversationId, nextSequence(conversationId), "user", text)
+            PersistedChatMessage(
+                id, conversationId, nextSequence(conversationId), "user", text,
+                clientMessageId = clientMessageId, imagePath = imagePath, imageMime = imageMime
+            )
         )
     }
 
@@ -418,6 +429,26 @@ class AiChatViewModelTest {
         val context = AiAnalysisLauncher.contextForMeal(date, "lunch")
         assertNotNull(vm.consumeAutoContext(context))
         assertNull(vm.consumeAutoContext(context))
+    }
+
+    @Test
+    fun retryReusesClientMessageIdWithoutDuplicatingUserMessage() = runTest {
+        val store = FakeAiChatStore()
+        val vm = AiChatViewModel(
+            app,
+            testStore = store,
+            testRunner = { q, _ ->
+                if (store.observeMessages(store.conversationsOnce().first().id).first().size == 1)
+                    throw IllegalStateException("network down")
+                AgentResult(q, emptyList(), 1, emptyList())
+            },
+            testClock = { date }
+        )
+        vm.send("今天怎么样？")
+        assertTrue(vm.uiState.value.messages.last().isError)
+        vm.retry()
+        val userCount = vm.uiState.value.persistedMessages.count { it.role == ChatRole.USER }
+        assertEquals(1, userCount)
     }
 
 }

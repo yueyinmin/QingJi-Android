@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import coil.compose.AsyncImage
+import java.io.File
 import com.qingji.app.ai.agent.TrustLabel
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -71,6 +75,17 @@ fun ChatBubble(
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(4.dp))
+            }
+            if (message.imagePath.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                AsyncImage(
+                    model = File(message.imagePath),
+                    contentDescription = "已发送的图片",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
             }
             Text(
                 text = message.text,

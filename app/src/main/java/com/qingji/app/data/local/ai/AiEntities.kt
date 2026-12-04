@@ -1,5 +1,6 @@
 package com.qingji.app.data.local.ai
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -24,7 +25,8 @@ data class AiConversationEntity(
     tableName = "ai_message",
     indices = [
         Index("conversationId"),
-        Index(value = ["conversationId", "sequence"], unique = true)
+        Index(value = ["conversationId", "sequence"], unique = true),
+        Index(value = ["conversationId", "clientMessageId"], unique = true)
     ]
 )
 data class AiMessageEntity(
@@ -32,6 +34,9 @@ data class AiMessageEntity(
     val conversationId: String,
     val sequence: Int,
     val role: String,
+    @ColumnInfo(defaultValue = "") val clientMessageId: String = "",
+    @ColumnInfo(defaultValue = "") val imagePath: String = "",
+    @ColumnInfo(defaultValue = "") val imageMime: String = "",
     val content: String = "",
     val messageType: String = "text",
     val toolCallsJson: String = "",

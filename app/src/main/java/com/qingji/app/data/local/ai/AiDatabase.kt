@@ -13,7 +13,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * 版本历史：
  * - v1：会话 / 消息 / 工具调用 / 提案展示 / Token 用量；
  * - v2（阶段 I）：新增 ai_memory 长期记忆表；
- * - v3（阶段 J）：新增 ai_nudge 主动提醒发送记录表。
+ * - v3（阶段 J）：新增 ai_nudge 主动提醒发送记录表；
+ * - v4（V3.1）：ai_message 增加 clientMessageId 幂等键与图片附件字段。
  */
 @Database(
     entities = [
@@ -25,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiMemoryEntity::class,
         AiNudgeEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class AiDatabase : RoomDatabase() {
@@ -97,6 +98,20 @@ abstract class AiDatabase : RoomDatabase() {
             }
         }
 
+        /** V3.1：消息幂等键与附件字段。旧消息用自身 id 回填 clientMessageId。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `clientMessageId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `imagePath` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `imageMime` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE `ai_message` SET `clientMessageId` = `id` WHERE `clientMessageId` = ''")
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_message_conversationId_clientMessageId` " +
+                        "ON `ai_message` (`conversationId`, `clientMessageId`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AiDatabase? = null
 
@@ -107,7 +122,7 @@ abstract class AiDatabase : RoomDatabase() {
                     AiDatabase::class.java,
                     "qingji_ai.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

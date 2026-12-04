@@ -149,8 +149,8 @@ fun AiChatScreen(
             }
     }
 
-    fun sendNow(question: String? = null) {
-        vm.send(question)
+    fun sendNow(question: String? = null, clientMessageId: String? = null) {
+        vm.send(overrideQuestion = question, clientMessageId = clientMessageId)
         forceScrollTick++
     }
 
@@ -165,7 +165,7 @@ fun AiChatScreen(
         if (reviewLaunched.value) return@LaunchedEffect
         val question = vm.consumeAutoContext(context) ?: return@LaunchedEffect
         reviewLaunched.value = true
-        sendNow(question)
+        sendNow(question, vm.autoClientMessageId(context))
     }
 
     // 阶段 D：「去记一笔」深链由页面消费一次。原始描述原样带去文字记录页。

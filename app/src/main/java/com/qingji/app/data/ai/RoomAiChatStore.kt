@@ -77,7 +77,14 @@ class RoomAiChatStore(
         return summary(entity)
     }
 
-    override suspend fun appendUserMessage(id: String, conversationId: String, text: String) {
+    override suspend fun appendUserMessage(
+        id: String,
+        conversationId: String,
+        text: String,
+        clientMessageId: String,
+        imagePath: String,
+        imageMime: String
+    ) {
         database.withTransaction {
             val conversation = dao.conversation(conversationId)
             val message = AiMessageEntity(
@@ -85,6 +92,9 @@ class RoomAiChatStore(
                 conversationId = conversationId,
                 sequence = dao.nextSequence(conversationId),
                 role = "user",
+                clientMessageId = clientMessageId.ifBlank { id },
+                imagePath = imagePath,
+                imageMime = imageMime,
                 content = text,
                 messageType = "user_text",
                 status = "success",
@@ -263,7 +273,10 @@ class RoomAiChatStore(
                 text = richText ?: entity.content,
                 isError = entity.messageType == "assistant_error",
                 tools = decodeTools(entity.toolCallsJson),
-                rich = rich
+                rich = rich,
+                clientMessageId = entity.clientMessageId,
+                imagePath = entity.imagePath,
+                imageMime = entity.imageMime
             )
         }
 
@@ -294,7 +307,10 @@ class RoomAiChatStore(
                 conclusions = conclusions,
                 tools = decodeTools(entity.toolCallsJson),
                 warnings = warnings,
-                rich = rich
+                rich = rich,
+                clientMessageId = entity.clientMessageId,
+                imagePath = entity.imagePath,
+                imageMime = entity.imageMime
             )
         } catch (_: Exception) {
             PersistedChatMessage(
@@ -304,7 +320,10 @@ class RoomAiChatStore(
                 role = entity.role,
                 text = richText ?: entity.content,
                 tools = decodeTools(entity.toolCallsJson),
-                rich = rich
+                rich = rich,
+                clientMessageId = entity.clientMessageId,
+                imagePath = entity.imagePath,
+                imageMime = entity.imageMime
             )
         }
     }
