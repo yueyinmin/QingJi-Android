@@ -403,12 +403,44 @@ class AiChatViewModel private constructor(
         refreshProposals()
     }
 
+    /** V4.1 F：把“改成 200 克”等修订应用到最近一个 PENDING 提案，不新建卡片。 */
+    private suspend fun applyPendingProposalRevision(proposalId: String, question: String) {
+        val manager = proposalManager ?: return
+        val proposal = _uiState.value.proposals.firstOrNull { it.id == proposalId } ?: return
+        val grams = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
+            .find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return
+        if (grams <= 0.0) return
+        val updated = runCatching { org.json.JSONObject(proposal.afterJson) }.getOrNull() ?: return
+        if (!updated.has("grams")) return
+        val baseGrams = updated.optDouble("grams", 1.0).takeIf { it > 0 } ?: 1.0
+        val ratio = grams / baseGrams
+        updated.put("grams", grams)
+        if (updated.has("kcal")) updated.put("kcal", round1(updated.optDouble("kcal", 0.0) * ratio))
+        if (updated.has("proteinG")) updated.put("proteinG", round1(updated.optDouble("proteinG", 0.0) * ratio))
+        if (updated.has("carbG")) updated.put("carbG", round1(updated.optDouble("carbG", 0.0) * ratio))
+        if (updated.has("fatG")) updated.put("fatG", round1(updated.optDouble("fatG", 0.0) * ratio))
+        runCatching { manager.updatePending(proposalId, proposal.title, updated.toString()) }
+        refreshProposals()
+    }
+
+    private fun round1(value: Double): Double = Math.round(value * 10) / 10.0
+
     private fun lastAssistantAnswer(): String =
         _uiState.value.persistedMessages.lastOrNull { it.role == ChatRole.ASSISTANT }?.text.orEmpty()
 
     /** V3.2：AI 回答 + 用户原话 → 结构化候选卡 + 本地 Proposal。不信任模型直接写库。 */
     private suspend fun maybeCreateActionCard(question: String, result: AgentResult, conversationId: String) {
         val manager = proposalManager ?: return
+        val pending = _uiState.value.proposals.lastOrNull {
+            it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
+        }
+        val intent = com.qingji.app.domain.ai.AiIntentRouter.route(
+            question, _uiState.value.context, pending != null
+        )
+        if (intent.type == "ACTION_UPDATE" && pending != null) {
+            applyPendingProposalRevision(pending.id, question)
+            return
+        }
         val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
             question, result.answer, lastAssistantAnswer()
         ) ?: return
