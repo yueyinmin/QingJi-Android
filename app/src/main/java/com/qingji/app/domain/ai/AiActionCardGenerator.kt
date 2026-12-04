@@ -129,8 +129,7 @@ object AiActionCardGenerator {
             .find(question)?.groupValues?.get(1)
         val fromQuestion = Regex("(?:想吃|创建|添加|加入)([^，。；,;]{1,40})")
             .find(question)?.groupValues?.get(1)
-        fromMeal?.takeIf { it.isNotBlank() } ?: fromQuestion
-        return fromQuestion?.trim()?.takeIf { it.isNotBlank() }
+        return (fromMeal ?: fromQuestion)?.trim()?.takeIf { it.isNotBlank() }
     }
 
     private fun round1(value: Double): Double = max(0.0, Math.round(value * 10) / 10.0)
