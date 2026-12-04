@@ -128,7 +128,7 @@ object AiRecognitionParser {
                     append("这次没有识别到食物。可补一句食物名称，或手动搜索记录。")
                 },
                 needClarify = true,
-                failureReason = "NO_FOOD_IN_IMAGE"
+                failureReason = if (array.length() == 0) "EMPTY_ITEMS" else "NO_VALID_NAME"
             )
         }
 
@@ -137,7 +137,8 @@ object AiRecognitionParser {
             items = items,
             totalKcal = items.sumOf { it.kcal },
             advice = advice,
-            needClarify = needClarify
+            needClarify = needClarify,
+            failureReason = null
         )
     }
 
