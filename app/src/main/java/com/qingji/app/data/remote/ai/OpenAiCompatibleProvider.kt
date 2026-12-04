@@ -263,7 +263,7 @@ class OpenAiCompatibleProvider(
                 put("temperature", 0.1)
                 put("max_tokens", 300)
                 put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON：{"items":[{"name":"..."}]}。"))
+                    .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON，items 数组中给出食物名称。"))
                     .put(JSONObject().put("role", "user").put("content", JSONArray()
                         .put(JSONObject().put("type", "text").put("text", "识别图片中的食物。"))
                         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imageBase64"))))))
