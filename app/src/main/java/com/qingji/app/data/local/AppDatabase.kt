@@ -1075,42 +1075,44 @@ abstract class AppDatabase : RoomDatabase() {
         /** QJ-HEALTH-CONNECT-V1（Room 24→25）：新增同步追踪表，不碰任何历史业务表。 */
         internal val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                // 注意：Entity 的 Kotlin 默认值不是 SQLite DEFAULT；这里不能写 DEFAULT，
+                // 否则 Room 迁移后 schema 校验会判定表结构不一致并直接抛异常。
                 db.execSQL(
                     """CREATE TABLE IF NOT EXISTS `health_connect_sync_record` (
                     `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     `recordType` TEXT NOT NULL,
                     `sourcePackage` TEXT NOT NULL,
                     `externalRecordId` TEXT NOT NULL,
-                    `clientRecordId` TEXT NOT NULL DEFAULT '',
-                    `localEntityType` TEXT NOT NULL DEFAULT '',
-                    `localEntityId` TEXT NOT NULL DEFAULT '',
-                    `startTime` INTEGER NOT NULL DEFAULT 0,
-                    `endTime` INTEGER NOT NULL DEFAULT 0,
-                    `lastModifiedTime` INTEGER NOT NULL DEFAULT 0,
-                    `lastSyncedAt` INTEGER NOT NULL DEFAULT 0,
-                    `payloadHash` TEXT NOT NULL DEFAULT '',
-                    `syncDirection` TEXT NOT NULL DEFAULT 'read',
-                    `syncStatus` TEXT NOT NULL DEFAULT 'synced',
+                    `clientRecordId` TEXT NOT NULL,
+                    `localEntityType` TEXT NOT NULL,
+                    `localEntityId` TEXT NOT NULL,
+                    `startTime` INTEGER NOT NULL,
+                    `endTime` INTEGER NOT NULL,
+                    `lastModifiedTime` INTEGER NOT NULL,
+                    `lastSyncedAt` INTEGER NOT NULL,
+                    `payloadHash` TEXT NOT NULL,
+                    `syncDirection` TEXT NOT NULL,
+                    `syncStatus` TEXT NOT NULL,
                     `deletedAt` INTEGER,
-                    `createdAt` INTEGER NOT NULL DEFAULT 0,
-                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
-                    UNIQUE (`recordType`, `sourcePackage`, `externalRecordId`)
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL
                     )"""
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_client` ON `health_connect_sync_record` (`clientRecordId`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_local` ON `health_connect_sync_record` (`localEntityType`, `localEntityId`)")
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_updated` ON `health_connect_sync_record` (`updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_clientRecordId` ON `health_connect_sync_record` (`clientRecordId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_localEntityType_localEntityId` ON `health_connect_sync_record` (`localEntityType`, `localEntityId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_updatedAt` ON `health_connect_sync_record` (`updatedAt`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_health_connect_sync_record_recordType_sourcePackage_externalRecordId` ON `health_connect_sync_record` (`recordType`, `sourcePackage`, `externalRecordId`)")
                 db.execSQL(
                     """CREATE TABLE IF NOT EXISTS `health_connect_sync_state` (
                     `recordType` TEXT NOT NULL,
-                    `changesToken` TEXT NOT NULL DEFAULT '',
-                    `lastSyncTime` INTEGER NOT NULL DEFAULT 0,
-                    `lastSuccessfulSyncTime` INTEGER NOT NULL DEFAULT 0,
-                    `lastSyncStatus` TEXT NOT NULL DEFAULT 'idle',
-                    `lastError` TEXT NOT NULL DEFAULT '',
-                    `historyStartTime` INTEGER NOT NULL DEFAULT 0,
-                    `createdAt` INTEGER NOT NULL DEFAULT 0,
-                    `updatedAt` INTEGER NOT NULL DEFAULT 0,
+                    `changesToken` TEXT NOT NULL,
+                    `lastSyncTime` INTEGER NOT NULL,
+                    `lastSuccessfulSyncTime` INTEGER NOT NULL,
+                    `lastSyncStatus` TEXT NOT NULL,
+                    `lastError` TEXT NOT NULL,
+                    `historyStartTime` INTEGER NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    `updatedAt` INTEGER NOT NULL,
                     PRIMARY KEY(`recordType`)
                     )"""
                 )
@@ -1118,32 +1120,32 @@ abstract class AppDatabase : RoomDatabase() {
                     """CREATE TABLE IF NOT EXISTS `health_connect_sync_log` (
                     `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
                     `startedAt` INTEGER NOT NULL,
-                    `endedAt` INTEGER NOT NULL DEFAULT 0,
+                    `endedAt` INTEGER NOT NULL,
                     `direction` TEXT NOT NULL,
                     `recordType` TEXT NOT NULL,
-                    `readCount` INTEGER NOT NULL DEFAULT 0,
-                    `insertedCount` INTEGER NOT NULL DEFAULT 0,
-                    `updatedCount` INTEGER NOT NULL DEFAULT 0,
-                    `deletedCount` INTEGER NOT NULL DEFAULT 0,
-                    `skippedCount` INTEGER NOT NULL DEFAULT 0,
-                    `failedCount` INTEGER NOT NULL DEFAULT 0,
-                    `error` TEXT NOT NULL DEFAULT ''
+                    `readCount` INTEGER NOT NULL,
+                    `insertedCount` INTEGER NOT NULL,
+                    `updatedCount` INTEGER NOT NULL,
+                    `deletedCount` INTEGER NOT NULL,
+                    `skippedCount` INTEGER NOT NULL,
+                    `failedCount` INTEGER NOT NULL,
+                    `error` TEXT NOT NULL
                     )"""
                 )
-                db.execSQL("CREATE INDEX IF NOT EXISTS `index_hc_sync_log_started` ON `health_connect_sync_log` (`startedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_health_connect_sync_log_startedAt` ON `health_connect_sync_log` (`startedAt`)")
                 db.execSQL(
                     """CREATE TABLE IF NOT EXISTS `health_connect_daily_snapshot` (
                     `date` TEXT NOT NULL,
-                    `steps` INTEGER NOT NULL DEFAULT 0,
-                    `distanceMeters` REAL NOT NULL DEFAULT 0,
-                    `activeKcal` REAL NOT NULL DEFAULT 0,
-                    `exerciseSessions` INTEGER NOT NULL DEFAULT 0,
-                    `sleepMinutes` INTEGER NOT NULL DEFAULT 0,
-                    `nutritionCount` INTEGER NOT NULL DEFAULT 0,
-                    `hydrationMl` REAL NOT NULL DEFAULT 0,
+                    `steps` INTEGER NOT NULL,
+                    `distanceMeters` REAL NOT NULL,
+                    `activeKcal` REAL NOT NULL,
+                    `exerciseSessions` INTEGER NOT NULL,
+                    `sleepMinutes` INTEGER NOT NULL,
+                    `nutritionCount` INTEGER NOT NULL,
+                    `hydrationMl` REAL NOT NULL,
                     `weightKg` REAL,
-                    `sourcesCsv` TEXT NOT NULL DEFAULT '',
-                    `syncedAt` INTEGER NOT NULL DEFAULT 0,
+                    `sourcesCsv` TEXT NOT NULL,
+                    `syncedAt` INTEGER NOT NULL,
                     PRIMARY KEY(`date`)
                     )"""
                 )

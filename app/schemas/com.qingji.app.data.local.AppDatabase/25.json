@@ -3336,13 +3336,14 @@
       },
       {
         "tableName": "health_connect_sync_record",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recordType` TEXT NOT NULL, `sourcePackage` TEXT NOT NULL, `externalRecordId` TEXT NOT NULL, `clientRecordId` TEXT NOT NULL DEFAULT '', `localEntityType` TEXT NOT NULL DEFAULT '', `localEntityId` TEXT NOT NULL DEFAULT '', `startTime` INTEGER NOT NULL DEFAULT 0, `endTime` INTEGER NOT NULL DEFAULT 0, `lastModifiedTime` INTEGER NOT NULL DEFAULT 0, `lastSyncedAt` INTEGER NOT NULL DEFAULT 0, `payloadHash` TEXT NOT NULL DEFAULT '', `syncDirection` TEXT NOT NULL DEFAULT 'read', `syncStatus` TEXT NOT NULL DEFAULT 'synced', `deletedAt` INTEGER, `createdAt` INTEGER NOT NULL DEFAULT 0, `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), UNIQUE (`recordType`, `sourcePackage`, `externalRecordId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recordType` TEXT NOT NULL, `sourcePackage` TEXT NOT NULL, `externalRecordId` TEXT NOT NULL, `clientRecordId` TEXT NOT NULL, `localEntityType` TEXT NOT NULL, `localEntityId` TEXT NOT NULL, `startTime` INTEGER NOT NULL, `endTime` INTEGER NOT NULL, `lastModifiedTime` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, `payloadHash` TEXT NOT NULL, `syncDirection` TEXT NOT NULL, `syncStatus` TEXT NOT NULL, `deletedAt` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
-            "notNull": true
+            "notNull": true,
+            "primaryKey": true
           },
           {
             "fieldPath": "recordType",
@@ -3366,71 +3367,61 @@
             "fieldPath": "clientRecordId",
             "columnName": "clientRecordId",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "localEntityType",
             "columnName": "localEntityType",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "localEntityId",
             "columnName": "localEntityId",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "startTime",
             "columnName": "startTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "endTime",
             "columnName": "endTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "lastModifiedTime",
             "columnName": "lastModifiedTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "lastSyncedAt",
             "columnName": "lastSyncedAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "payloadHash",
             "columnName": "payloadHash",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "syncDirection",
             "columnName": "syncDirection",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "'read'"
+            "notNull": true
           },
           {
             "fieldPath": "syncStatus",
             "columnName": "syncStatus",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "'synced'"
+            "notNull": true
           },
           {
             "fieldPath": "deletedAt",
@@ -3442,15 +3433,13 @@
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "updatedAt",
             "columnName": "updatedAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -3460,6 +3449,41 @@
           ]
         },
         "indices": [
+          {
+            "name": "index_health_connect_sync_record_clientRecordId",
+            "unique": false,
+            "columnNames": [
+              "clientRecordId"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_clientRecordId` ON `${TABLE_NAME}` (`clientRecordId`)"
+          },
+          {
+            "name": "index_health_connect_sync_record_localEntityType_localEntityId",
+            "unique": false,
+            "columnNames": [
+              "localEntityType",
+              "localEntityId"
+            ],
+            "orders": [
+              "ASC",
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_localEntityType_localEntityId` ON `${TABLE_NAME}` (`localEntityType`, `localEntityId`)"
+          },
+          {
+            "name": "index_health_connect_sync_record_updatedAt",
+            "unique": false,
+            "columnNames": [
+              "updatedAt"
+            ],
+            "orders": [
+              "ASC"
+            ],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)"
+          },
           {
             "name": "index_health_connect_sync_record_recordType_sourcePackage_externalRecordId",
             "unique": true,
@@ -3474,111 +3498,68 @@
               "ASC"
             ],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_health_connect_sync_record_recordType_sourcePackage_externalRecordId` ON `${TABLE_NAME}` (`recordType`, `sourcePackage`, `externalRecordId`)"
-          },
-          {
-            "name": "index_hc_sync_client",
-            "unique": false,
-            "columnNames": [
-              "clientRecordId"
-            ],
-            "orders": [
-              "ASC"
-            ],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_client` ON `${TABLE_NAME}` (`clientRecordId`)"
-          },
-          {
-            "name": "index_hc_sync_local",
-            "unique": false,
-            "columnNames": [
-              "localEntityType",
-              "localEntityId"
-            ],
-            "orders": [
-              "ASC",
-              "ASC"
-            ],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_local` ON `${TABLE_NAME}` (`localEntityType`, `localEntityId`)"
-          },
-          {
-            "name": "index_hc_sync_updated",
-            "unique": false,
-            "columnNames": [
-              "updatedAt"
-            ],
-            "orders": [
-              "ASC"
-            ],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_updated` ON `${TABLE_NAME}` (`updatedAt`)"
           }
         ],
         "foreignKeys": []
       },
       {
         "tableName": "health_connect_sync_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`recordType` TEXT NOT NULL, `changesToken` TEXT NOT NULL DEFAULT '', `lastSyncTime` INTEGER NOT NULL DEFAULT 0, `lastSuccessfulSyncTime` INTEGER NOT NULL DEFAULT 0, `lastSyncStatus` TEXT NOT NULL DEFAULT 'idle', `lastError` TEXT NOT NULL DEFAULT '', `historyStartTime` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL DEFAULT 0, `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`recordType`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`recordType` TEXT NOT NULL, `changesToken` TEXT NOT NULL, `lastSyncTime` INTEGER NOT NULL, `lastSuccessfulSyncTime` INTEGER NOT NULL, `lastSyncStatus` TEXT NOT NULL, `lastError` TEXT NOT NULL, `historyStartTime` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`recordType`))",
         "fields": [
           {
             "fieldPath": "recordType",
             "columnName": "recordType",
             "affinity": "TEXT",
             "notNull": true,
-            "defaultValue": "''"
+            "primaryKey": true
           },
           {
             "fieldPath": "changesToken",
             "columnName": "changesToken",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "lastSyncTime",
             "columnName": "lastSyncTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "lastSuccessfulSyncTime",
             "columnName": "lastSuccessfulSyncTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "lastSyncStatus",
             "columnName": "lastSyncStatus",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "lastError",
             "columnName": "lastError",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "historyStartTime",
             "columnName": "historyStartTime",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "createdAt",
             "columnName": "createdAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "updatedAt",
             "columnName": "updatedAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -3592,13 +3573,14 @@
       },
       {
         "tableName": "health_connect_sync_log",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL DEFAULT 0, `direction` TEXT NOT NULL, `recordType` TEXT NOT NULL, `readCount` INTEGER NOT NULL DEFAULT 0, `insertedCount` INTEGER NOT NULL DEFAULT 0, `updatedCount` INTEGER NOT NULL DEFAULT 0, `deletedCount` INTEGER NOT NULL DEFAULT 0, `skippedCount` INTEGER NOT NULL DEFAULT 0, `failedCount` INTEGER NOT NULL DEFAULT 0, `error` TEXT NOT NULL DEFAULT '')",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `direction` TEXT NOT NULL, `recordType` TEXT NOT NULL, `readCount` INTEGER NOT NULL, `insertedCount` INTEGER NOT NULL, `updatedCount` INTEGER NOT NULL, `deletedCount` INTEGER NOT NULL, `skippedCount` INTEGER NOT NULL, `failedCount` INTEGER NOT NULL, `error` TEXT NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
-            "notNull": true
+            "notNull": true,
+            "primaryKey": true
           },
           {
             "fieldPath": "startedAt",
@@ -3610,8 +3592,7 @@
             "fieldPath": "endedAt",
             "columnName": "endedAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "direction",
@@ -3629,50 +3610,43 @@
             "fieldPath": "readCount",
             "columnName": "readCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "insertedCount",
             "columnName": "insertedCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "updatedCount",
             "columnName": "updatedCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "deletedCount",
             "columnName": "deletedCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "skippedCount",
             "columnName": "skippedCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "failedCount",
             "columnName": "failedCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "error",
             "columnName": "error",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -3683,7 +3657,7 @@
         },
         "indices": [
           {
-            "name": "index_hc_sync_log_started",
+            "name": "index_health_connect_sync_log_startedAt",
             "unique": false,
             "columnNames": [
               "startedAt"
@@ -3691,69 +3665,63 @@
             "orders": [
               "ASC"
             ],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_hc_sync_log_started` ON `${TABLE_NAME}` (`startedAt`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_log_startedAt` ON `${TABLE_NAME}` (`startedAt`)"
           }
         ],
         "foreignKeys": []
       },
       {
         "tableName": "health_connect_daily_snapshot",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `steps` INTEGER NOT NULL DEFAULT 0, `distanceMeters` REAL NOT NULL DEFAULT 0, `activeKcal` REAL NOT NULL DEFAULT 0, `exerciseSessions` INTEGER NOT NULL DEFAULT 0, `sleepMinutes` INTEGER NOT NULL DEFAULT 0, `nutritionCount` INTEGER NOT NULL DEFAULT 0, `hydrationMl` REAL NOT NULL DEFAULT 0, `weightKg` REAL, `sourcesCsv` TEXT NOT NULL DEFAULT '', `syncedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`date`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `steps` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeKcal` REAL NOT NULL, `exerciseSessions` INTEGER NOT NULL, `sleepMinutes` INTEGER NOT NULL, `nutritionCount` INTEGER NOT NULL, `hydrationMl` REAL NOT NULL, `weightKg` REAL, `sourcesCsv` TEXT NOT NULL, `syncedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
         "fields": [
           {
             "fieldPath": "date",
             "columnName": "date",
             "affinity": "TEXT",
-            "notNull": true
+            "notNull": true,
+            "primaryKey": true
           },
           {
             "fieldPath": "steps",
             "columnName": "steps",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "distanceMeters",
             "columnName": "distanceMeters",
             "affinity": "REAL",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "activeKcal",
             "columnName": "activeKcal",
             "affinity": "REAL",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "exerciseSessions",
             "columnName": "exerciseSessions",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "sleepMinutes",
             "columnName": "sleepMinutes",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "nutritionCount",
             "columnName": "nutritionCount",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "hydrationMl",
             "columnName": "hydrationMl",
             "affinity": "REAL",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           },
           {
             "fieldPath": "weightKg",
@@ -3765,15 +3733,13 @@
             "fieldPath": "sourcesCsv",
             "columnName": "sourcesCsv",
             "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "''"
+            "notNull": true
           },
           {
             "fieldPath": "syncedAt",
             "columnName": "syncedAt",
             "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -3790,10 +3756,15 @@
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
       "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '011a9096826e50b70fac35f6ce40287f')",
-      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recordType` TEXT NOT NULL, `sourcePackage` TEXT NOT NULL, `externalRecordId` TEXT NOT NULL, `clientRecordId` TEXT NOT NULL DEFAULT '', `localEntityType` TEXT NOT NULL DEFAULT '', `localEntityId` TEXT NOT NULL DEFAULT '', `startTime` INTEGER NOT NULL DEFAULT 0, `endTime` INTEGER NOT NULL DEFAULT 0, `lastModifiedTime` INTEGER NOT NULL DEFAULT 0, `lastSyncedAt` INTEGER NOT NULL DEFAULT 0, `payloadHash` TEXT NOT NULL DEFAULT '', `syncDirection` TEXT NOT NULL DEFAULT 'read', `syncStatus` TEXT NOT NULL DEFAULT 'synced', `deletedAt` INTEGER, `createdAt` INTEGER NOT NULL DEFAULT 0, `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), UNIQUE (`recordType`, `sourcePackage`, `externalRecordId`))",
-      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`recordType` TEXT NOT NULL, `changesToken` TEXT NOT NULL DEFAULT '', `lastSyncTime` INTEGER NOT NULL DEFAULT 0, `lastSuccessfulSyncTime` INTEGER NOT NULL DEFAULT 0, `lastSyncStatus` TEXT NOT NULL DEFAULT 'idle', `lastError` TEXT NOT NULL DEFAULT '', `historyStartTime` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL DEFAULT 0, `updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`recordType`))",
-      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL DEFAULT 0, `direction` TEXT NOT NULL, `recordType` TEXT NOT NULL, `readCount` INTEGER NOT NULL DEFAULT 0, `insertedCount` INTEGER NOT NULL DEFAULT 0, `updatedCount` INTEGER NOT NULL DEFAULT 0, `deletedCount` INTEGER NOT NULL DEFAULT 0, `skippedCount` INTEGER NOT NULL DEFAULT 0, `failedCount` INTEGER NOT NULL DEFAULT 0, `error` TEXT NOT NULL DEFAULT '')",
-      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `steps` INTEGER NOT NULL DEFAULT 0, `distanceMeters` REAL NOT NULL DEFAULT 0, `activeKcal` REAL NOT NULL DEFAULT 0, `exerciseSessions` INTEGER NOT NULL DEFAULT 0, `sleepMinutes` INTEGER NOT NULL DEFAULT 0, `nutritionCount` INTEGER NOT NULL DEFAULT 0, `hydrationMl` REAL NOT NULL DEFAULT 0, `weightKg` REAL, `sourcesCsv` TEXT NOT NULL DEFAULT '', `syncedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`date`))"
+      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recordType` TEXT NOT NULL, `sourcePackage` TEXT NOT NULL, `externalRecordId` TEXT NOT NULL, `clientRecordId` TEXT NOT NULL, `localEntityType` TEXT NOT NULL, `localEntityId` TEXT NOT NULL, `startTime` INTEGER NOT NULL, `endTime` INTEGER NOT NULL, `lastModifiedTime` INTEGER NOT NULL, `lastSyncedAt` INTEGER NOT NULL, `payloadHash` TEXT NOT NULL, `syncDirection` TEXT NOT NULL, `syncStatus` TEXT NOT NULL, `deletedAt` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`recordType` TEXT NOT NULL, `changesToken` TEXT NOT NULL, `lastSyncTime` INTEGER NOT NULL, `lastSuccessfulSyncTime` INTEGER NOT NULL, `lastSyncStatus` TEXT NOT NULL, `lastError` TEXT NOT NULL, `historyStartTime` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`recordType`))",
+      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER NOT NULL, `direction` TEXT NOT NULL, `recordType` TEXT NOT NULL, `readCount` INTEGER NOT NULL, `insertedCount` INTEGER NOT NULL, `updatedCount` INTEGER NOT NULL, `deletedCount` INTEGER NOT NULL, `skippedCount` INTEGER NOT NULL, `failedCount` INTEGER NOT NULL, `error` TEXT NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `steps` INTEGER NOT NULL, `distanceMeters` REAL NOT NULL, `activeKcal` REAL NOT NULL, `exerciseSessions` INTEGER NOT NULL, `sleepMinutes` INTEGER NOT NULL, `nutritionCount` INTEGER NOT NULL, `hydrationMl` REAL NOT NULL, `weightKg` REAL, `sourcesCsv` TEXT NOT NULL, `syncedAt` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+      "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_clientRecordId` ON `${TABLE_NAME}` (`clientRecordId`)",
+      "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_localEntityType_localEntityId` ON `${TABLE_NAME}` (`localEntityType`, `localEntityId`)",
+      "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_record_updatedAt` ON `${TABLE_NAME}` (`updatedAt`)",
+      "CREATE UNIQUE INDEX IF NOT EXISTS `index_health_connect_sync_record_recordType_sourcePackage_externalRecordId` ON `${TABLE_NAME}` (`recordType`, `sourcePackage`, `externalRecordId`)",
+      "CREATE INDEX IF NOT EXISTS `index_health_connect_sync_log_startedAt` ON `${TABLE_NAME}` (`startedAt`)"
     ]
   }
 }
