@@ -183,7 +183,7 @@ class QingJiAgent(
             } else {
                 warnings.add("本轮工具调用全部无效，已要求模型改用可用工具或回答 UNKNOWN")
                 messages.add(
-                    AiMessage.user("上一轮工具调用全部无效。只能使用已注册只读工具；否则输出 UNKNOWN 结论。")
+                    AiMessage.user("上一轮工具调用全部无效。只能使用已注册只读工具；业务写入由用户确认候选卡后执行，不要要求宿主直接写库，也不要输出无法写入的话术。")
                 )
             }
         }

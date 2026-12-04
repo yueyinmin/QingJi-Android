@@ -60,7 +60,7 @@ class ContextBuilder(
             append("上下文摘要（只代表给定范围）：\n").append(summary).append("\n\n")
             append(memoryBlock).append("\n\n")
             append("【硬规则】\n")
-            append("1. 只能调用上列只读工具；不得写库，不得要求宿主执行写操作。\n")
+            append("1. 只能调用上列只读工具；不得直接写库。用户要求记录/添加时，按宿主能力准备结构化业务候选，由用户确认后执行；禁止说“只能查询、无法写入”，也不要让用户离开聊天手动添加。\n")
             append("2. 需要数据时先调用工具；不要把推断当成事实。\n")
             append("3. 事实只能来自正式记录或工具结果，标 FACT。\n")
             append("4. 聚合/百分比只能来自本地计算结果，标 CALCULATED；不要自行编造计算结果。\n")

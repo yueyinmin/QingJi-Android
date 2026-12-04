@@ -675,6 +675,20 @@ class AiChatViewModel private constructor(
                         }
                     }
                 }
+                // V3.2.1：先判定能否生成业务候选；信息不足时用本地追问覆盖旧只读话术。
+                val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(question, result.answer)
+                val clarification = if (generatedCard == null) {
+                    com.qingji.app.domain.ai.AiActionCardGenerator.clarification(question)
+                } else null
+                val finalResult = if (clarification != null) {
+                    finalResult.copy(
+                        answer = clarification,
+                        conclusions = emptyList(),
+                        warnings = emptyList(),
+                        toolExecutions = emptyList()
+                    )
+                } else result
+
                 // 饮食复盘的首问落一张本地数据卡：数字由 FoodLog/UserProfile 装配，
                 // 模型 answer 只作为卡片里的「AI 解读」。后续追问仍是普通文本，
                 // 避免每次补问都重复塞一张同样的卡。
@@ -687,7 +701,7 @@ class AiChatViewModel private constructor(
                                 date = dataDate,
                                 logs = repo.observeFoodLogs(dataDate).first(),
                                 profile = repo.observeProfile().first(),
-                                aiExplanation = result.answer
+                                aiExplanation = finalResult.answer
                             )
                         }.getOrNull()
                     }
@@ -708,12 +722,12 @@ class AiChatViewModel private constructor(
                 } else null
 
                 if (foodPayload != null) {
-                    store.appendAssistantMessage(pendingId, conversationId, result, foodPayload)
+                    store.appendAssistantMessage(pendingId, conversationId, finalResult, foodPayload)
                     if (recommendationPayload != null) {
                         store.appendAssistantMessage(
                             java.util.UUID.randomUUID().toString(),
                             conversationId,
-                            result.copy(
+                            finalResult.copy(
                                 answer = "已按今天缺口整理出可记录的推荐食物。",
                                 conclusions = emptyList(),
                                 warnings = emptyList(),
@@ -724,13 +738,13 @@ class AiChatViewModel private constructor(
                         )
                     }
                 } else if (recommendationPayload != null) {
-                    store.appendAssistantMessage(pendingId, conversationId, result, recommendationPayload)
+                    store.appendAssistantMessage(pendingId, conversationId, finalResult, recommendationPayload)
                 } else {
-                    store.appendAssistantMessage(pendingId, conversationId, result)
+                    store.appendAssistantMessage(pendingId, conversationId, finalResult)
                 }
                 // 只读工具 suggest_plan_change 出草稿 → 落 PENDING 提案；不写正式计划。
-                maybeCreateProposal(result, pendingId)
-                maybeCreateActionCard(question, result, conversationId)
+                maybeCreateProposal(finalResult, pendingId)
+                maybeCreateActionCard(question, finalResult, conversationId)
             } catch (e: CancellationException) {
                 store.appendErrorMessage(pendingId, conversationId, "已取消")
             } catch (e: Throwable) {

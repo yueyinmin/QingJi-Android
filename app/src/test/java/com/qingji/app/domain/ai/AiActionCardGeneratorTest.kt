@@ -3,6 +3,7 @@ package com.qingji.app.domain.ai
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class AiActionCardGeneratorTest {
@@ -29,4 +30,63 @@ class AiActionCardGeneratorTest {
         assertTrue(food.afterJson.contains("lunch"))
         assertTrue(plan.afterJson.contains("深蹲"))
     }
+    @Test
+    fun completeFoodLogIntentGeneratesCard() {
+        val generated = AiActionCardGenerator.generate(
+            "今天午餐吃了一碗牛肉面，大约500克，帮我记录。",
+            "牛肉面约 500 kcal"
+        )!!
+        assertEquals("FOOD_LOG_ADD", generated.proposalType)
+        assertTrue(generated.afterJson.contains("牛肉面"))
+        assertTrue(generated.afterJson.contains("lunch"))
+        assertTrue(generated.afterJson.contains("500.0"))
+    }
+
+    @Test
+    fun missingFoodTriggersClarification() {
+        val text = AiActionCardGenerator.clarification("我刚才吃了一碗，帮我记下来。")
+        assertNotNull(text)
+        assertTrue(text!!.contains("什么食物"))
+    }
+
+    @Test
+    fun missingMealTriggersClarification() {
+        val text = AiActionCardGenerator.clarification("我吃了牛肉面一碗，帮我记下来。")
+        assertNotNull(text)
+        assertTrue(text!!.contains("早餐"))
+    }
+
+    @Test
+    fun missingAmountTriggersClarification() {
+        val text = AiActionCardGenerator.clarification("今天午餐吃了牛肉面，帮我记下来。")
+        assertNotNull(text)
+        assertTrue(text!!.contains("多少克"))
+    }
+
+    @Test
+    fun estimatedNutritionIsMarked() {
+        val generated = AiActionCardGenerator.generate(
+            "今天午餐吃了牛肉面一碗，帮我记下来。",
+            "看起来是牛肉面"
+        )!!
+        assertTrue(generated.afterJson.contains("ESTIMATED"))
+        assertTrue(generated.payload.summary.contains("估算"))
+    }
+
+    @Test
+    fun promptNoLongerSaysReadOnlyAssistant() {
+        var dir = java.io.File(System.getProperty("user.dir"))
+        repeat(6) {
+            val f = java.io.File(dir, "app/src/main/java/com/qingji/app/ai/agent/ContextBuilder.kt")
+            if (f.exists()) {
+                val source = f.readText()
+                assertTrue(!source.contains("不得要求宿主执行写操作"))
+                assertTrue(source.contains("由用户确认后执行"))
+                return
+            }
+            dir = dir.parentFile ?: return
+        }
+        fail("ContextBuilder.kt not found")
+    }
+
 }

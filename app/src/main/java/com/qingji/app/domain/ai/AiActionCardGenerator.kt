@@ -16,9 +16,29 @@ object AiActionCardGenerator {
         val reason: String
     )
 
+    /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
+    fun generate(question: String, answer: String): Generated? =
+        forFoodLog(question, answer)
+            ?: forCustomFood(question, answer)
+            ?: forTrainingPlan(question, answer)
+
+    /** 有写意图但信息不足时，返回一句本地追问，避免 AI 再说“无法写入”。 */
+    fun clarification(question: String): String? {
+        if (!hasWriteIntent(question)) return null
+        val name = foodNameFromQuestion(question)
+        if (name.isNullOrBlank()) return "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
+        if (!hasMeal(question)) return "这份记录算早餐、午餐、晚餐还是加餐？确认后我生成记录卡。"
+        if (!hasAmount(question)) return "这份${name}大概多少克或几份？不确定也没关系，我会按估算标记。"
+        return null
+    }
+
+    private fun hasWriteIntent(q: String): Boolean = Regex("记下来|记录一下|帮我记|计入|添加到?今天|记录到|加到|加入").containsMatchIn(q)
+    private fun hasMeal(q: String): Boolean = Regex("早餐|午餐|晚餐|加餐").containsMatchIn(q)
+    private fun hasAmount(q: String): Boolean = Regex("\\d+\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
+
     fun forCustomFood(question: String, answer: String): Generated? {
         if (!Regex("自定义食物|食物库").containsMatchIn(question)) return null
-        val name = extractName(question, answer) ?: return null
+        val name = foodName
         val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull()
         val kcalPer100g = if (kcalPerServing != null && kcalPerServing > 0) kcalPerServing / 2.5 else 160.0
@@ -56,7 +76,8 @@ object AiActionCardGenerator {
     }
 
     fun forFoodLog(question: String, answer: String): Generated? {
-        if (!Regex("记(录)?(到)?(早餐|午餐|晚餐|加餐)|加到(早餐|午餐|晚餐|加餐)|加入(早餐|午餐|晚餐|加餐)").containsMatchIn(question)) return null
+        if (!hasWriteIntent(question) || !hasMeal(question) || !hasAmount(question)) return null
+        val foodName = foodNameFromQuestion(question) ?: return null
         val meal = when {
             question.contains("早餐") -> "breakfast"
             question.contains("晚餐") -> "dinner"
@@ -120,6 +141,12 @@ object AiActionCardGenerator {
             targetRecordId = name, afterJson = after,
             reason = "用户要求创建训练计划；确认后只创建计划，不生成训练记录。"
         )
+    }
+
+    private fun foodNameFromQuestion(question: String): String? {
+        Regex("(?:吃(?:了)?(?:一碗|一份|半个|半碗|一杯)?|想吃|记录到(?:早餐|午餐|晚餐|加餐)[：:]?)([^，。；,;]{1,40})")
+            .find(question)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
+        return extractName(question, "")
     }
 
     private fun extractName(question: String, answer: String): String? {
