@@ -434,12 +434,13 @@ class AiChatViewModelTest {
     @Test
     fun retryReusesClientMessageIdWithoutDuplicatingUserMessage() = runTest {
         val store = FakeAiChatStore()
+        var calls = 0
         val vm = AiChatViewModel(
             app,
             testStore = store,
             testRunner = { q, _ ->
-                if (store.observeMessages(store.conversationsOnce().first().id).first().size == 1)
-                    throw IllegalStateException("network down")
+                calls++
+                if (calls == 1) throw IllegalStateException("network down")
                 AgentResult(q, emptyList(), 1, emptyList())
             },
             testClock = { date }
