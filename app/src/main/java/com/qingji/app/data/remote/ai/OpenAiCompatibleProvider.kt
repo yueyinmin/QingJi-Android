@@ -63,7 +63,9 @@ class OpenAiCompatibleProvider(
             model = model,
             usage = parsed.usage,
             toolCalls = parsed.toolCalls,
-            finishReason = parsed.finishReason
+            finishReason = parsed.finishReason,
+            actualModel = parsed.actualModel ?: model,
+            contentLength = parsed.contentLength
         )
     }
 
@@ -204,11 +206,16 @@ class OpenAiCompatibleProvider(
                 toolCalling = true,
                 streamingToolCalling = true,
                 jsonSchema = false,
-                imageInput = config.visionModel.isNotBlank(),
+                imageInput = false,
+                imageInputStatus = if (config.visionModel.isBlank()) {
+                    VisionCapabilityStatus.NOT_CONFIGURED
+                } else {
+                    VisionCapabilityStatus.NOT_TESTED
+                },
                 audioInput = false
             )
             capabilityCache[cacheKey(config)] = capabilities
-            ConnectionResult(true, "连接成功：${config.textModel.trim()}", capabilities)
+            ConnectionResult(true, "文本连接成功：${config.textModel.trim()}。图片能力请单独测试。", capabilities)
         } catch (e: CancellationException) {
             throw e
         } catch (e: AiError) {
@@ -227,6 +234,63 @@ class OpenAiCompatibleProvider(
                 SecretRedactor.redact(error.message ?: error.code, 120),
                 AiProviderCapabilities.NONE
             )
+        }
+    }
+
+    override suspend fun testVisionConnection(
+        config: AiConfig,
+        key: String,
+        imageBase64: String,
+        mime: String
+    ): ConnectionResult {
+        val model = config.visionModel.trim()
+        if (model.isBlank()) {
+            return ConnectionResult(
+                false, "未配置视觉模型",
+                AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.NOT_CONFIGURED)
+            )
+        }
+        if (imageBase64.isBlank()) {
+            return ConnectionResult(
+                false, "没有可测试的图片",
+                AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
+            )
+        }
+        return try {
+            validate(config, key, model)
+            val body = JSONObject().apply {
+                put("model", model)
+                put("temperature", 0.1)
+                put("max_tokens", 300)
+                put("messages", JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON：{"items":[{"name":"..."}]}。"))
+                    .put(JSONObject().put("role", "user").put("content", JSONArray()
+                        .put(JSONObject().put("type", "text").put("text", "识别图片中的食物。"))
+                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imageBase64"))))))
+            }.toString()
+            val http = call(config, key, body, allowFallback = false)
+            val parsed = parseResponse(http.body, requireJson = false)
+            val ok = parsed.content.isNotBlank()
+            val status = if (ok) VisionCapabilityStatus.SUPPORTED else VisionCapabilityStatus.TEST_FAILED
+            val caps = AiProviderCapabilities(
+                chat = true, imageInput = ok, imageInputStatus = status
+            )
+            capabilityCache[cacheKey(config)] = caps
+            ConnectionResult(
+                ok,
+                if (ok) "图片识别测试成功：模型 $model 已返回内容" else "图片识别测试失败：模型返回空内容",
+                caps
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AiError) {
+            val caps = AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
+            capabilityCache[cacheKey(config)] = caps
+            ConnectionResult(false, SecretRedactor.redact(e.message ?: e.code, 120), caps)
+        } catch (e: Exception) {
+            val caps = AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
+            capabilityCache[cacheKey(config)] = caps
+            ConnectionResult(false, SecretRedactor.redact(e.message ?: "图片测试失败", 120), caps)
         }
     }
 
@@ -438,7 +502,8 @@ class OpenAiCompatibleProvider(
             ?.optString("finish_reason")
             ?.takeIf { it.isNotBlank() }
 
-        return ParsedResponse(content, usage, toolCalls, finishReason)
+        val actualModel = root.optString("model").takeIf { it.isNotBlank() }
+        return ParsedResponse(content, usage, toolCalls, finishReason, actualModel, content.length)
     }
 
     private fun parseToolCalls(array: JSONArray?): List<AiToolCall> {
@@ -525,7 +590,9 @@ class OpenAiCompatibleProvider(
         val content: String,
         val usage: TokenUsage? = null,
         val toolCalls: List<AiToolCall> = emptyList(),
-        val finishReason: String? = null
+        val finishReason: String? = null,
+        val actualModel: String? = null,
+        val contentLength: Int = 0
     )
 
     private class ToolCallAccumulator(val index: Int) {

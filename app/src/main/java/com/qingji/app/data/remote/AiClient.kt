@@ -32,7 +32,9 @@ data class AiRecognitionResult(
     val items: List<AiFoodItem>,
     val totalKcal: Double,
     val advice: String,
-    val needClarify: Boolean
+    val needClarify: Boolean,
+    /** V3.2.2：空结果原因（EMPTY_ITEMS / NO_VALID_NAME / NO_FOOD_IN_IMAGE / PARSE_FAILED）。 */
+    val failureReason: String? = null
 )
 
 /** 旧错误类型；新代码使用 [AiError]，这里只做兼容。 */

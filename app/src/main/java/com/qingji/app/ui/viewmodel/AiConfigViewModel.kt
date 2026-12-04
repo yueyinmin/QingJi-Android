@@ -99,4 +99,21 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
         )
         return result
     }
+
+    /** 测试图片识别能力（用用户选中的真实图片 + 正在编辑的 visionModel）。 */
+    suspend fun testVision(
+        config: AiConfig,
+        keyInput: String,
+        imageBase64: String,
+        mime: String
+    ): Result<String> {
+        val key = effectiveKey(config.id, keyInput)
+        val result = repo.testVisionConnection(config, key, imageBase64, mime)
+        val message = result.getOrNull() ?: result.exceptionOrNull()?.message.orEmpty()
+        val category = com.qingji.app.domain.AiTestResultClassifier.classify(result.isSuccess, message)
+        _testResults.value = _testResults.value + (
+            config.id to TestRecord(category.label, message, System.currentTimeMillis(), result.isSuccess)
+        )
+        return result
+    }
 }

@@ -29,6 +29,18 @@ interface AiProvider {
     /** 连接测试；必须返回实测能力，不能只返回 success/failure。 */
     suspend fun testConnection(config: AiConfig, key: String): ConnectionResult
 
+    /** 独立图片识别能力测试；默认实现表示 Provider 不支持专项测试。 */
+    suspend fun testVisionConnection(
+        config: AiConfig,
+        key: String,
+        imageBase64: String,
+        mime: String = "image/jpeg"
+    ): ConnectionResult = ConnectionResult(
+        false,
+        "当前 Provider 不支持独立图片识别测试",
+        capabilities(config).copy(imageInputStatus = VisionCapabilityStatus.UNSUPPORTED)
+    )
+
     /** 基于配置与连接测试缓存声明能力。 */
     fun capabilities(config: AiConfig): AiProviderCapabilities
 }

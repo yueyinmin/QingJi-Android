@@ -104,7 +104,9 @@ data class AiResponse(
     val model: String? = null,
     val usage: TokenUsage? = null,
     val toolCalls: List<AiToolCall> = emptyList(),
-    val finishReason: String? = null
+    val finishReason: String? = null,
+    val actualModel: String? = null,
+    val contentLength: Int = 0
 )
 
 /** 统一流式事件。 */

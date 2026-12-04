@@ -243,7 +243,15 @@ class QingJiRepository(
                     )
                 )
                 if (requestId.isNotBlank()) {
-                    com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "network")
+                    val detail = buildString {
+                        append("model=").append(response.actualModel.orEmpty())
+                        append(" contentLen=").append(response.contentLength)
+                        append(" finish=").append(response.finishReason ?: "none")
+                    }
+                    com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "network", detail)
+                }
+                if (response.finishReason == "length") {
+                    throw AiError.InvalidResponse("AI 输出被 Token 上限截断")
                 }
                 val parsed = AiRecognitionParser.parse(response.content)
                 if (requestId.isNotBlank()) {
@@ -1463,6 +1471,24 @@ class QingJiRepository(
             return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         }
         return result
+    }
+
+    /** 独立图片识别能力测试；不写业务数据、不计正常调用额度。 */
+    suspend fun testVisionConnection(
+        config: AiConfig,
+        key: String,
+        imageBase64: String,
+        mime: String = "image/jpeg"
+    ): Result<String> = try {
+        val result = aiProvider.testVisionConnection(config, key, imageBase64, mime)
+        if (result.success) Result.success(result.message)
+        else Result.failure(AiException(result.message))
+    } catch (e: CancellationException) {
+        Result.failure(e)
+    } catch (e: AiError) {
+        Result.failure(e.toLegacy())
+    } catch (e: Exception) {
+        Result.failure(AiException("图片测试失败：${e.message?.take(100) ?: "未知错误"}"))
     }
 
     /** 测试连接不走熔断计数，也不要求「已启用」。 */

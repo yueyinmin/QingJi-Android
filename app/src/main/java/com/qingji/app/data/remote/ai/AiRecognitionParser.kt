@@ -115,7 +115,8 @@ object AiRecognitionParser {
                         append("营养为估算，可在确认页改名；若确实有多道菜，点「重新拆分食物」。")
                         if (advice.isNotBlank()) append('\n').append(advice.trim())
                     },
-                    needClarify = false
+                    needClarify = false,
+                    failureReason = "TOP_LEVEL_FALLBACK"
                 )
             }
             return AiRecognitionResult(
@@ -126,7 +127,8 @@ object AiRecognitionParser {
                     if (advice.isNotBlank()) append(advice.trim()).append('\n')
                     append("这次没有识别到食物。可补一句食物名称，或手动搜索记录。")
                 },
-                needClarify = true
+                needClarify = true,
+                failureReason = "NO_FOOD_IN_IMAGE"
             )
         }
 
@@ -143,7 +145,7 @@ object AiRecognitionParser {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         if (start < 0 || end <= start) {
-            throw AiException("PARSE:AI 返回的不是 JSON，无法自动拆条")
+            throw AiException("PARSE:PARSE_FAILED:AI 返回的不是 JSON，无法自动拆条")
         }
         return text.substring(start, end + 1)
     }

@@ -1,6 +1,9 @@
 package com.qingji.app.ui.screen
 
+import android.util.Base64
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -330,6 +333,33 @@ fun AiConfigScreen(
                             Text("关掉后不会用它识别", fontSize = 11.sp, color = TextSecondary)
                         }
                         Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    }
+                    val visionLauncher = rememberLauncherForActivityResult(
+                        ActivityResultContracts.GetContent()
+                    ) { uri ->
+                        if (uri == null) return@rememberLauncherForActivityResult
+                        scope.launch {
+                            isTesting = true; message = ""
+                            val base64 = context.contentResolver.openInputStream(uri)?.use {
+                                Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)
+                            }.orEmpty()
+                            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                            val result = vm.testVision(buildConfig(), keyInput, base64, mime)
+                            isTesting = false
+                            result.fold(
+                                onSuccess = { message = "✅ $it"; isError = false },
+                                onFailure = { message = "图片测试失败：${it.message}"; isError = true }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
+                            .background(CardWhite).clickable(enabled = !isTesting) {
+                                visionLauncher.launch("image/*")
+                            }, contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (isTesting) "测试中…" else "测试图片识别（真实图片）", fontSize = 13.sp, color = QingJiGreenDark)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
