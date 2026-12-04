@@ -45,7 +45,7 @@ object CrashLogStore {
             put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/QingJi")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.CONTENT_URI, values) ?: return
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
         context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
