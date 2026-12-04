@@ -101,10 +101,9 @@ abstract class AiDatabase : RoomDatabase() {
         /** V3.1：消息幂等键与附件字段。旧消息用自身 id 回填 clientMessageId。 */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `clientMessageId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `clientMessageId` TEXT")
                 db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `imagePath` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `imageMime` TEXT NOT NULL DEFAULT ''")
-                db.execSQL("UPDATE `ai_message` SET `clientMessageId` = `id` WHERE `clientMessageId` = ''")
                 db.execSQL(
                     "CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_message_conversationId_clientMessageId` " +
                         "ON `ai_message` (`conversationId`, `clientMessageId`)"

@@ -274,7 +274,7 @@ class RoomAiChatStore(
                 isError = entity.messageType == "assistant_error",
                 tools = decodeTools(entity.toolCallsJson),
                 rich = rich,
-                clientMessageId = entity.clientMessageId,
+                clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
                 imageMime = entity.imageMime
             )
@@ -308,7 +308,7 @@ class RoomAiChatStore(
                 tools = decodeTools(entity.toolCallsJson),
                 warnings = warnings,
                 rich = rich,
-                clientMessageId = entity.clientMessageId,
+                clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
                 imageMime = entity.imageMime
             )
@@ -321,7 +321,7 @@ class RoomAiChatStore(
                 text = richText ?: entity.content,
                 tools = decodeTools(entity.toolCallsJson),
                 rich = rich,
-                clientMessageId = entity.clientMessageId,
+                clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
                 imageMime = entity.imageMime
             )

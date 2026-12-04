@@ -34,7 +34,7 @@ data class AiMessageEntity(
     val conversationId: String,
     val sequence: Int,
     val role: String,
-    @ColumnInfo(defaultValue = "") val clientMessageId: String = "",
+    val clientMessageId: String? = null,
     @ColumnInfo(defaultValue = "") val imagePath: String = "",
     @ColumnInfo(defaultValue = "") val imageMime: String = "",
     val content: String = "",
