@@ -4,7 +4,7 @@ import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExerciseRecordType
 import com.qingji.app.domain.WorkoutItem
-import com.qingji.app.domain.WorkoutItemJson
+import com.qingji.app.domain.WorkoutSet
 import com.qingji.app.domain.WorkoutMode
 import com.qingji.app.domain.TrainingMath
 import org.json.JSONObject
@@ -68,7 +68,7 @@ object AiActionCardGenerator {
         val items = org.json.JSONArray()
         names.forEachIndexed { index, name ->
             val sets = (1..3).map {
-                TrainingMath.WorkoutSet(reps = 10, completed = true, targetReps = 10)
+                WorkoutSet(reps = 10, completed = true, targetReps = 10)
             }
             val item = WorkoutItem.Strength(
                 itemId = java.util.UUID.randomUUID().toString(),
@@ -77,7 +77,7 @@ object AiActionCardGenerator {
                 order = index,
                 sets = sets
             )
-            items.put(WorkoutItemJson.toJson(item))
+            items.put(WorkoutItem.toJson(item))
         }
         val after = JSONObject()
             .put("date", AppClock.today().toString())
