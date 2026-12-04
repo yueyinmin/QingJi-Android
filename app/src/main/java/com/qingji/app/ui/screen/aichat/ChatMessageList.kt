@@ -50,6 +50,7 @@ fun ChatMessageList(
     proposalBusyId: String? = null,
     onConfirmProposal: (String) -> Unit = {},
     onIgnoreProposal: (String) -> Unit = {},
+    onEditProposal: (String, String) -> Unit = { _, _ -> },
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -89,6 +90,7 @@ fun ChatMessageList(
                     proposalBusyId = proposalBusyId,
                     onConfirmProposal = onConfirmProposal,
                     onIgnoreProposal = onIgnoreProposal,
+                    onEditProposal = onEditProposal,
                     onRecordRecommendation = onRecordRecommendation
                 )
             }

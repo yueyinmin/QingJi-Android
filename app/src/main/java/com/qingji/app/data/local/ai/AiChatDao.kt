@@ -123,6 +123,9 @@ interface AiChatDao {
     @Query("UPDATE ai_proposal SET status = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateProposalStatus(id: String, status: String, updatedAt: Long)
 
+    @Query("UPDATE ai_proposal SET title = :title, afterJson = :afterJson, updatedAt = :updatedAt WHERE id = :id AND status = 'PENDING_CONFIRMATION'")
+    suspend fun updatePendingProposal(id: String, title: String, afterJson: String, updatedAt: Long): Int
+
     @Query("DELETE FROM ai_tool_call")
     suspend fun clearToolCalls()
 

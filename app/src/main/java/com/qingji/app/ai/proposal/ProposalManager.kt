@@ -85,6 +85,18 @@ class ProposalManager(
         return entity
     }
 
+    /** V3.2：只允许修改 PENDING 提案；修改后幂等键随 afterJson 变化，确认时仍做版本校验。 */
+    suspend fun updatePending(proposalId: String, title: String, afterJson: String): ProposalResult {
+        val proposal = displayDao.proposal(proposalId)
+            ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
+        if (proposal.status != ProposalStatus.PENDING) return existingResult(proposal)
+        runCatching { org.json.JSONObject(afterJson) }
+            .onFailure { return ProposalResult.Error(ProposalStatus.FAILED, "数据格式不正确") }
+        val changed = displayDao.updatePendingProposal(proposalId, title, afterJson, clock())
+        if (changed == 0) return ProposalResult.Error(ProposalStatus.STALE, "提案状态已变化")
+        return ProposalResult.Done(ProposalStatus.PENDING)
+    }
+
     suspend fun reject(proposalId: String): ProposalResult {
         val proposal = displayDao.proposal(proposalId)
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")

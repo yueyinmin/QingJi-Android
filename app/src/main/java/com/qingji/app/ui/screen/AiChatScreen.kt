@@ -248,6 +248,7 @@ fun AiChatScreen(
             proposalBusyId = state.proposalBusyId,
             onConfirmProposal = { id -> vm.confirmProposal(id) },
             onIgnoreProposal = { id -> vm.ignoreProposal(id) },
+            onEditProposal = { id, json -> vm.editProposal(id, json) },
             onRecordRecommendation = { date, meal, items ->
                 vm.queueRecommendationForRecord(date, meal, items)
             }

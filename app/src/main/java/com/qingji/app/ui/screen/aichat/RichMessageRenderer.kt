@@ -57,6 +57,7 @@ fun RichMessageRenderer(
     proposalBusyId: String? = null,
     onConfirmProposal: (String) -> Unit = {},
     onIgnoreProposal: (String) -> Unit = {},
+    onEditProposal: (String, String) -> Unit = { _, _ -> },
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
 ) {
     val rich = message.rich
@@ -117,8 +118,10 @@ fun RichMessageRenderer(
                     ),
                     canConfirm = proposal != null,
                     busy = proposalBusyId == proposal?.id,
+                    afterJson = proposal?.afterJson ?: payload.payloadJson,
                     onConfirm = { proposal?.let { onConfirmProposal(it.id) } },
                     onIgnore = { proposal?.let { onIgnoreProposal(it.id) } },
+                    onEdit = { json -> proposal?.let { onEditProposal(it.id, json) } },
                     modifier = modifier
                 )
             }

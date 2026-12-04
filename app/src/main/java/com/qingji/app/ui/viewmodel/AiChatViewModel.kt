@@ -437,6 +437,25 @@ class AiChatViewModel private constructor(
         refreshProposals()
     }
 
+    /** V3.2：编辑 PENDING 提案数据；真实状态仍由 ProposalManager 决定。 */
+    fun editProposal(proposalId: String, afterJson: String) {
+        val manager = proposalManager ?: return
+        val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
+        if (_uiState.value.proposalBusyId != null) return
+        _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
+        viewModelScope.launch {
+            val result = runCatching { manager.updatePending(proposalId, title, afterJson) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "修改失败") }
+            refreshProposals()
+            _uiState.update { state ->
+                state.copy(
+                    proposalBusyId = null,
+                    error = (result as? ProposalResult.Error)?.reason
+                )
+            }
+        }
+    }
+
     /** 用户点「确认执行」。唯一会写正式数据的入口，且必须处于 PENDING。 */
     fun confirmProposal(proposalId: String) {
         val manager = proposalManager ?: return
