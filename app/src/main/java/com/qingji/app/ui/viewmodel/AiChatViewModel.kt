@@ -403,14 +403,15 @@ class AiChatViewModel private constructor(
         refreshProposals()
     }
 
+    private fun lastAssistantAnswer(): String =
+        _uiState.value.persistedMessages.lastOrNull { it.role == ChatRole.ASSISTANT }?.text.orEmpty()
+
     /** V3.2：AI 回答 + 用户原话 → 结构化候选卡 + 本地 Proposal。不信任模型直接写库。 */
     private suspend fun maybeCreateActionCard(question: String, result: AgentResult, conversationId: String) {
         val manager = proposalManager ?: return
-        val generated =
-            com.qingji.app.domain.ai.AiActionCardGenerator.forCustomFood(question, result.answer)
-                ?: com.qingji.app.domain.ai.AiActionCardGenerator.forFoodLog(question, result.answer)
-                ?: com.qingji.app.domain.ai.AiActionCardGenerator.forTrainingPlan(question, result.answer)
-                ?: return
+        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
+            question, result.answer, lastAssistantAnswer()
+        ) ?: return
         val messageId = UUID.randomUUID().toString()
         val proposalId = "action-$messageId"
         runCatching {
@@ -696,7 +697,9 @@ class AiChatViewModel private constructor(
                     }
                 }
                 // V3.2.1：先判定能否生成业务候选；信息不足时用本地追问覆盖旧只读话术。
-                val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(question, result.answer)
+                val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
+                    question, result.answer, lastAssistantAnswer()
+                )
                 val clarification = if (generatedCard == null) {
                     com.qingji.app.domain.ai.AiActionCardGenerator.clarification(question)
                 } else null

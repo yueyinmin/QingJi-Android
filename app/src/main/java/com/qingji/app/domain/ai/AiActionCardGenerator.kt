@@ -1,6 +1,12 @@
 package com.qingji.app.domain.ai
 
 import com.qingji.app.data.ai.rich.AiActionCardPayload
+import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.ExerciseRecordType
+import com.qingji.app.domain.WorkoutItem
+import com.qingji.app.domain.WorkoutItemJson
+import com.qingji.app.domain.WorkoutMode
+import com.qingji.app.domain.TrainingMath
 import org.json.JSONObject
 import kotlin.math.max
 
@@ -17,14 +23,16 @@ object AiActionCardGenerator {
     )
 
     /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
-    fun generate(question: String, answer: String): Generated? =
-        forFoodLog(question, answer)
+    fun generate(question: String, answer: String, contextAnswer: String = ""): Generated? =
+        forTrainingRecord(question, answer, contextAnswer)
+            ?: forFoodLog(question, answer)
             ?: forCustomFood(question, answer)
             ?: forTrainingPlan(question, answer)
 
     /** 有写意图但信息不足时，返回一句本地追问，避免 AI 再说“无法写入”。 */
     fun clarification(question: String): String? {
-        if (!hasWriteIntent(question)) return null
+        if (isTrainingIntent(question)) return null
+        if (!isFoodIntent(question) || !hasWriteIntent(question)) return null
         val name = foodNameFromQuestion(question)
         if (name.isNullOrBlank() || name in setOf("了", "一碗", "一份", "一个", "一杯", "半碗", "半份")) return "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
         if (!hasMeal(question)) return "这份记录算早餐、午餐、晚餐还是加餐？确认后我生成记录卡。"
@@ -35,6 +43,64 @@ object AiActionCardGenerator {
     private fun gramsFromQuestion(q: String): Double {
         val match = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
         return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
+    }
+
+    private fun isTrainingIntent(q: String): Boolean =
+        Regex("训练|练|运动|健身|深蹲|卧推|硬拉|提踵|划船|高位下拉|面拉|弯举|有氧|跑步").containsMatchIn(q)
+
+    private fun isFoodIntent(q: String): Boolean =
+        Regex("吃|食物|饮食|餐|热量|卡路里|营养|记一笔").containsMatchIn(q)
+
+    private fun trainingClarification(question: String): String? {
+        if (!isTrainingIntent(question)) return null
+        if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
+        return "今天完成了哪些训练动作？每个动作做了几组、每组几次、用了多少重量？"
+    }
+
+    fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
+        if (!isTrainingIntent(question)) return null
+        if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
+        val source = "$question\n$answer\n$contextAnswer"
+        val names = Regex(
+            "高位下拉|坐姿绳索划船|面拉|锤式弯举|杠铃深蹲|哑铃罗马尼亚硬拉|腿举|提踵|深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|骑行|游泳"
+        ).findAll(source).map { it.value }.distinct().take(8).toList()
+        if (names.isEmpty()) return null
+        val items = org.json.JSONArray()
+        names.forEachIndexed { index, name ->
+            val sets = (1..3).map {
+                TrainingMath.WorkoutSet(reps = 10, completed = true, targetReps = 10)
+            }
+            val item = WorkoutItem.Strength(
+                itemId = java.util.UUID.randomUUID().toString(),
+                exerciseUuid = "",
+                name = name,
+                order = index,
+                sets = sets
+            )
+            items.put(WorkoutItemJson.toJson(item))
+        }
+        val after = JSONObject()
+            .put("date", AppClock.today().toString())
+            .put("durationMinutes", 0)
+            .put("note", "根据上一轮训练计划预填；实际重量与次数请确认。")
+            .put("weightKg", 0.0)
+            .put("items", items)
+            .toString()
+        return Generated(
+            payload = AiActionCardPayload(
+                actionType = "TRAINING_RECORD_CREATE",
+                proposalId = "",
+                title = "计入今日训练记录",
+                summary = "动作：${names.joinToString("、")}。目标 3 组 × 10 次，重量未填；确认前请按实际完成情况修改。",
+                status = "PENDING",
+                payloadJson = JSONObject().put("exercises", org.json.JSONArray().also { arr -> names.forEach { arr.put(it) } }).toString()
+            ),
+            proposalType = "TRAINING_RECORD_CREATE",
+            targetTable = "workout_session",
+            targetRecordId = "training-record",
+            afterJson = after,
+            reason = "用户明确表示已完成训练；按上一轮计划预填动作，实际重量不得用计划目标 0kg 代替。"
+        )
     }
 
     private fun hasWriteIntent(q: String): Boolean = listOf("记下来", "记录一下", "帮我记", "帮我记录", "计入", "添加", "加入", "记录到", "加到").any { q.contains(it) }

@@ -89,4 +89,18 @@ class AiActionCardGeneratorTest {
         fail("ContextBuilder.kt not found")
     }
 
+    @Test
+    fun trainingRecordIntentDoesNotAskForFood() {
+        val generated = AiActionCardGenerator.generate(
+            "帮我计入今日训练记录，我已经做完了",
+            "已完成训练",
+            "高位下拉、坐姿绳索划船、面拉、锤式弯举"
+        )
+        assertNotNull(generated)
+        assertEquals("TRAINING_RECORD_CREATE", generated!!.proposalType)
+        assertTrue(generated.afterJson.contains("高位下拉"))
+        assertTrue(generated.payload.summary.contains("3 组"))
+        assertEquals(null, AiActionCardGenerator.clarification("帮我计入今日训练记录，我已经做完了"))
+    }
+
 }
