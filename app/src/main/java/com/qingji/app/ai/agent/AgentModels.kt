@@ -36,7 +36,9 @@ data class AgentRequest(
     val memories: List<com.qingji.app.domain.memory.MemoryNote> = emptyList(),
     val maxRounds: Int = 4,
     val maxToolsPerRound: Int = 5,
-    val maxTotalTools: Int = 10
+    val maxTotalTools: Int = 10,
+    /** V4.1：本任务允许暴露给模型的只读工具白名单；null = 全部。 */
+    val allowedToolNames: Set<String>? = null
 )
 
 /** 模型最终结论。dataRange 为空表示模型未给出时间范围，应视为弱证据。 */

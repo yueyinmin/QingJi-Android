@@ -428,13 +428,8 @@ private fun MealSummaryCard(
 
         Spacer(Modifier.height(14.dp))
 
-        // 三大营养素：按「占总热量比例」画条，蛋白/碳水 4 kcal/g，脂肪 9 kcal/g
-        val total = (state.protein * 4 + state.carb * 4 + state.fat * 9).takeIf { it > 0 } ?: 1.0
-        NutrientRow("蛋白", state.protein, state.protein * 4 / total, MacroProtein)
-        Spacer(Modifier.height(8.dp))
-        NutrientRow("碳水", state.carb, state.carb * 4 / total, MacroCarb)
-        Spacer(Modifier.height(8.dp))
-        NutrientRow("脂肪", state.fat, state.fat * 9 / total, MacroFat)
+        // V4.0：统一为三列「本餐摄入」，不显示每日目标，语义与首页区分。
+        com.qingji.app.ui.components.MealMacroSummary(state.protein, state.carb, state.fat)
 
         // AI 专项：核心营养口径统一只保留热量 + 三大营养素。
         // 这一段原来放膳食纤维 / 钠 / 钙，但全项目没有任何写入这三个值的路径

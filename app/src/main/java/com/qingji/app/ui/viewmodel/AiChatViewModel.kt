@@ -460,6 +460,29 @@ class AiChatViewModel private constructor(
         }
     }
 
+    /** V4.0：保存候选修改后立即确认，确保执行使用最后一次保存的数据。 */
+    fun editAndConfirmProposal(proposalId: String, afterJson: String) {
+        val manager = proposalManager ?: return
+        if (_uiState.value.proposalBusyId != null) return
+        val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
+        _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
+        viewModelScope.launch {
+            val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "修改失败") }
+            if (edited is ProposalResult.Error) {
+                refreshProposals()
+                _uiState.update { it.copy(proposalBusyId = null, error = edited.reason) }
+                return@launch
+            }
+            val result = runCatching { manager.confirm(proposalId) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+            refreshProposals()
+            _uiState.update { state ->
+                state.copy(proposalBusyId = null, error = (result as? ProposalResult.Error)?.reason)
+            }
+        }
+    }
+
     /** 用户点「确认执行」。唯一会写正式数据的入口，且必须处于 PENDING。 */
     fun confirmProposal(proposalId: String) {
         val manager = proposalManager ?: return
@@ -899,6 +922,11 @@ class AiChatViewModel private constructor(
         // 阶段 D：额度与「当前日期」始终用实际调用当天；事实材料用复盘的目标日期。
         // 历史复盘要读 dataDate 那天的记录，不能把今天的摘要当那天的证据。
         val factsDate = AiAnalysisLauncher.targetDate(context) ?: date
+        val intent = com.qingji.app.domain.ai.AiIntentRouter.route(
+            question,
+            context,
+            _uiState.value.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
+        )
         return AgentRequest(
             config = config,
             key = key,
@@ -906,12 +934,13 @@ class AiChatViewModel private constructor(
             taskType = "ai_chat",
             date = date,
             page = context,
-            recentSummary = repo.buildDailyFacts(factsDate),
+            recentSummary = if (intent.needsDailyFacts) repo.buildDailyFacts(factsDate) else null,
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
             memories = memories,
             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
-            maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10
+            maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
+            allowedToolNames = intent.allowedTools
         )
     }
 

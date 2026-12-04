@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
+import com.qingji.app.ui.screen.aichat.action.FoodLogActionCard
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,58 +60,29 @@ fun RichMessageRenderer(
     onConfirmProposal: (String) -> Unit = {},
     onIgnoreProposal: (String) -> Unit = {},
     onEditProposal: (String, String) -> Unit = { _, _ -> },
+    onEditAndConfirmProposal: (String, String) -> Unit = { _, _ -> },
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
 ) {
     val rich = message.rich
     when {
-        // 阶段 D：提案卡挂在助手消息上。旧 assistant_result 会被解析成 TEXT envelope，
-        // 所以这里优先按 proposal 判断，不能只看 messageType。
-        message.proposal != null -> {
-            val proposal = message.proposal!!
-            Column(modifier) {
-                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, Modifier.fillMaxWidth())
-                Spacer(Modifier.height(6.dp))
-                PlanProposalCard(
+        // V4.0：ACTION_CARD 必须先按消息类型分流，不能让 proposal != null 抢占。
+        rich?.messageType == AiRichMessageType.ACTION_CARD -> {
+            val payload = rich.payload as? AiActionCardPayload
+            val proposal = message.proposal
+            if (payload == null) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else if (payload.actionType == "FOOD_LOG_ADD" && proposal != null) {
+                FoodLogActionCard(
+                    payload = payload,
                     proposal = proposal,
                     busy = proposalBusyId == proposal.id,
                     onConfirm = { onConfirmProposal(proposal.id) },
-                    onIgnore = { onIgnoreProposal(proposal.id) }
-                )
-            }
-        }
-
-        rich == null || rich.messageType == AiRichMessageType.TEXT -> PlainTextMessage(
-            message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier
-        )
-
-        rich.messageType == AiRichMessageType.FOOD_ANALYSIS -> {
-            val payload = rich.payload as? AiFoodAnalysisPayload
-            if (payload == null) {
-                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
-            } else {
-                FoodAnalysisCard(payload = payload, modifier = modifier)
-            }
-        }
-
-        rich.messageType == AiRichMessageType.FOOD_RECOMMENDATION -> {
-            val payload = rich.payload as? AiFoodRecommendationPayload
-            if (payload == null || payload.items.isEmpty()) {
-                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
-            } else {
-                FoodRecommendationCard(
-                    payload = payload,
-                    onRecord = onRecordRecommendation,
+                    onIgnore = { onIgnoreProposal(proposal.id) },
+                    onEdit = { json -> onEditProposal(proposal.id, json) },
+                    onEditAndConfirm = { json -> onEditAndConfirmProposal(proposal.id, json) },
                     modifier = modifier
                 )
-            }
-        }
-
-        rich.messageType == AiRichMessageType.ACTION_CARD -> {
-            val payload = rich.payload as? AiActionCardPayload
-            if (payload == null) {
-                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
-                val proposal = message.proposal
                 ActionCard(
                     payload = payload.copy(
                         status = proposal?.status?.let {
@@ -127,27 +100,64 @@ fun RichMessageRenderer(
             }
         }
 
-        rich.messageType == AiRichMessageType.PLAN_PROPOSAL -> {
-            val payload = rich.payload as? AiPlanProposalPayload
-            // 有 proposal 的消息已在上面统一渲染；这里只兼容没有落提案的历史富消息。
-            if (payload == null) {
-                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+        rich?.messageType == AiRichMessageType.PLAN_PROPOSAL -> {
+            val proposal = message.proposal
+            if (proposal != null) {
+                Column(modifier) {
+                    PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    PlanProposalCard(
+                        proposal = proposal,
+                        busy = proposalBusyId == proposal.id,
+                        onConfirm = { onConfirmProposal(proposal.id) },
+                        onIgnore = { onIgnoreProposal(proposal.id) }
+                    )
+                }
             } else {
-                RichPlaceholderCard(
-                    label = "计划建议",
-                    title = payload.title,
-                    summary = payload.summary,
-                    modifier = modifier
-                )
+                val payload = rich.payload as? AiPlanProposalPayload
+                if (payload == null) {
+                    PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+                } else {
+                    RichPlaceholderCard(
+                        label = "计划建议", title = payload.title, summary = payload.summary, modifier = modifier
+                    )
+                }
             }
         }
 
-        rich.messageType == AiRichMessageType.SYSTEM -> {
-            val payload = rich.payload as? AiSystemPayload
-            if (payload == null) {
+        rich?.messageType == AiRichMessageType.FOOD_ANALYSIS -> {
+            val payload = rich.payload as? AiFoodAnalysisPayload
+            if (payload == null) PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            else FoodAnalysisCard(payload = payload, modifier = modifier)
+        }
+
+        rich?.messageType == AiRichMessageType.FOOD_RECOMMENDATION -> {
+            val payload = rich.payload as? AiFoodRecommendationPayload
+            if (payload == null || payload.items.isEmpty()) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
-                SystemNotice(text = payload.text, modifier = modifier)
+                FoodRecommendationCard(payload = payload, onRecord = onRecordRecommendation, modifier = modifier)
+            }
+        }
+
+        rich?.messageType == AiRichMessageType.SYSTEM -> {
+            val payload = rich.payload as? AiSystemPayload
+            if (payload == null) PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            else SystemNotice(text = payload.text, modifier = modifier)
+        }
+
+        // 旧 assistant_result 被解析为 TEXT，但历史上挂了计划提案；保留兼容。
+        message.proposal != null -> {
+            val proposal = message.proposal!!
+            Column(modifier) {
+                PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(6.dp))
+                PlanProposalCard(
+                    proposal = proposal,
+                    busy = proposalBusyId == proposal.id,
+                    onConfirm = { onConfirmProposal(proposal.id) },
+                    onIgnore = { onIgnoreProposal(proposal.id) }
+                )
             }
         }
 

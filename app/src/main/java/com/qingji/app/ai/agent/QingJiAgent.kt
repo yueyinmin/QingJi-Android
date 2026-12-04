@@ -108,6 +108,7 @@ class QingJiAgent(
 
         val readonlyDefinitions = registry.all()
             .filter { it.readOnly }
+            .filter { request.allowedToolNames == null || it.name in request.allowedToolNames }
             .map { com.qingji.app.data.remote.ai.AiToolDefinition(it.name, it.description, it.parametersJson) }
         val initial = contextBuilder.build(request, readonlyDefinitions)
         val messages = initial.messages.toMutableList()
