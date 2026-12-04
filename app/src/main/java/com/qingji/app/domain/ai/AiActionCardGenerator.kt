@@ -56,7 +56,7 @@ object AiActionCardGenerator {
     }
 
     fun forFoodLog(question: String, answer: String): Generated? {
-        if (!Regex("记(录)?(早餐|午餐|晚餐|加餐)|加到(早餐|午餐|晚餐|加餐)|加入(早餐|午餐|晚餐|加餐)").containsMatchIn(question)) return null
+        if (!Regex("记(录)?(到)?(早餐|午餐|晚餐|加餐)|加到(早餐|午餐|晚餐|加餐)|加入(早餐|午餐|晚餐|加餐)").containsMatchIn(question)) return null
         val meal = when {
             question.contains("早餐") -> "breakfast"
             question.contains("晚餐") -> "dinner"
