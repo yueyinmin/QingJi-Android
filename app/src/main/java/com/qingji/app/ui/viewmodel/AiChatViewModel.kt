@@ -26,6 +26,7 @@ import com.qingji.app.data.ai.PersistedChatMessage
 import com.qingji.app.data.ai.RoomAiChatStore
 import com.qingji.app.data.ai.RoomMemoryStore
 import com.qingji.app.data.ai.RoomNudgeStore
+import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.ai.AiDatabase

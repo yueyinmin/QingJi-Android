@@ -96,10 +96,7 @@ fun RichMessageRenderer(
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
             } else {
                 FoodRecommendationCard(
-                    payload = payload.copy(
-                        status = proposal?.status?.let { com.qingji.app.ai.proposal.ProposalUiRules.label(it) }
-                            ?: payload.status
-                    ),
+                    payload = payload,
                     onRecord = onRecordRecommendation,
                     modifier = modifier
                 )
@@ -113,7 +110,11 @@ fun RichMessageRenderer(
             } else {
                 val proposal = message.proposal
                 ActionCard(
-                    payload = payload,
+                    payload = payload.copy(
+                        status = proposal?.status?.let {
+                            com.qingji.app.ai.proposal.ProposalUiRules.label(it)
+                        } ?: payload.status
+                    ),
                     canConfirm = proposal != null,
                     busy = proposalBusyId == proposal?.id,
                     onConfirm = { proposal?.let { onConfirmProposal(it.id) } },
