@@ -32,7 +32,7 @@ object AiActionCardGenerator {
         return null
     }
 
-    private fun hasWriteIntent(q: String): Boolean = Regex("记下来|记录一下|帮我记|计入|添加到?今天|记录到|加到|加入").containsMatchIn(q)
+    private fun hasWriteIntent(q: String): Boolean = listOf("记下来", "记录一下", "帮我记", "帮我记录", "计入", "添加", "加入", "记录到", "加到").any { q.contains(it) }
     private fun hasMeal(q: String): Boolean = Regex("早餐|午餐|晚餐|加餐").containsMatchIn(q)
     private fun hasAmount(q: String): Boolean = Regex("\\d+\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
 
@@ -144,11 +144,22 @@ object AiActionCardGenerator {
     }
 
     private fun foodNameFromQuestion(question: String): String? {
-        Regex("(?:吃(?:了)?(?:一碗|一份|半个|半碗|一杯)?|想吃|记录到(?:早餐|午餐|晚餐|加餐)[：:]?)([^，。；,;]{1,40})")
-            .find(question)?.groupValues?.get(1)?.let { raw ->
-                val cleaned = raw.trim().replace(Regex("(?:一碗|一份|一个|一杯|半碗|半份)$"), "").trim()
-                if (cleaned.isNotBlank()) return cleaned
-            }
+        val markers = listOf(
+            "记录到早餐", "记录到午餐", "记录到晚餐", "记录到加餐",
+            "吃了一碗", "吃了一份", "吃了半个", "吃了半碗", "吃了一杯",
+            "想吃", "吃了", "吃", "加入", "添加"
+        )
+        for (marker in markers) {
+            val index = question.indexOf(marker)
+            if (index < 0) continue
+            val rest = question.substring(index + marker.length)
+                .takeWhile { it !in "，。；,; " }
+                .trim()
+                .replace(Regex("^(?:一碗|一份|一个|一杯|半碗|半份|碗|份)"), "")
+                .replace(Regex("(?:一碗|一份|一个|一杯|半碗|半份)$"), "")
+                .trim()
+            if (rest.isNotBlank() && rest !in setOf("一碗", "一份", "一个", "一杯", "半碗", "半份")) return rest
+        }
         return extractName(question, "")
     }
 
