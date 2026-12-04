@@ -1,5 +1,7 @@
 package com.qingji.app.data.remote.ai
 
+import com.qingji.app.data.remote.ai.VisionCapabilityStatus
+
 import com.qingji.app.data.local.entity.AiConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -256,7 +258,7 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
-    fun testConnection_success_declaresChatAndImageCapabilities() = runTest {
+    fun testConnection_success_doesNotDeclareVisionWithoutVisionTest() = runTest {
         server.enqueue(MockResponse().setBody(successBody("ok")))
         val provider = OpenAiCompatibleProvider()
         val cfg = config()
@@ -265,7 +267,8 @@ class OpenAiCompatibleProviderTest {
 
         assertTrue(result.success)
         assertTrue(result.capabilities.chat)
-        assertTrue(result.capabilities.imageInput)
+        assertFalse(result.capabilities.imageInput)
+        assertEquals(VisionCapabilityStatus.NOT_TESTED, result.capabilities.imageInputStatus)
         assertTrue(result.capabilities.streaming)
         assertTrue(result.capabilities.toolCalling)
         assertTrue(result.capabilities.streamingToolCalling)
@@ -472,4 +475,20 @@ class OpenAiCompatibleProviderTest {
         assertEquals("tool", messages.getJSONObject(1).getString("role"))
         assertEquals("call_1", messages.getJSONObject(1).getString("tool_call_id"))
     }
+    @Test
+    fun testVisionConnection_sendsImageWithVisionModel() = runTest {
+        server.enqueue(MockResponse().setBody(successBody("{\"items\":[{\"name\":\"牛肉面\"}]}")))
+        val provider = OpenAiCompatibleProvider()
+        val cfg = config()
+
+        val result = provider.testVisionConnection(cfg, "secret-key", "QUJD", "image/jpeg")
+
+        assertTrue(result.success)
+        assertEquals(VisionCapabilityStatus.SUPPORTED, result.capabilities.imageInputStatus)
+        val request = server.takeRequest()
+        val body = request.body.readUtf8()
+        assertTrue(body.contains("\"model\":\"vision-model\""))
+        assertTrue(body.contains("data:image/jpeg;base64,QUJD"))
+    }
+
 }

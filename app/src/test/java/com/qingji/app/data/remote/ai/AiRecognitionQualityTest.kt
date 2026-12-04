@@ -169,4 +169,12 @@ class AiRecognitionQualityTest {
         assertTrue(result.advice.contains("按整份记录"))
     }
 
+    @Test
+    fun `空items区分原因`() {
+        val empty = AiRecognitionParser.parse("""{"meal_type":"lunch","items":[],"advice":"","need_clarify":false}""")
+        assertEquals("EMPTY_ITEMS", empty.failureReason)
+        val invalid = AiRecognitionParser.parse("""{"meal_type":"lunch","items":[{}],"advice":"","need_clarify":false}""")
+        assertEquals("NO_VALID_NAME", invalid.failureReason)
+    }
+
 }
