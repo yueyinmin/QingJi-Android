@@ -681,7 +681,7 @@ class AiChatViewModel private constructor(
                     com.qingji.app.domain.ai.AiActionCardGenerator.clarification(question)
                 } else null
                 val finalResult = if (clarification != null) {
-                    finalResult.copy(
+                    result.copy(
                         answer = clarification,
                         conclusions = emptyList(),
                         warnings = emptyList(),
