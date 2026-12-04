@@ -199,6 +199,15 @@ class AiChatViewModel private constructor(
                 aiDb = AiDatabase.get(app),
                 executors = listOf(PlanProposalExecutor(trainingRepo), com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(
                                 repo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.FoodLogAddProposalExecutor(
+                                repo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.TrainingPlanCreateProposalExecutor(
+                                trainingRepo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.TrainingRecordCreateProposalExecutor(
+                                trainingRepo, AppDatabase.get(app).aiProposalDao()
                             ))
             )
         }
@@ -394,8 +403,11 @@ class AiChatViewModel private constructor(
     /** V3.2：AI 回答 + 用户原话 → 结构化候选卡 + 本地 Proposal。不信任模型直接写库。 */
     private suspend fun maybeCreateActionCard(question: String, result: AgentResult, conversationId: String) {
         val manager = proposalManager ?: return
-        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.forCustomFood(question, result.answer)
-            ?: return
+        val generated =
+            com.qingji.app.domain.ai.AiActionCardGenerator.forCustomFood(question, result.answer)
+                ?: com.qingji.app.domain.ai.AiActionCardGenerator.forFoodLog(question, result.answer)
+                ?: com.qingji.app.domain.ai.AiActionCardGenerator.forTrainingPlan(question, result.answer)
+                ?: return
         val messageId = UUID.randomUUID().toString()
         val proposalId = "action-$messageId"
         runCatching {

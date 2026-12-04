@@ -54,6 +54,22 @@ class QingJiApp : Application() {
                         executors = listOf(
                             com.qingji.app.ai.proposal.PlanProposalExecutor(
                                 com.qingji.app.data.repository.TrainingRepository(this@QingJiApp)
+                            ),
+                            com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(
+                                com.qingji.app.data.repository.QingJiRepository(this@QingJiApp),
+                                com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.FoodLogAddProposalExecutor(
+                                com.qingji.app.data.repository.QingJiRepository(this@QingJiApp),
+                                com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.TrainingPlanCreateProposalExecutor(
+                                com.qingji.app.data.repository.TrainingRepository(this@QingJiApp),
+                                com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.TrainingRecordCreateProposalExecutor(
+                                com.qingji.app.data.repository.TrainingRepository(this@QingJiApp),
+                                com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
                             )
                         )
                     ).recoverExecuting()
