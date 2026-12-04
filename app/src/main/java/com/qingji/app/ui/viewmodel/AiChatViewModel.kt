@@ -103,6 +103,9 @@ data class AiChatUiState(
     val proposalBusyId: String? = null,
     /** 阶段 D：待处理的「去记一笔」深链，由页面消费后跳文字记录页。 */
     val pendingDeepLink: RecordDeepLink? = null,
+    /** 复盘入口在聊天框上方生成待发送总结入口，不再自动发送。 */
+    val pendingReviewLabel: String? = null,
+    val pendingReviewQuestion: String? = null,
     val error: String? = null
 ) {
     val messages: List<ChatMessageUi>
@@ -497,7 +500,20 @@ class AiChatViewModel private constructor(
 
     fun setContext(context: String) {
         if (context.isBlank()) return
-        _uiState.update { it.copy(context = context) }
+        val reviewQuestion = com.qingji.app.domain.ai.AiAnalysisLauncher.questionFor(context, clock())
+        val reviewLabel = when {
+            com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) -> "复盘本周"
+            com.qingji.app.domain.ai.AiAnalysisLauncher.isMeal(context) -> "分析这一餐"
+            reviewQuestion != null -> "复盘今日"
+            else -> null
+        }
+        _uiState.update {
+            it.copy(
+                context = context,
+                pendingReviewLabel = reviewLabel,
+                pendingReviewQuestion = reviewQuestion
+            )
+        }
         val current = _uiState.value
         val active = current.conversations.firstOrNull { it.id == current.activeConversationId }
         if (active != null && active.entryPage == context) return
@@ -586,6 +602,10 @@ class AiChatViewModel private constructor(
 
     /** 自动复盘/这一餐任务的幂等键：同一个 context 只消费一次。 */
     private val consumedAutoContexts = mutableSetOf<String>()
+
+    fun consumePendingReview() {
+        _uiState.update { it.copy(pendingReviewLabel = null, pendingReviewQuestion = null) }
+    }
 
     fun consumeAutoContext(context: String): String? {
         val question = com.qingji.app.domain.ai.AiAnalysisLauncher.questionFor(context) ?: return null
@@ -763,6 +783,13 @@ class AiChatViewModel private constructor(
     fun cancel() {
         job?.cancel()
         job = null
+        _uiState.update {
+            it.copy(
+                isRunning = false,
+                pendingMessage = null,
+                error = "已取消"
+            )
+        }
     }
 
     fun retry() {
@@ -879,7 +906,9 @@ class AiChatViewModel private constructor(
             recentSummary = repo.buildDailyFacts(factsDate),
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
-            memories = memories
+            memories = memories,
+            maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
+            maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10
         )
     }
 

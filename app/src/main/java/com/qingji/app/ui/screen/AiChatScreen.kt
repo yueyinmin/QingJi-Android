@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -157,16 +156,6 @@ fun AiChatScreen(
     LaunchedEffect(context) { vm.setContext(context) }
     // 阶段 J：进页面才算一次提醒，且只跑本地规则
     LaunchedEffect(context) { vm.loadNudge() }
-
-    // 阶段 D：context 携带复盘任务时自动发一次问题。
-    // reviewLaunched 按 context 记忆：同一 context 重组/滚动不重发；换 context 才重新发一次。
-    val reviewLaunched = rememberSaveable(context) { mutableStateOf(false) }
-    LaunchedEffect(context) {
-        if (reviewLaunched.value) return@LaunchedEffect
-        val question = vm.consumeAutoContext(context) ?: return@LaunchedEffect
-        reviewLaunched.value = true
-        sendNow(question, vm.autoClientMessageId(context))
-    }
 
     // 阶段 D：「去记一笔」深链由页面消费一次。原始描述原样带去文字记录页。
     LaunchedEffect(state.pendingDeepLink) {
@@ -305,6 +294,29 @@ fun AiChatScreen(
                     color = TextSecondary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
+            }
+
+            val pendingReview = state.pendingReviewQuestion
+            if (pendingReview != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(QingJiGreenLight)
+                        .clickable(enabled = !state.isRunning) {
+                            sendNow(pendingReview, vm.autoClientMessageId(context))
+                            vm.consumePendingReview()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "⏱ ${state.pendingReviewLabel ?: "生成总结"} · 点击发送",
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark
+                    )
+                }
             }
 
             ChatComposer(
