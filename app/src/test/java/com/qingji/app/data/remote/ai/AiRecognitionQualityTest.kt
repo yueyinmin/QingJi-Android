@@ -143,7 +143,7 @@ class AiRecognitionQualityTest {
     @Test
     fun `拍照页有重新拆分入口`() {
         val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
-        assertTrue(screen.contains("重新拆分食物"))
+        assertTrue(screen.contains("多道菜才用：重新拆分"))
         assertTrue(screen.contains("startRecognition(true)"))
     }
 
