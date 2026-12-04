@@ -16,7 +16,7 @@ object RecognitionRequestBuilder {
 
     fun visionText(ctx: Context): String = buildString {
         append("识别这份食物并估算份量。")
-        append("多道独立菜必须逐条输出，不要合并成一道笼统菜名。\n")
+        append("默认按整份记录；只有明确可分辨的多道独立菜才逐条输出，拆不出来不要报错也不要硬拆。\n")
         append("taskId=").append(ctx.taskId.ifBlank { "unknown" }).append('\n')
         append("记录日期=").append(ctx.date.ifBlank { "unknown" }).append('\n')
         append("餐次=").append(ctx.mealType.ifBlank { "unknown" }).append('\n')

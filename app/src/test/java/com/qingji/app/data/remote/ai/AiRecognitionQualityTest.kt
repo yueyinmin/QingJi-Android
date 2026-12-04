@@ -3,6 +3,7 @@ package com.qingji.app.data.remote.ai
 import com.qingji.app.data.remote.AiFoodItem
 import com.qingji.app.data.remote.AiRecognitionResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -74,7 +75,8 @@ class AiRecognitionQualityTest {
         assertTrue(source.contains("即使写在同一句话"))
         assertTrue(source.contains("禁止凭空编造精确数字"))
         assertTrue(source.contains("nutrition_source"))
-        assertTrue(source.contains("每一道独立菜各一条"))
+        assertTrue(source.contains("默认按用户能理解的“整体的一餐/一盘菜”记录"))
+        assertTrue(source.contains("拆不出来不是失败"))
     }
 
     @Test
@@ -90,7 +92,7 @@ class AiRecognitionQualityTest {
         val result = AiRecognitionParser.parse(json)
         assertTrue(result.items.isEmpty())
         assertTrue(result.needClarify)
-        assertTrue(result.advice.contains("补充一句"))
+        assertTrue(result.advice.contains("没有识别到食物"))
     }
 
     @Test
@@ -154,6 +156,17 @@ class AiRecognitionQualityTest {
         assertTrue(imageVm.contains("val refineGuard = RecognitionRequestGuard()"))
         assertTrue(panel.contains("refineGuard.begin()"))
         assertTrue(panel.contains("refineGuard.attach(job)"))
+    }
+
+    @Test
+    fun `拆不出多条时顶层食物名按整份保留而不是报错`() {
+        val json = """{"meal_type":"lunch","food_name":"混合饭菜","grams":300,"kcal":360,"protein_g":12,"carb_g":45,"fat_g":14,"advice":"看起来是混在一起的一盘","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals(1, result.items.size)
+        assertEquals("混合饭菜", result.items[0].name)
+        assertEquals(300.0, result.items[0].grams, 0.01)
+        assertFalse(result.needClarify)
+        assertTrue(result.advice.contains("按整份记录"))
     }
 
 }

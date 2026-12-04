@@ -47,6 +47,7 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
@@ -302,13 +303,13 @@ fun ImageRecordScreen(
                 )
                 if (recognized && (needClarify || items.size <= 1)) {
                     Spacer(Modifier.height(8.dp))
-                    PrimaryButton(
-                        text = "重新拆分食物",
+                    SecondaryButton(
+                        text = "多道菜才用：重新拆分",
                         enabled = !isLoading && !busy && imageInfo != null,
                         onClick = { startRecognition(true) }
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text("会复用原图和原补充文字，并追加「逐条拆分」指令，不用重新拍照。",
+                    Text("整份菜不用点。只有画面里确实有多道独立菜时才用；会复用原图和原补充文字，不用重新拍照。",
                         fontSize = 11.sp, color = TextSecondary)
                 }
                 if (busy) {

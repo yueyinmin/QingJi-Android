@@ -83,13 +83,48 @@ object AiRecognitionParser {
         // 空条目不再是硬失败：保留照片和页面状态，让用户补一句描述再识别。
         // needClarify=false 但 items 为空同样按软失败处理，避免整页只剩红色错误。
         if (items.isEmpty()) {
+            // 模型有时只给顶层 food_name/name。拆不出多条时按整份保留，不再让用户看到「没拆出」错误。
+            val fallbackName = obj.optString("food_name").ifBlank { obj.optString("name") }.trim()
+            if (fallbackName.isNotBlank()) {
+                val rawGrams = obj.optDouble("grams", -1.0)
+                val grams = AiResultRules.saneGrams(
+                    if (rawGrams > 0.0) rawGrams else AiResultRules.DEFAULT_GRAMS
+                )
+                val complete = hasNumber(obj, "kcal") && hasNumber(obj, "protein_g") &&
+                    hasNumber(obj, "carb_g") && hasNumber(obj, "fat_g")
+                items.add(
+                    AiFoodItem(
+                        name = fallbackName,
+                        amountText = obj.optString("amount_text", ""),
+                        grams = grams,
+                        kcal = AiResultRules.saneKcal(obj.optDouble("kcal", 0.0), grams),
+                        proteinG = AiResultRules.saneMacro(obj.optDouble("protein_g", 0.0)),
+                        carbG = AiResultRules.saneMacro(obj.optDouble("carb_g", 0.0)),
+                        fatG = AiResultRules.saneMacro(obj.optDouble("fat_g", 0.0)),
+                        confidence = 0.35,
+                        nutritionSource = "estimate",
+                        nutritionUnknown = !complete
+                    )
+                )
+                return AiRecognitionResult(
+                    mealType = mealTypeOf(obj),
+                    items = items,
+                    totalKcal = items.sumOf { it.kcal },
+                    advice = buildString {
+                        append("已按整份记录为「").append(fallbackName).append("」。")
+                        append("营养为估算，可在确认页改名；若确实有多道菜，点「重新拆分食物」。")
+                        if (advice.isNotBlank()) append('\n').append(advice.trim())
+                    },
+                    needClarify = false
+                )
+            }
             return AiRecognitionResult(
                 mealType = mealTypeOf(obj),
                 items = emptyList(),
                 totalKcal = 0.0,
                 advice = buildString {
                     if (advice.isNotBlank()) append(advice.trim()).append('\n')
-                    append("这次没拆出食物条目。补充一句「上面是…下面是…」再试，或手动搜索。")
+                    append("这次没有识别到食物。可补一句食物名称，或手动搜索记录。")
                 },
                 needClarify = true
             )
