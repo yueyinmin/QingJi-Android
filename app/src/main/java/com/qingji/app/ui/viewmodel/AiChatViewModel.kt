@@ -391,6 +391,40 @@ class AiChatViewModel private constructor(
         refreshProposals()
     }
 
+    /** V3.2：AI 回答 + 用户原话 → 结构化候选卡 + 本地 Proposal。不信任模型直接写库。 */
+    private suspend fun maybeCreateActionCard(question: String, result: AgentResult, conversationId: String) {
+        val manager = proposalManager ?: return
+        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.forCustomFood(question, result.answer)
+            ?: return
+        val messageId = UUID.randomUUID().toString()
+        val proposalId = "action-$messageId"
+        runCatching {
+            manager.createProposal(
+                id = proposalId,
+                proposalType = generated.proposalType,
+                title = generated.payload.title,
+                reason = generated.reason,
+                beforeJson = "{}",
+                afterJson = generated.afterJson,
+                targetTable = generated.targetTable,
+                targetRecordId = generated.targetRecordId,
+                baseVersion = 0L
+            )
+            store.appendAssistantMessage(
+                messageId,
+                conversationId,
+                result.copy(
+                    answer = "已生成候选卡片，请确认后再写入。",
+                    conclusions = emptyList(),
+                    warnings = emptyList(),
+                    toolExecutions = emptyList()
+                ),
+                generated.payload.copy(proposalId = proposalId)
+            )
+        }
+        refreshProposals()
+    }
+
     /** 用户点「确认执行」。唯一会写正式数据的入口，且必须处于 PENDING。 */
     fun confirmProposal(proposalId: String) {
         val manager = proposalManager ?: return
@@ -665,6 +699,7 @@ class AiChatViewModel private constructor(
                 }
                 // 只读工具 suggest_plan_change 出草稿 → 落 PENDING 提案；不写正式计划。
                 maybeCreateProposal(result, pendingId)
+                maybeCreateActionCard(question, result, conversationId)
             } catch (e: CancellationException) {
                 store.appendErrorMessage(pendingId, conversationId, "已取消")
             } catch (e: Throwable) {
