@@ -1546,7 +1546,7 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = false,
             requestId = requestId,
-            maxTokens = 800
+            maxTokens = 4096
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
