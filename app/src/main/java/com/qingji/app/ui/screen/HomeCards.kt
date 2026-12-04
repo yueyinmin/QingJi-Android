@@ -621,7 +621,7 @@ internal fun MealCard(
 
         // F 阶段：菜式摘要 chips（折叠/展开态都显示）。横滑不占主按钮宽度；
         // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度只用柔和颜色提示，普通列表不展示状态文字。
-        if (items.isNotEmpty()) {
+        if (!expanded && items.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
@@ -653,7 +653,7 @@ internal fun MealCard(
                     ) {
                         Text(
                             text = buildString {
-                                append(log.foodName)
+                                append(log.foodName.ifBlank { "未命名食物" })
                                 append(" ${log.kcal.toInt()} 千卡")
                             },
                             fontSize = 11.sp,
@@ -735,18 +735,24 @@ internal fun MealCard(
                             .background(PageBackground),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = FoodIcon.emoji(log.foodName), fontSize = 15.sp)
+                        Text(text = FoodIcon.emoji(log.foodName.ifBlank { "未命名食物" }), fontSize = 15.sp)
                     }
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = log.foodName, fontSize = 14.sp, color = TextPrimary)
+                            Text(text = log.foodName.ifBlank { "未命名食物" }, fontSize = 14.sp, color = TextPrimary)
                         }
-                        Text(
-                            text = "${log.grams.toInt()} g · 蛋白 ${log.proteinG.toInt()}g",
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
+                        val macroText = buildString {
+                            append(if (log.grams > 0) "${log.grams.toInt()} g" else "份量未知")
+                            if (log.proteinG == 0.0 && log.carbG == 0.0 && log.fatG == 0.0) {
+                                append(" · 营养未填")
+                            } else {
+                                append(" · 蛋白 ${log.proteinG.toInt()}g")
+                                append(" · 碳水 ${log.carbG.toInt()}g")
+                                append(" · 脂肪 ${log.fatG.toInt()}g")
+                            }
+                        }
+                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary)
                     }
                     Text(
                         text = "${log.kcal.toInt()} 千卡",

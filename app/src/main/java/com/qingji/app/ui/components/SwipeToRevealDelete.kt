@@ -128,9 +128,9 @@ fun SwipeToRevealDelete(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             scope.launch {
-                                // 阻尼：拖动只跟 0.55 倍，越滑越"涩"
+                                // 左右任一方向横滑都可露出右侧删除区；阻尼 0.55。
                                 offsetX.snapTo(
-                                    (offsetX.value + dragAmount * 0.55f)
+                                    (offsetX.value - kotlin.math.abs(dragAmount) * 0.55f)
                                         .coerceIn(-maxSwipePx, 0f)
                                 )
                             }
