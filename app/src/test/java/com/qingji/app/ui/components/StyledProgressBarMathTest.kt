@@ -137,4 +137,12 @@ class StyledProgressBarMathTest {
         assertTrue(rings.all { it.alpha <= 0.3f })
         assertTrue(abs(rings[0].radius - rings[1].radius) > 0.01f)
     }
+    @Test
+    fun safeProgress_handlesNonFiniteValues() {
+        assertEquals(0f, safeProgress(Float.NaN), 0f)
+        assertEquals(1f, safeProgress(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, safeProgress(Float.NEGATIVE_INFINITY), 0f)
+        assertEquals(0.5f, safeProgress(0.5f), 0f)
+    }
+
 }

@@ -11,7 +11,12 @@ import kotlin.math.sin
  */
 
 /** 动画值/进度值一律夹紧，弹簧过冲不会画出轨道。 */
-internal fun safeProgress(raw: Float): Float = raw.coerceIn(0f, 1f)
+internal fun safeProgress(raw: Float): Float = when {
+    raw.isNaN() -> 0f
+    raw == Float.POSITIVE_INFINITY -> 1f
+    raw == Float.NEGATIVE_INFINITY -> 0f
+    else -> raw.coerceIn(0f, 1f)
+}
 
 /**
  * 低进度填充宽度：真实比例，不强制扩大到 barHeight。
