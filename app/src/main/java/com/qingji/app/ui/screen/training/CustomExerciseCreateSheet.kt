@@ -38,7 +38,7 @@ enum class CustomExerciseKind { STRENGTH, CARDIO }
 fun CustomExerciseCreateSheet(
     kind: CustomExerciseKind,
     onDismiss: () -> Unit,
-    onSave: (CustomExerciseKind, String, String, String, String, String?) -> Unit
+    onSave: (CustomExerciseKind, String, String, String, String, String, String?) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(TrainingSeed.CHEST) }

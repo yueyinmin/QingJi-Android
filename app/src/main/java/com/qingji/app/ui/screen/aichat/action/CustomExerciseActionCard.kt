@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen.aichat.action
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -122,4 +123,4 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 }
 
 private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    androidx.compose.foundation.clickable(onClick = onClick)(this)
+    this.clickable(onClick = onClick)
