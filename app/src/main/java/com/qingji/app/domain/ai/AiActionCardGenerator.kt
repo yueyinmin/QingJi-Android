@@ -26,10 +26,16 @@ object AiActionCardGenerator {
 
     /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
     fun generate(question: String, answer: String, contextAnswer: String = ""): Generated? =
-        // 动作库创建是独占意图：不能让“加入/生成”这类泛化动词落到饮食卡。
+        // 动作库创建是独占意图：不能让“增加/生成/加入”这类泛化动词落到饮食卡。
         if (isCustomExerciseCreateIntent(question)) {
-            forCustomStrengthExercise(question, answer)
-                ?: forCustomCardioExercise(question, answer)
+            val name = extractExerciseName(question)
+            when (inferExerciseKind(question, name)) {
+                ExerciseKind.STRENGTH -> forCustomStrengthExercise(question, answer)
+                // 既没说类型也没给动作名时无法落卡，保持旧行为让 AI 追问；
+                // 给了名字但没说类型时默认按有氧生成，保证“增加…到动作库”能落卡。
+                ExerciseKind.GENERIC -> if (name.isBlank()) null else forCustomCardioExercise(question, answer)
+                else -> forCustomCardioExercise(question, answer)
+            }
         } else {
             forBusinessAction(question, answer)
                 ?: forTrainingRecord(question, answer, contextAnswer)
@@ -68,17 +74,58 @@ object AiActionCardGenerator {
         if (Regex("自定义食物|食物库").containsMatchIn(q) &&
             !Regex("动作库|运动库|有氧动作库|力量动作库").containsMatchIn(q)
         ) return false
+        // “计入/完成一条深蹲记录”是训练记录，不是往动作库新增动作。
+        if (Regex("训练记录|计入训练|练了|做完|完成了").containsMatchIn(q) &&
+            !Regex("动作库|运动库").containsMatchIn(q)
+        ) return false
         return true
     }
 
-    private val CREATE_VERBS = Regex("添加|新增|创建|生成|新建|建立|加入|加进|放进|添加到|加入到")
+    /**
+     * 写入动词必须覆盖真实说法：用户截图里说的是“增加…进入到动作库”。
+     * 长词放前面，避免“添加到”被“添加”抢先匹配后把“到”当成动作名。
+     */
+    private const val CREATE_VERB_PATTERN =
+        "添加到|加入到|增加到|添加|新增|创建|生成|新建|建立|增加|加一条|加个|加入|加进|加进到|放进|放到|录入|写进|记入|加到|进入"
+    private val CREATE_VERBS = Regex(CREATE_VERB_PATTERN)
     private val EXERCISE_SUBJECT = Regex(
         "动作|运动|力量|有氧|哑铃|杠铃|卧推|深蹲|硬拉|划船|跑步|骑行|游泳|椭圆机|划船机|跳绳|爬楼|滑雪|瑜伽|普拉提"
     )
 
+    private enum class ExerciseKind { STRENGTH, CARDIO, GENERIC }
+
+    private val STRENGTH_HINTS = Regex(
+        "力量|哑铃|杠铃|卧推|深蹲|硬拉|侧平举|划船|推举|弯举|俯卧撑|引体向上|平板支撑|腿举|高位下拉|面拉|提踵|器械|肌肉|增肌|核心|腹|臀"
+    )
+    private val CARDIO_HINTS = Regex(
+        "有氧|跑步|慢跑|骑行|骑车|游泳|快走|步行|走路|椭圆机|划船机|跳绳|爬楼|滑雪|登山|爬坡|有氧运动"
+    )
+
+    /** 查询句不能生成写卡片，否则“我今天吃得怎么样”也会被当成记录请求。 */
+    private fun isQueryQuestion(q: String): Boolean =
+        q.contains("?") || q.contains("？") ||
+            Regex("怎么样|如何|多少|什么|为什么|吗|呢|是不是|有没有|哪些|能不能|可不可以|介绍一下").containsMatchIn(q)
+
+    /**
+     * 动作类型推断：先看显式“力量/有氧动作库”，再看动作名本身。
+     * 都没命中时返回 GENERIC，由入口默认按有氧生成，保证用户说的话能落卡。
+     */
+    private fun inferExerciseKind(question: String, name: String): ExerciseKind {
+        if (Regex("力量动作库|力量库|力量运动").containsMatchIn(question)) return ExerciseKind.STRENGTH
+        if (Regex("有氧动作库|有氧库|有氧运动库").containsMatchIn(question)) return ExerciseKind.CARDIO
+        if (STRENGTH_HINTS.containsMatchIn(question) || STRENGTH_HINTS.containsMatchIn(name)) return ExerciseKind.STRENGTH
+        if (CARDIO_HINTS.containsMatchIn(question) || CARDIO_HINTS.containsMatchIn(name)) return ExerciseKind.CARDIO
+        return ExerciseKind.GENERIC
+    }
+
+    private fun isPlausibleFoodName(name: String): Boolean =
+        name.length in 1..20 &&
+            !Regex("动作|运动|力量|有氧|睡眠|喝水|体重|训练|计划|库|日记|打卡|热量|卡路里|营养|记录|一条|一个|怎么").containsMatchIn(name)
+
     /** 有写意图但信息不足时，返回一句本地追问，避免 AI 再说“无法写入”。 */
     fun clarification(question: String): String? {
         if (isTrainingIntent(question)) return null
+        if (isQueryQuestion(question)) return null
         if (!isFoodIntent(question) || !hasWriteIntent(question)) return null
         val name = foodNameFromQuestion(question)
         if (name.isNullOrBlank() || name in setOf("了", "一碗", "一份", "一个", "一杯", "半碗", "半份")) return "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
@@ -94,9 +141,8 @@ object AiActionCardGenerator {
 
     /** V2：AI 新增自定义力量动作候选。缺少字段时由卡片提示补充，不猜值。 */
     fun forCustomStrengthExercise(question: String, answer: String): Generated? {
-        if (!CREATE_VERBS.containsMatchIn(question)) return null
-        if (!Regex("力量|哑铃|杠铃|卧推|深蹲|硬拉|侧平举|划船").containsMatchIn(question)) return null
-        if (Regex("有氧|跑步|骑行|游泳|快走|椭圆机|划船机").containsMatchIn(question)) return null
+        if (!isCustomExerciseCreateIntent(question)) return null
+        if (inferExerciseKind(question, extractExerciseName(question)) != ExerciseKind.STRENGTH) return null
         val name = extractExerciseName(question)
         val category = when {
             Regex("胸").containsMatchIn(question) -> "chest"
@@ -137,8 +183,9 @@ object AiActionCardGenerator {
 
     /** V2：AI 新增自定义有氧动作候选。未指定记录方式时默认 minutes。 */
     fun forCustomCardioExercise(question: String, answer: String): Generated? {
-        if (!CREATE_VERBS.containsMatchIn(question)) return null
-        if (!Regex("有氧|跑步|骑行|游泳|快走|椭圆机|划船机|跳绳|爬楼").containsMatchIn(question)) return null
+        if (!isCustomExerciseCreateIntent(question)) return null
+        // 未指明类型时默认有氧；只有明确力量线索才交给力量卡。
+        if (inferExerciseKind(question, extractExerciseName(question)) == ExerciseKind.STRENGTH) return null
         val name = extractExerciseName(question)
         val mode = when {
             Regex("步数").containsMatchIn(question) -> com.qingji.app.domain.CardioInputMode.MODE_STEPS
@@ -183,7 +230,7 @@ object AiActionCardGenerator {
         currentMet: Map<String, Double> = emptyMap()
     ): Generated? {
         val q = question.trim()
-        if (Regex("添加|新增|创建").containsMatchIn(q)) return null
+        if (CREATE_VERBS.containsMatchIn(q)) return null
         if (!Regex("MET", RegexOption.IGNORE_CASE).containsMatchIn(q)) return null
         if (!Regex("修改|改|设为|设置|更新|填|清除|删除|去掉|取消").containsMatchIn(q)) return null
         val candidates = exercises.filter {
@@ -243,8 +290,8 @@ object AiActionCardGenerator {
     private fun extractExerciseName(question: String): String {
         val patterns = listOf(
             Regex("(?:名称叫|名叫|动作叫|叫)([\u4e00-\u9fa5A-Za-z0-9]+)"),
-            Regex("(?:把|将)([\u4e00-\u9fa5A-Za-z0-9]+)(?:添加|新增|创建|生成|加入|加进|放进)"),
-            Regex("(?:添加|新增|创建|生成|新建|建立|加入|加进|放进)(?:一个)?(?:自定义)?(?:力量动作|有氧运动|有氧动作|动作|运动)?([\u4e00-\u9fa5A-Za-z0-9]+)")
+            Regex("(?:把|将)([\u4e00-\u9fa5A-Za-z0-9]+)(?:$CREATE_VERB_PATTERN)"),
+            Regex("(?:$CREATE_VERB_PATTERN)(?:一)?(?:条|个|项)?(?:自定义)?(?:力量动作|有氧运动|有氧动作|动作|运动)?([\u4e00-\u9fa5A-Za-z0-9]+)")
         )
         val invalid = setOf("自定义", "一个", "动作", "运动", "有氧", "力量", "到", "到自定义")
         return patterns.firstNotNullOfOrNull { pattern ->
@@ -259,11 +306,14 @@ object AiActionCardGenerator {
     /** V4.1：已审计业务模块的候选卡生成。只生成候选，不写库。 */
     fun forBusinessAction(question: String, answer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
+        if (isQueryQuestion(question)) return null
         val date = AppClock.today().toString()
-        val write = Regex("记录|记一下|帮我记|计入|打卡|写|开始|结束|喝了|又喝|再喝").containsMatchIn(question)
-        if (!write) return null
 
         if (Regex("喝.*水|饮水|水.*毫升|水.*ml", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
+            // “多喝水有好处”不是写请求；有份量或明确写意图才生成卡片。
+            if (!Regex("\\d+\\s*(?:毫升|ml)|杯|瓶", RegexOption.IGNORE_CASE).containsMatchIn(question) &&
+                !hasWriteIntent(question)
+            ) return null
             val ml = Regex("(\\d+)\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 200
             return Generated(
                 AiActionCardPayload("WATER_ADD", "", "记录饮水", "新增 $ml ml 饮水；按增量记录，不覆盖全天总量。", "PENDING", "{}"),
@@ -313,6 +363,7 @@ object AiActionCardGenerator {
             )
         }
         if (Regex("断食").containsMatchIn(question)) {
+            if (!Regex("\\d+\\s*小时").containsMatchIn(question) && !hasWriteIntent(question)) return null
             val hours = Regex("(\\d+)\\s*小时").find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 16
             return Generated(
                 AiActionCardPayload("FASTING_SET", "", "记录断食", "计划 $hours 小时；完成后由用户确认。", "PENDING", "{}"),
@@ -354,6 +405,7 @@ object AiActionCardGenerator {
 
     fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
+        if (isQueryQuestion(question)) return null
         if (!isTrainingIntent(question)) return null
         if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
         val source = "$question\n$answer\n$contextAnswer"
@@ -399,12 +451,16 @@ object AiActionCardGenerator {
         )
     }
 
-    private fun hasWriteIntent(q: String): Boolean = listOf("记下来", "记录一下", "帮我记", "帮我记录", "计入", "添加", "加入", "记录到", "加到").any { q.contains(it) }
+    private fun hasWriteIntent(q: String): Boolean = listOf(
+        "记下来", "记录一下", "记一下", "记一笔", "帮我记", "帮我记录", "计入", "记录到",
+        "添加", "加入", "加到", "吃了", "吃了一碗", "吃了一份", "喝了", "来一份", "吃个", "吃点"
+    ).any { q.contains(it) }
     private fun hasMeal(q: String): Boolean = Regex("早餐|午餐|晚餐|加餐").containsMatchIn(q)
     private fun hasAmount(q: String): Boolean = Regex("\\d+\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
 
     fun forCustomFood(question: String, answer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
+        if (isQueryQuestion(question)) return null
         if (!Regex("自定义食物|食物库").containsMatchIn(question)) return null
         val name = extractName(question, answer) ?: return null
         val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
@@ -447,6 +503,7 @@ object AiActionCardGenerator {
         // 动作/睡眠/训练计划等业务卡优先；“加入自定义食物库”走 CUSTOM_FOOD_ADD，不写饮食记录。
         if (isCustomExerciseCreateIntent(question)) return null
         if (Regex("自定义食物|食物库").containsMatchIn(question)) return null
+        if (isQueryQuestion(question)) return null
         if (!hasWriteIntent(question)) return null
         if (!Regex("早餐|午餐|晚餐|加餐|吃|食物|饮食|营养|热量|卡路里|kcal", RegexOption.IGNORE_CASE)
                 .containsMatchIn(question)) return null
@@ -490,8 +547,9 @@ object AiActionCardGenerator {
     }
 
     fun forTrainingPlan(question: String, answer: String): Generated? {
+        if (isQueryQuestion(question)) return null
         if (!question.contains("训练计划")) return null
-        if (!Regex("创建|添加|给我").containsMatchIn(question)) return null
+        if (!Regex("创建|添加|增加|生成|新建|给我").containsMatchIn(question)) return null
         val name = Regex("「([^」]{1,30})」").find(answer)?.groupValues?.get(1)
             ?: "AI 训练计划"
         val exercises = Regex("深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|骑行|游泳")
@@ -533,11 +591,11 @@ object AiActionCardGenerator {
                 .replace(Regex("(?:一碗|一份|一个|一杯|半碗|半份)$"), "")
                 .trim()
             if (rest.isBlank() || rest in setOf("一碗", "一份", "一个", "一杯", "半碗", "半份")) continue
-            // “加入自定义里的有氧动作库”绝不是食物名，直接丢弃这一类误命中。
-            if (Regex("动作|运动|力量|有氧|睡眠|喝水|体重|训练|计划|库|日记|打卡").containsMatchIn(rest)) continue
+            // “加入自定义里的有氧动作库”“一条热量记录”绝不是食物名，直接丢弃这一类误命中。
+            if (!isPlausibleFoodName(rest)) continue
             return rest
         }
-        return extractName(question, "")
+        return extractName(question, "")?.takeIf { isPlausibleFoodName(it) }
     }
 
     private fun extractName(question: String, answer: String): String? {

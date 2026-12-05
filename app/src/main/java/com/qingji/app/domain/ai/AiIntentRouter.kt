@@ -69,7 +69,9 @@ object AiIntentRouter {
         // 和 AiActionCardGenerator 共用同一套独占意图：生成/加入动作库也走这里，
         // 不再因为缺少“添加/新增/创建”而掉进训练查询或饮食记录分支。
         if (AiActionCardGenerator.isCustomExerciseCreateIntent(q)) {
-            val hasTypeHint = Regex("力量|有氧|哑铃|杠铃|跑步|骑行|游泳|快走|椭圆机|划船机|跳绳|爬楼|卧推|深蹲|硬拉|侧平举|滑雪").containsMatchIn(q)
+            // “动作库”本身即视为明确目标：本地生成器会给未指定类型的动作默认按有氧落卡，
+            // 不能再让意图路由判成 CLARIFICATION 而只回一句追问。
+            val hasTypeHint = Regex("力量|有氧|哑铃|杠铃|跑步|骑行|游泳|快走|椭圆机|划船机|跳绳|爬楼|卧推|深蹲|硬拉|侧平举|滑雪|动作库|运动库").containsMatchIn(q)
             return AiIntent(
                 if (hasTypeHint) "ACTION_CREATE" else "CLARIFICATION",
                 setOf(AiDomain.CUSTOM_EXERCISE), false,
