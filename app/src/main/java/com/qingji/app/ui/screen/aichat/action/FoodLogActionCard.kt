@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +64,8 @@ fun FoodLogActionCard(
     var name by remember(proposal.id) { mutableStateOf(initial.optString("foodName").ifBlank { "未命名食物" }) }
     var gramsText by remember(proposal.id) { mutableStateOf(baseGrams.toInt().toString()) }
     var error by remember(proposal.id) { mutableStateOf<String?>(null) }
+    var confirming by remember(proposal.id) { mutableStateOf(false) }
+    val executed = proposal.status == com.qingji.app.ai.proposal.ProposalStatus.EXECUTED
 
     val grams = gramsText.toDoubleOrNull()
     val ratio = if (grams != null && grams > 0) grams / baseGrams else 1.0
@@ -124,12 +128,17 @@ fun FoodLogActionCard(
             Text(if (source.equals("catalog", true)) "本地食物库数据" else "AI 估算 · 可在确认前修改份量", fontSize = 11.sp, color = TextSecondary)
             error?.let { Text(it, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545)) }
             Spacer(Modifier.height(10.dp))
-            PrimaryButton(text = "确认记录", enabled = !busy, onClick = {
-                val json = buildAfterJson() ?: return@PrimaryButton
-                onEditAndConfirm(json)
-            })
-            Spacer(Modifier.height(6.dp))
-            SecondaryButton(text = "忽略", enabled = !busy, onClick = onIgnore)
+            if (executed) {
+                Text("✓ 已记录到${initial.optString("mealType").ifBlank { "对应餐次" }}，可在首页查看", fontSize = 12.sp, color = QingJiGreenDark)
+            } else {
+                PrimaryButton(text = if (confirming) "正在保存…" else "确认记录", enabled = !busy && !confirming, onClick = {
+                    val json = buildAfterJson() ?: return@PrimaryButton
+                    confirming = true
+                    onEditAndConfirm(json)
+                })
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(text = "忽略", enabled = !busy && !confirming, onClick = onIgnore)
+            }
         }
     }
 }
@@ -138,8 +147,11 @@ fun FoodLogActionCard(
 private fun MacroValue(label: String, value: String, unit: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     Column(modifier = modifier) {
         Text(label, fontSize = 10.sp, color = TextSecondary)
-        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
-        Text(unit, fontSize = 10.sp, color = TextSecondary)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = color)
+            Spacer(Modifier.width(2.dp))
+            Text(unit, fontSize = 10.sp, color = TextSecondary)
+        }
     }
 }
 

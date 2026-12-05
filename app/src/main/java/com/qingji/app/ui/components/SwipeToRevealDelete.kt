@@ -112,6 +112,22 @@ fun SwipeToRevealDelete(
         // 之前前景是透明的，红色删除区恒透出来——首页第一次出现食物条目时
         // 表现成「整条红色盖住文字」，像误触发了删除。
         // 加了底色后：正常态白底盖红，只有左滑移开才露出红色删除区。
+        fun settle() {
+            scope.launch {
+                val target =
+                    if (abs(offsetX.value) > maxSwipePx * 0.45f) -maxSwipePx else 0f
+                offsetX.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(
+                        dampingRatio = 0.75f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+                revealed = target != 0f
+                if (target == 0f) offsetX.snapTo(0f)
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -128,29 +144,13 @@ fun SwipeToRevealDelete(
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             scope.launch {
-                                // 左右任一方向横滑都可露出右侧删除区；阻尼 0.55。
-                                offsetX.snapTo(
-                                    (offsetX.value - kotlin.math.abs(dragAmount) * 0.55f)
-                                        .coerceIn(-maxSwipePx, 0f)
-                                )
+                                // 左滑露出删除；右滑复位。阻尼 0.55。
+                                val next = offsetX.value + dragAmount * 0.55f
+                                offsetX.snapTo(next.coerceIn(-maxSwipePx, 0f))
                             }
                         },
-                        onDragEnd = {
-                            scope.launch {
-                                // 超过 45% → 吸附全开；否则弹回
-                                val target =
-                                    if (abs(offsetX.value) > maxSwipePx * 0.45f) -maxSwipePx else 0f
-                                offsetX.animateTo(
-                                    targetValue = target,
-                                    animationSpec = spring(
-                                        dampingRatio = 0.75f,          // 阻尼感：到位后轻弹一下
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                )
-                                revealed = target != 0f
-                                if (target == 0f) offsetX.snapTo(0f)
-                            }
-                        }
+                        onDragEnd = { settle() },
+                        onDragCancel = { settle() }
                     )
                 }
         ) {

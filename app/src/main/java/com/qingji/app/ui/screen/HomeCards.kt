@@ -33,6 +33,9 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
@@ -875,22 +878,36 @@ private fun FoodLogEditDialog(
         ))
     }
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+        disabledContainerColor = Color.White,
+        focusedBorderColor = DividerColor,
+        unfocusedBorderColor = DividerColor,
+        focusedLabelColor = TextSecondary,
+        unfocusedLabelColor = TextSecondary,
+        cursorColor = QingJiGreenDark
+    )
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        titleContentColor = TextPrimary,
+        textContentColor = TextPrimary,
+        shape = RoundedCornerShape(18.dp),
         title = { Text("编辑食物记录") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true, colors = fieldColors)
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("份量（g）") }, singleLine = true)
-                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text("热量（千卡）") }, singleLine = true)
-                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("蛋白质（g）") }, singleLine = true)
-                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("碳水（g）") }, singleLine = true)
-                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("脂肪（g）") }, singleLine = true)
+                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("份量（g）") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text("热量（千卡）") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("蛋白质（g）") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("碳水（g）") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("脂肪（g）") }, singleLine = true, colors = fieldColors)
                 error?.let { Text(it, fontSize = 11.sp, color = DangerRed) }
             }
         },
-        confirmButton = { TextButton(onClick = { save() }) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+        confirmButton = { TextButton(onClick = { save() }, colors = ButtonDefaults.textButtonColors(contentColor = QingJiGreenDark)) { Text("保存") } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)) { Text("取消") } }
     )
 }
