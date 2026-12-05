@@ -70,6 +70,11 @@ class QingJiApp : Application() {
                             com.qingji.app.ai.proposal.TrainingRecordCreateProposalExecutor(
                                 com.qingji.app.data.repository.TrainingRepository(this@QingJiApp),
                                 com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.BusinessProposalExecutor(
+                                com.qingji.app.data.repository.QingJiRepository(this@QingJiApp),
+                                com.qingji.app.data.repository.SelfDisciplineRepository(this@QingJiApp),
+                                com.qingji.app.data.local.AppDatabase.get(this@QingJiApp).aiProposalDao()
                             )
                         )
                     ).recoverExecuting()

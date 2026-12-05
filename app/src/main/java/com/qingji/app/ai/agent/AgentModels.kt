@@ -38,7 +38,9 @@ data class AgentRequest(
     val maxToolsPerRound: Int = 5,
     val maxTotalTools: Int = 10,
     /** V4.1：本任务允许暴露给模型的只读工具白名单；null = 全部。 */
-    val allowedToolNames: Set<String>? = null
+    val allowedToolNames: Set<String>? = null,
+    /** V4.1 阶段 C：当前任务意图，用于按需装载提示词层。 */
+    val intent: com.qingji.app.domain.ai.AiIntent? = null
 )
 
 /** 模型最终结论。dataRange 为空表示模型未给出时间范围，应视为弱证据。 */

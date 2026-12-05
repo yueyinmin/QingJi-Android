@@ -92,6 +92,8 @@ data class AiChatUiState(
     val attachedImageMime: String = "image/jpeg",
     val attachedImagePath: String = "",
     val isRunning: Boolean = false,
+    /** V4.1 阶段 E：由真实发送/流式/完成事件驱动的状态文案，不展示隐藏思维链。 */
+    val stageLabel: String? = null,
     val hasOlderMessages: Boolean = false,
     /** 刚记住的内容，展示一行提示后自动消失；null = 没有新记忆 */
     val justRemembered: String? = null,
@@ -211,6 +213,10 @@ class AiChatViewModel private constructor(
                             ),
                             com.qingji.app.ai.proposal.TrainingRecordCreateProposalExecutor(
                                 trainingRepo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.BusinessProposalExecutor(
+                                repo, com.qingji.app.data.repository.SelfDisciplineRepository(app),
+                                AppDatabase.get(app).aiProposalDao()
                             ))
             )
         }
@@ -703,6 +709,7 @@ class AiChatViewModel private constructor(
                 error = null,
                 justRemembered = null,
                 isRunning = true,
+                stageLabel = "已收到，正在理解需求",
                 attachedImageBase64 = null,
                 attachedImageMime = "image/jpeg",
                 attachedImagePath = "",
@@ -831,7 +838,8 @@ class AiChatViewModel private constructor(
                 _uiState.update {
                     it.copy(
                         isRunning = false,
-                        pendingMessage = null
+                        pendingMessage = null,
+                        stageLabel = null
                     )
                 }
             }
@@ -845,6 +853,7 @@ class AiChatViewModel private constructor(
             it.copy(
                 isRunning = false,
                 pendingMessage = null,
+                stageLabel = "已取消",
                 error = "已取消"
             )
         }
@@ -972,7 +981,8 @@ class AiChatViewModel private constructor(
             memories = memories,
             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
-            allowedToolNames = intent.allowedTools
+            allowedToolNames = intent.allowedTools,
+            intent = intent
         )
     }
 

@@ -307,6 +307,11 @@ class QingJiRepository(
     suspend fun latestEffectiveWeight(today: LocalDate): WeightLog? =
         db.weightLogDao().latestEffective(today)
 
+    suspend fun saveSleepRecord(record: com.qingji.app.data.local.entity.SleepRecordEntity) {
+        db.sleepDao().insert(record)
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.BODY_DATA))
+    }
+
     suspend fun saveWeight(log: WeightLog) {
         db.weightLogDao().save(log)
         db.usageStatDao().increment(log.date, "weight")

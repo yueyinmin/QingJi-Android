@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen.aichat
 
+import com.qingji.app.ui.screen.aichat.action.BusinessActionCard
 import com.qingji.app.ui.screen.aichat.action.FoodLogActionCard
 
 import androidx.compose.foundation.background
@@ -71,6 +72,18 @@ fun RichMessageRenderer(
             val proposal = message.proposal
             if (payload == null) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else if (payload.actionType in setOf(
+                    "WATER_ADD", "SLEEP_RECORD_CREATE", "WEIGHT_LOG_ADD", "DIARY_ADD",
+                    "BODY_MEASURE_ADD", "FASTING_SET", "SELF_DISCIPLINE_CHECKIN"
+                ) && proposal != null) {
+                BusinessActionCard(
+                    payload = payload,
+                    proposal = proposal,
+                    busy = proposalBusyId == proposal.id,
+                    onConfirm = { onConfirmProposal(proposal.id) },
+                    onIgnore = { onIgnoreProposal(proposal.id) },
+                    modifier = modifier
+                )
             } else if (payload.actionType == "FOOD_LOG_ADD" && proposal != null) {
                 FoodLogActionCard(
                     payload = payload,

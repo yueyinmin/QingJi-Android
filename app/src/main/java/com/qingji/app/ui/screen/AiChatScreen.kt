@@ -288,6 +288,15 @@ fun AiChatScreen(
                 }
             }
 
+            state.stageLabel?.let { label ->
+                Text(
+                    text = label,
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
+
             voiceHint?.let { hint ->
                 Text(
                     text = hint,

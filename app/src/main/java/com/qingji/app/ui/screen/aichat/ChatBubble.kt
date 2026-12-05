@@ -67,15 +67,6 @@ fun ChatBubble(
                 .background(if (isUser) ChatUserBubble else ChatAiBubble)
                 .padding(horizontal = 12.dp, vertical = if (isUser) 10.dp else 11.dp)
         ) {
-            if (!isUser) {
-                Text(
-                    text = "AI 管家",
-                    fontSize = 11.sp,
-                    color = TextSecondary,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(Modifier.height(4.dp))
-            }
             if (message.imagePath.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 AsyncImage(

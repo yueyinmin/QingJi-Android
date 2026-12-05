@@ -24,7 +24,8 @@ object AiActionCardGenerator {
 
     /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
     fun generate(question: String, answer: String, contextAnswer: String = ""): Generated? =
-        forTrainingRecord(question, answer, contextAnswer)
+        forBusinessAction(question, answer)
+            ?: forTrainingRecord(question, answer, contextAnswer)
             ?: forFoodLog(question, answer)
             ?: forCustomFood(question, answer)
             ?: forTrainingPlan(question, answer)
@@ -43,6 +44,80 @@ object AiActionCardGenerator {
     private fun gramsFromQuestion(q: String): Double {
         val match = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
         return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
+    }
+
+    /** V4.1：已审计业务模块的候选卡生成。只生成候选，不写库。 */
+    fun forBusinessAction(question: String, answer: String): Generated? {
+        val date = AppClock.today().toString()
+        val write = Regex("记录|记一下|帮我记|计入|打卡|写|开始|结束").containsMatchIn(question)
+        if (!write) return null
+
+        if (Regex("喝.*水|饮水|水.*毫升|水.*ml", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
+            val ml = Regex("(\\d+)\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 200
+            return Generated(
+                AiActionCardPayload("WATER_ADD", "", "记录饮水", "新增 $ml ml 饮水；按增量记录，不覆盖全天总量。", "PENDING", "{}"),
+                "WATER_ADD", "water_log", "water-record",
+                JSONObject().put("date", date).put("ml", ml).toString(),
+                "用户明确表示新增饮水；使用现有累加逻辑。"
+            )
+        }
+        if (Regex("睡|睡眠|昨晚").containsMatchIn(question)) {
+            val hours = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:个)?小时").find(question)?.groupValues?.get(1)?.toDoubleOrNull()
+            val minutes = Regex("(\\d+)\\s*分钟").find(question)?.groupValues?.get(1)?.toIntOrNull()
+            val duration = minutes ?: hours?.let { (it * 60).toInt() } ?: 0
+            if (duration <= 0) return null
+            return Generated(
+                AiActionCardPayload("SLEEP_RECORD_CREATE", "", "记录睡眠", "睡眠时长 $duration 分钟；按项目日期规则归属。", "PENDING", "{}"),
+                "SLEEP_RECORD_CREATE", "sleep_record", "sleep-record",
+                JSONObject().put("date", date).put("durationMinutes", duration).put("note", "AI 管家记录").toString(),
+                "用户明确给出睡眠时长；跨午夜归属按现有日期规则处理。"
+            )
+        }
+        if (Regex("体重|称重|公斤|kg", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
+            val kg = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+            return Generated(
+                AiActionCardPayload("WEIGHT_LOG_ADD", "", "记录体重", "体重 $kg kg；按现有同日多条策略保存。", "PENDING", "{}"),
+                "WEIGHT_LOG_ADD", "weight_log", "weight-record",
+                JSONObject().put("date", date).put("weightKg", kg).toString(),
+                "用户明确给出体重数值。"
+            )
+        }
+        if (Regex("日记|写.*今天").containsMatchIn(question)) {
+            val content = question.replace(Regex("帮我|记录|写|一下|日记|今天"), "").trim().ifBlank { answer.trim() }
+            return Generated(
+                AiActionCardPayload("DIARY_ADD", "", "写日记", content.take(80), "PENDING", "{}"),
+                "DIARY_ADD", "diary", "diary-record",
+                JSONObject().put("date", date).put("content", content).toString(),
+                "用户明确要求写日记。"
+            )
+        }
+        if (Regex("腰围|胸围|臀围|围度|大腿围|上臂围").containsMatchIn(question)) {
+            val waist = Regex("腰围.*?(\\d+(?:\\.\\d+)?)\s*(?:cm|厘米)?").find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+            return Generated(
+                AiActionCardPayload("BODY_MEASURE_ADD", "", "记录身体数据", "腰围 $waist cm；按日期保存。", "PENDING", "{}"),
+                "BODY_MEASURE_ADD", "body_measure", "body-measure-record",
+                JSONObject().put("date", date).put("waistCm", waist).toString(),
+                "用户明确给出身体围度数值。"
+            )
+        }
+        if (Regex("断食").containsMatchIn(question)) {
+            val hours = Regex("(\\d+)\s*小时").find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 16
+            return Generated(
+                AiActionCardPayload("FASTING_SET", "", "记录断食", "计划 $hours 小时；完成后由用户确认。", "PENDING", "{}"),
+                "FASTING_SET", "fasting_log", "fasting-record",
+                JSONObject().put("date", date).put("planHours", hours).put("completed", true).toString(),
+                "用户明确要求记录断食。"
+            )
+        }
+        if (Regex("自律|打卡").containsMatchIn(question)) {
+            return Generated(
+                AiActionCardPayload("SELF_DISCIPLINE_CHECKIN", "", "自律打卡", "按当前主目标打卡；未指定目标时使用主目标。", "PENDING", "{}"),
+                "SELF_DISCIPLINE_CHECKIN", "self_discipline_checkin", "self-discipline-record",
+                JSONObject().put("date", date).put("status", "on_target").toString(),
+                "用户明确要求自律打卡；同目标同日由 Repository 幂等约束。"
+            )
+        }
+        return null
     }
 
     private fun isTrainingIntent(q: String): Boolean =
