@@ -53,9 +53,14 @@ fun CustomExerciseActionCard(
     var equipment by remember(proposal.id) { mutableStateOf(initial.optString("equipment")) }
     var steps by remember(proposal.id) { mutableStateOf(initial.optString("steps")) }
     var mode by remember(proposal.id) { mutableStateOf(AerobicExerciseValidator.normalizeMode(initial.optString("mode").ifBlank { null })) }
+    var met by remember(proposal.id) { mutableStateOf(initial.optString("met")) }
+    val metIsSuggestion = runCatching { JSONObject(payload.payloadJson).optBoolean("metIsSuggestion") }.getOrDefault(false)
 
+    val metCheck = AerobicExerciseValidator.validateMet(met)
     val validation = if (isStrength) {
         StrengthExerciseValidator.validate(name, category, muscles, equipment, steps)
+    } else if (metCheck.error != null) {
+        com.qingji.app.domain.exercise.ExerciseValidationResult(false, errors = listOf(metCheck.error!!))
     } else {
         AerobicExerciseValidator.validate(name, mode)
     }
@@ -68,7 +73,10 @@ fun CustomExerciseActionCard(
             put("primaryMuscles", muscles.trim())
             put("equipment", equipment.trim())
             put("steps", steps.trim())
-        } else put("mode", mode)
+        } else {
+            put("mode", mode)
+            put("met", met.takeIf { it.isNotBlank() } ?: "")
+        }
     }.toString()
 
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
@@ -94,6 +102,11 @@ fun CustomExerciseActionCard(
                         Text(label, fontSize = 12.sp, color = if (mode == key) QingJiGreenDark else TextSecondary,
                             modifier = Modifier.padding(end = 12.dp).clickableNoRipple { mode = key })
                     }
+                }
+                Spacer(Modifier.height(6.dp))
+                Field("MET（可选，估算值需确认）", met) { met = it }
+                if (metIsSuggestion && met.isNotBlank()) {
+                    Text("当前 MET 为 AI 建议值，非数据库权威数据，可修改或删除。", fontSize = 10.sp, color = QingJiGreenDark)
                 }
             }
 

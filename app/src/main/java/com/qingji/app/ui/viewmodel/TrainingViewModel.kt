@@ -132,8 +132,14 @@ class TrainingViewModel @JvmOverloads constructor(
         kotlinx.coroutines.flow.flow { emit(repo.health().typeMetDefaults()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    /** 某个动作的 MET 三档：拉伸走 flexibility，其余走中等力量；参数库没读到给兜底。 */
+    /** V1：动作级 MET 覆盖（自定义有氧动作），按 UUID 精确匹配。 */
+    val metOverrides: StateFlow<Map<String, Triple<Double, Double, Double>>> =
+        kotlinx.coroutines.flow.flow { emit(repo.health().actionMetOverrides()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 某个动作的 MET 三档：动作级覆盖优先，其次类型默认，最后兜底。 */
     fun metForExercise(exerciseUuid: String, isStretch: Boolean): Triple<Double, Double, Double> {
+        metOverrides.value[exerciseUuid]?.let { return it }
         val defaults = metDefaults.value
         val type = if (isStretch) "flexibility" else "strength_moderate"
         return defaults[type]

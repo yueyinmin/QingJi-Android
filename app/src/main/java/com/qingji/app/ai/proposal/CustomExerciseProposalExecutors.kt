@@ -43,7 +43,9 @@ class CustomCardioExerciseAddProposalExecutor(
     override suspend fun execute(proposal: AiProposalEntity): Boolean {
         val o = runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: return false
         val mode = o.optString("mode").ifBlank { null }
-        return repo.addCustomCardioExercise(o.optString("name"), mode).isSuccess
+        val met = com.qingji.app.domain.exercise.AerobicExerciseValidator
+            .validateMet(o.optString("met").ifBlank { null }).value
+        return repo.addCustomCardioExercise(o.optString("name"), mode, met).isSuccess
     }
 
     override suspend fun alreadyExecuted(proposal: AiProposalEntity): Boolean = alreadyExecuted(proposal, proposalDao)

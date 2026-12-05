@@ -215,10 +215,10 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addCustomCardioExercise(
-        name: String, mode: String?,
+        name: String, mode: String?, met: Double? = null,
         onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
     ) {
-        viewModelScope.launch { onDone(trainingRepo.addCustomCardioExercise(name, mode)) }
+        viewModelScope.launch { onDone(trainingRepo.addCustomCardioExercise(name, mode, met)) }
     }
 
     fun deleteCustomExercise(uuid: String) {

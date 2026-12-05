@@ -75,6 +75,34 @@ class HealthRepository(
             mapOf("strength_moderate" to Triple(4.25, 5.0, 5.75))
         }
 
+    /** V1：动作级 MET 覆盖表，供训练页同步查询。 */
+    suspend fun actionMetOverrides(): Map<String, Triple<Double, Double, Double>> =
+        configDao.findAllActionOverrides().associate {
+            it.exerciseId to Triple(it.metLow, it.metModerate, it.metHigh)
+        }
+
+    /** V1：保存动作级 MET。insertMissing 保持幂等，不覆盖已有有效配置。 */
+    suspend fun saveActionMet(exerciseId: String, met: Double) {
+        val rounded = kotlin.math.round(met * 100.0) / 100.0
+        configDao.insertMissing(
+            listOf(
+                com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity(
+                    exerciseId = exerciseId,
+                    activityType = "custom_cardio",
+                    metLow = rounded,
+                    metModerate = rounded,
+                    metHigh = rounded,
+                    source = "用户自定义有氧动作",
+                    version = "met-v1",
+                    isEnabled = true
+                )
+            )
+        )
+    }
+
+    /** V1：只删除指定动作的 MET 配置。 */
+    suspend fun deleteActionMet(exerciseId: String) = configDao.deleteByExerciseId(exerciseId)
+
     /** 某动作的 MET 三档：先看动作级覆盖，再回退类型默认；类型认不出按中等力量。 */
     suspend fun metFor(exerciseId: String, activityType: String): Triple<Double, Double, Double> {
         configDao.findByExerciseId(exerciseId)?.let {

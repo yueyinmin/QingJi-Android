@@ -16,6 +16,14 @@ import java.time.LocalDate
 @Dao
 interface ExerciseCalorieConfigDao {
 
+    /** V1：所有动作级 MET 覆盖（exerciseId 非空），按 UUID 精确匹配。 */
+    @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId != '' AND isEnabled = 1")
+    suspend fun findAllActionOverrides(): List<com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity>
+
+    /** 删除自定义动作时只清该动作自己的 MET 配置。 */
+    @Query("DELETE FROM exercise_calorie_config WHERE exerciseId = :exerciseId")
+    suspend fun deleteByExerciseId(exerciseId: String)
+
     /** 类型级默认参数（exerciseId 为空串的行）。 */
     @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId = '' AND isEnabled = 1")
     suspend fun findTypeDefaults(): List<ExerciseCalorieConfigEntity>

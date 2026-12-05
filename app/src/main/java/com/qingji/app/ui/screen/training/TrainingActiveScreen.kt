@@ -294,6 +294,8 @@ fun TrainingActiveScreen(
                             draft = e,
                             type = type,
                             defaultInputMode = entity?.defaultInputMode.orEmpty(),
+                            met = vm.metForExercise(e.exerciseUuid, entity?.isStretch == true),
+                            weightKg = settleWeight,
                             vm = vm,
                             onRemoveExercise = { vm.removeExercise(e.key) }
                         )
@@ -413,7 +415,12 @@ fun TrainingActiveScreen(
         CustomExerciseCreateSheet(
             kind = kind,
             onDismiss = { customCreateKind = null },
-            onSave = { _, name, category, muscles, equipment, steps, mode ->
+            onSave = { _, name, category, muscles, equipment, steps, mode, metRaw ->
+                val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(metRaw)
+                if (metCheck.error != null) {
+                    exerciseVm.showCustomMessage(metCheck.error!!)
+                    return@CustomExerciseCreateSheet
+                }
                 val done: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit = { result ->
                     result.fold(
                         onSuccess = { entity ->
@@ -426,7 +433,7 @@ fun TrainingActiveScreen(
                 if (kind == CustomExerciseKind.STRENGTH) {
                     exerciseVm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
                 } else {
-                    exerciseVm.addCustomCardioExercise(name, mode, done)
+                    exerciseVm.addCustomCardioExercise(name, mode, metCheck.value, done)
                 }
             }
         )
@@ -484,6 +491,8 @@ private fun NonStrengthEditorCard(
     draft: DraftExercise,
     type: ExerciseRecordType,
     defaultInputMode: String = "",
+    met: Triple<Double, Double, Double>,
+    weightKg: Double,
     vm: TrainingViewModel,
     onRemoveExercise: () -> Unit
 ) {
@@ -631,10 +640,20 @@ private fun NonStrengthEditorCard(
             ExerciseRecordType.CARDIO -> {
                 val amount = cardioAmount()
                 val mode = if (canChooseMode) cardioMode else com.qingji.app.domain.CardioInputMode.MODE_MINUTES
+                val finalDurationSec = if (durationTouched()) durationSec(mode, amount) else originalDurationSec
+                // V1：动作级 MET 优先，沿用 ExerciseCalculator 的 MET×体重×时长h 口径。
+                val kcal = com.qingji.app.domain.ExerciseCalculator.estimate(
+                    met = met.second,
+                    weightKg = weightKg,
+                    mode = com.qingji.app.domain.ExerciseCalculator.MODE_MINUTES,
+                    amount = finalDurationSec / 60.0,
+                    intensity = intensity
+                ).kcal
                 WorkoutItem.Cardio(
                     itemId = common.first, exerciseUuid = common.second, name = common.third, order = 0,
                     // 消耗计算仍需分钟：步数/公里按既有口径折算；没动过就原样保留原始秒数
-                    durationSec = if (durationTouched()) durationSec(mode, amount) else originalDurationSec,
+                    durationSec = finalDurationSec,
+                    calculatedKcal = kcal,
                     // 原始录入值各自保留；公里模式另存米数（上限 500 公里防误填）。
                     // 没改过距离时写回原始米数，避免「米→公里→米」的浮点误差改动历史数据。
                     distanceMeters = if (mode == com.qingji.app.domain.CardioInputMode.MODE_KM) {

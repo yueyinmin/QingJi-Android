@@ -162,13 +162,17 @@ class TrainingRepository(
     }
 
     /** V2：有氧动作完整字段入口。记录方式未选时由 Validator 归一为 minutes。 */
-    suspend fun addCustomCardioExercise(name: String, mode: String?): Result<ExerciseEntity> = runCatching {
+    suspend fun addCustomCardioExercise(
+        name: String,
+        mode: String?,
+        met: Double? = null
+    ): Result<ExerciseEntity> = runCatching {
         val trimmed = name.trim()
         val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(trimmed, mode)
         require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
         require(exerciseDao.findAll().none { it.name.equals(trimmed, ignoreCase = true) }) { "已有同名动作" }
         val now = System.currentTimeMillis()
-        ExerciseEntity(
+        val entity = ExerciseEntity(
             uuid = "user-${java.util.UUID.randomUUID()}",
             name = trimmed,
             recordType = com.qingji.app.domain.ExerciseRecordType.CARDIO.key,
@@ -176,7 +180,12 @@ class TrainingRepository(
             isBuiltIn = false,
             createdAt = now,
             updatedAt = now
-        ).also { exerciseDao.insertAll(listOf(it)) }
+        )
+        db.withTransaction {
+            exerciseDao.insertAll(listOf(entity))
+            if (met != null) health().saveActionMet(entity.uuid, met)
+        }
+        entity
     }
 
     suspend fun toggleFavorite(uuid: String, favorite: Boolean) {
@@ -202,6 +211,7 @@ class TrainingRepository(
             val inDraft = draftStore.load()?.exercises?.any { it.exerciseUuid == uuid } == true
             require(!inDraft) { "该动作正在未保存的训练中使用，请先完成或丢弃草稿" }
             exerciseDao.deleteCustom(uuid)
+            health().deleteActionMet(uuid)
         }
     }
 

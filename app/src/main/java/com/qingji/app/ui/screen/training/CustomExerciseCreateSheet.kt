@@ -26,8 +26,10 @@ import com.qingji.app.data.local.TrainingSeed
 import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.domain.CardioInputMode
 import com.qingji.app.domain.exercise.AerobicExerciseValidator
+import com.qingji.app.domain.exercise.ExerciseValidationResult
 import com.qingji.app.domain.exercise.StrengthExerciseValidator
 import com.qingji.app.ui.components.AppBottomSheet
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
@@ -38,7 +40,7 @@ enum class CustomExerciseKind { STRENGTH, CARDIO }
 fun CustomExerciseCreateSheet(
     kind: CustomExerciseKind,
     onDismiss: () -> Unit,
-    onSave: (CustomExerciseKind, String, String, String, String, String, String?) -> Unit
+    onSave: (CustomExerciseKind, String, String, String, String, String, String?, String?) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(TrainingSeed.CHEST) }
@@ -46,6 +48,7 @@ fun CustomExerciseCreateSheet(
     var equipment by remember { mutableStateOf("") }
     var steps by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(CardioInputMode.MODE_MINUTES) }
+    var met by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
 
     val nameFocus = remember { FocusRequester() }
@@ -57,11 +60,15 @@ fun CustomExerciseCreateSheet(
         val result = if (kind == CustomExerciseKind.STRENGTH) {
             StrengthExerciseValidator.validate(name, category, primaryMuscles, equipment, steps)
         } else {
-            AerobicExerciseValidator.validate(name, mode)
+            val base = AerobicExerciseValidator.validate(name, mode)
+            val metCheck = AerobicExerciseValidator.validateMet(met)
+            if (metCheck.error != null) {
+                ExerciseValidationResult(false, errors = listOf(metCheck.error!!))
+            } else base
         }
         message = if (result.isValid) "" else {
             val all = result.missingFields + result.errors
-            "还需要填写：${all.joinToString("、")}"
+            "还需要填写 / 修正：${all.joinToString("、")}"
         }
         return result.isValid
     }
@@ -79,7 +86,8 @@ fun CustomExerciseCreateSheet(
                 primaryMuscles,
                 equipment,
                 steps,
-                if (kind == CustomExerciseKind.CARDIO) mode else null
+                if (kind == CustomExerciseKind.CARDIO) mode else null,
+                if (kind == CustomExerciseKind.CARDIO) met.takeIf { it.isNotBlank() } else null
             )
         },
         closeOnConfirm = false,
@@ -126,6 +134,29 @@ fun CustomExerciseCreateSheet(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text("未选择时默认按时长记录", fontSize = 11.sp, color = TextSecondary)
+                Spacer(Modifier.height(10.dp))
+                Text("运动消耗配置", fontSize = 12.sp, color = TextSecondary)
+                Spacer(Modifier.height(4.dp))
+                val suggestion = AerobicExerciseValidator.suggestMet(name)
+                OutlinedTextField(
+                    value = met,
+                    onValueChange = { met = it; message = "" },
+                    label = { Text("MET（可选）") },
+                    placeholder = { Text("例如 4.3") },
+                    singleLine = true,
+                    trailingIcon = if (suggestion != null) {
+                        {
+                            Text("AI建议 ${suggestion}", fontSize = 10.sp, color = QingJiGreenDark,
+                                modifier = Modifier.clickable { met = suggestion.toString(); message = "" })
+                        }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "MET 用于估算运动能量消耗，实际消耗会受到体重、运动强度和个人差异影响。留空则沿用系统默认或人工确认。",
+                    fontSize = 10.sp, color = TextSecondary
+                )
             }
 
             if (message.isNotBlank()) {

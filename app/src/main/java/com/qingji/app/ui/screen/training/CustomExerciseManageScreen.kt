@@ -171,7 +171,12 @@ fun CustomExerciseManageScreen(
         CustomExerciseCreateSheet(
             kind = kind,
             onDismiss = { createKind = null },
-            onSave = { _, name, category, muscles, equipment, steps, mode ->
+            onSave = { _, name, category, muscles, equipment, steps, mode, metRaw ->
+                val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(metRaw)
+                if (metCheck.error != null) {
+                    vm.showCustomMessage(metCheck.error!!)
+                    return@CustomExerciseCreateSheet
+                }
                 val done: (Result<ExerciseEntity>) -> Unit = { result ->
                     result.fold(
                         onSuccess = { createKind = null },
@@ -181,7 +186,7 @@ fun CustomExerciseManageScreen(
                 if (kind == CustomExerciseKind.STRENGTH) {
                     vm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
                 } else {
-                    vm.addCustomCardioExercise(name, mode, done)
+                    vm.addCustomCardioExercise(name, mode, metCheck.value, done)
                 }
             }
         )

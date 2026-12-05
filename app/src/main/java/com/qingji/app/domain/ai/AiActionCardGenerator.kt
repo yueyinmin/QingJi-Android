@@ -102,13 +102,25 @@ object AiActionCardGenerator {
             else -> com.qingji.app.domain.CardioInputMode.MODE_MINUTES
         }
         val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(name, mode)
-        val after = JSONObject().put("name", name).put("mode", mode).toString()
+        val explicitMet = Regex("MET\\s*=?\\s*([0-9]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE)
+            .find(question)?.groupValues?.get(1)
+        val suggestedMet = com.qingji.app.domain.exercise.AerobicExerciseValidator.suggestMet(name)
+        val metRaw = explicitMet ?: suggestedMet?.toString().orEmpty()
+        val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(metRaw)
+        val metText = when {
+            metCheck.value != null && explicitMet == null -> "；AI 建议 MET ${metCheck.value}（估算，可修改）"
+            metCheck.value != null -> "；MET ${metCheck.value}"
+            else -> "；MET 未配置"
+        }
+        val after = JSONObject().put("name", name).put("mode", mode).put("met", metRaw).toString()
         return Generated(
             payload = AiActionCardPayload(
                 actionType = "CUSTOM_CARDIO_EXERCISE_ADD", proposalId = "", title = "新增自定义有氧运动",
-                summary = if (validation.isValid) "确认后写入我的自定义有氧动作库，默认按${com.qingji.app.domain.CardioInputMode.modes().first { it.first == mode }.second}记录。" else "还需要补充：${(validation.missingFields + validation.errors).joinToString("、")}",
+                summary = if (validation.isValid) "确认后写入我的自定义有氧动作库，默认按${com.qingji.app.domain.CardioInputMode.modes().first { it.first == mode }.second}记录$metText。" else "还需要补充：${(validation.missingFields + validation.errors).joinToString("、")}",
                 status = "PENDING",
                 payloadJson = JSONObject().put("kind", "cardio")
+                    .put("metIsSuggestion", explicitMet == null && suggestedMet != null)
+                    .put("metSource", if (explicitMet != null) "用户提供" else if (suggestedMet != null) "AI估算，来自现有类型默认值" else "")
                     .put("missingFields", org.json.JSONArray(validation.missingFields + validation.errors)).toString()
             ),
             proposalType = "CUSTOM_CARDIO_EXERCISE_ADD", targetTable = "exercise", targetRecordId = "custom-cardio-exercise",
