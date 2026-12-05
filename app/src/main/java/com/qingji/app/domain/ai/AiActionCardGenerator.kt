@@ -49,7 +49,7 @@ object AiActionCardGenerator {
     /** V4.1：已审计业务模块的候选卡生成。只生成候选，不写库。 */
     fun forBusinessAction(question: String, answer: String): Generated? {
         val date = AppClock.today().toString()
-        val write = Regex("记录|记一下|帮我记|计入|打卡|写|开始|结束").containsMatchIn(question)
+        val write = Regex("记录|记一下|帮我记|计入|打卡|写|开始|结束|喝了|又喝|再喝").containsMatchIn(question)
         if (!write) return null
 
         if (Regex("喝.*水|饮水|水.*毫升|水.*ml", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
