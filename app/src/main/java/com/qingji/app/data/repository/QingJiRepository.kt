@@ -314,6 +314,7 @@ class QingJiRepository(
 
     suspend fun saveWeight(log: WeightLog) {
         db.weightLogDao().save(log)
+        com.qingji.app.healthconnect.HealthConnectWriteBack.weight(context, log)
         db.usageStatDao().increment(log.date, "weight")
         // 阶段B：体重变化 → 体重闪记 + 身体数据
         refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT,
@@ -1041,7 +1042,8 @@ class QingJiRepository(
     // ---------- 写入 ----------
     /** 记一条饮食。顺手把「今天用了几次某功能」+1，对应「我的」页八格统计。 */
     suspend fun addFoodLog(log: FoodLog) {
-        db.foodLogDao().insert(log)
+        val id = db.foodLogDao().insert(log)
+        com.qingji.app.healthconnect.HealthConnectWriteBack.food(context, log, id)
         db.usageStatDao().increment(log.date, log.source)
         // 首页数字变了，桌面小组件也要跟着变（不等系统 30 分钟周期刷新）
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
@@ -1235,7 +1237,9 @@ class QingJiRepository(
 
     suspend fun addWater(ml: Int, date: LocalDate) {
         if (ml <= 0) return
-        db.waterLogDao().insert(WaterLog(date = date, ml = ml))
+        val row = WaterLog(date = date, ml = ml)
+        val id = db.waterLogDao().insert(row)
+        com.qingji.app.healthconnect.HealthConnectWriteBack.water(context, row.copy(id = id))
         db.usageStatDao().increment(date, "water")
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }

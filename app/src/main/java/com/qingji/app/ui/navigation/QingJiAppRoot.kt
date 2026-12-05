@@ -67,6 +67,7 @@ import com.qingji.app.ui.screen.CustomFoodEditScreen
 import com.qingji.app.ui.screen.UserBrandManageScreen
 import com.qingji.app.ui.screen.FoodLibrarySearchScreen
 import com.qingji.app.ui.screen.WidgetSettingsScreen
+import com.qingji.app.ui.screen.health.DeviceBindingScreen
 import com.qingji.app.ui.screen.health.HealthDataCenterScreen
 import com.qingji.app.ui.screen.FoodPreferenceScreen
 import com.qingji.app.ui.screen.OnboardingScreen
@@ -766,7 +767,13 @@ fun QingJiAppRoot(
                         )
                     }
                     composable(QingJiRoutes.HealthDataCenter) {
-                        HealthDataCenterScreen(onBack = { navController.popBackStack() })
+                        HealthDataCenterScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenDeviceBinding = { navController.navigate(QingJiRoutes.DeviceBinding) }
+                        )
+                    }
+                    composable(QingJiRoutes.DeviceBinding) {
+                        DeviceBindingScreen(onBack = { navController.popBackStack() })
                     }
                     composable(QingJiRoutes.WidgetSettings) {
                         WidgetSettingsScreen(onBack = { navController.popBackStack() })

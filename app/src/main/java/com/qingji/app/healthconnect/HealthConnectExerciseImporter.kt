@@ -1,0 +1,89 @@
+package com.qingji.app.healthconnect
+
+import android.content.Context
+import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.request.ReadRecordsRequest
+import androidx.health.connect.client.time.TimeRangeFilter
+import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.entity.WorkoutSession
+import com.qingji.app.data.repository.TrainingRepository
+import com.qingji.app.domain.WorkoutItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * V4.1：把 Health Connect 的真实运动会话导入轻记运动库。
+ * 幂等键来自 Health Connect recordId；同一条会话重复同步不会重复建账。
+ */
+class HealthConnectExerciseImporter(context: Context) {
+    private val appContext = context.applicationContext
+    private val repo by lazy { HealthConnectRepository(appContext) }
+    private val db by lazy { AppDatabase.get(appContext) }
+    private val trainingRepo by lazy { TrainingRepository(appContext) }
+
+    suspend fun importDay(date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): ImportResult =
+        withContext(Dispatchers.IO) {
+            val client = repo.manager.clientOrNull() ?: return@withContext ImportResult(0, "Health Connect 不可用")
+            if (HealthConnectDataTypes.EXERCISE !in repo.grantedTypes()) {
+                return@withContext ImportResult(0, "未授予运动读取权限")
+            }
+            val start = date.atStartOfDay(zone).toInstant()
+            val end = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val sessions = try {
+                client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = ExerciseSessionRecord::class,
+                        timeRangeFilter = TimeRangeFilter.between(start, end)
+                    )
+                ).records
+            } catch (e: Throwable) {
+                return@withContext ImportResult(0, e.message ?: "读取运动记录失败")
+            }
+            var imported = 0
+            sessions.forEach { record ->
+                val externalId = record.metadata.id
+                val uuid = "hc-" + UUID.nameUUIDFromBytes(externalId.toByteArray()).toString()
+                if (db.workoutSessionDao().findByUuid(uuid) != null) return@forEach
+                val started = record.startTime.toEpochMilli()
+                val ended = record.endTime.toEpochMilli()
+                val durationSec = ((ended - started).coerceAtLeast(0) / 1000).coerceAtMost(24 * 3600)
+                val title = record.title?.takeIf { it.isNotBlank() }
+                    ?: "Health Connect 运动 ${record.exerciseType}"
+                val session = WorkoutSession(
+                    uuid = uuid,
+                    date = record.startTime.atZone(zone).toLocalDate(),
+                    startedAt = started,
+                    endedAt = ended,
+                    durationMinutes = (durationSec / 60).toInt(),
+                    note = title,
+                    source = WorkoutSession.SOURCE_HEALTH_CONNECT,
+                    createdAt = System.currentTimeMillis()
+                )
+                val cardio = WorkoutItem.Cardio(
+                    itemId = uuid + "-item",
+                    exerciseUuid = "",
+                    name = title,
+                    order = 0,
+                    note = "来自 ${record.metadata.dataOrigin.packageName}",
+                    sessionUuid = uuid,
+                    durationSec = durationSec,
+                    calculationMethod = "health_connect",
+                    calculationVersion = "1"
+                )
+                runCatching {
+                    trainingRepo.saveUnifiedSession(
+                        session = session,
+                        items = emptyList(),
+                        cardio = listOf(cardio),
+                        settleWeightKg = 1.0
+                    )
+                }.onSuccess { imported++ }
+            }
+            ImportResult(imported, "")
+        }
+
+    data class ImportResult(val imported: Int, val error: String)
+}

@@ -298,6 +298,9 @@ class TrainingRepository(
             // 6：运动日记摘要投影（sourceId=uuid → 不再次触发账本镜像）
             upsertTrainingDiaryLog(session, result.totalKcal, TrainingItemMapper.diaryType(allItems))
         }
+        if (session.source != WorkoutSession.SOURCE_HEALTH_CONNECT) {
+            com.qingji.app.healthconnect.HealthConnectWriteBack.exercise(context, session, result.totalKcal)
+        }
         if (session.date == com.qingji.app.domain.AppClock.today()) {
             refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
