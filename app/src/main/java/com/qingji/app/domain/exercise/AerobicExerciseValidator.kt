@@ -30,11 +30,11 @@ object AerobicExerciseValidator {
         val n = name.lowercase()
         return when {
             "hiit" in n -> 8.0
-            "跑步" in n && "慢跑" !in n -> 8.3
+            "快走" in n || "步行" in n || "walking" in n -> 4.3
             "慢跑" in n -> 7.0
+            "跑步" in n -> 8.3
             "骑行" in n || "自行车" in n -> 6.8
             "游泳" in n -> 6.0
-            "快走" in n || "步行" in n || "walking" in n -> 4.3
             "拉伸" in n || "瑜伽" in n -> 2.3
             else -> null
         }
