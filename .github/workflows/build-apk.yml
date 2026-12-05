@@ -12,6 +12,7 @@ on:
   push:
     branches:
       - feature/experience-polish-v2
+      - feature/custom-exercise-v2
       - main
 
 jobs:
