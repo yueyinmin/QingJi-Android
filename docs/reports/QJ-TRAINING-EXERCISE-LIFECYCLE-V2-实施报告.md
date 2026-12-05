@@ -105,6 +105,7 @@
 - `CustomCardioMetProposalV2Test.kt`：AI 生成、路由、原卡更新、Proposal 确认、Executor、清除 MET。
 - `app/schemas/.../26.json`：补齐 DB 26 的 Room schema 导出（数据库版本未变）。
 - `docs/audit/...只读审计.md`：阶段 A 审计基线。
+- `docs/releases/文案-v1.4.7发布-2026-12-05.md`：v1.4.7 正式发布文案，承接 1.4.6 内容并补充动作生命周期与 MET 闭环。
 - `docs/reports/...实施报告.md`：本报告。
 
 ## 4. 正式动作创建调用链
@@ -210,8 +211,9 @@
 | `compileDebugKotlin` | 通过 |
 | 专项测试（Room 6 + AI Proposal 5 + ProposalManager 4） | 15/15 通过 |
 | 全量 `testDebugUnitTest` | 1335 tests，0 failures，0 errors，0 skipped（209 个 XML suite） |
-| `assembleRelease` | 通过 |
-| APK | `app/build/outputs/apk/release/app-release.apk`，`147 / 1.4.7` |
+| `assembleRelease` | 通过；最终包在更新正式发布文案后重新构建 |
+| APK | `app/build/outputs/apk/release/app-release.apk`，`147 / 1.4.7`，SHA-256 `a768cae6163b149d9489d98c2269ccdea1ed36f89b6a94741235a074babf9f71` |
+| GitHub Release | `v1.4.7`，资产 `QingJi-v1.4.7-147-release.apk`，发布地址 `https://github.com/yueyinmin/QingJi-Android/releases/tag/v1.4.7` |
 
 构建环境说明：Windows 下 Gradle 偶发 `java.net.BindException: Address already in use: bind`，使用 `GRADLE_OPTS=-Djava.net.preferIPv4Stack=true` 与 `--no-daemon` 后稳定通过；未改动项目构建配置。
 
@@ -234,7 +236,7 @@
 1. 真机验收未执行：环境无真机/模拟器，需在有设备环境按第 12 节逐项验收。
 2. “时长 + 距离”组合记录模式按工单要求未实现。
 3. AI MET 建议仍是基于现有种子的估算值，不是权威测量值；已在卡片文案中标注。
-4. 未创建 GitHub Release 资产：当前环境无 `gh` CLI；本轮交付为功能分支提交与本地构建 APK。
+4. 本机无 `gh` CLI，但已通过 GitHub API 完成 `v1.4.7` Release、标签、正式安装包资产和发布文案同步；该遗留项已完成。
 
 ## 14. 结论
 
