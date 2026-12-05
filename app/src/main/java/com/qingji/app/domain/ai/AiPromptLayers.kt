@@ -42,6 +42,7 @@ object AiPromptLayers {
         if (AiDomain.NUTRITION_TARGET in domains) append("- 营养目标：目标是用户当前配置，不是历史快照；与本轮记录分开表述。\n")
         if (AiDomain.FOOD_LIBRARY in domains) append("- 食物库：允许查找候选食物；查找结果不等于已吃记录。\n")
         if (AiDomain.TRAINING in domains) append("- 训练：计划目标不得当成实际完成重量或次数。\n")
+        if (AiDomain.CUSTOM_EXERCISE in domains) append("- 自定义动作：先查同名动作；力量与有氧分别校验，字段不全不得写入。\n")
         if (AiDomain.SLEEP in domains) append("- 睡眠：跨午夜按项目日期规则归属；时长以分钟计算。\n")
         if (AiDomain.WATER in domains) append("- 饮水：“再喝/又喝”是增量，不覆盖全天总量。\n")
         if (AiDomain.WEIGHT in domains) append("- 体重：尊重同日多条策略，不把最新一条当唯一事实。\n")

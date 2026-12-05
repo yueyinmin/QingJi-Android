@@ -133,6 +133,52 @@ class TrainingRepository(
         return item
     }
 
+    /** V2：力量动作完整字段入口。手动与 AI 创建共用 Repository 层校验。 */
+    suspend fun addCustomStrengthExercise(
+        name: String,
+        category: String,
+        primaryMuscles: String,
+        equipment: String,
+        steps: String
+    ): Result<ExerciseEntity> = runCatching {
+        val validation = com.qingji.app.domain.exercise.StrengthExerciseValidator.validate(
+            name.trim(), category.trim(), primaryMuscles.trim(), equipment.trim(), steps.trim()
+        )
+        require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
+        require(exerciseDao.findAll().none { it.name.equals(name.trim(), ignoreCase = true) }) { "已有同名动作" }
+        val now = System.currentTimeMillis()
+        ExerciseEntity(
+            uuid = "user-${java.util.UUID.randomUUID()}",
+            name = name.trim(),
+            category = category.trim(),
+            primaryMuscles = primaryMuscles.trim(),
+            equipment = equipment.trim(),
+            steps = steps.trim(),
+            recordType = com.qingji.app.domain.ExerciseRecordType.STRENGTH.key,
+            isBuiltIn = false,
+            createdAt = now,
+            updatedAt = now
+        ).also { exerciseDao.insertAll(listOf(it)) }
+    }
+
+    /** V2：有氧动作完整字段入口。记录方式未选时由 Validator 归一为 minutes。 */
+    suspend fun addCustomCardioExercise(name: String, mode: String?): Result<ExerciseEntity> = runCatching {
+        val trimmed = name.trim()
+        val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(trimmed, mode)
+        require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
+        require(exerciseDao.findAll().none { it.name.equals(trimmed, ignoreCase = true) }) { "已有同名动作" }
+        val now = System.currentTimeMillis()
+        ExerciseEntity(
+            uuid = "user-${java.util.UUID.randomUUID()}",
+            name = trimmed,
+            recordType = com.qingji.app.domain.ExerciseRecordType.CARDIO.key,
+            defaultInputMode = com.qingji.app.domain.exercise.AerobicExerciseValidator.normalizeMode(mode),
+            isBuiltIn = false,
+            createdAt = now,
+            updatedAt = now
+        ).also { exerciseDao.insertAll(listOf(it)) }
+    }
+
     suspend fun toggleFavorite(uuid: String, favorite: Boolean) {
         val item = exerciseDao.findByUuid(uuid) ?: return
         exerciseDao.update(item.copy(isFavorite = favorite, updatedAt = System.currentTimeMillis()))

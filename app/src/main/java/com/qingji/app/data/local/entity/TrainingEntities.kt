@@ -49,7 +49,9 @@ data class ExerciseEntity(
      * 空串 = 未修正，运行时由 ExerciseRecordTypeMap 按 UUID 精确解析正式映射；
      * 非空 = 用户修正值优先，不被动作库分类变化覆盖。默认空串兼容历史行。
      */
-    @ColumnInfo(defaultValue = "") val recordType: String = ""
+    @ColumnInfo(defaultValue = "") val recordType: String = "",
+    /** V2：有氧动作默认记录方式；空串/未选按 minutes（时长）处理。 */
+    @ColumnInfo(defaultValue = "minutes") val defaultInputMode: String = "minutes"
 )
 
 /**

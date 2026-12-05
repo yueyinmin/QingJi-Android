@@ -184,7 +184,7 @@ class Converters {
         HealthConnectSyncLogEntity::class,
         HealthConnectDailySnapshotEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -570,7 +570,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_21_22,
                 MIGRATION_22_23,
                 MIGRATION_23_24,
-                MIGRATION_24_25
+                MIGRATION_24_25,
+                MIGRATION_25_26
             )
         }
 
@@ -1148,6 +1149,15 @@ abstract class AppDatabase : RoomDatabase() {
                     `syncedAt` INTEGER NOT NULL,
                     PRIMARY KEY(`date`)
                     )"""
+                )
+            }
+        }
+
+        /** QJ-CUSTOM-EXERCISE-V2（Room 25→26）：动作库新增有氧默认记录方式。 */
+        internal val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `exercise` ADD COLUMN `defaultInputMode` TEXT NOT NULL DEFAULT 'minutes'"
                 )
             }
         }

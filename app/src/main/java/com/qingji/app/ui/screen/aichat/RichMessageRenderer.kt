@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
 import com.qingji.app.ui.screen.aichat.action.BusinessActionCard
+import com.qingji.app.ui.screen.aichat.action.CustomExerciseActionCard
 import com.qingji.app.ui.screen.aichat.action.FoodLogActionCard
 
 import androidx.compose.foundation.background
@@ -72,6 +73,19 @@ fun RichMessageRenderer(
             val proposal = message.proposal
             if (payload == null) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else if (payload.actionType in setOf(
+                    "CUSTOM_STRENGTH_EXERCISE_ADD", "CUSTOM_CARDIO_EXERCISE_ADD"
+                ) && proposal != null) {
+                CustomExerciseActionCard(
+                    payload = payload,
+                    proposal = proposal,
+                    busy = proposalBusyId == proposal.id,
+                    onConfirm = { onConfirmProposal(proposal.id) },
+                    onEdit = { json -> onEditProposal(proposal.id, json) },
+                    onEditAndConfirm = { json -> onEditAndConfirmProposal(proposal.id, json) },
+                    onIgnore = { onIgnoreProposal(proposal.id) },
+                    modifier = modifier
+                )
             } else if (payload.actionType in setOf(
                     "WATER_ADD", "SLEEP_RECORD_CREATE", "WEIGHT_LOG_ADD", "DIARY_ADD",
                     "BODY_MEASURE_ADD", "FASTING_SET", "SELF_DISCIPLINE_CHECKIN"

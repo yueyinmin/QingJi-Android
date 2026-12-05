@@ -183,6 +183,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
     val customMessage: StateFlow<String> = _customMessage
 
     fun clearCustomMessage() { _customMessage.value = "" }
+    fun showCustomMessage(text: String) { _customMessage.value = text }
 
     /** 用户创建的力量/有氧动作（isBuiltIn=false），公共动作库不再混入。 */
     val customExercises: StateFlow<List<com.qingji.app.data.local.entity.ExerciseEntity>> =
@@ -194,6 +195,31 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
     val customPresets: StateFlow<List<com.qingji.app.data.local.entity.ExercisePreset>> =
         presets.map { list -> list.filter { it.category == com.qingji.app.domain.ExerciseCalculator.CUSTOM_CATEGORY } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** V2：按真实 recordType/正式映射拆分自定义力量与有氧动作。 */
+    val customStrengthExercises: StateFlow<List<com.qingji.app.data.local.entity.ExerciseEntity>> =
+        customExercises.map { list -> list.filterNot { com.qingji.app.domain.AerobicLibrary.isAerobic(it) } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val customCardioExercises: StateFlow<List<com.qingji.app.data.local.entity.ExerciseEntity>> =
+        customExercises.map { list -> list.filter { com.qingji.app.domain.AerobicLibrary.isAerobic(it) } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addCustomStrengthExercise(
+        name: String, category: String, primaryMuscles: String, equipment: String, steps: String,
+        onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onDone(trainingRepo.addCustomStrengthExercise(name, category, primaryMuscles, equipment, steps))
+        }
+    }
+
+    fun addCustomCardioExercise(
+        name: String, mode: String?,
+        onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
+    ) {
+        viewModelScope.launch { onDone(trainingRepo.addCustomCardioExercise(name, mode)) }
+    }
 
     fun deleteCustomExercise(uuid: String) {
         viewModelScope.launch {

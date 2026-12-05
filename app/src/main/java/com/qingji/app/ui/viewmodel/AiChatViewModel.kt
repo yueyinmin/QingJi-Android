@@ -217,6 +217,12 @@ class AiChatViewModel private constructor(
                             com.qingji.app.ai.proposal.BusinessProposalExecutor(
                                 repo, com.qingji.app.data.repository.SelfDisciplineRepository(app),
                                 AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.CustomStrengthExerciseAddProposalExecutor(
+                                trainingRepo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.CustomCardioExerciseAddProposalExecutor(
+                                trainingRepo, AppDatabase.get(app).aiProposalDao()
                             ))
             )
         }

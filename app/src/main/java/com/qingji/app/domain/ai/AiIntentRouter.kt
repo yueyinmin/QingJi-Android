@@ -2,7 +2,7 @@ package com.qingji.app.domain.ai
 
 /** V4.1：轻量意图路由。只决定任务域、最小上下文和工具白名单，不做完整大模型分类调用。 */
 enum class AiDomain {
-    CHAT, FOOD_LOG, FOOD_LIBRARY, NUTRITION_TARGET, TRAINING,
+    CHAT, FOOD_LOG, FOOD_LIBRARY, NUTRITION_TARGET, TRAINING, CUSTOM_EXERCISE,
     SLEEP, WATER, WEIGHT, SELF_DISCIPLINE, CURRENT_PENDING_PROPOSAL
 }
 
@@ -52,6 +52,15 @@ object AiIntentRouter {
             return AiIntent(
                 "FOOD_RECOMMENDATION", setOf(AiDomain.FOOD_LIBRARY, AiDomain.NUTRITION_TARGET),
                 false, setOf("get_daily_nutrition"), false
+            )
+        }
+
+        if (Regex("添加|新增|创建").containsMatchIn(q) &&
+            Regex("动作|运动|力量|有氧|哑铃|杠铃|跑步|骑行|游泳").containsMatchIn(q)
+        ) {
+            return AiIntent(
+                "ACTION_CREATE", setOf(AiDomain.CUSTOM_EXERCISE), false,
+                setOf("get_exercise_library"), true
             )
         }
 

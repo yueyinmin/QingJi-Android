@@ -54,11 +54,15 @@ fun CustomExerciseManageScreen(
     vm: ExerciseViewModel = viewModel()
 ) {
     val exercises by vm.customExercises.collectAsState()
+    val strengthExercises by vm.customStrengthExercises.collectAsState()
+    val cardioExercises by vm.customCardioExercises.collectAsState()
     val presets by vm.customPresets.collectAsState()
     val message by vm.customMessage.collectAsState()
     var query by remember { mutableStateOf("") }
     var pendingExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
     var pendingPreset by remember { mutableStateOf<ExercisePreset?>(null) }
+    var showTypeDialog by remember { mutableStateOf(false) }
+    var createKind by remember { mutableStateOf<CustomExerciseKind?>(null) }
 
     LaunchedEffect(message) {
         if (message.isNotBlank()) {
@@ -68,7 +72,12 @@ fun CustomExerciseManageScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "我的自定义动作", onBack = onBack)
+        PageTopBar(
+            title = "我的自定义动作",
+            onBack = onBack,
+            actionText = "+ 添加",
+            onAction = { showTypeDialog = true }
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -99,18 +108,23 @@ fun CustomExerciseManageScreen(
                     it.englishName.contains(q, ignoreCase = true)
             }
             SectionCard {
-                Text("自定义力量 / 有氧动作（${shownExercises.size}）", fontSize = 15.sp, color = TextPrimary)
+                Text("自定义力量动作（${strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size}）", fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
-                if (shownExercises.isEmpty()) {
-                    Text("还没有自定义动作。训练时点「添加自定义动作」即可创建。", fontSize = 12.sp, color = TextSecondary)
+                val shownStrength = strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+                if (shownStrength.isEmpty()) {
+                    Text("还没有自定义力量动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
                 }
-                shownExercises.forEach { e ->
-                    ManageRow(
-                        name = e.name,
-                        subtitle = if (com.qingji.app.domain.AerobicLibrary.isAerobic(e)) "有氧动作" else "力量动作",
-                        onDelete = { pendingExercise = e }
-                    )
+                shownStrength.forEach { e -> ManageRow(name = e.name, subtitle = "力量动作", onDelete = { pendingExercise = e }) }
+            }
+            Spacer(Modifier.height(12.dp))
+            SectionCard {
+                Text("自定义有氧动作（${cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size}）", fontSize = 15.sp, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                val shownCardio = cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+                if (shownCardio.isEmpty()) {
+                    Text("还没有自定义有氧动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
                 }
+                shownCardio.forEach { e -> ManageRow(name = e.name, subtitle = "有氧动作", onDelete = { pendingExercise = e }) }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -136,6 +150,41 @@ fun CustomExerciseManageScreen(
             }
             Spacer(Modifier.height(Dimens.FabSpace))
         }
+    }
+
+    if (showTypeDialog) {
+        AppDialog(title = "添加自定义动作", onDismiss = { showTypeDialog = false }) {
+            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showTypeDialog = false
+                    createKind = CustomExerciseKind.STRENGTH
+                }.padding(vertical = 10.dp))
+            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showTypeDialog = false
+                    createKind = CustomExerciseKind.CARDIO
+                }.padding(vertical = 10.dp))
+        }
+    }
+
+    createKind?.let { kind ->
+        CustomExerciseCreateSheet(
+            kind = kind,
+            onDismiss = { createKind = null },
+            onSave = { _, name, category, muscles, equipment, steps, mode ->
+                val done: (Result<ExerciseEntity>) -> Unit = { result ->
+                    result.fold(
+                        onSuccess = { createKind = null },
+                        onFailure = { vm.showCustomMessage(it.message ?: "添加失败") }
+                    )
+                }
+                if (kind == CustomExerciseKind.STRENGTH) {
+                    vm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
+                } else {
+                    vm.addCustomCardioExercise(name, mode, done)
+                }
+            }
+        )
     }
 
     pendingExercise?.let { e ->

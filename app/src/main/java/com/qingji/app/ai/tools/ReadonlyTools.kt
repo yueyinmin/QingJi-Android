@@ -564,6 +564,34 @@ private class GetHealthReportTool(
     }
 }
 
+
+/** V2：动作库只读查重工具。只在新增/修改动作意图下暴露。 */
+private class GetExerciseLibraryTool(
+    private val exercises: suspend () -> List<com.qingji.app.data.local.entity.ExerciseEntity>,
+    private val presets: suspend () -> List<com.qingji.app.data.local.entity.ExercisePreset>
+) : AiTool {
+    override val name = "get_exercise_library"
+    override val description = "按名称查询动作库和运动预设，判断是否已有同名动作。只读。"
+    override val parametersJson = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}},\"required\":[]}"
+    override val readOnly = true
+
+    override suspend fun execute(argumentsJson: String): String {
+        val name = runCatching { org.json.JSONObject(argumentsJson).optString("name").trim() }.getOrDefault("")
+        val actions = exercises().filter { name.isBlank() || it.name.contains(name, true) }
+        val presetRows = presets().filter { name.isBlank() || it.name.contains(name, true) }
+        return org.json.JSONObject().apply {
+            put("tool", name)
+            put("duplicates", org.json.JSONArray().also { arr ->
+                actions.forEach { arr.put(org.json.JSONObject().put("name", it.name).put("recordType", it.recordType)) }
+            })
+            put("presetDuplicates", org.json.JSONArray().also { arr ->
+                presetRows.forEach { arr.put(org.json.JSONObject().put("name", it.name).put("category", it.category)) }
+            })
+            put("readOnly", true)
+        }.toString()
+    }
+}
+
 /** 把现有 Repository 装配成只读工具注册表。 */
 class ReadonlyToolFactory(
     private val qingJiRepository: QingJiRepository,
@@ -603,6 +631,12 @@ class ReadonlyToolFactory(
         }
 
         return ToolRegistry().apply {
+        register(
+            GetExerciseLibraryTool(
+                exercises = { trainingRepository.observeExercises().first() },
+                presets = { qingJiRepository.observeExercisePresets().first() }
+            )
+        )
         register(
             GetTodaySummaryTool(
                 dailySummary = { qingJiRepository.observeDailySummary(it).first() },

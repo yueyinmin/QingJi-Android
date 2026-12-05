@@ -24,7 +24,9 @@ object AiActionCardGenerator {
 
     /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
     fun generate(question: String, answer: String, contextAnswer: String = ""): Generated? =
-        forBusinessAction(question, answer)
+        forCustomStrengthExercise(question, answer)
+            ?: forCustomCardioExercise(question, answer)
+            ?: forBusinessAction(question, answer)
             ?: forTrainingRecord(question, answer, contextAnswer)
             ?: forFoodLog(question, answer)
             ?: forCustomFood(question, answer)
@@ -44,6 +46,82 @@ object AiActionCardGenerator {
     private fun gramsFromQuestion(q: String): Double {
         val match = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
         return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
+    }
+
+    /** V2：AI 新增自定义力量动作候选。缺少字段时由卡片提示补充，不猜值。 */
+    fun forCustomStrengthExercise(question: String, answer: String): Generated? {
+        if (!Regex("添加|新增|创建").containsMatchIn(question)) return null
+        if (Regex("有氧|跑步|骑行|游泳|快走|椭圆机|划船机").containsMatchIn(question)) return null
+        val name = extractExerciseName(question)
+        val category = when {
+            Regex("胸").containsMatchIn(question) -> "chest"
+            Regex("背").containsMatchIn(question) -> "back"
+            Regex("肩|三角肌").containsMatchIn(question) -> "shoulders"
+            Regex("手臂|二头|三头").containsMatchIn(question) -> "arms"
+            Regex("腿|臀|股").containsMatchIn(question) -> "legs"
+            Regex("核心|腹").containsMatchIn(question) -> "core"
+            Regex("拉伸|柔韧").containsMatchIn(question) -> "mobility"
+            else -> ""
+        }
+        val muscles = Regex("主要(?:锻炼|训练)?([\u4e00-\u9fa5A-Za-z]+)").find(question)?.groupValues?.get(1).orEmpty()
+        val equipment = when {
+            Regex("哑铃").containsMatchIn(question) -> "哑铃"
+            Regex("杠铃").containsMatchIn(question) -> "杠铃"
+            Regex("弹力带").containsMatchIn(question) -> "弹力带"
+            Regex("徒手|自重").containsMatchIn(question) -> "徒手"
+            else -> ""
+        }
+        val validation = com.qingji.app.domain.exercise.StrengthExerciseValidator.validate(name, category, muscles, equipment, "")
+        val after = JSONObject()
+            .put("name", name).put("category", category).put("primaryMuscles", muscles)
+            .put("equipment", equipment).put("steps", "")
+            .toString()
+        return Generated(
+            payload = AiActionCardPayload(
+                actionType = "CUSTOM_STRENGTH_EXERCISE_ADD", proposalId = "", title = "新增自定义力量动作",
+                summary = if (validation.isValid) "动作信息完整，确认后写入我的自定义力量动作库。" else "还需要补充：${(validation.missingFields + validation.errors).joinToString("、")}",
+                status = "PENDING",
+                payloadJson = JSONObject().put("kind", "strength")
+                    .put("missingFields", org.json.JSONArray(validation.missingFields + validation.errors)).toString()
+            ),
+            proposalType = "CUSTOM_STRENGTH_EXERCISE_ADD", targetTable = "exercise", targetRecordId = "custom-strength-exercise",
+            afterJson = after,
+            reason = "用户明确要求新增自定义力量动作；AI 只生成候选，字段校验通过后经用户确认才写入。"
+        )
+    }
+
+    /** V2：AI 新增自定义有氧动作候选。未指定记录方式时默认 minutes。 */
+    fun forCustomCardioExercise(question: String, answer: String): Generated? {
+        if (!Regex("添加|新增|创建").containsMatchIn(question)) return null
+        if (!Regex("有氧|跑步|骑行|游泳|快走|椭圆机|划船机|跳绳|爬楼").containsMatchIn(question)) return null
+        val name = extractExerciseName(question)
+        val mode = when {
+            Regex("步数").containsMatchIn(question) -> com.qingji.app.domain.CardioInputMode.MODE_STEPS
+            Regex("公里|距离").containsMatchIn(question) -> com.qingji.app.domain.CardioInputMode.MODE_KM
+            else -> com.qingji.app.domain.CardioInputMode.MODE_MINUTES
+        }
+        val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(name, mode)
+        val after = JSONObject().put("name", name).put("mode", mode).toString()
+        return Generated(
+            payload = AiActionCardPayload(
+                actionType = "CUSTOM_CARDIO_EXERCISE_ADD", proposalId = "", title = "新增自定义有氧运动",
+                summary = if (validation.isValid) "确认后写入我的自定义有氧动作库，默认按${com.qingji.app.domain.CardioInputMode.modes().first { it.first == mode }.second}记录。" else "还需要补充：${(validation.missingFields + validation.errors).joinToString("、")}",
+                status = "PENDING",
+                payloadJson = JSONObject().put("kind", "cardio")
+                    .put("missingFields", org.json.JSONArray(validation.missingFields + validation.errors)).toString()
+            ),
+            proposalType = "CUSTOM_CARDIO_EXERCISE_ADD", targetTable = "exercise", targetRecordId = "custom-cardio-exercise",
+            afterJson = after,
+            reason = "用户明确要求新增自定义有氧运动；未指定记录方式时默认时长。"
+        )
+    }
+
+    private fun extractExerciseName(question: String): String {
+        val patterns = listOf(
+            Regex("(?:名称叫|名叫|动作叫|叫)([\u4e00-\u9fa5A-Za-z0-9]+)"),
+            Regex("(?:添加|新增|创建)(?:一个)?(?:自定义)?(?:力量动作|有氧运动|有氧动作|动作|运动)?([\u4e00-\u9fa5A-Za-z0-9]+)")
+        )
+        return patterns.firstNotNullOfOrNull { it.find(question)?.groupValues?.get(1)?.takeIf { v -> v.isNotBlank() } }.orEmpty()
     }
 
     /** V4.1：已审计业务模块的候选卡生成。只生成候选，不写库。 */
