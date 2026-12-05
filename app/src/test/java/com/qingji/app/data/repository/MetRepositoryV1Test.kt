@@ -19,7 +19,7 @@ class MetRepositoryV1Test {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val repo = HealthRepository(db)
+        val repo = HealthRepository(context, dbOverride = db)
 
         repo.saveActionMet("user-a", 4.3)
         repo.saveActionMet("user-b", 7.0)
