@@ -1,5 +1,6 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +25,10 @@ import com.qingji.app.ui.theme.TextSecondary
 @Composable
 fun MealMacroSummary(protein: Double, carb: Double, fat: Double, modifier: Modifier = Modifier) {
     val total = (protein * 4 + carb * 4 + fat * 9).takeIf { it > 0 } ?: 1.0
-    Row(modifier = modifier.fillMaxWidth()) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         MacroColumn("蛋白质", protein, protein * 4 / total, MacroProtein, Modifier.weight(1f))
         MacroColumn("碳水", carb, carb * 4 / total, MacroCarb, Modifier.weight(1f))
         MacroColumn("脂肪", fat, fat * 9 / total, MacroFat, Modifier.weight(1f))
@@ -48,7 +52,7 @@ private fun MacroColumn(
             Text("g", fontSize = 11.sp, color = TextSecondary)
         }
         Spacer(Modifier.height(4.dp))
-        ThinProgressBar(progress = ratio.toFloat().coerceIn(0f, 1f), color = color, barHeight = 5.dp)
+        ThinProgressBar(progress = ratio.toFloat().coerceIn(0f, 1f), color = color, barHeight = 4.dp)
         Spacer(Modifier.height(3.dp))
         Text("本餐摄入", fontSize = 10.sp, color = TextSecondary)
     }

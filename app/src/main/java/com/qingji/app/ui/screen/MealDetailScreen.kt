@@ -179,18 +179,13 @@ fun MealDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "AI 生成",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(QingJiGreenDark)
-                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                        text = "AI 估算",
+                        fontSize = 11.sp,
+                        color = TextSecondary
                     )
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = "这份数据是 AI 估算的，份量可能偏",
+                        text = "份量可能偏",
                         fontSize = 12.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier.weight(1f)
@@ -492,13 +487,9 @@ private fun FoodLogRow(
                 if (log.source == "text" || log.source == "image" || log.source == "voice") {
                     Spacer(Modifier.size(5.dp))
                     Text(
-                        text = "AI",
+                        text = "估算",
                         fontSize = 9.sp,
-                        color = QingJiGreenDark,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(QingJiGreenLight)
-                            .padding(horizontal = 3.dp, vertical = 1.dp)
+                        color = TextSecondary
                     )
                 }
             }
