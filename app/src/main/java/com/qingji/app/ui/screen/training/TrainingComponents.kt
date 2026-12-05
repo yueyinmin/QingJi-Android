@@ -67,6 +67,7 @@ import com.qingji.app.domain.TrainingMath
 import com.qingji.app.domain.UnifiedExerciseOption
 import com.qingji.app.domain.WorkoutSet
 import com.qingji.app.data.training.media.ExerciseMediaMapping
+import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
@@ -801,6 +802,7 @@ fun ExercisePickerSheet(
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     var typeFilter by remember { mutableStateOf<String?>(null) }
+    var showCreatorTypeDialog by remember { mutableStateOf(false) }
     val q = query.trim()
     val typed = options.filter { o ->
         when (typeFilter) {
@@ -953,13 +955,31 @@ fun ExercisePickerSheet(
                 "力量" -> CustomExerciseKind.STRENGTH
                 else -> preferredKind
             }
-            // V2.1：训练页不再走旧的「只填名称」轻量入口，统一打开完整创建表单。
+            // 生命周期 V2：全部筛选时明确选择动作类型；力量/有氧筛选直接进入对应表单。
             PrimaryButton(
                 text = "添加自定义动作",
                 icon = Icons.Filled.Add,
-                onClick = { onOpenCustomCreator(creatorKind) }
+                onClick = {
+                    if (typeFilter == null) showCreatorTypeDialog = true
+                    else onOpenCustomCreator(creatorKind)
+                }
             )
             Spacer(Modifier.height(20.dp))
+        }
+    }
+
+    if (showCreatorTypeDialog) {
+        AppDialog(title = "添加自定义动作", onDismiss = { showCreatorTypeDialog = false }) {
+            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showCreatorTypeDialog = false
+                    onOpenCustomCreator(CustomExerciseKind.STRENGTH)
+                }.padding(vertical = 10.dp))
+            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showCreatorTypeDialog = false
+                    onOpenCustomCreator(CustomExerciseKind.CARDIO)
+                }.padding(vertical = 10.dp))
         }
     }
 }

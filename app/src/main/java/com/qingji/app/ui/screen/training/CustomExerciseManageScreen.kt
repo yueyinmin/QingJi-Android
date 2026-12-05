@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.ExercisePreset
+import com.qingji.app.domain.CardioInputMode
+import com.qingji.app.domain.exercise.AerobicExerciseValidator
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
@@ -44,9 +46,8 @@ import com.qingji.app.ui.viewmodel.ExerciseViewModel
 import kotlinx.coroutines.delay
 
 /**
- * QJ-UNIFIED-REPAIR-V1：我的自定义动作统一管理。
- * 只列 isBuiltIn=false 的 ExerciseEntity 和 category=自定义 的 ExercisePreset；
- * 删除前后都走 Repository 的安全校验（系统动作、计划引用、训练草稿）。
+ * 生命周期 V2：「我的自定义动作」升级为完整管理中心。
+ * 列表项点击进入详情编辑；力量/有氧原地按 UUID 更新；删除独立确认。
  */
 @Composable
 fun CustomExerciseManageScreen(
@@ -59,16 +60,24 @@ fun CustomExerciseManageScreen(
     val presets by vm.customPresets.collectAsState()
     val message by vm.customMessage.collectAsState()
     var query by remember { mutableStateOf("") }
-    var pendingExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<ExerciseEntity?>(null) }
     var pendingPreset by remember { mutableStateOf<ExercisePreset?>(null) }
     var showTypeDialog by remember { mutableStateOf(false) }
     var createKind by remember { mutableStateOf<CustomExerciseKind?>(null) }
+    var editingExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var editingMet by remember { mutableStateOf("") }
+    var clearMetRequested by remember { mutableStateOf(false) }
 
     LaunchedEffect(message) {
         if (message.isNotBlank()) {
             delay(2500)
             vm.clearCustomMessage()
         }
+    }
+
+    LaunchedEffect(editingExercise?.uuid) {
+        clearMetRequested = false
+        editingMet = editingExercise?.let { vm.customActionMet(it.uuid)?.toString() } ?: ""
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
@@ -114,7 +123,15 @@ fun CustomExerciseManageScreen(
                 if (shownStrength.isEmpty()) {
                     Text("还没有自定义力量动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
                 }
-                shownStrength.forEach { e -> ManageRow(name = e.name, subtitle = "力量动作", onDelete = { pendingExercise = e }) }
+                shownStrength.forEach { e ->
+                    ManageRow(
+                        name = e.name,
+                        subtitle = listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
+                            .joinToString(" · ").ifBlank { "力量动作 · 点击查看详情" },
+                        onClick = { editingExercise = e },
+                        onDelete = { pendingDelete = e }
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
             SectionCard {
@@ -124,7 +141,16 @@ fun CustomExerciseManageScreen(
                 if (shownCardio.isEmpty()) {
                     Text("还没有自定义有氧动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
                 }
-                shownCardio.forEach { e -> ManageRow(name = e.name, subtitle = "有氧动作", onDelete = { pendingExercise = e }) }
+                shownCardio.forEach { e ->
+                    val modeLabel = CardioInputMode.modes()
+                        .firstOrNull { it.first == e.defaultInputMode }?.second ?: "时长"
+                    ManageRow(
+                        name = e.name,
+                        subtitle = "有氧 · $modeLabel · 点击查看详情",
+                        onClick = { editingExercise = e },
+                        onDelete = { pendingDelete = e }
+                    )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -139,6 +165,7 @@ fun CustomExerciseManageScreen(
                     ManageRow(
                         name = p.name,
                         subtitle = "MET ${p.met}",
+                        onClick = {},
                         onDelete = { pendingPreset = p }
                     )
                 }
@@ -172,7 +199,7 @@ fun CustomExerciseManageScreen(
             kind = kind,
             onDismiss = { createKind = null },
             onSave = { _, name, category, muscles, equipment, steps, mode, metRaw ->
-                val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(metRaw)
+                val metCheck = AerobicExerciseValidator.validateMet(metRaw)
                 if (metCheck.error != null) {
                     vm.showCustomMessage(metCheck.error!!)
                     return@CustomExerciseCreateSheet
@@ -186,21 +213,70 @@ fun CustomExerciseManageScreen(
                 if (kind == CustomExerciseKind.STRENGTH) {
                     vm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
                 } else {
-                    vm.addCustomCardioExercise(name, mode, metCheck.value, done)
+                    vm.addCustomCardioExercise(name, mode, metCheck.value, steps, done)
                 }
             }
         )
     }
 
-    pendingExercise?.let { e ->
+    editingExercise?.let { target ->
+        val kind = if (com.qingji.app.domain.AerobicLibrary.isAerobic(target)) {
+            CustomExerciseKind.CARDIO
+        } else {
+            CustomExerciseKind.STRENGTH
+        }
+        CustomExerciseCreateSheet(
+            kind = kind,
+            initial = target,
+            initialMet = editingMet,
+            onClearMet = if (kind == CustomExerciseKind.CARDIO) {
+                { clearMetRequested = true }
+            } else null,
+            onDismiss = { editingExercise = null },
+            onSave = { _, name, category, muscles, equipment, steps, mode, metRaw ->
+                val metCheck = AerobicExerciseValidator.validateMet(metRaw)
+                if (metCheck.error != null) {
+                    vm.showCustomMessage(metCheck.error!!)
+                    return@CustomExerciseCreateSheet
+                }
+                val done: (Result<ExerciseEntity>) -> Unit = { result ->
+                    result.fold(
+                        onSuccess = {
+                            editingExercise = null
+                            clearMetRequested = false
+                            vm.showCustomMessage("已保存自定义动作")
+                        },
+                        onFailure = { vm.showCustomMessage(it.message ?: "保存失败") }
+                    )
+                }
+                if (kind == CustomExerciseKind.STRENGTH) {
+                    vm.updateCustomStrengthExercise(
+                        target.uuid, name, category, muscles, equipment, steps, done
+                    )
+                } else {
+                    vm.updateCustomCardioExercise(
+                        target.uuid,
+                        name,
+                        mode ?: CardioInputMode.MODE_MINUTES,
+                        steps,
+                        metCheck.value,
+                        clearMetRequested,
+                        done
+                    )
+                }
+            }
+        )
+    }
+
+    pendingDelete?.let { e ->
         AppDialog(
             title = "删除自定义动作",
-            onDismiss = { pendingExercise = null },
+            onDismiss = { pendingDelete = null },
             confirmText = "删除",
             danger = true,
             onConfirm = {
                 vm.deleteCustomExercise(e.uuid)
-                pendingExercise = null
+                pendingDelete = null
             }
         ) {
             Text("确定删除「${e.name}」吗？系统动作、训练计划引用和未保存草稿中的动作不会被删除。历史训练记录保留原名称快照。", fontSize = 13.sp, color = TextSecondary)
@@ -223,9 +299,12 @@ fun CustomExerciseManageScreen(
 }
 
 @Composable
-private fun ManageRow(name: String, subtitle: String, onDelete: () -> Unit) {
+private fun ManageRow(name: String, subtitle: String, onClick: () -> Unit, onDelete: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {

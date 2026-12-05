@@ -2,6 +2,7 @@ package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,15 +42,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.local.entity.ExerciseEntity
 import com.qingji.app.data.local.entity.ExercisePreset
 import com.qingji.app.data.repository.HealthRepository
 import com.qingji.app.domain.ExerciseCalculator
+import com.qingji.app.domain.exercise.AerobicExerciseValidator
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.ExerciseIcon
-import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.TrainingExerciseThumbnail
+import com.qingji.app.ui.screen.training.CustomExerciseCreateSheet
+import com.qingji.app.ui.screen.training.CustomExerciseKind
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
@@ -92,6 +96,8 @@ fun ExercisePickerScreen(
     onOpenStrengthTraining: () -> Unit = {},
     /** 阶段 C：选力量动作 → 直接快速补记（不再只跳训练中心） */
     onOpenStrengthQuick: (String) -> Unit = {},
+    /** 生命周期 V2：从动作库创建正式动作后，进入对应记录流程 */
+    onOpenCreatedExercise: (ExerciseEntity) -> Unit = {},
     modifier: Modifier = Modifier,
     vm: ExerciseViewModel = viewModel()
 ) {
@@ -105,10 +111,8 @@ fun ExercisePickerScreen(
 
     var keyword by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(TAB_COMMON) }
-    var showNewDialog by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
-    var newMet by remember { mutableStateOf("5.0") }
-    var error by remember { mutableStateOf("") }
+    var showCreateTypeDialog by remember { mutableStateOf(false) }
+    var createKind by remember { mutableStateOf<CustomExerciseKind?>(null) }
     // 选中的训练场次 + 消耗输入弹层
     var selectedSession by remember {
         mutableStateOf<com.qingji.app.data.local.entity.WorkoutSession?>(null)
@@ -142,12 +146,7 @@ fun ExercisePickerScreen(
             title = "记录运动",
             onBack = onBack,
             actionText = "新建",
-            onAction = {
-                newName = ""
-                newMet = "5.0"
-                error = ""
-                showNewDialog = true
-            }
+            onAction = { showCreateTypeDialog = true }
         )
 
         // ---------- 固定区 2：搜索 / 分类（拍照识别已不做，入口移除）----------
@@ -332,57 +331,55 @@ fun ExercisePickerScreen(
         }
     }
 
-    // ---------- 新建自定义运动 ----------
-    if (showNewDialog) {
+    // ---------- 生命周期 V2：动作库新建统一走正式自定义动作表单 ----------
+    if (showCreateTypeDialog) {
         AppBottomSheet(
-            title = "新建运动",
-            subtitle = "自定义运动会出现在「自定义」页签里",
-            confirmText = "保存",
-            closeOnConfirm = false,
-            onConfirm = {
-                val name = newName.trim()
-                val met = newMet.toDoubleOrNull()
-                when {
-                    name.isEmpty() -> error = "先给运动起个名字"
-                    presets.any { it.name == name } -> error = "已经有同名运动了，换个名字"
-                    met == null || met !in 0.5..20.0 -> error = "MET 请填 0.5 ~ 20 之间的数字"
-                    else -> {
-                        vm.addCustomExercise(name, met)
-                        tab = TAB_CUSTOM
-                        keyword = ""
-                        error = ""
-                        showNewDialog = false
-                    }
-                }
-            },
-            onDismiss = { showNewDialog = false }
+            title = "新增自定义动作",
+            subtitle = "力量 / 有氧分开创建，保存为正式动作档案",
+            confirmText = "取消",
+            onConfirm = { showCreateTypeDialog = false },
+            onDismiss = { showCreateTypeDialog = false }
         ) {
-            LabeledTextField(
-                label = "运动名称",
-                value = newName,
-                onValueChange = { newName = it; error = "" },
-                hint = "例如：遛狗"
-            )
-            Spacer(Modifier.height(12.dp))
-            LabeledTextField(
-                label = "MET 值（不知道就填 5.0）",
-                value = newMet,
-                onValueChange = { newMet = it; error = "" },
-                hint = "5.0",
-                decimalOnly = true
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "消耗按「MET × 体重 × 时长」估算：数值越大代表越费力气。" +
-                    "快走约 3.5、慢跑约 8、跳绳约 12。",
-                fontSize = 11.sp,
-                color = TextSecondary
-            )
-            if (error.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(text = error, fontSize = 12.sp, color = DangerRed)
-            }
+            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showCreateTypeDialog = false
+                    createKind = CustomExerciseKind.STRENGTH
+                }.padding(vertical = 10.dp))
+            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+                modifier = Modifier.fillMaxWidth().clickable {
+                    showCreateTypeDialog = false
+                    createKind = CustomExerciseKind.CARDIO
+                }.padding(vertical = 10.dp))
         }
+    }
+
+    createKind?.let { kind ->
+        CustomExerciseCreateSheet(
+            kind = kind,
+            onDismiss = { createKind = null },
+            onSave = { _, name, category, muscles, equipment, steps, mode, metRaw ->
+                val metCheck = AerobicExerciseValidator.validateMet(metRaw)
+                if (metCheck.error != null) {
+                    vm.showCustomMessage(metCheck.error!!)
+                    return@CustomExerciseCreateSheet
+                }
+                val done: (Result<ExerciseEntity>) -> Unit = { result ->
+                    result.fold(
+                        onSuccess = { entity ->
+                            createKind = null
+                            keyword = ""
+                            onOpenCreatedExercise(entity)
+                        },
+                        onFailure = { vm.showCustomMessage(it.message ?: "添加失败") }
+                    )
+                }
+                if (kind == CustomExerciseKind.STRENGTH) {
+                    vm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
+                } else {
+                    vm.addCustomCardioExercise(name, mode, metCheck.value, steps, done)
+                }
+            }
+        )
     }
 
     // ---------- 2026-11-18：选训练后调整它已计入的消耗 ----------

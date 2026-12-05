@@ -433,7 +433,7 @@ fun TrainingActiveScreen(
                 if (kind == CustomExerciseKind.STRENGTH) {
                     exerciseVm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
                 } else {
-                    exerciseVm.addCustomCardioExercise(name, mode, metCheck.value, done)
+                    exerciseVm.addCustomCardioExercise(name, mode, metCheck.value, "", done)
                 }
             }
         )

@@ -77,14 +77,6 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.setExerciseFavorite(id, favorite) }
     }
 
-    /** 右上角「新建」：名称去重交给界面校验，这里只管落库。 */
-    fun addCustomExercise(name: String, met: Double, onDone: (Long) -> Unit = {}) {
-        viewModelScope.launch {
-            val id = repo.addCustomExercise(name, met)
-            onDone(id)
-        }
-    }
-
     /**
      * 保存防重（工单 §8）：同一表单连续点击只提交一次。
      * 用 AtomicBoolean 在 launch 之前就置位——协程调度有窗口，光靠 StateFlow 或
@@ -216,10 +208,34 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addCustomCardioExercise(
         name: String, mode: String?, met: Double? = null,
+        description: String = "",
         onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
     ) {
-        viewModelScope.launch { onDone(trainingRepo.addCustomCardioExercise(name, mode, met)) }
+        viewModelScope.launch { onDone(trainingRepo.addCustomCardioExercise(name, mode, met, description)) }
     }
+
+    /** 生命周期 V2：原地编辑力量动作，UUID 不变。 */
+    fun updateCustomStrengthExercise(
+        uuid: String, name: String, category: String, primaryMuscles: String,
+        equipment: String, steps: String,
+        onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onDone(trainingRepo.updateCustomStrengthExercise(uuid, name, category, primaryMuscles, equipment, steps))
+        }
+    }
+
+    /** 生命周期 V2：原地编辑有氧动作/说明/MET；clearMet=true 时清除动作级配置。 */
+    fun updateCustomCardioExercise(
+        uuid: String, name: String, mode: String, description: String, met: Double?, clearMet: Boolean,
+        onDone: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onDone(trainingRepo.updateCustomCardioExercise(uuid, name, mode, description, met, clearMet))
+        }
+    }
+
+    suspend fun customActionMet(uuid: String): Double? = trainingRepo.customActionMet(uuid)
 
     fun deleteCustomExercise(uuid: String) {
         viewModelScope.launch {

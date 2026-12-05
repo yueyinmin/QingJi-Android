@@ -132,9 +132,9 @@ class TrainingViewModel @JvmOverloads constructor(
         kotlinx.coroutines.flow.flow { emit(repo.health().typeMetDefaults()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    /** V1：动作级 MET 覆盖（自定义有氧动作），按 UUID 精确匹配。 */
+    /** 生命周期 V2：动作级 MET 覆盖实时观察；编辑/清除后新训练立即读新值，历史快照不动。 */
     val metOverrides: StateFlow<Map<String, Triple<Double, Double, Double>>> =
-        kotlinx.coroutines.flow.flow { emit(repo.health().actionMetOverrides()) }
+        repo.health().observeActionMetOverrides()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     /** 某个动作的 MET 三档：动作级覆盖优先，其次类型默认，最后兜底。 */
@@ -364,14 +364,6 @@ class TrainingViewModel @JvmOverloads constructor(
                     )
                 )
             )
-        }
-    }
-
-    /** P0 允许用户自建动作（名字唯一即可），补上动作库没收录的情况。 */
-    fun addCustomExercise(name: String, category: String) {
-        viewModelScope.launch {
-            val created = repo.addCustomExercise(name, category)
-            if (created == null) say("动作名不能为空") else addExercise(created)
         }
     }
 

@@ -894,7 +894,15 @@ fun QingJiAppRoot(
                             },
                             onOpenStrengthTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
                             // 阶段 C：力量动作直接快速补记
-                            onOpenStrengthQuick = { uuid -> navController.navigate(QingJiRoutes.strengthQuick(uuid)) }
+                            onOpenStrengthQuick = { uuid -> navController.navigate(QingJiRoutes.strengthQuick(uuid)) },
+                            onOpenCreatedExercise = { entity ->
+                                if (entity.recordType == com.qingji.app.domain.ExerciseRecordType.STRENGTH.key) {
+                                    navController.navigate(QingJiRoutes.strengthQuick(entity.uuid))
+                                } else {
+                                    trainingVm.queueExercise(entity)
+                                    navController.navigate(QingJiRoutes.TrainingActive)
+                                }
+                            }
                         )
                     }
                     composable(

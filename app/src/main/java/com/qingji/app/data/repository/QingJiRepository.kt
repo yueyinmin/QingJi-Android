@@ -440,16 +440,6 @@ class QingJiRepository(
     suspend fun setExerciseFavorite(id: Long, favorite: Boolean) =
         db.exercisePresetDao().setFavorite(id, favorite)
 
-    /** v3.3.0：右上角「新建」存一条自定义运动，用 category = 「自定义」做筛选标记。 */
-    suspend fun addCustomExercise(name: String, met: Double): Long =
-        db.exercisePresetDao().insertOne(
-            com.qingji.app.data.local.entity.ExercisePreset(
-                name = name,
-                met = met,
-                category = com.qingji.app.domain.ExerciseCalculator.CUSTOM_CATEGORY
-            )
-        )
-
     /** QJ-UNIFIED-REPAIR-V1：只删用户自建运动预设，系统预设按 category 保护。 */
     suspend fun deleteCustomExercisePreset(id: Long): Result<Unit> = runCatching {
         require(db.exercisePresetDao().deleteCustomById(id) == 1) { "只能删除自建运动预设" }

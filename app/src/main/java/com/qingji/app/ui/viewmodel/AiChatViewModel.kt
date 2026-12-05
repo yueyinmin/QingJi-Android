@@ -223,6 +223,9 @@ class AiChatViewModel private constructor(
                             ),
                             com.qingji.app.ai.proposal.CustomCardioExerciseAddProposalExecutor(
                                 trainingRepo, AppDatabase.get(app).aiProposalDao()
+                            ),
+                            com.qingji.app.ai.proposal.CustomCardioMetUpdateProposalExecutor(
+                                trainingRepo, AppDatabase.get(app).aiProposalDao()
                             ))
             )
         }
@@ -435,6 +438,41 @@ class AiChatViewModel private constructor(
         refreshProposals()
     }
 
+    /**
+     * 生命周期 V2：把「MET 应该填多少」「改成 4.3」「清除 MET」应用到待确认的有氧动作候选卡。
+     * 只改 PENDING 提案，沿用 ProposalManager.updatePending 的 CAS/幂等语义，不创建新动作。
+     */
+    private suspend fun applyPendingCustomMetRevision(proposal: com.qingji.app.data.local.ai.AiProposalEntity, question: String) {
+        val manager = proposalManager ?: return
+        val addType = com.qingji.app.ai.proposal.CustomCardioExerciseAddProposalExecutor.TYPE_ADD
+        val updateType = com.qingji.app.ai.proposal.CustomCardioMetUpdateProposalExecutor.TYPE_UPDATE
+        if (proposal.status != com.qingji.app.ai.proposal.ProposalStatus.PENDING ||
+            proposal.proposalType != addType && proposal.proposalType != updateType
+        ) return
+        val after = runCatching { org.json.JSONObject(proposal.afterJson) }.getOrNull() ?: return
+        val name = after.optString("name")
+        if (name.isBlank()) return
+        val wantsClear = Regex("清除|删除|去掉|取消|不要").containsMatchIn(question)
+        val explicit = Regex(
+            "MET\\s*(?:改成|改为|设为|填成|填|用|是|=)?\\s*([0-9]+(?:\\.[0-9]+)?)",
+            RegexOption.IGNORE_CASE
+        ).find(question)?.groupValues?.get(1)
+        val raw = if (wantsClear) "" else explicit
+            ?: com.qingji.app.domain.exercise.AerobicExerciseValidator.suggestMet(name)?.toString()
+            ?: return
+        if (wantsClear) {
+            after.put("met", "")
+            if (proposal.proposalType == updateType) after.put("clearMet", true)
+        } else {
+            val check = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(raw)
+            if (check.error != null || check.value == null) return
+            after.put("met", raw)
+            if (proposal.proposalType == updateType) after.put("clearMet", false)
+        }
+        runCatching { manager.updatePending(proposal.id, proposal.title, after.toString()) }
+        refreshProposals()
+    }
+
     private fun round1(value: Double): Double = Math.round(value * 10) / 10.0
 
     private fun lastAssistantAnswer(): String =
@@ -449,12 +487,27 @@ class AiChatViewModel private constructor(
         val intent = com.qingji.app.domain.ai.AiIntentRouter.route(
             question, _uiState.value.context, pending != null
         )
+        // MET 追问优先匹配待确认的有氧动作卡，避免生成第二张相同动作卡。
+        val metPending = _uiState.value.proposals.lastOrNull {
+            it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING &&
+                (it.proposalType == com.qingji.app.ai.proposal.CustomCardioExerciseAddProposalExecutor.TYPE_ADD ||
+                    it.proposalType == com.qingji.app.ai.proposal.CustomCardioMetUpdateProposalExecutor.TYPE_UPDATE)
+        }
+        if (intent.type == "ACTION_UPDATE" && metPending != null &&
+            Regex("MET", RegexOption.IGNORE_CASE).containsMatchIn(question)
+        ) {
+            applyPendingCustomMetRevision(metPending, question)
+            return
+        }
         if (intent.type == "ACTION_UPDATE" && pending != null) {
             applyPendingProposalRevision(pending.id, question)
             return
         }
-        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
-            question, result.answer, lastAssistantAnswer()
+        val exercises = runCatching { trainingRepo.observeExercises().first() }.getOrDefault(emptyList())
+        val currentMet = runCatching { trainingRepo.health().actionMetOverrides() }
+            .getOrDefault(emptyMap()).mapValues { it.value.second }
+        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
+            question, result.answer, lastAssistantAnswer(), exercises, currentMet
         ) ?: return
         val messageId = UUID.randomUUID().toString()
         val proposalId = "action-$messageId"
@@ -468,7 +521,7 @@ class AiChatViewModel private constructor(
                 afterJson = generated.afterJson,
                 targetTable = generated.targetTable,
                 targetRecordId = generated.targetRecordId,
-                baseVersion = 0L
+                baseVersion = generated.baseVersion
             )
             store.appendAssistantMessage(
                 messageId,

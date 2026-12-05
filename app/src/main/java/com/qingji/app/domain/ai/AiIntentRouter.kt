@@ -23,7 +23,18 @@ object AiIntentRouter {
     fun route(question: String, context: String, hasPendingProposal: Boolean): AiIntent {
         val q = question.trim()
 
-        if (hasPendingProposal && Regex("改成|改成|改为|把它|刚才那个|不要记录|取消记录|日期改|餐次改").containsMatchIn(q)) {
+        // 生命周期 V2：待确认动作候选卡的 MET 补充属于原卡片更新，不是新动作，也不是记录训练。
+        if (hasPendingProposal && Regex("MET", RegexOption.IGNORE_CASE).containsMatchIn(q) &&
+            Regex("填多少|多少|建议|推荐|改成|改为|设为|填|用|是|清除|去掉|取消|不要").containsMatchIn(q) &&
+            !Regex("是什么|含义|知识|科普|为什么").containsMatchIn(q)
+        ) {
+            return AiIntent(
+                "ACTION_UPDATE", setOf(AiDomain.CURRENT_PENDING_PROPOSAL),
+                false, emptySet(), false
+            )
+        }
+
+        if (hasPendingProposal && Regex("改成|改为|把它|刚才那个|不要记录|取消记录|日期改|餐次改").containsMatchIn(q)) {
             return AiIntent(
                 "ACTION_UPDATE", setOf(AiDomain.CURRENT_PENDING_PROPOSAL),
                 false, emptySet(), false

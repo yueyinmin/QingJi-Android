@@ -1,6 +1,7 @@
 package com.qingji.app.domain.ai
 
 import com.qingji.app.data.ai.rich.AiActionCardPayload
+import com.qingji.app.domain.AerobicLibrary
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExerciseRecordType
 import com.qingji.app.domain.WorkoutItem
@@ -19,7 +20,8 @@ object AiActionCardGenerator {
         val targetTable: String,
         val targetRecordId: String,
         val afterJson: String,
-        val reason: String
+        val reason: String,
+        val baseVersion: Long = 0L
     )
 
     /** V3.2.1：统一入口，避免依赖模型自然语言中的内部操作名。 */
@@ -31,6 +33,20 @@ object AiActionCardGenerator {
             ?: forFoodLog(question, answer)
             ?: forCustomFood(question, answer)
             ?: forTrainingPlan(question, answer)
+
+    /**
+     * 生命周期 V2：带动作库上下文的统一入口。
+     * 只有明确修改/清除已有有氧动作 MET 时才生成独立 Proposal，不与新增动作混淆。
+     */
+    fun generateWithExercises(
+        question: String,
+        answer: String,
+        contextAnswer: String,
+        exercises: List<com.qingji.app.data.local.entity.ExerciseEntity>,
+        currentMet: Map<String, Double> = emptyMap()
+    ): Generated? =
+        forCustomCardioMetUpdate(question, exercises, currentMet)
+            ?: generate(question, answer, contextAnswer)
 
     /** 有写意图但信息不足时，返回一句本地追问，避免 AI 再说“无法写入”。 */
     fun clarification(question: String): String? {
@@ -126,6 +142,73 @@ object AiActionCardGenerator {
             proposalType = "CUSTOM_CARDIO_EXERCISE_ADD", targetTable = "exercise", targetRecordId = "custom-cardio-exercise",
             afterJson = after,
             reason = "用户明确要求新增自定义有氧运动；未指定记录方式时默认时长。"
+        )
+    }
+
+    /**
+     * 生命周期 V2：修改/清除已有自定义有氧动作 MET。
+     * 只接受明确动作名 + 明确 MET 数值（或清除）；不从模糊描述猜动作。
+     */
+    fun forCustomCardioMetUpdate(
+        question: String,
+        exercises: List<com.qingji.app.data.local.entity.ExerciseEntity>,
+        currentMet: Map<String, Double> = emptyMap()
+    ): Generated? {
+        val q = question.trim()
+        if (Regex("添加|新增|创建").containsMatchIn(q)) return null
+        if (!Regex("MET", RegexOption.IGNORE_CASE).containsMatchIn(q)) return null
+        if (!Regex("修改|改|设为|设置|更新|填|清除|删除|去掉|取消").containsMatchIn(q)) return null
+        val candidates = exercises.filter {
+            !it.isBuiltIn && it.recordType == ExerciseRecordType.CARDIO.key
+        }
+        if (candidates.isEmpty()) return null
+        val mentioned = candidates.filter { q.contains(it.name) || AerobicLibrary.sameCanonicalName(q, it.name) }
+        val target = mentioned.singleOrNull() ?: return null
+
+        val clear = Regex("清除|删除|去掉|取消").containsMatchIn(q)
+        val raw = Regex(
+            "MET\\s*(?:改成|改为|设为|填成|填为|填|用|是|=)?\\s*([0-9]+(?:\\.[0-9]+)?)",
+            RegexOption.IGNORE_CASE
+        ).find(q)?.groupValues?.get(1)
+        if (!clear && raw == null) return null
+        val metCheck = if (clear) null else
+            com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(raw)
+        if (!clear && (metCheck == null || metCheck.value == null || metCheck.error != null)) return null
+
+        val metRaw = if (clear) "" else raw.orEmpty()
+        val before = currentMet[target.uuid]
+        val action = if (clear) "清除" else "修改为 ${metCheck!!.value}"
+        val after = JSONObject()
+            .put("uuid", target.uuid)
+            .put("name", target.name)
+            .put("mode", target.defaultInputMode)
+            .put("description", target.steps)
+            .put("met", metRaw)
+            .put("clearMet", clear)
+            .toString()
+        val baseVersion = com.qingji.app.ai.proposal.CustomCardioMetUpdateProposalExecutor.versionOf(target)
+        return Generated(
+            payload = AiActionCardPayload(
+                actionType = "CUSTOM_CARDIO_MET_UPDATE",
+                proposalId = "",
+                title = "修改 ${target.name} 的 MET",
+                summary = "${target.name} 的动作级 MET 将$action。${if (before != null) "当前 $before；" else ""}仅影响未来训练估算，历史记录不回算。",
+                status = "PENDING",
+                payloadJson = JSONObject()
+                    .put("kind", "met-update")
+                    .put("name", target.name)
+                    .put("beforeMet", before ?: JSONObject.NULL)
+                    .put("met", metRaw)
+                    .put("clearMet", clear)
+                    .put("metSource", if (clear) "用户要求清除" else "用户指定")
+                    .toString()
+            ),
+            proposalType = "CUSTOM_CARDIO_MET_UPDATE",
+            targetTable = "exercise_calorie_config",
+            targetRecordId = target.uuid,
+            afterJson = after,
+            reason = "用户明确要求修改已有自定义有氧动作 MET；按 UUID 绑定，确认后经 Repository 原地更新。",
+            baseVersion = baseVersion
         )
     }
 

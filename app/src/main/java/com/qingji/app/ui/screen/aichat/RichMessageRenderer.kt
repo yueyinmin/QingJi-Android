@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
 import com.qingji.app.ui.screen.aichat.action.BusinessActionCard
+import com.qingji.app.ui.screen.aichat.action.CustomCardioMetUpdateActionCard
 import com.qingji.app.ui.screen.aichat.action.CustomExerciseActionCard
 import com.qingji.app.ui.screen.aichat.action.FoodLogActionCard
 
@@ -73,6 +74,17 @@ fun RichMessageRenderer(
             val proposal = message.proposal
             if (payload == null) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
+            } else if (payload.actionType == "CUSTOM_CARDIO_MET_UPDATE" && proposal != null) {
+                CustomCardioMetUpdateActionCard(
+                    payload = payload,
+                    proposal = proposal,
+                    busy = proposalBusyId == proposal.id,
+                    onConfirm = { onConfirmProposal(proposal.id) },
+                    onEdit = { json -> onEditProposal(proposal.id, json) },
+                    onEditAndConfirm = { json -> onEditAndConfirmProposal(proposal.id, json) },
+                    onIgnore = { onIgnoreProposal(proposal.id) },
+                    modifier = modifier
+                )
             } else if (payload.actionType in setOf(
                     "CUSTOM_STRENGTH_EXERCISE_ADD", "CUSTOM_CARDIO_EXERCISE_ADD"
                 ) && proposal != null) {

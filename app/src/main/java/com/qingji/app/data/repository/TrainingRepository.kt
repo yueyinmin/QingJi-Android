@@ -49,7 +49,9 @@ class TrainingRepository(
     /** V2.1阶段A4 同款测试注入：独立 Room 实例，生产不传。 */
     dbOverride: AppDatabase? = null,
     /** B1.1.1 测试注入：保存事务内的钩子，生产为空。用于模拟慢保存/数据库异常。 */
-    private val saveHook: suspend () -> Unit = {}
+    private val saveHook: suspend () -> Unit = {},
+    /** 生命周期 V2 测试注入：MET 写入钩子。真实 Room 事务内抛错验证动作+MET 一起回滚。 */
+    private val metHook: suspend () -> Unit = {}
 ) {
 
     private val db = dbOverride ?: AppDatabase.get(context)
@@ -65,7 +67,7 @@ class TrainingRepository(
     private val exerciseLogDao = db.exerciseLogDao()
 
     /** 健康体系 V1.0：统一运动消耗账本（结算/删除联动都在这里做）。 */
-    private val healthRepository = HealthRepository(context, dbOverride = dbOverride)
+    private val healthRepository = HealthRepository(context, dbOverride = db)
 
     /** 进行中草稿与 kg/lb 偏好（SharedPreferences，不进数据库）。 */
     val draftStore = WorkoutDraftStore(context)
@@ -114,24 +116,14 @@ class TrainingRepository(
         }
     }
 
-    suspend fun addCustomExercise(name: String, category: String): ExerciseEntity? {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return null
-        // 名字唯一索引：同名就改成直接复用已有的那条，别让界面崩在 SQLiteConstraintException
-        val existing = exerciseDao.findAll().firstOrNull { it.name == trimmed }
-        if (existing != null) return existing
-        val now = System.currentTimeMillis()
-        val item = ExerciseEntity(
-            uuid = "user-${java.util.UUID.randomUUID()}",
-            name = trimmed,
-            category = category.ifBlank { TrainingSeed.CORE },
-            isBuiltIn = false,
-            createdAt = now,
-            updatedAt = now
-        )
-        exerciseDao.insertAll(listOf(item))
-        return item
-    }
+    /**
+     * 生命周期 V2：按 UUID 精确读取自定义动作。
+     * AI MET Proposal 用它绑定目标；不返回内置动作。
+     */
+    suspend fun findCustomExercise(uuid: String): ExerciseEntity? =
+        exerciseDao.findByUuid(uuid)?.takeIf { !it.isBuiltIn }
+
+    suspend fun customActionMet(uuid: String): Double? = health().actionMetValue(uuid)
 
     /** V2：力量动作完整字段入口。手动与 AI 创建共用 Repository 层校验。 */
     suspend fun addCustomStrengthExercise(
@@ -165,16 +157,22 @@ class TrainingRepository(
     suspend fun addCustomCardioExercise(
         name: String,
         mode: String?,
-        met: Double? = null
+        met: Double? = null,
+        description: String = ""
     ): Result<ExerciseEntity> = runCatching {
         val trimmed = name.trim()
         val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(trimmed, mode)
         require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
+        if (met != null) {
+            val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(met.toString())
+            require(metCheck.error == null) { metCheck.error!! }
+        }
         require(exerciseDao.findAll().none { it.name.equals(trimmed, ignoreCase = true) }) { "已有同名动作" }
         val now = System.currentTimeMillis()
         val entity = ExerciseEntity(
             uuid = "user-${java.util.UUID.randomUUID()}",
             name = trimmed,
+            steps = description.trim(),
             recordType = com.qingji.app.domain.ExerciseRecordType.CARDIO.key,
             defaultInputMode = com.qingji.app.domain.exercise.AerobicExerciseValidator.normalizeMode(mode),
             isBuiltIn = false,
@@ -183,9 +181,89 @@ class TrainingRepository(
         )
         db.withTransaction {
             exerciseDao.insertAll(listOf(entity))
+            metHook()
             if (met != null) health().saveActionMet(entity.uuid, met)
         }
         entity
+    }
+
+    /**
+     * 生命周期 V2：原地编辑力量动作，保留 UUID。旧 OTHER 动作补齐必填字段后转为 STRENGTH。
+     */
+    suspend fun updateCustomStrengthExercise(
+        uuid: String,
+        name: String,
+        category: String,
+        primaryMuscles: String,
+        equipment: String,
+        steps: String
+    ): Result<ExerciseEntity> = runCatching {
+        val current = exerciseDao.findByUuid(uuid) ?: throw IllegalStateException("动作不存在或已被删除")
+        require(!current.isBuiltIn) { "系统动作不能编辑" }
+        val resolved = TrainingItemMapper.resolveType(current.recordType, current)
+        require(resolved == com.qingji.app.domain.ExerciseRecordType.STRENGTH ||
+            resolved == com.qingji.app.domain.ExerciseRecordType.OTHER) { "该动作不是力量动作" }
+        val validation = com.qingji.app.domain.exercise.StrengthExerciseValidator.validate(
+            name.trim(), category.trim(), primaryMuscles.trim(), equipment.trim(), steps.trim()
+        )
+        require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
+        require(exerciseDao.findAll().none {
+            it.uuid != uuid && it.name.equals(name.trim(), ignoreCase = true)
+        }) { "已有同名动作" }
+        val updated = current.copy(
+            name = name.trim(),
+            category = category.trim(),
+            primaryMuscles = primaryMuscles.trim(),
+            equipment = equipment.trim(),
+            steps = steps.trim(),
+            recordType = com.qingji.app.domain.ExerciseRecordType.STRENGTH.key,
+            updatedAt = System.currentTimeMillis()
+        )
+        exerciseDao.update(updated)
+        updated
+    }
+
+    /**
+     * 生命周期 V2：原地编辑有氧动作和动作级 MET，保留 UUID。
+     * @param met null 表示保留原 MET；需要清除时传 clearMet=true。
+     */
+    suspend fun updateCustomCardioExercise(
+        uuid: String,
+        name: String,
+        mode: String?,
+        description: String = "",
+        met: Double? = null,
+        clearMet: Boolean = false
+    ): Result<ExerciseEntity> = runCatching {
+        val current = exerciseDao.findByUuid(uuid) ?: throw IllegalStateException("动作不存在或已被删除")
+        require(!current.isBuiltIn) { "系统动作不能编辑" }
+        require(TrainingItemMapper.resolveType(current.recordType, current) ==
+            com.qingji.app.domain.ExerciseRecordType.CARDIO) { "该动作不是有氧动作" }
+        val validation = com.qingji.app.domain.exercise.AerobicExerciseValidator.validate(name.trim(), mode)
+        require(validation.isValid) { validation.missingFields.plus(validation.errors).joinToString("、") }
+        require(exerciseDao.findAll().none {
+            it.uuid != uuid && it.name.equals(name.trim(), ignoreCase = true)
+        }) { "已有同名动作" }
+        if (met != null) {
+            val metCheck = com.qingji.app.domain.exercise.AerobicExerciseValidator.validateMet(met.toString())
+            require(metCheck.error == null) { metCheck.error!! }
+        }
+        val normalized = com.qingji.app.domain.exercise.AerobicExerciseValidator.normalizeMode(mode)
+        val updated = current.copy(
+            name = name.trim(),
+            steps = description.trim(),
+            defaultInputMode = normalized,
+            updatedAt = System.currentTimeMillis()
+        )
+        db.withTransaction {
+            exerciseDao.update(updated)
+            metHook()
+            when {
+                clearMet -> health().deleteActionMet(uuid)
+                met != null -> health().saveActionMet(uuid, met)
+            }
+        }
+        updated
     }
 
     suspend fun toggleFavorite(uuid: String, favorite: Boolean) {
@@ -211,6 +289,7 @@ class TrainingRepository(
             val inDraft = draftStore.load()?.exercises?.any { it.exerciseUuid == uuid } == true
             require(!inDraft) { "该动作正在未保存的训练中使用，请先完成或丢弃草稿" }
             exerciseDao.deleteCustom(uuid)
+            metHook()
             health().deleteActionMet(uuid)
         }
     }

@@ -81,19 +81,37 @@ class HealthRepository(
             it.exerciseId to Triple(it.metLow, it.metModerate, it.metHigh)
         }
 
-    /** V1：保存动作级 MET。insertMissing 保持幂等，不覆盖已有有效配置。 */
+    /** 生命周期 V2：观察动作级 MET，编辑保存后训练页立即读到新值。 */
+    fun observeActionMetOverrides(): Flow<Map<String, Triple<Double, Double, Double>>> =
+        configDao.observeAllActionOverrides().map { rows ->
+            rows.associate { it.exerciseId to Triple(it.metLow, it.metModerate, it.metHigh) }
+        }
+
+    /** 生命周期 V2：读取单个动作当前的动作级 MET（没有配置返回 null）。 */
+    suspend fun actionMetValue(exerciseId: String): Double? =
+        configDao.findByExerciseId(exerciseId)?.metModerate
+
+    /**
+     * 生命周期 V2：按动作 UUID 幂等保存/更新 MET。
+     * 创建与编辑共用同一 UUID；同一动作只保留一行配置，不覆盖其他动作。
+     */
     suspend fun saveActionMet(exerciseId: String, met: Double) {
         val rounded = kotlin.math.round(met * 100.0) / 100.0
+        val existing = configDao.findByExerciseIdAny(exerciseId)
+        if (existing != null) {
+            configDao.updateActionMet(exerciseId, rounded, "用户自定义有氧动作", "met-v2")
+            return
+        }
         configDao.insertMissing(
             listOf(
-                com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity(
+                ExerciseCalorieConfigEntity(
                     exerciseId = exerciseId,
                     activityType = "custom_cardio",
                     metLow = rounded,
                     metModerate = rounded,
                     metHigh = rounded,
                     source = "用户自定义有氧动作",
-                    version = "met-v1",
+                    version = "met-v2",
                     isEnabled = true
                 )
             )

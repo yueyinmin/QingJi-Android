@@ -45,15 +45,17 @@ fun CustomExerciseActionCard(
     onIgnore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val initial = remember(proposal.id) { runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: JSONObject() }
+    // 生命周期 V2：原候选卡被对话式补充后 afterJson/updatedAt 会变化，卡片必须重新回显。
+    val cardKey = "${proposal.id}:${proposal.updatedAt}"
+    val initial = remember(cardKey) { runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: JSONObject() }
     val isStrength = payload.actionType == "CUSTOM_STRENGTH_EXERCISE_ADD"
-    var name by remember(proposal.id) { mutableStateOf(initial.optString("name")) }
-    var category by remember(proposal.id) { mutableStateOf(initial.optString("category").ifBlank { TrainingSeed.CHEST }) }
-    var muscles by remember(proposal.id) { mutableStateOf(initial.optString("primaryMuscles")) }
-    var equipment by remember(proposal.id) { mutableStateOf(initial.optString("equipment")) }
-    var steps by remember(proposal.id) { mutableStateOf(initial.optString("steps")) }
-    var mode by remember(proposal.id) { mutableStateOf(AerobicExerciseValidator.normalizeMode(initial.optString("mode").ifBlank { null })) }
-    var met by remember(proposal.id) { mutableStateOf(initial.optString("met")) }
+    var name by remember(cardKey) { mutableStateOf(initial.optString("name")) }
+    var category by remember(cardKey) { mutableStateOf(initial.optString("category").ifBlank { TrainingSeed.CHEST }) }
+    var muscles by remember(cardKey) { mutableStateOf(initial.optString("primaryMuscles")) }
+    var equipment by remember(cardKey) { mutableStateOf(initial.optString("equipment")) }
+    var steps by remember(cardKey) { mutableStateOf(initial.optString("steps")) }
+    var mode by remember(cardKey) { mutableStateOf(AerobicExerciseValidator.normalizeMode(initial.optString("mode").ifBlank { null })) }
+    var met by remember(cardKey) { mutableStateOf(initial.optString("met")) }
     val metIsSuggestion = runCatching { JSONObject(payload.payloadJson).optBoolean("metIsSuggestion") }.getOrDefault(false)
 
     val metCheck = AerobicExerciseValidator.validateMet(met)

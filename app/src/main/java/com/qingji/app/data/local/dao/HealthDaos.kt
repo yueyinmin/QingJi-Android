@@ -20,6 +20,24 @@ interface ExerciseCalorieConfigDao {
     @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId != '' AND isEnabled = 1")
     suspend fun findAllActionOverrides(): List<com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity>
 
+    /** 生命周期 V2：动作级 MET 变化后训练页要实时刷新，不能只在 ViewModel 创建时读一次。 */
+    @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId != '' AND isEnabled = 1")
+    fun observeAllActionOverrides(): Flow<List<com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity>>
+
+    /** 修改 MET 时按 UUID 精确更新；含被禁用的旧配置，避免重复插入。 */
+    @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId = :exerciseId LIMIT 1")
+    suspend fun findByExerciseIdAny(exerciseId: String): com.qingji.app.data.local.entity.ExerciseCalorieConfigEntity?
+
+    @Query(
+        """
+        UPDATE exercise_calorie_config
+        SET metLow = :met, metModerate = :met, metHigh = :met,
+            source = :source, version = :version, isEnabled = 1
+        WHERE exerciseId = :exerciseId
+        """
+    )
+    suspend fun updateActionMet(exerciseId: String, met: Double, source: String, version: String): Int
+
     /** 删除自定义动作时只清该动作自己的 MET 配置。 */
     @Query("DELETE FROM exercise_calorie_config WHERE exerciseId = :exerciseId")
     suspend fun deleteByExerciseId(exerciseId: String)

@@ -139,9 +139,7 @@ class ProposalManager(
         val executor = executors.firstOrNull { proposal.proposalType in it.supportedTypes }
             ?: return failWithoutExecution(proposal, key, "NO_EXECUTOR", "提案类型未注册执行器")
 
-        if (!executor.targetExists(proposal) ||
-            executor.currentVersion(proposal) != proposal.baseVersion.toLong()
-        ) {
+        if (!executor.targetExists(proposal) || !versionMatches(proposal, executor)) {
             return markStale(proposal, key, "版本不匹配或目标不存在")
         }
 
@@ -249,12 +247,22 @@ class ProposalManager(
             }
             val executor = executors.firstOrNull { proposal.proposalType in it.supportedTypes }
                 ?: return@forEach
-            if (!executor.targetExists(proposal) ||
-                executor.currentVersion(proposal) != proposal.baseVersion.toLong()
-            ) {
+            if (!executor.targetExists(proposal) || !versionMatches(proposal, executor)) {
                 displayDao.updateProposalStatus(proposal.id, ProposalStatus.STALE, now)
             }
         }
+    }
+
+    /**
+     * 新建类提案的 baseVersion=0，目标此时还不存在，执行器返回 null 属于正常；
+     * 更新类提案仍必须严格匹配当前版本。
+     */
+    private suspend fun versionMatches(
+        proposal: AiProposalEntity,
+        executor: ProposalExecutor
+    ): Boolean {
+        val current = executor.currentVersion(proposal) ?: return proposal.baseVersion == 0
+        return current == proposal.baseVersion.toLong()
     }
 
     private suspend fun existingResult(proposal: AiProposalEntity): ProposalResult {

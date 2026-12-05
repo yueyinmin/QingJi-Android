@@ -12,9 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,20 +35,29 @@ import com.qingji.app.ui.theme.TextSecondary
 
 enum class CustomExerciseKind { STRENGTH, CARDIO }
 
-/** V2：我的自定义动作页统一创建入口。力量与有氧字段、校验各自独立。 */
+/**
+ * V2/生命周期 V2：管理与训练页共用的正式动作表单。
+ * initial != null 时进入详情编辑：字段完整回显，保存按原 UUID 更新，不删除重建。
+ */
 @Composable
 fun CustomExerciseCreateSheet(
     kind: CustomExerciseKind,
     onDismiss: () -> Unit,
-    onSave: (CustomExerciseKind, String, String, String, String, String, String?, String?) -> Unit
+    onSave: (CustomExerciseKind, String, String, String, String, String, String?, String?) -> Unit,
+    initial: ExerciseEntity? = null,
+    initialMet: String? = null,
+    onClearMet: (() -> Unit)? = null
 ) {
-    var name by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(TrainingSeed.CHEST) }
-    var primaryMuscles by remember { mutableStateOf("") }
-    var equipment by remember { mutableStateOf("") }
-    var steps by remember { mutableStateOf("") }
-    var mode by remember { mutableStateOf(CardioInputMode.MODE_MINUTES) }
-    var met by remember { mutableStateOf("") }
+    val editing = initial != null
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var category by remember { mutableStateOf(initial?.category?.takeIf { it.isNotBlank() } ?: TrainingSeed.CHEST) }
+    var primaryMuscles by remember { mutableStateOf(initial?.primaryMuscles.orEmpty()) }
+    var equipment by remember { mutableStateOf(initial?.equipment.orEmpty()) }
+    var steps by remember { mutableStateOf(initial?.steps.orEmpty()) }
+    var mode by remember {
+        mutableStateOf(initial?.defaultInputMode?.takeIf { it.isNotBlank() } ?: CardioInputMode.MODE_MINUTES)
+    }
+    var met by remember { mutableStateOf(initialMet.orEmpty()) }
     var message by remember { mutableStateOf("") }
 
     val nameFocus = remember { FocusRequester() }
@@ -74,14 +83,20 @@ fun CustomExerciseCreateSheet(
     }
 
     AppBottomSheet(
-        title = if (kind == CustomExerciseKind.STRENGTH) "新增力量动作" else "新增有氧运动",
-        subtitle = if (kind == CustomExerciseKind.STRENGTH) "按力量动作库字段创建" else "按有氧动作库字段创建",
-        confirmText = "保存",
+        title = when {
+            editing && kind == CustomExerciseKind.STRENGTH -> "编辑力量动作"
+            editing -> "编辑有氧运动"
+            kind == CustomExerciseKind.STRENGTH -> "新增力量动作"
+            else -> "新增有氧运动"
+        },
+        subtitle = if (editing) "修改后仍使用原动作 UUID；历史训练记录保持原样" else
+            if (kind == CustomExerciseKind.STRENGTH) "按力量动作库字段创建" else "按有氧动作库字段创建",
+        confirmText = if (editing) "保存修改" else "保存",
         onConfirm = {
             if (!validate()) return@AppBottomSheet
             onSave(
                 kind,
-                name,
+                name.trim(),
                 category,
                 primaryMuscles,
                 equipment,
@@ -95,6 +110,10 @@ fun CustomExerciseCreateSheet(
         onDismiss = onDismiss
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (editing) {
+                Text("动作 UUID：${initial?.uuid.orEmpty()}", fontSize = 10.sp, color = TextSecondary)
+                Spacer(Modifier.height(8.dp))
+            }
             Field("动作名称", name, { name = it; message = "" }, nameFocus, "例如：哑铃侧平举")
             Spacer(Modifier.height(8.dp))
 
@@ -153,10 +172,24 @@ fun CustomExerciseCreateSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(4.dp))
+                if (editing && onClearMet != null) {
+                    Text(
+                        "清除动作级 MET",
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier.clickable {
+                            met = ""
+                            onClearMet()
+                        }
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Text(
-                    "MET 用于估算运动能量消耗，实际消耗会受到体重、运动强度和个人差异影响。留空则沿用系统默认或人工确认。",
+                    "MET 用于估算运动能量消耗，实际消耗会受到体重、运动强度和个人差异影响。留空则保留原配置或沿用系统默认。",
                     fontSize = 10.sp, color = TextSecondary
                 )
+                Spacer(Modifier.height(10.dp))
+                Field("动作说明（可不填）", steps, { steps = it; message = "" }, stepsFocus, "例如：跑步机快走，坡度 3", minLines = 2)
             }
 
             if (message.isNotBlank()) {
