@@ -48,6 +48,7 @@ class BackupRollbackB112Test {
 
     @Before
     fun setUp() {
+        com.qingji.app.testutil.RobolectricDataStoreReset.resetSettingsDataStore()
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java)
             .allowMainThreadQueries().build()
         repo = TrainingRepository(ctx, refreshHook = { _, _ -> }, dbOverride = db)

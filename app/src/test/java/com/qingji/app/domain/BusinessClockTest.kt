@@ -23,6 +23,7 @@ class BusinessClockTest {
 
     @Before
     fun setUp() {
+        com.qingji.app.testutil.RobolectricDataStoreReset.resetSettingsDataStore()
         context = ApplicationProvider.getApplicationContext()
         // 模拟用户在海外、系统时区与记录时区不同的场景
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
