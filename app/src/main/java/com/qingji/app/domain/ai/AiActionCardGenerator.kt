@@ -42,7 +42,7 @@ object AiActionCardGenerator {
     }
 
     private fun gramsFromQuestion(q: String): Double {
-        val match = Regex("(\\d+(?:\\.\\d+)?)\\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
+        val match = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE).find(q)
         return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
     }
 
@@ -53,7 +53,7 @@ object AiActionCardGenerator {
         if (!write) return null
 
         if (Regex("喝.*水|饮水|水.*毫升|水.*ml", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
-            val ml = Regex("(\\d+)\\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 200
+            val ml = Regex("(\\d+)\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 200
             return Generated(
                 AiActionCardPayload("WATER_ADD", "", "记录饮水", "新增 $ml ml 饮水；按增量记录，不覆盖全天总量。", "PENDING", "{}"),
                 "WATER_ADD", "water_log", "water-record",
@@ -62,8 +62,8 @@ object AiActionCardGenerator {
             )
         }
         if (Regex("睡|睡眠|昨晚").containsMatchIn(question)) {
-            val hours = Regex("(\\d+(?:\\.\\d+)?)\\\s*(?:个)?小时").find(question)?.groupValues?.get(1)?.toDoubleOrNull()
-            val minutes = Regex("(\\d+)\\\s*分钟").find(question)?.groupValues?.get(1)?.toIntOrNull()
+            val hours = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:个)?小时").find(question)?.groupValues?.get(1)?.toDoubleOrNull()
+            val minutes = Regex("(\\d+)\\s*分钟").find(question)?.groupValues?.get(1)?.toIntOrNull()
             val duration = minutes ?: hours?.let { (it * 60).toInt() } ?: 0
             if (duration <= 0) return null
             return Generated(
@@ -74,7 +74,7 @@ object AiActionCardGenerator {
             )
         }
         if (Regex("体重|称重|公斤|kg", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
-            val kg = Regex("(\\d+(?:\\.\\d+)?)\\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+            val kg = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
             return Generated(
                 AiActionCardPayload("WEIGHT_LOG_ADD", "", "记录体重", "体重 $kg kg；按现有同日多条策略保存。", "PENDING", "{}"),
                 "WEIGHT_LOG_ADD", "weight_log", "weight-record",
@@ -180,12 +180,12 @@ object AiActionCardGenerator {
 
     private fun hasWriteIntent(q: String): Boolean = listOf("记下来", "记录一下", "帮我记", "帮我记录", "计入", "添加", "加入", "记录到", "加到").any { q.contains(it) }
     private fun hasMeal(q: String): Boolean = Regex("早餐|午餐|晚餐|加餐").containsMatchIn(q)
-    private fun hasAmount(q: String): Boolean = Regex("\\d+\\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
+    private fun hasAmount(q: String): Boolean = Regex("\\d+\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
 
     fun forCustomFood(question: String, answer: String): Generated? {
         if (!Regex("自定义食物|食物库").containsMatchIn(question)) return null
         val name = extractName(question, answer) ?: return null
-        val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
+        val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull()
         val kcalPer100g = if (kcalPerServing != null && kcalPerServing > 0) kcalPerServing / 2.5 else 160.0
         val after = JSONObject()
@@ -232,7 +232,7 @@ object AiActionCardGenerator {
             else -> "lunch"
         }
         val name = foodName
-        val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
+        val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull() ?: 400.0
         val after = JSONObject()
             .put("date", java.time.LocalDate.now().toString())
