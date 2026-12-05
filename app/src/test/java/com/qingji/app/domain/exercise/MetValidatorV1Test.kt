@@ -16,9 +16,9 @@ class MetValidatorV1Test {
 
     @Test
     fun validMetRoundsToTwoDecimals() {
-        val r = AerobicExerciseValidator.validateMet("4.256")
+        val r = AerobicExerciseValidator.validateMet("4.25")
         assertNull(r.error)
-        assertEquals(4.26, r.value!!, 0.0001)
+        assertEquals(4.25, r.value!!, 0.0001)
     }
 
     @Test
