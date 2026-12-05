@@ -255,7 +255,7 @@ fun AiChatScreen(
                     title = nudge.title,
                     body = nudge.body,
                     canAnalyze = nudge.needsAnalysis,
-                    enabled = !state.isRunning,
+                    askEnabled = !state.isRunning,
                     onAsk = { vm.askAboutNudge() },
                     onDismiss = { vm.dismissNudge() }
                 )
