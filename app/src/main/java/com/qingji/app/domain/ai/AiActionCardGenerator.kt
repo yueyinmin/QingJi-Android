@@ -64,7 +64,8 @@ object AiActionCardGenerator {
         if (Regex("睡|睡眠|昨晚").containsMatchIn(question)) {
             val hours = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:个)?小时").find(question)?.groupValues?.get(1)?.toDoubleOrNull()
             val minutes = Regex("(\\d+)\\s*分钟").find(question)?.groupValues?.get(1)?.toIntOrNull()
-            val duration = minutes ?: hours?.let { (it * 60).toInt() } ?: 0
+            val chineseMinutes = chineseHoursToMinutes(question)
+            val duration = minutes ?: chineseMinutes ?: hours?.let { (it * 60).toInt() } ?: 0
             if (duration <= 0) return null
             return Generated(
                 AiActionCardPayload("SLEEP_RECORD_CREATE", "", "记录睡眠", "睡眠时长 $duration 分钟；按项目日期规则归属。", "PENDING", "{}"),
@@ -118,6 +119,14 @@ object AiActionCardGenerator {
             )
         }
         return null
+    }
+
+    private fun chineseHoursToMinutes(q: String): Int? {
+        val map = mapOf("一" to 1, "二" to 2, "两" to 2, "三" to 3, "四" to 4, "五" to 5,
+            "六" to 6, "七" to 7, "八" to 8, "九" to 9, "十" to 10)
+        val m = Regex("([一二两三四五六七八九十])个?半小时").find(q) ?: return null
+        val h = map[m.groupValues[1]] ?: return null
+        return h * 60 + 30
     }
 
     private fun isTrainingIntent(q: String): Boolean =

@@ -10,6 +10,7 @@ import com.qingji.app.data.remote.ai.AiToolDefinition
  *
  * 只注入当前任务必需的信息：日期、任务类型、页面入口、少量摘要和工具清单。
  * 不把聊天全文、全部业务数据或推断塞进上下文。
+ * V4.1：所有业务候选由用户确认后执行，AI 不直接写库。
  */
 class ContextBuilder(
     private val maxSummaryChars: Int = 1200,
@@ -58,6 +59,7 @@ class ContextBuilder(
             val domainPrompt = com.qingji.app.domain.ai.AiPromptLayers.domain(intent?.domains ?: emptySet())
             if (domainPrompt.isNotBlank()) append(domainPrompt).append("\n\n")
             append("当前日期：").append(request.date).append('\n')
+            append("任务类型：").append(request.taskType).append('\n')
             append("页面入口：").append(pageLine.removePrefix("页面入口：")).append("\n\n")
             append("可用只读工具：\n").append(toolLines).append("\n\n")
             append("上下文摘要（只代表给定范围）：\n").append(summary).append("\n\n")
