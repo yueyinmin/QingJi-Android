@@ -1238,8 +1238,8 @@ class QingJiRepository(
     suspend fun addWater(ml: Int, date: LocalDate) {
         if (ml <= 0) return
         val row = WaterLog(date = date, ml = ml)
-        val id = db.waterLogDao().insert(row)
-        com.qingji.app.healthconnect.HealthConnectWriteBack.water(context, row.copy(id = id))
+        db.waterLogDao().insert(row)
+        com.qingji.app.healthconnect.HealthConnectWriteBack.water(context, row)
         db.usageStatDao().increment(date, "water")
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
