@@ -51,6 +51,7 @@ object AiActionCardGenerator {
     /** V2：AI 新增自定义力量动作候选。缺少字段时由卡片提示补充，不猜值。 */
     fun forCustomStrengthExercise(question: String, answer: String): Generated? {
         if (!Regex("添加|新增|创建").containsMatchIn(question)) return null
+        if (!Regex("力量|哑铃|杠铃|卧推|深蹲|硬拉|侧平举|划船").containsMatchIn(question)) return null
         if (Regex("有氧|跑步|骑行|游泳|快走|椭圆机|划船机").containsMatchIn(question)) return null
         val name = extractExerciseName(question)
         val category = when {

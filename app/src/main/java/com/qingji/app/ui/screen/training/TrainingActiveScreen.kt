@@ -92,6 +92,11 @@ fun TrainingActiveScreen(
     val settleWeight by vm.settleWeight.collectAsState()
     val metDefaults by vm.metDefaults.collectAsState()
     var showPicker by remember { mutableStateOf(false) }
+    var customCreateKind by remember { mutableStateOf<CustomExerciseKind?>(null) }
+    val preferredCustomKind = remember(draft?.exercises) {
+        if (draft?.exercises?.lastOrNull()?.recordType == com.qingji.app.domain.ExerciseRecordType.CARDIO.key)
+            CustomExerciseKind.CARDIO else CustomExerciseKind.STRENGTH
+    }
     var showDiscard by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
     // 2026-11-18：改时长 / 改补记日期的滚轮弹层
@@ -288,6 +293,7 @@ fun TrainingActiveScreen(
                         NonStrengthEditorCard(
                             draft = e,
                             type = type,
+                            defaultInputMode = entity?.defaultInputMode.orEmpty(),
                             vm = vm,
                             onRemoveExercise = { vm.removeExercise(e.key) }
                         )
@@ -394,8 +400,35 @@ fun TrainingActiveScreen(
                     if (entity != null) vm.addExercise(entity)
                 }
             },
-            onAddCustom = { name, category -> vm.addCustomExercise(name, category) },
+            preferredKind = preferredCustomKind,
+            onOpenCustomCreator = { kind ->
+                showPicker = false
+                customCreateKind = kind
+            },
             onDismiss = { showPicker = false }
+        )
+    }
+
+    customCreateKind?.let { kind ->
+        CustomExerciseCreateSheet(
+            kind = kind,
+            onDismiss = { customCreateKind = null },
+            onSave = { _, name, category, muscles, equipment, steps, mode ->
+                val done: (Result<com.qingji.app.data.local.entity.ExerciseEntity>) -> Unit = { result ->
+                    result.fold(
+                        onSuccess = { entity ->
+                            vm.addExercise(entity)
+                            customCreateKind = null
+                        },
+                        onFailure = { exerciseVm.showCustomMessage(it.message ?: "添加失败") }
+                    )
+                }
+                if (kind == CustomExerciseKind.STRENGTH) {
+                    exerciseVm.addCustomStrengthExercise(name, category, muscles, equipment, steps, done)
+                } else {
+                    exerciseVm.addCustomCardioExercise(name, mode, done)
+                }
+            }
         )
     }
 
@@ -450,6 +483,7 @@ fun TrainingActiveScreen(
 private fun NonStrengthEditorCard(
     draft: DraftExercise,
     type: ExerciseRecordType,
+    defaultInputMode: String = "",
     vm: TrainingViewModel,
     onRemoveExercise: () -> Unit
 ) {
@@ -539,13 +573,20 @@ private fun NonStrengthEditorCard(
 
     // 2026-11-24：步行类有氧可选时长/步数/公里；固定器械类只时长。
     // 回填时按「当初真填的原始值」判断，绝不从时长反推一个假步数。
+    val distanceModes = setOf(
+        com.qingji.app.domain.CardioInputMode.MODE_STEPS,
+        com.qingji.app.domain.CardioInputMode.MODE_KM
+    )
+    // V2.1：自定义有氧动作使用动作自身的 defaultInputMode，而不是内置 UUID 白名单。
     val canChooseMode = type == ExerciseRecordType.CARDIO &&
-        com.qingji.app.domain.CardioInputMode.supportsDistanceModes(draft.exerciseUuid)
+        (com.qingji.app.domain.CardioInputMode.supportsDistanceModes(draft.exerciseUuid) ||
+            defaultInputMode in distanceModes)
     var cardioMode by remember(draft.key) {
         mutableStateOf(
             when {
                 (cardio?.steps ?: 0) > 0 -> com.qingji.app.domain.CardioInputMode.MODE_STEPS
                 (cardio?.distanceMeters ?: 0.0) > 0.0 -> com.qingji.app.domain.CardioInputMode.MODE_KM
+                defaultInputMode in distanceModes -> defaultInputMode
                 else -> com.qingji.app.domain.CardioInputMode.MODE_MINUTES
             }
         )

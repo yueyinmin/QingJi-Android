@@ -794,14 +794,13 @@ fun MuscleCategoryTabs(
 fun ExercisePickerSheet(
     options: List<UnifiedExerciseOption>,
     onPickOption: (UnifiedExerciseOption) -> Unit,
-    onAddCustom: (String, String) -> Unit,
+    preferredKind: CustomExerciseKind = CustomExerciseKind.STRENGTH,
+    onOpenCustomCreator: (CustomExerciseKind) -> Unit,
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
     var typeFilter by remember { mutableStateOf<String?>(null) }
-    var showCustom by remember { mutableStateOf(false) }
-    var customName by remember { mutableStateOf("") }
     val q = query.trim()
     val typed = options.filter { o ->
         when (typeFilter) {
@@ -949,42 +948,17 @@ fun ExercisePickerSheet(
             }
 
             Spacer(Modifier.height(8.dp))
-            if (showCustom) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicTextField(
-                        value = customName,
-                        onValueChange = { customName = it },
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .background(DividerColor.copy(alpha = 0.45f))
-                            .padding(10.dp),
-                        decorationBox = { inner ->
-                            if (customName.isEmpty()) Text("动作名称", fontSize = TextSizes.Caption, color = TextSecondary)
-                            inner()
-                        }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = {
-                        if (customName.isNotBlank()) {
-                            onAddCustom(customName, category ?: TrainingSeed.CORE)
-                            customName = ""
-                            showCustom = false
-                            onDismiss()
-                        }
-                    }) { Text("添加", fontSize = TextSizes.Body) }
-                }
-            } else {
-                // v1.4.2（工单四）：主要操作改一级按钮——主题色实心 + 白色文字/加号，
-                // 文案更直白，用户一眼知道这是可点的主入口（T09）
-                PrimaryButton(
-                    text = "添加自定义动作",
-                    icon = Icons.Filled.Add,
-                    onClick = { showCustom = true }
-                )
+            val creatorKind = when (typeFilter) {
+                "有氧" -> CustomExerciseKind.CARDIO
+                "力量" -> CustomExerciseKind.STRENGTH
+                else -> preferredKind
             }
+            // V2.1：训练页不再走旧的「只填名称」轻量入口，统一打开完整创建表单。
+            PrimaryButton(
+                text = "添加自定义动作",
+                icon = Icons.Filled.Add,
+                onClick = { onOpenCustomCreator(creatorKind) }
+            )
             Spacer(Modifier.height(20.dp))
         }
     }
