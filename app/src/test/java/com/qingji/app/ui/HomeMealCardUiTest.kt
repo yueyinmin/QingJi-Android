@@ -29,6 +29,19 @@ class HomeMealCardUiTest {
     }
 
     @Test
+    fun `餐次卡每条食物都有常驻可见删除按钮并二次确认`() {
+        val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        // 常驻 IconButton，不依赖左滑手势露出。
+        assertTrue(source.contains("IconButton("))
+        assertTrue(source.contains("Icons.Filled.Delete"))
+        assertTrue(source.contains("contentDescription = \"删除\${log.foodName"))
+        // 误触保护：点击后先弹确认框，确认后才真删。
+        assertTrue(source.contains("pendingDeleteLog = log"))
+        assertTrue(source.contains("删除这条食物记录？"))
+        assertTrue(source.contains("onDelete(target.id)"))
+    }
+
+    @Test
     fun `首页普通列表不外露待核对和AI标签`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
         assertFalse(source.contains("⚠待核对"))

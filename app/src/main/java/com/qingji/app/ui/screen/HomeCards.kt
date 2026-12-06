@@ -31,12 +31,14 @@ import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -516,6 +518,8 @@ internal fun MealCard(
     // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
     var selectedFoodId by remember { mutableStateOf<Long?>(null) }
     var editingLog by remember { mutableStateOf<FoodLog?>(null) }
+    // 常驻删除按钮点一下先确认，避免误触直接删掉记录。
+    var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
     val foodIds = items.map { it.id }
     val rowRequesters = remember(foodIds) {
         foodIds.associateWith { BringIntoViewRequester() }
@@ -708,9 +712,9 @@ internal fun MealCard(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                com.qingji.app.ui.components.SwipeToRevealDelete(
-                    onDelete = { onDelete(log.id) }
-                ) {
+                // 常驻删除按钮：用户多次反馈左滑隐藏式删除在首页看不到。
+                // 真实场景里餐次列表嵌在滚动 Column 中，横向手势被父级拦截，
+                // 删除区永远露不出来。这里改为直接可见的图标按钮，一眼就能看到、点到。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -758,8 +762,19 @@ internal fun MealCard(
                         fontSize = 13.sp,
                         color = TextPrimary
                     )
+                    Spacer(Modifier.size(4.dp))
+                    IconButton(
+                        onClick = { pendingDeleteLog = log },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "删除${log.foodName.ifBlank { "食物" }}",
+                            tint = Color(0xFFD64545),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
-                }   // SwipeToRevealDelete content
                 Spacer(Modifier.height(8.dp))
             }
             // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
@@ -786,6 +801,25 @@ internal fun MealCard(
                 onSave = { updated ->
                     onEditLog(updated)
                     editingLog = null
+                }
+            )
+        }
+
+        pendingDeleteLog?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteLog = null },
+                containerColor = Color.White,
+                shape = RoundedCornerShape(18.dp),
+                title = { Text("删除这条食物记录？") },
+                text = { Text("「${target.foodName.ifBlank { "未命名食物" }}」删除后不可恢复。") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        onDelete(target.id)
+                        pendingDeleteLog = null
+                    }) { Text("删除", color = Color(0xFFD64545)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteLog = null }) { Text("取消") }
                 }
             )
         }
