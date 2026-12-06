@@ -5,23 +5,26 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,28 +37,30 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private sealed interface SwipeEvent {
+    data class Drag(val x: Float) : SwipeEvent
+    data class Settle(val x: Float) : SwipeEvent
+}
+
 /**
  * ============================================================
- * 左滑删除（v2.9）
+ * 左滑删除：稳定版
  * ------------------------------------------------------------
- * 之前每条记录右侧都挂一个「×」小按钮：既占地方又容易误触。
- * 现在改成左滑露出删除按钮：
+ * 用户在账本里见到的交互：手指左滑 → 右侧露出红色「删除」按钮 → 点击确认。
+ * 首页餐次卡此前多次返工仍“看不到删除按钮”，根因有两处：
  *
- * - 拖动时带**阻尼**（手指每移动 1px，内容只跟 0.55px——有"拖着涩"的手感）；
- * - 松手后用弹簧回弹或吸附到全开位（阻尼弹簧，会轻轻弹一下）；
- * - 露出后点红色区域执行删除；
- * - 向右滑回或点击内容区域都会收回。
+ * 1. 旧实现用 `scope.launch { offsetX.snapTo(...) }` 处理每一次拖动事件。
+ *    快速滑动时多个协程并发写入同一个 Animatable，读到的都是旧值，位移互相覆盖，
+ *    最终 offset 可能仍接近 0，松手后 settle 直接弹回，看起来就是“没反应”。
+ *    现在手势里只做串行浮点累加，位移/回弹事件交给唯一消费者串行处理。
+ * 2. 旧实现用 `detectHorizontalDragGestures`，手机上稍有上下抖动就会判为无效手势。
+ *    现在只在 |dx| > |dy| 时接管横向位移；竖向位移留给父级列表滚动。
  *
- * 用法：把原来「Row(内容) + 删除按钮」直接套进来：
- * ```
- * SwipeToRevealDelete(onDelete = { vm.delete(id) }) {
- *     MyRowContent()
- * }
- * ```
+ * 行为：左滑超过 45% 吸附全开并露出删除按钮；右滑或点内容收回；点红色区域删除。
  * ============================================================
  */
 @Composable
@@ -68,9 +73,38 @@ fun SwipeToRevealDelete(
 ) {
     val density = LocalDensity.current
     val maxSwipePx = with(density) { 112.dp.toPx() }
-    val scope = rememberCoroutineScope()
+    val revealThreshold = maxSwipePx * 0.45f
     val offsetX = remember { Animatable(0f) }
+    // 手势回调处于 Compose 的 restricted suspension 作用域，不能直接 snapTo/animateTo。
+    // CONFLATED Channel 只保留最新事件；单一消费者串行写入，彻底消除协程竞态。
+    val events = remember { Channel<SwipeEvent>(Channel.CONFLATED) }
     var revealed by remember { mutableStateOf(false) }
+
+    suspend fun settle(from: Float) {
+        offsetX.snapTo(from)
+        val target = if (from <= -revealThreshold) -maxSwipePx else 0f
+        offsetX.animateTo(
+            targetValue = target,
+            animationSpec = spring(
+                dampingRatio = 0.75f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        )
+        revealed = target != 0f
+        if (target == 0f) offsetX.snapTo(0f)
+    }
+
+    LaunchedEffect(Unit) {
+        for (event in events) {
+            when (event) {
+                is SwipeEvent.Drag -> {
+                    offsetX.snapTo(event.x)
+                    revealed = event.x <= -revealThreshold
+                }
+                is SwipeEvent.Settle -> settle(event.x)
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -85,76 +119,72 @@ fun SwipeToRevealDelete(
                     Color(0xFFD64545),
                     RoundedCornerShape(cornerRadius)
                 )
-                .clickable(enabled = revealed) { onDelete() },
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 18.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "删除",
-                    tint = Color.White
-                )
-                Spacer(Modifier.padding(horizontal = 3.dp))
-                Text(
-                    text = "删除",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White
-                )
-            }
-        }
+        )
 
         // ---------- 前景：内容本体，横向拖动 ----------
-        // v1.1.1 修复：前景必须自带不透明底色（CardWhite）。
-        // 之前前景是透明的，红色删除区恒透出来——首页第一次出现食物条目时
-        // 表现成「整条红色盖住文字」，像误触发了删除。
-        // 加了底色后：正常态白底盖红，只有左滑移开才露出红色删除区。
-        fun settle() {
-            scope.launch {
-                val target =
-                    if (abs(offsetX.value) > maxSwipePx * 0.45f) -maxSwipePx else 0f
-                offsetX.animateTo(
-                    targetValue = target,
-                    animationSpec = spring(
-                        dampingRatio = 0.75f,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                )
-                revealed = target != 0f
-                if (target == 0f) offsetX.snapTo(0f)
-            }
-        }
-
+        // 前景必须自带不透明底色（CardWhite），否则红色删除区会恒透出来。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(CardWhite)
-                .clickable(enabled = revealed) {
-                    scope.launch {
-                        offsetX.animateTo(0f)
-                        revealed = false
-                    }
-                }
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                // 前景不再挂 clickable：它会盖住露出的红色区域，点「删除」被吞掉。
+                // 露出后点内容收回改由下面的手势识别（无拖动的 tap）处理。
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onHorizontalDrag = { change, dragAmount ->
-                            change.consume()
-                            scope.launch {
-                                // 左滑露出删除；右滑复位。阻尼 0.55。
-                                val next = offsetX.value + dragAmount * 0.55f
-                                offsetX.snapTo(next.coerceIn(-maxSwipePx, 0f))
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // 普通局部变量串行累加，彻底避开 Animatable 的并发读写。
+                        var dragX = offsetX.value
+                        var moved = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val dx = change.position.x - change.previousPosition.x
+                            val dy = change.position.y - change.previousPosition.y
+                            if (abs(dx) > abs(dy)) {
+                                moved = true
+                                change.consume()
+                                dragX = (dragX + dx * 0.55f).coerceIn(-maxSwipePx, 0f)
+                                events.trySend(SwipeEvent.Drag(dragX))
                             }
-                        },
-                        onDragEnd = { settle() },
-                        onDragCancel = { settle() }
-                    )
+                        }
+                        // 露出状态下轻点内容 = 收回；真正拖动则按位移吸附。
+                        val target = if (!moved && dragX < 0f) 0f else dragX
+                        events.trySend(SwipeEvent.Settle(target))
+                    }
                 }
         ) {
             content()
+        }
+
+        // ---------- 删除按钮：露出时放到最上层，保证一定点得到 ----------
+        // 之前把 clickable 挂在底层红色 Box 上，前景节点的命中区域会吞掉点击，
+        // 导致“按钮看得见但点不动”。这里单独放一个最上层 Box，只在 revealed 时存在。
+        if (revealed) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(112.dp)
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "删除",
+                        tint = Color.White
+                    )
+                    Spacer(Modifier.padding(horizontal = 3.dp))
+                    Text(
+                        text = "删除",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                }
+            }
         }
     }
 }

@@ -23,7 +23,9 @@ class HomeMealCardUiTest {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         assertTrue(source.contains("Icons.Filled.Delete"))
         assertTrue(source.contains("text = \"删除\""))
-        assertTrue(source.contains("clickable(enabled = revealed)"))
+        // 删除按钮露出后单独放在最上层，不再依赖底层 Box 的 enabled clickable。
+        assertTrue(source.contains("if (revealed)"))
+        assertTrue(source.contains("clickable { onDelete() }"))
     }
 
     @Test
