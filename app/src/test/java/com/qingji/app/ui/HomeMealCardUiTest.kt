@@ -29,13 +29,14 @@ class HomeMealCardUiTest {
     }
 
     @Test
-    fun `餐次卡每条食物都有常驻可见删除按钮并二次确认`() {
+    fun `餐次卡每条食物左滑露出删除并二次确认`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        // 常驻 IconButton，不依赖左滑手势露出。
-        assertTrue(source.contains("IconButton("))
-        assertTrue(source.contains("Icons.Filled.Delete"))
-        assertTrue(source.contains("contentDescription = \"删除\${log.foodName"))
-        // 误触保护：点击后先弹确认框，确认后才真删。
+        // 按用户要求恢复左滑：每条食物包一层 SwipeToRevealDelete，左滑露出删除。
+        assertTrue(source.contains("SwipeToRevealDelete("))
+        assertTrue(source.contains("onDelete = { pendingDeleteLog = log }"))
+        // 不能再有常驻删除图标（太拥挤，用户明确否决）。
+        assertFalse(source.contains("IconButton("))
+        // 误触保护：点删除后先弹确认框，确认后才真删。
         assertTrue(source.contains("pendingDeleteLog = log"))
         assertTrue(source.contains("删除这条食物记录？"))
         assertTrue(source.contains("onDelete(target.id)"))

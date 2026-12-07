@@ -31,14 +31,12 @@ import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -712,9 +710,13 @@ internal fun MealCard(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                // 常驻删除按钮：用户多次反馈左滑隐藏式删除在首页看不到。
-                // 真实场景里餐次列表嵌在滚动 Column 中，横向手势被父级拦截，
-                // 删除区永远露不出来。这里改为直接可见的图标按钮，一眼就能看到、点到。
+                // 左滑删除（QJ-HOME-MEAL-CARD-SWIPE-V3）：按用户要求恢复「左滑露出、右滑收回」。
+                // 常驻图标太拥挤已废弃。手势冲突由组件内部的方向锁定解决：
+                // 竖滑交还父级整页滚动，横滑锁死并消费事件，删除区稳定露出。
+                com.qingji.app.ui.components.SwipeToRevealDelete(
+                    onDelete = { pendingDeleteLog = log },
+                    cornerRadius = 8.dp
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -762,19 +764,9 @@ internal fun MealCard(
                         fontSize = 13.sp,
                         color = TextPrimary
                     )
-                    Spacer(Modifier.size(4.dp))
-                    IconButton(
-                        onClick = { pendingDeleteLog = log },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "删除${log.foodName.ifBlank { "食物" }}",
-                            tint = Color(0xFFD64545),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Spacer(Modifier.size(14.dp))
                 }
+                }   // SwipeToRevealDelete content 结束
                 Spacer(Modifier.height(8.dp))
             }
             // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」

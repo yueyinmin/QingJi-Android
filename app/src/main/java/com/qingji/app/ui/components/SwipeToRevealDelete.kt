@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,19 +49,23 @@ private sealed interface SwipeEvent {
 
 /**
  * ============================================================
- * 左滑删除：稳定版
+ * 左滑删除：方向锁定版（QJ-HOME-MEAL-CARD-SWIPE-V3）
  * ------------------------------------------------------------
- * 用户在账本里见到的交互：手指左滑 → 右侧露出红色「删除」按钮 → 点击确认。
- * 首页餐次卡此前多次返工仍“看不到删除按钮”，根因有两处：
+ * 交互：手指左滑 → 右侧露出红色删除按钮 → 点按钮弹确认；右滑或点内容收回。
  *
- * 1. 旧实现用 `scope.launch { offsetX.snapTo(...) }` 处理每一次拖动事件。
- *    快速滑动时多个协程并发写入同一个 Animatable，读到的都是旧值，位移互相覆盖，
- *    最终 offset 可能仍接近 0，松手后 settle 直接弹回，看起来就是“没反应”。
- *    现在手势里只做串行浮点累加，位移/回弹事件交给唯一消费者串行处理。
- * 2. 旧实现用 `detectHorizontalDragGestures`，手机上稍有上下抖动就会判为无效手势。
- *    现在只在 |dx| > |dy| 时接管横向位移；竖向位移留给父级列表滚动。
+ * 为什么之前首页滑不出来（根因，别再踩）：
+ *   首页餐次卡嵌在整页 verticalScroll 里。旧版逐帧判断 |dx|>|dy|，
+ *   第一帧若是斜着动（dy 略大）就不消费事件，父级滚动立刻抢走手势，
+ *   之后再横滑已经来不及 —— 删除区永远露不出来。
+ *   自定义食物库用的是 LazyColumn，自带嵌套滚动协调，所以同一个组件在那里能用。
  *
- * 行为：左滑超过 45% 吸附全开并露出删除按钮；右滑或点内容收回；点红色区域删除。
+ * 本版修法（GitHub / 官方 AnchoredDraggable 的通用做法）：
+ *   1. 方向锁定：按下后累计位移超过 touchSlop 时只判定一次方向，
+ *      之后整个手势锁死为「横向」或「竖向」，不再逐帧改判。
+ *   2. 锁定横向后消费所有后续事件，父级 verticalScroll 看不到，抢不走手势。
+ *   3. 锁定竖向则完全不消费，事件原样交还给父级滚动列表。
+ *   4. 位移不再乘 0.55 衰减，跟手；松手按位移阈值吸附全开或回弹。
+ *   5. 手势里只做串行浮点累加，位移/回弹交给唯一消费者，避免协程并发覆盖。
  * ============================================================
  */
 @Composable
@@ -68,7 +73,7 @@ fun SwipeToRevealDelete(
     modifier: Modifier = Modifier,
     onDelete: () -> Unit,
     /** 删除按钮的圆角跟随外层卡片风格 */
-    cornerRadius: androidx.compose.ui.unit.Dp = 14.dp,
+    cornerRadius: Dp = 14.dp,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -131,10 +136,15 @@ fun SwipeToRevealDelete(
                 // 前景不再挂 clickable：它会盖住露出的红色区域，点「删除」被吞掉。
                 // 露出后点内容收回改由下面的手势识别（无拖动的 tap）处理。
                 .pointerInput(Unit) {
+                    // touchSlop 从 pointerInput 作用域取（项目 foundation 版本无 LocalViewConfiguration）
+                    val touchSlop = viewConfiguration.touchSlop.toFloat()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // 普通局部变量串行累加，彻底避开 Animatable 的并发读写。
                         var dragX = offsetX.value
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        // 0 = 未定；1 = 横向（自己处理）；2 = 竖向（交还父级滚动）
+                        var orientation = 0
                         var moved = false
                         while (true) {
                             val event = awaitPointerEvent()
@@ -142,14 +152,26 @@ fun SwipeToRevealDelete(
                             if (!change.pressed) break
                             val dx = change.position.x - change.previousPosition.x
                             val dy = change.position.y - change.previousPosition.y
-                            if (abs(dx) > abs(dy)) {
+                            totalDx += dx
+                            totalDy += dy
+
+                            // 只在第一次超过 touchSlop 时判定方向，之后锁死。
+                            if (orientation == 0 &&
+                                (abs(totalDx) >= touchSlop || abs(totalDy) >= touchSlop)
+                            ) {
+                                orientation = if (abs(totalDx) > abs(totalDy)) 1 else 2
+                            }
+
+                            if (orientation == 1) {
+                                // 横向：消费事件，父级 verticalScroll 抢不走。
                                 moved = true
                                 change.consume()
-                                dragX = (dragX + dx * 0.55f).coerceIn(-maxSwipePx, 0f)
+                                dragX = (dragX + dx).coerceIn(-maxSwipePx, 0f)
                                 events.trySend(SwipeEvent.Drag(dragX))
                             }
+                            // orientation == 2 时什么都不做：不消费，让父级列表正常滚动。
                         }
-                        // 露出状态下轻点内容 = 收回；真正拖动则按位移吸附。
+                        // 未产生位移的轻点：已露出则收回，未露出保持。
                         val target = if (!moved && dragX < 0f) 0f else dragX
                         events.trySend(SwipeEvent.Settle(target))
                     }
