@@ -30,7 +30,7 @@
 e: agents-core_release.kotlin_module Module was compiled with an incompatible version of Kotlin.
    The binary version of its metadata is 2.3.0, expected version is 2.0.0.
 ```
-同时报错的还有 `ktor-client-core`、`ktor-client-content-negotiation`、`okio-jvm`（metadata 2.2.0）、`prompt-executor-*`、`agents-features-*` 共 38 个模块。
+同时报错的还有 `ktor-client-core`、`ktor-client-content-negotiation`、`okio-jvm`（metadata 2.2.0）、`prompt-executor-*`、`agents-features-*` 等 30 余个模块。
 
 **升到 Kotlin 2.3.10 后第一个新错**：
 ```

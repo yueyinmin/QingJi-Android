@@ -46,7 +46,7 @@ AiChatScreen
 | 4 | 是否能够正确取消请求 | **能**，但只停协程、不清中间态 | `AiChatViewModel.cancel()` → `job.cancel()` + 写「已取消」气泡 |
 | 5 | 是否能够处理中断和恢复 | **任务级不能**；提案级能 | 全仓库无 `AgentTask`/`Checkpoint`/`TaskManager`（grep 零命中）；`ProposalManager.recoverExecuting()/reconcile()` 只覆盖提案 |
 | 6 | 模型输出与工具结果是否严格区分 | **是** | `TrustLabel{FACT,CALCULATED,INFERRED,UNKNOWN,SUGGESTION}`；工具结果 JSON 带 `source:"FACT"`+`dataRange`；`AgentResponseParser.parse(hasToolEvidence)` |
-| 7 | 是否能展示真实执行进度 | **不能，当前是假状态** | `stageLabel` 全仓库只有 4 处赋值，唯一「进行中」文案是发送时写死的 `"已收到，正在理解需求"`（`AiChatViewModel.kt:777`），此后不再更新 |
+| 7 | 是否能展示真实执行进度 | **不能，当前是假状态** | `stageLabel` 全仓库只有 4 处出现（1 处声明 + 3 处赋值），唯一「进行中」文案是发送时写死的 `"已收到，正在理解需求"`（`AiChatViewModel.kt:777`），此后不再更新 |
 | 8 | 是否存在直接 DAO 写入入口 | **AI 包内没有**（grep `dao().insert/update` 零命中） | 写入只经 `ProposalExecutor` → Repository |
 | 9 | ProposalManager 是否覆盖所有业务写 | **覆盖 16 类**，但不是工单列的全部 | 见 §4；缺 `HEALTH_GOAL_UPDATE`、`TRAINING_PLAN_UPDATE` |
 | 10 | 模型 Provider 是否真正可替换 | **接口可替换，实现只有一个** | `interface AiProvider`（generate/stream/testConnection/capabilities）；唯一实现 `OpenAiCompatibleProvider`（26.7 KB）；在 3 处 `= OpenAiCompatibleProvider()` 硬默认构造 |
