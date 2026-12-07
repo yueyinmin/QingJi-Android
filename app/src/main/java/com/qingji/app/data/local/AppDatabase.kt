@@ -10,6 +10,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.qingji.app.data.local.dao.AiConfigDao
 import com.qingji.app.data.local.dao.HealthConnectDailySnapshotDao
+import com.qingji.app.data.local.dao.ExternalHealthRecordDao
 import com.qingji.app.data.local.dao.HealthConnectSyncRecordDao
 import com.qingji.app.data.local.dao.HealthConnectSyncStateDao
 import com.qingji.app.data.local.dao.HealthConnectSyncLogDao
@@ -91,6 +92,7 @@ import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.DailyHealthSummaryEntity
 import com.qingji.app.data.local.entity.AiProposalExecutionEntity
 import com.qingji.app.data.local.entity.HealthConnectDailySnapshotEntity
+import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncRecordEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncStateEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncLogEntity
@@ -182,9 +184,11 @@ class Converters {
         HealthConnectSyncRecordEntity::class,
         HealthConnectSyncStateEntity::class,
         HealthConnectSyncLogEntity::class,
-        HealthConnectDailySnapshotEntity::class
+        HealthConnectDailySnapshotEntity::class,
+        // QJ-HEALTH-PLATFORM-V3（Room 26→27）：外部健康记录级存储，旧表一列不动
+        ExternalHealthRecordEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -194,6 +198,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun healthConnectSyncRecordDao(): HealthConnectSyncRecordDao
     abstract fun healthConnectSyncStateDao(): HealthConnectSyncStateDao
     abstract fun healthConnectSyncLogDao(): HealthConnectSyncLogDao
+
+    /** QJ-HEALTH-PLATFORM-V3：记录级外部健康数据。 */
+    abstract fun externalHealthRecordDao(): ExternalHealthRecordDao
 
     abstract fun userProfileDao(): UserProfileDao
     abstract fun weightLogDao(): WeightLogDao
@@ -571,7 +578,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_22_23,
                 MIGRATION_23_24,
                 MIGRATION_24_25,
-                MIGRATION_25_26
+                MIGRATION_25_26,
+                MIGRATION_26_27
             )
         }
 
@@ -1158,6 +1166,53 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE `exercise` ADD COLUMN `defaultInputMode` TEXT NOT NULL DEFAULT 'minutes'"
+                )
+            }
+        }
+
+        /**
+         * 26 → 27：QJ-HEALTH-PLATFORM-V3 外部健康记录级存储。
+         *
+         * 只有 CREATE TABLE / CREATE INDEX，26 版所有表和数据一列不动。
+         * 列顺序、DEFAULT 与 [ExternalHealthRecordEntity] 逐字一致。
+         */
+        internal val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `external_health_record` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`recordType` TEXT NOT NULL, " +
+                        "`recordDate` TEXT NOT NULL, " +
+                        "`sourcePackage` TEXT NOT NULL, " +
+                        "`externalRecordId` TEXT NOT NULL, " +
+                        "`fingerprint` TEXT NOT NULL, " +
+                        "`startTime` INTEGER NOT NULL DEFAULT 0, " +
+                        "`endTime` INTEGER NOT NULL DEFAULT 0, " +
+                        "`primaryValue` REAL NOT NULL DEFAULT 0.0, " +
+                        "`secondaryValue` REAL, " +
+                        "`tertiaryValue` REAL, " +
+                        "`unit` TEXT NOT NULL DEFAULT '', " +
+                        "`extraJson` TEXT NOT NULL DEFAULT '', " +
+                        "`lastModifiedTime` INTEGER NOT NULL DEFAULT 0, " +
+                        "`deletedAt` INTEGER, " +
+                        "`importedAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_external_health_record_fingerprint` " +
+                        "ON `external_health_record` (`fingerprint`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_external_health_record_recordDate_recordType` " +
+                        "ON `external_health_record` (`recordDate`, `recordType`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS " +
+                        "`index_external_health_record_recordType_sourcePackage_externalRecordId` " +
+                        "ON `external_health_record` (`recordType`, `sourcePackage`, `externalRecordId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_external_health_record_deletedAt` " +
+                        "ON `external_health_record` (`deletedAt`)"
                 )
             }
         }
