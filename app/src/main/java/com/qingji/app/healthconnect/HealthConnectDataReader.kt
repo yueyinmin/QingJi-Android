@@ -1,61 +1,73 @@
 package com.qingji.app.healthconnect
 
-import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.NutritionRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.reflect.KClass
 
-/** 单次读出的健康快照；所有来源来自 Health Connect DataOrigin，不伪造。 */
-data class HealthConnectDailySnapshot(
-    val date: LocalDate,
-    val steps: Long = 0,
-    val distanceMeters: Double = 0.0,
-    val activeKcal: Double = 0.0,
-    val exerciseSessions: Int = 0,
-    val sleepMinutes: Long = 0,
-    val nutritionCount: Int = 0,
-    val hydrationMl: Double = 0.0,
-    val weightKg: Double? = null,
-    val sourcePackages: Set<String> = emptySet()
-)
-
+/**
+ * QJ-HEALTH-PLATFORM-V3 · 单日快照读取（保留能力，修掉缺陷）。
+ *
+ * V1 这里用 `catch (e: Throwable) { emptyList() }` 把所有异常吞成「今天 0 步」，
+ * 权限不足、Provider 崩、RPC 失败、解析失败全长得一样 —— 工单 6.6 明令禁止。
+ *
+ * 现在：
+ * 1. 分页读（pageSize + pageToken），超过一页不会被截断；
+ * 2. 出错抛 [HealthConnectError.ReadFailed]，由上层转成 [HealthSyncError.ReadFailed] 显示到界面；
+ * 3. 原来的 `readChangesToken` 已删除 —— Changes API 归 [HealthConnectChangesSyncer] 按类型独立管理，
+ *    原来那次「16 个类型共用一个 token」的实现是错的，留着只会被误用。
+ *
+ * 注意：这是「快照口径」，不是统计口径。要做统计请用 [ExternalHealthAggregator]，
+ * 它按主导来源取数，不会把手机和手表的步数相加。
+ */
 class HealthConnectDataReader(private val manager: HealthConnectManager) {
 
-    suspend fun readDay(date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): HealthConnectDailySnapshot {
+    data class HealthConnectDailySnapshot(
+        val date: LocalDate,
+        val steps: Long = 0,
+        val distanceMeters: Double = 0.0,
+        val activeKcal: Double = 0.0,
+        val exerciseSessions: Int = 0,
+        val sleepMinutes: Long = 0,
+        val nutritionCount: Int = 0,
+        val hydrationMl: Double = 0.0,
+        val weightKg: Double? = null,
+        val sourcePackages: Set<String> = emptySet()
+    )
+
+    suspend fun readDay(
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): HealthConnectDailySnapshot {
         val client = manager.requireClient()
         val start = date.atStartOfDay(zone).toInstant()
         val end = date.plusDays(1).atStartOfDay(zone).toInstant()
         val filter = TimeRangeFilter.between(start, end)
-        val sources = mutableSetOf<String>()
 
-        suspend fun <T : androidx.health.connect.client.records.Record> read(type: kotlin.reflect.KClass<T>): List<T> =
-            try {
-                client.readRecords(ReadRecordsRequest(recordType = type, timeRangeFilter = filter)).records
-            } catch (e: Throwable) {
-                emptyList()
-            }
+        val steps = readAll(client, StepsRecord::class, filter)
+        val distances = readAll(client, DistanceRecord::class, filter)
+        val active = readAll(client, ActiveCaloriesBurnedRecord::class, filter)
+        val exercises = readAll(client, ExerciseSessionRecord::class, filter)
+        val sleeps = readAll(client, SleepSessionRecord::class, filter)
+        val nutrition = readAll(client, NutritionRecord::class, filter)
+        val hydration = readAll(client, HydrationRecord::class, filter)
+        val weights = readAll(client, WeightRecord::class, filter)
 
-        val steps = read(StepsRecord::class)
-        val distances = read(DistanceRecord::class)
-        val active = read(ActiveCaloriesBurnedRecord::class)
-        val exercises = read(ExerciseSessionRecord::class)
-        val sleeps = read(SleepSessionRecord::class)
-        val nutrition = read(NutritionRecord::class)
-        val hydration = read(HydrationRecord::class)
-        val weights = read(WeightRecord::class)
-
-        listOf(steps, distances, active, exercises, sleeps, nutrition, hydration, weights)
-            .flatten().forEach { sources += it.metadata.dataOrigin.packageName }
+        val sources = buildSet {
+            listOf(steps, distances, active, exercises, sleeps, nutrition, hydration, weights)
+                .flatten()
+                .forEach { add(it.metadata.dataOrigin.packageName) }
+        }
 
         return HealthConnectDailySnapshot(
             date = date,
@@ -63,7 +75,10 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
             distanceMeters = distances.sumOf { it.distance.inMeters },
             activeKcal = active.sumOf { it.energy.inKilocalories },
             exerciseSessions = exercises.size,
-            sleepMinutes = sleeps.sumOf { java.time.Duration.between(it.startTime, it.endTime).toMinutes() },
+            // 睡眠按起床日归属：只算「在这一天醒来」的那段
+            sleepMinutes = sleeps
+                .filter { it.endTime.atZone(zone).toLocalDate() == date }
+                .sumOf { java.time.Duration.between(it.startTime, it.endTime).toMinutes().coerceAtLeast(0) },
             nutritionCount = nutrition.size,
             hydrationMl = hydration.sumOf { it.volume.inMilliliters },
             weightKg = weights.maxByOrNull { it.time }?.weight?.inKilograms,
@@ -71,22 +86,38 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
         )
     }
 
-    suspend fun readChangesToken(types: Collection<String>): Map<String, String> {
-        val client = manager.requireClient()
-        val result = mutableMapOf<String, String>()
-        for (type in types) {
-            result[type] = try {
-                client.getChangesToken(
-                    androidx.health.connect.client.request.ChangesTokenRequest(
-                        recordTypes = HealthConnectDataTypes.ALL_RECORD_CLASSES
+    /** 分页读完一类记录；任何失败都抛出，不返回「空」冒充成功。 */
+    private suspend fun <T : Record> readAll(
+        client: androidx.health.connect.client.HealthConnectClient,
+        type: KClass<T>,
+        filter: TimeRangeFilter
+    ): List<T> {
+        val out = mutableListOf<T>()
+        var pageToken: String? = null
+        var pages = 0
+        try {
+            do {
+                pages++
+                val response = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = type,
+                        timeRangeFilter = filter,
+                        ascendingOrder = true,
+                        pageSize = PAGE_SIZE,
+                        pageToken = pageToken
                     )
                 )
-            } catch (e: Throwable) { "" }
+                out += response.records
+                pageToken = response.pageToken
+            } while (pageToken != null && pages < MAX_PAGES)
+        } catch (e: Throwable) {
+            throw HealthConnectError.ReadFailed("${type.simpleName}: ${e.message ?: "未知错误"}")
         }
-        return result
+        return out
     }
 
     companion object {
-        val ALL_EXERCISE_TYPES = setOf(ExerciseSessionRecord::class)
+        private const val PAGE_SIZE = 1000
+        private const val MAX_PAGES = 200
     }
 }
