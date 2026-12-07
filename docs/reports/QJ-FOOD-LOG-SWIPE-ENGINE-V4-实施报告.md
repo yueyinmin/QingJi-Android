@@ -102,4 +102,4 @@ Box(clip=Dimens.ItemCorner)
 
 ## 提交
 
-本轮所有代码提交到 `feature/food-log-swipe-engine-v4`（本地），最终 Commit 见 git log；**未推送**。
+本轮所有代码提交到 `feature/food-log-swipe-engine-v4`（本地），最终 Commit `5e2f31e`（`feat(home): 餐食滑动删除引擎 V4 重构（AnchoredDraggable）`），8 files changed / 626 insertions / 109 deletions；工作区干净。**未推送、未合并 main、未建 Release**。
