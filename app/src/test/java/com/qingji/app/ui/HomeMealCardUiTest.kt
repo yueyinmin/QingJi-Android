@@ -26,6 +26,11 @@ class HomeMealCardUiTest {
         // 删除按钮露出后单独放在最上层，不再依赖底层 Box 的 enabled clickable。
         assertTrue(source.contains("if (revealed)"))
         assertTrue(source.contains("clickable { onDelete() }"))
+        // 真机反馈「能点出删除但看不到红色区」：删除按钮必须自带红色背景，
+        // 不能只靠底层红色 Box 透出（前景 CardWhite 会盖住）。
+        // 底层红色 1 处 + 删除按钮红色 1 处 = 至少 2 处。
+        val redOccurrences = source.split("Color(0xFFD64545)").size - 1
+        assertTrue("删除按钮缺少自带红色背景（红色出现 $redOccurrences 次，应 >= 2）", redOccurrences >= 2)
     }
 
     @Test

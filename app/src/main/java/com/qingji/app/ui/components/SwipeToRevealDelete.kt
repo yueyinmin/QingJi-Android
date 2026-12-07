@@ -180,15 +180,26 @@ fun SwipeToRevealDelete(
             content()
         }
 
-        // ---------- 删除按钮：露出时放到最上层，保证一定点得到 ----------
+        // ---------- 删除按钮：露出时放到最上层，保证一定点得到、一定看得见 ----------
         // 之前把 clickable 挂在底层红色 Box 上，前景节点的命中区域会吞掉点击，
         // 导致“按钮看得见但点不动”。这里单独放一个最上层 Box，只在 revealed 时存在。
+        // 2026-12-07 修复：这个 Box 之前没有背景色，全靠底层红色 Box 透出来，
+        // 真机上出现「能点出删除确认、但看不到红色区」。这里自带红色背景做双保险。
         if (revealed) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
                     .width(112.dp)
+                    .background(
+                        Color(0xFFD64545),
+                        RoundedCornerShape(
+                            topStart = 0.dp,
+                            bottomStart = 0.dp,
+                            topEnd = cornerRadius,
+                            bottomEnd = cornerRadius
+                        )
+                    )
                     .clickable { onDelete() },
                 contentAlignment = Alignment.Center
             ) {
