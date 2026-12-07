@@ -26,6 +26,12 @@ data class AgentRequest(
     val date: LocalDate,
     val page: String? = null,
     val recentSummary: String? = null,
+    /**
+     * QJ-HEALTH-PLATFORM-V3：按当前问题筛出的健康数据上下文。
+     * 由 HealthContextProvider 生成，只读、已截断、已按问题选层；
+     * null 表示本次问题不需要健康数据（不是「没有健康数据」）。
+     */
+    val healthContext: String? = null,
     /** D 阶段图片输入：base64 不写库、不进日志，只在本次请求内传给模型。 */
     val imageBase64: String? = null,
     val imageMime: String = "image/jpeg",

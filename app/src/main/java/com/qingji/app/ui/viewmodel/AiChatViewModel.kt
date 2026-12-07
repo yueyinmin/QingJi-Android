@@ -153,6 +153,12 @@ class AiChatViewModel private constructor(
 
     private val repo by lazy { QingJiRepository(app) }
     private val trainingRepo by lazy { TrainingRepository(app) }
+    /** QJ-HEALTH-PLATFORM-V3：AI 健康上下文（只读、按问题选层）。 */
+    private val healthContextProvider by lazy {
+        com.qingji.app.ai.health.HealthContextProvider(
+            com.qingji.app.data.repository.ExternalHealthRepository(app)
+        )
+    }
     private val store: AiChatStore = injectedStore ?: RoomAiChatStore(AiDatabase.get(app))
     /** 阶段 I：长期记忆与 AI 会话同一个库（qingji_ai.db），会话删了记忆不跟着删。 */
     private val memoryStore: MemoryStore by lazy { RoomMemoryStore(AiDatabase.get(app)) }
@@ -1035,6 +1041,9 @@ class AiChatViewModel private constructor(
             date = date,
             page = context,
             recentSummary = if (intent.needsDailyFacts) repo.buildDailyFacts(factsDate) else null,
+            // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
+            healthContext = runCatching { healthContextProvider.build(question, factsDate) }
+                .getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
             memories = memories,

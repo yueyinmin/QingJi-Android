@@ -63,6 +63,11 @@ class ContextBuilder(
             append("页面入口：").append(pageLine.removePrefix("页面入口：")).append("\n\n")
             append("可用只读工具：\n").append(toolLines).append("\n\n")
             append("上下文摘要（只代表给定范围）：\n").append(summary).append("\n\n")
+            // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层注入，没有就不加这一段。
+            request.healthContext?.trim()?.takeUnless { it.isBlank() }?.let { health ->
+                append("健康数据（来自 Health Connect，只读，仅供解释，不得据此直接写入）：\n")
+                append(truncate(health, maxSummaryChars)).append("\n\n")
+            }
             append(memoryBlock).append("\n\n")
             append(com.qingji.app.domain.ai.AiPromptLayers.OUTPUT_SCHEMA)
         }.trim()
