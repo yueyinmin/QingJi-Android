@@ -47,7 +47,11 @@ object ExternalHealthAggregator {
         val weightSource: String,
         val avgHeartRate: Double?,
         val restingHeartRate: Double?,
-        val sourcePackages: Set<String>
+        val sourcePackages: Set<String>,
+        /** V6.1：总热量（含基础代谢），来源没写就是 0，上层据此判断「无数据」而不是编一个。 */
+        val totalKcal: Double = 0.0,
+        /** V6.1：营养记录里的蛋白质合计（仅主导来源），用于统一营养摘要。 */
+        val nutritionProteinG: Double = 0.0
     ) {
         val hasAny: Boolean
             get() = steps > 0 || distanceMeters > 0 || activeKcal > 0 || exerciseSessions > 0 ||
@@ -65,22 +69,21 @@ object ExternalHealthAggregator {
         fun of(type: String) = live.filter { it.recordType == type }
 
         /** 同一来源求和 → 挑最大来源。绝不跨来源相加。 */
-        fun dominantSum(type: String): SourceTotal? {
-            val rows = of(type)
-            if (rows.isEmpty()) return null
-            return rows.groupBy { it.sourcePackage }
-                .map { (pkg, list) ->
-                    SourceTotal(pkg, list.sumOf { it.primaryValue }, list.size)
-                }
-                .maxWithOrNull(compareBy({ it.total }, { it.count }))
-        }
+        fun dominantSum(type: String): SourceTotal? = dominantTotal(live, type)
 
         val steps = dominantSum(HealthConnectDataTypes.STEPS)
         val distance = dominantSum(HealthConnectDataTypes.DISTANCE)
         val active = dominantSum(HealthConnectDataTypes.ACTIVE_CALORIES)
+        val total = dominantSum(HealthConnectDataTypes.TOTAL_CALORIES)
         val exercise = dominantSum(HealthConnectDataTypes.EXERCISE)
         val nutrition = dominantSum(HealthConnectDataTypes.NUTRITION)
         val hydration = dominantSum(HealthConnectDataTypes.HYDRATION)
+        // 营养蛋白：与热量同一主导来源，避免「热量 A 家、蛋白 B 家」拼出一份不存在的数据
+        val nutritionProtein = nutrition?.let { dominant ->
+            of(HealthConnectDataTypes.NUTRITION)
+                .filter { it.sourcePackage == dominant.sourcePackage }
+                .sumOf { it.secondaryValue ?: 0.0 }
+        } ?: 0.0
 
         // 睡眠：主导来源内取最长一段为主睡眠
         val sleepRows = of(HealthConnectDataTypes.SLEEP)
@@ -119,8 +122,25 @@ object ExternalHealthAggregator {
             avgHeartRate = if (hrRows.isEmpty()) null else hrRows.map { it.primaryValue }.average(),
             restingHeartRate = if (restingRows.isEmpty()) null
             else restingRows.map { it.primaryValue }.average(),
-            sourcePackages = live.map { it.sourcePackage }.toSet()
+            sourcePackages = live.map { it.sourcePackage }.toSet(),
+            totalKcal = total?.total ?: 0.0,
+            nutritionProteinG = nutritionProtein
         )
+    }
+
+    /**
+     * 跨来源不相加的唯一实现：同来源内部求和，再按总量挑主导来源。
+     * V6.1 起公开给统一健康数据中心复用，避免第二套聚合规则。
+     */
+    fun dominantTotal(
+        records: List<ExternalHealthRecordEntity>,
+        type: String
+    ): SourceTotal? {
+        val rows = records.filter { it.deletedAt == null && it.recordType == type }
+        if (rows.isEmpty()) return null
+        return rows.groupBy { it.sourcePackage }
+            .map { (pkg, list) -> SourceTotal(pkg, list.sumOf { it.primaryValue }, list.size) }
+            .maxWithOrNull(compareBy({ it.total }, { it.count }))
     }
 
     /** 聚合成既有快照表的一行（保持表的列不变，只是换更准的口径）。 */
