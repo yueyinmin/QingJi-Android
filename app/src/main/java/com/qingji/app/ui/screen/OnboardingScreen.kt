@@ -587,7 +587,9 @@ private fun GoalPage(mode: String, onPick: (String) -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) QingJiGreenLight else Color.White)
+                        // 夜间模式修复：选项背景必须跟随主题（CardWhite 夜间为深灰），
+                        // 不能写死 Color.White —— 否则白底 + 夜间浅色文字 = 完全看不清。
+                        .background(if (selected) QingJiGreenLight else CardWhite)
                         .clickable { onPick(key) }
                         .padding(vertical = 18.dp, horizontal = 18.dp)
                 ) {
@@ -637,7 +639,8 @@ private fun BodyPage(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (selected) QingJiGreenLight else Color.White)
+                        // 夜间模式修复：同上，性别按钮背景跟随主题，避免白底浅字。
+                        .background(if (selected) QingJiGreenLight else CardWhite)
                         .clickable { onGender(key) }
                         .padding(vertical = 16.dp),
                     contentAlignment = Alignment.Center

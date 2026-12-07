@@ -120,13 +120,9 @@ private fun iconBgRes(variant: String): Int = when (variant) {
     else -> R.color.ic_launcher_background
 }
 
-/** 9 种图标各有前景：前 3 套复用叶片，后 6 套用各自图形。 */
-private fun iconFgRes(variant: String): Int = when (variant) {
-    "drop" -> R.drawable.ic_launcher_fg_drop
-    "bolt" -> R.drawable.ic_launcher_fg_bolt
-    "moon" -> R.drawable.ic_launcher_fg_moon
-    "heart" -> R.drawable.ic_launcher_fg_heart
-    "star" -> R.drawable.ic_launcher_fg_star
-    "flame" -> R.drawable.ic_launcher_fg_flame
-    else -> R.drawable.ic_launcher_foreground
-}
+/**
+ * 9 套图标统一用叶子前景（用户明确要求保留叶子图标）。
+ * 各变体只靠背景色区分，前景形状永远一致 —— 与桌面自适应图标
+ * 的 mipmap-anydpi-v26 配置完全一致，设置页预览所见即桌面所得。
+ */
+private fun iconFgRes(variant: String): Int = R.drawable.ic_launcher_foreground

@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -61,6 +64,7 @@ import kotlinx.coroutines.withContext
 // 已按工单搬到「动效与性能」和「首页布局」，本页不再重复出现（P0-03）。
 // 应用图标点「进去」打开独立弹层，继续用原有 AppIconSettingsPage 实现。
 // ============================================================
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ThemeSettingsPage(
     settings: QingJiSettings,
@@ -76,15 +80,21 @@ internal fun ThemeSettingsPage(
         // ---------- 主题色 ----------
         DetailGroupTitle("主题色")
         SectionCard {
-            Row(
+            // 8 套主题色在 360dp 窄屏上塞进一行会把最后一个挤成竖条（用户反馈"挤变形"）。
+            // 改 FlowRow：每格固定 44dp、可换行，圆点和标签都不再被压缩。
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 com.qingji.app.ui.theme.AccentThemes.ALL.forEach { spec ->
                     val selected = spec.key == settings.themeColor
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.width(44.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
