@@ -151,7 +151,12 @@ object HealthIntentResolver {
         ),
         DomainRule(
             HealthDomain.HEALTH_DATA,
-            listOf("健康数据", "手环", "手表", "步数", "心率", "血氧", "健康 connect", "health connect", "同步"),
+            listOf(
+                "健康数据", "手环", "手表", "心率", "血氧", "同步",
+                "health connect", "健康 connect",
+                // 步数：真实说法是「走了多少步」，旧路由漏了这种表达（实测零工具）
+                "步数", "多少步", "几步", "计步", "走了"
+            ),
             setOf(Tools.HEALTH_REPORT)
         ),
         DomainRule(

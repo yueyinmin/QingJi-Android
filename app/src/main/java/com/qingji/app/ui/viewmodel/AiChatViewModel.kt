@@ -314,7 +314,11 @@ class AiChatViewModel private constructor(
     init {
         // V6：把上次进程被杀时残留的 RUNNING 任务收尾，避免「永远转圈」。
         taskManager?.let { manager ->
-            viewModelScope.launch { runCatching { manager.recoverInterrupted() } }
+            viewModelScope.launch {
+                runCatching { manager.recoverInterrupted() }
+                // V6.0 修补：prune() 之前没有任何调用点，等于「7 天清理」从未生效。
+                runCatching { manager.prune() }
+            }
         }
         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
         refreshProposals()
@@ -1105,7 +1109,11 @@ class AiChatViewModel private constructor(
                 it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
             })
         }.getOrNull()
-        val allowedTools = if (crossIntent != null && (crossIntent.isCrossDomain || crossIntent.kind == com.qingji.app.ai.orchestrator.IntentKind.ANALYSIS)) {
+        // V6.0 修补：原实现只在「多域 / 分析」时并集，导致单域提问拿不到本域新工具
+        // （实测「昨天深睡多长时间」只给 get_health_report，「今天喝了多少水」只给 get_today_summary）。
+        // 现在改为：只要本域有对应工具就并入。每个域只映射 1~2 个只读工具，且有 maxToolsPerRound 兜底，
+        // 不会退化成「拉全部数据」；纯聊天（CHAT）工具集为空，行为不变。
+        val allowedTools = if (crossIntent != null && crossIntent.tools.isNotEmpty()) {
             intent.allowedTools + crossIntent.tools
         } else {
             intent.allowedTools
