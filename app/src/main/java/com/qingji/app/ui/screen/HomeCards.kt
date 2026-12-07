@@ -733,7 +733,8 @@ internal fun MealCard(
                         onExpandedFoodLogIdChange(if (reveal) log.id else null)
                     },
                     softStyle = true,
-                    cornerRadius = 8.dp
+                    // V3：圆角跟随卡片体系（Dimens.ItemCorner），不再写死 8dp
+                    cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner
                 ) {
                 Row(
                     modifier = Modifier

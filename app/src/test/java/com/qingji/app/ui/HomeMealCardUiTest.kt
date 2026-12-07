@@ -23,9 +23,10 @@ class HomeMealCardUiTest {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         assertTrue(source.contains("Icons.Filled.Delete"))
         assertTrue(source.contains("text = \"删除\""))
-        assertTrue(source.contains("if (revealed || dragRevealed)"))
+        // V3：删除区在底层（固定），前景平移露出；不再有顶层按钮 Box 覆盖前景。
+        assertTrue(source.contains("底层：删除区"))
         assertTrue(source.contains("clickable(enabled = revealed) { onDelete() }"))
-        // 删除按钮自带背景（前景 CardWhite 会盖住底层，不能只靠透出）。
+        assertFalse("V3 不应再有顶层删除按钮 Box 覆盖前景", source.contains("if (revealed || dragRevealed)"))
         assertTrue(source.contains("DeleteActionBg"))
     }
 
@@ -78,6 +79,20 @@ class HomeMealCardUiTest {
         assertTrue(repo.contains("suspend fun deleteFoodLog(id: Long): Boolean"))
         assertTrue(vm.contains("val deleteFailed"))
         assertTrue(vm.contains("if (!ok) _deleteFailed.tryEmit(Unit)"))
+    }
+
+    @Test
+    fun `V3 布局 删除区在底层且宽度圆角符合规范`() {
+        val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
+        val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        // 删除区宽度 76dp（工单 72~84dp 区间）
+        assertTrue(source.contains("if (softStyle) 76.dp else 112.dp"))
+        // 图标上、文字下：Column + verticalArrangement
+        assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
+        assertTrue(source.contains("verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
+        // 圆角跟随主题 Token，不再写死 8dp
+        assertTrue(cards.contains("cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner"))
+        assertFalse("不应再写死 cornerRadius = 8.dp", cards.contains("cornerRadius = 8.dp"))
     }
 
     @Test
