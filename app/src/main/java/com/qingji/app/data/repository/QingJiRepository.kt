@@ -1094,11 +1094,17 @@ class QingJiRepository(
         refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
-    suspend fun deleteFoodLog(id: Long) {
+    /**
+     * 删除单条饮食记录。返回是否真的删到了记录（0 行 = 记录已不存在）。
+     * QJ-FOOD-LOG-SWIPE-DELETE-UX-V2：把结果往上传，VM 可给轻量失败提示；
+     * 依赖 Room Flow 自动刷新列表，不另建第二套刷新机制。
+     */
+    suspend fun deleteFoodLog(id: Long): Boolean {
         val deleted = db.foodLogDao().deleteByIdCount(id)
         if (deleted > 0) {
             refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
+        return deleted > 0
     }
 
     // ---------- 用餐详情 ----------

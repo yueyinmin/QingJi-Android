@@ -108,6 +108,15 @@ val WarnOrange: Color = Color(0xFFF5A623)
 /** 危险红：BMI 肥胖段 */
 val DangerRed: Color = Color(0xFFE5544B)
 
+/** 删除操作·纸感浅暖红背景（QJ-FOOD-LOG-SWIPE-DELETE-UX-V2） */
+val DeleteActionBg: Color = Color(0xFFFCEBE8)
+
+/** 删除操作·柔和砖红图标 */
+val DeleteActionIcon: Color = Color(0xFFC96D65)
+
+/** 删除操作·柔和砖红文字 */
+val DeleteActionText: Color = Color(0xFFB95F59)
+
 /** 正常绿：BMI 正常段 */
 val NormalGreen: Color = Color(0xFF3CBF6E)
 

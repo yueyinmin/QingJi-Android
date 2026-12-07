@@ -13,6 +13,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -148,8 +149,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.updateFoodLog(log) }
     }
 
+    /** QJ-FOOD-LOG-SWIPE-V2：删除失败的一次性事件（0 = 记录已不存在），首页弹轻量提示。 */
+    private val _deleteFailed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val deleteFailed: kotlinx.coroutines.flow.SharedFlow<Unit> = _deleteFailed.asSharedFlow()
+
     fun deleteLog(id: Long) {
-        viewModelScope.launch { repo.deleteFoodLog(id) }
+        viewModelScope.launch {
+            val ok = try {
+                repo.deleteFoodLog(id)
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) _deleteFailed.tryEmit(Unit)
+        }
     }
 
     /** 首页点水杯 → 首页设置里能直接调气泡量。 */

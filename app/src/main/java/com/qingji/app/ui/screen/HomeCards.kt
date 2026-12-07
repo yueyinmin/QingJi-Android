@@ -509,15 +509,27 @@ internal fun MealCard(
     showMacro: Boolean = true,
     /** 折叠态由外层按「日期+餐次」管理，切换日期不串状态 */
     expanded: Boolean = true,
-    onToggleExpand: () -> Unit = {}
+    onToggleExpand: () -> Unit = {},
+    /** QJ-FOOD-LOG-SWIPE-V2：首页全局唯一的删除展开项 id（父级提升，跨餐次统一管理） */
+    expandedFoodLogId: Long? = null,
+    onExpandedFoodLogIdChange: (Long?) -> Unit = {},
+    /** 日期切换时父级递增，用于清空本卡内部状态 */
+    dateKey: String = ""
 ) {
     // QJ 动态列表治理：每餐独立展开状态（前3条/查看全部），与整卡折叠相互独立
     var expandedFoods by remember { mutableStateOf(false) }
     // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
     var selectedFoodId by remember { mutableStateOf<Long?>(null) }
     var editingLog by remember { mutableStateOf<FoodLog?>(null) }
-    // 常驻删除按钮点一下先确认，避免误触直接删掉记录。
+    // 删除二次确认弹窗（点删除按钮后弹，确认后才真删）。
     var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
+    // 日期切换时清掉本卡内部状态，避免串日期残留。
+    LaunchedEffect(dateKey) {
+        expandedFoods = false
+        selectedFoodId = null
+        editingLog = null
+        pendingDeleteLog = null
+    }
     val foodIds = items.map { it.id }
     val rowRequesters = remember(foodIds) {
         foodIds.associateWith { BringIntoViewRequester() }
@@ -715,6 +727,12 @@ internal fun MealCard(
                 // 竖滑交还父级整页滚动，横滑锁死并消费事件，删除区稳定露出。
                 com.qingji.app.ui.components.SwipeToRevealDelete(
                     onDelete = { pendingDeleteLog = log },
+                    // 受控展开：只有当前 id 匹配才展开，右滑新条目时父级换 id，旧项自动收回。
+                    isRevealed = expandedFoodLogId == log.id,
+                    onRevealChanged = { reveal ->
+                        onExpandedFoodLogIdChange(if (reveal) log.id else null)
+                    },
+                    softStyle = true,
                     cornerRadius = 8.dp
                 ) {
                 Row(
@@ -808,6 +826,8 @@ internal fun MealCard(
                     TextButton(onClick = {
                         onDelete(target.id)
                         pendingDeleteLog = null
+                        // 删除后清理全局展开状态，避免已删记录的 id 残留。
+                        if (expandedFoodLogId == target.id) onExpandedFoodLogIdChange(null)
                     }) { Text("删除", color = Color(0xFFD64545)) }
                 },
                 dismissButton = {

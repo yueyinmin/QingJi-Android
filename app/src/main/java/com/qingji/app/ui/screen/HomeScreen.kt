@@ -25,7 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -156,6 +158,20 @@ fun HomeScreen(
     // 四餐折叠状态：key = 日期|餐次，切换日期不串用；默认「有记录的餐次展开」
     val mealExpanded = remember { mutableStateMapOf<String, Boolean>() }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    // QJ-FOOD-LOG-SWIPE-DELETE-UX-V2：全局唯一的删除展开项。
+    // 由首页父级持有，四餐共用；右滑新条目时换 id，旧项自动收回。
+    var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }
+    // 日期切换时清空展开状态（工单 C1）。
+    LaunchedEffect(state.date) {
+        expandedFoodLogId = null
+    }
+    // QJ-FOOD-LOG-SWIPE-V2：删除失败轻量提示（不阻塞页面）
+    LaunchedEffect(Unit) {
+        vm.deleteFailed.collect {
+            android.widget.Toast.makeText(context, "删除失败，记录已保留", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // 点水杯弹出的三级：先选做什么 → 首页设置 / 今日详情
     var showCupMenu by remember { mutableStateOf(false) }
@@ -377,7 +393,10 @@ fun HomeScreen(
                         onOpenDetail = { onOpenMealDetail(state.date, type) },
                         showMacro = settings.showMealMacro,
                         expanded = expanded,
-                        onToggleExpand = { mealExpanded[expandKey] = !expanded }
+                        onToggleExpand = { mealExpanded[expandKey] = !expanded },
+                        expandedFoodLogId = expandedFoodLogId,
+                        onExpandedFoodLogIdChange = { expandedFoodLogId = it },
+                        dateKey = state.date.toString()
                     )
                 }
             }

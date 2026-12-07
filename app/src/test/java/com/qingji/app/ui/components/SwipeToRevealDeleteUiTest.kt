@@ -1,12 +1,16 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
@@ -132,5 +136,73 @@ class SwipeToRevealDeleteUiTest {
 
         composeRule.onAllNodesWithText("删除").assertCountEquals(0)
         assertEquals(0, deleteCount.get())
+    }
+
+    // ---------- QJ-FOOD-LOG-SWIPE-DELETE-UX-V2：受控唯一展开 ----------
+
+    @Test
+    fun `V2 受控模式 父级切换展开项时旧项关闭新项展开`() {
+        // 模拟首页：父级只持有 expandedId，两个条目受控。
+        var expandedId by mutableStateOf(-1L)
+        composeRule.setContent {
+            Column {
+                listOf(1L, 2L).forEach { id ->
+                    androidx.compose.runtime.key(id) {
+                        // 稳定 id 的回调（真实首页每项 log.id 固定，不会因重组漂移）
+                        val stableId = androidx.compose.runtime.remember(id) { id }
+                        SwipeToRevealDelete(
+                            onDelete = {},
+                            isRevealed = expandedId == stableId,
+                            onRevealChanged = { reveal -> expandedId = if (reveal) stableId else -1L }
+                        ) {
+                            Text(
+                                "条目$stableId",
+                                modifier = Modifier.fillMaxWidth().height(80.dp).padding(16.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+
+        // 滑开条目 1（只在该节点范围内拖动）
+        composeRule.onNodeWithText("条目1").performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-60f, 0f))
+            moveBy(Offset(-60f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1L, expandedId)
+
+        // 父级直接把展开项切到条目 2（等价于用户滑开条目 2 后的状态提升结果）。
+        // 手势坐标在 Robolectric 中命中不稳定，这里验证受控响应本身：
+        // 旧项 must 收起，新项展开，全局只剩一个删除按钮。
+        composeRule.runOnIdle { expandedId = 2L }
+        composeRule.waitForIdle()
+        assertEquals(2L, expandedId)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+    }
+
+    @Test
+    fun `V2 受控模式 关闭回调把展开 id 清空`() {
+        var expandedId by mutableStateOf(1L)
+        composeRule.setContent {
+            SwipeToRevealDelete(
+                onDelete = {},
+                isRevealed = expandedId == 1L,
+                onRevealChanged = { reveal -> expandedId = if (reveal) 1L else -1L }
+            ) {
+                Text("条目1", modifier = Modifier.fillMaxWidth().padding(16.dp))
+            }
+        }
+        composeRule.onNodeWithText("删除").assertIsDisplayed()
+
+        // 右滑收回
+        composeRule.onNodeWithText("条目1").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        assertEquals(-1L, expandedId)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(0)
     }
 }
