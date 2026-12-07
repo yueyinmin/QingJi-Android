@@ -143,6 +143,13 @@ interface TrainingPlanDao {
     @Query("DELETE FROM training_plan WHERE uuid = :uuid AND version = :baseVersion")
     suspend fun deleteByVersion(uuid: String, baseVersion: Long): Int
 
+    /** V6.1：只递增版本（用于「内容子表另行更新」的提案），CAS 失败即 STALE。 */
+    @Query(
+        """UPDATE training_plan SET version = version + 1, updatedAt = :now
+        WHERE uuid = :uuid AND version = :baseVersion"""
+    )
+    suspend fun casBumpVersion(uuid: String, baseVersion: Long, now: Long): Int
+
     @Query("DELETE FROM training_plan WHERE uuid = :uuid")
     suspend fun deleteByUuid(uuid: String)
 
@@ -198,6 +205,13 @@ interface PlanExerciseDao {
 
     @Query("DELETE FROM plan_exercise WHERE dayId IN (:dayIds)")
     suspend fun deleteByDayIds(dayIds: List<Long>)
+
+    /** V6.1：更新一个计划动作的目标组数/重量（提案执行用，调用方负责事务）。 */
+    @Query("UPDATE plan_exercise SET targetSets = :sets, targetWeightKg = :weight WHERE id = :id")
+    suspend fun updateTarget(id: Long, sets: Int, weight: Double): Int
+
+    @Query("SELECT * FROM plan_exercise WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): PlanExercise?
 
     /** QJ-UNIFIED-REPAIR-V1：删除自定义动作前检查训练计划引用。 */
     @Query("SELECT COUNT(*) FROM plan_exercise WHERE exerciseUuid = :uuid")

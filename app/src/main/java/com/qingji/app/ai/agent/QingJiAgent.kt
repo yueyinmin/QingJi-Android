@@ -42,9 +42,16 @@ class QingJiAgent(
      */
     private val onEvent: suspend (AgentEvent) -> Unit = {}
 ) {
-    /** 一次性生成。保留原有调用方与测试契约。 */
-    suspend fun run(request: AgentRequest): AgentResult =
-        runWith(request) { provider.generate(it) }
+    /**
+     * 一次性生成。保留原有调用方与测试契约。
+     *
+     * V6.1：`onEvent` 改为**每次调用**传入，默认沿用构造时那份。
+     * 这样事件回调是一个独立闭包，天然属于本次请求——不同请求的事件不可能互相串台。
+     */
+    suspend fun run(
+        request: AgentRequest,
+        onEvent: suspend (AgentEvent) -> Unit = this.onEvent
+    ): AgentResult = runWith(request, onEvent) { provider.generate(it) }
 
     /**
      * 流式生成。工具调用轮次仍走 generate 语义（由 stream 事件拼装），
@@ -52,12 +59,14 @@ class QingJiAgent(
      */
     suspend fun runStreaming(
         request: AgentRequest,
+        onEvent: suspend (AgentEvent) -> Unit = this.onEvent,
         onText: suspend (String) -> Unit
-    ): AgentResult = runWith(request) { streamOnce(it, onText) }
+    ): AgentResult = runWith(request, onEvent) { streamOnce(it, onText, onEvent) }
 
     private suspend fun streamOnce(
         request: AiRequest,
-        onText: suspend (String) -> Unit
+        onText: suspend (String) -> Unit,
+        emit: suspend (AgentEvent) -> Unit = {}
     ): AiResponse {
         val filter = AnswerStreamFilter()
         val rawBuffer = StringBuilder()
@@ -75,7 +84,7 @@ class QingJiAgent(
                         // V6：只在第一段可见文本时通知一次，避免 UI 每帧刷新状态行
                         if (!streamingNotified) {
                             streamingNotified = true
-                            onEvent(AgentEvent.Streaming)
+                            emit(AgentEvent.Streaming)
                         }
                         onText(visible)
                     }
@@ -112,6 +121,7 @@ class QingJiAgent(
 
     private suspend fun runWith(
         request: AgentRequest,
+        emit: suspend (AgentEvent) -> Unit,
         generate: suspend (AiRequest) -> AiResponse
     ): AgentResult {
         if (request.question.isBlank()) throw AiError.InvalidResponse("用户问题不能为空")
@@ -135,7 +145,7 @@ class QingJiAgent(
         var totalUsage: TokenUsage? = null
 
         // V6：规划完成事件——用真实白名单与意图域，不是文案
-        onEvent(
+        emit(
             AgentEvent.Planned(
                 domains = request.intent?.domains?.map { it.name } ?: emptyList(),
                 tools = readonlyDefinitions.map { it.name }
@@ -152,7 +162,7 @@ class QingJiAgent(
                     response.content,
                     hasToolEvidence = executions.any { it.ok }
                 )
-                onEvent(AgentEvent.Completed(rounds = round, toolCount = executions.size))
+                emit(AgentEvent.Completed(rounds = round, toolCount = executions.size))
                 return AgentResult(
                     answer = parsed.answer,
                     conclusions = parsed.conclusions,
@@ -181,7 +191,7 @@ class QingJiAgent(
                 messages.add(AiMessage.assistantToolCalls(accepted.map { it.call }))
 
                 accepted.filter { it.toolRequest != null }.forEach {
-                    onEvent(AgentEvent.ToolStarted(it.call.name, it.call.id))
+                    emit(AgentEvent.ToolStarted(it.call.name, it.call.id))
                 }
 
                 val executed = executor.execute(accepted.mapNotNull { it.toolRequest })
@@ -196,7 +206,7 @@ class QingJiAgent(
                             error = AiError.ToolArgument(item.call.name, "工具未返回结果")
                         )
                     if (item.toolRequest != null) {
-                        onEvent(
+                        emit(
                             AgentEvent.ToolCompleted(
                                 name = item.call.name,
                                 callId = item.call.id,

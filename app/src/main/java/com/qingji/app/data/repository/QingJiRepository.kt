@@ -137,6 +137,32 @@ class QingJiRepository(
         if (targets.isNotEmpty()) refreshHook(context, targets)
     }
 
+    /** V6.1：当前画像快照（提案生成与验证用，不走 Flow）。 */
+    suspend fun currentProfile(): UserProfile? = db.userProfileDao().get()
+
+    /**
+     * V6.1：健康目标 CAS 更新。只改传入的字段，其余保持原值。
+     * 返回 false = 版本冲突（用户在提案生成后手动改过目标），提案应标 STALE。
+     */
+    suspend fun casUpdateHealthGoals(
+        targetWeightKg: Double? = null,
+        waterGoalMl: Int? = null,
+        dailyKcalGoal: Int? = null,
+        proteinGoalG: Int? = null,
+        carbGoalG: Int? = null,
+        fatGoalG: Int? = null,
+        baseVersion: Long
+    ): Boolean = db.userProfileDao().casUpdateHealthGoals(
+        targetWeight = targetWeightKg,
+        waterGoalMl = waterGoalMl,
+        kcal = dailyKcalGoal,
+        protein = proteinGoalG,
+        carb = carbGoalG,
+        fat = fatGoalG,
+        baseVersion = baseVersion,
+        now = System.currentTimeMillis()
+    ) == 1
+
     // ---------- AI 配置（多服务统一入口） ----------
     /** 观察全部服务配置（配置页列表用）。 */
     fun observeAiConfigs(): Flow<List<AiConfig>> = db.aiConfigDao().observeAll()

@@ -25,9 +25,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiTokenUsageEntity::class,
         AiMemoryEntity::class,
         AiNudgeEntity::class,
-        AiAgentTaskEntity::class
+        AiAgentTaskEntity::class,
+        AiAgentTaskProposalEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AiDatabase : RoomDatabase() {
@@ -40,6 +41,9 @@ abstract class AiDatabase : RoomDatabase() {
 
     /** V6：Agent 任务状态（不存业务数据） */
     abstract fun aiAgentTaskDao(): AiAgentTaskDao
+
+    /** V6.1：任务与提案的真实关联（一个任务可对应多张卡） */
+    abstract fun aiAgentTaskProposalDao(): AiAgentTaskProposalDao
 
     companion object {
         /**
@@ -144,6 +148,37 @@ abstract class AiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v5 → v6（V6.1）：任务表补 hash/字数（隐私），新增任务↔提案关联表。
+         *
+         * 只 ADD COLUMN / CREATE，不重建 ai_agent_task。
+         * 顺手把历史任务的明文问题清空：任务表不该长期保存原话。
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ai_agent_task` ADD COLUMN `questionHash` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_agent_task` ADD COLUMN `questionLength` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `ai_agent_task` SET `question` = '' WHERE `question` != ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `ai_agent_task_proposal` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`taskId` TEXT NOT NULL, " +
+                        "`proposalId` TEXT NOT NULL, " +
+                        "`conversationId` TEXT NOT NULL, " +
+                        "`userMessageId` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_agent_task_proposal_taskId_proposalId` " +
+                        "ON `ai_agent_task_proposal` (`taskId`, `proposalId`)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_agent_task_proposal_proposalId` ON `ai_agent_task_proposal` (`proposalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_agent_task_proposal_taskId` ON `ai_agent_task_proposal` (`taskId`)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AiDatabase? = null
 
@@ -154,7 +189,7 @@ abstract class AiDatabase : RoomDatabase() {
                     AiDatabase::class.java,
                     "qingji_ai.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }
