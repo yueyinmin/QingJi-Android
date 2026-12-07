@@ -1,119 +1,163 @@
 package com.qingji.app.ai.orchestrator
 
-import com.qingji.app.domain.ai.AiIntentRouter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * QJ-HEALTH-AGENT-V6.0 · 真实语料的**最终授权工具集**矩阵。
+ * QJ-HEALTH-AGENT-V6.1 · 真实语料意图矩阵（逐条断言版）。
  *
- * 为什么要这个测试：只断言「意图分类结果」没有意义，
- * 真正决定模型能看到什么的是 [com.qingji.app.ui.viewmodel.AiChatViewModel.agentRequest]
- * 里那段并集逻辑：
+ * V6.0 那份只 println，跑绿说明不了任何问题。
+ * 这一版对每条语料都断言：意图、领域、必须授权的工具、**禁止授权**的工具、是否需要澄清。
  *
- *     allowedTools = 旧路由白名单 ∪ (多域/分析时) 新意图工具集
- *
- * 所以这里原样复现这段合成逻辑，把每条真实提问最终授权了哪些工具打出来，
- * 用于人工审阅「该不该查这么多」。
+ * 「禁止工具」比「必须工具」更重要：
+ * 多给工具不会报错，只会让模型多查数据、多花钱、多说错话，测试不锁就永远发现不了。
  */
 class IntentAuthorizationMatrixTest {
 
-    private data class Row(
-        val question: String,
-        val kind: IntentKind,
-        val domains: Set<HealthDomain>,
-        val legacyTools: Set<String>,
-        val extraTools: Set<String>,
-        val finalTools: Set<String>,
-        val mergeApplied: Boolean
-    )
+    private val tools = HealthIntentResolver.Tools
 
-    private fun run(question: String, hasPending: Boolean = false): Row {
-        val legacy = AiIntentRouter.route(question, "", hasPending)
-        val intent = HealthIntentResolver.resolve(question, hasPending)
-        // 与 AiChatViewModel.agentRequest 保持一致：本域有工具就并入
-        val merge = intent.tools.isNotEmpty()
-        val extra = if (merge) intent.tools - legacy.allowedTools else emptySet()
-        val final = if (merge) legacy.allowedTools + intent.tools else legacy.allowedTools
-        return Row(question, intent.kind, intent.domains, legacy.allowedTools, extra, final, merge)
+    private fun resolve(q: String) = HealthIntentResolver.resolve(q)
+
+    private fun assertNoTools(r: HealthIntent, q: String) {
+        assertTrue("$q 不应授权任何工具：${r.tools}", r.tools.isEmpty())
     }
 
-    private val corpus = listOf(
-        "我最近状态不好",
-        "我想瘦一点，但不想影响力量",
-        "我昨天睡得不好，今天训练是不是应该减量？",
-        "帮我看看最近怎么样",
-        "最近体重下降慢，是不是训练量不够",
-        "我今天走了多少步",
-        "你好",
-        "帮我把下周的训练量稍微降低一点",
-        "我今天已经摄入多少蛋白质",
-        "帮我记一下",
-        "今天喝了多少水",
-        "我昨天深睡多长时间"
-    )
-
-    @Test
-    fun `打印真实语料的最终授权工具集`() {
-        val rows = corpus.map { run(it) }
-        println("| # | 提问 | kind | 域 | 旧路由工具 | 新增工具 | 最终白名单 | 合并生效 |")
-        println("|---|---|---|---|---|---|---|---|")
-        rows.forEachIndexed { i, r ->
-            fun s(x: Set<String>) = if (x.isEmpty()) "—" else x.sorted().joinToString("<br>")
-            println(
-                "| ${i + 1} | ${r.question} | ${r.kind} | " +
-                    "${r.domains.joinToString(",") { it.name }} | ${s(r.legacyTools)} | " +
-                    "${s(r.extraTools)} | ${s(r.finalTools)} | ${if (r.mergeApplied) "是" else "否"} |"
-            )
-        }
+    private fun assertOnly(r: HealthIntent, q: String, allowed: Set<String>) {
+        val extra = r.tools - allowed
+        assertTrue("$q 授权了不该给的工具：$extra", extra.isEmpty())
     }
 
     @Test
-    fun `纯聊天不授权任何工具`() {
-        val r = run("你好")
-        assert(r.kind == IntentKind.CHAT) { "kind=${r.kind}" }
-        assert(r.finalTools.isEmpty()) { "finalTools=${r.finalTools}" }
+    fun `你好 是纯聊天`() {
+        val r = resolve("你好")
+        assertEquals(IntentKind.CHAT, r.kind)
+        assertEquals(setOf(HealthDomain.CHAT), r.domains)
+        assertNoTools(r, "你好")
     }
 
     @Test
-    fun `跨域分析会同时拿到体重与训练工具`() {
-        val r = run("最近体重下降慢，是不是训练量不够")
-        assert(r.kind == IntentKind.ANALYSIS) { "kind=${r.kind}" }
-        assert(r.finalTools.contains(HealthIntentResolver.Tools.BODY_METRICS)) { r.finalTools.toString() }
-        assert(r.finalTools.contains(HealthIntentResolver.Tools.TRAINING_HISTORY)) { r.finalTools.toString() }
+    fun `今天吃了多少热量 只给饮食工具`() {
+        val r = resolve("今天吃了多少热量")
+        assertTrue(r.domains.contains(HealthDomain.FOOD_LOG))
+        assertTrue(r.tools.contains(tools.DAILY_NUTRITION))
+        assertFalse("不应查睡眠", r.tools.contains(tools.SLEEP_SUMMARY))
+        assertFalse("不应查步数", r.tools.contains(tools.STEPS_SUMMARY))
+        assertFalse("不应查计划", r.tools.contains(tools.TRAINING_PLAN))
+        assertFalse("纯查询不需要澄清", r.needsClarification)
     }
 
     @Test
-    fun `睡眠加训练的问题两域都能命中`() {
-        val r = run("我昨天睡得不好，今天训练是不是应该减量？")
-        assert(r.domains.contains(HealthDomain.SLEEP)) { r.domains.toString() }
-        assert(r.domains.contains(HealthDomain.TRAINING)) { r.domains.toString() }
-        assert(r.mergeApplied) { "未合并，模型看不到跨域工具" }
+    fun `昨晚睡眠怎么样 只给睡眠工具`() {
+        val r = resolve("昨晚睡眠怎么样")
+        assertTrue(r.domains.contains(HealthDomain.SLEEP))
+        assertTrue(r.tools.contains(tools.SLEEP_SUMMARY))
+        assertFalse("不应查饮食", r.tools.contains(tools.DAILY_NUTRITION))
+        assertFalse("不应查步数", r.tools.contains(tools.STEPS_SUMMARY))
+        assertEquals(IntentKind.QUERY, r.kind)
     }
 
     @Test
-    fun `单域提问也能拿到本域新工具`() {
-        // 修补前实测：「昨天深睡多长时间」只给 get_health_report（拿不到 sleep_summary）
-        val sleep = run("我昨天深睡多长时间")
-        assert(sleep.finalTools.contains(HealthIntentResolver.Tools.SLEEP_SUMMARY)) { sleep.finalTools.toString() }
-
-        val water = run("今天喝了多少水")
-        assert(water.finalTools.contains(HealthIntentResolver.Tools.WATER_SUMMARY)) { water.finalTools.toString() }
-
-        val steps = run("我今天走了多少步")
-        assert(steps.finalTools.isNotEmpty()) { "步数提问仍然零工具" }
+    fun `今天走了多少步 只给步数工具`() {
+        val r = resolve("今天走了多少步")
+        assertTrue(r.domains.contains(HealthDomain.STEPS))
+        assertTrue(r.tools.contains(tools.STEPS_SUMMARY))
+        assertFalse("不应查饮食", r.tools.contains(tools.DAILY_NUTRITION))
+        assertFalse("不应查心率", r.tools.contains(tools.HEART_RATE_SUMMARY))
     }
 
     @Test
-    fun `状态不好这种模糊问句不会拉全部数据`() {
-        val r = run("我最近状态不好")
-        // 现状：没有任何域命中 → 纯聊天，工具集为空。是否应追问属于产品决策，这里只锁事实。
-        assert(r.finalTools.isEmpty()) { "意外授权了工具：${r.finalTools}" }
+    fun `最近一周体重变化 只给体重组`() {
+        val r = resolve("最近一周体重变化")
+        assertTrue(r.domains.contains(HealthDomain.WEIGHT))
+        assertTrue(r.tools.contains(tools.BODY_METRICS))
+        assertFalse(r.tools.contains(tools.STEPS_SUMMARY))
+        assertFalse(r.tools.contains(tools.SLEEP_SUMMARY))
     }
 
     @Test
-    fun `模糊写动作先追问且不授权工具`() {
-        val r = run("帮我记一下")
-        assert(r.kind == IntentKind.CLARIFY) { "kind=${r.kind}" }
-        assert(r.finalTools.isEmpty()) { r.finalTools.toString() }
+    fun `训练和睡眠有什么关系 两域都授权且是分析`() {
+        val r = resolve("最近训练和睡眠有什么关系")
+        assertTrue(r.domains.contains(HealthDomain.SLEEP))
+        assertTrue(r.domains.contains(HealthDomain.TRAINING))
+        assertTrue(r.tools.contains(tools.SLEEP_SUMMARY))
+        assertTrue(r.tools.contains(tools.TRAINING_LOAD))
+        assertTrue("跨域分析要带综合报告", r.tools.contains(tools.HEALTH_REPORT))
+        assertEquals(IntentKind.ANALYSIS, r.kind)
+    }
+
+    @Test
+    fun `分析最近减脂效果 要同时看饮食体重训练`() {
+        val r = resolve("分析一下我最近一个月减脂效果")
+        assertTrue(r.domains.contains(HealthDomain.WEIGHT))
+        assertTrue("减脂效果必须能看摄入", r.domains.contains(HealthDomain.FOOD_LOG))
+        assertTrue("减脂效果必须能看训练", r.domains.contains(HealthDomain.TRAINING))
+        assertTrue(r.tools.contains(tools.BODY_METRICS))
+        assertTrue(r.tools.contains(tools.NUTRITION_SUMMARY))
+        assertTrue(r.tools.contains(tools.TRAINING_LOAD))
+        assertEquals(IntentKind.ANALYSIS, r.kind)
+    }
+
+    @Test
+    fun `分析并修改训练计划 分析与动作不能互相覆盖`() {
+        val r = resolve("帮我分析最近睡眠和训练情况，并调整训练计划")
+        assertTrue("必须保留分析", r.kinds.contains(IntentKind.ANALYSIS))
+        assertTrue("必须保留动作", r.kinds.contains(IntentKind.ACTION))
+        assertTrue(r.domains.contains(HealthDomain.SLEEP))
+        assertTrue(r.domains.contains(HealthDomain.TRAINING_PLAN))
+        assertTrue(
+            "应生成训练计划更新提案：${r.proposedActions}",
+            ProposedAction.TRAINING_PLAN_UPDATE in r.proposedActions
+        )
+        assertTrue(r.requiresProposal)
+    }
+
+    @Test
+    fun `我最近状态不好 必须澄清且不查数据`() {
+        val r = resolve("我最近状态不好")
+        assertEquals(IntentKind.CLARIFY, r.kind)
+        assertTrue(r.needsClarification)
+        assertNoTools(r, "我最近状态不好")
+    }
+
+    @Test
+    fun `我走了之后腿疼 不能被步数关键词误触发`() {
+        val r = resolve("我走了之后腿疼")
+        assertFalse("「走了」不是步数问题", r.domains.contains(HealthDomain.STEPS))
+        assertNoTools(r, "我走了之后腿疼")
+        assertEquals(IntentKind.CLARIFY, r.kind)
+    }
+
+    @Test
+    fun `今天心率怎么样 只给心率工具`() {
+        val r = resolve("今天心率怎么样")
+        assertTrue(r.domains.contains(HealthDomain.HEART_RATE))
+        assertTrue(r.tools.contains(tools.HEART_RATE_SUMMARY))
+        assertFalse("心率问题不需要量血压/同步概况", r.tools.contains(tools.EXTERNAL_HEALTH_DATA))
+        assertFalse(r.tools.contains(tools.SLEEP_SUMMARY))
+    }
+
+    @Test
+    fun `全面复盘最近一个月 走报告工具`() {
+        val r = resolve("全面复盘最近一个月")
+        assertTrue(r.domains.contains(HealthDomain.REPORT))
+        assertTrue(r.tools.contains(tools.HEALTH_REPORT))
+        assertFalse("复盘不是记流水", r.requiresProposal)
+    }
+
+    @Test
+    fun `单域查询不会因为一个宽泛词拿到全部工具`() {
+        val r = resolve("今天喝了多少水")
+        assertOnly(r, "今天喝了多少水", setOf(tools.WATER_SUMMARY))
+        assertEquals(IntentKind.QUERY, r.kind)
+    }
+
+    @Test
+    fun `帮我记一下 先追问 不授权工具`() {
+        val r = resolve("帮我记一下")
+        assertEquals(IntentKind.CLARIFY, r.kind)
+        assertNoTools(r, "帮我记一下")
+        assertFalse(r.requiresProposal)
     }
 }

@@ -42,6 +42,18 @@ class AgentTaskManagerTest {
                 .sortedByDescending { it.createdAt }
                 .take(limit)
 
+        override suspend fun clearConversation(conversationId: String): Int {
+            val before = rows.size
+            rows.values.removeAll { it.conversationId == conversationId }
+            return before - rows.size
+        }
+
+        override suspend fun clearAll(): Int {
+            val before = rows.size
+            rows.clear()
+            return before
+        }
+
         override suspend fun sweepStatus(fromStatus: String, toStatus: String, code: String, now: Long): Int {
             var count = 0
             rows.values.filter { it.status == fromStatus }.forEach { task ->
@@ -124,7 +136,8 @@ class AgentTaskManagerTest {
         val swept = manager.recoverInterrupted()
 
         assertEquals(1, swept)
-        assertEquals(AgentTaskStatus.FAILED, dao.rows[task.id]?.status)
+        // V6.1：残留任务统一标 INTERRUPTED（不再伪装成 FAILED，UI 才能给出「继续/重试」而不是报错）
+        assertEquals(AgentTaskStatus.INTERRUPTED, dao.rows[task.id]?.status)
         assertEquals("INTERRUPTED", dao.rows[task.id]?.errorCode)
         // 只收尾，不重放
         assertNull(manager.lastUnfinished("conv-1"))

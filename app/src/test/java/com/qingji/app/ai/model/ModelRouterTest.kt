@@ -203,9 +203,14 @@ class ModelEndpointMapperTest {
     }
 
     @Test
-    fun `没填 key 的配置直接不可用`() {
+    fun `没填 key 的配置不可用，但原因要报缺 Key 而不是开关关闭`() {
         val caps = com.qingji.app.data.remote.ai.AiProviderCapabilities(chat = true, imageInput = false)
-        val endpoint = ModelEndpointMapper.from(config(), caps, hasKey = false)
-        assertFalse(endpoint.enabled)
+        val endpoint = ModelEndpointMapper.from(config(enabled = true), caps, hasKey = false)
+        // V6.1：enabled 只表达用户开关；没 Key 是可用性问题，不是「用户关掉了」
+        assertTrue(endpoint.enabled)
+        assertFalse(endpoint.hasKey)
+
+        val decision = ModelRouter().route(listOf(endpoint), ModelRouter.PLAIN_CHAT) { false }
+        assertEquals(RouteUnavailable.MISSING_KEY, (decision as RouteDecision.Unavailable).reason)
     }
 }
