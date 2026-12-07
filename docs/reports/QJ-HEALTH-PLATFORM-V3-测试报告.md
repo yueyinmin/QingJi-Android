@@ -1,7 +1,7 @@
 # QJ-HEALTH-PLATFORM-V3 · 测试报告
 
 日期：2026-12-07
-分支：`feature/health-platform-v3`　代码 Commit：`5e5c652`
+分支：`feature/health-platform-v3`　代码 Commit：`5e5c652`　交付 HEAD：`ed9bbb1`
 
 ---
 

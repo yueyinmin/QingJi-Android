@@ -11,7 +11,8 @@
 |---|---|
 | 实际基线 Commit | `a4cd0ae` 之前为 `6b81553`（`feature/theme-design-system-edge-to-edge-v2`） |
 | 实际开发分支 | `feature/health-platform-v3` |
-| 代码最终 Commit | `5e5c652`（本文档提交另起一笔） |
+| 代码最终 Commit | `5e5c652` |
+| 交付最终 HEAD | `ed9bbb1`（报告提交）；其后仅有一笔回填本行 SHA 的文档提交，无代码变更 |
 | 工作区状态 | 提交后干净 |
 | Room 版本 | 26 → 27 |
 | Health Connect SDK | `androidx.health.connect:connect-client:1.1.0`（未新增任何依赖） |
@@ -135,7 +136,7 @@
 | 项 | 值 |
 |---|---|
 | 分支 | `feature/health-platform-v3` |
-| 提交数 | 7（1 文档 + 5 代码 + 1 测试，另有本文档所在提交） |
+| 提交数 | 8（1 文档 + 5 代码 + 1 测试 + 1 报告，HEAD = `ed9bbb1`） |
 | 推送状态 | **未推送**。工单明确不强制推送；`local.properties` 含 token 与签名口令，推送需用户明确授权 |
 | 合并 main | **未合并** |
 | Release | **未创建** |
