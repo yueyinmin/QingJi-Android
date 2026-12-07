@@ -13,7 +13,22 @@ package com.qingji.app.ai.model
  * - 绝不因为没验证过就把能力写成 true。
  */
 
-/** 任务对模型提出的能力要求。用需求描述任务，而不是写死厂商名。 */
+/**
+ * 单项能力的真实状态。
+ *
+ * V6.1 起不再用 boolean 表达能力：`false` 既可能是「确认不支持」，也可能是「还没测过」，
+ * 这两件事对用户的意义完全不同——前者要换模型，后者只要跑一次验证。
+ */
+enum class CapabilityState {
+    UNKNOWN,
+    SUPPORTED,
+    UNSUPPORTED,
+    TEMPORARILY_UNAVAILABLE
+}
+
+/**
+ * 任务对模型提出的能力要求。用需求描述任务，而不是写死厂商名。
+ */
 enum class ModelRequirement {
     /** 纯文本对话 */
     TEXT,
@@ -43,9 +58,25 @@ data class ModelCapabilities(
     val toolCalling: Boolean = false,
     val jsonOutput: Boolean = false,
     val imageInput: Boolean = false,
-    val verifiedAt: Long = 0L
+    val verifiedAt: Long = 0L,
+    /** 明确的逐项状态；缺省时按 boolean + verifiedAt 推导。 */
+    val states: Map<ModelRequirement, CapabilityState> = emptyMap()
 ) {
-    fun supports(requirement: ModelRequirement): Boolean = when (requirement) {
+    /** 只声明「不确定」：用于从没测过的配置，宁可降级也不要假装能用。 */
+    fun isVerified(): Boolean = verifiedAt > 0L
+
+    /** 显式状态优先；没有显式状态时，未验证的 false 一律是 UNKNOWN，不是 UNSUPPORTED。 */
+    fun stateOf(requirement: ModelRequirement): CapabilityState {
+        states[requirement]?.let { return it }
+        if (declares(requirement)) return CapabilityState.SUPPORTED
+        return if (isVerified()) CapabilityState.UNSUPPORTED else CapabilityState.UNKNOWN
+    }
+
+    /** 只有确认支持才算支持；UNKNOWN 不能当支持用。 */
+    fun supports(requirement: ModelRequirement): Boolean =
+        stateOf(requirement) == CapabilityState.SUPPORTED
+
+    private fun declares(requirement: ModelRequirement): Boolean = when (requirement) {
         ModelRequirement.TEXT -> text
         ModelRequirement.STREAMING -> streaming
         ModelRequirement.TOOL_CALLING -> toolCalling
@@ -53,8 +84,8 @@ data class ModelCapabilities(
         ModelRequirement.IMAGE_INPUT -> imageInput
     }
 
-    /** 只声明「不确定」：用于从没测过的配置，宁可降级也不要假装能用。 */
-    fun isVerified(): Boolean = verifiedAt > 0L
+    fun withState(requirement: ModelRequirement, state: CapabilityState): ModelCapabilities =
+        copy(states = states + (requirement to state), verifiedAt = System.currentTimeMillis())
 
     companion object {
         /** 完全未知：只有 text 默认可试，其余一律不声明。 */
@@ -85,7 +116,9 @@ data class ModelEndpoint(
     val enabled: Boolean,
     /** 越小越先试；用户可排序。 */
     val priority: Int,
-    val capabilities: ModelCapabilities
+    val capabilities: ModelCapabilities,
+    /** 是否已填写 API Key。与 enabled 分开：开关是用户意愿，Key 是可用条件。 */
+    val hasKey: Boolean = false
 ) {
     /** 该端点能不能承担这次任务（视觉任务要用 visionModel）。 */
     fun modelFor(requirements: Set<ModelRequirement>): String =
@@ -95,8 +128,20 @@ data class ModelEndpoint(
             textModel
         }
 
+    /** 确认不支持 / 暂时不可用的才叫缺失；UNKNOWN 属于「待验证」，允许试但排在后面。 */
     fun missing(requirements: Set<ModelRequirement>): Set<ModelRequirement> =
-        requirements.filterNot { capabilities.supports(it) }.toSet()
+        requirements.filter {
+            capabilities.stateOf(it) == CapabilityState.UNSUPPORTED
+        }.toSet()
+
+    fun temporarilyUnavailable(requirements: Set<ModelRequirement>): Set<ModelRequirement> =
+        requirements.filter {
+            capabilities.stateOf(it) == CapabilityState.TEMPORARILY_UNAVAILABLE
+        }.toSet()
+
+    /** 候选排序用：已验证支持的排前，未验证的排后。 */
+    fun uncertainty(requirements: Set<ModelRequirement>): Int =
+        requirements.count { capabilities.stateOf(it) == CapabilityState.UNKNOWN }
 }
 
 /** 路由不可用的原因，必须能解释给用户听，不能只说「失败」。 */
@@ -105,6 +150,7 @@ enum class RouteUnavailable {
     ALL_DISABLED,
     MISSING_KEY,
     MISSING_CAPABILITY,
+    TEMPORARILY_UNAVAILABLE,
     ALL_COOLING_DOWN
 }
 
@@ -195,10 +241,19 @@ class ModelRouter(
         // 视觉任务必须有 visionModel，否则「支持图片」是空话
         val capable = withKey.filter { endpoint ->
             endpoint.missing(requirements).isEmpty() &&
+                endpoint.temporarilyUnavailable(requirements).isEmpty() &&
                 !(ModelRequirement.IMAGE_INPUT in requirements && endpoint.visionModel.isBlank())
         }
 
         if (capable.isEmpty()) {
+            val temp = withKey.flatMap { it.temporarilyUnavailable(requirements) }.toSet()
+            if (temp.isNotEmpty()) {
+                return RouteDecision.Unavailable(
+                    reason = RouteUnavailable.TEMPORARILY_UNAVAILABLE,
+                    detail = "模型暂时不可用（${temp.joinToString("、") { it.cn() }}），稍后重试或换一个服务",
+                    missing = temp
+                )
+            }
             val missing = withKey.flatMap { it.missing(requirements) }.toSet()
             return RouteDecision.Unavailable(
                 reason = RouteUnavailable.MISSING_CAPABILITY,
@@ -212,8 +267,15 @@ class ModelRouter(
             )
         }
 
+        // 已验证支持的优先；未验证（UNKNOWN）的排后但**仍可尝试**——
+        // 「没测过」不等于「不支持」，直接排除会让所有新配置都无法使用。
         val sorted = capable.sortedWith(
-            compareBy({ health.isCoolingDown(it.configId) }, { it.priority }, { it.configId })
+            compareBy(
+                { health.isCoolingDown(it.configId) },
+                { it.uncertainty(requirements) },
+                { it.priority },
+                { it.configId }
+            )
         )
 
         if (sorted.all { health.isCoolingDown(it.configId) }) {

@@ -35,8 +35,10 @@ object ModelEndpointMapper {
         baseUrl = config.baseUrl,
         textModel = config.textModel,
         visionModel = config.visionModel,
-        // 有 Key 且用户开着，才算可用；没 Key 的端点不该参与排序
-        enabled = config.enabled && hasKey,
+        // V6.1：enabled 只表达用户开关；「有没有 Key」由 hasKey 单独表达。
+        // 之前把两者与在一起，导致用户打开开关但还没填 Key 时，
+        // 路由报 ALL_DISABLED（「所有服务都关闭」）——原因说错了，用户去改开关也修不好。
+        enabled = config.enabled,
         priority = priority,
         capabilities = ModelCapabilities(
             text = capabilities.chat,
@@ -45,8 +47,10 @@ object ModelEndpointMapper {
             jsonOutput = capabilities.jsonSchema,
             // 只有明确 SUPPORTED 才算能看图；NOT_TESTED 一律不声明
             imageInput = capabilities.imageInput && capabilities.imageInputStatus == VisionCapabilityStatus.SUPPORTED,
-            verifiedAt = 0L
-        )
+            // V6.1：验证时间来自真实实测，不再恒为 0（恒 0 等于永远「未验证」）
+            verifiedAt = capabilities.verifiedAt
+        ),
+        hasKey = hasKey
     )
 
     /** 视觉能力没测过时，明确告诉调用方「要先去测」，而不是静默降级。 */
