@@ -9,6 +9,12 @@ import com.qingji.app.ai.agent.AgentRequest
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.QingJiAgent
+import com.qingji.app.ai.event.AgentEvent
+import com.qingji.app.ai.orchestrator.HealthIntent
+import com.qingji.app.ai.orchestrator.HealthIntentResolver
+import com.qingji.app.ai.task.AgentTaskManager
+import com.qingji.app.data.local.ai.AgentTaskStatus
+import com.qingji.app.data.local.ai.AiAgentTaskEntity
 import com.qingji.app.ai.memory.MemoryManager
 import com.qingji.app.ai.proposal.PlanProposalDraft
 import com.qingji.app.ai.proposal.PlanProposalExecutor
@@ -168,14 +174,44 @@ class AiChatViewModel private constructor(
         val toolFactory = ReadonlyToolFactory(
             qingJiRepository = repo,
             healthRepository = HealthRepository(app),
-            trainingRepository = TrainingRepository(app)
+            trainingRepository = TrainingRepository(app),
+            sleepRepository = com.qingji.app.data.repository.SleepRepository(app)
         )
         val registry = toolFactory.createRegistry()
         QingJiAgent(
             provider = OpenAiCompatibleProvider(),
             registry = registry,
-            executor = ToolExecutor(registry, maxConcurrency = 2)
+            executor = ToolExecutor(registry, maxConcurrency = 2),
+            // V6：真实执行事件 → 任务表 + UI 状态行（不再用写死的一句「正在理解需求」）
+            onEvent = { event -> onAgentEvent(event) }
         )
+    }
+
+    /**
+     * V6：Agent 任务生命周期（独立 AI 库，不碰主业务库）。
+     * 测试注入 store 时禁用，避免单测拉起真实 Room。
+     */
+    private val taskManager: AgentTaskManager? by lazy {
+        if (!usesRealStore) null else AgentTaskManager(AiDatabase.get(app).aiAgentTaskDao())
+    }
+    /** 当前正在跑的任务；真实事件据此推进状态。 */
+    private var currentTask: AiAgentTaskEntity? = null
+
+    /** 真实事件 → 任务表 + 状态行。空文案表示不需要更新 UI。 */
+    private suspend fun onAgentEvent(event: AgentEvent) {
+        val manager = taskManager ?: return
+        val task = currentTask ?: return
+        currentTask = runCatching { manager.onEvent(task, event) }.getOrDefault(task)
+        val label = event.uiLabel()
+        if (label.isNotBlank()) _uiState.update { it.copy(stageLabel = label) }
+    }
+
+    /** 结束任务；失败不影响主流程（任务表只是观测设施，不是业务前置条件）。 */
+    private suspend fun finishTask(status: String, code: String = "") {
+        val manager = taskManager ?: return
+        val task = currentTask ?: return
+        runCatching { manager.finish(task, status, code) }
+        currentTask = null
     }
 
     private val clock: () -> LocalDate = injectedClock ?: { AppClock.today() }
@@ -276,6 +312,10 @@ class AiChatViewModel private constructor(
     ) : this(app, testStore, null, testStreamRunner, testClock, Unit)
 
     init {
+        // V6：把上次进程被杀时残留的 RUNNING 任务收尾，避免「永远转圈」。
+        taskManager?.let { manager ->
+            viewModelScope.launch { runCatching { manager.recoverInterrupted() } }
+        }
         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
         refreshProposals()
         viewModelScope.launch {
@@ -796,6 +836,19 @@ class AiChatViewModel private constructor(
                 imageMime = snapshotImageMime
             )
 
+            // V6：真实意图（可多域）→ 任务表；失败不影响主流程
+            val healthIntent = runCatching {
+                HealthIntentResolver.resolve(
+                    question = question,
+                    hasPendingProposal = _uiState.value.proposals.any {
+                        it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
+                    }
+                )
+            }.getOrNull() ?: HealthIntent.CHAT
+            currentTask = taskManager?.let { manager ->
+                runCatching { manager.start(conversationId, userId, question, healthIntent) }.getOrNull()
+            }
+
             // 阶段 I：只有用户明说「记住…」才写长期记忆；聊天正文不会被自动收集
             if (usesRealStore) {
                 runCatching {
@@ -896,10 +949,14 @@ class AiChatViewModel private constructor(
                 maybeCreateProposal(finalResult, pendingId)
                 maybeCreateActionCard(question, finalResult, conversationId)
             } catch (e: CancellationException) {
+                finishTask(AgentTaskStatus.CANCELLED, "USER_CANCELLED")
                 store.appendErrorMessage(pendingId, conversationId, "已取消")
             } catch (e: Throwable) {
+                finishTask(AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR")
                 store.appendErrorMessage(pendingId, conversationId, readableError(e))
             } finally {
+                // 正常走完才标 COMPLETED；中途异常/取消已在上面标过，这里不能覆盖成成功
+                if (currentTask != null) finishTask(AgentTaskStatus.COMPLETED)
                 _uiState.update {
                     it.copy(
                         isRunning = false,
@@ -914,6 +971,14 @@ class AiChatViewModel private constructor(
     fun cancel() {
         job?.cancel()
         job = null
+        // V6：任务表也要收尾，否则 UI 侧看到的是「一直在跑」
+        taskManager?.let { manager ->
+            val task = currentTask
+            if (task != null) {
+                viewModelScope.launch { runCatching { manager.finish(task, AgentTaskStatus.CANCELLED, "USER_CANCELLED") } }
+                currentTask = null
+            }
+        }
         _uiState.update {
             it.copy(
                 isRunning = false,
@@ -1033,6 +1098,18 @@ class AiChatViewModel private constructor(
             context,
             _uiState.value.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
         )
+        // V6：跨域问题（工单场景 3）不能再只给一个域的工具。
+        // 只在「多域 / 分析」时扩充白名单，纯聊天与单域查询保持原样，避免无谓查询。
+        val crossIntent = runCatching {
+            HealthIntentResolver.resolve(question, context.isNotBlank() && _uiState.value.proposals.any {
+                it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
+            })
+        }.getOrNull()
+        val allowedTools = if (crossIntent != null && (crossIntent.isCrossDomain || crossIntent.kind == com.qingji.app.ai.orchestrator.IntentKind.ANALYSIS)) {
+            intent.allowedTools + crossIntent.tools
+        } else {
+            intent.allowedTools
+        }
         return AgentRequest(
             config = config,
             key = key,
@@ -1049,7 +1126,7 @@ class AiChatViewModel private constructor(
             memories = memories,
             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
-            allowedToolNames = intent.allowedTools,
+            allowedToolNames = allowedTools,
             intent = intent
         )
     }

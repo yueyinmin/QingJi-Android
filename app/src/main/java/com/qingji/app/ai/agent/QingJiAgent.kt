@@ -4,6 +4,7 @@ import com.qingji.app.ai.ToolExecutor
 import com.qingji.app.ai.ToolRegistry
 import com.qingji.app.ai.ToolRequest
 import com.qingji.app.ai.ToolResult
+import com.qingji.app.ai.event.AgentEvent
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.AiMessage
 import com.qingji.app.data.remote.ai.AiProvider
@@ -34,7 +35,12 @@ class QingJiAgent(
     private val registry: ToolRegistry,
     private val executor: ToolExecutor,
     private val contextBuilder: ContextBuilder = ContextBuilder(),
-    private val responseParser: AgentResponseParser = AgentResponseParser()
+    private val responseParser: AgentResponseParser = AgentResponseParser(),
+    /**
+     * V6：真实执行事件回调。默认 no-op，保证既有调用方与测试不受影响。
+     * 事件只由宿主（本类）发出，模型无法伪造。
+     */
+    private val onEvent: suspend (AgentEvent) -> Unit = {}
 ) {
     /** 一次性生成。保留原有调用方与测试契约。 */
     suspend fun run(request: AgentRequest): AgentResult =
@@ -58,13 +64,21 @@ class QingJiAgent(
         val calls = LinkedHashMap<String, AiToolCall>()
         var usage: TokenUsage? = null
         var streamError: AiError? = null
+        var streamingNotified = false
 
         provider.stream(request).collect { event ->
             when (event) {
                 is AiStreamEvent.TextDelta -> {
                     rawBuffer.append(event.text)
                     val visible = filter.accept(event.text)
-                    if (visible.isNotEmpty()) onText(visible)
+                    if (visible.isNotEmpty()) {
+                        // V6：只在第一段可见文本时通知一次，避免 UI 每帧刷新状态行
+                        if (!streamingNotified) {
+                            streamingNotified = true
+                            onEvent(AgentEvent.Streaming)
+                        }
+                        onText(visible)
+                    }
                 }
                 is AiStreamEvent.ToolCallStarted -> calls.putIfAbsent(
                     event.callId,
@@ -120,6 +134,14 @@ class QingJiAgent(
         // 阶段 L：多轮工具调用会把用量分散在每次响应里，这里逐轮累加
         var totalUsage: TokenUsage? = null
 
+        // V6：规划完成事件——用真实白名单与意图域，不是文案
+        onEvent(
+            AgentEvent.Planned(
+                domains = request.intent?.domains?.map { it.name } ?: emptyList(),
+                tools = readonlyDefinitions.map { it.name }
+            )
+        )
+
         for (round in 1..maxRounds) {
             val response = generate(initial.copy(messages = messages.toList()))
             val calls = response.toolCalls
@@ -130,6 +152,7 @@ class QingJiAgent(
                     response.content,
                     hasToolEvidence = executions.any { it.ok }
                 )
+                onEvent(AgentEvent.Completed(rounds = round, toolCount = executions.size))
                 return AgentResult(
                     answer = parsed.answer,
                     conclusions = parsed.conclusions,
@@ -157,6 +180,10 @@ class QingJiAgent(
             if (accepted.isNotEmpty()) {
                 messages.add(AiMessage.assistantToolCalls(accepted.map { it.call }))
 
+                accepted.filter { it.toolRequest != null }.forEach {
+                    onEvent(AgentEvent.ToolStarted(it.call.name, it.call.id))
+                }
+
                 val executed = executor.execute(accepted.mapNotNull { it.toolRequest })
                     .associateBy { it.callId }
 
@@ -168,6 +195,17 @@ class QingJiAgent(
                             resultJson = "",
                             error = AiError.ToolArgument(item.call.name, "工具未返回结果")
                         )
+                    if (item.toolRequest != null) {
+                        onEvent(
+                            AgentEvent.ToolCompleted(
+                                name = item.call.name,
+                                callId = item.call.id,
+                                ok = result.ok,
+                                durationMs = result.durationMs,
+                                errorCode = result.error?.code
+                            )
+                        )
+                    }
                     messages.add(AiMessage.toolResult(item.call.id, toolResultContent(item.call.name, result)))
                     executions.add(
                         AgentToolExecution(
