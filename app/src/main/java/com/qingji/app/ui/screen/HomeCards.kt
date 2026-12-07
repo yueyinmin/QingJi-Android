@@ -72,6 +72,7 @@ import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -826,7 +827,7 @@ internal fun MealCard(
         pendingDeleteLog?.let { target ->
             AlertDialog(
                 onDismissRequest = { pendingDeleteLog = null },
-                containerColor = Color.White,
+                containerColor = SurfaceElevated,
                 shape = RoundedCornerShape(18.dp),
                 title = { Text("删除这条食物记录？") },
                 text = { Text("「${target.foodName.ifBlank { "未命名食物" }}」删除后不可恢复。") },
@@ -944,7 +945,7 @@ private fun FoodLogEditDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = SurfaceElevated,
         titleContentColor = TextPrimary,
         textContentColor = TextPrimary,
         shape = RoundedCornerShape(18.dp),

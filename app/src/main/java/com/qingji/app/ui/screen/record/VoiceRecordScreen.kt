@@ -49,6 +49,7 @@ import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -331,7 +332,7 @@ fun VoiceRecordScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
+                    .background(CardWhite)
                     .clickable { onFallback() }
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center

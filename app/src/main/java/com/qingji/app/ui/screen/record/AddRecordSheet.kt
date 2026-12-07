@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
+import com.qingji.app.ui.theme.SurfaceSecondary
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
@@ -172,7 +173,7 @@ fun AddRecordSheet(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(SurfaceSecondary),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
