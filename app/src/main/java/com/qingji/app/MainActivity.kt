@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,21 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 accentKey = settings.themeColor
             ) {
+                // QJ-DESIGN-SYSTEM-V1：系统栏图标色跟随轻记当前主题。
+                // enableEdgeToEdge() 后 themes.xml 的 windowLightStatusBar 不再可靠，
+                // 必须用 WindowInsetsControllerCompat 按实际 dark 状态切换，
+                // 否则切深色后状态栏深色图标 invisible。
+                val darkIcons = when (settings.themeMode.lowercase()) {
+                    "dark" -> false
+                    "light" -> true
+                    else -> !androidx.compose.foundation.isSystemInDarkTheme()
+                }
+                LaunchedEffect(darkIcons) {
+                    val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = darkIcons
+                    controller.isAppearanceLightNavigationBars = darkIcons
+                }
+
                 // 正式版 v1.1：冷启动开屏动画（三叶聚拢）。
                 // rememberSaveable 记住「播过了」，旋转 / 重组 / 进程内重建都不会重播；
                 // 只有真正冷启动（进程被杀后重新打开）才播一次。

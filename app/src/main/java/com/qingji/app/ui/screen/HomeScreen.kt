@@ -54,6 +54,8 @@ import com.qingji.app.ui.screen.training.TodayTrainingCard
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
+import com.qingji.app.ui.theme.HomeGradientMid
+import com.qingji.app.ui.theme.HomeGradientTop
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
@@ -193,10 +195,13 @@ fun HomeScreen(
                 .offset(y = -statusBarTop)
                 .height(250.dp)
                 .background(
+                    // QJ-DESIGN-SYSTEM-V1：深色用低明度绿，浅色沿用原主题浅绿。
+                    // 负 offset 保留：它把渐变画到状态栏背后，配合 Root 透明 Scaffold
+                    // 实现从屏幕最上方的连续背景，不能直接删。
                     Brush.verticalGradient(
                         colors = listOf(
-                            QingJiGreenLight,
-                            QingJiGreenLight.copy(alpha = 0.45f),
+                            HomeGradientTop,
+                            HomeGradientMid,
                             PageBackground
                         )
                     )
