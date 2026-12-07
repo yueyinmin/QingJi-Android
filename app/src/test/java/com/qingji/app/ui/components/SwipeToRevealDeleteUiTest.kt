@@ -197,12 +197,138 @@ class SwipeToRevealDeleteUiTest {
                 Text("条目1", modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
+        // V4：受控展开由 AnchoredDraggable 的 snap 动画驱动，等首帧落位再断言。
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("删除").assertIsDisplayed()
 
         // 右滑收回
         composeRule.onNodeWithText("条目1").performTouchInput { swipeRight() }
         composeRule.waitForIdle()
         assertEquals(-1L, expandedId)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(0)
+    }
+
+    // ---------- QJ-FOOD-LOG-SWIPE-ENGINE-V4：AnchoredDraggable 引擎专项 ----------
+
+    @Test
+    fun `V4 默认 Settled 不显示删除且无展开回调`() {
+        var revealedCall = 0
+        composeRule.setContent {
+            SwipeToRevealDelete(
+                onDelete = {},
+                isRevealed = false,
+                onRevealChanged = { revealedCall++ }
+            ) {
+                Text("普通条目", modifier = Modifier.fillMaxWidth().padding(16.dp))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("删除").assertCountEquals(0)
+        // 首帧跳过上报：外部初始为 false 时不得误触发回调。
+        assertEquals(0, revealedCall)
+    }
+
+    @Test
+    fun `V4 左滑过半展开 右滑收回 且每次只上报一次`() {
+        var expandedId by mutableStateOf(-1L)
+        var calls = 0
+        composeRule.setContent {
+            SwipeToRevealDelete(
+                onDelete = {},
+                isRevealed = expandedId == 7L,
+                onRevealChanged = { reveal ->
+                    calls++
+                    expandedId = if (reveal) 7L else -1L
+                }
+            ) {
+                Text("条目7", modifier = Modifier.fillMaxWidth().height(80.dp).padding(16.dp))
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 左滑过半：框架按 positionalThreshold(0.5) 吸附到 Revealed。
+        composeRule.onNodeWithText("条目7").performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-60f, 0f))
+            moveBy(Offset(-60f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(7L, expandedId)
+        composeRule.onNodeWithText("删除").assertIsDisplayed()
+
+        // 右滑收回。
+        composeRule.onNodeWithText("条目7").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        assertEquals(-1L, expandedId)
+        composeRule.onAllNodesWithText("删除").assertCountEquals(0)
+        assertEquals("每次落点只上报一次", 2, calls)
+    }
+
+    @Test
+    fun `V4 受控切换展开项 旧项关闭后只剩一个删除区`() {
+        var expandedId by mutableStateOf(1L)
+        composeRule.setContent {
+            Column {
+                listOf(1L, 2L).forEach { id ->
+                    androidx.compose.runtime.key(id) {
+                        SwipeToRevealDelete(
+                            onDelete = {},
+                            isRevealed = expandedId == id,
+                            onRevealChanged = { reveal ->
+                                expandedId = if (reveal) id else -1L
+                            }
+                        ) {
+                            Text("第 ${id} 条", modifier = Modifier.fillMaxWidth().height(80.dp).padding(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+
+        // 父级把唯一展开项从 1 切到 2（跨餐次同理：父级 ID 是唯一来源）。
+        composeRule.runOnIdle { expandedId = 2L }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("删除").assertCountEquals(1)
+    }
+
+    @Test
+    fun `V4 非受控默认参数行为不变 自定义食物库兼容`() {
+        val deleteCount = AtomicInteger(0)
+        composeRule.setContent {
+            // 完全复刻 CustomFoodLibraryScreen 的调用方式：不传任何可选参数。
+            SwipeToRevealDelete(onDelete = { deleteCount.incrementAndGet() }) {
+                Text("自定义食物", modifier = Modifier.fillMaxWidth().padding(16.dp))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("自定义食物").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("删除").assertIsDisplayed()
+        composeRule.onNodeWithText("删除").performClick()
+        assertEquals(1, deleteCount.get())
+    }
+
+    @Test
+    fun `V4 受控展开项被清空时旧项立即关闭`() {
+        var expandedId by mutableStateOf(9L)
+        composeRule.setContent {
+            SwipeToRevealDelete(
+                onDelete = {},
+                isRevealed = expandedId == 9L,
+                onRevealChanged = { expandedId = if (it) 9L else -1L }
+            ) {
+                Text("第九条", modifier = Modifier.fillMaxWidth().height(80.dp).padding(16.dp))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("删除").assertIsDisplayed()
+
+        // 模拟切日期/删除成功后父级清 ID。
+        composeRule.runOnIdle { expandedId = -1L }
+        composeRule.waitForIdle()
         composeRule.onAllNodesWithText("删除").assertCountEquals(0)
     }
 }

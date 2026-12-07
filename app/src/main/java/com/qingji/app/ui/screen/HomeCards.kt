@@ -712,8 +712,13 @@ internal fun MealCard(
                     } else Modifier)
                     .animateContentSize()
             ) {
-            shownFoods.forEachIndexed { index, log ->
-                if (index > 0) {
+            shownFoods.forEach { log ->
+                // QJ-FOOD-LOG-SWIPE-ENGINE-V4：稳定组合身份。
+                // 旧版 forEachIndexed 以下标做身份，删除/插入后 Compose 复用错位，
+                // 会出现"多条同时展开"或残留动画。用 log.id 作 key，折叠态增删
+                // 只影响真正变化的条目；分隔线改按首条 id 判断，不再依赖 index。
+                androidx.compose.runtime.key(log.id) {
+                if (log.id != shownFoods.first().id) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -722,9 +727,10 @@ internal fun MealCard(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                // 左滑删除（QJ-HOME-MEAL-CARD-SWIPE-V3）：按用户要求恢复「左滑露出、右滑收回」。
-                // 常驻图标太拥挤已废弃。手势冲突由组件内部的方向锁定解决：
-                // 竖滑交还父级整页滚动，横滑锁死并消费事件，删除区稳定露出。
+                // 左滑删除（QJ-FOOD-LOG-SWIPE-ENGINE-V4）：左滑露出、右滑收回。
+                // 手势引擎已换成 AnchoredDraggable，横纵仲裁交给 Foundation：
+                // 竖滑交还父级整页滚动，横滑进入锚点拖动，松手按过半/速度吸附。
+                // 常驻图标太拥挤已废弃；父级 expandedFoodLogId 是全局唯一展开态。
                 com.qingji.app.ui.components.SwipeToRevealDelete(
                     onDelete = { pendingDeleteLog = log },
                     // 受控展开：只有当前 id 匹配才展开，右滑新条目时父级换 id，旧项自动收回。
@@ -787,6 +793,7 @@ internal fun MealCard(
                 }
                 }   // SwipeToRevealDelete content 结束
                 Spacer(Modifier.height(8.dp))
+                }   // key(log.id) 结束
             }
             // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
             if (items.size > 3) {

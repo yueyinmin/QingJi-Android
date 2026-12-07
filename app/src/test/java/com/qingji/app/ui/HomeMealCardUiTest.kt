@@ -98,10 +98,14 @@ class HomeMealCardUiTest {
     @Test
     fun `V2 性能 位移状态局部化且默认样式兼容旧调用方`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
-        // 位移用 FloatState 直接赋值，不再 Channel 跨协程
-        assertTrue(source.contains("mutableFloatStateOf(0f)"))
-        assertTrue(source.contains("offsetPx.floatValue = dragX"))
+        // V4：位移改由 AnchoredDraggableState 在绘制阶段读取（graphicsLayer），
+        // 不再用 FloatState 逐帧写、也不再手写 pointerInput / Channel 跨协程。
+        assertTrue(source.contains("AnchoredDraggableState<FoodSwipeState>"))
+        assertTrue(source.contains(".graphicsLayer { translationX = state.requireOffset() }"))
+        assertTrue(source.contains(".anchoredDraggable(state, Orientation.Horizontal)"))
+        assertFalse("不应再有手写逐帧位移", source.contains("mutableFloatStateOf(0f)"))
         assertFalse("不应再有跨协程 Channel 位移", source.contains("Channel<SwipeEvent>"))
+        assertFalse("不应再手写 awaitEachGesture", source.contains("awaitEachGesture"))
         // softStyle 默认 false，不影响自定义食物库等旧调用方
         assertTrue(source.contains("softStyle: Boolean = false"))
         assertTrue(source.contains("isRevealed: Boolean? = null"))
