@@ -180,7 +180,8 @@ ui/viewmodel/AiChatViewModel.kt    建任务/收尾/事件驱动状态行/跨域
 | `4c7a7d3` | docs(agent): 5 份审计 + 4 份架构 |
 | `1607362` | chore(agent): 隔离验证工程（spike） |
 | `a653ac7` | feat(agent): ModelGateway / 多域意图 / 真实事件 / 任务持久化 |
-| 本报告提交 | docs(agent): 实施报告与测试报告 |
+| `b1c1bec` | docs(agent): 实施报告与测试报告（交付时 HEAD） |
+| 其后一笔 | 仅回填本行 SHA 的文档提交，无代码变更 |
 
 **推送状态：未推送**（工单要求不擅自推送；`local.properties` 含 token 与签名口令）。未合并 main，未创建 Release。
 
