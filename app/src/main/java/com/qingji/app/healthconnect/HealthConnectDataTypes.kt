@@ -68,6 +68,36 @@ object HealthConnectDataTypes {
 
     val ALL_RECORD_CLASSES: Set<KClass<out Record>> = RECORDS.values.toSet()
 
+    /** QJ-HEALTH-PLATFORM-V3：类型 → Record 类，供分页读取与单类型 Changes token 使用。 */
+    fun recordClassFor(type: String): KClass<out Record>? = RECORDS[type]
+
+    /**
+     * Record → 类型常量。
+     *
+     * 用 `record::class` 精确匹配，不做 `is` 判断：
+     * 子类或同名字段的不同类型不允许被错认成另一种指标。
+     */
+    fun typeOf(record: Record): String? =
+        RECORDS.entries.firstOrNull { it.value == record::class }?.key
+
+    /** 有写权限的类型集合（只读类型不参与申请写权限）。 */
+    val WRITABLE: List<String> get() = ALL.filter { supportsWrite(it) }
+
+    /**
+     * 轻记本轮实际申请的读权限分组。
+     *
+     * 按功能分组而不是一次性要 16 种：用户在数据中心点「通知与运动」只弹运动相关授权，
+     * 不点就不申请。工单要求「按需申请，不申请当前功能无关的数据类型」。
+     */
+    val READ_GROUPS: Map<String, List<String>> = linkedMapOf(
+        "活动与步数" to listOf(STEPS, DISTANCE, FLOORS, ACTIVE_CALORIES, TOTAL_CALORIES),
+        "运动记录" to listOf(EXERCISE),
+        "睡眠" to listOf(SLEEP),
+        "身体指标" to listOf(WEIGHT, BODY_FAT, HEIGHT),
+        "饮食与饮水" to listOf(NUTRITION, HYDRATION),
+        "心率与血氧" to listOf(HEART_RATE, RESTING_HEART_RATE, BLOOD_PRESSURE, OXYGEN_SATURATION)
+    )
+
     fun supportsWrite(type: String): Boolean = type !in READ_ONLY && RECORDS.containsKey(type)
 
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> {
