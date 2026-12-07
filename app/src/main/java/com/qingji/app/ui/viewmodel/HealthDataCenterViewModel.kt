@@ -68,6 +68,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val _sources = MutableStateFlow<List<String>>(emptyList())
     val sources = _sources.asStateFlow()
 
+    /** V6.1：真实来源聚合。界面按这份数据展示「谁写进来的、写了多少、最后什么时候」。 */
+    private val _sourceStats = MutableStateFlow<List<com.qingji.app.data.local.dao.ExternalSourceStat>>(emptyList())
+    val sourceStats = _sourceStats.asStateFlow()
+
     private val _writeFlags = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val writeFlags = _writeFlags.asStateFlow()
 
@@ -98,6 +102,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             _today.value = aggregates.lastOrNull()
             _week.value = aggregates
             _sources.value = externalRepo.activeSources()
+            _sourceStats.value = runCatching { externalRepo.sourceStats() }.getOrDefault(emptyList())
             _recordCount.value = externalRepo.activeCount()
             _metrics.value = buildMetrics(aggregates.lastOrNull())
             _writeFlags.value = writeItems.associate {
@@ -282,6 +287,29 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun weekLabel(agg: ExternalHealthAggregator.DayAggregate): String =
         agg.date.format(DateTimeFormatter.ofPattern("MM-dd"))
+
+    /** 来源类型码翻成人话；未登记的类型原样显示，不假装认识。 */
+    fun typeLabel(raw: String): String = when (raw) {
+        HealthConnectDataTypes.STEPS -> "步数"
+        HealthConnectDataTypes.DISTANCE -> "距离"
+        HealthConnectDataTypes.ACTIVE_CALORIES -> "活动消耗"
+        HealthConnectDataTypes.EXERCISE -> "运动"
+        HealthConnectDataTypes.SLEEP -> "睡眠"
+        HealthConnectDataTypes.WEIGHT -> "体重"
+        HealthConnectDataTypes.HEART_RATE -> "心率"
+        HealthConnectDataTypes.NUTRITION -> "饮食"
+        HealthConnectDataTypes.HYDRATION -> "饮水"
+        else -> raw
+    }
+
+    fun sourceTime(epochMs: Long): String {
+        if (epochMs <= 0L) return "—"
+        return runCatching {
+            Instant.ofEpochMilli(epochMs)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+        }.getOrDefault("—")
+    }
 
     fun todayDate(): LocalDate = AppClock.today()
 }

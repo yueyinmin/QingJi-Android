@@ -90,6 +90,18 @@ interface ExternalHealthRecordDao {
     @Query("SELECT DISTINCT sourcePackage FROM external_health_record WHERE deletedAt IS NULL")
     suspend fun activeSourcePackages(): List<String>
 
+    /**
+     * V6.1：按来源聚合，供「健康数据」页展示真实来源。
+     * 只统计未软删的行；lastImportedAt 是本地最后一次写入时间，不是源端的采集时间。
+     */
+    @Query(
+        "SELECT sourcePackage AS sourcePackage, COUNT(*) AS recordCount, " +
+            "MAX(importedAt) AS lastImportedAt, GROUP_CONCAT(DISTINCT recordType) AS recordTypes " +
+            "FROM external_health_record WHERE deletedAt IS NULL GROUP BY sourcePackage " +
+            "ORDER BY lastImportedAt DESC"
+    )
+    suspend fun sourceStats(): List<ExternalSourceStat>
+
     @Query("SELECT DISTINCT sourcePackage FROM external_health_record WHERE deletedAt IS NULL AND recordType = :type")
     suspend fun activeSourcePackagesOfType(type: String): List<String>
 
@@ -103,3 +115,11 @@ interface ExternalHealthRecordDao {
     @Query("DELETE FROM external_health_record WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun pruneDeleted(before: Long): Int
 }
+
+/** 「健康数据」页的来源聚合行。字段名必须和 SELECT 的别名一致。 */
+data class ExternalSourceStat(
+    val sourcePackage: String,
+    val recordCount: Long,
+    val lastImportedAt: Long,
+    val recordTypes: String
+)

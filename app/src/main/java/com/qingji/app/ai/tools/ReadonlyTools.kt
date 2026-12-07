@@ -593,172 +593,12 @@ private class GetExerciseLibraryTool(
 }
 
 /** 把现有 Repository 装配成只读工具注册表。 */
-/**
- * V6：睡眠摘要。
- *
- * 纪律：没有设备数据就不编造深睡/浅睡/REM（表里也没这些字段）。
- * 时长与规律性都在本地算，模型只解释。
- */
-private class GetSleepSummaryTool(
-    private val records: suspend (LocalDate, LocalDate) -> List<com.qingji.app.data.local.entity.SleepRecordEntity>,
-    private val today: () -> LocalDate,
-    private val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() }
-) : AiTool {
-    override val name = "get_sleep_summary"
-    override val description = "读取近 N 天睡眠时长、规律性与质量填写情况；无设备数据不推测深浅睡"
-    override val parametersJson = """
-        {"type":"object","properties":{"days":{"type":"integer","minimum":7,"maximum":90}},"required":[]}
-    """.trimIndent()
-    override val readOnly = true
-
-    override suspend fun execute(argumentsJson: String): String {
-        val args = ToolArgs.parse(argumentsJson, name)
-        val days = args.optInt("days", 7).coerceIn(7, 90)
-        val end = today()
-        val from = end.minusDays(days - 1L)
-        val list = records(from, end)
-
-        val byDate = list.groupBy { it.date }
-        val nightly = byDate.mapValues { (_, v) -> v.sumOf { it.durationMinutes + it.napMinutes } }
-        val recordedDays = nightly.keys.sorted()
-
-        // 只统计「有记录」的夜晚，不把没记录当 0 分钟（那会把平均值拉低成假的）
-        val avg = if (nightly.isEmpty()) null else nightly.values.average()
-
-        val bedMinutes = recordedDays.mapNotNull { d ->
-            byDate[d]?.minByOrNull { it.startTime }?.let { rec ->
-                val t = java.time.Instant.ofEpochMilli(rec.startTime).atZone(zone()).toLocalTime()
-                t.hour * 60 + t.minute
-            }
-        }
-
-        val latest = recordedDays.lastOrNull()?.let { d ->
-            byDate[d]?.let { recs ->
-                val total = recs.sumOf { it.durationMinutes }
-                val q = recs.map { it.quality }.firstOrNull { it in 1..5 }
-                JSONObject()
-                    .put("date", d.toString())
-                    .put("durationMinutes", total)
-                    .put("qualityFilled", q != null)
-                    .put("qualityLabel", q?.let { com.qingji.app.data.local.entity.SleepRecordEntity.qualityLabel(it) } ?: "未填写")
-                    .put("wakeCount", recs.sumOf { it.wakeCount })
-                    .put("napMinutes", recs.sumOf { it.napMinutes })
-                    .put("sources", JSONArray(recs.map { it.sourceType }.distinct()))
-            }
-        }
-
-        return JSONObject()
-            .put("tool", name)
-            .put("source", if (list.isEmpty()) "UNKNOWN" else "FACT")
-            .put("dataRange", "$from~$end")
-            .put("recordedNights", recordedDays.size)
-            .put("missingNights", days - recordedDays.size)
-            .put("averageDurationMinutes", ToolArgs.number(avg))
-            .put("nightlyMinutes", JSONObject().apply { recordedDays.forEach { put(it.toString(), nightly[it]) } })
-            .put("bedMinutesOfDay", JSONArray(bedMinutes))
-            .put("latestNight", latest ?: JSONObject.NULL)
-            .put(
-                "note",
-                if (list.isEmpty()) {
-                    "所选区间没有睡眠记录；不要推测睡眠质量或深浅睡。"
-                } else {
-                    "时长按记录区间累加；未记录的日子不计入平均。没有设备数据时不存在深浅睡阶段。"
-                }
-            )
-            .toString()
-    }
-}
-
-/** V6：饮水摘要（逐日总量 + 目标完成率；「再喝」是增量，历史记录已经是最终值）。 */
-private class GetWaterSummaryTool(
-    private val logs: suspend (LocalDate, LocalDate) -> List<com.qingji.app.data.local.entity.WaterLog>,
-    private val goalMl: suspend () -> Int?,
-    private val today: () -> LocalDate
-) : AiTool {
-    override val name = "get_water_summary"
-    override val description = "读取近 N 天饮水总量、达标天数与目标值；只读"
-    override val parametersJson = """
-        {"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90}},"required":[]}
-    """.trimIndent()
-    override val readOnly = true
-
-    override suspend fun execute(argumentsJson: String): String {
-        val args = ToolArgs.parse(argumentsJson, name)
-        val days = args.optInt("days", 7).coerceIn(1, 90)
-        val end = today()
-        val from = end.minusDays(days - 1L)
-        val list = logs(from, end)
-        val goal = goalMl()?.takeIf { it > 0 }
-
-        val byDate = list.groupBy { it.date }.mapValues { (_, v) -> v.sumOf { it.ml } }
-        val daysWithRecord = byDate.size
-        val reached = if (goal == null) null else byDate.count { it.value >= goal }
-        val avg = if (byDate.isEmpty()) null else byDate.values.average()
-
-        return JSONObject()
-            .put("tool", name)
-            .put("source", if (list.isEmpty()) "UNKNOWN" else "FACT")
-            .put("dataRange", "$from~$end")
-            .put("goalMl", ToolArgs.integer(goal))
-            .put("daysWithRecord", daysWithRecord)
-            .put("averageMl", ToolArgs.number(avg))
-            .put("reachedGoalDays", ToolArgs.integer(reached))
-            .put("dailyMl", JSONObject().apply { byDate.toSortedMap().forEach { (d, ml) -> put(d.toString(), ml) } })
-            .put(
-                "note",
-                if (list.isEmpty()) "所选区间没有饮水记录；不要推测饮水量。"
-                else "占位目标来自用户当前配置；未记录的日子不计入平均。"
-            )
-            .toString()
-    }
-}
-
-/** V6：健康画像（用户明确设置的事实，不含任何模型推断）。 */
-private class GetHealthProfileTool(
-    private val profile: suspend () -> com.qingji.app.data.local.entity.UserProfile?,
-    private val today: () -> LocalDate
-) : AiTool {
-    override val name = "get_health_profile"
-    override val description = "读取用户设置的性别/年龄/身高/目标体重/活动水平/营养与饮水目标；只读、非推断"
-    override val parametersJson = """{"type":"object","properties":{},"required":[]}"""
-    override val readOnly = true
-
-    override suspend fun execute(argumentsJson: String): String {
-        val p = profile()
-            ?: return JSONObject()
-                .put("tool", name).put("source", "UNKNOWN").put("dataRange", today().toString())
-                .put("note", "用户还没有填写健康画像；不要假设身高体重或目标。")
-                .toString()
-
-        val age = p.birthday?.let { java.time.Period.between(it, today()).years }
-        return JSONObject()
-            .put("tool", name)
-            .put("source", "FACT")
-            .put("dataRange", today().toString())
-            .put("profile", JSONObject()
-                .put("gender", p.gender)
-                .put("age", ToolArgs.integer(age))
-                .put("heightCm", p.heightCm)
-                .put("startWeightKg", p.startWeight)
-                .put("targetWeightKg", p.targetWeight)
-                .put("activityLevel", p.activityLevel)
-                .put("dailyKcalGoal", p.dailyKcalGoal)
-                .put("proteinGoalG", p.proteinGoalG)
-                .put("carbGoalG", p.carbGoalG)
-                .put("fatGoalG", p.fatGoalG)
-                .put("waterGoalMl", p.waterGoalMl)
-                .put("unit", p.unit))
-            .put("note", "这些是用户自己设置的值，不是推断；目标是当前配置，不是历史快照。")
-            .toString()
-    }
-}
-
 class ReadonlyToolFactory(
     private val qingJiRepository: QingJiRepository,
     private val healthRepository: HealthRepository,
     private val trainingRepository: TrainingRepository,
-    /** V6：睡眠与饮水摘要工具需要独立仓库；为 null 时不注册对应工具（测试/预览环境） */
-    private val sleepRepository: com.qingji.app.data.repository.SleepRepository? = null
+    /** V6.1：统一健康数据中心。睡眠/饮水/画像/步数/心率等工具都从这里读。 */
+    private val healthDataRepository: com.qingji.app.health.data.HealthDataRepository? = null
 ) {
     fun createRegistry(): ToolRegistry {
         // 阶段 H：身体数据只在这里做一次实体→规则层的映射，分析与报告都不直接碰 Room 实体
@@ -861,27 +701,8 @@ class ReadonlyToolFactory(
                 today = { com.qingji.app.domain.AppClock.today() }
             )
         )
-        sleepRepository?.let { sleepRepo ->
-            register(
-                GetSleepSummaryTool(
-                    records = { from, to -> sleepRepo.observeRange(from, to).first() },
-                    today = { com.qingji.app.domain.AppClock.today() }
-                )
-            )
-        }
-        register(
-            GetWaterSummaryTool(
-                logs = { from, to -> qingJiRepository.observeWaterRange(from, to).first() },
-                goalMl = { qingJiRepository.observeProfile().first()?.waterGoalMl },
-                today = { com.qingji.app.domain.AppClock.today() }
-            )
-        )
-        register(
-            GetHealthProfileTool(
-                profile = { qingJiRepository.observeProfile().first() },
-                today = { com.qingji.app.domain.AppClock.today() }
-            )
-        )
+        // V6.1：统一健康数据工具（睡眠/饮水/画像/步数/心率/能量/目标等）
+        healthDataRepository?.let { repo -> HealthDataToolFactory.register(this, repo) }
         }
     }
 

@@ -90,6 +90,8 @@ fun AiChatScreen(
 
     var showConversations by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    // V6.1：任务记录清理确认框
+    var showClearTasks by remember { mutableStateOf(false) }
     var renameTargetId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteTargetId by remember { mutableStateOf<String?>(null) }
@@ -373,7 +375,34 @@ fun AiChatScreen(
                 // 输入框里已有的文字原样带过去；没有就打开空白记录页
                 vm.requestRecordInput(state.input)
             },
+            onClearTasks = {
+                showMore = false
+                showClearTasks = true
+            },
             onDismiss = { showMore = false }
+        )
+    }
+
+    // V6.1：任务记录清理。只清 ai_agent_task 与提案关联，聊天记录、健康数据都不动。
+    if (showClearTasks) {
+        AlertDialog(
+            onDismissRequest = { showClearTasks = false },
+            title = { Text("清理 AI 任务记录？") },
+            text = {
+                Text(
+                    "会清空「谁在什么时候问了什么、执行到哪一步」的运行记录。" +
+                        "聊天内容、健康数据和已经写入的记录都不受影响。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.clearAgentTasks()
+                    showClearTasks = false
+                }) { Text("清理") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearTasks = false }) { Text("取消") }
+            }
         )
     }
 

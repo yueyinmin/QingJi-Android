@@ -3,6 +3,7 @@ package com.qingji.app.data.repository
 import android.content.Context
 import androidx.health.connect.client.records.Record
 import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.dao.ExternalSourceStat
 import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
 import com.qingji.app.healthconnect.HealthConnectDataTypes
 import com.qingji.app.healthconnect.HealthConnectRecordMapper
@@ -115,6 +116,10 @@ class ExternalHealthRepository(context: Context) {
     }
 
     suspend fun activeSources(): List<String> = withContext(Dispatchers.IO) { dao.activeSourcePackages() }
+
+    /** V6.1：真实来源聚合（记录数 / 最后写入时间 / 数据类型），界面直接展示这份结果。 */
+    suspend fun sourceStats(): List<ExternalSourceStat> =
+        withContext(Dispatchers.IO) { dao.sourceStats() }
 
     suspend fun activeSourcesOfType(type: String): List<String> =
         withContext(Dispatchers.IO) { dao.activeSourcePackagesOfType(type) }

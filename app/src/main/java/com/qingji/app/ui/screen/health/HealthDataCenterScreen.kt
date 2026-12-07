@@ -63,6 +63,7 @@ fun HealthDataCenterScreen(
     val metrics by vm.metrics.collectAsState()
     val week by vm.week.collectAsState()
     val sources by vm.sources.collectAsState()
+    val sourceStats by vm.sourceStats.collectAsState()
     val writeFlags by vm.writeFlags.collectAsState()
     val recordCount by vm.recordCount.collectAsState()
     val backfillDays by vm.backfillDays.collectAsState()
@@ -241,16 +242,53 @@ fun HealthDataCenterScreen(
             SectionCard(contentPadding = 14.dp) {
                 Text("数据来源", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
-                if (sources.isEmpty()) {
-                    Text("还没有任何来源写入过数据。", fontSize = 11.sp, color = TextSecondary)
+                // 本机记录：不需要任何授权，同一天的数据优先用它。
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("轻记本机记录", fontSize = 12.sp, color = TextPrimary)
+                        Text("饮食、体重、训练、饮水由你在轻记里确认后写入", fontSize = 10.sp, color = TextSecondary)
+                    }
+                    Text("可写", fontSize = 10.sp, color = QingJiGreenDark)
+                }
+                if (sourceStats.isEmpty() && sources.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("还没有任何外部来源写入过数据。", fontSize = 11.sp, color = TextSecondary)
                 } else {
-                    sources.forEach { pkg ->
+                    sourceStats.forEach { stat ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                            Text(shortSource(pkg), fontSize = 12.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text(shortSource(stat.sourcePackage), fontSize = 12.sp, color = TextPrimary)
+                                Text(
+                                    "${stat.recordCount} 条 · 最后写入 ${vm.sourceTime(stat.lastImportedAt)}",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                                val types = stat.recordTypes.split(",")
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .map { vm.typeLabel(it) }
+                                if (types.isNotEmpty()) {
+                                    Text(types.joinToString("、"), fontSize = 10.sp, color = TextSecondary)
+                                }
+                            }
                             Text("只读", fontSize = 10.sp, color = TextSecondary)
                         }
                     }
+                    // 老数据兜底：聚合查询拿不到时仍然把已知来源列出来，不显示成「没有来源」。
+                    if (sourceStats.isEmpty()) {
+                        sources.forEach { pkg ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                Text(shortSource(pkg), fontSize = 12.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                                Text("只读", fontSize = 10.sp, color = TextSecondary)
+                            }
+                        }
+                    }
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "外部来源只读：轻记不写别人的数据库，也不会把同一次活动在多来源之间相加。",
+                    fontSize = 10.sp, color = TextSecondary
+                )
             }
             Spacer(Modifier.height(12.dp))
 

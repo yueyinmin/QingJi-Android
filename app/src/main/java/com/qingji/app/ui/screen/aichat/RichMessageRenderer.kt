@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
+import com.qingji.app.ai.proposal.HealthGoalUpdateBuilder
+import com.qingji.app.ai.proposal.TrainingPlanUpdateBuilder
 import com.qingji.app.ui.screen.aichat.action.BusinessActionCard
 import com.qingji.app.ui.screen.aichat.action.CustomCardioMetUpdateActionCard
 import com.qingji.app.ui.screen.aichat.action.CustomExerciseActionCard
@@ -33,6 +35,8 @@ import com.qingji.app.ui.screen.aichat.action.ActionCard
 import com.qingji.app.ui.screen.aichat.food.FoodAnalysisCard
 import com.qingji.app.ui.screen.aichat.food.FoodRecommendationCard
 import com.qingji.app.ui.screen.aichat.plan.PlanProposalCard
+import com.qingji.app.ui.screen.aichat.proposal.HealthGoalUpdateCard
+import com.qingji.app.ui.screen.aichat.proposal.TrainingPlanUpdateCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -190,12 +194,30 @@ fun RichMessageRenderer(
             Column(modifier) {
                 PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, Modifier.fillMaxWidth())
                 Spacer(Modifier.height(6.dp))
-                PlanProposalCard(
-                    proposal = proposal,
-                    busy = proposalBusyId == proposal.id,
-                    onConfirm = { onConfirmProposal(proposal.id) },
-                    onIgnore = { onIgnoreProposal(proposal.id) }
-                )
+                // V6.1：健康目标 / 训练计划修改各自有专用卡（带「修改前 → 修改后」），
+                // 其余计划类提案继续用 PlanProposalCard，行为不变。
+                when (proposal.proposalType) {
+                    HealthGoalUpdateBuilder.TYPE -> HealthGoalUpdateCard(
+                        proposal = proposal,
+                        busy = proposalBusyId == proposal.id,
+                        onConfirm = { onConfirmProposal(proposal.id) },
+                        onIgnore = { onIgnoreProposal(proposal.id) }
+                    )
+
+                    TrainingPlanUpdateBuilder.TYPE -> TrainingPlanUpdateCard(
+                        proposal = proposal,
+                        busy = proposalBusyId == proposal.id,
+                        onConfirm = { onConfirmProposal(proposal.id) },
+                        onIgnore = { onIgnoreProposal(proposal.id) }
+                    )
+
+                    else -> PlanProposalCard(
+                        proposal = proposal,
+                        busy = proposalBusyId == proposal.id,
+                        onConfirm = { onConfirmProposal(proposal.id) },
+                        onIgnore = { onIgnoreProposal(proposal.id) }
+                    )
+                }
             }
         }
 
