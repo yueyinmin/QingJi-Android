@@ -30,30 +30,35 @@ data class WidgetPalette(
 }
 
 object WidgetTheme {
+    /**
+     * QJ-DESIGN-SYSTEM-V1：色值与 App 全局色板对齐。
+     * Glance 不能读取 Compose State，因此这里是「适配映射」而非第二套品牌定义：
+     * 每个值对应 Color.kt / AccentThemes / MultiColor 的同一色值。
+     */
     val LIGHT = WidgetPalette(
-        card = Color(0xFFFFFFFF),
-        text = Color(0xFF1A1A1A),
-        sub = Color(0xFF5C6672),
-        green = Color(0xFF0E7A5F),
-        greenLight = Color(0xFFE8F5EF),
-        overLimit = Color(0xFFE5544B),
-        warnOrange = Color(0xFFE08A2E),
-        divider = Color(0xFFECEFF2),
-        macroProtein = Color(0xFF5B8DEF),
-        macroCarb = Color(0xFF1F8A70),
-        macroFat = Color(0xFFF5A623)
+        card = Color(0xFFFFFFFF),                 // SurfacePrimary light
+        text = Color(0xFF263B33),                 // TextPrimary light
+        sub = Color(0xFF9AA8A1),                  // TextSecondary light
+        green = Color(0xFF1F8A70),                // BrandPrimary light (松绿)
+        greenLight = Color(0xFFE8F5EF),           // SurfaceSelected light
+        overLimit = Color(0xFFE5544B),            // Danger light
+        warnOrange = Color(0xFFF5A623),           // Warning light
+        divider = Color(0xFFEEF0F0),              // Divider light
+        macroProtein = Color(0xFF5B8DEF),         // MultiColor.MacroProtein
+        macroCarb = Color(0xFF1F8A70),            // MultiColor.MacroCarb
+        macroFat = Color(0xFFF5A623)              // MultiColor.MacroFat
     )
 
-    /** 深色：背景深灰、文字高对比浅色、绿色提亮保证进度与数字可辨。 */
+    /** 深色：与 App Dark 色板 + 提亮品牌色一致。 */
     val DARK = WidgetPalette(
-        card = Color(0xFF20262B),
-        text = Color(0xFFF2F5F6),
-        sub = Color(0xFFB7C0C6),
-        green = Color(0xFF4FD1A5),
-        greenLight = Color(0xFF2C3B36),
-        overLimit = Color(0xFFFF7A72),
-        warnOrange = Color(0xFFFFB45C),
-        divider = Color(0xFF3A4248),
+        card = Color(0xFF202C26),                 // SurfacePrimary dark
+        text = Color(0xFFF0F5F2),                 // TextPrimary dark
+        sub = Color(0xFFB4C2BA),                  // TextSecondary dark
+        green = Color(0xFF4DBB9B),                // BrandPrimary dark
+        greenLight = Color(0xFF172923),           // SurfaceSelected dark
+        overLimit = Color(0xFFFF827A),            // Danger dark
+        warnOrange = Color(0xFFFFB45C),           // Warning dark
+        divider = Color(0xFF344039),              // Divider dark
         macroProtein = Color(0xFF8FB6FF),
         macroCarb = Color(0xFF4FD1A5),
         macroFat = Color(0xFFFFC46B)

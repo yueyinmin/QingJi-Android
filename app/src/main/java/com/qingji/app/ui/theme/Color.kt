@@ -49,11 +49,44 @@ object Light {
 
 object Dark {
     val Green = Color(0xFF4DBB9B)       // 深色背景上要更亮才看得清
-    val Page = Color(0xFF121416)
-    val Card = Color(0xFF1E2124)
-    val Text = Color(0xFFF2F4F5)
-    val TextSub = Color(0xFF9AA1AA)
-    val Divider = Color(0xFF2C3136)
+    val Page = Color(0xFF111715)        // QJ-DESIGN-SYSTEM-V1：非纯黑
+    val Card = Color(0xFF202C26)        // 一级卡片
+    val CardSecondary = Color(0xFF19221E)  // 次级容器
+    val CardElevated = Color(0xFF293831)   // 弹窗/BottomSheet
+    val Input = Color(0xFF303B35)          // 输入框
+    val Selected = Color(0xFF172923)       // 选中态
+    val Text = Color(0xFFF0F5F2)
+    val TextSub = Color(0xFFB4C2BA)
+    val TextTertiary = Color(0xFF899990)
+    val TextDisabled = Color(0xFF64736B)
+    val Divider = Color(0xFF344039)
+    val BorderSubtle = Color(0xFF2B3832)
+    val Success = Color(0xFF3CBF6E)
+    val SuccessContainer = Color(0xFF173327)
+    val Warning = Color(0xFFF5A623)
+    val WarningContainer = Color(0xFF3A2D18)
+    val Danger = Color(0xFFFF827A)
+    val DangerContainer = Color(0xFF3A1F1D)
+    val Info = Color(0xFF79C9E8)
+    val InfoContainer = Color(0xFF16303A)
+}
+
+object LightSurface {
+    val Secondary = Color(0xFFF7F7F5)
+    val Elevated = Color(0xFFFFFFFF)
+    val Input = Color(0xFFF7F7F5)
+    val Selected = Color(0xFFE8F5EF)
+    val TextTertiary = Color(0xFFB4BDB7)
+    val TextDisabled = Color(0xFFC6CDC9)
+    val BorderSubtle = Color(0xFFE4E9E7)
+    val Success = Color(0xFF3CBF6E)
+    val SuccessContainer = Color(0xFFE8F5EF)
+    val Warning = Color(0xFFF5A623)
+    val WarningContainer = Color(0xFFFFF3DF)
+    val Danger = Color(0xFFE5544B)
+    val DangerContainer = Color(0xFFFCEBE8)
+    val Info = Color(0xFF3FA9C9)
+    val InfoContainer = Color(0xFFE8F5FA)
 }
 
 private val isDark: Boolean get() = QingJiThemeState.darkMode
@@ -102,23 +135,55 @@ val TextSecondary: Color get() = if (isDark) Dark.TextSub else Light.TextSub
 /** 分割线 */
 val DividerColor: Color get() = if (isDark) Dark.Divider else Light.Divider
 
-/** 警示橙：BMI 超重段（深浅色都够亮） */
-val WarnOrange: Color = Color(0xFFF5A623)
+// ---------- QJ-DESIGN-SYSTEM-V1：统一语义 Token ----------
 
-/** 危险红：BMI 肥胖段 */
-val DangerRed: Color = Color(0xFFE5544B)
+/** 一级卡片（同 CardWhite，新命名供新组件使用） */
+val SurfacePrimary: Color get() = CardWhite
+/** 次级容器：浅色 #F7F7F5 / 深色 #19221E */
+val SurfaceSecondary: Color get() = if (isDark) Dark.CardSecondary else LightSurface.Secondary
+/** 弹窗 / BottomSheet：浅色白 / 深色 #293831 */
+val SurfaceElevated: Color get() = if (isDark) Dark.CardElevated else LightSurface.Elevated
+/** 输入框：浅色 #F7F7F5 / 深色 #303B35 */
+val SurfaceInput: Color get() = if (isDark) Dark.Input else LightSurface.Input
+/** 选中态容器 */
+val SurfaceSelected: Color get() = if (isDark) Dark.Selected else LightSurface.Selected
+/** 三级文字 */
+val TextTertiary: Color get() = if (isDark) Dark.TextTertiary else LightSurface.TextTertiary
+/** 禁用文字 */
+val TextDisabled: Color get() = if (isDark) Dark.TextDisabled else LightSurface.TextDisabled
+/** 细边框 */
+val BorderSubtle: Color get() = if (isDark) Dark.BorderSubtle else LightSurface.BorderSubtle
+/** 成功状态 */
+val Success: Color get() = if (isDark) Dark.Success else LightSurface.Success
+val SuccessContainer: Color get() = if (isDark) Dark.SuccessContainer else LightSurface.SuccessContainer
+/** 警告状态 */
+val Warning: Color get() = if (isDark) Dark.Warning else LightSurface.Warning
+val WarningContainer: Color get() = if (isDark) Dark.WarningContainer else LightSurface.WarningContainer
+/** 危险状态 */
+val Danger: Color get() = if (isDark) Dark.Danger else LightSurface.Danger
+val DangerContainer: Color get() = if (isDark) Dark.DangerContainer else LightSurface.DangerContainer
+/** 信息状态 */
+val Info: Color get() = if (isDark) Dark.Info else LightSurface.Info
+val InfoContainer: Color get() = if (isDark) Dark.InfoContainer else LightSurface.InfoContainer
 
-/** 删除操作·纸感浅暖红背景（QJ-FOOD-LOG-SWIPE-DELETE-UX-V2） */
-val DeleteActionBg: Color = Color(0xFFFCEBE8)
+/** 首页顶部渐变：浅色沿用主题浅绿；深色用设计系统低明度绿，避免刺眼 */
+val HomeGradientTop: Color get() = if (isDark) Color(0xFF194B3D) else QingJiGreenLight
+val HomeGradientMid: Color get() = if (isDark) Color(0xFF17382F) else QingJiGreenLight.copy(alpha = 0.45f)
 
-/** 删除操作·柔和砖红图标 */
-val DeleteActionIcon: Color = Color(0xFFC96D65)
+/** 警示橙：BMI 超重段（随主题切换） */
+val WarnOrange: Color get() = Warning
+/** 危险红：BMI 肥胖段（随主题切换） */
+val DangerRed: Color get() = Danger
 
-/** 删除操作·柔和砖红文字 */
-val DeleteActionText: Color = Color(0xFFB95F59)
+/** 删除操作背景：浅色纸感暖红 / 深色深酒红 */
+val DeleteActionBg: Color get() = if (isDark) Dark.DangerContainer else Color(0xFFFCEBE8)
+/** 删除操作图标：浅色砖红 / 深色亮红 */
+val DeleteActionIcon: Color get() = if (isDark) Dark.Danger else Color(0xFFC96D65)
+/** 删除操作文字 */
+val DeleteActionText: Color get() = if (isDark) Dark.Danger else Color(0xFFB95F59)
 
-/** 正常绿：BMI 正常段 */
-val NormalGreen: Color = Color(0xFF3CBF6E)
+/** 正常绿：BMI 正常段（随主题切换） */
+val NormalGreen: Color get() = Success
 
 /**
  * ============================================================
@@ -143,9 +208,10 @@ object MultiColor {
 
     // 断食 / 连续天数：橙
     val FastingText = Color(0xFFE0803A)
-    val FastingBackground = Color(0xFFFFF3DF)
+    /** 深色下改低明度容器，避免固定 #FFF3DF 刺眼（QJ-DESIGN-SYSTEM-V1） */
+    val FastingBackground: Color get() = FastingContainer
     val StreakText = Color(0xFFE0803A)
-    val StreakBackground = Color(0xFFFFF3DF)
+    val StreakBackground: Color get() = FastingContainer
 
     // 四餐：橙 / 绿 / 蓝 / 紫
     val Breakfast = Color(0xFFF5A623)
@@ -176,4 +242,17 @@ object MultiColor {
     // 这两个是参考图里没有的补充入口，用低饱和淡彩，不抢主视觉
     val TextAi = Color(0xFF6E8FA8)
     val Barcode = Color(0xFF8A7FC0)
+
+    // ---------- QJ-DESIGN-SYSTEM-V1：功能容器色（深色模式用） ----------
+    // 前景色故意不变（亮度已能在深色底识别），容器色单独给低明度映射。
+    val BreakfastContainer: Color get() = if (isDark) Color(0xFF3A2D18) else Color(0xFFFFF3DF)
+    val LunchContainer: Color get() = if (isDark) Color(0xFF173329) else Color(0xFFE8F5EF)
+    val DinnerContainer: Color get() = if (isDark) Color(0xFF1C2C44) else Color(0xFFE8F0FB)
+    val SnackContainer: Color get() = if (isDark) Color(0xFF2B2645) else Color(0xFFF0EDFF)
+    val WaterContainer: Color get() = if (isDark) Color(0xFF16303A) else Color(0xFFE8F5FA)
+    val FastingContainer: Color get() = if (isDark) Color(0xFF3A2A18) else Color(0xFFFFF3DF)
+
+    /** 断食/连续天数背景：深色下改成低明度棕橙，避免 #FFF3DF 刺眼 */
+    val FastingBg: Color get() = FastingContainer
+    val StreakBg: Color get() = FastingContainer
 }
