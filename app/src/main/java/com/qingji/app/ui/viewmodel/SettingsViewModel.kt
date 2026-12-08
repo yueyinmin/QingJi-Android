@@ -186,6 +186,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setProgressCardOrder(value: String) = put(SettingsKeys.PROGRESS_CARD_ORDER, value)
     fun setProgressCardHidden(value: String) = put(SettingsKeys.PROGRESS_CARD_HIDDEN, value)
 
+    /** QJ-HOME-UX-V2：首页显示模式 FULL / SIMPLE；非法值由 SettingsStore 读取时回落 FULL */
+    fun setHomeDisplayMode(mode: String) =
+        put(SettingsKeys.HOME_DISPLAY_MODE, if (mode == "SIMPLE") "SIMPLE" else "FULL")
+
     fun setShowAiAnalysis(show: Boolean) = put(SettingsKeys.SHOW_AI_ANALYSIS, show)
 
     fun setShowWaterCard(show: Boolean) = put(SettingsKeys.SHOW_WATER_CARD, show)

@@ -501,6 +501,32 @@ fun SettingsScreen(
                     ToggleItem(s("本周小结"), "进展页显示近 7 天一句话小结（本地计算）", settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
                     ToggleItem(s("每餐营养素比例"), "餐次卡片底部显示蛋白·碳水·脂肪比例条", settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
+                // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
+                // 不新增设置入口或独立页面。
+                extra = {
+                    com.qingji.app.ui.screen.home.HomeDisplayMode.values().forEach { mode ->
+                        val selected = com.qingji.app.ui.screen.home.HomeDisplayMode
+                            .fromKey(settings.homeDisplayMode) == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickableNoRipple { vm.setHomeDisplayMode(mode.key) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    mode.label,
+                                    fontSize = 14.sp,
+                                    color = if (selected) QingJiGreenDark else TextPrimary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                                Text(mode.description, fontSize = 11.sp, color = TextSecondary)
+                            }
+                            if (selected) Text("✓", fontSize = 17.sp, color = QingJiGreenDark)
+                        }
+                    }
+                },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 

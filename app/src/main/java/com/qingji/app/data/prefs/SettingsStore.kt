@@ -34,6 +34,8 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 
 object SettingsKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")            // light / dark / system
+    /** QJ-HOME-UX-V2：首页显示模式 FULL / SIMPLE；空值或非法值回落 FULL */
+    val HOME_DISPLAY_MODE = stringPreferencesKey("home_display_mode")
     val UNIT = stringPreferencesKey("weight_unit")                 // kg / jin
     val WATER_GOAL = intPreferencesKey("water_goal_ml")
     val PROTEIN_PCT = intPreferencesKey("protein_pct")
@@ -151,6 +153,8 @@ object SettingsKeys {
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
 data class QingJiSettings(
     val themeMode: String = "system",
+    /** QJ-HOME-UX-V2：FULL 完整 / SIMPLE 简洁，默认与老用户升级后均为 FULL */
+    val homeDisplayMode: String = "FULL",
     val unit: String = "kg",
     val waterGoalMl: Int = 3200,
     val proteinPct: Int = 25,
@@ -245,6 +249,9 @@ object SettingsStore {
             .map { p ->
                 QingJiSettings(
                     themeMode = p[SettingsKeys.THEME_MODE] ?: "system",
+                    // 非法值统一回落 FULL，老用户没有这个 key 时也拿 FULL
+                    homeDisplayMode = p[SettingsKeys.HOME_DISPLAY_MODE]
+                        ?.takeIf { it == "FULL" || it == "SIMPLE" } ?: "FULL",
                     unit = p[SettingsKeys.UNIT] ?: "kg",
                     waterGoalMl = p[SettingsKeys.WATER_GOAL] ?: 3200,
                     proteinPct = p[SettingsKeys.PROTEIN_PCT] ?: 25,
