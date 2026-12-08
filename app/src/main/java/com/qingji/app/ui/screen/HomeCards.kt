@@ -124,7 +124,13 @@ internal fun TodaySummaryCard(
     fastingFreeStart: Long = 0L,
     /** 目标状态（减脂/增肌/保持）：显示在「今日剩余」标题右侧 */
     goalMode: String = "lose",
-    onOpenFasting: () -> Unit = {}
+    onOpenFasting: () -> Unit = {},
+    /**
+     * QJ-HOME-UX-V2：点击卡片非交互区打开「今日数据」。
+     * 只挂在外层，卡片内部文字、计算、样式与原有交互全部不动；
+     * 水杯 / 断食等子控件各自消费点击，不会冒泡触发这里。
+     */
+    onOpenTodayData: () -> Unit = {}
 ) {
     val profile = state.profile
     val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
@@ -174,7 +180,8 @@ internal fun TodaySummaryCard(
     // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
     // 右侧贯穿的高水杯原样保留（主人明确：别去掉水杯，只改今日剩余那块）。
     // 左侧顺序：标题行 → 大数字 → 运动消耗橙字 → 进度条 → 已吃/缺口 → 营养素。
-    SectionCard {
+    // V2：只在最外层挂一个点击，内部内容与交互完全保持原样。
+    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             // 右侧水杯跟卡片上下居中，不要贴着顶边或底边
