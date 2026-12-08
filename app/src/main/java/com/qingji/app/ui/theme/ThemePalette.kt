@@ -14,8 +14,9 @@ import kotlin.math.min
  * 切主题只换按钮。这里为每套主题 × 深浅模式生成一套完整 Token。
  *
  * 生成规则（不是把主色降透明度铺满页面）：
- * - 深色：以偏冷的蓝灰为基底（70% 冷灰相 + 30% 主题色相），低饱和、
- *   明度分层。这样任何主题都不会出现脏灰绿；天青偏蓝青，松绿偏冷青灰。
+ * - 深色：页面背景为 OLED 纯黑 #000000（灭点省电）；容器仍用冷灰基底
+ *   （70% 冷灰相 + 30% 主题色相）做极暗灰，保住卡片与背景的层次，
+ *   任何主题都不会出现脏灰绿；天青偏蓝青，松绿偏冷青灰。
  * - 浅色：以主题色相做极轻微染色（饱和度 ≤ 0.09），近白背景 + 柔和卡片。
  * - 卡片永远比页面亮一档；弹层/弹窗再亮一档；分隔线低对比。
  *
@@ -87,14 +88,16 @@ object ThemePalettes {
     }
 
     private fun buildDark(spec: AccentThemes.Spec, themeHue: Float): ThemePalette {
-        // 冷灰为主 + 少量主题色相；松绿不会把整页染成灰绿。
+        // 冷灰为主 + 少量主题色相；只用于容器，页面背景统一 OLED 纯黑。
         val base = 0.72f * 205f + 0.28f * themeHue
-        val page = hsl(base, 0.15f, 0.105f)
+        val page = Color.Black
         return ThemePalette(
             key = spec.key,
             dark = true,
             pageBackground = page,
-            pageBackgroundTop = hsl(base, 0.18f, 0.140f),
+            // 顶部渐变由 GradientStart/Middle/End 负责，底色同为纯黑，
+            // 否则状态栏背后会露出一条比页面亮的灰带。
+            pageBackgroundTop = page,
             surface = hsl(base, 0.15f, 0.210f),
             surfaceElevated = hsl(base, 0.15f, 0.250f),
             surfaceVariant = hsl(base, 0.14f, 0.150f),
