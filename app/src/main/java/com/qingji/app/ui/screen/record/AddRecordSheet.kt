@@ -47,6 +47,7 @@ import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
+import com.qingji.app.ui.theme.SurfaceSecondary
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable

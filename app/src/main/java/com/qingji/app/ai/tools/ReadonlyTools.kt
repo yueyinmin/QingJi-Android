@@ -596,7 +596,9 @@ private class GetExerciseLibraryTool(
 class ReadonlyToolFactory(
     private val qingJiRepository: QingJiRepository,
     private val healthRepository: HealthRepository,
-    private val trainingRepository: TrainingRepository
+    private val trainingRepository: TrainingRepository,
+    /** V6.1：统一健康数据中心。睡眠/饮水/画像/步数/心率等工具都从这里读。 */
+    private val healthDataRepository: com.qingji.app.health.data.HealthDataRepository? = null
 ) {
     fun createRegistry(): ToolRegistry {
         // 阶段 H：身体数据只在这里做一次实体→规则层的映射，分析与报告都不直接碰 Room 实体
@@ -699,6 +701,8 @@ class ReadonlyToolFactory(
                 today = { com.qingji.app.domain.AppClock.today() }
             )
         )
+        // V6.1：统一健康数据工具（睡眠/饮水/画像/步数/心率/能量/目标等）
+        healthDataRepository?.let { repo -> HealthDataToolFactory.register(this, repo) }
         }
     }
 

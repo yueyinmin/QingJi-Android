@@ -102,6 +102,8 @@ import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineUrgeScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineDeviationScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineHistoryScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineSettingsScreen
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import com.qingji.app.ui.theme.PageBackground
 
 /**
@@ -337,9 +339,12 @@ fun QingJiAppRoot(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    // QJ-DESIGN-SYSTEM-V1：背景层与内容层分离。
+    // 外层 Box 铺满含状态栏/手势区，保证系统栏背后始终有主题背景色；
+    // Scaffold 透明，让首页顶部渐变能连续画到屏幕最上方，不出现横向断层。
+    Box(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         Scaffold(
-            containerColor = PageBackground,
+            containerColor = Color.Transparent,
             // barfix：经典款进出二级页时底栏平滑收放（尺寸动画带动 innerPadding 逐帧变化，
             // 内容区跟手长回来；底边锚定，视觉上是「底栏沉下去、新页面同时补位」）。
             // 悬浮款不在这里——见 Scaffold 后面的 Overlay，它要盖在内容上，不能占布局槽。

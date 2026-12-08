@@ -1,0 +1,2186 @@
+commit a653ac7b2d8e3c20889c19d43429e68cbead6fcf
+Author: yueyinmin <69025039+yueyinmin@users.noreply.github.com>
+Date:   Mon Dec 7 23:25:22 2026 +0800
+
+    feat(agent): model gateway, multi-domain intent, real events and task persistence
+
+diff --git a/app/src/main/java/com/qingji/app/ai/agent/QingJiAgent.kt b/app/src/main/java/com/qingji/app/ai/agent/QingJiAgent.kt
+index aa4a414..2c028a6 100644
+--- a/app/src/main/java/com/qingji/app/ai/agent/QingJiAgent.kt
++++ b/app/src/main/java/com/qingji/app/ai/agent/QingJiAgent.kt
+@@ -4,6 +4,7 @@ import com.qingji.app.ai.ToolExecutor
+ import com.qingji.app.ai.ToolRegistry
+ import com.qingji.app.ai.ToolRequest
+ import com.qingji.app.ai.ToolResult
++import com.qingji.app.ai.event.AgentEvent
+ import com.qingji.app.data.remote.ai.AiError
+ import com.qingji.app.data.remote.ai.AiMessage
+ import com.qingji.app.data.remote.ai.AiProvider
+@@ -34,7 +35,12 @@ class QingJiAgent(
+     private val registry: ToolRegistry,
+     private val executor: ToolExecutor,
+     private val contextBuilder: ContextBuilder = ContextBuilder(),
+-    private val responseParser: AgentResponseParser = AgentResponseParser()
++    private val responseParser: AgentResponseParser = AgentResponseParser(),
++    /**
++     * V6：真实执行事件回调。默认 no-op，保证既有调用方与测试不受影响。
++     * 事件只由宿主（本类）发出，模型无法伪造。
++     */
++    private val onEvent: suspend (AgentEvent) -> Unit = {}
+ ) {
+     /** 一次性生成。保留原有调用方与测试契约。 */
+     suspend fun run(request: AgentRequest): AgentResult =
+@@ -58,13 +64,21 @@ class QingJiAgent(
+         val calls = LinkedHashMap<String, AiToolCall>()
+         var usage: TokenUsage? = null
+         var streamError: AiError? = null
++        var streamingNotified = false
+ 
+         provider.stream(request).collect { event ->
+             when (event) {
+                 is AiStreamEvent.TextDelta -> {
+                     rawBuffer.append(event.text)
+                     val visible = filter.accept(event.text)
+-                    if (visible.isNotEmpty()) onText(visible)
++                    if (visible.isNotEmpty()) {
++                        // V6：只在第一段可见文本时通知一次，避免 UI 每帧刷新状态行
++                        if (!streamingNotified) {
++                            streamingNotified = true
++                            onEvent(AgentEvent.Streaming)
++                        }
++                        onText(visible)
++                    }
+                 }
+                 is AiStreamEvent.ToolCallStarted -> calls.putIfAbsent(
+                     event.callId,
+@@ -120,6 +134,14 @@ class QingJiAgent(
+         // 阶段 L：多轮工具调用会把用量分散在每次响应里，这里逐轮累加
+         var totalUsage: TokenUsage? = null
+ 
++        // V6：规划完成事件——用真实白名单与意图域，不是文案
++        onEvent(
++            AgentEvent.Planned(
++                domains = request.intent?.domains?.map { it.name } ?: emptyList(),
++                tools = readonlyDefinitions.map { it.name }
++            )
++        )
++
+         for (round in 1..maxRounds) {
+             val response = generate(initial.copy(messages = messages.toList()))
+             val calls = response.toolCalls
+@@ -130,6 +152,7 @@ class QingJiAgent(
+                     response.content,
+                     hasToolEvidence = executions.any { it.ok }
+                 )
++                onEvent(AgentEvent.Completed(rounds = round, toolCount = executions.size))
+                 return AgentResult(
+                     answer = parsed.answer,
+                     conclusions = parsed.conclusions,
+@@ -157,6 +180,10 @@ class QingJiAgent(
+             if (accepted.isNotEmpty()) {
+                 messages.add(AiMessage.assistantToolCalls(accepted.map { it.call }))
+ 
++                accepted.filter { it.toolRequest != null }.forEach {
++                    onEvent(AgentEvent.ToolStarted(it.call.name, it.call.id))
++                }
++
+                 val executed = executor.execute(accepted.mapNotNull { it.toolRequest })
+                     .associateBy { it.callId }
+ 
+@@ -168,6 +195,17 @@ class QingJiAgent(
+                             resultJson = "",
+                             error = AiError.ToolArgument(item.call.name, "工具未返回结果")
+                         )
++                    if (item.toolRequest != null) {
++                        onEvent(
++                            AgentEvent.ToolCompleted(
++                                name = item.call.name,
++                                callId = item.call.id,
++                                ok = result.ok,
++                                durationMs = result.durationMs,
++                                errorCode = result.error?.code
++                            )
++                        )
++                    }
+                     messages.add(AiMessage.toolResult(item.call.id, toolResultContent(item.call.name, result)))
+                     executions.add(
+                         AgentToolExecution(
+diff --git a/app/src/main/java/com/qingji/app/ai/event/AgentEvent.kt b/app/src/main/java/com/qingji/app/ai/event/AgentEvent.kt
+new file mode 100644
+index 0000000..e169026
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/ai/event/AgentEvent.kt
+@@ -0,0 +1,83 @@
++package com.qingji.app.ai.event
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · Agent 执行事件（真实事件，不是文案）。
++ *
++ * 现状问题：UI 有 `stageLabel` 展示位，但生产者只在发送时写死一句
++ * 「已收到，正在理解需求」，之后再不更新 —— 等于假进度。
++ *
++ * 这里定义的事件必须由**真实执行过程**发出：
++ * - 工具事件来自 `ToolExecutor` 的实际返回；
++ * - 完成/失败来自真实结果；
++ * - 模型不能生成这些事件（事件由宿主产生，与模型输出分离）。
++ */
++sealed interface AgentEvent {
++    /** 收到请求（已落库用户消息） */
++    data object RequestReceived : AgentEvent
++
++    /** 意图/上下文规划完成 */
++    data class Planned(val domains: List<String>, val tools: List<String>) : AgentEvent
++
++    /** 某个工具开始执行 */
++    data class ToolStarted(val name: String, val callId: String) : AgentEvent
++
++    /** 某个工具执行结束（不论成败） */
++    data class ToolCompleted(
++        val name: String,
++        val callId: String,
++        val ok: Boolean,
++        val durationMs: Long,
++        val errorCode: String? = null
++    ) : AgentEvent
++
++    /** 模型开始输出可见文本（只发一次） */
++    data object Streaming : AgentEvent
++
++    /** 正在整理结论 */
++    data object Analyzing : AgentEvent
++
++    /** 生成了需要用户确认的提案 */
++    data class WaitingConfirmation(val proposalId: String) : AgentEvent
++
++    /** 正常结束 */
++    data class Completed(val rounds: Int, val toolCount: Int) : AgentEvent
++
++    /** 失败结束（带可读原因） */
++    data class Failed(val reason: String) : AgentEvent
++
++    /** 用户取消 */
++    data object Cancelled : AgentEvent
++
++    /** 给 UI 的一行摘要。空字符串表示不需要更新状态行。 */
++    fun uiLabel(): String = when (this) {
++        RequestReceived -> "已收到，正在理解需求"
++        is Planned -> if (tools.isEmpty()) "正在整理回答" else "需要查 ${tools.size} 项数据"
++        is ToolStarted -> "正在读取：${ToolNames.cn(name)}"
++        is ToolCompleted -> if (ok) "" else "读取${ToolNames.cn(name)}失败，正在换方式"
++        Streaming -> ""
++        Analyzing -> "正在整理结论"
++        is WaitingConfirmation -> "已生成待确认卡片"
++        is Completed -> ""
++        is Failed -> "出错了：$reason"
++        Cancelled -> "已取消"
++    }
++}
++
++/** 工具名 → 中文动作。放在这里而不是 UI，保证同一套文案只有一份。 */
++private object ToolNames {
++    fun cn(name: String): String = when (name) {
++        "get_today_summary" -> "今日饮食与饮水"
++        "get_daily_nutrition" -> "每日营养明细"
++        "get_training_history" -> "训练记录"
++        "get_training_plan" -> "训练计划"
++        "analyze_training" -> "训练分析"
++        "suggest_plan_change" -> "计划调整建议"
++        "get_body_metrics" -> "体重与身体数据"
++        "get_health_report" -> "健康报告"
++        "get_exercise_library" -> "动作库"
++        "get_sleep_summary" -> "睡眠记录"
++        "get_water_summary" -> "饮水记录"
++        "get_health_profile" -> "健康画像"
++        else -> name
++    }
++}
+diff --git a/app/src/main/java/com/qingji/app/ai/model/ModelEndpoints.kt b/app/src/main/java/com/qingji/app/ai/model/ModelEndpoints.kt
+new file mode 100644
+index 0000000..841e4b9
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/ai/model/ModelEndpoints.kt
+@@ -0,0 +1,56 @@
++package com.qingji.app.ai.model
++
++import com.qingji.app.data.local.entity.AiConfig
++import com.qingji.app.data.remote.ai.AiProviderCapabilities
++import com.qingji.app.data.remote.ai.VisionCapabilityStatus
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 配置 → 路由端点的映射（纯函数）。
++ *
++ * 为什么单独一个文件：`ModelGateway.kt` 保持零 Android / 零 Room 依赖，
++ * 这层负责把现有的 `AiConfig`（多服务多行）翻译成可路由的端点。
++ *
++ * 重要：**能力只跟着实测结果走**。
++ * `AiProviderCapabilities` 里的 `toolCalling` / `streaming` / `jsonSchema` 默认是 false，
++ * 只有连接测试真的验证过才会变 true。因此本函数不会「猜」能力，
++ * `verifiedAt = 0` 表示这份能力还没被验证过。
++ */
++object ModelEndpointMapper {
++
++    /**
++     * @param config 一行 AI 服务配置
++     * @param capabilities 该配置的实测能力（来自 Provider 的连接测试缓存）
++     * @param priority 排序权重，越小越优先
++     * @param hasKey 是否已经填写 Key
++     */
++    fun from(
++        config: AiConfig,
++        capabilities: AiProviderCapabilities,
++        priority: Int = 0,
++        hasKey: Boolean = false
++    ): ModelEndpoint = ModelEndpoint(
++        configId = config.id,
++        label = config.displayName.ifBlank { config.provider },
++        provider = config.provider,
++        baseUrl = config.baseUrl,
++        textModel = config.textModel,
++        visionModel = config.visionModel,
++        // 有 Key 且用户开着，才算可用；没 Key 的端点不该参与排序
++        enabled = config.enabled && hasKey,
++        priority = priority,
++        capabilities = ModelCapabilities(
++            text = capabilities.chat,
++            streaming = capabilities.streaming,
++            toolCalling = capabilities.toolCalling,
++            jsonOutput = capabilities.jsonSchema,
++            // 只有明确 SUPPORTED 才算能看图；NOT_TESTED 一律不声明
++            imageInput = capabilities.imageInput && capabilities.imageInputStatus == VisionCapabilityStatus.SUPPORTED,
++            verifiedAt = 0L
++        )
++    )
++
++    /** 视觉能力没测过时，明确告诉调用方「要先去测」，而不是静默降级。 */
++    fun visionNeedsProbe(capabilities: AiProviderCapabilities): Boolean =
++        capabilities.imageInputStatus == VisionCapabilityStatus.NOT_TESTED ||
++            capabilities.imageInputStatus == VisionCapabilityStatus.NOT_CONFIGURED
++}
+diff --git a/app/src/main/java/com/qingji/app/ai/model/ModelGateway.kt b/app/src/main/java/com/qingji/app/ai/model/ModelGateway.kt
+new file mode 100644
+index 0000000..39ce778
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/ai/model/ModelGateway.kt
+@@ -0,0 +1,255 @@
++package com.qingji.app.ai.model
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 统一模型网关（纯 Kotlin，无 Android 依赖，可单测）。
++ *
++ * 解决的问题：现在 `OpenAiCompatibleProvider` 在 3 处被 `= OpenAiCompatibleProvider()` 硬构造，
++ * 一次请求只能用当前那一行 `AiConfig`，失败就是失败，不会换模型。
++ *
++ * 这里只做**决策**，不做 IO：
++ * - 把「任务需要什么能力」和「某个模型有什么能力」分开；
++ * - 按优先级排出候选链，让调用方依次尝试（降级）；
++ * - 记录连续失败并冷却，避免每次都先撞一台挂了的服务；
++ * - 绝不因为没验证过就把能力写成 true。
++ */
++
++/** 任务对模型提出的能力要求。用需求描述任务，而不是写死厂商名。 */
++enum class ModelRequirement {
++    /** 纯文本对话 */
++    TEXT,
++
++    /** 需要流式输出 */
++    STREAMING,
++
++    /** 需要模型发工具调用 */
++    TOOL_CALLING,
++
++    /** 需要结构化 JSON 输出 */
++    JSON_OUTPUT,
++
++    /** 需要读图片 */
++    IMAGE_INPUT
++}
++
++/**
++ * 模型能力声明。
++ *
++ * 每一项都必须来自**实测**（连接测试 / 一次真实调用），不允许按 provider 字符串猜。
++ * `verifiedAt = 0` 表示还没测过，此时只允许当「未知」，不能当「支持」。
++ */
++data class ModelCapabilities(
++    val text: Boolean = true,
++    val streaming: Boolean = false,
++    val toolCalling: Boolean = false,
++    val jsonOutput: Boolean = false,
++    val imageInput: Boolean = false,
++    val verifiedAt: Long = 0L
++) {
++    fun supports(requirement: ModelRequirement): Boolean = when (requirement) {
++        ModelRequirement.TEXT -> text
++        ModelRequirement.STREAMING -> streaming
++        ModelRequirement.TOOL_CALLING -> toolCalling
++        ModelRequirement.JSON_OUTPUT -> jsonOutput
++        ModelRequirement.IMAGE_INPUT -> imageInput
++    }
++
++    /** 只声明「不确定」：用于从没测过的配置，宁可降级也不要假装能用。 */
++    fun isVerified(): Boolean = verifiedAt > 0L
++
++    companion object {
++        /** 完全未知：只有 text 默认可试，其余一律不声明。 */
++        val UNKNOWN = ModelCapabilities(text = true)
++
++        /** 明确的纯文本老模型：能聊天，不会工具、不会看图。 */
++        val TEXT_ONLY = ModelCapabilities(
++            text = true,
++            streaming = true,
++            toolCalling = false,
++            jsonOutput = false,
++            imageInput = false
++        )
++    }
++}
++
++/**
++ * 一个可被路由的模型端点。一个 `AiConfig` 行 = 一个端点
++ * （同一 provider 可以有多行不同 Base URL，现有表结构已支持）。
++ */
++data class ModelEndpoint(
++    val configId: Int,
++    val label: String,
++    val provider: String,
++    val baseUrl: String,
++    val textModel: String,
++    val visionModel: String,
++    val enabled: Boolean,
++    /** 越小越先试；用户可排序。 */
++    val priority: Int,
++    val capabilities: ModelCapabilities
++) {
++    /** 该端点能不能承担这次任务（视觉任务要用 visionModel）。 */
++    fun modelFor(requirements: Set<ModelRequirement>): String =
++        if (ModelRequirement.IMAGE_INPUT in requirements && visionModel.isNotBlank()) {
++            visionModel
++        } else {
++            textModel
++        }
++
++    fun missing(requirements: Set<ModelRequirement>): Set<ModelRequirement> =
++        requirements.filterNot { capabilities.supports(it) }.toSet()
++}
++
++/** 路由不可用的原因，必须能解释给用户听，不能只说「失败」。 */
++enum class RouteUnavailable {
++    NO_ENDPOINT,
++    ALL_DISABLED,
++    MISSING_KEY,
++    MISSING_CAPABILITY,
++    ALL_COOLING_DOWN
++}
++
++sealed interface RouteDecision {
++    /**
++     * 选出一串候选（第一个是首选），调用方按顺序尝试。
++     * candidates 一定非空。
++     */
++    data class Available(
++        val candidates: List<ModelEndpoint>,
++        val requirements: Set<ModelRequirement>
++    ) : RouteDecision {
++        val primary: ModelEndpoint get() = candidates.first()
++    }
++
++    data class Unavailable(
++        val reason: RouteUnavailable,
++        val detail: String,
++        /** 差在哪几项能力上，便于 UI 提示「换个支持工具的模型」 */
++        val missing: Set<ModelRequirement> = emptySet()
++    ) : RouteDecision
++}
++
++/**
++ * 失败冷却表：某个端点连续失败到阈值后，在一段时间内排到最后。
++ * 只用内存，不落库——进程重启后重新探测是合理行为。
++ */
++class EndpointHealthTracker(
++    private val clock: () -> Long = { System.currentTimeMillis() },
++    private val failureThreshold: Int = 2,
++    private val cooldownMs: Long = 5 * 60 * 1000L
++) {
++    private data class State(val failures: Int, val cooldownUntil: Long)
++
++    private val states = mutableMapOf<Int, State>()
++
++    fun onSuccess(configId: Int) {
++        states.remove(configId)
++    }
++
++    fun onFailure(configId: Int) {
++        val current = states[configId]
++        val failures = (current?.failures ?: 0) + 1
++        val cooldown = if (failures >= failureThreshold) clock() + cooldownMs else 0L
++        states[configId] = State(failures, cooldown)
++    }
++
++    fun isCoolingDown(configId: Int): Boolean {
++        val state = states[configId] ?: return false
++        return state.cooldownUntil > clock()
++    }
++
++    fun failures(configId: Int): Int = states[configId]?.failures ?: 0
++
++    fun reset() = states.clear()
++}
++
++/**
++ * 模型路由器。纯函数式：输入端点列表 + 任务需求 + 是否有 key，输出候选链。
++ *
++ * 排序规则（稳定、可解释）：
++ * 1. 未冷却的优先；
++ * 2. 组内按 priority 升序；
++ * 3. 同级按 configId 升序（保证结果稳定，便于测试）。
++ */
++class ModelRouter(
++    private val health: EndpointHealthTracker = EndpointHealthTracker(),
++    private val clock: () -> Long = { System.currentTimeMillis() }
++) {    fun route(
++        endpoints: List<ModelEndpoint>,
++        requirements: Set<ModelRequirement>,
++        hasKey: (Int) -> Boolean
++    ): RouteDecision {
++        if (endpoints.isEmpty()) {
++            return RouteDecision.Unavailable(RouteUnavailable.NO_ENDPOINT, "还没有配置任何模型服务")
++        }
++
++        val enabled = endpoints.filter { it.enabled }
++        if (enabled.isEmpty()) {
++            return RouteDecision.Unavailable(RouteUnavailable.ALL_DISABLED, "所有模型服务都处于关闭状态")
++        }
++
++        val withKey = enabled.filter { hasKey(it.configId) }
++        if (withKey.isEmpty()) {
++            return RouteDecision.Unavailable(RouteUnavailable.MISSING_KEY, "已启用的模型服务都没有填写 API Key")
++        }
++
++        // 视觉任务必须有 visionModel，否则「支持图片」是空话
++        val capable = withKey.filter { endpoint ->
++            endpoint.missing(requirements).isEmpty() &&
++                !(ModelRequirement.IMAGE_INPUT in requirements && endpoint.visionModel.isBlank())
++        }
++
++        if (capable.isEmpty()) {
++            val missing = withKey.flatMap { it.missing(requirements) }.toSet()
++            return RouteDecision.Unavailable(
++                reason = RouteUnavailable.MISSING_CAPABILITY,
++                detail = buildString {
++                    append("没有模型满足本次任务要求（")
++                    append(requirements.joinToString("、") { it.cn() })
++                    append("）；当前配置缺少：")
++                    append(missing.ifEmpty { setOf(ModelRequirement.IMAGE_INPUT) }.joinToString("、") { it.cn() })
++                },
++                missing = missing
++            )
++        }
++
++        val sorted = capable.sortedWith(
++            compareBy({ health.isCoolingDown(it.configId) }, { it.priority }, { it.configId })
++        )
++
++        if (sorted.all { health.isCoolingDown(it.configId) }) {
++            return RouteDecision.Unavailable(
++                reason = RouteUnavailable.ALL_COOLING_DOWN,
++                detail = "全部可用模型刚刚连续失败，已进入冷却，请稍后再试"
++            )
++        }
++
++        return RouteDecision.Available(candidates = sorted, requirements = requirements)
++    }
++
++    /** 供调用方在真正调用失败后回报，用于冷却；成功则清零。 */
++    fun report(configId: Int, ok: Boolean) {
++        if (ok) health.onSuccess(configId) else health.onFailure(configId)
++    }
++
++    fun isCoolingDown(configId: Int): Boolean = health.isCoolingDown(configId)
++
++    private fun ModelRequirement.cn(): String = when (this) {
++        ModelRequirement.TEXT -> "文本对话"
++        ModelRequirement.STREAMING -> "流式输出"
++        ModelRequirement.TOOL_CALLING -> "工具调用"
++        ModelRequirement.JSON_OUTPUT -> "JSON 输出"
++        ModelRequirement.IMAGE_INPUT -> "图片输入"
++    }
++
++    companion object {
++        /** 普通问答：要流式 + 工具（健康数据必须靠工具查，不能靠猜）。 */
++        val CHAT_WITH_TOOLS: Set<ModelRequirement> =
++            setOf(ModelRequirement.TEXT, ModelRequirement.STREAMING, ModelRequirement.TOOL_CALLING)
++
++        /** 纯聊天：不要求工具，弱模型也能答。 */
++        val PLAIN_CHAT: Set<ModelRequirement> = setOf(ModelRequirement.TEXT)
++
++        /** 图片识别：必须能读图。 */
++        val VISION: Set<ModelRequirement> = setOf(ModelRequirement.TEXT, ModelRequirement.IMAGE_INPUT)
++    }
++}
+diff --git a/app/src/main/java/com/qingji/app/ai/orchestrator/HealthIntent.kt b/app/src/main/java/com/qingji/app/ai/orchestrator/HealthIntent.kt
+new file mode 100644
+index 0000000..b3cce15
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/ai/orchestrator/HealthIntent.kt
+@@ -0,0 +1,277 @@
++package com.qingji.app.ai.orchestrator
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 健康意图解析（纯函数，可单测）。
++ *
++ * 与旧 `AiIntentRouter` 的关键区别：**不早退**。
++ * 旧实现命中第一个正则就 return，所以「最近体重下降慢，是不是训练量不够」只查体重。
++ * 这里先把所有命中的业务域收集起来，再决定任务类型，跨域分析才有可能成立。
++ *
++ * 仍然保留规则兜底（而不是先调一次大模型分类）：
++ * - 手机端一次分类调用就是一次费用 + 一次延迟，且离线不可用；
++ * - 规则命中的词同时作为 evidence 回传，出问题能解释「为什么走了这条路」。
++ */
++
++/** 健康业务域。一个请求可以同时命中多个。 */
++enum class HealthDomain {
++    CHAT,
++    FOOD_LOG,
++    NUTRITION_TARGET,
++    FOOD_LIBRARY,
++    TRAINING,
++    TRAINING_PLAN,
++    SLEEP,
++    WATER,
++    WEIGHT,
++    BODY,
++    HEALTH_DATA,
++    REPORT,
++    GOAL,
++    MEMORY,
++    /** 针对「上一张待确认卡」的修改，不是新动作。 */
++    PENDING_PROPOSAL
++}
++
++/** 任务类型。决定是否需要数据、是否要出提案、是否先追问。 */
++enum class IntentKind {
++    /** 纯聊天：不查任何数据 */
++    CHAT,
++
++    /** 查一个域的事实（今天喝了多少水） */
++    QUERY,
++
++    /** 跨域分析（体重为什么降得慢） */
++    ANALYSIS,
++
++    /** 要写业务数据，必须走提案 */
++    ACTION,
++
++    /** 信息不足，先追问 */
++    CLARIFY
++}
++
++/**
++ * 解析结果。
++ *
++ * @param domains 命中的业务域（可多域；CHAT 只在完全没有命中时出现）
++ * @param kind 任务类型
++ * @param tools 本次允许暴露给模型的只读工具白名单
++ * @param requiresProposal 是否需要生成提案（写操作）
++ * @param evidence 命中的关键词，用于解释与测试断言
++ */
++data class HealthIntent(
++    val domains: Set<HealthDomain>,
++    val kind: IntentKind,
++    val tools: Set<String>,
++    val requiresProposal: Boolean,
++    val evidence: List<String> = emptyList()
++) {
++    val isCrossDomain: Boolean get() = domains.count { it != HealthDomain.CHAT } >= 2
++
++    companion object {
++        val CHAT = HealthIntent(
++            domains = setOf(HealthDomain.CHAT),
++            kind = IntentKind.CHAT,
++            tools = emptySet(),
++            requiresProposal = false
++        )
++    }
++}
++
++object HealthIntentResolver {
++
++    /** 只读工具名常量：与 `ReadonlyTools` 注册名一致，避免拼错导致白名单静默失效。 */
++    object Tools {
++        const val TODAY_SUMMARY = "get_today_summary"
++        const val DAILY_NUTRITION = "get_daily_nutrition"
++        const val TRAINING_HISTORY = "get_training_history"
++        const val TRAINING_PLAN = "get_training_plan"
++        const val ANALYZE_TRAINING = "analyze_training"
++        const val SUGGEST_PLAN_CHANGE = "suggest_plan_change"
++        const val BODY_METRICS = "get_body_metrics"
++        const val HEALTH_REPORT = "get_health_report"
++        const val EXERCISE_LIBRARY = "get_exercise_library"
++        const val SLEEP_SUMMARY = "get_sleep_summary"
++        const val WATER_SUMMARY = "get_water_summary"
++        const val HEALTH_PROFILE = "get_health_profile"
++    }
++
++    /** 每个域：命中词 + 该域需要的只读工具。 */
++    private data class DomainRule(
++        val domain: HealthDomain,
++        val keywords: List<String>,
++        val tools: Set<String>
++    )
++
++    private val RULES = listOf(
++        DomainRule(
++            HealthDomain.FOOD_LOG,
++            listOf("吃", "饮食", "早餐", "午餐", "晚餐", "加餐", "夜宵", "外卖", "摄入", "food"),
++            setOf(Tools.TODAY_SUMMARY, Tools.DAILY_NUTRITION)
++        ),
++        DomainRule(
++            HealthDomain.NUTRITION_TARGET,
++            listOf("营养", "热量", "卡路里", "蛋白", "碳水", "脂肪", "纤维", "钠", "目标", "预算", "缺口"),
++            setOf(Tools.DAILY_NUTRITION)
++        ),
++        DomainRule(
++            HealthDomain.FOOD_LIBRARY,
++            listOf("食物库", "食材库", "能吃吗", "多少卡", "食物推荐", "换什么吃", "找点"),
++            setOf(Tools.DAILY_NUTRITION)
++        ),
++        DomainRule(
++            HealthDomain.TRAINING,
++            listOf("训练", "运动", "健身", "练", "跑步", "有氧", "力量", "深蹲", "卧推", "硬拉", "公里", "消耗"),
++            setOf(Tools.TRAINING_HISTORY, Tools.ANALYZE_TRAINING)
++        ),
++        DomainRule(
++            HealthDomain.TRAINING_PLAN,
++            listOf("计划", "课表", "安排", "下周练", "训练量", "强度", "组数", "次数"),
++            setOf(Tools.TRAINING_PLAN, Tools.SUGGEST_PLAN_CHANGE)
++        ),
++        DomainRule(
++            HealthDomain.SLEEP,
++            listOf("睡", "睡眠", "失眠", "入睡", "起床", "熬夜", "午睡", "深睡"),
++            setOf(Tools.SLEEP_SUMMARY)
++        ),
++        DomainRule(
++            HealthDomain.WATER,
++            listOf("喝水", "饮水", "水分", "毫升", "ml", "补水", "喝了", "水杯", "水量"),
++            setOf(Tools.WATER_SUMMARY)
++        ),
++        DomainRule(
++            HealthDomain.WEIGHT,
++            listOf("体重", "称重", "公斤", "kg", "掉秤", "涨秤", "减重", "掉重", "减脂", "掉脂"),
++            setOf(Tools.BODY_METRICS)
++        ),
++        DomainRule(
++            HealthDomain.BODY,
++            listOf("体脂", "围度", "腰围", "胸围", "臀围", "bmi", "瘦体重", "肌肉量"),
++            setOf(Tools.BODY_METRICS)
++        ),
++        DomainRule(
++            HealthDomain.HEALTH_DATA,
++            listOf("健康数据", "手环", "手表", "步数", "心率", "血氧", "健康 connect", "health connect", "同步"),
++            setOf(Tools.HEALTH_REPORT)
++        ),
++        DomainRule(
++            HealthDomain.REPORT,
++            listOf("报告", "复盘", "总结", "这周怎么样", "最近怎么样", "趋势"),
++            setOf(Tools.HEALTH_REPORT)
++        ),
++        DomainRule(
++            HealthDomain.GOAL,
++            listOf("目标体重", "减脂目标", "增肌目标", "想瘦", "想减", "想增", "计划达成", "达标"),
++            setOf(Tools.HEALTH_PROFILE)
++        ),
++        DomainRule(
++            HealthDomain.MEMORY,
++            listOf("记住", "我之前说", "你记得", "上次说", "我的偏好"),
++            emptySet()
++        )
++    )
++
++    /** 跨域分析信号：出现这些词，说明用户在问「为什么/是不是」，不是单纯查数。 */
++    private val ANALYSIS_HINTS = listOf(
++        "为什么", "是不是", "原因", "分析", "看看", "影响", "导致", "正常吗",
++        "降得慢", "掉得慢", "涨得快", "没效果", "平台期", "怎么回事", "有没有关系"
++    )
++
++    /** 写操作信号。 */
++    private val ACTION_HINTS = listOf("记录", "记一下", "记一笔", "帮我记", "加上", "添加", "新增", "改", "调整", "设成")
++
++    /** 明确的写动作但没给对象时，先追问。 */
++    private val VAGUE_ACTION = listOf("帮我记", "记一下", "记一笔", "添加", "新增")
++
++    /** 修改待确认卡的信号（优先级最高）。 */
++    private val PROPOSAL_REVISION = listOf("改成", "改为", "把它", "刚才那个", "不要记录", "取消记录", "日期改", "餐次改")
++
++    private val CHAT_HINTS = listOf("你好", "嗨", "hi", "hello", "谢谢", "在吗", "聊聊", "心情")
++
++    fun resolve(
++        question: String,
++        hasPendingProposal: Boolean = false
++    ): HealthIntent {
++        val raw = question.trim()
++        if (raw.isEmpty()) return HealthIntent.CHAT
++        val q = raw.lowercase()
++
++        // 1) 修改上一张卡：不是新动作，也不需要查数据
++        if (hasPendingProposal) {
++            val hit = PROPOSAL_REVISION.firstOrNull { q.contains(it) }
++            if (hit != null) {
++                return HealthIntent(
++                    domains = setOf(HealthDomain.PENDING_PROPOSAL),
++                    kind = IntentKind.ACTION,
++                    tools = emptySet(),
++                    requiresProposal = false,
++                    evidence = listOf(hit)
++                )
++            }
++        }
++
++        // 2) 收集**全部**命中的业务域（这里绝不早退）
++        val matched = mutableListOf<Pair<HealthDomain, String>>()
++        val tools = linkedSetOf<String>()
++        RULES.forEach { rule ->
++            val hit = rule.keywords.firstOrNull { q.contains(it) }
++            if (hit != null) {
++                matched += rule.domain to hit
++                tools += rule.tools
++            }
++        }
++
++        if (matched.isEmpty()) {
++            // 有写意图但一个业务域都没命中：「帮我记一下」这种，先追问记什么。
++            val actionHit = ACTION_HINTS.firstOrNull { q.contains(it) }
++            if (actionHit != null) {
++                return HealthIntent(
++                    domains = emptySet(),
++                    kind = IntentKind.CLARIFY,
++                    tools = emptySet(),
++                    requiresProposal = false,
++                    evidence = listOf(actionHit)
++                )
++            }
++            // 纯聊天词只决定「是聊天」，不产生域
++            val chatHit = CHAT_HINTS.firstOrNull { q.contains(it) }
++            return HealthIntent.CHAT.copy(
++                evidence = listOfNotNull(chatHit)
++            )
++        }
++
++        val domains = matched.map { it.first }.toSet()
++        val evidence = matched.map { it.second }
++
++        val isAction = ACTION_HINTS.any { q.contains(it) }
++        val isAnalysis = ANALYSIS_HINTS.any { q.contains(it) }
++
++        // 3) 分类
++        val kind = when {
++            // 多域 + 分析信号 → 跨域分析（工单场景 3）
++            isAnalysis -> IntentKind.ANALYSIS
++            // 写操作但没对象：「帮我记一下」——先追问，不要瞎猜记什么
++            isAction && domains.size == 1 && VAGUE_ACTION.any { q.contains(it) } &&
++                q.length <= 8 -> IntentKind.CLARIFY
++            isAction -> IntentKind.ACTION
++            else -> IntentKind.QUERY
++        }
++
++        // 4) 跨域分析必须带综合报告工具，否则模型只能看到局部
++        if (kind == IntentKind.ANALYSIS && domains.size >= 2) {
++            tools += Tools.HEALTH_REPORT
++        }
++
++        // 5) 写操作：工具保持在只读白名单内（写由提案执行器负责，不进工具表）
++        val requiresProposal = kind == IntentKind.ACTION &&
++            domains.any { it != HealthDomain.MEMORY }
++
++        return HealthIntent(
++            domains = domains,
++            kind = kind,
++            tools = tools,
++            requiresProposal = requiresProposal,
++            evidence = evidence
++        )
++    }
++}
+diff --git a/app/src/main/java/com/qingji/app/ai/task/AgentTaskManager.kt b/app/src/main/java/com/qingji/app/ai/task/AgentTaskManager.kt
+new file mode 100644
+index 0000000..59eff8a
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/ai/task/AgentTaskManager.kt
+@@ -0,0 +1,104 @@
++package com.qingji.app.ai.task
++
++import com.qingji.app.ai.event.AgentEvent
++import com.qingji.app.ai.orchestrator.HealthIntent
++import com.qingji.app.data.local.ai.AgentTaskStatus
++import com.qingji.app.data.local.ai.AiAgentTaskDao
++import com.qingji.app.data.local.ai.AiAgentTaskEntity
++import java.util.UUID
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · Agent 任务生命周期。
++ *
++ * 只做三件事：开始、记录真实步骤、结束。不做业务写入、不动提案。
++ *
++ * 幂等：同一个 `userMessageId` 只会有一行（表上有唯一索引，这里先查再写）。
++ * 崩溃恢复：`recoverInterrupted()` 在启动时把残留的 RUNNING 标成 FAILED/INTERRUPTED，
++ * 避免「永远转圈」；不做自动重放，重放会把一次请求的费用翻倍，必须由用户点重试。
++ */
++class AgentTaskManager(
++    private val dao: AiAgentTaskDao,
++    private val clock: () -> Long = { System.currentTimeMillis() }
++) {
++
++    suspend fun start(
++        conversationId: String,
++        userMessageId: String,
++        question: String,
++        intent: HealthIntent
++    ): AiAgentTaskEntity {
++        val now = clock()
++        val existing = dao.findByUserMessage(userMessageId)
++        val task = AiAgentTaskEntity(
++            id = existing?.id ?: UUID.randomUUID().toString(),
++            conversationId = conversationId,
++            userMessageId = userMessageId,
++            question = question.take(500),
++            status = AgentTaskStatus.RUNNING,
++            domains = intent.domains.joinToString(",") { it.name },
++            toolsPlanned = intent.tools.size,
++            toolsExecuted = 0,
++            lastStep = "已收到",
++            createdAt = existing?.createdAt ?: now,
++            updatedAt = now
++        )
++        dao.upsert(task)
++        return task
++    }
++
++    /**
++     * 用**真实事件**推进任务状态，返回更新后的任务。
++     * UI 文案由调用方从 [AgentEvent.uiLabel] 取，这里只负责落库。
++     */
++    suspend fun onEvent(task: AiAgentTaskEntity, event: AgentEvent): AiAgentTaskEntity {
++        val label = event.uiLabel()
++        val now = clock()
++        val executed = if (event is AgentEvent.ToolCompleted) task.toolsExecuted + 1 else task.toolsExecuted
++        val proposalId = if (event is AgentEvent.WaitingConfirmation) event.proposalId else task.proposalId
++        val updated = task.copy(
++            toolsExecuted = executed,
++            lastStep = (label.ifBlank { event.javaClass.simpleName }).take(120),
++            proposalId = proposalId,
++            updatedAt = now
++        )
++        dao.upsert(updated)
++        return updated
++    }
++
++    suspend fun finish(
++        task: AiAgentTaskEntity,
++        status: String,
++        errorCode: String = ""
++    ) {
++        dao.upsert(
++            task.copy(
++                status = status,
++                errorCode = errorCode.take(120),
++                updatedAt = clock()
++            )
++        )
++    }
++
++    /**
++     * 启动收尾。返回被收尾的任务数。
++     *
++     * 注意：这里**不会**自动重跑，只是把状态改成可解释的失败，
++     * 让 UI 能显示「上次没跑完」并提供重试按钮。
++     */
++    suspend fun recoverInterrupted(): Int =
++        dao.sweepStatus(
++            fromStatus = AgentTaskStatus.RUNNING,
++            toStatus = AgentTaskStatus.FAILED,
++            code = "INTERRUPTED",
++            now = clock()
++        )
++
++    suspend fun lastUnfinished(conversationId: String): AiAgentTaskEntity? =
++        dao.recent(conversationId, 10).firstOrNull { it.status == AgentTaskStatus.RUNNING }
++
++    /** 保留 7 天，避免任务表无限增长。 */
++    suspend fun prune(days: Int = 7): Int {
++        val before = clock() - days * 24L * 60 * 60 * 1000
++        return dao.prune(before)
++    }
++}
+diff --git a/app/src/main/java/com/qingji/app/ai/tools/ReadonlyTools.kt b/app/src/main/java/com/qingji/app/ai/tools/ReadonlyTools.kt
+index bcac343..0e0bddc 100644
+--- a/app/src/main/java/com/qingji/app/ai/tools/ReadonlyTools.kt
++++ b/app/src/main/java/com/qingji/app/ai/tools/ReadonlyTools.kt
+@@ -593,10 +593,172 @@ private class GetExerciseLibraryTool(
+ }
+ 
+ /** 把现有 Repository 装配成只读工具注册表。 */
++/**
++ * V6：睡眠摘要。
++ *
++ * 纪律：没有设备数据就不编造深睡/浅睡/REM（表里也没这些字段）。
++ * 时长与规律性都在本地算，模型只解释。
++ */
++private class GetSleepSummaryTool(
++    private val records: suspend (LocalDate, LocalDate) -> List<com.qingji.app.data.local.entity.SleepRecordEntity>,
++    private val today: () -> LocalDate,
++    private val zone: () -> java.time.ZoneId = { java.time.ZoneId.systemDefault() }
++) : AiTool {
++    override val name = "get_sleep_summary"
++    override val description = "读取近 N 天睡眠时长、规律性与质量填写情况；无设备数据不推测深浅睡"
++    override val parametersJson = """
++        {"type":"object","properties":{"days":{"type":"integer","minimum":7,"maximum":90}},"required":[]}
++    """.trimIndent()
++    override val readOnly = true
++
++    override suspend fun execute(argumentsJson: String): String {
++        val args = ToolArgs.parse(argumentsJson, name)
++        val days = args.optInt("days", 7).coerceIn(7, 90)
++        val end = today()
++        val from = end.minusDays(days - 1L)
++        val list = records(from, end)
++
++        val byDate = list.groupBy { it.date }
++        val nightly = byDate.mapValues { (_, v) -> v.sumOf { it.durationMinutes + it.napMinutes } }
++        val recordedDays = nightly.keys.sorted()
++
++        // 只统计「有记录」的夜晚，不把没记录当 0 分钟（那会把平均值拉低成假的）
++        val avg = if (nightly.isEmpty()) null else nightly.values.average()
++
++        val bedMinutes = recordedDays.mapNotNull { d ->
++            byDate[d]?.minByOrNull { it.startTime }?.let { rec ->
++                val t = java.time.Instant.ofEpochMilli(rec.startTime).atZone(zone()).toLocalTime()
++                t.hour * 60 + t.minute
++            }
++        }
++
++        val latest = recordedDays.lastOrNull()?.let { d ->
++            byDate[d]?.let { recs ->
++                val total = recs.sumOf { it.durationMinutes }
++                val q = recs.map { it.quality }.firstOrNull { it in 1..5 }
++                JSONObject()
++                    .put("date", d.toString())
++                    .put("durationMinutes", total)
++                    .put("qualityFilled", q != null)
++                    .put("qualityLabel", q?.let { com.qingji.app.data.local.entity.SleepRecordEntity.qualityLabel(it) } ?: "未填写")
++                    .put("wakeCount", recs.sumOf { it.wakeCount })
++                    .put("napMinutes", recs.sumOf { it.napMinutes })
++                    .put("sources", JSONArray(recs.map { it.sourceType }.distinct()))
++            }
++        }
++
++        return JSONObject()
++            .put("tool", name)
++            .put("source", if (list.isEmpty()) "UNKNOWN" else "FACT")
++            .put("dataRange", "$from~$end")
++            .put("recordedNights", recordedDays.size)
++            .put("missingNights", days - recordedDays.size)
++            .put("averageDurationMinutes", ToolArgs.number(avg))
++            .put("nightlyMinutes", JSONObject().apply { recordedDays.forEach { put(it.toString(), nightly[it]) } })
++            .put("bedMinutesOfDay", JSONArray(bedMinutes))
++            .put("latestNight", latest ?: JSONObject.NULL)
++            .put(
++                "note",
++                if (list.isEmpty()) {
++                    "所选区间没有睡眠记录；不要推测睡眠质量或深浅睡。"
++                } else {
++                    "时长按记录区间累加；未记录的日子不计入平均。没有设备数据时不存在深浅睡阶段。"
++                }
++            )
++            .toString()
++    }
++}
++
++/** V6：饮水摘要（逐日总量 + 目标完成率；「再喝」是增量，历史记录已经是最终值）。 */
++private class GetWaterSummaryTool(
++    private val logs: suspend (LocalDate, LocalDate) -> List<com.qingji.app.data.local.entity.WaterLog>,
++    private val goalMl: suspend () -> Int?,
++    private val today: () -> LocalDate
++) : AiTool {
++    override val name = "get_water_summary"
++    override val description = "读取近 N 天饮水总量、达标天数与目标值；只读"
++    override val parametersJson = """
++        {"type":"object","properties":{"days":{"type":"integer","minimum":1,"maximum":90}},"required":[]}
++    """.trimIndent()
++    override val readOnly = true
++
++    override suspend fun execute(argumentsJson: String): String {
++        val args = ToolArgs.parse(argumentsJson, name)
++        val days = args.optInt("days", 7).coerceIn(1, 90)
++        val end = today()
++        val from = end.minusDays(days - 1L)
++        val list = logs(from, end)
++        val goal = goalMl()?.takeIf { it > 0 }
++
++        val byDate = list.groupBy { it.date }.mapValues { (_, v) -> v.sumOf { it.ml } }
++        val daysWithRecord = byDate.size
++        val reached = if (goal == null) null else byDate.count { it.value >= goal }
++        val avg = if (byDate.isEmpty()) null else byDate.values.average()
++
++        return JSONObject()
++            .put("tool", name)
++            .put("source", if (list.isEmpty()) "UNKNOWN" else "FACT")
++            .put("dataRange", "$from~$end")
++            .put("goalMl", ToolArgs.integer(goal))
++            .put("daysWithRecord", daysWithRecord)
++            .put("averageMl", ToolArgs.number(avg))
++            .put("reachedGoalDays", ToolArgs.integer(reached))
++            .put("dailyMl", JSONObject().apply { byDate.toSortedMap().forEach { (d, ml) -> put(d.toString(), ml) } })
++            .put(
++                "note",
++                if (list.isEmpty()) "所选区间没有饮水记录；不要推测饮水量。"
++                else "占位目标来自用户当前配置；未记录的日子不计入平均。"
++            )
++            .toString()
++    }
++}
++
++/** V6：健康画像（用户明确设置的事实，不含任何模型推断）。 */
++private class GetHealthProfileTool(
++    private val profile: suspend () -> com.qingji.app.data.local.entity.UserProfile?,
++    private val today: () -> LocalDate
++) : AiTool {
++    override val name = "get_health_profile"
++    override val description = "读取用户设置的性别/年龄/身高/目标体重/活动水平/营养与饮水目标；只读、非推断"
++    override val parametersJson = """{"type":"object","properties":{},"required":[]}"""
++    override val readOnly = true
++
++    override suspend fun execute(argumentsJson: String): String {
++        val p = profile()
++            ?: return JSONObject()
++                .put("tool", name).put("source", "UNKNOWN").put("dataRange", today().toString())
++                .put("note", "用户还没有填写健康画像；不要假设身高体重或目标。")
++                .toString()
++
++        val age = p.birthday?.let { java.time.Period.between(it, today()).years }
++        return JSONObject()
++            .put("tool", name)
++            .put("source", "FACT")
++            .put("dataRange", today().toString())
++            .put("profile", JSONObject()
++                .put("gender", p.gender)
++                .put("age", ToolArgs.integer(age))
++                .put("heightCm", p.heightCm)
++                .put("startWeightKg", p.startWeight)
++                .put("targetWeightKg", p.targetWeight)
++                .put("activityLevel", p.activityLevel)
++                .put("dailyKcalGoal", p.dailyKcalGoal)
++                .put("proteinGoalG", p.proteinGoalG)
++                .put("carbGoalG", p.carbGoalG)
++                .put("fatGoalG", p.fatGoalG)
++                .put("waterGoalMl", p.waterGoalMl)
++                .put("unit", p.unit))
++            .put("note", "这些是用户自己设置的值，不是推断；目标是当前配置，不是历史快照。")
++            .toString()
++    }
++}
++
+ class ReadonlyToolFactory(
+     private val qingJiRepository: QingJiRepository,
+     private val healthRepository: HealthRepository,
+-    private val trainingRepository: TrainingRepository
++    private val trainingRepository: TrainingRepository,
++    /** V6：睡眠与饮水摘要工具需要独立仓库；为 null 时不注册对应工具（测试/预览环境） */
++    private val sleepRepository: com.qingji.app.data.repository.SleepRepository? = null
+ ) {
+     fun createRegistry(): ToolRegistry {
+         // 阶段 H：身体数据只在这里做一次实体→规则层的映射，分析与报告都不直接碰 Room 实体
+@@ -699,6 +861,27 @@ class ReadonlyToolFactory(
+                 today = { com.qingji.app.domain.AppClock.today() }
+             )
+         )
++        sleepRepository?.let { sleepRepo ->
++            register(
++                GetSleepSummaryTool(
++                    records = { from, to -> sleepRepo.observeRange(from, to).first() },
++                    today = { com.qingji.app.domain.AppClock.today() }
++                )
++            )
++        }
++        register(
++            GetWaterSummaryTool(
++                logs = { from, to -> qingJiRepository.observeWaterRange(from, to).first() },
++                goalMl = { qingJiRepository.observeProfile().first()?.waterGoalMl },
++                today = { com.qingji.app.domain.AppClock.today() }
++            )
++        )
++        register(
++            GetHealthProfileTool(
++                profile = { qingJiRepository.observeProfile().first() },
++                today = { com.qingji.app.domain.AppClock.today() }
++            )
++        )
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/qingji/app/data/local/ai/AiAgentTaskEntity.kt b/app/src/main/java/com/qingji/app/data/local/ai/AiAgentTaskEntity.kt
+new file mode 100644
+index 0000000..e6522ad
+--- /dev/null
++++ b/app/src/main/java/com/qingji/app/data/local/ai/AiAgentTaskEntity.kt
+@@ -0,0 +1,83 @@
++package com.qingji.app.data.local.ai
++
++import androidx.room.ColumnInfo
++import androidx.room.Dao
++import androidx.room.Entity
++import androidx.room.Index
++import androidx.room.Insert
++import androidx.room.OnConflictStrategy
++import androidx.room.PrimaryKey
++import androidx.room.Query
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · Agent 任务表（放在独立的 AI 库，v5 新增）。
++ *
++ * 为什么需要它：现在「一次提问」在代码里只是一个 `job: Job?`。
++ * 进程被杀、断网、模型超时之后，用户消息已经落库，assistant 气泡永远 pending，
++ * 重启后既不会恢复也不会终结 —— 用户看到的是永远转圈。
++ *
++ * 本表只记录**编排层**的状态，不存业务数据，也不影响主业务库（qingji.db）。
++ *
++ * `userMessageId` 唯一：同一条用户消息只允许一个任务，重试复用同一行，
++ * 保证「重复发送不会产生两条并行任务」。
++ */
++@Entity(
++    tableName = "ai_agent_task",
++    indices = [
++        Index(value = ["userMessageId"], unique = true),
++        Index("conversationId"),
++        Index("status")
++    ]
++)
++data class AiAgentTaskEntity(
++    @PrimaryKey val id: String,
++    val conversationId: String,
++    /** 幂等键：等于用户消息 id */
++    val userMessageId: String,
++    val question: String,
++    /** RUNNING / COMPLETED / FAILED / CANCELLED */
++    val status: String,
++    /** 逗号分隔的域，例：WEIGHT,TRAINING */
++    @ColumnInfo(defaultValue = "") val domains: String = "",
++    @ColumnInfo(defaultValue = "0") val toolsPlanned: Int = 0,
++    @ColumnInfo(defaultValue = "0") val toolsExecuted: Int = 0,
++    /** 最后一个真实事件的可读摘要，用于崩溃后告诉用户「上次停在哪」 */
++    @ColumnInfo(defaultValue = "") val lastStep: String = "",
++    @ColumnInfo(defaultValue = "") val proposalId: String = "",
++    @ColumnInfo(defaultValue = "") val errorCode: String = "",
++    val createdAt: Long,
++    val updatedAt: Long
++)
++
++object AgentTaskStatus {
++    const val RUNNING = "RUNNING"
++    const val COMPLETED = "COMPLETED"
++    const val FAILED = "FAILED"
++    const val CANCELLED = "CANCELLED"
++
++    /** 进程被杀后可能残留的状态，启动时需要收尾。 */
++    val UNFINISHED = listOf(RUNNING)
++}
++
++@Dao
++interface AiAgentTaskDao {
++
++    @Insert(onConflict = OnConflictStrategy.REPLACE)
++    suspend fun upsert(task: AiAgentTaskEntity)
++
++    @Query("SELECT * FROM ai_agent_task WHERE id = :id")
++    suspend fun find(id: String): AiAgentTaskEntity?
++
++    @Query("SELECT * FROM ai_agent_task WHERE userMessageId = :userMessageId LIMIT 1")
++    suspend fun findByUserMessage(userMessageId: String): AiAgentTaskEntity?
++
++    @Query("SELECT * FROM ai_agent_task WHERE conversationId = :conversationId ORDER BY createdAt DESC LIMIT :limit")
++    suspend fun recent(conversationId: String, limit: Int = 20): List<AiAgentTaskEntity>
++
++    /** 启动收尾：把所有还挂在 RUNNING 的任务标成指定状态。 */
++    @Query("UPDATE ai_agent_task SET status = :toStatus, errorCode = :code, updatedAt = :now WHERE status = :fromStatus")
++    suspend fun sweepStatus(fromStatus: String, toStatus: String, code: String, now: Long): Int
++
++    @Query("DELETE FROM ai_agent_task WHERE updatedAt < :before")
++    suspend fun prune(before: Long): Int
++}
+diff --git a/app/src/main/java/com/qingji/app/data/local/ai/AiDatabase.kt b/app/src/main/java/com/qingji/app/data/local/ai/AiDatabase.kt
+index 59bf20c..b7a6c68 100644
+--- a/app/src/main/java/com/qingji/app/data/local/ai/AiDatabase.kt
++++ b/app/src/main/java/com/qingji/app/data/local/ai/AiDatabase.kt
+@@ -24,9 +24,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
+         AiProposalEntity::class,
+         AiTokenUsageEntity::class,
+         AiMemoryEntity::class,
+-        AiNudgeEntity::class
++        AiNudgeEntity::class,
++        AiAgentTaskEntity::class
+     ],
+-    version = 4,
++    version = 5,
+     exportSchema = true
+ )
+ abstract class AiDatabase : RoomDatabase() {
+@@ -37,6 +38,9 @@ abstract class AiDatabase : RoomDatabase() {
+ 
+     abstract fun aiNudgeDao(): AiNudgeDao
+ 
++    /** V6：Agent 任务状态（不存业务数据） */
++    abstract fun aiAgentTaskDao(): AiAgentTaskDao
++
+     companion object {
+         /**
+          * v1 → v2：只加一张记忆表与三个索引，不动老表。
+@@ -111,6 +115,35 @@ abstract class AiDatabase : RoomDatabase() {
+             }
+         }
+ 
++        /**
++         * v4 → v5（V6）：新增 ai_agent_task。
++         * 只 CREATE，不动任何老表；三个索引与实体声明逐字对应，Room 启动校验靠它。
++         */
++        val MIGRATION_4_5 = object : Migration(4, 5) {
++            override fun migrate(db: SupportSQLiteDatabase) {
++                db.execSQL(
++                    "CREATE TABLE IF NOT EXISTS `ai_agent_task` (" +
++                        "`id` TEXT NOT NULL, " +
++                        "`conversationId` TEXT NOT NULL, " +
++                        "`userMessageId` TEXT NOT NULL, " +
++                        "`question` TEXT NOT NULL, " +
++                        "`status` TEXT NOT NULL, " +
++                        "`domains` TEXT NOT NULL DEFAULT '', " +
++                        "`toolsPlanned` INTEGER NOT NULL DEFAULT 0, " +
++                        "`toolsExecuted` INTEGER NOT NULL DEFAULT 0, " +
++                        "`lastStep` TEXT NOT NULL DEFAULT '', " +
++                        "`proposalId` TEXT NOT NULL DEFAULT '', " +
++                        "`errorCode` TEXT NOT NULL DEFAULT '', " +
++                        "`createdAt` INTEGER NOT NULL, " +
++                        "`updatedAt` INTEGER NOT NULL, " +
++                        "PRIMARY KEY(`id`))"
++                )
++                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_agent_task_userMessageId` ON `ai_agent_task` (`userMessageId`)")
++                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_agent_task_conversationId` ON `ai_agent_task` (`conversationId`)")
++                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_agent_task_status` ON `ai_agent_task` (`status`)")
++            }
++        }
++
+         @Volatile
+         private var INSTANCE: AiDatabase? = null
+ 
+@@ -121,7 +154,7 @@ abstract class AiDatabase : RoomDatabase() {
+                     AiDatabase::class.java,
+                     "qingji_ai.db"
+                 )
+-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
++                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                     .build()
+                     .also { INSTANCE = it }
+             }
+diff --git a/app/src/main/java/com/qingji/app/ui/viewmodel/AiChatViewModel.kt b/app/src/main/java/com/qingji/app/ui/viewmodel/AiChatViewModel.kt
+index c7a4c13..3582e1e 100644
+--- a/app/src/main/java/com/qingji/app/ui/viewmodel/AiChatViewModel.kt
++++ b/app/src/main/java/com/qingji/app/ui/viewmodel/AiChatViewModel.kt
+@@ -9,6 +9,12 @@ import com.qingji.app.ai.agent.AgentRequest
+ import com.qingji.app.ai.agent.AgentResult
+ import com.qingji.app.ai.agent.AgentToolExecution
+ import com.qingji.app.ai.agent.QingJiAgent
++import com.qingji.app.ai.event.AgentEvent
++import com.qingji.app.ai.orchestrator.HealthIntent
++import com.qingji.app.ai.orchestrator.HealthIntentResolver
++import com.qingji.app.ai.task.AgentTaskManager
++import com.qingji.app.data.local.ai.AgentTaskStatus
++import com.qingji.app.data.local.ai.AiAgentTaskEntity
+ import com.qingji.app.ai.memory.MemoryManager
+ import com.qingji.app.ai.proposal.PlanProposalDraft
+ import com.qingji.app.ai.proposal.PlanProposalExecutor
+@@ -168,16 +174,46 @@ class AiChatViewModel private constructor(
+         val toolFactory = ReadonlyToolFactory(
+             qingJiRepository = repo,
+             healthRepository = HealthRepository(app),
+-            trainingRepository = TrainingRepository(app)
++            trainingRepository = TrainingRepository(app),
++            sleepRepository = com.qingji.app.data.repository.SleepRepository(app)
+         )
+         val registry = toolFactory.createRegistry()
+         QingJiAgent(
+             provider = OpenAiCompatibleProvider(),
+             registry = registry,
+-            executor = ToolExecutor(registry, maxConcurrency = 2)
++            executor = ToolExecutor(registry, maxConcurrency = 2),
++            // V6：真实执行事件 → 任务表 + UI 状态行（不再用写死的一句「正在理解需求」）
++            onEvent = { event -> onAgentEvent(event) }
+         )
+     }
+ 
++    /**
++     * V6：Agent 任务生命周期（独立 AI 库，不碰主业务库）。
++     * 测试注入 store 时禁用，避免单测拉起真实 Room。
++     */
++    private val taskManager: AgentTaskManager? by lazy {
++        if (!usesRealStore) null else AgentTaskManager(AiDatabase.get(app).aiAgentTaskDao())
++    }
++    /** 当前正在跑的任务；真实事件据此推进状态。 */
++    private var currentTask: AiAgentTaskEntity? = null
++
++    /** 真实事件 → 任务表 + 状态行。空文案表示不需要更新 UI。 */
++    private suspend fun onAgentEvent(event: AgentEvent) {
++        val manager = taskManager ?: return
++        val task = currentTask ?: return
++        currentTask = runCatching { manager.onEvent(task, event) }.getOrDefault(task)
++        val label = event.uiLabel()
++        if (label.isNotBlank()) _uiState.update { it.copy(stageLabel = label) }
++    }
++
++    /** 结束任务；失败不影响主流程（任务表只是观测设施，不是业务前置条件）。 */
++    private suspend fun finishTask(status: String, code: String = "") {
++        val manager = taskManager ?: return
++        val task = currentTask ?: return
++        runCatching { manager.finish(task, status, code) }
++        currentTask = null
++    }
++
+     private val clock: () -> LocalDate = injectedClock ?: { AppClock.today() }
+     /**
+      * 阶段 J：主动管家。只在真实存储下启用——测试注入的 store 意味着不碰 Room，
+@@ -276,6 +312,10 @@ class AiChatViewModel private constructor(
+     ) : this(app, testStore, null, testStreamRunner, testClock, Unit)
+ 
+     init {
++        // V6：把上次进程被杀时残留的 RUNNING 任务收尾，避免「永远转圈」。
++        taskManager?.let { manager ->
++            viewModelScope.launch { runCatching { manager.recoverInterrupted() } }
++        }
+         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
+         refreshProposals()
+         viewModelScope.launch {
+@@ -796,6 +836,19 @@ class AiChatViewModel private constructor(
+                 imageMime = snapshotImageMime
+             )
+ 
++            // V6：真实意图（可多域）→ 任务表；失败不影响主流程
++            val healthIntent = runCatching {
++                HealthIntentResolver.resolve(
++                    question = question,
++                    hasPendingProposal = _uiState.value.proposals.any {
++                        it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
++                    }
++                )
++            }.getOrNull() ?: HealthIntent.CHAT
++            currentTask = taskManager?.let { manager ->
++                runCatching { manager.start(conversationId, userId, question, healthIntent) }.getOrNull()
++            }
++
+             // 阶段 I：只有用户明说「记住…」才写长期记忆；聊天正文不会被自动收集
+             if (usesRealStore) {
+                 runCatching {
+@@ -896,10 +949,14 @@ class AiChatViewModel private constructor(
+                 maybeCreateProposal(finalResult, pendingId)
+                 maybeCreateActionCard(question, finalResult, conversationId)
+             } catch (e: CancellationException) {
++                finishTask(AgentTaskStatus.CANCELLED, "USER_CANCELLED")
+                 store.appendErrorMessage(pendingId, conversationId, "已取消")
+             } catch (e: Throwable) {
++                finishTask(AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR")
+                 store.appendErrorMessage(pendingId, conversationId, readableError(e))
+             } finally {
++                // 正常走完才标 COMPLETED；中途异常/取消已在上面标过，这里不能覆盖成成功
++                if (currentTask != null) finishTask(AgentTaskStatus.COMPLETED)
+                 _uiState.update {
+                     it.copy(
+                         isRunning = false,
+@@ -914,6 +971,14 @@ class AiChatViewModel private constructor(
+     fun cancel() {
+         job?.cancel()
+         job = null
++        // V6：任务表也要收尾，否则 UI 侧看到的是「一直在跑」
++        taskManager?.let { manager ->
++            val task = currentTask
++            if (task != null) {
++                viewModelScope.launch { runCatching { manager.finish(task, AgentTaskStatus.CANCELLED, "USER_CANCELLED") } }
++                currentTask = null
++            }
++        }
+         _uiState.update {
+             it.copy(
+                 isRunning = false,
+@@ -1033,6 +1098,18 @@ class AiChatViewModel private constructor(
+             context,
+             _uiState.value.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
+         )
++        // V6：跨域问题（工单场景 3）不能再只给一个域的工具。
++        // 只在「多域 / 分析」时扩充白名单，纯聊天与单域查询保持原样，避免无谓查询。
++        val crossIntent = runCatching {
++            HealthIntentResolver.resolve(question, context.isNotBlank() && _uiState.value.proposals.any {
++                it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
++            })
++        }.getOrNull()
++        val allowedTools = if (crossIntent != null && (crossIntent.isCrossDomain || crossIntent.kind == com.qingji.app.ai.orchestrator.IntentKind.ANALYSIS)) {
++            intent.allowedTools + crossIntent.tools
++        } else {
++            intent.allowedTools
++        }
+         return AgentRequest(
+             config = config,
+             key = key,
+@@ -1049,7 +1126,7 @@ class AiChatViewModel private constructor(
+             memories = memories,
+             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
+             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
+-            allowedToolNames = intent.allowedTools,
++            allowedToolNames = allowedTools,
+             intent = intent
+         )
+     }
+diff --git a/app/src/test/java/com/qingji/app/ai/agent/QingJiAgentEventTest.kt b/app/src/test/java/com/qingji/app/ai/agent/QingJiAgentEventTest.kt
+new file mode 100644
+index 0000000..ed34182
+--- /dev/null
++++ b/app/src/test/java/com/qingji/app/ai/agent/QingJiAgentEventTest.kt
+@@ -0,0 +1,143 @@
++package com.qingji.app.ai.agent
++
++import com.qingji.app.ai.AiTool
++import com.qingji.app.ai.ToolExecutor
++import com.qingji.app.ai.ToolRegistry
++import com.qingji.app.ai.event.AgentEvent
++import com.qingji.app.data.local.entity.AiConfig
++import com.qingji.app.data.remote.ai.AiProvider
++import com.qingji.app.data.remote.ai.AiProviderCapabilities
++import com.qingji.app.data.remote.ai.AiRequest
++import com.qingji.app.data.remote.ai.AiResponse
++import com.qingji.app.data.remote.ai.AiToolCall
++import com.qingji.app.data.remote.ai.ConnectionResult
++import kotlinx.coroutines.test.runTest
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import java.time.LocalDate
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 真实执行事件回归。
++ *
++ * 锁的是「进度不能编」：状态行必须由真实工具执行产生，
++ * 没执行过工具就不能出现「正在读取…」。
++ */
++class QingJiAgentEventTest {
++
++    private val config = AiConfig(
++        provider = "test",
++        baseUrl = "https://example.invalid/v1",
++        textModel = "test-model",
++        enabled = true
++    )
++
++    private fun readTool(name: String) = object : AiTool {
++        override val name = name
++        override val description = "$name 测试"
++        override val parametersJson = "{}"
++        override val readOnly = true
++        override suspend fun execute(argumentsJson: String) =
++            """{"tool":"$name","source":"FACT","data":{"ok":true}}"""
++    }
++
++    private class QueueProvider(private val responses: List<AiResponse>) : AiProvider {
++        private var index = 0
++        override suspend fun generate(request: AiRequest): AiResponse {
++            val response = responses[index.coerceAtMost(responses.lastIndex)]
++            index++
++            return response
++        }
++
++        override suspend fun testConnection(
++            config: AiConfig,
++            key: String
++        ): ConnectionResult = ConnectionResult(true, "ok", capabilities(config))
++
++        override fun capabilities(config: AiConfig): AiProviderCapabilities =
++            AiProviderCapabilities(chat = true, toolCalling = true, imageInput = false)
++    }
++
++    private val finalAnswer = """{"answer":"今天走了 8000 步。","conclusions":[]}"""
++
++    @Test
++    fun `工具执行会按真实顺序发出事件`() = runTest {
++        val events = mutableListOf<AgentEvent>()
++        val registry = ToolRegistry().apply { register(readTool("get_today_summary")) }
++        val provider = QueueProvider(
++            listOf(
++                AiResponse(
++                    content = "",
++                    usage = null,
++                    toolCalls = listOf(AiToolCall("call_1", "get_today_summary", """{"date":"2026-12-07"}"""))
++                ),
++                AiResponse(content = finalAnswer, usage = null, toolCalls = emptyList())
++            )
++        )
++        val agent = QingJiAgent(
++            provider = provider,
++            registry = registry,
++            executor = ToolExecutor(registry),
++            onEvent = { events.add(it) }
++        )
++
++        val result = agent.run(
++            AgentRequest(config = config, key = "k", question = "今天走了多少步", date = LocalDate.parse("2026-12-07"))
++        )
++
++        assertEquals("今天走了 8000 步。", result.answer)
++        assertTrue(events.first() is AgentEvent.Planned)
++        val started = events.filterIsInstance<AgentEvent.ToolStarted>()
++        val completed = events.filterIsInstance<AgentEvent.ToolCompleted>()
++        assertEquals(1, started.size)
++        assertEquals("get_today_summary", started.first().name)
++        assertEquals(1, completed.size)
++        assertTrue(completed.first().ok)
++        assertEquals("正在读取：今日饮食与饮水", started.first().uiLabel())
++        assertTrue(events.last() is AgentEvent.Completed)
++    }
++
++    @Test
++    fun `没有工具调用时不会凭空发出工具事件`() = runTest {
++        val events = mutableListOf<AgentEvent>()
++        val registry = ToolRegistry().apply { register(readTool("get_today_summary")) }
++        val agent = QingJiAgent(
++            provider = QueueProvider(listOf(AiResponse(content = finalAnswer, usage = null, toolCalls = emptyList()))),
++            registry = registry,
++            executor = ToolExecutor(registry),
++            onEvent = { events.add(it) }
++        )
++
++        agent.run(AgentRequest(config = config, key = "k", question = "你好", date = LocalDate.parse("2026-12-07")))
++
++        assertTrue(events.filterIsInstance<AgentEvent.ToolStarted>().isEmpty())
++        assertTrue(events.filterIsInstance<AgentEvent.ToolCompleted>().isEmpty())
++        assertTrue(events.last() is AgentEvent.Completed)
++    }
++
++    @Test
++    fun `工具失败也会如实发出失败事件`() = runTest {
++        val events = mutableListOf<AgentEvent>()
++        val failing = object : AiTool {
++            override val name = "get_body_metrics"
++            override val description = "失败工具"
++            override val parametersJson = "{}"
++            override val readOnly = true
++            override suspend fun execute(argumentsJson: String): String = throw IllegalStateException("读库失败")
++        }
++        val registry = ToolRegistry().apply { register(failing) }
++        val provider = QueueProvider(
++            listOf(
++                AiResponse(content = "", toolCalls = listOf(AiToolCall("c1", "get_body_metrics", "{}"))),
++                AiResponse(content = finalAnswer)
++            )
++        )
++        val agent = QingJiAgent(provider, registry, ToolExecutor(registry), onEvent = { events.add(it) })
++
++        agent.run(AgentRequest(config = config, key = "k", question = "我体重多少", date = LocalDate.parse("2026-12-07")))
++
++        val completed = events.filterIsInstance<AgentEvent.ToolCompleted>().single()
++        assertEquals(false, completed.ok)
++        assertTrue(completed.uiLabel().contains("失败"))
++    }
++}
+diff --git a/app/src/test/java/com/qingji/app/ai/model/ModelRouterTest.kt b/app/src/test/java/com/qingji/app/ai/model/ModelRouterTest.kt
+new file mode 100644
+index 0000000..374bb57
+--- /dev/null
++++ b/app/src/test/java/com/qingji/app/ai/model/ModelRouterTest.kt
+@@ -0,0 +1,211 @@
++package com.qingji.app.ai.model
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · ModelRouter 回归。
++ *
++ * 这些用例锁的是「不许假装能用」：
++ * - 没测过的能力不能算支持；
++ * - 看图任务没有 visionModel 就不能当选；
++ * - 连挂两次的端点要排到后面，而不是每次先撞它。
++ */
++class ModelRouterTest {
++
++    private fun endpoint(
++        id: Int,
++        priority: Int = 1,
++        enabled: Boolean = true,
++        caps: ModelCapabilities = ModelCapabilities(
++            text = true, streaming = true, toolCalling = true, jsonOutput = true,
++            imageInput = false, verifiedAt = 1L
++        ),
++        visionModel: String = ""
++    ) = ModelEndpoint(
++        configId = id,
++        label = "svc-$id",
++        provider = "deepseek",
++        baseUrl = "https://api.deepseek.com/v1",
++        textModel = "deepseek-chat",
++        visionModel = visionModel,
++        enabled = enabled,
++        priority = priority,
++        capabilities = caps
++    )
++
++    @Test
++    fun `没有任何端点时明确说没有配置`() {
++        val decision = ModelRouter().route(emptyList(), ModelRouter.PLAIN_CHAT) { true }
++        assertTrue(decision is RouteDecision.Unavailable)
++        assertEquals(RouteUnavailable.NO_ENDPOINT, (decision as RouteDecision.Unavailable).reason)
++    }
++
++    @Test
++    fun `全部关闭与全部缺 key 要分开报`() {
++        val router = ModelRouter()
++        val disabled = router.route(listOf(endpoint(1, enabled = false)), ModelRouter.PLAIN_CHAT) { true }
++        assertEquals(RouteUnavailable.ALL_DISABLED, (disabled as RouteDecision.Unavailable).reason)
++
++        val noKey = router.route(listOf(endpoint(1)), ModelRouter.PLAIN_CHAT) { false }
++        assertEquals(RouteUnavailable.MISSING_KEY, (noKey as RouteDecision.Unavailable).reason)
++        assertTrue((noKey as RouteDecision.Unavailable).detail.contains("API Key"))
++    }
++
++    @Test
++    fun `任务要工具调用时不会选只会聊天的模型`() {
++        val chatOnly = endpoint(1, caps = ModelCapabilities(text = true, streaming = true, verifiedAt = 1L))
++        val withTools = endpoint(2, priority = 9)
++        val decision = ModelRouter().route(listOf(chatOnly, withTools), ModelRouter.CHAT_WITH_TOOLS) { true }
++        val available = decision as RouteDecision.Available
++        assertEquals(2, available.primary.configId)
++        // 不支持工具的端点根本不该进候选链
++        assertEquals(listOf(2), available.candidates.map { it.configId })
++    }
++
++    @Test
++    fun `不满足能力时要说清缺哪几项`() {
++        val chatOnly = endpoint(1, caps = ModelCapabilities(text = true, streaming = true, verifiedAt = 1L))
++        val decision = ModelRouter().route(listOf(chatOnly), ModelRouter.CHAT_WITH_TOOLS) { true }
++        val unavailable = decision as RouteDecision.Unavailable
++        assertEquals(RouteUnavailable.MISSING_CAPABILITY, unavailable.reason)
++        assertTrue(unavailable.missing.contains(ModelRequirement.TOOL_CALLING))
++    }
++
++    @Test
++    fun `看图任务必须真有 visionModel`() {
++        val claimsVisionButNoModel = endpoint(
++            1,
++            caps = ModelCapabilities(text = true, streaming = true, imageInput = true, verifiedAt = 1L),
++            visionModel = ""
++        )
++        val decision = ModelRouter().route(listOf(claimsVisionButNoModel), ModelRouter.VISION) { true }
++        assertEquals(RouteUnavailable.MISSING_CAPABILITY, (decision as RouteDecision.Unavailable).reason)
++    }
++
++    @Test
++    fun `按优先级排序，同优先级按 id 稳定`() {
++        val a = endpoint(5, priority = 1)
++        val b = endpoint(3, priority = 1)
++        val c = endpoint(9, priority = 0)
++        val decision = ModelRouter().route(listOf(a, b, c), ModelRouter.PLAIN_CHAT) { true }
++            as RouteDecision.Available
++        assertEquals(listOf(9, 3, 5), decision.candidates.map { it.configId })
++    }
++
++    @Test
++    fun `连续失败达到阈值后进入冷却并排到后面`() {
++        var now = 1_000L
++        val health = EndpointHealthTracker(clock = { now }, failureThreshold = 1, cooldownMs = 1_000)
++        val router = ModelRouter(health, clock = { now })
++        val primary = endpoint(1, priority = 0)
++        val backup = endpoint(2, priority = 5)
++
++        val before = router.route(listOf(primary, backup), ModelRouter.PLAIN_CHAT) { true }
++            as RouteDecision.Available
++        assertEquals(1, before.primary.configId)
++
++        router.report(1, ok = false)
++        assertTrue(router.isCoolingDown(1))
++
++        val after = router.route(listOf(primary, backup), ModelRouter.PLAIN_CHAT) { true }
++            as RouteDecision.Available
++        assertEquals(2, after.primary.configId)
++
++        // 冷却结束后恢复原来的优先级
++        now += 2_000
++        val recovered = router.route(listOf(primary, backup), ModelRouter.PLAIN_CHAT) { true }
++            as RouteDecision.Available
++        assertFalse(router.isCoolingDown(1))
++        assertEquals(1, recovered.primary.configId)
++    }
++
++    @Test
++    fun `全部在冷却中时明确告知稍后再试`() {
++        var now = 5_000L
++        val health = EndpointHealthTracker(clock = { now }, failureThreshold = 1, cooldownMs = 60_000)
++        val router = ModelRouter(health, clock = { now })
++        router.report(1, ok = false)
++        router.report(2, ok = false)
++        val decision = router.route(listOf(endpoint(1), endpoint(2)), ModelRouter.PLAIN_CHAT) { true }
++        assertEquals(RouteUnavailable.ALL_COOLING_DOWN, (decision as RouteDecision.Unavailable).reason)
++    }
++
++    @Test
++    fun `成功一次会清零失败计数`() {
++        var now = 1L
++        val health = EndpointHealthTracker(clock = { now }, failureThreshold = 2)
++        val router = ModelRouter(health, clock = { now })
++        router.report(1, ok = false)
++        assertEquals(1, health.failures(1))
++        router.report(1, ok = true)
++        assertEquals(0, health.failures(1))
++        assertFalse(router.isCoolingDown(1))
++    }
++
++    @Test
++    fun `没验证过的能力声明不会被当成支持`() {
++        val unverified = ModelCapabilities(text = true, streaming = false, toolCalling = false, verifiedAt = 0)
++        assertFalse(unverified.isVerified())
++        assertFalse(unverified.supports(ModelRequirement.TOOL_CALLING))
++        assertTrue(ModelCapabilities.UNKNOWN.supports(ModelRequirement.TEXT))
++        assertFalse(ModelCapabilities.UNKNOWN.supports(ModelRequirement.IMAGE_INPUT))
++    }
++}
++
++/**
++ * 配置 → 端点映射：能力只跟实测走，没测过就不声明。
++ */
++class ModelEndpointMapperTest {
++
++    private fun config(
++        enabled: Boolean = true,
++        visionModel: String = "vision-1"
++    ) = com.qingji.app.data.local.entity.AiConfig(
++        id = 3,
++        displayName = "主力",
++        provider = "deepseek",
++        baseUrl = "https://api.deepseek.com/v1",
++        textModel = "deepseek-chat",
++        visionModel = visionModel,
++        enabled = enabled
++    )
++
++    @Test
++    fun `未测过的视觉能力不会被当成支持`() {
++        val caps = com.qingji.app.data.remote.ai.AiProviderCapabilities(
++            chat = true,
++            imageInput = true,
++            imageInputStatus = com.qingji.app.data.remote.ai.VisionCapabilityStatus.NOT_TESTED
++        )
++        val endpoint = ModelEndpointMapper.from(config(), caps, hasKey = true)
++        assertFalse(endpoint.capabilities.imageInput)
++        assertTrue(ModelEndpointMapper.visionNeedsProbe(caps))
++    }
++
++    @Test
++    fun `实测通过的视觉能力才写入端点`() {
++        val caps = com.qingji.app.data.remote.ai.AiProviderCapabilities(
++            chat = true,
++            toolCalling = true,
++            streaming = true,
++            jsonSchema = true,
++            imageInput = true,
++            imageInputStatus = com.qingji.app.data.remote.ai.VisionCapabilityStatus.SUPPORTED
++        )
++        val endpoint = ModelEndpointMapper.from(config(), caps, hasKey = true)
++        assertTrue(endpoint.capabilities.imageInput)
++        assertTrue(endpoint.capabilities.toolCalling)
++        assertEquals("vision-1", endpoint.modelFor(setOf(ModelRequirement.IMAGE_INPUT)))
++        assertEquals("deepseek-chat", endpoint.modelFor(setOf(ModelRequirement.TEXT)))
++    }
++
++    @Test
++    fun `没填 key 的配置直接不可用`() {
++        val caps = com.qingji.app.data.remote.ai.AiProviderCapabilities(chat = true, imageInput = false)
++        val endpoint = ModelEndpointMapper.from(config(), caps, hasKey = false)
++        assertFalse(endpoint.enabled)
++    }
++}
+diff --git a/app/src/test/java/com/qingji/app/ai/orchestrator/HealthIntentResolverTest.kt b/app/src/test/java/com/qingji/app/ai/orchestrator/HealthIntentResolverTest.kt
+new file mode 100644
+index 0000000..b6b3b65
+--- /dev/null
++++ b/app/src/test/java/com/qingji/app/ai/orchestrator/HealthIntentResolverTest.kt
+@@ -0,0 +1,101 @@
++package com.qingji.app.ai.orchestrator
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 多域意图解析回归。
++ *
++ * 最重要的一条：跨域问题必须同时拿到多个域的工具。
++ * 旧 `AiIntentRouter` 命中「体重」就 return，训练和饮食永远查不到。
++ */
++class HealthIntentResolverTest {
++
++    private val tools = HealthIntentResolver.Tools
++
++    @Test
++    fun `纯聊天不查任何数据`() {
++        val intent = HealthIntentResolver.resolve("你好")
++        assertEquals(IntentKind.CHAT, intent.kind)
++        assertTrue(intent.tools.isEmpty())
++        assertFalse(intent.requiresProposal)
++        assertEquals(setOf(HealthDomain.CHAT), intent.domains)
++    }
++
++    @Test
++    fun `空问题按聊天处理，不抛异常`() {
++        val intent = HealthIntentResolver.resolve("   ")
++        assertEquals(IntentKind.CHAT, intent.kind)
++    }
++
++    @Test
++    fun `单域查询只给该域工具`() {
++        val intent = HealthIntentResolver.resolve("我今天喝了多少水")
++        assertEquals(IntentKind.QUERY, intent.kind)
++        assertTrue(intent.domains.contains(HealthDomain.WATER))
++        assertTrue(intent.tools.contains(tools.WATER_SUMMARY))
++        assertFalse(intent.isCrossDomain)
++    }
++
++    @Test
++    fun `体重下降慢是不是训练不够 必须同时拿到体重与训练`() {
++        val intent = HealthIntentResolver.resolve("最近体重下降慢，是不是训练量不够？")
++        // 这是工单场景 3 的核心断言：两个域都要在
++        assertTrue("应命中体重域", intent.domains.contains(HealthDomain.WEIGHT))
++        assertTrue("应命中训练计划域", intent.domains.contains(HealthDomain.TRAINING_PLAN))
++        assertTrue(intent.isCrossDomain)
++        assertEquals(IntentKind.ANALYSIS, intent.kind)
++        assertTrue(intent.tools.contains(tools.BODY_METRICS))
++        assertTrue(intent.tools.contains(tools.TRAINING_PLAN))
++        // 跨域分析必须带综合报告工具
++        assertTrue(intent.tools.contains(tools.HEALTH_REPORT))
++    }
++
++    @Test
++    fun `分析类问题不会退化成只查一个域`() {
++        val intent = HealthIntentResolver.resolve("睡不好是不是影响减脂，帮我看看原因")
++        assertEquals(IntentKind.ANALYSIS, intent.kind)
++        assertTrue(intent.domains.contains(HealthDomain.SLEEP))
++        assertTrue(intent.domains.contains(HealthDomain.WEIGHT))
++        assertTrue(intent.tools.contains(tools.SLEEP_SUMMARY))
++        assertTrue(intent.tools.contains(tools.BODY_METRICS))
++    }
++
++    @Test
++    fun `写操作要走提案，且工具仍然只有只读的`() {
++        val intent = HealthIntentResolver.resolve("帮我记录午餐吃了虾仁滑蛋盖饭")
++        assertEquals(IntentKind.ACTION, intent.kind)
++        assertTrue(intent.requiresProposal)
++        assertTrue(intent.tools.none { it.contains("add") || it.contains("write") })
++    }
++
++    @Test
++    fun `含糊的写操作先追问，不瞎猜`() {
++        val intent = HealthIntentResolver.resolve("帮我记一下")
++        assertEquals(IntentKind.CLARIFY, intent.kind)
++    }
++
++    @Test
++    fun `有待确认提案时的改成 走原卡修改，不查数据`() {
++        val intent = HealthIntentResolver.resolve("把日期改成昨天", hasPendingProposal = true)
++        assertEquals(IntentKind.ACTION, intent.kind)
++        assertEquals(setOf(HealthDomain.PENDING_PROPOSAL), intent.domains)
++        assertTrue(intent.tools.isEmpty())
++        assertFalse(intent.requiresProposal)
++    }
++
++    @Test
++    fun `没有待确认提案时 改成 不当成改卡`() {
++        val intent = HealthIntentResolver.resolve("把日期改成昨天", hasPendingProposal = false)
++        assertFalse(intent.domains.contains(HealthDomain.PENDING_PROPOSAL))
++    }
++
++    @Test
++    fun `证据词可追溯`() {
++        val intent = HealthIntentResolver.resolve("今天蛋白吃够了吗")
++        assertTrue(intent.evidence.isNotEmpty())
++        assertTrue(intent.domains.contains(HealthDomain.NUTRITION_TARGET))
++    }
++}
+diff --git a/app/src/test/java/com/qingji/app/ai/task/AgentTaskManagerTest.kt b/app/src/test/java/com/qingji/app/ai/task/AgentTaskManagerTest.kt
+new file mode 100644
+index 0000000..e8acf80
+--- /dev/null
++++ b/app/src/test/java/com/qingji/app/ai/task/AgentTaskManagerTest.kt
+@@ -0,0 +1,155 @@
++package com.qingji.app.ai.task
++
++import com.qingji.app.ai.event.AgentEvent
++import com.qingji.app.ai.orchestrator.HealthDomain
++import com.qingji.app.ai.orchestrator.HealthIntent
++import com.qingji.app.ai.orchestrator.IntentKind
++import com.qingji.app.data.local.ai.AgentTaskStatus
++import com.qingji.app.data.local.ai.AiAgentTaskDao
++import com.qingji.app.data.local.ai.AiAgentTaskEntity
++import kotlinx.coroutines.test.runTest
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertNull
++import org.junit.Assert.assertTrue
++import org.junit.Test
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · 任务生命周期回归。
++ *
++ * 锁三件事：
++ * 1. 同一条用户消息只有一个任务（重复发送不会并行两条）；
++ * 2. 工具完成事件会让 toolsExecuted 真的 +1，不是摆设；
++ * 3. 崩溃恢复只做「收尾」，不做自动重放。
++ */
++class AgentTaskManagerTest {
++
++    /** 极简内存 DAO：只实现被用到的方法，行为与 Room 实现对齐。 */
++    private class FakeDao : AiAgentTaskDao {
++        val rows = mutableMapOf<String, AiAgentTaskEntity>()
++
++        override suspend fun upsert(task: AiAgentTaskEntity) {
++            rows[task.id] = task
++        }
++
++        override suspend fun find(id: String): AiAgentTaskEntity? = rows[id]
++
++        override suspend fun findByUserMessage(userMessageId: String): AiAgentTaskEntity? =
++            rows.values.firstOrNull { it.userMessageId == userMessageId }
++
++        override suspend fun recent(conversationId: String, limit: Int): List<AiAgentTaskEntity> =
++            rows.values.filter { it.conversationId == conversationId }
++                .sortedByDescending { it.createdAt }
++                .take(limit)
++
++        override suspend fun sweepStatus(fromStatus: String, toStatus: String, code: String, now: Long): Int {
++            var count = 0
++            rows.values.filter { it.status == fromStatus }.forEach { task ->
++                rows[task.id] = task.copy(status = toStatus, errorCode = code, updatedAt = now)
++                count++
++            }
++            return count
++        }
++
++        override suspend fun prune(before: Long): Int {
++            val stale = rows.values.filter { it.updatedAt < before }.map { it.id }
++            stale.forEach { rows.remove(it) }
++            return stale.size
++        }
++    }
++
++    private fun intent(vararg domains: HealthDomain, tools: Set<String> = emptySet()) = HealthIntent(
++        domains = domains.toSet(),
++        kind = IntentKind.QUERY,
++        tools = tools,
++        requiresProposal = false
++    )
++
++    @Test
++    fun `开始任务记录真实域与工具数`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 1000L })
++        val task = manager.start("conv-1", "msg-1", "体重怎么样了", intent(HealthDomain.WEIGHT, tools = setOf("get_body_metrics")))
++
++        assertEquals(AgentTaskStatus.RUNNING, task.status)
++        assertEquals("WEIGHT", task.domains)
++        assertEquals(1, task.toolsPlanned)
++        assertEquals(0, task.toolsExecuted)
++        assertNotNull(dao.rows[task.id])
++    }
++
++    @Test
++    fun `同一条用户消息重复开始不会产生两个任务`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 1000L })
++        val first = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.SLEEP))
++        val second = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.SLEEP))
++
++        assertEquals(first.id, second.id)
++        assertEquals(1, dao.rows.size)
++        assertEquals(first.createdAt, second.createdAt)
++    }
++
++    @Test
++    fun `工具完成事件会让执行计数加一`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 1000L })
++        var task = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.SLEEP))
++
++        task = manager.onEvent(task, AgentEvent.ToolStarted("get_sleep_summary", "c1"))
++        assertEquals(0, task.toolsExecuted)
++        task = manager.onEvent(task, AgentEvent.ToolCompleted("get_sleep_summary", "c1", ok = true, durationMs = 12))
++        assertEquals(1, task.toolsExecuted)
++        assertEquals(1, dao.rows[task.id]?.toolsExecuted)
++    }
++
++    @Test
++    fun `结束任务写入状态与错误码`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 1000L })
++        val task = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.WATER))
++        manager.finish(task, AgentTaskStatus.FAILED, "ReadFailed")
++
++        val saved = dao.rows[task.id]!!
++        assertEquals(AgentTaskStatus.FAILED, saved.status)
++        assertEquals("ReadFailed", saved.errorCode)
++    }
++
++    @Test
++    fun `崩溃恢复把残留的 RUNNING 收尾成 INTERRUPTED`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 5000L })
++        val task = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.FOOD_LOG))
++
++        val swept = manager.recoverInterrupted()
++
++        assertEquals(1, swept)
++        assertEquals(AgentTaskStatus.FAILED, dao.rows[task.id]?.status)
++        assertEquals("INTERRUPTED", dao.rows[task.id]?.errorCode)
++        // 只收尾，不重放
++        assertNull(manager.lastUnfinished("conv-1"))
++    }
++
++    @Test
++    fun `待确认事件会记录提案 id`() = runTest {
++        val dao = FakeDao()
++        val manager = AgentTaskManager(dao, clock = { 1000L })
++        var task = manager.start("conv-1", "msg-1", "帮我记午餐", intent(HealthDomain.FOOD_LOG))
++        task = manager.onEvent(task, AgentEvent.WaitingConfirmation("plan-1"))
++        assertEquals("plan-1", dao.rows[task.id]?.proposalId)
++    }
++
++    @Test
++    fun `清理只删过旧任务`() = runTest {
++        val dao = FakeDao()
++        var now = 1_000L
++        val manager = AgentTaskManager(dao, clock = { now })
++        val task = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.SLEEP))
++
++        now += 8L * 24 * 60 * 60 * 1000
++        val removed = manager.prune(days = 7)
++
++        assertEquals(1, removed)
++        assertTrue(dao.rows.isEmpty())
++    }
++}
+diff --git a/app/src/test/java/com/qingji/app/data/local/ai/AiDatabaseMigration4To5Test.kt b/app/src/test/java/com/qingji/app/data/local/ai/AiDatabaseMigration4To5Test.kt
+new file mode 100644
+index 0000000..b0b8c0e
+--- /dev/null
++++ b/app/src/test/java/com/qingji/app/data/local/ai/AiDatabaseMigration4To5Test.kt
+@@ -0,0 +1,112 @@
++package com.qingji.app.data.local.ai
++
++import androidx.sqlite.db.SupportSQLiteDatabase
++import androidx.sqlite.db.SupportSQLiteOpenHelper
++import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
++import androidx.test.core.app.ApplicationProvider
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++
++/**
++ * QJ-HEALTH-AGENT-V6.0 · AI 库 4 → 5 迁移回归。
++ *
++ * 只加一张 ai_agent_task，4 版所有表一列不动。
++ * 索引名必须与实体声明一致（Room 启动时会比对 identity，错了就是崩溃）。
++ */
++@RunWith(RobolectricTestRunner::class)
++class AiDatabaseMigration4To5Test {
++
++    private fun openV4(): SupportSQLiteDatabase {
++        val factory = FrameworkSQLiteOpenHelperFactory()
++        val config = SupportSQLiteOpenHelper.Configuration.builder(
++            ApplicationProvider.getApplicationContext()
++        )
++            .name("migration_4_5_test.db")
++            .callback(object : SupportSQLiteOpenHelper.Callback(4) {
++                override fun onCreate(db: SupportSQLiteDatabase) {
++                    // 模拟 4 版真实存在的表（只建被断言用到的两张）
++                    db.execSQL(
++                        "CREATE TABLE `ai_message` (`id` TEXT NOT NULL, `conversationId` TEXT NOT NULL, " +
++                            "`clientMessageId` TEXT, PRIMARY KEY(`id`))"
++                    )
++                    db.execSQL(
++                        "CREATE TABLE `ai_proposal` (`id` TEXT NOT NULL, `status` TEXT NOT NULL, PRIMARY KEY(`id`))"
++                    )
++                    db.execSQL("INSERT INTO `ai_message` (`id`, `conversationId`) VALUES ('m1', 'c1')")
++                }
++
++                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
++            }).build()
++        return factory.create(config).writableDatabase
++    }
++
++    private fun SupportSQLiteDatabase.tableExists(name: String): Boolean =
++        query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(name)).use {
++            it.moveToFirst()
++        }
++
++    private fun SupportSQLiteDatabase.indexExists(name: String): Boolean =
++        query("SELECT name FROM sqlite_master WHERE type='index' AND name=?", arrayOf(name)).use {
++            it.moveToFirst()
++        }
++
++    @Test
++    fun `迁移后新表与三个索引都存在`() {
++        val db = openV4()
++        AiDatabase.MIGRATION_4_5.migrate(db)
++
++        assertTrue(db.tableExists("ai_agent_task"))
++        assertTrue(db.indexExists("index_ai_agent_task_userMessageId"))
++        assertTrue(db.indexExists("index_ai_agent_task_conversationId"))
++        assertTrue(db.indexExists("index_ai_agent_task_status"))
++        // 版本号由 Room 迁移后自行回写，这里只确认表结构到位
++    }
++
++    @Test
++    fun `迁移不动老表与老数据`() {
++        val db = openV4()
++        AiDatabase.MIGRATION_4_5.migrate(db)
++
++        db.query("SELECT id, conversationId FROM ai_message").use {
++            assertTrue(it.moveToFirst())
++            assertEquals("m1", it.getString(0))
++            assertEquals("c1", it.getString(1))
++        }
++        assertTrue(db.tableExists("ai_proposal"))
++    }
++
++    @Test
++    fun `新表可以插入并按 userMessageId 查回`() {
++        val db = openV4()
++        AiDatabase.MIGRATION_4_5.migrate(db)
++
++        db.execSQL(
++            "INSERT INTO ai_agent_task (`id`,`conversationId`,`userMessageId`,`question`,`status`," +
++                "`domains`,`toolsPlanned`,`toolsExecuted`,`lastStep`,`proposalId`,`errorCode`,`createdAt`,`updatedAt`) " +
++                "VALUES ('t1','c1','m1','问题','RUNNING','WEIGHT',2,0,'已收到','','',1,1)"
++        )
++        db.query("SELECT status, domains FROM ai_agent_task WHERE userMessageId = ?", arrayOf("m1")).use {
++            assertTrue(it.moveToFirst())
++            assertEquals("RUNNING", it.getString(0))
++            assertEquals("WEIGHT", it.getString(1))
++        }
++    }
++
++    @Test
++    fun `userMessageId 唯一索引真的能挡住重复`() {
++        val db = openV4()
++        AiDatabase.MIGRATION_4_5.migrate(db)
++
++        fun insert(id: String) = db.execSQL(
++            "INSERT INTO ai_agent_task (`id`,`conversationId`,`userMessageId`,`question`,`status`," +
++                "`domains`,`toolsPlanned`,`toolsExecuted`,`lastStep`,`proposalId`,`errorCode`,`createdAt`,`updatedAt`) " +
++                "VALUES ('$id','c1','m1','问题','RUNNING','',0,0,'','','',1,1)"
++        )
++        insert("t1")
++        val failed = runCatching { insert("t2") }.isFailure
++        assertTrue("同一用户消息不允许两个任务", failed)
++    }
++}

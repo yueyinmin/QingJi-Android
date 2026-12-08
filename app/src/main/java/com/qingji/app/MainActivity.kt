@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,18 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 accentKey = settings.themeColor
             ) {
+                // QJ-DESIGN-SYSTEM-V1：系统栏图标色跟随轻记当前主题。
+                val darkIcons = when (settings.themeMode.lowercase()) {
+                    "dark" -> false
+                    "light" -> true
+                    else -> !androidx.compose.foundation.isSystemInDarkTheme()
+                }
+                LaunchedEffect(darkIcons) {
+                    val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = darkIcons
+                    controller.isAppearanceLightNavigationBars = darkIcons
+                }
+
                 // Debug-only 主题画廊：正式版 BuildConfig.DEBUG=false，用户看不到任何入口。
                 // Debug 包复现：adb shell am start -n com.qingji.app/.MainActivity --ez theme_gallery true
                 if (com.qingji.app.BuildConfig.DEBUG &&

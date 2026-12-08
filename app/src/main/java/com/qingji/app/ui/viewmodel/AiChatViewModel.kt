@@ -9,6 +9,13 @@ import com.qingji.app.ai.agent.AgentRequest
 import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.QingJiAgent
+import com.qingji.app.ai.event.AgentEvent
+import com.qingji.app.ai.orchestrator.HealthIntent
+import com.qingji.app.ai.orchestrator.HealthIntentResolver
+import com.qingji.app.ai.orchestrator.toAiIntent
+import com.qingji.app.ai.task.AgentTaskManager
+import com.qingji.app.data.local.ai.AgentTaskStatus
+import com.qingji.app.data.local.ai.AiAgentTaskEntity
 import com.qingji.app.ai.memory.MemoryManager
 import com.qingji.app.ai.proposal.PlanProposalDraft
 import com.qingji.app.ai.proposal.PlanProposalExecutor
@@ -153,6 +160,12 @@ class AiChatViewModel private constructor(
 
     private val repo by lazy { QingJiRepository(app) }
     private val trainingRepo by lazy { TrainingRepository(app) }
+    /** QJ-HEALTH-PLATFORM-V3：AI 健康上下文（只读、按问题选层）。 */
+    private val healthContextProvider by lazy {
+        com.qingji.app.ai.health.HealthContextProvider(
+            com.qingji.app.data.repository.ExternalHealthRepository(app)
+        )
+    }
     private val store: AiChatStore = injectedStore ?: RoomAiChatStore(AiDatabase.get(app))
     /** 阶段 I：长期记忆与 AI 会话同一个库（qingji_ai.db），会话删了记忆不跟着删。 */
     private val memoryStore: MemoryStore by lazy { RoomMemoryStore(AiDatabase.get(app)) }
@@ -162,14 +175,71 @@ class AiChatViewModel private constructor(
         val toolFactory = ReadonlyToolFactory(
             qingJiRepository = repo,
             healthRepository = HealthRepository(app),
-            trainingRepository = TrainingRepository(app)
+            trainingRepository = TrainingRepository(app),
+            healthDataRepository = com.qingji.app.health.data.HealthDataRepositoryFactory.create(app)
         )
         val registry = toolFactory.createRegistry()
         QingJiAgent(
             provider = OpenAiCompatibleProvider(),
             registry = registry,
-            executor = ToolExecutor(registry, maxConcurrency = 2)
+            executor = ToolExecutor(registry, maxConcurrency = 2),
+            // V6.1：事件回调不再挂在构造函数上。
+            // 构造级回调是「全局」的，旧请求的迟到事件会打到新请求的任务上（并发串任务）。
+            // 现在由每次调用传入绑定 taskId 的闭包，见 runDefaultStreaming()。
         )
+    }
+
+    /**
+     * V6：Agent 任务生命周期（独立 AI 库，不碰主业务库）。
+     * 测试注入 store 时禁用，避免单测拉起真实 Room。
+     */
+    private val taskManager: AgentTaskManager? by lazy {
+        if (!usesRealStore) {
+            null
+        } else {
+            AgentTaskManager(
+                dao = AiDatabase.get(app).aiAgentTaskDao(),
+                linkDao = AiDatabase.get(app).aiAgentTaskProposalDao()
+            )
+        }
+    }
+
+    /**
+     * V6.1：模型网关。每次请求先按「任务需要的能力」选配置，而不是硬编码取当前那一行。
+     * 未验证的能力不算支持，但也不会被永久排除（分不清「没测过」和「不支持」会误伤新配置）。
+     */
+    private val modelGateway: com.qingji.app.ai.model.ModelGateway by lazy {
+        com.qingji.app.ai.model.ModelGateway(
+            store = if (usesRealStore) com.qingji.app.ai.model.ModelCapabilityStore(app) else null
+        )
+    }
+
+    /** 本次请求生成并落库的提案 id（用于把任务置为等待确认）。 */
+    private var linkedProposalId: String? = null
+    /** 当前正在跑的任务；真实事件据此推进状态。 */
+    /**
+     * 当前**展示中**的任务 id。
+     *
+     * 只用于两件事：UI 状态行归属、cancel() 取消谁。
+     * **不参与事件归属**——事件按自己携带的 taskId 落库，迟到的旧事件打不到新任务上。
+     */
+    private var runningTaskId: String? = null
+
+    /** 真实事件 → 指定任务。找不到该任务就丢弃：旧请求不能污染新请求。 */
+    private suspend fun onAgentEvent(taskId: String, event: AgentEvent) {
+        val manager = taskManager ?: return
+        runCatching { manager.onEventById(taskId, event) }
+        // UI 状态行只由「当前这次请求」更新
+        if (taskId != runningTaskId) return
+        val label = event.uiLabel()
+        if (label.isNotBlank()) _uiState.update { it.copy(stageLabel = label) }
+    }
+
+    /** 按 id 结束任务；终态不可被覆盖（取消后 finally 不能再标完成）。 */
+    private suspend fun finishTask(taskId: String, status: String, code: String = "") {
+        val manager = taskManager ?: return
+        runCatching { manager.finishById(taskId, status, code) }
+        if (runningTaskId == taskId) runningTaskId = null
     }
 
     private val clock: () -> LocalDate = injectedClock ?: { AppClock.today() }
@@ -218,6 +288,9 @@ class AiChatViewModel private constructor(
                                 repo, com.qingji.app.data.repository.SelfDisciplineRepository(app),
                                 AppDatabase.get(app).aiProposalDao()
                             ),
+                            // V6.1：健康目标与训练计划修改提案
+                            com.qingji.app.ai.proposal.HealthGoalUpdateExecutor(repo),
+                            com.qingji.app.ai.proposal.TrainingPlanUpdateExecutor(trainingRepo),
                             com.qingji.app.ai.proposal.CustomStrengthExerciseAddProposalExecutor(
                                 trainingRepo, AppDatabase.get(app).aiProposalDao()
                             ),
@@ -234,11 +307,16 @@ class AiChatViewModel private constructor(
     private var nudgeLoaded = false
     private val legacyRunner = injectedRunner
     /** 三参 runner 支持流式片段；旧测试注入的两参 runner 自动降级为一次性结果。 */
-    private val runner: suspend (String, String, (String) -> Unit) -> AgentResult =
-        { question, context, onDelta ->
+    private val runner: suspend (
+        String,
+        String,
+        (String) -> Unit,
+        suspend (com.qingji.app.ai.event.AgentEvent) -> Unit
+    ) -> AgentResult =
+        { question, context, onDelta, emit ->
             injectedStreamRunner?.invoke(question, context, onDelta)
                 ?: legacyRunner?.invoke(question, context)
-                ?: runDefaultStreaming(question, context, onDelta)
+                ?: runDefaultStreaming(question, context, onDelta, emit)
         }
 
     private var job: Job? = null
@@ -270,6 +348,14 @@ class AiChatViewModel private constructor(
     ) : this(app, testStore, null, testStreamRunner, testClock, Unit)
 
     init {
+        // V6：把上次进程被杀时残留的 RUNNING 任务收尾，避免「永远转圈」。
+        taskManager?.let { manager ->
+            viewModelScope.launch {
+                runCatching { manager.recoverInterrupted() }
+                // V6.0 修补：prune() 之前没有任何调用点，等于「7 天清理」从未生效。
+                runCatching { manager.prune() }
+            }
+        }
         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
         refreshProposals()
         viewModelScope.launch {
@@ -384,7 +470,103 @@ class AiChatViewModel private constructor(
         }
     }
 
-    private suspend fun maybeCreateProposal(result: AgentResult, assistantMessageId: String) {
+    /**
+     * V6.1：按意图生成 HEALTH_GOAL_UPDATE / TRAINING_PLAN_UPDATE 提案。
+     *
+     * 生成前重新读当前数据（目标版本 / 计划版本），把 baseVersion 写进提案；
+     * 用户确认时版本对不上就 STALE，旧提案不可能覆盖用户刚改过的数据。
+     *
+     * @return 是否真的生成了提案（true 时不再生成通用 ActionCard，避免两张卡说同一件事）
+     */
+    private suspend fun maybeCreateIntentProposal(
+        question: String,
+        intent: HealthIntent,
+        assistantMessageId: String,
+        conversationId: String
+    ): Boolean {
+        val manager = proposalManager ?: return false
+        if (intent.proposedActions.isEmpty()) return false
+
+        // 提案 id 必须由助手消息 id 派生：会话页就是靠这个 id 把提案挂回消息的。
+        // 换成别的前缀会「提案落库了、卡片却挂不上去」，用户根本看不到确认入口。
+        val proposalId = AiChatUiState.proposalIdOf(assistantMessageId)
+        val exists = runCatching { manager.allProposals().any { it.id == proposalId } }.getOrDefault(false)
+        // 这条消息已经有提案（例如 suggest_plan_change 草稿），不重复生成第二张卡。
+        if (exists) return true
+
+        val draft = when {
+            com.qingji.app.ai.orchestrator.ProposedAction.HEALTH_GOAL_UPDATE in intent.proposedActions -> {
+                val profile = runCatching { repo.currentProfile() }.getOrNull()
+                com.qingji.app.ai.proposal.HealthGoalUpdateBuilder.build(question, profile)?.let {
+                    IntentProposalDraft(
+                        it.proposalType, it.title, it.reason, it.beforeJson, it.afterJson,
+                        it.targetTable, it.targetRecordId, it.baseVersion
+                    )
+                }
+            }
+
+            com.qingji.app.ai.orchestrator.ProposedAction.TRAINING_PLAN_UPDATE in intent.proposedActions -> {
+                val plan = runCatching { trainingRepo.observeActivePlan().first() }.getOrNull()
+                if (plan == null) {
+                    null
+                } else {
+                    val days = runCatching { trainingRepo.observeAllPlanDays().first() }.getOrDefault(emptyList())
+                    val exercises = runCatching { trainingRepo.observePlanExercises().first() }.getOrDefault(emptyList())
+                    com.qingji.app.ai.proposal.TrainingPlanUpdateBuilder.build(
+                        question, plan, days, exercises
+                    )?.let {
+                        IntentProposalDraft(
+                            it.proposalType, it.title, it.reason, it.beforeJson, it.afterJson,
+                            it.targetTable, it.targetRecordId, it.baseVersion
+                        )
+                    }
+                }
+            }
+
+            else -> null
+        } ?: return false
+
+        val created = runCatching {
+            manager.createProposal(
+                id = proposalId,
+                proposalType = draft.proposalType,
+                title = draft.title,
+                reason = draft.reason,
+                beforeJson = draft.beforeJson,
+                afterJson = draft.afterJson,
+                targetTable = draft.targetTable,
+                targetRecordId = draft.targetRecordId,
+                baseVersion = draft.baseVersion
+            )
+        }.isSuccess
+        if (!created) return false
+
+        linkProposalToTask(proposalId, conversationId)
+        refreshProposals()
+        return true
+    }
+
+    /**
+     * V6.1：建立「任务 ↔ 提案」关联。
+     *
+     * 不这样做的话，提案执行成功与否都回不到任务，
+     * 任务表里的 proposalId 只能靠事件文本，用户确认后任务仍停在等待确认。
+     */
+    private suspend fun linkProposalToTask(proposalId: String, conversationId: String) {
+        val manager = taskManager ?: return
+        val taskId = runningTaskId ?: return
+        val userMessageId = runCatching { manager.byId(taskId) }.getOrNull()?.userMessageId.orEmpty()
+        runCatching {
+            manager.linkProposal(taskId, proposalId, conversationId, userMessageId)
+        }
+        linkedProposalId = proposalId
+    }
+
+    private suspend fun maybeCreateProposal(
+        result: AgentResult,
+        assistantMessageId: String,
+        conversationId: String
+    ) {
         val manager = proposalManager ?: return
         // suggest_plan_change 是只读工具，草稿只来自它的成功调用；没调用就不凭空造提案。
         val call = result.toolExecutions.firstOrNull {
@@ -415,6 +597,7 @@ class AiChatViewModel private constructor(
                 baseVersion = draft.baseVersion
             )
         }
+        linkProposalToTask(proposalId, conversationId)
         refreshProposals()
     }
 
@@ -534,6 +717,7 @@ class AiChatViewModel private constructor(
                 ),
                 generated.payload.copy(proposalId = proposalId)
             )
+            linkProposalToTask(proposalId, conversationId)
         }
         refreshProposals()
     }
@@ -573,6 +757,14 @@ class AiChatViewModel private constructor(
             }
             val result = runCatching { manager.confirm(proposalId) }
                 .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+            // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
+            taskManager?.let { tm ->
+                val finalStatus = when (result) {
+                    is ProposalResult.Done -> result.status
+                    is ProposalResult.Error -> ProposalStatus.FAILED
+                }
+                runCatching { tm.onProposalStatus(proposalId, finalStatus) }
+            }
             refreshProposals()
             _uiState.update { state ->
                 state.copy(proposalBusyId = null, error = (result as? ProposalResult.Error)?.reason)
@@ -590,6 +782,14 @@ class AiChatViewModel private constructor(
         viewModelScope.launch {
             val result = runCatching { manager.confirm(proposalId) }
                 .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+            // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
+            taskManager?.let { tm ->
+                val finalStatus = when (result) {
+                    is ProposalResult.Done -> result.status
+                    is ProposalResult.Error -> ProposalStatus.FAILED
+                }
+                runCatching { tm.onProposalStatus(proposalId, finalStatus) }
+            }
             refreshProposals()
             _uiState.update { state ->
                 state.copy(
@@ -614,6 +814,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             runCatching { manager.ignore(proposalId) }
+            taskManager?.let { tm -> runCatching { tm.onProposalStatus(proposalId, ProposalStatus.IGNORED) } }
             refreshProposals()
             _uiState.update { it.copy(proposalBusyId = null) }
         }
@@ -660,6 +861,14 @@ class AiChatViewModel private constructor(
         observeMessages(id)
     }
 
+    /** V6.1：用户主动清理全部任务历史（不动聊天记录、不动健康数据）。 */
+    fun clearAgentTasks() {
+        val manager = taskManager ?: return
+        viewModelScope.launch {
+            runCatching { manager.clearAll() }
+        }
+    }
+
     fun newConversation() {
         viewModelScope.launch {
             val created = store.createConversation(_uiState.value.context)
@@ -679,6 +888,9 @@ class AiChatViewModel private constructor(
      */
     fun deleteConversation(id: String, dropMemories: Boolean = false) {
         viewModelScope.launch {
+            // V6.1：删会话时把该会话的任务与关联一起清掉，
+            // 否则任务表会留下孤儿行（不删健康业务数据）。
+            taskManager?.let { runCatching { it.clearForConversation(id) } }
             store.deleteConversation(id, dropMemories)
             if (_uiState.value.activeConversationId == id) {
                 val next = _uiState.value.conversations.firstOrNull { it.id != id }
@@ -790,6 +1002,26 @@ class AiChatViewModel private constructor(
                 imageMime = snapshotImageMime
             )
 
+            // V6：真实意图（可多域）→ 任务表；失败不影响主流程
+            val healthIntent = runCatching {
+                HealthIntentResolver.resolve(
+                    question = question,
+                    hasPendingProposal = _uiState.value.proposals.any {
+                        it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
+                    }
+                )
+            }.getOrNull() ?: HealthIntent.CHAT
+            val requestTaskId = runCatching {
+                taskManager?.start(conversationId, userId, question, healthIntent)?.id
+            }.getOrNull()
+            runningTaskId = requestTaskId
+            linkedProposalId = null
+            // 工单 6.4：模糊问题先追问，不查全部数据、不下确定结论。
+            // 追问由本地生成，不消耗一次模型调用，也不会被模型改写成「已分析」。
+            val clarification = if (healthIntent.needsClarification) {
+                com.qingji.app.ai.orchestrator.HealthClarification.message(healthIntent)
+            } else null
+
             // 阶段 I：只有用户明说「记住…」才写长期记忆；聊天正文不会被自动收集
             if (usesRealStore) {
                 runCatching {
@@ -807,15 +1039,31 @@ class AiChatViewModel private constructor(
 
             try {
                 var streamStarted = false
-                val result = runner(question, context) { delta ->
-                    if (delta.isNotEmpty()) {
-                        _uiState.update { state ->
-                            val current = state.pendingMessage ?: return@update state
-                            val text = if (streamStarted) current.text + delta else delta
-                            streamStarted = true
-                            state.copy(pendingMessage = current.copy(text = text, pending = true))
-                        }
-                    }
+                val result = if (clarification != null) {
+                    AgentResult(
+                        answer = clarification,
+                        conclusions = emptyList(),
+                        rounds = 0,
+                        toolExecutions = emptyList(),
+                        taskType = "clarify"
+                    )
+                } else {
+                    runner(
+                        question,
+                        context,
+                        { delta ->
+                            if (delta.isNotEmpty()) {
+                                _uiState.update { state ->
+                                    val current = state.pendingMessage ?: return@update state
+                                    val text = if (streamStarted) current.text + delta else delta
+                                    streamStarted = true
+                                    state.copy(pendingMessage = current.copy(text = text, pending = true))
+                                }
+                            }
+                        },
+                        // V6.1：事件闭包绑定本次请求的 taskId，旧请求的迟到事件不可能改到新任务
+                        { event -> requestTaskId?.let { onAgentEvent(it, event) } }
+                    )
                 }
                 // V3.2.1：先判定能否生成业务候选；信息不足时用本地追问覆盖旧只读话术。
                 val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
@@ -833,6 +1081,15 @@ class AiChatViewModel private constructor(
                     )
                 } else result
 
+                // V6.1：输出后置校验。Prompt 管不住的（诊断式结论、无依据数值、极端节食）在这里拦。
+                val validated = if (clarification == null) {
+                    val report = com.qingji.app.ai.validate.HealthOutputValidator.validate(finalResult, healthIntent)
+                    if (report.violations.isEmpty()) finalResult else finalResult.copy(
+                        answer = finalResult.answer + report.appendix,
+                        warnings = finalResult.warnings + report.warnings
+                    )
+                } else finalResult
+
                 // 饮食复盘的首问落一张本地数据卡：数字由 FoodLog/UserProfile 装配，
                 // 模型 answer 只作为卡片里的「AI 解读」。后续追问仍是普通文本，
                 // 避免每次补问都重复塞一张同样的卡。
@@ -845,7 +1102,7 @@ class AiChatViewModel private constructor(
                                 date = dataDate,
                                 logs = repo.observeFoodLogs(dataDate).first(),
                                 profile = repo.observeProfile().first(),
-                                aiExplanation = finalResult.answer
+                                aiExplanation = validated.answer
                             )
                         }.getOrNull()
                     }
@@ -866,7 +1123,7 @@ class AiChatViewModel private constructor(
                 } else null
 
                 if (foodPayload != null) {
-                    store.appendAssistantMessage(pendingId, conversationId, finalResult, foodPayload)
+                    store.appendAssistantMessage(pendingId, conversationId, validated, foodPayload)
                     if (recommendationPayload != null) {
                         store.appendAssistantMessage(
                             java.util.UUID.randomUUID().toString(),
@@ -882,18 +1139,33 @@ class AiChatViewModel private constructor(
                         )
                     }
                 } else if (recommendationPayload != null) {
-                    store.appendAssistantMessage(pendingId, conversationId, finalResult, recommendationPayload)
+                    store.appendAssistantMessage(pendingId, conversationId, validated, recommendationPayload)
                 } else {
-                    store.appendAssistantMessage(pendingId, conversationId, finalResult)
+                    store.appendAssistantMessage(pendingId, conversationId, validated)
                 }
                 // 只读工具 suggest_plan_change 出草稿 → 落 PENDING 提案；不写正式计划。
-                maybeCreateProposal(finalResult, pendingId)
-                maybeCreateActionCard(question, finalResult, conversationId)
+                maybeCreateProposal(validated, pendingId, conversationId)
+                // V6.1：健康目标 / 训练计划修改提案（只生成候选，必须用户确认才写）
+                val createdIntentProposal = maybeCreateIntentProposal(
+                    question, healthIntent, pendingId, conversationId
+                )
+                if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId)
             } catch (e: CancellationException) {
+                requestTaskId?.let { finishTask(it, AgentTaskStatus.CANCELLED, "USER_CANCELLED") }
                 store.appendErrorMessage(pendingId, conversationId, "已取消")
             } catch (e: Throwable) {
+                requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
                 store.appendErrorMessage(pendingId, conversationId, readableError(e))
             } finally {
+                // 正常走完才收尾；异常/取消已先落终态，finishById 的终态保护会拒绝覆盖。
+                // 生成了提案的任务不能标 COMPLETED——它还在等用户确认。
+                requestTaskId?.let {
+                    val proposal = linkedProposalId
+                    finishTask(
+                        it,
+                        if (proposal != null) AgentTaskStatus.WAITING_CONFIRMATION else AgentTaskStatus.COMPLETED
+                    )
+                }
                 _uiState.update {
                     it.copy(
                         isRunning = false,
@@ -908,6 +1180,14 @@ class AiChatViewModel private constructor(
     fun cancel() {
         job?.cancel()
         job = null
+        // V6.1：按 id 收尾。旧实现读全局 currentTask，取消了 A 却可能把 B 标成已取消。
+        val cancelling = runningTaskId
+        runningTaskId = null
+        if (cancelling != null) {
+            taskManager?.let { manager ->
+                viewModelScope.launch { runCatching { manager.finishById(cancelling, AgentTaskStatus.CANCELLED, "USER_CANCELLED") } }
+            }
+        }
         _uiState.update {
             it.copy(
                 isRunning = false,
@@ -984,29 +1264,112 @@ class AiChatViewModel private constructor(
         super.onCleared()
     }
 
-    private suspend fun runDefault(question: String, context: String): AgentResult {
+    /** 一次路由的结果：候选链 + 每个配置的 Key + 配置实体。 */
+    private data class RoutePlan(
+        val requirements: Set<com.qingji.app.ai.model.ModelRequirement>,
+        val candidates: List<com.qingji.app.ai.model.ModelEndpoint>,
+        val keys: Map<Int, String>,
+        val configs: Map<Int, com.qingji.app.data.local.entity.AiConfig>
+    )
+
+    /**
+     * V6.1：真实路由。
+     *
+     * 顺序按工单 7.3：用户当前选择 → 任务所需能力 → 允许的备用模型。
+     * 无可用模型时抛 [AiError.Configuration]，把「缺什么能力」直接告诉用户，
+     * 不用「请求失败」糊过去。
+     */
+    private suspend fun routePlan(date: LocalDate): RoutePlan {
+        val configs = repo.getAiConfigs().filter { it.id > 0 }
+        if (configs.isEmpty()) throw AiError.Configuration("还没有配置任何 AI 服务，去 设置 → AI 服务配置")
+        val keys = configs.associate { it.id to repo.getApiKeyFor(it.id) }
+        val hasKey: (Int) -> Boolean = { !keys[it].isNullOrBlank() }
+
+        // 用户当前选择优先；其余按配置顺序作为备用
+        val active = runCatching { repo.ensureAiAvailable(date) }.getOrElse { throw it }
+        val ordered = listOfNotNull(active.takeIf { a -> configs.any { it.id == a.id } }) +
+            configs.filter { it.id != active.id }
+
+        val endpoints = modelGateway.endpoints(ordered, hasKey)
+        val requirements = if (pendingImageBase64 != null) {
+            com.qingji.app.ai.model.ModelGateway.VISION_CHAT
+        } else {
+            com.qingji.app.ai.model.ModelGateway.HEALTH_CHAT
+        }
+        return when (val decision = modelGateway.route(endpoints, requirements, hasKey)) {
+            is com.qingji.app.ai.model.RouteDecision.Unavailable ->
+                throw AiError.Configuration(decision.detail)
+            is com.qingji.app.ai.model.RouteDecision.Available ->
+                RoutePlan(requirements, decision.candidates, keys, ordered.associateBy { it.id })
+        }
+    }
+
+    /** 换一个服务商还可能成功的错误；工具/参数/权限错误换谁都没用。 */
+    private fun isRetryableOnAnotherEndpoint(e: Throwable): Boolean = when (e) {
+        is AiError.Network, is AiError.Timeout, is AiError.RateLimited, is AiError.ModelUnavailable,
+        is AiError.StreamInterrupted, is AiError.InvalidApiKey, is AiError.InsufficientBalance -> true
+        is AiError -> e.retryable
+        else -> false
+    }
+
+    private suspend fun runDefault(
+        question: String,
+        context: String,
+        emit: suspend (com.qingji.app.ai.event.AgentEvent) -> Unit = {}
+    ): AgentResult {
         val date = clock()
-        val config = repo.ensureAiAvailable(date)
-        val key = repo.getApiKeyFor(config.id)
-        if (key.isBlank()) throw AiError.Configuration("还没填 API Key，去 设置 → AI 服务配置")
-        val result = agent.run(agentRequest(date, config, key, question, context))
-        // 一次助手任务只扣一次额度，不按 Agent 内部轮次重复扣。
-        repo.recordAiCall(date)
-        return result
+        val plan = routePlan(date)
+        var lastError: Throwable? = null
+        plan.candidates.forEach { candidate ->
+            val config = plan.configs[candidate.configId] ?: return@forEach
+            val key = plan.keys[config.id].orEmpty()
+            try {
+                val result = agent.run(agentRequest(date, config, key, question, context), emit)
+                modelGateway.reportSuccess(candidate, plan.requirements)
+                repo.recordAiCall(date)
+                return result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                modelGateway.reportFailure(candidate.configId)
+                lastError = e
+                if (!isRetryableOnAnotherEndpoint(e)) throw e
+            }
+        }
+        throw lastError ?: AiError.Configuration("没有可用模型")
     }
 
     private suspend fun runDefaultStreaming(
         question: String,
         context: String,
-        onDelta: (String) -> Unit
+        onDelta: (String) -> Unit,
+        emit: suspend (com.qingji.app.ai.event.AgentEvent) -> Unit = {}
     ): AgentResult {
         val date = clock()
-        val config = repo.ensureAiAvailable(date)
-        val key = repo.getApiKeyFor(config.id)
-        if (key.isBlank()) throw AiError.Configuration("还没填 API Key，去 设置 → AI 服务配置")
-        val result = agent.runStreaming(agentRequest(date, config, key, question, context), onDelta)
-        repo.recordAiCall(date)
-        return result
+        val plan = routePlan(date)
+        var emitted = false
+        var lastError: Throwable? = null
+        plan.candidates.forEach { candidate ->
+            val config = plan.configs[candidate.configId] ?: return@forEach
+            val key = plan.keys[config.id].orEmpty()
+            try {
+                val result = agent.runStreaming(agentRequest(date, config, key, question, context), emit) { delta ->
+                    if (delta.isNotEmpty()) emitted = true
+                    onDelta(delta)
+                }
+                modelGateway.reportSuccess(candidate, plan.requirements)
+                repo.recordAiCall(date)
+                return result
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                modelGateway.reportFailure(candidate.configId)
+                lastError = e
+                // 已经吐出文本再换模型会重复输出同一段答案，不如如实报错让用户重试
+                if (emitted || !isRetryableOnAnotherEndpoint(e)) throw e
+            }
+        }
+        throw lastError ?: AiError.Configuration("没有可用模型")
     }
 
     private suspend fun agentRequest(
@@ -1022,11 +1385,16 @@ class AiChatViewModel private constructor(
         // 阶段 D：额度与「当前日期」始终用实际调用当天；事实材料用复盘的目标日期。
         // 历史复盘要读 dataDate 那天的记录，不能把今天的摘要当那天的证据。
         val factsDate = AiAnalysisLauncher.targetDate(context) ?: date
-        val intent = com.qingji.app.domain.ai.AiIntentRouter.route(
-            question,
-            context,
-            _uiState.value.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
-        )
+        // V6.1：统一意图是唯一权威。不再把旧路由与新解析结果做并集——
+        // 并集会让「权重」被旧路由器放大成 8 个工具，也会让 CLARIFY 失效。
+        val healthIntent = runCatching {
+            HealthIntentResolver.resolve(
+                question,
+                _uiState.value.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
+            )
+        }.getOrNull() ?: HealthIntent.CHAT
+        val intent = healthIntent.toAiIntent()
+        val allowedTools = healthIntent.tools
         return AgentRequest(
             config = config,
             key = key,
@@ -1034,13 +1402,18 @@ class AiChatViewModel private constructor(
             taskType = "ai_chat",
             date = date,
             page = context,
-            recentSummary = if (intent.needsDailyFacts) repo.buildDailyFacts(factsDate) else null,
+            recentSummary = if (intent.needsDailyFacts || com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) {
+                repo.buildDailyFacts(factsDate)
+            } else null,
+            // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
+            healthContext = runCatching { healthContextProvider.build(question, factsDate) }
+                .getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
             memories = memories,
             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
-            allowedToolNames = intent.allowedTools,
+            allowedToolNames = allowedTools,
             intent = intent
         )
     }
@@ -1133,3 +1506,18 @@ class AiChatViewModel private constructor(
             .ifBlank { "AI 服务异常，请稍后重试" }
     }
 }
+
+/**
+ * V6.1：两个意图提案生成器（健康目标 / 训练计划）字段一致，
+ * 建提案时统一成一个中间结构，避免 ViewModel 里写两遍 createProposal。
+ */
+private data class IntentProposalDraft(
+    val proposalType: String,
+    val title: String,
+    val reason: String,
+    val beforeJson: String,
+    val afterJson: String,
+    val targetTable: String,
+    val targetRecordId: String,
+    val baseVersion: Long
+)

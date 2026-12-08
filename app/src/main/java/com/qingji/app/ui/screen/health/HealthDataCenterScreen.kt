@@ -3,6 +3,8 @@ package com.qingji.app.ui.screen.health
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -24,6 +24,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,31 +39,46 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.HealthDataCenterViewModel
+import com.qingji.app.ui.viewmodel.HealthSyncState
 
+/**
+ * QJ-HEALTH-PLATFORM-V3 · 健康数据中心。
+ *
+ * 三条底线：
+ * 1. 所有数值来自真实读取结果，没有数据就写「暂无」，不摆假数据；
+ * 2. 同步状态分 7 态显示，未授权和没数据是两件不同的事；
+ * 3. 授权按功能分组申请，不一上来要 16 种权限。
+ */
 @Composable
 fun HealthDataCenterScreen(
     onBack: () -> Unit,
     onOpenDeviceBinding: () -> Unit = {},
     vm: HealthDataCenterViewModel = viewModel()
 ) {
+    val context = LocalContext.current
     val availability by vm.availability.collectAsState()
-    val syncing by vm.syncing.collectAsState()
+    val syncState by vm.syncState.collectAsState()
     val lastSync by vm.lastSync.collectAsState()
     val message by vm.message.collectAsState()
-    val activeKcal by vm.activeKcal.collectAsState()
-    val readItems by vm.readItems.collectAsState()
+    val metrics by vm.metrics.collectAsState()
+    val week by vm.week.collectAsState()
+    val sources by vm.sources.collectAsState()
+    val sourceStats by vm.sourceStats.collectAsState()
     val writeFlags by vm.writeFlags.collectAsState()
-    val importedSessions by vm.importedSessions.collectAsState()
+    val recordCount by vm.recordCount.collectAsState()
+    val backfillDays by vm.backfillDays.collectAsState()
+    val historyProgress by vm.historyProgress.collectAsState()
+    val grantedTypes by vm.grantedTypes.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.refresh() }
     LaunchedEffect(Unit) { vm.refresh() }
 
     Column(Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "Health Connect",
+            title = "健康数据",
             onBack = onBack,
-            actionText = "管理",
-            onAction = { permissionLauncher.launch(vm.allPermissions()) }
+            actionText = "授权",
+            onAction = { permissionLauncher.launch(vm.permissionsForGroups()) }
         )
         Column(
             Modifier
@@ -69,67 +86,217 @@ fun HealthDataCenterScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            // ---- 连接与同步状态 ----
             SectionCard(contentPadding = 14.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = QingJiGreenDark)
-                    Spacer(Modifier.padding(horizontal = 6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(vm.statusText(), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                     Text(
-                        text = if (lastSync.isBlank()) "尚未同步" else "上次同步 $lastSync",
-                        fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f)
+                        text = syncStateLabel(syncState),
+                        fontSize = 11.sp,
+                        color = if (syncState == HealthSyncState.SUCCESS) QingJiGreenDark else TextSecondary
                     )
-                    Text(
-                        text = if (syncing) "同步中…" else "立即同步",
-                        fontSize = 13.sp, color = QingJiGreenDark,
-                        modifier = Modifier.clickable(enabled = !syncing) { vm.syncNow() }
-                    )
-                }
-                if (message.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(message, fontSize = 11.sp, color = TextSecondary)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            SectionCard(contentPadding = 14.dp) {
-                Text("今日计入消耗", fontSize = 13.sp, color = TextSecondary)
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(activeKcal.toInt().toString(), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Spacer(Modifier.padding(horizontal = 4.dp))
-                    Text("千卡", fontSize = 13.sp, color = TextSecondary)
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "读取活动能量与步数，按项目折算消耗；避免与手工设置的活动水平系数重复计算。",
+                    if (lastSync.isBlank()) "尚未同步" else "上次同步 $lastSync",
                     fontSize = 11.sp, color = TextSecondary
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-
-            SectionCard(contentPadding = 14.dp) {
-                Text("从健康读到的数据", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(message, fontSize = 11.sp, color = TextSecondary)
+                }
+                if (historyProgress.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(historyProgress, fontSize = 11.sp, color = QingJiGreenDark)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = if (syncState == HealthSyncState.SYNCING) "同步中…" else "立即同步",
+                        fontSize = 13.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clickable(enabled = syncState != HealthSyncState.SYNCING) { vm.syncNow() }
+                    )
+                    Text(
+                        text = "回填 $backfillDays 天",
+                        fontSize = 13.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clickable(enabled = syncState != HealthSyncState.SYNCING) { vm.backfill() }
+                    )
+                    Text(
+                        text = "系统设置",
+                        fontSize = 13.sp, color = TextSecondary,
+                        modifier = Modifier.clickable {
+                            vm.settingsIntent()?.let { runCatching { context.startActivity(it) } }
+                        }
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
-                readItems.forEach { item ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.label, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                        Text(item.status, fontSize = 11.sp, color = if (item.granted) QingJiGreenDark else TextSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    vm.rangeOptions.forEach { days ->
+                        RangeChip(
+                            text = "$days 天",
+                            selected = days == backfillDays,
+                            onClick = { vm.setBackfillDays(days) }
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
 
+            // ---- 今日概览 ----
             SectionCard(contentPadding = 14.dp) {
-                Text("手表等其它来源的运动", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("今日概览", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                        modifier = Modifier.weight(1f))
+                    Text("共 $recordCount 条记录", fontSize = 10.sp, color = TextSecondary)
+                }
+                Spacer(Modifier.height(8.dp))
+                if (metrics.isEmpty()) {
+                    Text("还没有从 Health Connect 读到数据。先授权，再点「立即同步」。", fontSize = 11.sp, color = TextSecondary)
+                } else {
+                    metrics.chunked(2).forEach { rowItems ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            rowItems.forEach { item ->
+                                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                                    Text(item.label, fontSize = 11.sp, color = TextSecondary)
+                                    Text(
+                                        item.value,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (item.granted) TextPrimary else TextSecondary
+                                    )
+                                    if (item.source.isNotBlank()) {
+                                        Text(
+                                            shortSource(item.source),
+                                            fontSize = 9.sp, color = TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // ---- 最近 7 天步数 ----
+            if (week.any { it.steps > 0 }) {
+                SectionCard(contentPadding = 14.dp) {
+                    Text("最近 7 天步数", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    val maxSteps = (week.maxOfOrNull { it.steps } ?: 1L).coerceAtLeast(1L)
+                    Row(
+                        Modifier.fillMaxWidth().height(90.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        week.forEach { agg ->
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height((6 + (agg.steps.toFloat() / maxSteps) * 60).dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(QingJiGreenLight)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(vm.weekLabel(agg).takeLast(5), fontSize = 8.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // ---- 授权状态 ----
+            SectionCard(contentPadding = 14.dp) {
+                Text("授权状态", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                vm.groupStatus().forEach { (name, all, any) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                        Text(
+                            text = when {
+                                all -> "已授权 ${groupCount(name)} 项"
+                                any -> "部分授权"
+                                else -> "未授权"
+                            },
+                            fontSize = 11.sp,
+                            color = if (all) QingJiGreenDark else TextSecondary
+                        )
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "手表等其它来源的运动。有数量的运动请到首页记录。本次从运动库导入 $importedSessions 条会话。",
-                    fontSize = 11.sp, color = TextSecondary
+                    "已授权 ${grantedTypes.size} 项读取权限。轻记只申请这里列出的类型，不碰其它健康数据。",
+                    fontSize = 10.sp, color = TextSecondary
                 )
             }
             Spacer(Modifier.height(12.dp))
 
+            // ---- 数据来源 ----
+            SectionCard(contentPadding = 14.dp) {
+                Text("数据来源", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                // 本机记录：不需要任何授权，同一天的数据优先用它。
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("轻记本机记录", fontSize = 12.sp, color = TextPrimary)
+                        Text("饮食、体重、训练、饮水由你在轻记里确认后写入", fontSize = 10.sp, color = TextSecondary)
+                    }
+                    Text("可写", fontSize = 10.sp, color = QingJiGreenDark)
+                }
+                if (sourceStats.isEmpty() && sources.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("还没有任何外部来源写入过数据。", fontSize = 11.sp, color = TextSecondary)
+                } else {
+                    sourceStats.forEach { stat ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(shortSource(stat.sourcePackage), fontSize = 12.sp, color = TextPrimary)
+                                Text(
+                                    "${stat.recordCount} 条 · 最后写入 ${vm.sourceTime(stat.lastImportedAt)}",
+                                    fontSize = 10.sp,
+                                    color = TextSecondary
+                                )
+                                val types = stat.recordTypes.split(",")
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                                    .map { vm.typeLabel(it) }
+                                if (types.isNotEmpty()) {
+                                    Text(types.joinToString("、"), fontSize = 10.sp, color = TextSecondary)
+                                }
+                            }
+                            Text("只读", fontSize = 10.sp, color = TextSecondary)
+                        }
+                    }
+                    // 老数据兜底：聚合查询拿不到时仍然把已知来源列出来，不显示成「没有来源」。
+                    if (sourceStats.isEmpty()) {
+                        sources.forEach { pkg ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                Text(shortSource(pkg), fontSize = 12.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                                Text("只读", fontSize = 10.sp, color = TextSecondary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "外部来源只读：轻记不写别人的数据库，也不会把同一次活动在多来源之间相加。",
+                    fontSize = 10.sp, color = TextSecondary
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // ---- 写回健康 ----
             SectionCard(contentPadding = 14.dp) {
                 Text("写回健康", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text("默认关闭。开启后轻记会把对应记录写进 Health Connect。", fontSize = 10.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 vm.writeItems.forEach { item ->
                     val enabled = writeFlags[item.key] ?: false
@@ -154,8 +321,9 @@ fun HealthDataCenterScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+
             Text(
-                "数据来自 Apple 健康，轻记不会把它用在了广告。",
+                "多来源同一天的数据不会相加：步数、距离等取单一主导来源，避免手机和手表把同一次活动算两遍。此页数据仅存在本机，不会上传。",
                 fontSize = 10.sp, color = TextSecondary,
                 modifier = Modifier.fillMaxWidth().clickable { onOpenDeviceBinding() }.padding(8.dp)
             )
@@ -163,3 +331,37 @@ fun HealthDataCenterScreen(
         }
     }
 }
+
+@Composable
+private fun RangeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) QingJiGreenDark else CardWhite)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+    ) {
+        Text(text, fontSize = 11.sp, color = if (selected) CardWhite else TextSecondary)
+    }
+}
+
+/** 分组里有几项类型（用于「已授权 N 项」）。 */
+private fun groupCount(name: String): Int =
+    com.qingji.app.healthconnect.HealthConnectDataTypes.READ_GROUPS[name]?.size ?: 0
+
+private fun syncStateLabel(state: HealthSyncState): String = when (state) {
+    HealthSyncState.IDLE -> "未同步"
+    HealthSyncState.SYNCING -> "同步中"
+    HealthSyncState.SUCCESS -> "同步成功"
+    HealthSyncState.PARTIAL -> "部分成功"
+    HealthSyncState.FAILED -> "同步失败"
+    HealthSyncState.UNAVAILABLE -> "健康服务不可用"
+    HealthSyncState.NO_PERMISSION -> "未授权"
+}
+
+/** 包名太长，只留最后两段，例如 com.oplus.healthservice → oplus.healthservice。 */
+private fun shortSource(pkg: String): String {
+    val parts = pkg.split(".")
+    return if (parts.size <= 2) pkg else parts.takeLast(2).joinToString(".")
+}
+

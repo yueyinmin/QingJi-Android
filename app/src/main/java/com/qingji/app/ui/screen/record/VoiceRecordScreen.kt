@@ -49,6 +49,7 @@ import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.QingJiGreen

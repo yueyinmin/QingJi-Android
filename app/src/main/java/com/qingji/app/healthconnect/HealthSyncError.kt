@@ -1,0 +1,49 @@
+package com.qingji.app.healthconnect
+
+/**
+ * QJ-HEALTH-PLATFORM-V3 · 同步错误分类。
+ *
+ * 工单 6.6 明令禁止「统一 catch 后返回空列表」。
+ * 这里把「没数据」和「读失败」彻底分开：两者在 UI 上文案不同，日志里结论不同。
+ */
+sealed class HealthSyncError(val message: String) {
+
+    /** 成功执行，但该时间范围内确实没有记录。不是错误，只是没数据。 */
+    data object NoData : HealthSyncError("这段范围没有健康数据")
+
+    /** 一个有效权限都没有。 */
+    data object PermissionDenied : HealthSyncError("健康数据权限未授予")
+
+    /** 只授了一部分：能同步已授权的，剩下的如实标注。 */
+    data class PartialPermission(val granted: Set<String>, val missing: Set<String>) :
+        HealthSyncError("仅部分权限已授予（已授 ${granted.size} 项）")
+
+    /** 未安装 / 需更新 / 系统版本过低。 */
+    data object ProviderUnavailable : HealthSyncError("这台设备没有可用的 Health Connect")
+
+    /** token 失效，已内部重建；本次可能少了增量，只记录不报错。 */
+    data object TokenExpired : HealthSyncError("健康数据变更游标已失效，已自动重建")
+
+    /** SDK 调用失败（RPC / IO / 限流）。 */
+    data class ReadFailed(val detail: String) : HealthSyncError("读取健康数据失败：$detail")
+
+    /** 记录拿到了但解析不出来（缺字段、值非法）。 */
+    data class ParseFailed(val recordType: String, val detail: String) :
+        HealthSyncError("解析 $recordType 记录失败：$detail")
+
+    /** 落库失败。此时游标不能推进。 */
+    data class DbFailed(val detail: String) : HealthSyncError("写入本地数据库失败：$detail")
+
+    /** 供 UI 展示的短标签，避免把堆栈丢给用户。 */
+    val uiLabel: String
+        get() = when (this) {
+            is NoData -> "暂无数据"
+            is PermissionDenied -> "未授权"
+            is PartialPermission -> "部分授权"
+            is ProviderUnavailable -> "不可用"
+            is TokenExpired -> "已重建游标"
+            is ReadFailed -> "读取失败"
+            is ParseFailed -> "数据异常"
+            is DbFailed -> "保存失败"
+        }
+}

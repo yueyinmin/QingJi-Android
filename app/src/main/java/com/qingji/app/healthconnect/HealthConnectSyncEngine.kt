@@ -2,93 +2,213 @@ package com.qingji.app.healthconnect
 
 import android.content.Context
 import com.qingji.app.data.local.AppDatabase
-import com.qingji.app.data.local.entity.HealthConnectDailySnapshotEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncLogEntity
-import com.qingji.app.data.local.entity.HealthConnectSyncStateEntity
+import com.qingji.app.data.repository.ExternalHealthRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
-data class HealthConnectSyncSummary(
-    val date: LocalDate,
-    val readCount: Int,
-    val success: Boolean,
-    val error: String = "",
-    val importedSessions: Int = 0
-)
-
-/** 增量同步编排：读取 → 幂等写入本地快照 → 更新每类型游标 → 写日志。 */
+/**
+ * QJ-HEALTH-PLATFORM-V3 · 同步编排。
+ *
+ * 一次同步的完整链路：
+ *   1. 可用性与权限检查（不可用/未授权 → 类型化错误，不再「0 步」冒充成功）
+ *   2. 撤权清理（只清其它 App 写的，自己写回的不动）
+ *   3. Changes API 增量（按类型独立游标）
+ *   4. 历史回填（仅在需要时、按 7 天窗口）
+ *   5. 日聚合（按类型选主导来源，不跨来源相加）
+ *   6. 业务整合：运动 → workout_session，睡眠 → sleep_record
+ *   7. 写同步日志
+ */
 class HealthConnectSyncEngine(context: Context) {
     private val appContext = context.applicationContext
     private val repo by lazy { HealthConnectRepository(appContext) }
     private val db by lazy { AppDatabase.get(appContext) }
-    private val importer by lazy { HealthConnectExerciseImporter(appContext) }
+    private val externalRepo by lazy { ExternalHealthRepository(appContext) }
+    private val changesSyncer by lazy { HealthConnectChangesSyncer(appContext) }
+    private val historyImporter by lazy { HealthConnectHistoryImporter(appContext) }
+    private val exerciseImporter by lazy { HealthConnectExerciseImporter(appContext) }
+    private val sleepImporter by lazy { HealthConnectSleepImporter(appContext) }
 
+    data class HealthConnectSyncSummary(
+        val date: LocalDate,
+        val readCount: Int,
+        val success: Boolean,
+        val error: String = "",
+        val importedSessions: Int = 0,
+        val importedSleeps: Int = 0,
+        val inserted: Int = 0,
+        val updated: Int = 0,
+        val deleted: Int = 0,
+        val backfilledDays: Int = 0,
+        val errors: List<HealthSyncError> = emptyList()
+    ) {
+        val firstErrorLabel: String get() = errors.firstOrNull()?.uiLabel.orEmpty()
+    }
+
+    /** 兼容旧入口：只同步今天。 */
     suspend fun syncDay(date: LocalDate = LocalDate.now()): HealthConnectSyncSummary =
-        withContext(Dispatchers.IO) {
-            val started = System.currentTimeMillis()
-            var error = ""
-            var readCount = 0
-            var importedSessions = 0
-            var importError = ""
-            try {
+        syncInternal(date, historyDays = 0, importExercise = true)
+
+    /** 完整同步：增量 + 可选历史回填。 */
+    suspend fun syncAll(
+        days: Int = HealthConnectHistoryImporter.DEFAULT_DAYS,
+        includeHistory: Boolean = true,
+        today: LocalDate = LocalDate.now()
+    ): HealthConnectSyncSummary =
+        syncInternal(today, historyDays = if (includeHistory) days else 0, importExercise = true)
+
+    private suspend fun syncInternal(
+        date: LocalDate,
+        historyDays: Int,
+        importExercise: Boolean
+    ): HealthConnectSyncSummary = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        val errors = mutableListOf<HealthSyncError>()
+        var readCount = 0
+        var inserted = 0
+        var updated = 0
+        var deleted = 0
+        var importedSessions = 0
+        var importedSleeps = 0
+        var backfilledDays = 0
+        var hardError = ""
+
+        try {
+            if (repo.availability() != HealthConnectAvailability.AVAILABLE) {
+                errors += HealthSyncError.ProviderUnavailable
+                hardError = HealthSyncError.ProviderUnavailable.message
+            } else {
                 val granted = repo.grantedTypes()
-                if (repo.availability() != HealthConnectAvailability.AVAILABLE || granted.isEmpty()) {
-                    error = "Health Connect 不可用或未授权"
+                if (granted.isEmpty()) {
+                    errors += HealthSyncError.PermissionDenied
+                    hardError = HealthSyncError.PermissionDenied.message
                 } else {
-                    val snapshot = repo.reader.readDay(date)
-                    readCount = snapshot.steps.toInt() + snapshot.exerciseSessions +
-                        snapshot.nutritionCount + snapshot.hydrationMl.toInt()
-                    db.healthConnectDailySnapshotDao().upsert(
-                        HealthConnectDailySnapshotEntity(
-                            date = date.toString(),
-                            steps = snapshot.steps,
-                            distanceMeters = snapshot.distanceMeters,
-                            activeKcal = snapshot.activeKcal,
-                            exerciseSessions = snapshot.exerciseSessions,
-                            sleepMinutes = snapshot.sleepMinutes,
-                            nutritionCount = snapshot.nutritionCount,
-                            hydrationMl = snapshot.hydrationMl,
-                            weightKg = snapshot.weightKg,
-                            sourcesCsv = snapshot.sourcePackages.sorted().joinToString(","),
-                            syncedAt = started
-                        )
-                    )
-                    val imported = importer.importDay(date)
-                    importedSessions = imported.imported
-                    importError = imported.error
-                    HealthConnectDataTypes.ALL.filter { it in granted }.forEach { type ->
-                        db.healthConnectSyncStateDao().upsert(
-                            HealthConnectSyncStateEntity(
-                                recordType = type,
-                                lastSyncTime = started,
-                                lastSuccessfulSyncTime = started,
-                                lastSyncStatus = "synced",
-                                historyStartTime = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                                createdAt = started,
-                                updatedAt = started
-                            )
+                    val allReadPerms = HealthConnectDataTypes.ALL.size
+                    if (granted.size < allReadPerms) {
+                        errors += HealthSyncError.PartialPermission(
+                            granted = granted,
+                            missing = HealthConnectDataTypes.ALL.toSet() - granted
                         )
                     }
+
+                    // 2. 撤权清理：只忘掉其它 App 写的
+                    externalRepo.cleanupRevokedTypes(granted)
+
+                    // 3. 增量
+                    val changes = changesSyncer.syncChanges(granted)
+                    readCount += changes.readCount
+                    inserted += changes.inserted
+                    updated += changes.updated
+                    deleted += changes.deleted
+                    errors += changes.errors.filter { it !is HealthSyncError.NoData }
+
+                    // 4. 历史回填
+                    if (historyDays > 0) {
+                        val history = historyImporter.import(granted, historyDays)
+                        inserted += history.imported
+                        updated += history.updated
+                        backfilledDays = history.chunks
+                        errors += history.errors.filter { it !is HealthSyncError.NoData }
+                    }
+
+                    // 5-6. 聚合与业务整合
+                    refreshSnapshots(from = date.minusDays((historyDays.coerceAtLeast(1) - 1).toLong()), to = date)
+
+                    if (importExercise) {
+                        val ex = exerciseImporter.importDay(date)
+                        importedSessions = ex.imported
+                        if (ex.error.isNotBlank() && !ex.error.contains("未授予")) {
+                            errors += HealthSyncError.ReadFailed("运动导入: ${ex.error}")
+                        }
+                    }
+
+                    val sleep = sleepImporter.syncDate(date)
+                    importedSleeps = sleep.imported
+                    if (sleep.error.isNotBlank()) {
+                        errors += HealthSyncError.DbFailed("睡眠导入: ${sleep.error}")
+                    }
+
+                    // 7. 清理
+                    externalRepo.pruneOld()
                 }
-            } catch (e: Throwable) {
-                error = e.message ?: "未知同步错误"
             }
-            if (importError.isNotBlank() && error.isBlank()) error = importError
-            val ended = System.currentTimeMillis()
-            db.healthConnectSyncLogDao().insert(
-                HealthConnectSyncLogEntity(
-                    startedAt = started,
-                    endedAt = ended,
-                    direction = "read",
-                    recordType = "all",
-                    readCount = readCount,
-                    failedCount = if (error.isBlank()) 0 else 1,
-                    error = error
-                )
-            )
-            db.healthConnectSyncLogDao().prune(200)
-            HealthConnectSyncSummary(date, readCount, error.isBlank(), error, importedSessions)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Throwable) {
+            errors += HealthSyncError.ReadFailed(e.message ?: (e::class.simpleName ?: "未知错误"))
+            if (hardError.isBlank()) hardError = e.message ?: "未知同步错误"
         }
+
+        val success = hardError.isBlank() && errors.none {
+            it is HealthSyncError.ReadFailed || it is HealthSyncError.DbFailed
+        }
+        writeLog(started, readCount, inserted, updated, deleted, errors)
+
+        HealthConnectSyncSummary(
+            date = date,
+            readCount = readCount,
+            success = success,
+            error = hardError,
+            importedSessions = importedSessions,
+            importedSleeps = importedSleeps,
+            inserted = inserted,
+            updated = updated,
+            deleted = deleted,
+            backfilledDays = backfilledDays,
+            errors = errors
+        )
+    }
+
+    /** 从记录表重算一段日期的快照（不读网络，纯本地）。 */
+    suspend fun refreshSnapshots(from: LocalDate, to: LocalDate) = withContext(Dispatchers.IO) {
+        val records = externalRepo.inRange(from, to)
+        val byDate = records.groupBy { it.recordDate }
+        val dao = db.healthConnectDailySnapshotDao()
+        var d = from
+        while (!d.isAfter(to)) {
+            val rows = byDate[d].orEmpty()
+            if (rows.isNotEmpty()) {
+                val agg = ExternalHealthAggregator.aggregate(d, rows)
+                val nutritionCount = rows.count { it.recordType == HealthConnectDataTypes.NUTRITION }
+                dao.upsert(
+                    ExternalHealthAggregator.toSnapshot(agg).copy(nutritionCount = nutritionCount)
+                )
+            }
+            d = d.plusDays(1)
+        }
+    }
+
+    private suspend fun writeLog(
+        started: Long,
+        readCount: Int,
+        inserted: Int,
+        updated: Int,
+        deleted: Int,
+        errors: List<HealthSyncError>
+    ) {
+        val ended = System.currentTimeMillis()
+        db.healthConnectSyncLogDao().insert(
+            HealthConnectSyncLogEntity(
+                startedAt = started,
+                endedAt = ended,
+                direction = "read",
+                recordType = "all",
+                readCount = readCount,
+                insertedCount = inserted,
+                updatedCount = updated,
+                deletedCount = deleted,
+                skippedCount = 0,
+                failedCount = errors.count { it !is HealthSyncError.NoData },
+                error = errors.joinToString(" | ") { it.message }
+            )
+        )
+        db.healthConnectSyncLogDao().prune(200)
+    }
+
+    companion object {
+        fun zone(): ZoneId = ZoneId.systemDefault()
+    }
 }

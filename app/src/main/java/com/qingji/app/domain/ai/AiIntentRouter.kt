@@ -3,7 +3,9 @@ package com.qingji.app.domain.ai
 /** V4.1：轻量意图路由。只决定任务域、最小上下文和工具白名单，不做完整大模型分类调用。 */
 enum class AiDomain {
     CHAT, FOOD_LOG, FOOD_LIBRARY, NUTRITION_TARGET, TRAINING, CUSTOM_EXERCISE,
-    SLEEP, WATER, WEIGHT, SELF_DISCIPLINE, CURRENT_PENDING_PROPOSAL
+    SLEEP, WATER, WEIGHT, SELF_DISCIPLINE, CURRENT_PENDING_PROPOSAL,
+    // V6.1：统一意图新增的域，只用于提示词分层，不影响旧路由
+    BODY, STEPS, DISTANCE, HEART_RATE, ENERGY, HEALTH_DATA, GOAL, TRAINING_PLAN
 }
 
 data class AiIntent(

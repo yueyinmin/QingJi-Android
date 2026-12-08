@@ -60,6 +60,33 @@ interface UserProfileDao {
         now: Long
     ): Int
 
+    /**
+     * V6.1：健康目标（体重/饮水/热量/三大营养素）CAS 更新。
+     * 传 null 表示「本次不改这一项」，用 COALESCE 保留原值 ——
+     * 不能把没提到的目标一起写成 0。
+     */
+    @Query(
+        """UPDATE user_profile SET
+        targetWeight = COALESCE(:targetWeight, targetWeight),
+        waterGoalMl = COALESCE(:waterGoalMl, waterGoalMl),
+        dailyKcalGoal = COALESCE(:kcal, dailyKcalGoal),
+        proteinGoalG = COALESCE(:protein, proteinGoalG),
+        carbGoalG = COALESCE(:carb, carbGoalG),
+        fatGoalG = COALESCE(:fat, fatGoalG),
+        goalVersion = goalVersion + 1, goalUpdatedAt = :now
+        WHERE id = 1 AND goalVersion = :baseVersion"""
+    )
+    suspend fun casUpdateHealthGoals(
+        targetWeight: Double?,
+        waterGoalMl: Int?,
+        kcal: Int?,
+        protein: Int?,
+        carb: Int?,
+        fat: Int?,
+        baseVersion: Long,
+        now: Long
+    ): Int
+
     @Query("DELETE FROM user_profile")
     suspend fun clear()
 }

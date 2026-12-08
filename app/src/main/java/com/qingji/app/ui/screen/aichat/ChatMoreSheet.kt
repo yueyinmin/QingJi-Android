@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
@@ -47,6 +48,8 @@ fun ChatMoreSheet(
     onOpenNudge: () -> Unit,
     /** 阶段 D：去记一笔。把输入原样带去文字记录页，不在这里写库。 */
     onOpenRecord: () -> Unit = {},
+    /** V6.1：清理 AI 任务运行记录（不动聊天记录、不动健康数据）。 */
+    onClearTasks: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
@@ -84,6 +87,13 @@ fun ChatMoreSheet(
                 subtitle = "把描述带去文字记录页，确认后才正式保存",
                 enabled = true,
                 onClick = onOpenRecord
+            )
+            MoreRow(
+                icon = Icons.Outlined.DeleteSweep,
+                title = "清理任务记录",
+                subtitle = "AI 执行过的任务与提案关联，可一键清空",
+                enabled = true,
+                onClick = onClearTasks
             )
             Spacer(Modifier.size(8.dp))
         }

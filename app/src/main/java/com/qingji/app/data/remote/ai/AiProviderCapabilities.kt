@@ -19,7 +19,9 @@ data class AiProviderCapabilities(
     val jsonSchema: Boolean = false,
     val imageInput: Boolean,
     val imageInputStatus: VisionCapabilityStatus = VisionCapabilityStatus.NOT_TESTED,
-    val audioInput: Boolean = false
+    val audioInput: Boolean = false,
+    /** V6.1：这份能力最后一次被真实验证的时间；0 = 从未验证。 */
+    val verifiedAt: Long = 0L
 ) {
     companion object {
         /** 完全不可用，用于配置缺失或连接失败时的明确表达。 */

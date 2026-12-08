@@ -907,6 +907,29 @@ class TrainingRepository(
     /** 阶段 E：提案执行器/对账用——读当前版本。 */
     suspend fun planVersion(uuid: String): Long? = planDao.versionOf(uuid)
 
+    /**
+     * V6.1：按提案修改计划动作目标。
+     *
+     * 顺序很重要：先 CAS 父计划版本，成功才动子表。
+     * 用户在提案生成后手动改过计划 → 版本不匹配 → 一个字段都不写，提案标 STALE。
+     */
+    suspend fun applyPlanTargets(
+        planId: String,
+        baseVersion: Long,
+        changes: List<com.qingji.app.ai.proposal.PlanTargetChange>
+    ): Boolean = db.withTransaction {
+        val bumped = planDao.casBumpVersion(planId, baseVersion, System.currentTimeMillis())
+        if (bumped != 1) return@withTransaction false
+        changes.forEach { change ->
+            planExerciseDao.updateTarget(change.exerciseId, change.targetSets, change.targetWeightKg)
+        }
+        true
+    }
+
+    /** 提案确认后重新读取，验证目标真的落库（工单 10.2「执行结果验证」）。 */
+    suspend fun planExerciseById(id: Long): com.qingji.app.data.local.entity.PlanExercise? =
+        planExerciseDao.findById(id)
+
     /** 阶段 G：只读快照，供训练分析规则层使用；不改统一运动体系。 */
     suspend fun recentTrainingSnapshots(days: Int = 28): List<com.qingji.app.domain.TrainingSessionSnapshot> {
         val from = com.qingji.app.domain.AppClock.today().minusDays(days - 1L)

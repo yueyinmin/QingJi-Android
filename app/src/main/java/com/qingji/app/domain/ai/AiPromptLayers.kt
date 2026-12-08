@@ -48,5 +48,13 @@ object AiPromptLayers {
         if (AiDomain.WEIGHT in domains) append("- 体重：尊重同日多条策略，不把最新一条当唯一事实。\n")
         if (AiDomain.SELF_DISCIPLINE in domains) append("- 自律：同目标同日幂等；不明确时不替用户选择目标。\n")
         if (AiDomain.CURRENT_PENDING_PROPOSAL in domains) append("- 当前提案：只修改原 PENDING 提案，不新建重复记录。\n")
+        if (AiDomain.BODY in domains) append("- 身体数据：BMI/体脂/围度由本地公式计算，不得自行估算。\n")
+        if (AiDomain.STEPS in domains) append("- 步数：来自外部设备；未授权要说未授权，不能报 0。\n")
+        if (AiDomain.DISTANCE in domains) append("- 距离：只读设备记录，不用步数乘步幅估算。\n")
+        if (AiDomain.HEART_RATE in domains) append("- 心率：设备采样值，不是医疗诊断；异常只提示就医，不下诊断。\n")
+        if (AiDomain.ENERGY in domains) append("- 能量：活动热量与训练结算分开，不得相加成总消耗。\n")
+        if (AiDomain.HEALTH_DATA in domains) append("- 健康数据：先确认是否已授权与已同步，再说数值。\n")
+        if (AiDomain.GOAL in domains) append("- 目标：目标是用户当前配置；修改必须走提案并经用户确认。\n")
+        if (AiDomain.TRAINING_PLAN in domains) append("- 训练计划：计划是安排，不是已完成；修改必须走提案。\n")
     }.trim()
 }
