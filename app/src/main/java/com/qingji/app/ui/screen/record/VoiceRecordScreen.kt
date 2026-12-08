@@ -50,6 +50,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -331,7 +332,7 @@ fun VoiceRecordScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
+                    .background(SurfaceElevated)
                     .clickable { onFallback() }
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center

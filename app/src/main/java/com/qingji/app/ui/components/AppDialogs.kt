@@ -31,6 +31,12 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.theme.TextOnPrimary
+import com.qingji.app.ui.theme.SurfaceDialog
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DividerStrongColor
+import com.qingji.app.ui.theme.DisabledContainer
+import com.qingji.app.ui.theme.QingJiThemeState
 
 /**
  * ============================================================
@@ -74,19 +80,17 @@ fun AppBottomSheet(
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(
             skipPartiallyExpanded = skipPartiallyExpanded
         ),
-        // 统一弹层配色：和 App 卡片同一个白，不用 Material 默认的灰紫容器
-        containerColor = CardWhite,
+        // V1：弹层用当前主题的 sheet 色，不再固定白；深色模式遮罩稍重以免浮层发飘。
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        // 遮罩调淡：0.42 会把整页压成灰的，和 App 的浅色体系割裂；
-        // 0.28 只压暗一点点，弹层开着也能看清后面的主题色。
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = Color.Black.copy(alpha = if (QingJiThemeState.darkMode) 0.52f else 0.28f),
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(vertical = 10.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(DividerColor)
+                    .background(DividerStrongColor)
             )
         }
     ) {
@@ -114,7 +118,7 @@ fun AppBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Dimens.ItemCorner))
-                        .background(if (confirmEnabled) QingJiGreen else QingJiGreen.copy(alpha = 0.4f))
+                        .background(if (confirmEnabled) QingJiGreen else DisabledContainer)
                         .pressable(enabled = confirmEnabled) {
                             onConfirm()
                             if (closeOnConfirm) onDismiss()
@@ -126,7 +130,7 @@ fun AppBottomSheet(
                         text = com.qingji.app.ui.i18n.s(confirmText),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White
+                        color = TextOnPrimary
                     )
                 }
             }
@@ -150,7 +154,7 @@ fun AppDialog(
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        containerColor = CardWhite,
+        containerColor = SurfaceDialog,
         title = {
             Text(
                 text = com.qingji.app.ui.i18n.s(title),
@@ -171,7 +175,7 @@ fun AppDialog(
                         .clip(RoundedCornerShape(999.dp))
                         .background(
                             when {
-                                !confirmEnabled -> DividerColor
+                                !confirmEnabled -> DisabledContainer
                                 danger -> DangerRed
                                 else -> QingJiGreen
                             }
@@ -183,7 +187,7 @@ fun AppDialog(
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = com.qingji.app.ui.i18n.s(confirmText), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White)
+                    Text(text = com.qingji.app.ui.i18n.s(confirmText), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (danger) Color.White else TextOnPrimary)
                 }
             } else {
                 Box(

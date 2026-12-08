@@ -46,6 +46,7 @@ import com.qingji.app.ui.components.LegendDot
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
@@ -247,7 +248,7 @@ internal fun WeightChart(
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White)
+                                .background(SurfaceElevated)
                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
                             Text(

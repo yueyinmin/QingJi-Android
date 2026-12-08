@@ -42,6 +42,7 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
@@ -463,8 +464,8 @@ fun FoodRefinePanel(
                 }
             },
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
+                focusedContainerColor = SurfaceInput,
+                unfocusedContainerColor = SurfaceInput,
                 focusedIndicatorColor = QingJiGreen,
                 unfocusedIndicatorColor = DividerColor,
                 cursorColor = QingJiGreen
@@ -864,8 +865,8 @@ private fun SmallField(
                 keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text
             ),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
+                focusedContainerColor = SurfaceInput,
+                unfocusedContainerColor = SurfaceInput,
                 focusedIndicatorColor = QingJiGreen,
                 unfocusedIndicatorColor = DividerColor,
                 cursorColor = QingJiGreen

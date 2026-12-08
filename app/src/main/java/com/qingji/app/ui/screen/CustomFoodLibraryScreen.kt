@@ -61,6 +61,7 @@ import com.qingji.app.ui.components.SwipeToRevealDelete
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -167,8 +168,8 @@ fun CustomFoodLibraryScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding, vertical = 4.dp),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
+                focusedContainerColor = SurfaceInput,
+                unfocusedContainerColor = SurfaceInput,
                 focusedIndicatorColor = QingJiGreen,
                 unfocusedIndicatorColor = Color.Transparent
             )

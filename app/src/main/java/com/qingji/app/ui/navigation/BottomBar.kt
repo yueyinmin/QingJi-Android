@@ -72,6 +72,7 @@ import kotlin.math.roundToInt
 import com.qingji.app.data.prefs.QingJiSettings
 import com.qingji.app.ui.theme.AccentThemes
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceNavigation
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -222,7 +223,7 @@ fun QingJiBottomBar(
     settings: QingJiSettings = QingJiSettings()
 ) {
     val slots = buildBarSlots(settings)
-    Surface(color = CardWhite, shadowElevation = 8.dp) {
+    Surface(color = SurfaceNavigation, shadowElevation = 8.dp) {
         Box(modifier = Modifier.navigationBarsPadding()) {
             BarSlots(
                 slots = slots,
@@ -268,7 +269,7 @@ fun QingJiFloatingBar(
                 // v9：阴影 6→4dp，白条更轻，不再像一块压在页面上的方牌。
                 .shadow(elevation = 4.dp, shape = RoundedCornerShape(31.dp))
                 .clip(RoundedCornerShape(31.dp))
-                .background(CardWhite)
+                .background(SurfaceNavigation)
         ) {
             FloatingBarSlots(
                 tabs = tabs,

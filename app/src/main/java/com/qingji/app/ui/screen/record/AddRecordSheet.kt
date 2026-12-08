@@ -43,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceElevated
+import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.TextPrimary
@@ -149,7 +151,7 @@ fun AddRecordSheet(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = 0.24f)),
+                        .background(SurfaceElevated.copy(alpha = 0.24f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -172,7 +174,7 @@ fun AddRecordSheet(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White),
+                        .background(SurfaceSheet),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

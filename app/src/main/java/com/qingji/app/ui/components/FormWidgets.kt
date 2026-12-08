@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -262,8 +263,8 @@ fun LabeledTextField(
                 }
             ),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = CardWhite,
-                unfocusedContainerColor = CardWhite,
+                focusedContainerColor = SurfaceInput,
+                unfocusedContainerColor = SurfaceInput,
                 focusedIndicatorColor = QingJiGreen,
                 unfocusedIndicatorColor = DividerColor,
                 cursorColor = QingJiGreen

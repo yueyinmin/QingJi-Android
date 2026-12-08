@@ -39,6 +39,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -211,8 +212,8 @@ private fun NumberField(
         },
         shape = RoundedCornerShape(Dimens.ItemCorner),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = PageBackground,
-            unfocusedContainerColor = PageBackground,
+            focusedContainerColor = SurfaceInput,
+            unfocusedContainerColor = SurfaceInput,
             focusedBorderColor = Color.Transparent,
             unfocusedBorderColor = Color.Transparent
         ),

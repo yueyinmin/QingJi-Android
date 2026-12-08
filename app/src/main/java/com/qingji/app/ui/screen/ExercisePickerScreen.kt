@@ -55,6 +55,7 @@ import com.qingji.app.ui.components.TrainingExerciseThumbnail
 import com.qingji.app.ui.screen.training.CustomExerciseCreateSheet
 import com.qingji.app.ui.screen.training.CustomExerciseKind
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
@@ -171,8 +172,8 @@ fun ExercisePickerScreen(
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = CardWhite,
-                    unfocusedContainerColor = CardWhite,
+                    focusedContainerColor = SurfaceInput,
+                    unfocusedContainerColor = SurfaceInput,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent
                 ),

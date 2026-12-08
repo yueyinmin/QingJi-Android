@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
+import com.qingji.app.ui.theme.ProgressTrackColor
+import com.qingji.app.ui.theme.SurfaceVariant
+import com.qingji.app.ui.theme.TextOnPrimary
 import com.qingji.app.ui.theme.QingJiGreen
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +50,7 @@ fun ThinProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     color: Color = QingJiGreen,
-    trackColor: Color = DividerColor,
+    trackColor: Color = ProgressTrackColor,
     barHeight: Dp = 6.dp
 ) {
     val safe = progress.coerceIn(0f, 1f)
@@ -122,7 +125,7 @@ fun ChoiceRow(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(corner))
-                    .background(if (isSelected) QingJiGreen else PageBackground)
+                    .background(if (isSelected) QingJiGreen else SurfaceVariant)
                     .clickable { onSelect(value) }
                     .padding(vertical = verticalPadding),
                 contentAlignment = Alignment.Center
@@ -130,7 +133,7 @@ fun ChoiceRow(
                 Text(
                     text = label,
                     fontSize = 13.sp,
-                    color = if (isSelected) Color.White else TextSecondary
+                    color = if (isSelected) TextOnPrimary else TextSecondary
                 )
             }
         }

@@ -36,6 +36,7 @@ import com.qingji.app.domain.SelfDisciplineContracts
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -435,8 +436,8 @@ fun EditableChips(
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = TextSizes.Body),
                     shape = RoundedCornerShape(Dimens.ItemCorner),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = CardWhite,
-                        unfocusedContainerColor = CardWhite,
+                        focusedContainerColor = SurfaceInput,
+                        unfocusedContainerColor = SurfaceInput,
                         focusedIndicatorColor = QingJiGreen,
                         unfocusedIndicatorColor = DividerColor,
                         cursorColor = QingJiGreen

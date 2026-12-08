@@ -65,8 +65,12 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.components.WaterCup
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
+import com.qingji.app.ui.theme.DisabledContainer
 import com.qingji.app.ui.theme.DividerColor
+import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
@@ -818,7 +822,7 @@ internal fun MealCard(
         pendingDeleteLog?.let { target ->
             AlertDialog(
                 onDismissRequest = { pendingDeleteLog = null },
-                containerColor = Color.White,
+                containerColor = CardWhite,
                 shape = RoundedCornerShape(18.dp),
                 title = { Text("删除这条食物记录？") },
                 text = { Text("「${target.foodName.ifBlank { "未命名食物" }}」删除后不可恢复。") },
@@ -925,18 +929,18 @@ private fun FoodLogEditDialog(
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White,
-        disabledContainerColor = Color.White,
-        focusedBorderColor = DividerColor,
-        unfocusedBorderColor = DividerColor,
+        focusedContainerColor = SurfaceInput,
+        unfocusedContainerColor = SurfaceInput,
+        disabledContainerColor = DisabledContainer,
+        focusedBorderColor = QingJiGreen,
+        unfocusedBorderColor = OutlineVariantColor,
         focusedLabelColor = TextSecondary,
         unfocusedLabelColor = TextSecondary,
         cursorColor = QingJiGreenDark
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = CardWhite,
         titleContentColor = TextPrimary,
         textContentColor = TextPrimary,
         shape = RoundedCornerShape(18.dp),

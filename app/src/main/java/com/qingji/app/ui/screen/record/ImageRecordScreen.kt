@@ -50,6 +50,7 @@ import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -279,8 +280,8 @@ fun ImageRecordScreen(
                     maxLines = 3,
                     shape = RoundedCornerShape(8.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = CardWhite,
-                        unfocusedContainerColor = CardWhite,
+                        focusedContainerColor = SurfaceInput,
+                        unfocusedContainerColor = SurfaceInput,
                         focusedIndicatorColor = QingJiGreen,
                         unfocusedIndicatorColor = DividerColor,
                         cursorColor = QingJiGreen
