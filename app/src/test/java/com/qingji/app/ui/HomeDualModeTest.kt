@@ -103,7 +103,22 @@ class HomeDualModeTest {
         assertTrue(home.indexOf("TodayTrainingCard(") > modeIndex)
         assertTrue(home.indexOf("SleepSummaryCard(") > modeIndex)
         assertTrue(home.indexOf("SelfDisciplineQuickCard(") > modeIndex)
-        assertFalse(home.contains("ExerciseWeekCard("))
+    }
+
+    @Test
+    fun `完整模式保留本周运动消耗卡 简洁模式不渲染`() {
+        val modeIndex = home.indexOf("if (displayMode ==")
+        val fullEnd = home.indexOf("\n        }", modeIndex)
+        val cardIndex = home.indexOf("ExerciseWeekCard(")
+        // 7 天运动卡只在 FULL 分支内，且位于今日训练正上方（原基线位置）
+        assertTrue(cardIndex > modeIndex)
+        assertTrue(cardIndex < fullEnd)
+        assertTrue(cardIndex < home.indexOf("TodayTrainingCard("))
+        assertTrue(home.contains("list = exerciseMonth"))
+        assertTrue(home.contains("ledger = exerciseLedger"))
+        // SIMPLE 分支（模式判断之后、底部留白之前）没有该卡片
+        val simpleBody = home.substring(fullEnd, home.indexOf("底部留白"))
+        assertFalse(simpleBody.contains("ExerciseWeekCard("))
     }
 
     // ---------- 今日数据与日期一致性 ----------

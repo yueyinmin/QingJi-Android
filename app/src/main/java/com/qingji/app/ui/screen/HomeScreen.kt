@@ -413,9 +413,25 @@ fun HomeScreen(
         }
 
         // ---------- QJ-HOME-UX-V2：双模式内容分发 ----------
-        // 周统计统一收纳进「今日数据」H 区，两种模式都不在首页重复展示；
-        // 原有运动页 / 训练页入口不受影响。
+        // FULL 保留「本周运动消耗（7 天运动）」及今日训练、睡眠、自律卡；
+        // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
+        // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
         if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
+            // ---------- 本周运动消耗（从进展页搬回首页，紧贴「今日训练」正上方） ----------
+            // 卡片本体、账本口径与显示规则与原进展页 ExerciseWeekCard 完全一致。
+            Spacer(Modifier.height(12.dp))
+            ExerciseWeekCard(
+                list = exerciseMonth,
+                ledger = exerciseLedger,
+                sessions = trainingSessions,
+                onAdd = onOpenExercise,
+                onEdit = onEditExercise,
+                onEditSession = onEditTrainingSession,
+                onDelete = { id -> progressVm.deleteExercise(id) },
+                onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
+            )
+
+            // ---------- 今日训练 ----------
             Spacer(Modifier.height(12.dp))
             TodayTrainingCard(
                 todaySessions = trainingSessions.filter { it.date == today },
@@ -444,7 +460,7 @@ fun HomeScreen(
         // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，
         // 不复制任何业务计算，只跳过对应组件的渲染。
 
-        // v8：本周小结仍在进展页；本周运动消耗卡已按工单搬回首页「今日训练」正上方
+        // v8：本周小结仍在进展页；本周运动消耗（7 天运动）卡片在 FULL 模式位于「今日训练」正上方
 
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
