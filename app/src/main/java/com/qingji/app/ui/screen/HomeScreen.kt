@@ -55,6 +55,9 @@ import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.GradientStart
+import com.qingji.app.ui.theme.GradientMiddle
+import com.qingji.app.ui.theme.GradientEnd
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
@@ -182,8 +185,8 @@ fun HomeScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        // 顶部一层很淡的主题色渐变：日期、周历都落在这一块上。
-        // 颜色取 QingJiGreenLight（跟着主题色变），不用写死任何青色。
+        // 顶部渐变由当前主题色相生成（天青=蓝青、松绿=冷青灰），
+        // 三档颜色都来自同一个 Palette，不再因状态时序画成上一套主题。
         // tabfix：Scaffold 统一给 top inset 后，内容区顶部 = 状态栏下沿，
         // 这里用负 offset 把渐变补回状态栏后面（高度仍是 250dp，
         // 起止位置与修复前逐像素一致）。Box 默认不裁剪子内容，能画到边界外。
@@ -194,11 +197,7 @@ fun HomeScreen(
                 .height(250.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            QingJiGreenLight,
-                            QingJiGreenLight.copy(alpha = 0.45f),
-                            PageBackground
-                        )
+                        colors = listOf(GradientStart, GradientMiddle, GradientEnd)
                     )
                 )
         )

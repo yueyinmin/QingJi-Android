@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.prefs.QingJiSettings
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -89,6 +90,16 @@ fun QingJiTheme(
     remember(dark, accentKey) {
         QingJiThemeState.apply(dark)
         QingJiThemeState.applyAccent(accentKey)
+    }
+
+    // 状态栏图标随明暗切换：深色页面用浅色图标，浅色页面用深色图标。
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+            androidx.core.view.WindowCompat.getInsetsController(window, view)
+                .isAppearanceLightStatusBars = !dark
+        }
     }
 
     // ---------- 自定义字体（v3.1）----------
