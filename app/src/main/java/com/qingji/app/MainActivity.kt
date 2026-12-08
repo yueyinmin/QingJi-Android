@@ -66,6 +66,15 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 accentKey = settings.themeColor
             ) {
+                // Debug-only 主题画廊：正式版 BuildConfig.DEBUG=false，用户看不到任何入口。
+                // Debug 包复现：adb shell am start -n com.qingji.app/.MainActivity --ez theme_gallery true
+                if (com.qingji.app.BuildConfig.DEBUG &&
+                    intent.getBooleanExtra("theme_gallery", false)
+                ) {
+                    com.qingji.app.ui.debug.ThemeGalleryScreen(onClose = { finish() })
+                    return@QingJiTheme
+                }
+
                 // 正式版 v1.1：冷启动开屏动画（三叶聚拢）。
                 // rememberSaveable 记住「播过了」，旋转 / 重组 / 进程内重建都不会重播；
                 // 只有真正冷启动（进程被杀后重新打开）才播一次。

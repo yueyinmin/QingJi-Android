@@ -89,59 +89,59 @@ object ThemePalettes {
     private fun buildDark(spec: AccentThemes.Spec, themeHue: Float): ThemePalette {
         // 冷灰为主 + 少量主题色相；松绿不会把整页染成灰绿。
         val base = 0.72f * 205f + 0.28f * themeHue
-        val page = hsl(base, 0.15f, 0.115f)
+        val page = hsl(base, 0.15f, 0.105f)
         return ThemePalette(
             key = spec.key,
             dark = true,
             pageBackground = page,
-            pageBackgroundTop = hsl(base, 0.18f, 0.145f),
-            surface = hsl(base, 0.15f, 0.175f),
-            surfaceElevated = hsl(base, 0.15f, 0.215f),
-            surfaceVariant = hsl(base, 0.14f, 0.145f),
+            pageBackgroundTop = hsl(base, 0.18f, 0.140f),
+            surface = hsl(base, 0.15f, 0.210f),
+            surfaceElevated = hsl(base, 0.15f, 0.250f),
+            surfaceVariant = hsl(base, 0.14f, 0.150f),
             surfaceSelected = Color(spec.darkSoft),
-            surfaceInput = hsl(base, 0.14f, 0.200f),
-            surfaceNavigation = hsl(base, 0.15f, 0.155f),
-            surfaceDialog = hsl(base, 0.15f, 0.200f),
-            surfaceSheet = hsl(base, 0.15f, 0.190f),
+            surfaceInput = hsl(base, 0.14f, 0.235f),
+            surfaceNavigation = hsl(base, 0.15f, 0.140f),
+            surfaceDialog = hsl(base, 0.15f, 0.235f),
+            surfaceSheet = hsl(base, 0.15f, 0.225f),
             textPrimary = hsl(base, 0.06f, 0.950f),
             textSecondary = hsl(base, 0.06f, 0.780f),
             textTertiary = hsl(base, 0.06f, 0.620f),
             // 深色模式主色较亮，按钮上用深色字才不刺眼。
             textOnPrimary = hsl(themeHue, 0.12f, 0.100f),
             textOnAccent = hsl(themeHue, 0.12f, 0.100f),
-            divider = hsl(base, 0.12f, 0.270f),
-            dividerStrong = hsl(base, 0.12f, 0.340f),
-            outline = hsl(base, 0.12f, 0.310f),
-            outlineVariant = hsl(base, 0.12f, 0.250f),
-            disabledContainer = hsl(base, 0.10f, 0.230f),
+            divider = hsl(base, 0.12f, 0.300f),
+            dividerStrong = hsl(base, 0.12f, 0.370f),
+            outline = hsl(base, 0.12f, 0.340f),
+            outlineVariant = hsl(base, 0.12f, 0.280f),
+            disabledContainer = hsl(base, 0.10f, 0.260f),
             primary = Color(spec.darkMain),
             primaryDark = Color(spec.darkDark),
             primarySoft = Color(spec.darkSoft),
             selected = Color(spec.darkMain),
-            progressTrack = hsl(base, 0.14f, 0.260f),
+            progressTrack = hsl(base, 0.14f, 0.290f),
             progressFill = Color(spec.darkMain),
             focusIndicator = Color(spec.darkMain),
-            gradientStart = hsl(themeHue, 0.24f, 0.165f),
-            gradientMiddle = hsl(themeHue, 0.20f, 0.135f),
+            gradientStart = hsl(themeHue, 0.24f, 0.150f),
+            gradientMiddle = hsl(themeHue, 0.20f, 0.125f),
             gradientEnd = page
         )
     }
 
     private fun buildLight(spec: AccentThemes.Spec, themeHue: Float): ThemePalette {
-        val page = hsl(themeHue, 0.05f, 0.962f)
+        val page = hsl(themeHue, 0.05f, 0.945f)
         return ThemePalette(
             key = spec.key,
             dark = false,
             pageBackground = page,
-            pageBackgroundTop = hsl(themeHue, 0.09f, 0.945f),
+            pageBackgroundTop = hsl(themeHue, 0.09f, 0.920f),
             surface = hsl(themeHue, 0.035f, 0.992f),
             surfaceElevated = hsl(themeHue, 0.040f, 0.998f),
-            surfaceVariant = hsl(themeHue, 0.050f, 0.955f),
+            surfaceVariant = hsl(themeHue, 0.050f, 0.925f),
             surfaceSelected = Color(spec.lightSoft),
-            surfaceInput = hsl(themeHue, 0.040f, 0.978f),
-            surfaceNavigation = hsl(themeHue, 0.040f, 0.985f),
+            surfaceInput = hsl(themeHue, 0.040f, 0.965f),
+            surfaceNavigation = hsl(themeHue, 0.040f, 0.970f),
             surfaceDialog = hsl(themeHue, 0.035f, 0.992f),
-            surfaceSheet = hsl(themeHue, 0.040f, 0.988f),
+            surfaceSheet = hsl(themeHue, 0.040f, 0.985f),
             textPrimary = hsl(themeHue, 0.100f, 0.170f),
             textSecondary = hsl(themeHue, 0.060f, 0.440f),
             textTertiary = hsl(themeHue, 0.050f, 0.600f),
