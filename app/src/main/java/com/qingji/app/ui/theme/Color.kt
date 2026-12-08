@@ -59,19 +59,23 @@ object Dark {
 private val isDark: Boolean get() = QingJiThemeState.darkMode
 
 /**
+ * V1 视觉重构：全 App 颜色必须从同一套 Palette 取。
+ * 这里读的是 Compose State，旧入口的 getter 会自动订阅，主题切换时全站重组。
+ */
+private val palette: ThemePalette
+    get() = AccentThemes.palette(QingJiThemeState.accentKey, QingJiThemeState.darkMode)
+
+/**
  * 品牌色：按钮、选中态、进度填充。
  * 名字还叫 Green 是为了不动几百处引用，实际取的是「当前主题」的主色。
  */
-val QingJiGreen: Color
-    get() = AccentThemes.main(QingJiThemeState.accentKey, QingJiThemeState.darkMode)
+val QingJiGreen: Color get() = palette.primary
 
 /** 深一档的品牌色：底部导航中央加号、按下状态 */
-val QingJiGreenDark: Color
-    get() = AccentThemes.darkOf(QingJiThemeState.accentKey, QingJiThemeState.darkMode)
+val QingJiGreenDark: Color get() = palette.primaryDark
 
 /** 浅色底：标签背景、选中项背景（深色下变成深色底） */
-val QingJiGreenLight: Color
-    get() = AccentThemes.softOf(QingJiThemeState.accentKey, QingJiThemeState.darkMode)
+val QingJiGreenLight: Color get() = palette.primarySoft
 
 // ---------- 三大营养素：跟主题走，但仍能一眼分开 ----------
 
@@ -87,20 +91,69 @@ val MacroCarb: Color
 val MacroFat: Color
     get() = Color(AccentThemes.byKey(QingJiThemeState.accentKey).macroFat)
 
-/** 页面底色 */
-val PageBackground: Color get() = if (isDark) Dark.Page else Light.Page
+// ---------- 旧入口保留原名，实际全部取自当前主题 Palette ----------
 
-/** 卡片底色 */
-val CardWhite: Color get() = if (isDark) Dark.Card else Light.Card
+/** 页面底色 */
+val PageBackground: Color get() = palette.pageBackground
+
+/** 卡片底色（深色模式为清透蓝灰，不再是脏灰） */
+val CardWhite: Color get() = palette.surface
 
 /** 主文字 */
-val TextPrimary: Color get() = if (isDark) Dark.Text else Light.Text
+val TextPrimary: Color get() = palette.textPrimary
 
 /** 次要文字 */
-val TextSecondary: Color get() = if (isDark) Dark.TextSub else Light.TextSub
+val TextSecondary: Color get() = palette.textSecondary
 
 /** 分割线 */
-val DividerColor: Color get() = if (isDark) Dark.Divider else Light.Divider
+val DividerColor: Color get() = palette.divider
+
+// ---------- V1 新增 Token：公共组件与页面统一从这里取 ----------
+
+/** 页面顶部（状态栏后渐变区）底色 */
+val PageBackgroundTop: Color get() = palette.pageBackgroundTop
+/** 浮层卡片：弹窗、弹出菜单 */
+val SurfaceElevated: Color get() = palette.surfaceElevated
+/** 次级容器：卡片内的分区、无效态底 */
+val SurfaceVariant: Color get() = palette.surfaceVariant
+/** 选中容器 */
+val SurfaceSelected: Color get() = palette.surfaceSelected
+/** 输入框背景 */
+val SurfaceInput: Color get() = palette.surfaceInput
+/** 底部导航背景 */
+val SurfaceNavigation: Color get() = palette.surfaceNavigation
+/** 居中弹窗背景 */
+val SurfaceDialog: Color get() = palette.surfaceDialog
+/** 底部弹层背景 */
+val SurfaceSheet: Color get() = palette.surfaceSheet
+
+/** 辅助文字 */
+val TextTertiary: Color get() = palette.textTertiary
+/** 主色按钮上的文字 */
+val TextOnPrimary: Color get() = palette.textOnPrimary
+/** 主题强调处的文字 */
+val TextOnAccent: Color get() = palette.textOnAccent
+
+/** 较强分隔线（区块之间、滚轮选中线） */
+val DividerStrongColor: Color get() = palette.dividerStrong
+/** 控件描边 */
+val OutlineColor: Color get() = palette.outline
+/** 弱描边 */
+val OutlineVariantColor: Color get() = palette.outlineVariant
+/** 禁用容器 */
+val DisabledContainer: Color get() = palette.disabledContainer
+
+/** 进度轨道 */
+val ProgressTrackColor: Color get() = palette.progressTrack
+/** 进度填充 */
+val ProgressFillColor: Color get() = palette.progressFill
+/** 焦点指示 */
+val FocusColor: Color get() = palette.focusIndicator
+
+/** 顶部渐变：由当前主题色相生成，天青为蓝青，不再固定松绿 */
+val GradientStart: Color get() = palette.gradientStart
+val GradientMiddle: Color get() = palette.gradientMiddle
+val GradientEnd: Color get() = palette.gradientEnd
 
 /** 警示橙：BMI 超重段（深浅色都够亮） */
 val WarnOrange: Color = Color(0xFFF5A623)

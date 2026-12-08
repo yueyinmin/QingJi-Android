@@ -22,43 +22,51 @@ import androidx.compose.ui.graphics.Color
  * themeMode 由设置页存进 DataStore，MainActivity 收集后传进来：
  *   "light" 浅色 / "dark" 深色 / "system" 跟随系统。
  */
-private fun lightScheme() = lightColorScheme(
-    primary = QingJiGreen,
-    onPrimary = Color.White,
-    primaryContainer = QingJiGreenLight,
-    onPrimaryContainer = QingJiGreenDark,
-    secondary = QingJiGreenDark,
-    onSecondary = Color.White,
-    background = Light.Page,
-    onBackground = Light.Text,
-    surface = Light.Card,
-    onSurface = Light.Text,
-    surfaceVariant = Light.Page,
-    onSurfaceVariant = Light.TextSub,
-    outline = Light.Divider,
-    outlineVariant = Light.Divider,
-    error = DangerRed,
-    onError = Color.White
-)
-
-private fun darkScheme() = darkColorScheme(
-    primary = QingJiGreen,
-    onPrimary = Color(0xFF10251F),
-    primaryContainer = QingJiGreenLight,
-    onPrimaryContainer = QingJiGreenDark,
-    secondary = QingJiGreenDark,
-    onSecondary = Color(0xFF10251F),
-    background = Dark.Page,
-    onBackground = Dark.Text,
-    surface = Dark.Card,
-    onSurface = Dark.Text,
-    surfaceVariant = Dark.Page,
-    onSurfaceVariant = Dark.TextSub,
-    outline = Dark.Divider,
-    outlineVariant = Dark.Divider,
-    error = DangerRed,
-    onError = Color.White
-)
+/**
+ * V1：MaterialTheme 的 ColorScheme 与 Color.kt 的自定义 Token 共用同一套 Palette。
+ * 不再出现「MaterialTheme.surface 是固定色、CardWhite 又是另一套」的问题。
+ */
+private fun schemeFor(key: String, dark: Boolean) = if (dark) {
+    val p = AccentThemes.palette(key, true)
+    darkColorScheme(
+        primary = p.primary,
+        onPrimary = p.textOnPrimary,
+        primaryContainer = p.primarySoft,
+        onPrimaryContainer = p.primaryDark,
+        secondary = p.primaryDark,
+        onSecondary = p.textOnPrimary,
+        background = p.pageBackground,
+        onBackground = p.textPrimary,
+        surface = p.surface,
+        onSurface = p.textPrimary,
+        surfaceVariant = p.surfaceVariant,
+        onSurfaceVariant = p.textSecondary,
+        outline = p.divider,
+        outlineVariant = p.outlineVariant,
+        error = DangerRed,
+        onError = Color.White
+    )
+} else {
+    val p = AccentThemes.palette(key, false)
+    lightColorScheme(
+        primary = p.primary,
+        onPrimary = p.textOnPrimary,
+        primaryContainer = p.primarySoft,
+        onPrimaryContainer = p.primaryDark,
+        secondary = p.primaryDark,
+        onSecondary = p.textOnPrimary,
+        background = p.pageBackground,
+        onBackground = p.textPrimary,
+        surface = p.surface,
+        onSurface = p.textPrimary,
+        surfaceVariant = p.surfaceVariant,
+        onSurfaceVariant = p.textSecondary,
+        outline = p.divider,
+        outlineVariant = p.outlineVariant,
+        error = DangerRed,
+        onError = Color.White
+    )
+}
 
 @Composable
 fun QingJiTheme(
@@ -74,9 +82,11 @@ fun QingJiTheme(
         else -> systemDark
     }
 
-    // SideEffect 把「是否深色」同步给 Color.kt 里的全局 State，
-    // 所有页面读的颜色属性会自动重组，不用逐个页面传参。
-    SideEffect {
+    // V1：主题状态必须在组合期同步。
+    // 旧的 SideEffect 在组合提交后才执行，首帧读到的是上一套主题，
+    // 于是「选天青却先画松绿」、切换时闪一下旧色。这里只在值真正变化时写，
+    // 相同值不通知，不会造成重复重组。
+    remember(dark, accentKey) {
         QingJiThemeState.apply(dark)
         QingJiThemeState.applyAccent(accentKey)
     }
@@ -131,7 +141,7 @@ fun QingJiTheme(
     val softIndication = ripple(color = QingJiGreen.copy(alpha = 0.14f))
     CompositionLocalProvider(LocalIndication provides softIndication) {
         MaterialTheme(
-            colorScheme = if (dark) darkScheme() else lightScheme(),
+            colorScheme = schemeFor(accentKey, dark),
             typography = typography,
             content = content
         )

@@ -219,4 +219,11 @@ object AccentThemes {
             else -> Color(spec.lightMain)
         }
     }
+
+    /**
+     * V1 视觉重构：完整主题配色。
+     * 旧方法（main/darkOf/softOf/dockXxx）全部保留，兼容几百处既有调用；
+     * 新页面与公共组件统一从这里取背景、卡片、弹窗、分隔线、文字与渐变。
+     */
+    fun palette(key: String?, dark: Boolean): ThemePalette = ThemePalettes.of(key, dark)
 }
