@@ -153,6 +153,18 @@ class AgentTaskManagerTest {
     }
 
     @Test
+    fun `终态任务拒绝后续事件不会复活`() = runTest {
+        val dao = FakeDao()
+        val manager = AgentTaskManager(dao, clock = { 1000L })
+        var task = manager.start("conv-1", "msg-1", "问题", intent(HealthDomain.SLEEP))
+        manager.finish(task, AgentTaskStatus.COMPLETED, "")
+        task = dao.rows[task.id]!!
+        val after = manager.onEvent(task, AgentEvent.ToolStarted("get_sleep_summary", "late"))
+        assertEquals(AgentTaskStatus.COMPLETED, after.status)
+        assertEquals(0, after.toolsExecuted)
+    }
+
+    @Test
     fun `清理只删过旧任务`() = runTest {
         val dao = FakeDao()
         var now = 1_000L

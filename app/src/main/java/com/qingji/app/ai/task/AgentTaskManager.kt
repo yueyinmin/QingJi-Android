@@ -60,12 +60,19 @@ class AgentTaskManager(
      * UI 文案由调用方从 [AgentEvent.uiLabel] 取，这里只负责落库。
      */
     suspend fun onEvent(task: AiAgentTaskEntity, event: AgentEvent): AiAgentTaskEntity {
+        // QJ-NEXT-C 遗留接线：终态任务拒绝后续事件，阶段流转统一走状态机。
+        val currentPhase = AgentTaskStateMachine.phaseForStatus(task.status)
+        if (AgentTaskStateMachine.isTerminal(currentPhase)) return task
+        val eventPhase = AgentTaskStateMachine.phaseOf(event) ?: return task
+        val nextPhase = if (AgentTaskStateMachine.canTransition(currentPhase, eventPhase)) {
+            eventPhase
+        } else currentPhase
+
         val label = event.uiLabel()
         val now = clock()
         val executed = if (event is AgentEvent.ToolCompleted) task.toolsExecuted + 1 else task.toolsExecuted
         val proposalId = if (event is AgentEvent.WaitingConfirmation) event.proposalId else task.proposalId
-        val status = if (event is AgentEvent.WaitingConfirmation) AgentTaskStatus.WAITING_CONFIRMATION
-        else task.status
+        val status = AgentTaskStateMachine.dbStatus(nextPhase)
         val updated = task.copy(
             toolsExecuted = executed,
             lastStep = (label.ifBlank { event.javaClass.simpleName }).take(120),

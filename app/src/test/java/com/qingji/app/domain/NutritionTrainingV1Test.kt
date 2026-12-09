@@ -103,6 +103,29 @@ class NutritionTrainingV1Test {
     }
 
     @Test
+    fun `AI识别兼容结构化dishes且八道菜不截断`() {
+        val arr = JSONArray()
+        (1..8).forEach { i ->
+            arr.put(JSONObject().apply {
+                put("name", "菜$i")
+                put("grams", 100)
+                put("kcal", 120)
+                put("protein_g", 5)
+                put("carb_g", 15)
+                put("fat_g", 3)
+            })
+        }
+        val json = JSONObject().apply {
+            put("meal_type", "dinner")
+            put("dishes", arr)
+        }.toString()
+        val result = com.qingji.app.data.remote.ai.AiRecognitionParser.parse(json)
+        assertEquals(8, result.items.size)
+        assertEquals("dinner", result.mealType)
+        assertTrue(result.advice.contains("未截断"))
+    }
+
+    @Test
     fun `三源重叠只留主导记录且消耗不相加`() {
         val date = LocalDate.of(2026, 4, 1)
         val base = 1_700_000_000_000L

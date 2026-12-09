@@ -262,12 +262,14 @@ object MemoryManager {
         now: Long,
         idFactory: () -> String
     ): MemoryRecord? {
-        val key = dedupeKey(category, content)
+        // QJ-NEXT-C 遗留接线：长期记忆写入前过隐私门禁，拒绝 Key / 图片路径 / 完整健康明细。
+        val safeContent = com.qingji.app.ai.memory.MemoryPrivacyRules.sanitize(content) ?: return null
+        val key = dedupeKey(category, safeContent)
         store.findByDedupeKey(key)?.let { return null }
         val record = MemoryRecord(
             id = idFactory(),
             category = category,
-            content = content,
+            content = safeContent,
             truthType = truth,
             source = source,
             sourceRef = sourceRef,

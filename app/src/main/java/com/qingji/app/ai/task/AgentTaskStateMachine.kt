@@ -80,6 +80,17 @@ object AgentTaskStateMachine {
         AgentEvent.Cancelled -> AgentTaskPhase.CANCELLED
     }
 
+    /** 从落库状态还原阶段，便于事件幂等与终态保护。 */
+    fun phaseForStatus(status: String): AgentTaskPhase = when (status) {
+        AgentTaskStatus.WAITING_CONFIRMATION -> AgentTaskPhase.AWAITING_CONFIRMATION
+        AgentTaskStatus.COMPLETED -> AgentTaskPhase.COMPLETED
+        AgentTaskStatus.FAILED -> AgentTaskPhase.FAILED
+        AgentTaskStatus.CANCELLED -> AgentTaskPhase.CANCELLED
+        AgentTaskStatus.INTERRUPTED -> AgentTaskPhase.INTERRUPTED
+        AgentTaskStatus.RUNNING -> AgentTaskPhase.FETCHING_CONTEXT
+        else -> AgentTaskPhase.QUEUED
+    }
+
     /** 落库状态不变：中间阶段都归 RUNNING。 */
     fun dbStatus(phase: AgentTaskPhase): String = when (phase) {
         AgentTaskPhase.AWAITING_CONFIRMATION -> AgentTaskStatus.WAITING_CONFIRMATION
