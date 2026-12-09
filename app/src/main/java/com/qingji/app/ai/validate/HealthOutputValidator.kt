@@ -132,6 +132,21 @@ object HealthOutputValidator {
             )
         }
 
+        // 7) QJ-NEXT-C：具体健康数值没有标注数据截至时间
+        val hasConcreteNumber = Regex(
+            "\\d+(\\.\\d+)?\\s*(步|毫升|ml|公斤|kg|分钟|小时|千卡|大卡)"
+        ).containsMatchIn(text)
+        if (hasConcreteNumber && result.conclusions.isNotEmpty() &&
+            result.conclusions.all { it.dataRange.isNullOrBlank() } &&
+            !text.contains("截至")
+        ) {
+            violations += Violation(
+                "STALE_WITHOUT_AS_OF",
+                "回答给出具体健康数值，但没有标注数据截至时间",
+                Severity.WARN
+            )
+        }
+
         return Report(violations, buildAppendix(violations))
     }
 

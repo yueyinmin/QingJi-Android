@@ -1,5 +1,7 @@
 package com.qingji.app.ai.health
 
+import com.qingji.app.ai.orchestrator.HealthIntent
+import com.qingji.app.ai.orchestrator.IntentKind
 import com.qingji.app.data.repository.ExternalHealthRepository
 import com.qingji.app.healthconnect.ExternalHealthAggregator
 import com.qingji.app.healthconnect.HealthConnectDataTypes
@@ -29,11 +31,20 @@ class HealthContextProvider(
      * 关键词 → 需要的数据层。
      * 没有命中任何关键词时只给概览，不给全量。
      */
-    fun sectionsFor(question: String): Set<Section> = route(question)
+    fun sectionsFor(question: String, intent: HealthIntent? = null): Set<Section> {
+        // QJ-NEXT-C：闲聊 / 澄清必须 0 读健康数据，不能「先读概览再说」
+        if (!needsHealthData(intent)) return emptySet()
+        return route(question)
+    }
 
     /** 读数据并生成上下文；无数据时返回空串（调用方据此不追加健康段）。 */
-    suspend fun build(question: String, today: LocalDate = LocalDate.now(zone)): String {
-        val sections = sectionsFor(question)
+    suspend fun build(
+        question: String,
+        today: LocalDate = LocalDate.now(zone),
+        intent: HealthIntent? = null
+    ): String {
+        val sections = sectionsFor(question, intent)
+        if (sections.isEmpty()) return "" // 0 读数据库
         val from = today.minusDays(LOOKBACK_DAYS - 1L)
         val records = repo.inRange(from, today)
         if (records.isEmpty()) return ""
@@ -126,6 +137,12 @@ class HealthContextProvider(
     companion object {
         const val MAX_CHARS = 1200
         const val LOOKBACK_DAYS = 7
+
+        /** 闲聊 / 澄清 / null 意图之外的任务才允许读健康数据；纯函数可单测。 */
+        fun needsHealthData(intent: HealthIntent?): Boolean = intent == null ||
+            !(intent.kind == IntentKind.CHAT ||
+                intent.kind == IntentKind.CLARIFY ||
+                intent.needsClarification)
 
         /**
          * 纯函数路由，可单测：给定问题返回需要读取的数据层。

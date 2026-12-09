@@ -1406,7 +1406,7 @@ class AiChatViewModel private constructor(
                 repo.buildDailyFacts(factsDate)
             } else null,
             // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
-            healthContext = runCatching { healthContextProvider.build(question, factsDate) }
+            healthContext = runCatching { healthContextProvider.build(question, factsDate, healthIntent) }
                 .getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
