@@ -28,6 +28,9 @@ import com.qingji.app.data.local.entity.TrainingPlan
 import com.qingji.app.data.local.entity.TrainingPlanDay
 import com.qingji.app.data.local.entity.PlanExercise
 import com.qingji.app.domain.ExerciseCompensation
+import com.qingji.app.domain.ExerciseRecord
+import com.qingji.app.domain.ExerciseSource
+import com.qingji.app.domain.ExerciseThreeSourceDeduplicator
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
@@ -81,7 +84,40 @@ fun HomeTodayDataSheet(
     )
     val dayLogs = exerciseLogs.filter { it.date == selectedDate }
     val daySessions = sessions.filter { it.date == selectedDate }
-    val daySleep = recentSleep.firstOrNull { it.date == selectedDate } ?: sleep
+    // QJ-NEXT-E：三源运动统一走 D 阶段去重规则，弹窗只显示主导记录，不重复计入。
+    val dedupedExercise = remember(dayLogs, daySessions) {
+        val manual = dayLogs.map { log ->
+            ExerciseRecord(
+                id = "log-${log.id}",
+                source = ExerciseSource.MANUAL_LOG,
+                date = log.date,
+                startTimeMs = log.createdAt,
+                endTimeMs = log.createdAt + log.minutes.toLong() * 60_000L,
+                minutes = log.minutes,
+                kcal = log.kcal,
+                note = log.type
+            )
+        }
+        val fromSessions = daySessions.map { s ->
+            ExerciseRecord(
+                id = "session-${s.uuid}",
+                source = if (s.source == WorkoutSession.SOURCE_HEALTH_CONNECT) {
+                    ExerciseSource.HEALTH_CONNECT
+                } else {
+                    ExerciseSource.WORKOUT_SESSION
+                },
+                date = s.date,
+                startTimeMs = s.startedAt,
+                endTimeMs = s.endedAt,
+                minutes = s.durationMinutes,
+                note = s.note
+            )
+        }
+        ExerciseThreeSourceDeduplicator.dedupe(manual + fromSessions)
+    }
+    val exactSleep = recentSleep.firstOrNull { it.date == selectedDate }
+    val daySleep = exactSleep ?: sleep
+    val sleepIsFallback = exactSleep == null && sleep != null
     val weekStart = selectedDate.with(java.time.DayOfWeek.MONDAY)
     val weekLogs = exerciseLogs.filter { it.date in weekStart..weekStart.plusDays(6) }
 
@@ -138,21 +174,27 @@ fun HomeTodayDataSheet(
         // ---------- D 今日运动（复用统一账本数据源，不重复计入） ----------
         SectionTitle("今日运动")
         SectionCard {
-            if (dayLogs.isEmpty() && daySessions.isEmpty()) {
+            if (dedupedExercise.isEmpty()) {
                 Text("暂无运动记录", fontSize = 11.sp, color = TextTertiary)
             } else {
-                dayLogs.forEach { log ->
-                    val extra = buildString {
-                        if (log.distanceKm > 0) append(" · ${log.distanceKm} km")
-                        if (log.steps > 0) append(" · ${log.steps} 步")
+                dedupedExercise.forEach { entry ->
+                    val r = entry.kept
+                    val label = when (r.source) {
+                        ExerciseSource.MANUAL_LOG -> "手动运动 · ${r.minutes} 分钟"
+                        ExerciseSource.WORKOUT_SESSION -> "训练场次 · ${r.minutes} 分钟"
+                        ExerciseSource.HEALTH_CONNECT -> "设备同步 · ${r.minutes} 分钟"
                     }
-                    DataRow("${log.type} · ${log.minutes} 分钟", "${log.kcal.toInt()} 千卡$extra")
+                    val value = r.kcal?.let { "${it.toInt()} 千卡" }
+                        ?: r.note.ifBlank { "已完成" }
+                    DataRow(label, value)
                 }
-                daySessions.forEach { s ->
-                    DataRow("训练场次 · ${s.durationMinutes} 分钟", s.note.ifBlank { "已完成" })
-                }
+                val dropped = dedupedExercise.sumOf { it.dropped.size }
                 Text(
-                    "手动有氧与训练场次共用统一账本，不重复计入",
+                    if (dropped > 0) {
+                        "三源去重：折叠 $dropped 条重叠记录，未重复计入"
+                    } else {
+                        "手动有氧、训练场次与设备同步共用统一账本，不重复计入"
+                    },
                     fontSize = 10.sp,
                     color = TextTertiary
                 )
@@ -175,7 +217,15 @@ fun HomeTodayDataSheet(
                 DataRow("入睡 / 起床", "$start → $end")
                 DataRow("时长", "${daySleep.durationMinutes / 60} 小时 ${daySleep.durationMinutes % 60} 分")
                 if (daySleep.quality > 0) DataRow("质量", "${daySleep.quality} / 5")
-                Text("跨午夜按系统既有归属规则显示", fontSize = 10.sp, color = TextTertiary)
+                Text(
+                    if (sleepIsFallback) {
+                        "所选日期没有睡眠记录，下面显示最近一次（${daySleep.date}）"
+                    } else {
+                        "跨午夜按系统既有归属规则显示"
+                    },
+                    fontSize = 10.sp,
+                    color = TextTertiary
+                )
             }
         }
 

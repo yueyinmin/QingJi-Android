@@ -147,9 +147,9 @@ class HomeDualModeTest {
     @Test
     fun `训练计划与实际完成明确区分 不重复统计运动`() {
         assertTrue(sheet.contains("计划不计入完成量"))
-        assertTrue(sheet.contains("手动有氧与训练场次共用统一账本，不重复计入"))
-        assertTrue(sheet.contains("daySessions.size"))
-        assertTrue(sheet.contains("dayLogs.forEach"))
+        assertTrue(sheet.contains("ExerciseThreeSourceDeduplicator.dedupe("))
+        assertTrue(sheet.contains("三源去重：折叠"))
+        assertTrue(sheet.contains("dedupedExercise.forEach"))
     }
 
     @Test
