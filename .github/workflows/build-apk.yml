@@ -13,6 +13,8 @@ on:
     branches:
       - feature/experience-polish-v2
       - feature/custom-exercise-v2
+      # A–F 阶段 + 工单 01–04 的功能分支：推上去自动出 ci-latest 测试包，供真机验收。
+      - feature/qj-next-f-stability
       - main
 
 jobs:
