@@ -95,18 +95,22 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `20 套深色主题页面背景为 OLED 纯黑 且卡片仍保留层次`() {
+    fun `20 套深色主题页面背景为深炭灰且三级层级清晰`() {
         for (key in keys) {
             val p = AccentThemes.palette(key, true)
-            assertEquals("$key 页面背景必须是纯黑", Color.Black, p.pageBackground)
-            assertEquals("$key 页面顶部必须是纯黑", Color.Black, p.pageBackgroundTop)
-            assertEquals("$key 渐变终点必须回到纯黑背景", p.pageBackground, p.gradientEnd)
-            // 背景纯黑，但卡片要是极暗灰，不能一起变黑，否则层次全丢。
-            assertTrue("$key 卡片不能也是纯黑", p.surface != Color.Black)
-            assertTrue(
-                "$key 卡片必须比纯黑背景亮一档",
-                maxOf(p.surface.red, p.surface.green, p.surface.blue) >= 0.04f
-            )
+            val pageL = luminance(p.pageBackground)
+            // 语义断言：不再锁死 Color.Black，只约束亮度处于深炭灰区间。
+            assertTrue("$key 页面背景过亮 ${luminance(p.pageBackground)}", pageL in 0.002f..0.020f)
+            assertFalse("$key 页面背景不该是 OLED 纯黑", p.pageBackground == Color.Black)
+            assertEquals("$key 页面顶部必须与页面同源", p.pageBackground, p.pageBackgroundTop)
+            assertEquals("$key 渐变终点必须回到页面背景", p.pageBackground, p.gradientEnd)
+
+            val surfaceL = luminance(p.surface)
+            val elevatedL = luminance(p.surfaceElevated)
+            assertTrue("$key 普通卡片必须比页面亮一档", surfaceL > pageL)
+            assertTrue("$key 抬升卡片必须比普通卡片再亮一档", elevatedL > surfaceL)
+            assertTrue("$key 层级差距不能过大", elevatedL - pageL < 0.030f)
+            assertTrue("$key 主文字对比度不足", contrast(p.textPrimary, p.pageBackground) >= 7f)
         }
         // 浅色模式不受影响
         assertFalse(AccentThemes.palette("green", false).pageBackground == Color.Black)

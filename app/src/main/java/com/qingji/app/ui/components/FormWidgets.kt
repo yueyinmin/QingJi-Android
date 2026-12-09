@@ -73,8 +73,8 @@ fun PageTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
-            // QJ-UI-TOPBAR-SEAMLESS：顶栏与页面共用同一背景色。
-            // 深色下页面已是 OLED 纯黑，顶栏若用 CardWhite（深蓝灰），
+            // QJ-UI-TOPBAR-SEAMLESS：顶栏与页面共用同一背景 token。
+            // 深色下页面是深炭灰，顶栏若用 CardWhite（深蓝灰），
             // 就会在状态栏与内容区之间夹一条灰带，看起来像被截断。
             .background(PageBackground)
             .padding(horizontal = 8.dp),

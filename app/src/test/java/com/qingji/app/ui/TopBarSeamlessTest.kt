@@ -31,8 +31,13 @@ class TopBarSeamlessTest {
             widgets.indexOf("fun PageTopBar("),
             widgets.indexOf("fun PageTopBar(") + 1200
         )
-        assertTrue("顶栏必须用 PageBackground 与状态栏/内容区连续", body.contains(".background(PageBackground)"))
-        assertFalse("顶栏不能再用 CardWhite，否则深色下夹一条灰带", body.contains(".background(CardWhite)"))
+        // 语义断言：只要顶栏引用页面背景 token 即可，不锁死某个 Compose API 写法。
+        val usesPageBackground = body.contains("PageBackground") || body.contains("pageBackground")
+        assertTrue("顶栏必须使用页面背景 token 与状态栏/内容区连续", usesPageBackground)
+        assertFalse(
+            "顶栏不能再用卡片色背景，否则深色下夹一条灰带",
+            body.contains(".background(CardWhite)") || body.contains("background(CardWhite")
+        )
     }
 
     @Test

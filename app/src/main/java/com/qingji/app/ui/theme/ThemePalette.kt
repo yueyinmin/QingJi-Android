@@ -88,24 +88,25 @@ object ThemePalettes {
     }
 
     private fun buildDark(spec: AccentThemes.Spec, themeHue: Float): ThemePalette {
-        // 冷灰为主 + 少量主题色相；只用于容器，页面背景统一 OLED 纯黑。
+        // QJ-UI-VISUAL-FIX-V3：页面背景从 OLED 纯黑改为柔和深炭灰。
+        // 保留冷灰基底 + 少量主题色相；页面/普通卡片/抬升卡片是三级可辨认但克制的亮度。
         val base = 0.72f * 205f + 0.28f * themeHue
-        val page = Color.Black
+        val page = hsl(base, 0.10f, 0.055f)
         return ThemePalette(
             key = spec.key,
             dark = true,
             pageBackground = page,
-            // 顶部渐变由 GradientStart/Middle/End 负责，底色同为纯黑，
+            // 顶部渐变由 GradientStart/Middle/End 负责，底色必须与页面同源，
             // 否则状态栏背后会露出一条比页面亮的灰带。
             pageBackgroundTop = page,
-            surface = hsl(base, 0.15f, 0.210f),
-            surfaceElevated = hsl(base, 0.15f, 0.250f),
-            surfaceVariant = hsl(base, 0.14f, 0.150f),
+            surface = hsl(base, 0.15f, 0.105f),
+            surfaceElevated = hsl(base, 0.15f, 0.145f),
+            surfaceVariant = hsl(base, 0.14f, 0.080f),
             surfaceSelected = Color(spec.darkSoft),
-            surfaceInput = hsl(base, 0.14f, 0.235f),
-            surfaceNavigation = hsl(base, 0.15f, 0.140f),
-            surfaceDialog = hsl(base, 0.15f, 0.235f),
-            surfaceSheet = hsl(base, 0.15f, 0.225f),
+            surfaceInput = hsl(base, 0.14f, 0.120f),
+            surfaceNavigation = hsl(base, 0.15f, 0.085f),
+            surfaceDialog = hsl(base, 0.15f, 0.125f),
+            surfaceSheet = hsl(base, 0.15f, 0.115f),
             textPrimary = hsl(base, 0.06f, 0.950f),
             textSecondary = hsl(base, 0.06f, 0.780f),
             textTertiary = hsl(base, 0.06f, 0.620f),
