@@ -53,4 +53,9 @@ class UpdateNoticeStore(context: Context) {
     fun markSeen(currentCode: Int) {
         sp.edit().putInt(KEY_LAST_SEEN_CODE, currentCode).apply()
     }
+
+    /** QJ-NEXT-A：恢复出厂时清掉「更新提示已读」标记，回到刚装好的状态。 */
+    fun clear() {
+        sp.edit().clear().apply()
+    }
 }

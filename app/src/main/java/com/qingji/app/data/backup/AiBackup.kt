@@ -75,6 +75,8 @@ data class AiBackup(
                     messageType = o.optString("messageType", "text").ifBlank { "text" },
                     toolCallsJson = o.optString("toolCallsJson"),
                     tokenUsageJson = o.optString("tokenUsageJson"),
+                    // QJ-NEXT-A：老备份没有这个键时回落空串，不需要版本迁移
+                    imagePath = o.optString("imagePath", ""),
                     providerId = o.optString("providerId"),
                     modelId = o.optString("modelId"),
                     status = o.optString("status", "success").ifBlank { "success" },
@@ -173,6 +175,7 @@ data class AiBackup(
                     put("messageType", m.messageType)
                     put("toolCallsJson", m.toolCallsJson)
                     put("tokenUsageJson", m.tokenUsageJson)
+                    put("imagePath", m.imagePath)
                     put("providerId", m.providerId)
                     put("modelId", m.modelId)
                     put("status", m.status)
@@ -230,4 +233,11 @@ data class AiBackup(
         memories.forEach { db.aiMemoryDao().insert(it) }
         nudges.forEach { db.aiNudgeDao().insert(it) }
     }
+
+    /** QJ-NEXT-A：把备份包内重映射后的附件路径写回 AI 消息。 */
+    internal fun withRemappedAttachments(remap: Map<String, String>): AiBackup = copy(
+        messages = messages.map { m ->
+            if (m.imagePath.isEmpty()) m else m.copy(imagePath = remap[m.imagePath] ?: m.imagePath)
+        }
+    )
 }

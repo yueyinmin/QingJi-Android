@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.backup.RestoreMode
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExportFilter
 import com.qingji.app.domain.MealRules
@@ -75,6 +77,11 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val lastFile by vm.lastFile.collectAsState()
     val importResult by vm.importResult.collectAsState()
     val message by vm.message.collectAsState()
+    val backupPreview by vm.preview.collectAsState()
+    val restoreReport by vm.restoreReport.collectAsState()
+
+    // QJ-NEXT-A：恢复方式默认覆盖，用户可改成合并（只补没有的记录）
+    var restoreMode by remember { mutableStateOf(RestoreMode.REPLACE) }
 
     // 一次性提示：弹完立刻消费掉，转屏不会重复弹
     LaunchedEffect(message) {
@@ -88,8 +95,10 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    // 选完文件先挂在这里，等用户点「确认导入」再真的动数据
+    // 选完文件先挂在这里，等用户点「查看摘要」再只读解析
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    // 摘要确认阶段要记得是哪个文件，不能丢
+    var inspectedUri by remember { mutableStateOf<Uri?>(null) }
 
     // v3.4.0：CSV 导出范围。null / 空集合都表示「不限」，老用户默认行为不变。
     var exportMonth by remember { mutableStateOf<YearMonth?>(null) }
@@ -299,25 +308,34 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             // ---------- 导入 ----------
             SectionCard {
                 Text(
-                    text = "导入（覆盖恢复）",
+                    text = "导入（覆盖 / 合并恢复）",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    // v1.0.6：原文案里的 ** 是 markdown 语法，Compose 的 Text 不认，
-                    // 会原样显示成两个星号；顺手去掉，并把「先自己导一份保底」写进去。
-                    text = "选中之前导出的 JSON 文件。导入会先清空本机现有记录再灌入，" +
-                        "所以点之前一定要确认这是你要的那份。\n" +
-                        "拿不准就先在上面导一份现在的 JSON 保底 —— 导回来就回到今天的样子。",
+                    text = "支持新版 .qjbackup（带真实图片附件）和旧版 JSON。会先解析出摘要给你看，" +
+                        "确认后才写库。覆盖 = 清空后灌入；合并 = 只补本机没有的记录。\n" +
+                        "拿不准就先在上面导一份现在的备份保底。",
                     fontSize = 11.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { restoreMode = RestoreMode.REPLACE },
+                        enabled = restoreMode != RestoreMode.REPLACE
+                    ) { Text("覆盖恢复") }
+                    Button(
+                        onClick = { restoreMode = RestoreMode.MERGE },
+                        enabled = restoreMode != RestoreMode.MERGE
+                    ) { Text("合并导入") }
+                }
+                Spacer(Modifier.height(8.dp))
                 PrimaryButton(
-                    text = "选择 JSON 备份文件",
+                    text = "选择备份文件（JSON / .qjbackup）",
                     enabled = !busy,
                     onClick = { pickFile.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
                 )
@@ -445,22 +463,55 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    // 导入确认：选完文件先弹这个，不确认绝不动数据
+    // 第一道确认：选完文件先解析摘要（只读），绝不在这里写库
     pendingUri?.let { uri ->
         ConfirmDialog(
-            title = "确认覆盖导入？",
-            // 别在文案里写 ** 这种 markdown 语法：Compose 的 Text 不认，会原样显示星号
-            body = "导入会用备份里的记录类数据覆盖本机现有记录：饮食、体重、饮水、日记、围度、" +
-                "运动、断食、训练、自律、照片条目等；个人档案与 AI 服务配置也按备份覆盖。\n" +
-                "如果这份备份是 v9 及以后导出的，AI 管家的对话、长期记忆与提醒历史也会一起覆盖；" +
-                "更老的备份里没有 AI 数据段，本机的 AI 对话与记忆保持不动。\n" +
-                "68 个设置项、食物搜索历史、照片文件本身、AI Key 不在备份里，不会被改动。\n\n确定继续吗？",
-            confirmText = "确认导入",
+            title = "先看看这份备份？",
+            body = if (restoreMode == RestoreMode.REPLACE) {
+                "下一步会先只读解析这份备份，把时间、包含的内容、附件数和警告列给你看。" +
+                    "确认摘要后才会清空本机记录并灌入。AI Key 与 68 个设置项不会随备份走。"
+            } else {
+                "下一步会先只读解析这份备份。合并模式只补本机没有的记录，" +
+                    "档案、训练、自律、品牌/食物组与 AI 数据保持本机现状。"
+            },
+            confirmText = "查看摘要",
             onConfirm = {
                 pendingUri = null
-                vm.importJson(uri)
+                inspectedUri = uri
+                vm.inspect(uri)
             },
             onDismiss = { pendingUri = null }
+        )
+    }
+
+    // 第二道确认：解析摘要。用户点确认后才真正写库。
+    backupPreview?.let { preview ->
+        ConfirmDialog(
+            title = "确认导入？",
+            body = preview.summary + "\n" +
+                preview.warnings.joinToString("\n") + "\n\n" +
+                "确认后将按「${if (restoreMode == RestoreMode.REPLACE) "覆盖" else "合并"}」方式写入。",
+            confirmText = "确认导入",
+            onConfirm = {
+                vm.consumePreview()
+                inspectedUri?.let { vm.importV2(it, restoreMode) }
+                inspectedUri = null
+            },
+            onDismiss = {
+                vm.consumePreview()
+                inspectedUri = null
+            }
+        )
+    }
+
+    restoreReport?.let { report ->
+        ConfirmDialog(
+            title = "导入结果",
+            body = report.summary + "\n附件已写入：${report.attachmentsInstalled} 个\n" +
+                (if (report.warnings.isEmpty()) "没有警告。" else report.warnings.joinToString("\n")),
+            confirmText = "知道了",
+            onConfirm = { vm.consumeRestoreReport() },
+            onDismiss = { vm.consumeRestoreReport() }
         )
     }
 }

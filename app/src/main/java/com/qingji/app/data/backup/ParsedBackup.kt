@@ -102,6 +102,30 @@ data class ParsedBackup(
             userBrands.isEmpty() && userBrandDishes.isEmpty() &&
             userFoodGroups.isEmpty() && userFoodGroupItems.isEmpty() &&
             aiData.isEmpty()
+
+    /**
+     * QJ-NEXT-A：备份 V2 把附件实体迁到新设备后，用旧路径 → 新路径的映射重写引用。
+     * 映射里没有的路径原样保留（老 JSON 备份、附件缺失、非附件字符串都不会被误改）。
+     */
+    internal fun withRemappedAttachments(remap: Map<String, String>): ParsedBackup = copy(
+        foodLogs = foodLogs.map { log ->
+            val old = log.imagePath
+            if (old.isNullOrEmpty()) log else log.copy(imagePath = remap[old] ?: old)
+        },
+        diaries = diaries.map { diary ->
+            if (diary.imagePaths.isEmpty()) diary else diary.copy(
+                imagePaths = diary.imagePaths.split(",").joinToString(",") {
+                    val key = it.trim()
+                    if (key.isEmpty()) it else (remap[key] ?: it)
+                }
+            )
+        },
+        photos = photos.map { photo -> photo.copy(path = remap[photo.path] ?: photo.path) },
+        userFoodGroups = userFoodGroups.map { group ->
+            if (group.coverUri.isEmpty()) group else group.copy(coverUri = remap[group.coverUri] ?: group.coverUri)
+        },
+        aiData = aiData.withRemappedAttachments(remap)
+    )
 }
 
 /**

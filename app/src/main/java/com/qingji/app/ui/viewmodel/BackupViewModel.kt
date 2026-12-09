@@ -4,7 +4,11 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingji.app.data.backup.BackupArchive
 import com.qingji.app.data.backup.BackupManager
+import com.qingji.app.data.backup.BackupPreview
+import com.qingji.app.data.backup.RestoreMode
+import com.qingji.app.data.backup.RestoreReport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +42,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     private val context = app.applicationContext
     private val manager = BackupManager(context)
+    private val archive by lazy { BackupArchive(manager) }
 
     /** 有任务在跑：导出 / 导入按钮统一置灰。 */
     private val _busy = MutableStateFlow(false)
@@ -55,8 +60,24 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val _message = MutableStateFlow<UiMessage?>(null)
     val message: StateFlow<UiMessage?> = _message.asStateFlow()
 
+    /** QJ-NEXT-A：导入前的只读摘要，用户确认后才允许写库。 */
+    private val _preview = MutableStateFlow<BackupPreview?>(null)
+    val preview: StateFlow<BackupPreview?> = _preview.asStateFlow()
+
+    /** QJ-NEXT-A：V2 导入结果（含告警），与旧版一句话摘要区分开。 */
+    private val _restoreReport = MutableStateFlow<RestoreReport?>(null)
+    val restoreReport: StateFlow<RestoreReport?> = _restoreReport.asStateFlow()
+
     fun consumeMessage() {
         _message.value = null
+    }
+
+    fun consumePreview() {
+        _preview.value = null
+    }
+
+    fun consumeRestoreReport() {
+        _restoreReport.value = null
     }
 
     // ---------- 导出 ----------
@@ -100,6 +121,44 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             manager.importJson(uri)
                 .onSuccess { summary ->
                     _importResult.value = summary
+                    _message.value = UiMessage("导入完成")
+                }
+                .onFailure {
+                    _importResult.value = "导入失败：${it.message ?: "文件格式不对"}"
+                }
+            _busy.value = false
+        }
+    }
+
+    // ---------- QJ-NEXT-A：V2 两段式导入 ----------
+
+    /** 第一步：只读解析，产出摘要。失败只弹提示，数据库零接触。 */
+    fun inspect(uri: Uri) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            archive.inspect(uri)
+                .onSuccess { preview ->
+                    if (!preview.checksumOk) {
+                        _message.value = UiMessage("备份校验失败，不能导入", long = true)
+                    } else {
+                        _preview.value = preview
+                    }
+                }
+                .onFailure { _message.value = UiMessage("读不了这份备份：${it.message}", long = true) }
+            _busy.value = false
+        }
+    }
+
+    /** 第二步：用户看完摘要并确认后才写库。 */
+    fun importV2(uri: Uri, mode: RestoreMode) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            archive.import(uri, mode)
+                .onSuccess { report ->
+                    _restoreReport.value = report
+                    _importResult.value = report.summary
                     _message.value = UiMessage("导入完成")
                 }
                 .onFailure {

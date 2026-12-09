@@ -70,6 +70,11 @@ class BackupManager(
         aiDbOverride ?: com.qingji.app.data.local.ai.AiDatabase.get(context)
     }
 
+    /** QJ-NEXT-A：给备份 V2 复用，不新增第二套数据库实例。 */
+    internal val appContext: Context get() = context
+    internal val database: AppDatabase get() = db
+    internal val aiDatabase: com.qingji.app.data.local.ai.AiDatabase get() = aiDb
+
     /**
      * B1.1.2：恢复事务中途钩子，生产为空操作。
      * internal + 默认空操作，仅测试可注入异常；测试在训练段清表之后、灌入之前注入异常，
@@ -591,16 +596,7 @@ class BackupManager(
             // 阶段B：仅在整份恢复事务成功提交后才应用外部存储副作用/刷新。
             // 外部存储（DataStore / 桌面组件）不属于 Room 事务，无法被它回滚；
             // 这两步失败只分别记日志，绝不把已经提交的数据库恢复误报成整体失败（B1.1.2.2）。
-            runCatching {
-                sideEffects.aiActiveProviderId?.let { id -> aiSettingWriter(id) }
-            }.onFailure { e ->
-                val reason = e.message ?: "未知原因"
-                Log.w(TAG, "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
-            }
-            runCatching { widgetRefresher() }.onFailure { e ->
-                val reason = e.message ?: "未知原因"
-                Log.w(TAG, "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
-            }
+            applySideEffects(sideEffects)
 
             // ---------- 第三步：AI 库（独立数据库，不在主库事务里） ----------
             // 顺序刻意放在最后：主库先提交成功，才写 AI 库。
@@ -857,6 +853,34 @@ class BackupManager(
         // AI 库写入失败：主库已经恢复成功，不能整单报失败，但必须让用户知道
         val aiNote = if (!aiRestored) "AI 对话与记忆这次没能恢复，可以稍后重试。" else ""
         return "导入完成：$body。$photoNote$aiNote AI Key 不随备份走，需要重新填一次。"
+    }
+
+    /** QJ-NEXT-A：备份 V2 直接复用现有 JSON 生成逻辑，避免两份序列化实现漂移。 */
+    internal suspend fun exportJsonText(): String = buildJson()
+
+    /** QJ-NEXT-A：V2 导入摘要沿用现有统计口径，不在 UI 里另写一套。 */
+    internal fun restoreSummary(p: ParsedBackup, aiRestored: Boolean): String =
+        summaryText(p, aiRestored)
+
+    /**
+     * QJ-NEXT-A：把 Room 事务之外的副作用统一在这里应用，并返回给用户看的警告。
+     * 这些方法无法被 Room 事务回滚，所以绝不把它们误报成「恢复失败」。
+     */
+    internal suspend fun applySideEffects(sideEffects: RestoreSideEffects): List<String> {
+        val warnings = mutableListOf<String>()
+        runCatching {
+            sideEffects.aiActiveProviderId?.let { id -> aiSettingWriter(id) }
+        }.onFailure { e ->
+            val reason = e.message ?: "未知原因"
+            Log.w(TAG, "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
+            warnings += "AI 激活服务设置写入失败：$reason，请手动检查 AI 设置"
+        }
+        runCatching { widgetRefresher() }.onFailure { e ->
+            val reason = e.message ?: "未知原因"
+            Log.w(TAG, "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
+            warnings += "桌面组件刷新失败：$reason，下次进入首页会自动刷新"
+        }
+        return warnings
     }
 
 

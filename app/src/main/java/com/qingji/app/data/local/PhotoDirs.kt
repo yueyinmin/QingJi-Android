@@ -30,7 +30,9 @@ object PhotoDirs {
     fun clearDirs(context: Context, includeProgress: Boolean = true) {
         val dirs = mutableListOf(
             File(context.filesDir, IMAGES_DIR),
-            File(context.cacheDir, IMAGES_DIR)
+            File(context.cacheDir, IMAGES_DIR),
+            // QJ-NEXT-A：自定义食物组封面也是图片附件，恢复出厂必须一起清
+            File(context.filesDir, FOOD_GROUP_DIR)
         )
         if (includeProgress) dirs.add(File(context.filesDir, PROGRESS_DIR))
         dirs.forEach { dir ->

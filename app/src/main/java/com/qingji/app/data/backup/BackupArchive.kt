@@ -1,0 +1,472 @@
+package com.qingji.app.data.backup
+
+import android.net.Uri
+import androidx.room.withTransaction
+import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.PhotoDirs
+import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.BackupAttachment
+import com.qingji.app.domain.BackupFormat
+import com.qingji.app.domain.BackupManifest
+import com.qingji.app.domain.BackupManifestSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.time.Instant
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** 恢复方式：Replace = 清空后覆盖；Merge = 只补不存在的记录。 */
+enum class RestoreMode { REPLACE, MERGE }
+
+/** 导入前的只读摘要；界面先展示，用户确认后才允许写库。 */
+data class BackupPreview(
+    val isV2: Boolean,
+    val version: Int,
+    val exportedAt: String,
+    val appVersionName: String,
+    val domains: List<String>,
+    val attachmentCount: Int,
+    val checksumOk: Boolean,
+    val warnings: List<String>,
+    val summary: String
+)
+
+/** 导入结果：逐项报告，失败项不伪装成成功。 */
+data class RestoreReport(
+    val summary: String,
+    val mode: RestoreMode,
+    val attachmentsInstalled: Int,
+    val warnings: List<String>,
+    val aiRestored: Boolean
+)
+
+private data class AttachmentSource(val domain: String, val path: String)
+private data class Unpacked(val manifest: BackupManifest?, val payload: String?)
+
+/**
+ * QJ-NEXT-A · 备份 V2（ZIP 容器）与两段式导入。
+ *
+ * 关键取舍：附件先用唯一新文件名落盘、确认全部成功后再开 Room 事务改路径字段。
+ * 这样「DB 已提交但附件没到位」这个无法用 Room 补偿的状态从根上不存在；
+ * 事务失败时新附件还没被任何记录引用，直接删掉即可完整回滚。
+ */
+internal class BackupArchive(private val manager: BackupManager) {
+
+    private val context = manager.appContext
+    private val db: AppDatabase = manager.database
+    private val aiDb = manager.aiDatabase
+
+    private fun stagingBase(): File = File(context.filesDir, "backup_staging").apply { mkdirs() }
+
+    private fun backupDir(): File {
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        return File(base, "backup").apply { mkdirs() }
+    }
+
+    // ============================================================
+    // 导出
+    // ============================================================
+
+    /** 导出 V2：payload.json + manifest.json + 真实附件二进制。 */
+    suspend fun exportV2(): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = manager.exportJsonText().toByteArray(Charsets.UTF_8)
+            val staging = File(stagingBase(), "export_${UUID.randomUUID()}")
+            staging.mkdirs()
+            val attachmentsDir = File(staging, BackupManifestSpec.ATTACHMENTS_ROOT).apply { mkdirs() }
+
+            val warnings = mutableListOf<String>()
+            val sources = mutableListOf<AttachmentSource>()
+            fun add(path: String?, domain: String) {
+                if (!path.isNullOrBlank()) sources += AttachmentSource(domain, path)
+            }
+
+            db.progressPhotoDao().findAll().forEach { add(it.path, "progress") }
+            db.foodLogDao().findAll().forEach { add(it.imagePath, "food_log") }
+            db.diaryDao().findAll().forEach { d ->
+                d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                    .forEach { add(it, "diary") }
+            }
+            db.userFoodGroupDao().backupGroups().forEach { add(it.coverUri, "food_group") }
+            aiDb.aiChatDao().conversations().forEach { c ->
+                aiDb.aiChatDao().messages(c.id).forEach { m -> add(m.imagePath, "ai_message") }
+            }
+
+            val entries = mutableListOf<BackupAttachment>()
+            sources.distinctBy { it.path }.forEachIndexed { index, source ->
+                val file = runCatching { File(source.path) }.getOrNull()
+                if (file == null || !file.exists() || !file.isFile) {
+                    warnings += "附件文件已丢失，未写入包内：${source.path}"
+                    return@forEachIndexed
+                }
+                val bytes = file.readBytes()
+                if (bytes.size > BackupManifestSpec.MAX_SINGLE_BYTES) {
+                    warnings += "附件超过单文件上限，未写入包内：${source.path}"
+                    return@forEachIndexed
+                }
+                val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+                val relative = "${BackupManifestSpec.ATTACHMENTS_ROOT}/${source.domain}/${index}-$safeName"
+                val target = File(staging, relative)
+                target.parentFile?.mkdirs()
+                target.writeBytes(bytes)
+                entries += BackupAttachment(
+                    relativePath = relative,
+                    sizeBytes = bytes.size.toLong(),
+                    sha256 = BackupManifest.sha256(bytes),
+                    sourcePath = source.path,
+                    domain = source.domain
+                )
+            }
+
+            val manifest = BackupManifest(
+                appVersionName = com.qingji.app.BuildConfig.VERSION_NAME,
+                appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE,
+                dbSchemas = mapOf("main" to 27, "ai" to 6, "catalog" to 5),
+                createdAt = Instant.now().toString(),
+                exportedDomains = listOf(
+                    "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
+                    "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
+                    "exercisePresets", "training", "selfDiscipline", "userBrands",
+                    "userFoodGroups", "aiConfigs", "aiData"
+                ),
+                payloadChecksum = BackupManifest.sha256(payload),
+                attachments = entries,
+                warnings = warnings
+            )
+
+            val out = File(
+                backupDir(),
+                BackupFormat.backupFileName(
+                    "backup-v2", "qjbackup", BackupFormat.stamp(AppClock.now())
+                )
+            )
+            ZipOutputStream(FileOutputStream(out)).use { zip ->
+                zip.putNextEntry(ZipEntry(BackupManifestSpec.MANIFEST_FILE))
+                zip.write(manifest.toJson().toString().toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry(BackupManifestSpec.PAYLOAD_FILE))
+                zip.write(payload)
+                zip.closeEntry()
+                entries.forEach { a ->
+                    val file = File(staging, a.relativePath)
+                    zip.putNextEntry(ZipEntry(a.relativePath))
+                    zip.write(file.readBytes())
+                    zip.closeEntry()
+                }
+            }
+            staging.deleteRecursively()
+            out
+        }
+    }
+
+    // ============================================================
+    // 预览（只读）
+    // ============================================================
+
+    suspend fun inspect(uri: Uri): Result<BackupPreview> = withContext(Dispatchers.IO) {
+        val temp = copyUriToTemp(uri)
+        try {
+            inspectFile(temp)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    internal fun inspectFile(file: File): Result<BackupPreview> = runCatching {
+        if (isZip(file)) {
+            val staging = File(stagingBase(), "inspect_${UUID.randomUUID()}")
+            try {
+                val unpacked = unpack(file, staging)
+                val manifest = unpacked.manifest
+                    ?: throw IllegalStateException("备份包缺少 manifest.json")
+                val payload = unpacked.payload
+                    ?: throw IllegalStateException("备份包缺少 payload.json")
+                val checksumOk = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8)) ==
+                    manifest.payloadChecksum
+                val parsed = parseBackup(payload).getOrElse { throw it }
+                val warnings = manifest.warnings.toMutableList()
+                if (!checksumOk) warnings += "数据校验失败：payload.json 与清单哈希不一致"
+                BackupPreview(
+                    isV2 = true,
+                    version = manifest.formatVersion,
+                    exportedAt = manifest.createdAt,
+                    appVersionName = manifest.appVersionName,
+                    domains = manifest.exportedDomains,
+                    attachmentCount = manifest.attachments.size,
+                    checksumOk = checksumOk,
+                    warnings = warnings,
+                    summary = "V2 备份 · ${manifest.createdAt} · 附件 ${manifest.attachments.size} 个 · " +
+                        (if (checksumOk) "校验通过" else "校验失败")
+                )
+            } finally {
+                staging.deleteRecursively()
+            }
+        } else {
+            val text = file.readText(Charsets.UTF_8)
+            val parsed = parseBackup(text).getOrElse { throw it }
+            BackupPreview(
+                isV2 = false,
+                version = parsed.version,
+                exportedAt = parsed.exportedAt,
+                appVersionName = "",
+                domains = listOf("旧版 JSON（v${parsed.version}）"),
+                attachmentCount = 0,
+                checksumOk = true,
+                warnings = listOf("旧版 JSON 备份，不含附件；按原有覆盖恢复方式导入"),
+                summary = "旧版 JSON 备份 · v${parsed.version}"
+            )
+        }
+    }
+
+    // ============================================================
+    // 导入（两段式）
+    // ============================================================
+
+    suspend fun import(uri: Uri, mode: RestoreMode): Result<RestoreReport> = withContext(Dispatchers.IO) {
+        val temp = copyUriToTemp(uri)
+        try {
+            importFile(temp, mode)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    internal suspend fun importFile(file: File, mode: RestoreMode): Result<RestoreReport> = runCatching {
+        val staging = File(stagingBase(), "import_${UUID.randomUUID()}")
+        staging.mkdirs()
+        val installed = mutableListOf<File>()
+        val warnings = mutableListOf<String>()
+
+        try {
+            val (manifest, payload, parsed) = if (isZip(file)) {
+                val unpacked = unpack(file, staging)
+                val m = unpacked.manifest ?: throw IllegalStateException("备份包缺少 manifest.json")
+                val p = unpacked.payload ?: throw IllegalStateException("备份包缺少 payload.json")
+                if (BackupManifest.sha256(p.toByteArray(Charsets.UTF_8)) != m.payloadChecksum) {
+                    throw IllegalStateException("备份数据校验失败：文件可能被改动过")
+                }
+                Triple(m, p, parseBackup(p).getOrElse { throw it })
+            } else {
+                val text = file.readText(Charsets.UTF_8)
+                Triple(null, text, parseBackup(text).getOrElse { throw it })
+            }
+
+            // 阶段 2：附件先以唯一新文件名落盘，不覆盖旧文件。
+            val remap = mutableMapOf<String, String>()
+            manifest?.attachments?.forEach { a ->
+                val staged = File(staging, a.relativePath)
+                val bytes = runCatching { staged.readBytes() }.getOrElse {
+                    warnings += "附件读取失败，保留原路径：${a.sourcePath}"
+                    return@forEach
+                }
+                if (bytes.size.toLong() != a.sizeBytes || BackupManifest.sha256(bytes) != a.sha256) {
+                    warnings += "附件校验失败，保留原路径：${a.sourcePath}"
+                    return@forEach
+                }
+                val dir = File(context.filesDir, targetDir(a.domain)).apply { mkdirs() }
+                val safe = File(a.sourcePath).name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "attachment" }
+                val target = File(dir, "qj_${UUID.randomUUID()}_$safe")
+                runCatching { target.writeBytes(bytes) }.onFailure {
+                    warnings += "附件写入失败，保留原路径：${a.sourcePath}"
+                }.onSuccess {
+                    installed += target
+                    remap[a.sourcePath] = target.absolutePath
+                }
+            }
+            warnings += manifest?.warnings.orEmpty()
+
+            val parsed2 = parsed.withRemappedAttachments(remap)
+
+            // 阶段 3：Room 事务内落库。失败时新附件无人引用，直接删除。
+            val sideEffects = try {
+                db.withTransaction {
+                    if (mode == RestoreMode.REPLACE) manager.restoreInto(db, parsed2)
+                    else mergeInto(db, parsed2)
+                }
+            } catch (e: Exception) {
+                installed.forEach { it.delete() }
+                throw e
+            }
+
+            // 阶段 4：事务外副作用逐项报告，不再静默吞错。
+            warnings += manager.applySideEffects(sideEffects)
+            val aiRestored = if (mode == RestoreMode.REPLACE) {
+                runCatching { manager.restoreAiData(parsed2, aiDb) }.onFailure { e ->
+                    warnings += "AI 数据恢复失败：${e.message ?: "未知原因"}"
+                }.isSuccess
+            } else {
+                false
+            }
+            if (mode == RestoreMode.MERGE) {
+                warnings += "合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状"
+            }
+            if (manifest != null) {
+                warnings += "旧附件文件已保留未删除，确认新备份可用后可手动清理"
+            }
+
+            RestoreReport(
+                summary = manager.restoreSummary(parsed2, aiRestored),
+                mode = mode,
+                attachmentsInstalled = installed.size,
+                warnings = warnings,
+                aiRestored = aiRestored
+            )
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    /**
+     * 合并导入：只补「本机还没有」的核心记录，按稳定业务键去重。
+     * 训练 / 自律 / 档案 / AI 等没有稳定业务键的域刻意跳过，避免误合。
+     */
+    internal suspend fun mergeInto(target: AppDatabase, p: ParsedBackup): RestoreSideEffects {
+        val weightKeys = target.weightLogDao().findAll().map { it.date.toString() }.toSet()
+        p.weights.filterNot { it.date.toString() in weightKeys }
+            .forEach { target.weightLogDao().save(it) }
+
+        val foodKeys = target.foodLogDao().findAll().map { foodKey(it.date.toString(), it.mealType, it.foodName, it.grams) }.toSet()
+        val newFoodLogs = p.foodLogs.filterNot {
+            foodKey(it.date.toString(), it.mealType, it.foodName, it.grams) in foodKeys
+        }
+        if (newFoodLogs.isNotEmpty()) target.foodLogDao().insertAll(newFoodLogs)
+
+        val waterKeys = target.waterLogDao().findAll().map { "${it.date}|${it.ml}" }.toSet()
+        p.waters.filterNot { "${it.date}|${it.ml}" in waterKeys }
+            .forEach { target.waterLogDao().insert(it) }
+
+        val diaryKeys = target.diaryDao().findAll().map { it.date.toString() }.toSet()
+        p.diaries.filterNot { it.date.toString() in diaryKeys }
+            .forEach { target.diaryDao().save(it) }
+
+        val measureKeys = target.bodyMeasureDao().findAll().map { it.date.toString() }.toSet()
+        p.bodyMeasures.filterNot { it.date.toString() in measureKeys }
+            .forEach { target.bodyMeasureDao().save(it) }
+
+        val photoKeys = target.progressPhotoDao().findAll()
+            .map { "${it.date}|${it.note}|${it.createdAt}" }.toSet()
+        p.photos.filterNot { "${it.date}|${it.note}|${it.createdAt}" in photoKeys }
+            .forEach { target.progressPhotoDao().insert(it) }
+
+        val exerciseKeys = target.exerciseLogDao().findAll()
+            .map { "${it.date}|${it.type}|${it.minutes}|${it.kcal}|${it.steps}" }.toSet()
+        p.exercises.filterNot {
+            "${it.date}|${it.type}|${it.minutes}|${it.kcal}|${it.steps}" in exerciseKeys
+        }.forEach { target.exerciseLogDao().insert(it) }
+
+        val fastingKeys = target.fastingLogDao().findAll().map { it.date.toString() }.toSet()
+        p.fastings.filterNot { it.date.toString() in fastingKeys }
+            .forEach { target.fastingLogDao().save(it) }
+
+        val foodNames = target.userFoodDao().findAll().map { it.name }.toSet()
+        val newFoods = p.foods.filterNot { it.name in foodNames }
+        if (newFoods.isNotEmpty()) target.userFoodDao().insertAll(newFoods)
+
+        val favoriteNames = target.foodFavoriteDao().allNames().toSet()
+        p.favorites.filterNot { it in favoriteNames }
+            .forEach { target.foodFavoriteDao().add(com.qingji.app.data.local.entity.FoodFavorite(it)) }
+
+        val usageKeys = target.usageStatDao().findAll().map { "${it.date}|${it.type}" }.toSet()
+        p.usage.filterNot { "${it.date}|${it.type}" in usageKeys }
+            .forEach { target.usageStatDao().insertIfAbsent(it) }
+
+        target.dailyHealthSummaryDao().clearAll()
+        return RestoreSideEffects(null)
+    }
+
+    private fun foodKey(date: String, meal: String, name: String, grams: Double): String =
+        "$date|$meal|$name|$grams"
+
+    // ============================================================
+    // ZIP 解包与安全校验
+    // ============================================================
+
+    private fun isZip(file: File): Boolean = file.inputStream().use { input ->
+        val head = ByteArray(2)
+        val read = input.read(head)
+        read == 2 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()
+    }
+
+    private fun copyUriToTemp(uri: Uri): File {
+        val file = File(context.cacheDir, "backup_input_${UUID.randomUUID()}.tmp")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("打不开这个文件")
+        FileOutputStream(file).use { out ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                total += n
+                if (total > BackupManifestSpec.MAX_TOTAL_BYTES) {
+                    throw IllegalStateException("文件超过 ${BackupManifestSpec.MAX_TOTAL_BYTES / 1024 / 1024}MB 上限")
+                }
+                out.write(buffer, 0, n)
+            }
+        }.also { input.close() }
+        return file
+    }
+
+    /** 解包到 staging，带 Zip Slip / 条目数 / 单文件大小 / 总大小 / 重复路径五重防护。 */
+    private fun unpack(file: File, staging: File): Unpacked {
+        var manifest: BackupManifest? = null
+        var payload: String? = null
+        val seen = mutableSetOf<String>()
+        var total = 0L
+        ZipInputStream(file.inputStream()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                val rawName = entry.name
+                require(!rawName.startsWith("/") && !rawName.contains("\\")) { "备份包含非法路径：$rawName" }
+                val segments = rawName.split("/")
+                require(segments.none { it == ".." }) { "备份包含路径穿越：$rawName" }
+                require(seen.add(rawName)) { "备份包有重复条目：$rawName" }
+                require(seen.size <= BackupManifestSpec.MAX_ENTRIES) { "备份包条目过多" }
+                val target = File(staging, rawName)
+                val canonical = target.canonicalPath
+                val root = staging.canonicalPath + File.separator
+                require(canonical.startsWith(root)) { "备份包含路径穿越：$rawName" }
+                if (entry.isDirectory) {
+                    target.mkdirs()
+                    zip.closeEntry()
+                    continue
+                }
+                target.parentFile?.mkdirs()
+                var fileBytes = 0L
+                FileOutputStream(target).use { out ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val n = zip.read(buffer)
+                        if (n < 0) break
+                        fileBytes += n
+                        total += n
+                        require(fileBytes <= BackupManifestSpec.MAX_SINGLE_BYTES) { "单个附件超过 50MB" }
+                        require(total <= BackupManifestSpec.MAX_TOTAL_BYTES) { "备份包解压后超过 500MB" }
+                        out.write(buffer, 0, n)
+                    }
+                }
+                when (rawName) {
+                    BackupManifestSpec.MANIFEST_FILE -> manifest =
+                        BackupManifest.fromJson(JSONObject(target.readText(Charsets.UTF_8)))
+                    BackupManifestSpec.PAYLOAD_FILE -> payload = target.readText(Charsets.UTF_8)
+                }
+                zip.closeEntry()
+            }
+        }
+        require(manifest?.formatVersion == BackupManifestSpec.FORMAT_VERSION) { "不支持的备份格式版本" }
+        return Unpacked(manifest, payload)
+    }
+
+    private fun targetDir(domain: String): String = when (domain) {
+        "progress" -> PhotoDirs.PROGRESS_DIR
+        "food_group" -> PhotoDirs.FOOD_GROUP_DIR
+        "food_log", "diary", "ai_message" -> PhotoDirs.IMAGES_DIR
+        else -> PhotoDirs.IMAGES_DIR
+    }
+}
