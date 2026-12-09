@@ -56,4 +56,20 @@ class AppChangeLogTest {
             r.items.forEach { item -> assertTrue(text.contains(item)) }
         }
     }
+
+    @Test
+    fun `v1_4_8 有更新记录且排在最前`() {
+        val r = AppChangeLog.releases.first()
+        assertEquals("1.4.8", r.versionName)
+        assertEquals(148, r.versionCode)
+        assertTrue(r.items.isNotEmpty())
+    }
+
+    @Test
+    fun `从旧版本升级到 148 会把 1_4_8 列为待弹更新`() {
+        val list = AppChangeLog.since(147, 148)
+        assertEquals(1, list.size)
+        assertEquals("1.4.8", list.first().versionName)
+        assertTrue(AppChangeLog.since(148, 148).isEmpty())
+    }
 }

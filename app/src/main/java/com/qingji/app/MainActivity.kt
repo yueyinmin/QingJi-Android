@@ -121,9 +121,12 @@ class MainActivity : FragmentActivity() {
                     //
                     // 引导流程没走完就不弹：全新安装的用户第一眼该是引导页，
                     // 不是一屏更新日志 —— 两件事叠在一起，弹窗还盖住引导页的「下一步」。
-                    // QJ-1.4.7 热修：发布版不再自动弹更新说明，避免弹窗关闭时闪退；
-                    // 更新记录仍保留在「设置 → 版本信息」，Debug 包继续弹用于验证。
-                    if (BuildConfig.DEBUG && settings.onboardingDone) {
+                    // v1.4.8：恢复发布版自动弹更新说明。1.4.6/1.4.7 曾因「关弹窗退回桌面」
+                    // 用 BuildConfig.DEBUG 把发布版整个禁掉兜底；真正的闪退根因
+                    // （自定义 pressable 按钮在 Dialog 里点击）已在 UpdateNoticeDialog
+                    // 换成原生 TextButton 时修掉，这次移除门控、保留 TextButton。
+                    // 崩溃仍会由 QingJiApp 的 crash logger 落盘，便于回传定位。
+                    if (settings.onboardingDone) {
                         val updateStore = remember { UpdateNoticeStore(context) }
                         var pendingUpdates by remember {
                             mutableStateOf(updateStore.pendingReleases(BuildConfig.VERSION_CODE))
