@@ -534,6 +534,8 @@ class OpenAiCompatibleProvider(
         return when (result.code) {
             401, 403 -> AiError.InvalidApiKey()
             402 -> AiError.InsufficientBalance()
+            404 -> AiError.ModelUnavailable("模型或接口不存在：${result.code}")
+            408 -> AiError.Timeout()
             429 -> AiError.RateLimited(result.retryAfterSec)
             in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
             400 -> AiError.InvalidResponse("请求参数错误：$detail")

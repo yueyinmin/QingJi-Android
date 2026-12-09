@@ -38,6 +38,21 @@ class NutritionMatchTest {
     }
 
     @Test
+    fun 低质量包含关系不再有60分保底() {
+        // 旧实现：单字「西」包含于「西瓜」会被抬到 84/60 分；新实现直接拒绝。
+        assertEquals(0, NutritionMatch.score("西", "西瓜"))
+        assertEquals(0, NutritionMatch.score("瓜", "西瓜"))
+        assertNull(NutritionMatch.pick("西", candidates))
+        assertTrue(NutritionMatch.explainMatch("西", "西瓜").any { it.contains("无可靠文字重合") })
+    }
+
+    @Test
+    fun 括号修饰不参与主名匹配且分数可解释() {
+        assertEquals(100, NutritionMatch.score("米饭（熟）", "米饭"))
+        assertTrue(NutritionMatch.explainMatch("白米饭", "米饭").any { it.contains("不是准确率") })
+    }
+
+    @Test
     fun 能挑出最像的一条() {
         val hit = NutritionMatch.pick("白米饭", candidates)
         assertNotNull(hit)

@@ -38,6 +38,12 @@ data class NutritionHit(
 
 object NutritionMatch {
 
+    /**
+     * 默认接受线：精确/包含匹配（≥80）可通过；仅部分重合（≤70）默认拒绝。
+     * 这是基于现有测试样本与常见误配（「西红柿」→「西瓜」）的保守阈值，不是医学结论。
+     */
+    const val DEFAULT_MIN_SCORE = 75
+
     /** 归一化：去空格、统一括号、转小写，避免「米饭 」和「米饭」匹配不上。 */
     private fun normalize(raw: String): String =
         raw.trim()
@@ -69,23 +75,41 @@ object NutritionMatch {
     fun normalizeName(raw: String): String = normalize(raw)
 
     /**
-     * 给一对名字打分，0～100。
-     * 100 = 完全一样；包含关系给 60～88；部分重合按比例给分。
+     * QJ-AI-RECOG-FIX-V2：给一对名字打分，0～100。
+     * 100 = 去括号修饰后完全一样；包含关系按长度差扣分，**不再有 60 分保底**；
+     * 单字重叠或仅类别相似一律 0，避免低质量候选被当成可靠匹配。
      */
     fun score(aiName: String, dbName: String): Int {
-        val a = normalize(aiName)
-        val b = normalize(dbName)
+        val a = coreName(aiName)
+        val b = coreName(dbName)
         if (a.isEmpty() || b.isEmpty()) return 0
         if (a == b) return 100
+        val short = min(a.length, b.length)
+        if (short < 2) return 0
         if (a.contains(b) || b.contains(a)) {
-            // 「白米饭」和「米饭」：包含关系已经很像了，差几个字扣几分
             val diff = abs(a.length - b.length)
-            return (88 - diff * 4).coerceAtLeast(60)
+            return (88 - diff * 4).coerceAtLeast(0)
         }
         val common = commonLength(a, b)
         if (common < 2) return 0
-        val ratio = common.toDouble() / min(a.length, b.length)
+        val ratio = common.toDouble() / short
         return (ratio * 70).toInt()
+    }
+
+    /** 括号里的烹饪/规格修饰不参与主名匹配：「米饭（熟）」= 「米饭」。 */
+    private fun coreName(raw: String): String =
+        normalize(raw).replace(Regex("\\([^)]*\\)"), "").ifBlank { normalize(raw) }
+
+    /** 可解释的匹配依据，供 UI / 报告展示，不把启发式分数包装成概率。 */
+    fun explainMatch(aiName: String, dbName: String): List<String> = buildList {
+        val s = score(aiName, dbName)
+        when {
+            s == 100 -> add("去修饰后名称完全一致")
+            s >= 80 -> add("名称包含且仅少量修饰差异")
+            s > 0 -> add("部分文字重合，低置信度")
+            else -> add("无可靠文字重合")
+        }
+        add("匹配分 $s（内部排序用，不是准确率）")
     }
 
     /**
@@ -95,7 +119,7 @@ object NutritionMatch {
     fun pick(
         aiName: String,
         candidates: List<Pair<String, Per100g>>,
-        threshold: Int = 55
+        threshold: Int = DEFAULT_MIN_SCORE
     ): NutritionHit? {
         var bestHit: NutritionHit? = null
         for ((name, per) in candidates) {
