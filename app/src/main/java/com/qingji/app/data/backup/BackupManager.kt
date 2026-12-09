@@ -186,6 +186,9 @@ class BackupManager(
         val photos = db.progressPhotoDao().findAll()
         val exercises = db.exerciseLogDao().findAll()
         val fastings = db.fastingLogDao().findAll()
+        // QJ-NEXT-A 遗留修复：睡眠与外部健康记录也是用户数据，v10 起整段带走
+        val sleep = db.sleepDao().findAll()
+        val externalHealthRecords = db.externalHealthRecordDao().findAll()
         // 只导用户自己新建的运动：预置那 30 条是 App 自带的，
         // 导回去反而会和下次启动重灌的预置打架（同名的会变成两条）
         val customPresets = db.exercisePresetDao().observeAll().first()
@@ -537,6 +540,18 @@ class BackupManager(
         // ---------- v3 新增：训练中心 ----------
         sb.append("  \"training\": ").append(training.toJson().toString()).append(",\n")
 
+        // ---------- v10 新增：睡眠与外部健康记录 ----------
+        sb.append("  \"sleep\": ").append(
+            JSONArray().apply {
+                sleep.forEach { put(HealthBackup.sleepToJson(it)) }
+            }.toString()
+        ).append(",\n")
+        sb.append("  \"externalHealthRecords\": ").append(
+            JSONArray().apply {
+                externalHealthRecords.forEach { put(HealthBackup.externalToJson(it)) }
+            }.toString()
+        ).append(",\n")
+
         // ---------- v9 新增：AI 数据（阶段 L）----------
         // 放在最后一段：上面所有段都以逗号收尾，这一段是唯一不带逗号的。
         sb.append("  \"aiData\": ").append(buildAiBackup().toJson().toString()).append("\n")
@@ -809,6 +824,22 @@ class BackupManager(
             if (sd.settings.isNotEmpty()) target.selfDisciplineSettingDao().insertAll(sd.settings)
         }
 
+        // ---------- v10 睡眠 / 外部健康记录 ----------
+        // 老备份没有这两段时一行都不动，避免导旧备份把新记的健康数据清掉。
+        if (p.version >= 10 && p.hasSleep) {
+            target.sleepDao().clearAll()
+            p.sleep.forEach { target.sleepDao().insert(it) }
+        }
+        if (p.version >= 10 && p.hasExternalHealthRecords) {
+            target.externalHealthRecordDao().clearAll()
+            // 同步游标也要清：恢复的是另一台设备的记录，旧 token 会让新记录被当成已同步跳过。
+            target.healthConnectSyncRecordDao().clearAll()
+            target.healthConnectSyncStateDao().clearAll()
+            target.healthConnectSyncLogDao().clearAll()
+            target.healthConnectDailySnapshotDao().clearAll()
+            p.externalHealthRecords.forEach { target.externalHealthRecordDao().insertIgnore(it) }
+        }
+
         // P1-01：备份恢复后清掉每日健康汇总缓存，否则下次查询仍读到恢复前的旧汇总。
         // 仍在调用方的 db.withTransaction 内，整份恢复失败时连带回滚。
         target.dailyHealthSummaryDao().clearAll()
@@ -847,6 +878,10 @@ class BackupManager(
         if (p.aiData.conversations.isNotEmpty()) parts.add("AI 会话 ${p.aiData.conversations.size} 段")
         if (p.aiData.memories.isNotEmpty()) parts.add("AI 记忆 ${p.aiData.memories.size} 条")
         if (p.aiData.nudges.isNotEmpty()) parts.add("管家提醒 ${p.aiData.nudges.size} 条")
+        if (p.sleep.isNotEmpty()) parts.add("睡眠 ${p.sleep.size} 条")
+        if (p.externalHealthRecords.isNotEmpty()) {
+            parts.add("外部健康记录 ${p.externalHealthRecords.size} 条")
+        }
 
         val body = if (parts.isEmpty()) "这份备份里没有记录" else parts.joinToString("、")
         val photoNote = if (p.photos.isNotEmpty()) "照片文件本身不在备份里，需要从旧手机把图片拷过来。" else ""

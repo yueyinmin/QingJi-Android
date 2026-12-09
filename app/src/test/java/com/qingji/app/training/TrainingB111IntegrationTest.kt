@@ -197,7 +197,7 @@ class TrainingB111IntegrationTest {
         val parsed = parseTraining(json)
         assertNotNull(parsed)
         // 阶段 L 把导出端版本推到 9（新增 aiData 段）；训练段自身格式未变
-        assertEquals(9, BackupFormat.VERSION)
+        assertEquals(10, BackupFormat.VERSION)
         assertEquals(1, parsed!!.sessions.size)
         assertEquals(1, parsed.workoutExercises.size)
         assertEquals(1, parsed.cardioDetails.size)

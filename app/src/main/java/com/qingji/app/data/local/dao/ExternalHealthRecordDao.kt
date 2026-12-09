@@ -114,6 +114,13 @@ interface ExternalHealthRecordDao {
     /** 硬删已软删超过保留期的行（防止无限增长）。 */
     @Query("DELETE FROM external_health_record WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun pruneDeleted(before: Long): Int
+
+    /** 备份 / 恢复出厂用：含软删行的全量快照。 */
+    @Query("SELECT * FROM external_health_record ORDER BY recordDate DESC")
+    suspend fun findAll(): List<ExternalHealthRecordEntity>
+
+    @Query("DELETE FROM external_health_record")
+    suspend fun clearAll()
 }
 
 /** 「健康数据」页的来源聚合行。字段名必须和 SELECT 的别名一致。 */

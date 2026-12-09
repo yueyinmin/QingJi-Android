@@ -15,7 +15,7 @@ import java.security.MessageDigest
  */
 object BackupManifestSpec {
     const val FORMAT_VERSION = 2
-    const val PAYLOAD_FORMAT_VERSION = 9
+    const val PAYLOAD_FORMAT_VERSION = 10
     const val MANIFEST_FILE = "manifest.json"
     const val PAYLOAD_FILE = "payload.json"
     const val ATTACHMENTS_ROOT = "attachments"

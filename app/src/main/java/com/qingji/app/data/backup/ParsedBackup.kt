@@ -3,6 +3,7 @@ package com.qingji.app.data.backup
 import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.BodyMeasure
 import com.qingji.app.data.local.entity.Diary
+import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
 import com.qingji.app.data.local.entity.ExerciseLog
 import com.qingji.app.data.local.entity.ExercisePreset
 import com.qingji.app.data.local.entity.FastingLog
@@ -15,6 +16,7 @@ import com.qingji.app.data.local.entity.UserFoodGroupItem
 import com.qingji.app.data.local.entity.UserBrand
 import com.qingji.app.data.local.entity.UserBrandDish
 import com.qingji.app.data.local.entity.UserProfile
+import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.WaterLog
 import com.qingji.app.data.local.entity.WeightLog
 import org.json.JSONObject
@@ -90,7 +92,12 @@ data class ParsedBackup(
     // ---------- v9 新增：AI 数据（会话 / 消息 / 记忆 / 提醒） ----------
     /** 备份 JSON 里是否真的写了 aiData 段（v8 及更老的文件没有）。 */
     val hasAiData: Boolean = false,
-    val aiData: AiBackup = AiBackup()
+    val aiData: AiBackup = AiBackup(),
+    // ---------- v10 新增：QJ-NEXT-A 遗留修复 ----------
+    val hasSleep: Boolean = false,
+    val sleep: List<SleepRecordEntity> = emptyList(),
+    val hasExternalHealthRecords: Boolean = false,
+    val externalHealthRecords: List<ExternalHealthRecordEntity> = emptyList()
 ) {
     /** 有没有真的读到业务数据。全是空的时候导入没意义，界面上该给个提示。 */
     val isEmpty: Boolean
@@ -101,7 +108,7 @@ data class ParsedBackup(
             (selfDiscipline == null || selfDiscipline.isEmpty()) &&
             userBrands.isEmpty() && userBrandDishes.isEmpty() &&
             userFoodGroups.isEmpty() && userFoodGroupItems.isEmpty() &&
-            aiData.isEmpty()
+            aiData.isEmpty() && sleep.isEmpty() && externalHealthRecords.isEmpty()
 
     /**
      * QJ-NEXT-A：备份 V2 把附件实体迁到新设备后，用旧路径 → 新路径的映射重写引用。
@@ -185,7 +192,13 @@ fun parseBackup(text: String): Result<ParsedBackup> {
                 userFoodGroups = parseArray(root, "userFoodGroups") { o -> parseUserFoodGroup(o) },
                 userFoodGroupItems = parseArray(root, "userFoodGroupItems") { o -> parseUserFoodGroupItem(o) },
                 hasAiData = root.has("aiData"),
-                aiData = AiBackup.fromJson(root.optJSONObject("aiData"))
+                aiData = AiBackup.fromJson(root.optJSONObject("aiData")),
+                hasSleep = root.has("sleep"),
+                sleep = parseArray(root, "sleep") { HealthBackup.sleepFromJson(it) },
+                hasExternalHealthRecords = root.has("externalHealthRecords"),
+                externalHealthRecords = parseArray(root, "externalHealthRecords") {
+                    HealthBackup.externalFromJson(it)
+                }
             )
         )
     } catch (e: Exception) {

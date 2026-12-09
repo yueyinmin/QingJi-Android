@@ -47,6 +47,13 @@ interface SleepDao {
     @Query("SELECT COUNT(*) FROM sleep_record")
     suspend fun count(): Int
 
+    /** 备份 / 恢复出厂用：同步取全量。 */
+    @Query("SELECT * FROM sleep_record ORDER BY date DESC, startTime DESC")
+    suspend fun findAll(): List<SleepRecordEntity>
+
+    @Query("DELETE FROM sleep_record")
+    suspend fun clearAll()
+
     /** 健康体系 V1.1：当日睡眠轻量聚合（归属日期 = 起床日期），供每日汇总共用。 */
     @Query(
         "SELECT COUNT(*) AS count, " +

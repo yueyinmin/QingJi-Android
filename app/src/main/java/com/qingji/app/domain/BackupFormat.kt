@@ -42,8 +42,10 @@ object BackupFormat {
      * 9 = 阶段 L 起，多一段 aiData（AI 会话 / 消息 / 长期记忆 / 提醒历史）。
      *     version < 9 的备份没有这段，导入时**不清本机 AI 数据**（那时还没有 AI 模块），
      *     免得导旧备份把现在的对话和记忆清空；version >= 9 才整段覆盖。
+     * 10 = QJ-NEXT-A 遗留修复：多两段 sleep（睡眠记录）与 externalHealthRecords
+     *     （Health Connect 外部记录级数据）。老备份没有这两段时不动本机对应表。
      */
-    const val VERSION = 9
+    const val VERSION = 10
 
     /** CSV 表头，顺序不能乱，Excel 里看到的列顺序就是它。 */
     val CSV_HEADER = listOf(

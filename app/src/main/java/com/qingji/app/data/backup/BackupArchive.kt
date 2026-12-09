@@ -4,12 +4,14 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.PhotoDirs
+import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.BackupAttachment
 import com.qingji.app.domain.BackupFormat
 import com.qingji.app.domain.BackupManifest
 import com.qingji.app.domain.BackupManifestSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -132,7 +134,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
                     "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
                     "exercisePresets", "training", "selfDiscipline", "userBrands",
-                    "userFoodGroups", "aiConfigs", "aiData"
+                    "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords"
                 ),
                 payloadChecksum = BackupManifest.sha256(payload),
                 attachments = entries,
@@ -307,7 +309,8 @@ internal class BackupArchive(private val manager: BackupManager) {
                 warnings += "合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状"
             }
             if (manifest != null) {
-                warnings += "旧附件文件已保留未删除，确认新备份可用后可手动清理"
+                val removed = deleteUnreferencedOldAttachments(manifest)
+                warnings += "已清理 $removed 个不再被任何记录引用的旧附件文件"
             }
 
             RestoreReport(
@@ -378,6 +381,47 @@ internal class BackupArchive(private val manager: BackupManager) {
 
         target.dailyHealthSummaryDao().clearAll()
         return RestoreSideEffects(null)
+    }
+
+    /**
+     * QJ-NEXT-A 遗留修复：V2 恢复成功后清理旧附件。
+     * 只删「不在任何 DB 引用里、也不是头像、且位于本 App 三个图片目录内」的文件；
+     * 任何拿不准的情况都保留，宁可多留一张图也不误删用户数据。
+     */
+    private suspend fun deleteUnreferencedOldAttachments(manifest: BackupManifest): Int {
+        val referenced = mutableSetOf<String>()
+        db.progressPhotoDao().findAll().forEach { referenced += it.path }
+        db.foodLogDao().findAll().forEach { it.imagePath?.let { p -> referenced += p } }
+        db.diaryDao().findAll().forEach { d ->
+            d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                .forEach { referenced += it }
+        }
+        db.userFoodGroupDao().backupGroups().forEach { referenced += it.coverUri }
+        aiDb.aiChatDao().conversations().forEach { c ->
+            aiDb.aiChatDao().messages(c.id).forEach { m ->
+                if (m.imagePath.isNotEmpty()) referenced += m.imagePath
+            }
+        }
+        runCatching { SettingsStore.observe(context).first().avatarPath }
+            .getOrDefault("")
+            .takeIf { it.isNotEmpty() }?.let { referenced += it }
+
+        val roots = listOf(
+            File(context.filesDir, PhotoDirs.IMAGES_DIR),
+            File(context.filesDir, PhotoDirs.PROGRESS_DIR),
+            File(context.filesDir, PhotoDirs.FOOD_GROUP_DIR)
+        ).mapNotNull { runCatching { it.canonicalPath }.getOrNull() }
+
+        var removed = 0
+        manifest.attachments.forEach { a ->
+            val path = a.sourcePath
+            if (path.isBlank() || path in referenced) return@forEach
+            val file = runCatching { File(path) }.getOrNull() ?: return@forEach
+            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
+            if (roots.none { canonical.startsWith(it + File.separator) }) return@forEach
+            if (file.exists() && runCatching { file.delete() }.getOrDefault(false)) removed++
+        }
+        return removed
     }
 
     private fun foodKey(date: String, meal: String, name: String, grams: Double): String =

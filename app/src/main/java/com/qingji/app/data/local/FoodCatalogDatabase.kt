@@ -182,12 +182,10 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
                         DB_NAME
                     )
                     if (hasAsset) builder.createFromAsset(ASSET_PATH)
-                    val built = builder
-                        // 这里保留兜底：标准库是随 APK 来的公共只读数据，重建不会丢用户记录；
-                        // 换预置库靠 prepareFresh() 主动删文件再拷新的，Room version 变了也能打开。
-                        // 用户库 qingji.db 那边已移除这行，绝不静默清用户数据。
-                        .fallbackToDestructiveMigration()
-                        .build()
+                    // QJ-NEXT-A：移除 fallbackToDestructiveMigration()。
+                    // 换库统一走 prepareFresh()（按 CATALOG_VERSION 主动删文件 + 两阶段提交），
+                    // 不再给 Room 静默重建的机会；万一版本不一致就明确失败，不假装没事。
+                    val built = builder.build()
 
                     // P2-02：只有资产存在且新库通过完整性校验，才提交 installed version。
                     // 失败时不写版本号 → 下次启动重新准备，可自愈，不会静默当成功。

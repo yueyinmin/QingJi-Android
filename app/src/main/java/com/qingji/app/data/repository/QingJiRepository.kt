@@ -1925,6 +1925,13 @@ class QingJiRepository(
             db.selfDisciplineSettingDao().clearAll()
             db.selfDisciplineMilestoneDao().clearAll()
             db.selfDisciplineInterventionDao().clearAll()
+            // QJ-NEXT-A 遗留修复：睡眠 / 外部健康记录 / HC 同步游标同样要清干净
+            db.sleepDao().clearAll()
+            db.externalHealthRecordDao().clearAll()
+            db.healthConnectSyncRecordDao().clearAll()
+            db.healthConnectSyncStateDao().clearAll()
+            db.healthConnectSyncLogDao().clearAll()
+            db.healthConnectDailySnapshotDao().clearAll()
             db.aiProposalDao().clearExecutions()
             db.aiProposalDao().clearLogs()
         }

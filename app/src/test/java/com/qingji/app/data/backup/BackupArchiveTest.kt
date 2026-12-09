@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.data.local.ai.AiDatabase
+import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
 import com.qingji.app.data.local.entity.ProgressPhoto
+import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.WeightLog
 import com.qingji.app.domain.BackupManifest
 import com.qingji.app.domain.BackupManifestSpec
@@ -78,8 +80,41 @@ class BackupArchiveTest {
         val restored = db.progressPhotoDao().findAll().single()
         assertNotEquals("DB 里的路径必须指向新写入的附件", image.absolutePath, restored.path)
         assertEquals("photo-bytes", File(restored.path).readText())
-        // 旧文件刻意保留，避免误删用户还引用的图
-        assertTrue(image.exists())
+        // 旧文件已不再被任何记录引用，恢复成功后安全清理
+        assertFalse(image.exists())
+    }
+
+    @Test
+    fun `v10备份包含睡眠与外部健康记录`() = runBlocking {
+        db.sleepDao().insert(
+            SleepRecordEntity(
+                date = LocalDate.of(2026, 4, 1),
+                startTime = 1_000L,
+                endTime = 1_000L + 480 * 60_000L,
+                durationMinutes = 480
+            )
+        )
+        db.externalHealthRecordDao().insertIgnore(
+            ExternalHealthRecordEntity(
+                recordType = "steps",
+                recordDate = LocalDate.of(2026, 4, 1),
+                sourcePackage = "test.pkg",
+                externalRecordId = "ext-1",
+                fingerprint = "fp-1",
+                primaryValue = 8000.0
+            )
+        )
+
+        val exported = archive.exportV2().getOrThrow()
+        val preview = archive.inspectFile(exported).getOrThrow()
+        assertTrue(preview.domains.contains("sleep"))
+        assertTrue(preview.domains.contains("externalHealthRecords"))
+
+        archive.importFile(exported, RestoreMode.REPLACE).getOrThrow()
+        assertEquals(1, db.sleepDao().findAll().size)
+        assertEquals(480, db.sleepDao().findAll().single().durationMinutes)
+        assertEquals(1, db.externalHealthRecordDao().findAll().size)
+        assertEquals(8000.0, db.externalHealthRecordDao().findAll().single().primaryValue, 0.0)
     }
 
     @Test
@@ -92,7 +127,7 @@ class BackupArchiveTest {
 
         val preview = archive.inspectFile(file).getOrThrow()
         assertFalse(preview.isV2)
-        assertEquals(9, preview.version)
+        assertEquals(10, preview.version)
         val report = archive.importFile(file, RestoreMode.REPLACE).getOrThrow()
         assertEquals(RestoreMode.REPLACE, report.mode)
         assertEquals(0, report.attachmentsInstalled)
@@ -100,7 +135,7 @@ class BackupArchiveTest {
 
     @Test
     fun `路径穿越的备份包被拒绝`() {
-        val payload = "{\"app\":\"qingji\",\"version\":9}"
+        val payload = "{\"app\":\"qingji\",\"version\":10}"
         val manifest = BackupManifest(
             payloadChecksum = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8))
         )
@@ -125,7 +160,7 @@ class BackupArchiveTest {
 
     @Test
     fun `校验和不匹配的备份包预览标记失败且拒绝导入`() = runBlocking {
-        val payload = "{\"app\":\"qingji\",\"version\":9}"
+        val payload = "{\"app\":\"qingji\",\"version\":10}"
         val manifest = BackupManifest(payloadChecksum = "wrong")
         val file = File(
             ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,

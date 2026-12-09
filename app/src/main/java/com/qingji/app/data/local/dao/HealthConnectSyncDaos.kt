@@ -32,6 +32,9 @@ interface HealthConnectSyncRecordDao {
 
     @Query("DELETE FROM health_connect_sync_record WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun pruneDeleted(before: Long)
+
+    @Query("DELETE FROM health_connect_sync_record")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -44,6 +47,9 @@ interface HealthConnectSyncStateDao {
 
     @Query("SELECT * FROM health_connect_sync_state")
     suspend fun all(): List<HealthConnectSyncStateEntity>
+
+    @Query("DELETE FROM health_connect_sync_state")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -56,6 +62,9 @@ interface HealthConnectSyncLogDao {
 
     @Query("DELETE FROM health_connect_sync_log WHERE id NOT IN (SELECT id FROM health_connect_sync_log ORDER BY startedAt DESC LIMIT :keep)")
     suspend fun prune(keep: Int = 200)
+
+    @Query("DELETE FROM health_connect_sync_log")
+    suspend fun clearAll()
 }
 
 @Dao
@@ -68,4 +77,7 @@ interface HealthConnectDailySnapshotDao {
 
     @Query("SELECT * FROM health_connect_daily_snapshot WHERE date BETWEEN :start AND :end ORDER BY date")
     suspend fun range(start: String, end: String): List<HealthConnectDailySnapshotEntity>
+
+    @Query("DELETE FROM health_connect_daily_snapshot")
+    suspend fun clearAll()
 }
