@@ -37,6 +37,12 @@ interface HealthDataRepository {
     suspend fun getHealthProfile(): HealthDataResult<HealthProfileSummary>
 
     suspend fun getHealthGoals(): HealthDataResult<HealthGoalsSummary>
+
+    /** QJ-NEXT-B：身高 / 体脂 / 血压 / 血氧的统一只读摘要。 */
+    suspend fun getVitalSummary(range: HealthDataTimeRange): HealthDataResult<VitalSummary>
+
+    /** QJ-NEXT-B：按指标采样频率计算的记录覆盖率，不改变旧 completeness 语义。 */
+    suspend fun getCompleteness(range: HealthDataTimeRange): HealthDataResult<CompletenessSummary>
 }
 
 // ---------- 本地数据源（Room / Repository 适配层实现） ----------

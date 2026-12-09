@@ -400,7 +400,8 @@ class DefaultHealthDataRepository(
                 completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt())
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            conflicts = conflictsFor(range)
         )
     }
 
@@ -441,7 +442,8 @@ class DefaultHealthDataRepository(
                 completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt())
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            conflicts = conflictsFor(range)
         )
     }
 
@@ -484,7 +486,8 @@ class DefaultHealthDataRepository(
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
             warnings = listOf("心率是设备采样值，不是医疗诊断数据") +
-                HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt())
+                HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            conflicts = conflictsFor(range)
         )
     }
 
@@ -550,7 +553,8 @@ class DefaultHealthDataRepository(
             quality = DataQuality.VERIFIED,
             completeness = 1f,
             warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()) +
-                listOf("记录条数是原始观测数，不是业务合计；同一活动可能来自多个应用")
+                listOf("记录条数是原始观测数，不是业务合计；同一活动可能来自多个应用"),
+            conflicts = conflictsFor(range)
         )
     }
 
@@ -600,7 +604,177 @@ class DefaultHealthDataRepository(
         )
     }
 
+    // ---------- QJ-NEXT-B：生命体征与完整度 ----------
+
+    override suspend fun getVitalSummary(range: HealthDataTimeRange): HealthDataResult<VitalSummary> {
+        val dates = range.dates().toSet()
+        val rows = rawExternal(range).filter { it.recordDate in dates }
+        val unsupported = mutableListOf<String>()
+
+        suspend fun isTypeAvailable(type: String): Boolean {
+            val available = runCatching { isSupported(type) }.getOrDefault(false)
+            if (!available) unsupported += type
+            return available
+        }
+
+        fun latestOf(type: String) = rows.filter { it.recordType == type }
+            .maxByOrNull { it.startTime }
+
+        val profile = runCatching { local.profile() }.getOrNull()
+        val heightExt = if (isTypeAvailable(HealthConnectDataTypes.HEIGHT)) {
+            latestOf(HealthConnectDataTypes.HEIGHT)
+        } else null
+        val height = profile?.heightCm?.takeIf { it > 0 }?.let {
+            VitalPoint(range.endDate, it, "cm", HealthDataSource.MANUAL_INPUT, "来自健康画像")
+        } ?: heightExt?.let {
+            // HC 身高单位是米，换算只在这里做一次（Domain 层），UI / Agent 不再各自换算
+            VitalPoint(it.recordDate, it.primaryValue * 100.0, "cm", HealthDataSource.HEALTH_CONNECT)
+        }
+
+        val bodyFatExt = if (isTypeAvailable(HealthConnectDataTypes.BODY_FAT)) {
+            latestOf(HealthConnectDataTypes.BODY_FAT)
+        } else null
+        val localBodyFat = local.weights(range.startDate, range.endDate)
+            .filter { it.date in dates && it.bodyFatPct != null }
+            .maxByOrNull { it.date }
+        val bodyFat = localBodyFat?.let {
+            VitalPoint(it.date, it.bodyFatPct!!, "%", HealthDataSource.LOCAL_QINGJI)
+        } ?: bodyFatExt?.let {
+            VitalPoint(it.recordDate, it.primaryValue, "%", HealthDataSource.HEALTH_CONNECT)
+        }
+
+        val bpExt = if (isTypeAvailable(HealthConnectDataTypes.BLOOD_PRESSURE)) {
+            latestOf(HealthConnectDataTypes.BLOOD_PRESSURE)
+        } else null
+        val bloodPressure = bpExt?.let { r ->
+            r.secondaryValue?.let { dia ->
+                BloodPressurePoint(r.recordDate, r.primaryValue, dia, HealthDataSource.HEALTH_CONNECT)
+            }
+        }
+
+        val oxygenExt = if (isTypeAvailable(HealthConnectDataTypes.OXYGEN_SATURATION)) {
+            latestOf(HealthConnectDataTypes.OXYGEN_SATURATION)
+        } else null
+        val oxygen = oxygenExt?.let {
+            VitalPoint(it.recordDate, it.primaryValue, "%", HealthDataSource.HEALTH_CONNECT)
+        }
+
+        val points = listOfNotNull(height, bodyFat, bloodPressure, oxygen)
+        if (points.isEmpty()) {
+            return HealthDataResult.missing(
+                if (unsupported.isEmpty()) "所选区间没有身体指标记录"
+                else "设备或授权不支持：${unsupported.joinToString("、")}",
+                source = listOf(HealthDataSource.HEALTH_CONNECT),
+                quality = if (unsupported.isEmpty()) DataQuality.MISSING else DataQuality.UNSUPPORTED,
+                range = range
+            )
+        }
+
+        val warnings = mutableListOf<String>()
+        if (unsupported.isNotEmpty()) warnings += "未授权或不支持的类型：${unsupported.joinToString("、")}"
+        val datesWithData = mutableSetOf<LocalDate>()
+        val sources = mutableListOf<HealthDataSource>()
+        listOfNotNull(height, bodyFat, oxygen).forEach {
+            datesWithData += it.date
+            sources += it.source
+        }
+        bloodPressure?.let {
+            datesWithData += it.date
+            sources += it.source
+        }
+        val measuredDays = datesWithData.size
+        return HealthDataResult(
+            data = VitalSummary(
+                heightCm = height,
+                bodyFatPct = bodyFat,
+                bloodPressure = bloodPressure,
+                oxygenSaturation = oxygen,
+                measuredDays = measuredDays,
+                unsupportedTypes = unsupported
+            ),
+            source = sources.distinct(),
+            startTime = range.start,
+            endTime = range.end,
+            syncedAt = external.lastSyncedAt(),
+            freshness = HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now()),
+            quality = if (unsupported.isEmpty()) DataQuality.VERIFIED else DataQuality.PARTIAL,
+            completeness = HealthDataQualityEvaluator.completeness(4, points.size),
+            warnings = warnings + HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            reason = ""
+        )
+    }
+
+    override suspend fun getCompleteness(range: HealthDataTimeRange): HealthDataResult<CompletenessSummary> {
+        val dates = range.dates()
+        val ext = rawExternal(range)
+        val metrics = mutableListOf<MetricCoverage>()
+
+        fun addDaily(type: String, localDates: Set<LocalDate>) {
+            val extDates = ext.filter { it.recordType == type }.map { it.recordDate }.toSet()
+            val actual = (localDates + extDates).count { it in dates }
+            metrics += MetricCoverage(
+                type = type,
+                cadence = MetricCadence.DAILY,
+                expected = dates.size,
+                actual = actual,
+                coverage = HealthDataQualityEvaluator.completeness(dates.size, actual)
+            )
+        }
+
+        addDaily("steps", local.workoutSessions(range.startDate, range.endDate).map { it.date }.toSet())
+        addDaily(HealthConnectDataTypes.HYDRATION, local.water(range.startDate, range.endDate).map { it.date }.toSet())
+        addDaily(HealthConnectDataTypes.NUTRITION, local.foodLogs(range.startDate, range.endDate).map { it.date }.toSet())
+        addDaily(HealthConnectDataTypes.HEART_RATE, emptySet())
+
+        val sleepNights = local.sleep(range.startDate, range.endDate).map { it.date }.toSet() +
+            ext.filter { it.recordType == HealthConnectDataTypes.SLEEP }.map { it.recordDate }.toSet()
+        val sleepActual = sleepNights.count { it in dates }
+        metrics += MetricCoverage(
+            type = HealthConnectDataTypes.SLEEP,
+            cadence = MetricCadence.NIGHTLY,
+            expected = dates.size,
+            actual = sleepActual,
+            coverage = HealthDataQualityEvaluator.completeness(dates.size, sleepActual)
+        )
+
+        // 周期指标按周窗口评估，不要求每天必录；0 天区间按 1 个期望窗口处理。
+        val expectedWeeks = ((dates.size + 6) / 7).coerceAtLeast(1)
+        fun addPeriodic(type: String, days: Set<LocalDate>) {
+            // 用所在周周一作为窗口键，避免跨月同周被算成两个窗口
+            val weeks = days.filter { it in dates }
+                .map { it.minusDays((it.dayOfWeek.value - 1).toLong()).toString() }
+                .toSet().size
+            metrics += MetricCoverage(
+                type = type,
+                cadence = MetricCadence.PERIODIC,
+                expected = expectedWeeks,
+                actual = weeks,
+                coverage = HealthDataQualityEvaluator.completeness(expectedWeeks, weeks),
+                warnings = listOf("周期指标按自然周窗口评估，不代表每日必录")
+            )
+        }
+        val weights = local.weights(range.startDate, range.endDate).map { it.date }.toSet()
+        addPeriodic("weight", weights + ext.filter { it.recordType == HealthConnectDataTypes.WEIGHT }.map { it.recordDate })
+        addPeriodic(HealthConnectDataTypes.BODY_FAT, ext.filter { it.recordType == HealthConnectDataTypes.BODY_FAT }.map { it.recordDate }.toSet())
+
+        val overall = if (metrics.isEmpty()) 0f else metrics.map { it.coverage }.average().toFloat()
+        return HealthDataResult(
+            data = CompletenessSummary(metrics = metrics, overall = overall),
+            source = listOf(HealthDataSource.LOCAL_QINGJI, HealthDataSource.HEALTH_CONNECT),
+            startTime = range.start,
+            endTime = range.end,
+            freshness = HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now()),
+            quality = if (overall < HealthDataQualityEvaluator.PARTIAL_THRESHOLD) DataQuality.PARTIAL else DataQuality.VERIFIED,
+            completeness = overall,
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            reason = ""
+        )
+    }
+
     // ---------- 内部 ----------
+
+    private suspend fun conflictsFor(range: HealthDataTimeRange) =
+        HealthDataDeduplicator.findConflicts(rawExternal(range))
 
     private suspend fun rawExternal(range: HealthDataTimeRange): List<ExternalHealthRecordEntity> =
         HealthDataDeduplicator.dedupeSameSource(

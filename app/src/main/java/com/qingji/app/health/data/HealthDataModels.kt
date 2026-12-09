@@ -129,7 +129,12 @@ data class HealthDataResult<T>(
     val quality: DataQuality = DataQuality.MISSING,
     val completeness: Float = 0f,
     val warnings: List<String> = emptyList(),
-    val reason: String = ""
+    val reason: String = "",
+    /**
+     * QJ-NEXT-B：结构化多源冲突。默认空列表，老调用方无需改动。
+     * 注意 completeness 只表示「有记录天数占比」，不是医学健康评分，也不是指标覆盖率。
+     */
+    val conflicts: List<MetricConflict> = emptyList()
 ) {
     val available: Boolean get() = data != null
 
@@ -292,4 +297,65 @@ data class ExternalOverview(
     val byType: Map<String, Int>,
     val sources: List<String>,
     val lastRecordDate: LocalDate?
+)
+
+// ============================================================
+// QJ-NEXT-B 新增模型
+// ============================================================
+
+/** 单点生命体征读数；没有就是 null，不填 0。 */
+data class VitalPoint(
+    val date: LocalDate,
+    val value: Double,
+    val unit: String,
+    val source: HealthDataSource,
+    val note: String = ""
+)
+
+/** 血压双值结构，收缩压/舒张压分列，不合并成一个数。 */
+data class BloodPressurePoint(
+    val date: LocalDate,
+    val systolicMmHg: Double,
+    val diastolicMmHg: Double,
+    val source: HealthDataSource
+)
+
+/** 统一生命体征摘要。trend 不在这里编造，单点就是单点。 */
+data class VitalSummary(
+    val heightCm: VitalPoint?,
+    val bodyFatPct: VitalPoint?,
+    val bloodPressure: BloodPressurePoint?,
+    val oxygenSaturation: VitalPoint?,
+    val measuredDays: Int,
+    val unsupportedTypes: List<String>
+)
+
+/** 指标采样频率。周期指标不要求每天都有。 */
+enum class MetricCadence { DAILY, NIGHTLY, PERIODIC }
+
+/** 单个指标的覆盖率。 */
+data class MetricCoverage(
+    val type: String,
+    val cadence: MetricCadence,
+    val expected: Int,
+    val actual: Int,
+    val coverage: Float,
+    val warnings: List<String> = emptyList()
+)
+
+/** 完整度总览。与 HealthDataResult.completeness（记录天数占比）刻意分开。 */
+data class CompletenessSummary(
+    val metrics: List<MetricCoverage>,
+    val overall: Float,
+    val note: String = "仅反映数据记录覆盖率，不是医学健康评分"
+)
+
+/** 多源冲突：原始值与选择依据都留下，不让模型自己猜。 */
+data class MetricConflict(
+    val type: String,
+    val date: LocalDate,
+    val sources: List<String>,
+    val values: List<Double>,
+    val chosen: Double,
+    val rationale: String
 )

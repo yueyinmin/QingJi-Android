@@ -53,6 +53,37 @@ object HealthDataDeduplicator {
         )
     }
 
+    /**
+     * QJ-NEXT-B：跨来源明显冲突时保留原始值与选择依据。
+     * 阈值 20% 是启发式（相对最大值），只用于提示，不是医学结论。
+     * 绝不 max() 取大值：选择依据是「当天该来源记录数更多；并列时按来源包名排序」。
+     */
+    fun findConflicts(records: List<ExternalHealthRecordEntity>): List<MetricConflict> {
+        val live = records.filter { it.deletedAt == null }
+        return live.groupBy { it.recordType to it.recordDate }.mapNotNull { (key, group) ->
+            val bySource = group.groupBy { it.sourcePackage }
+            if (bySource.size < 2) return@mapNotNull null
+            val values = group.map { it.primaryValue }
+            val max = values.maxOrNull() ?: return@mapNotNull null
+            val min = values.minOrNull() ?: return@mapNotNull null
+            if (max <= 0.0 || (max - min) / max <= CONFLICT_RATIO) return@mapNotNull null
+            val chosenSource = bySource.maxWithOrNull(
+                compareBy<Map.Entry<String, List<ExternalHealthRecordEntity>>> { it.value.size }
+                    .thenByDescending { it.key }
+            ) ?: return@mapNotNull null
+            MetricConflict(
+                type = key.first,
+                date = key.second,
+                sources = bySource.keys.toList().sorted(),
+                values = values,
+                chosen = chosenSource.value.first().primaryValue,
+                rationale = "来源优先级：当天记录数更多者优先（${chosenSource.key}，${chosenSource.value.size} 条）；原始值全部保留"
+            )
+        }
+    }
+
+    private const val CONFLICT_RATIO = 0.20
+
     private fun keyOf(record: ExternalHealthRecordEntity): String = listOf(
         record.recordType,
         record.sourcePackage,
