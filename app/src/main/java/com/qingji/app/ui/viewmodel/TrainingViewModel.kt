@@ -571,6 +571,8 @@ class TrainingViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             // B1.1.2 P0：weight 提到最外层作用域，供「数据库段」与「提示段」共用。
             val weight = settleWeight.value
+            // 成功标记：回调必须在释放保存锁之后执行，见下方 finally 后的说明。
+            var completed = false
             try {
                 // ---------- 第一段：数据库保存。只有这里的异常才算「保存失败」 ----------
                 val result = try {
@@ -651,13 +653,17 @@ class TrainingViewModel @JvmOverloads constructor(
                     // 草稿清理/提示异常：数据已落库，绝不误报保存失败，也不回滚数据库。
                     runCatching { say("训练已保存，但界面刷新遇到问题") }
                 }
-                // 回调只执行一次；其异常属于调用方 UI，不影响已经完成的数据库保存。
-                runCatching { onDone(true) }
+                completed = true
             } finally {
                 // 所有正常 / 异常 / 取消路径都释放锁。
                 savingGuard.set(false)
                 _isSaving.value = false
             }
+            // CI 竞态修复（B112/T18）：onDone 必须在 savingGuard 释放之后调用。
+            // 原顺序在 finally 之前回调，调用方收到成功回调后立即再次 save 时，
+            // 第一个协程可能尚未释放锁，第二次 save 被误判为并发 → 返回 false。
+            // 回调异常属于调用方 UI，不影响已经完成的数据库保存。
+            if (completed) runCatching { onDone(true) }
         }
     }
 
