@@ -142,8 +142,8 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     }
     val pressed by interaction.collectIsPressedAsState()
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (pressed && enabled) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "pressScale"
     )
     this.graphicsLayer {

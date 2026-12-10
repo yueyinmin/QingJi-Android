@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -78,8 +79,9 @@ private val presets = listOf(
     Preset("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-vl-plus"),
     Preset("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "moonshot-v1-8k-vision-preview"),
     Preset(
-        "智谱", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash", "glm-4v-flash",
-        hint = "glm-4-flash 免费但份量估算比较粗；想要更准就填 glm-4-plus 和 glm-4v-plus（收费）"
+        "智谱", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", "glm-5.3-flash",
+        hint = "glm-5.3-flash 原生多模态，文本和识图用同一个模型即可；" +
+            "想省钱识图可把视觉模型改成 glm-4v-flash（免费但估算较粗）"
     ),
     Preset("硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2-VL-7B-Instruct"),
     Preset("豆包", "https://ark.cn-beijing.volces.com/api/v3", ""),
@@ -188,7 +190,7 @@ fun AiConfigScreen(
                     Text("服务商 ${providerName(active!!.provider)} · 文本 ${active!!.textModel}",
                         fontSize = 12.sp, color = TextSecondary)
                     Text(
-                        "视觉模型${if (active!!.visionModel.isNotBlank()) "已配置" else "未配置"} · " +
+                        "识图模型 ${active!!.effectiveVisionModel().ifBlank { "未配置" }} · " +
                             "Key ${if (keyStatus[active!!.id] == true) "已保存" else "未保存"} · " +
                             "${if (active!!.enabled) "已启用" else "未启用"}",
                         fontSize = 12.sp, color = TextSecondary
@@ -315,7 +317,8 @@ fun AiConfigScreen(
                         onValueChange = { textModel = it }, hint = "deepseek-chat")
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(label = "视觉模型名（拍照识别用，可留空）", value = visionModel,
-                        onValueChange = { visionModel = it }, hint = "例如 glm-4v-flash")
+                        onValueChange = { visionModel = it },
+                        hint = "留空则用文本模型识图（需原生多模态，如 glm-5.3-flash）；也可填 glm-4v-flash")
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
                         label = if (hasKeyInForm) "API Key（已保存，留空表示不改）" else "API Key",

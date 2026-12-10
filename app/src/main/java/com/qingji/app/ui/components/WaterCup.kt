@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -153,8 +154,13 @@ fun WaterCup(
     // 会造成无意义的逐帧重组。Animatable 关闭后停住，绘制帧才真正静止。
     val wavePhase = remember { Animatable(0f) }
     var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(animationEnabled) {
-        if (animationEnabled) {
+    // 残影/掉帧修复：波浪不再无限循环。只在水位变化的脉冲期间流动，
+    // 静止时相位冻结、零逐帧重绘，不与切页/滚动抢帧。
+    val waveActive by remember(animationEnabled) {
+        derivedStateOf { animationEnabled && pulse.value > 0.01f }
+    }
+    LaunchedEffect(waveActive) {
+        if (waveActive) {
             while (isActive) {
                 wavePhase.animateTo(
                     targetValue = 1f,
@@ -165,8 +171,6 @@ fun WaterCup(
             }
         } else {
             wavePhase.stop()
-            wavePhase.snapTo(0f)
-            phase = 0f
         }
     }
 

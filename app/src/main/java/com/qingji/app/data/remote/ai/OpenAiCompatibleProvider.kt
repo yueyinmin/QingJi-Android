@@ -1,6 +1,8 @@
 package com.qingji.app.data.remote.ai
 
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.effectiveVisionModel
+import com.qingji.app.data.local.entity.normalizeModelName
 import com.qingji.app.domain.privacy.SecretRedactor
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -95,7 +97,9 @@ class OpenAiCompatibleProvider(
                 activeCall!!.execute().use { response ->
                     if (response.code !in 200..299) {
                         throw mapHttpError(
-                            HttpResult(response.code, response.body?.string().orEmpty())
+                            HttpResult(response.code, response.body?.string().orEmpty()),
+                            model = model,
+                            hasImage = request.messages.hasImagePart()
                         )
                     }
                     val source = response.body?.source()
@@ -193,8 +197,8 @@ class OpenAiCompatibleProvider(
         return try {
             validate(config, key, config.textModel.trim())
             val body = JSONObject().apply {
-                put("model", config.textModel.trim())
-                put("max_tokens", 10)
+                put("model", normalizeModelName(config.textModel))
+                put("max_tokens", 512)
                 put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "hi")))
             }.toString()
 
@@ -207,7 +211,7 @@ class OpenAiCompatibleProvider(
                 streamingToolCalling = true,
                 jsonSchema = false,
                 imageInput = false,
-                imageInputStatus = if (config.visionModel.isBlank()) {
+                imageInputStatus = if (config.effectiveVisionModel().isBlank()) {
                     VisionCapabilityStatus.NOT_CONFIGURED
                 } else {
                     VisionCapabilityStatus.NOT_TESTED
@@ -243,10 +247,10 @@ class OpenAiCompatibleProvider(
         imageBase64: String,
         mime: String
     ): ConnectionResult {
-        val model = config.visionModel.trim()
+        val model = config.effectiveVisionModel()
         if (model.isBlank()) {
             return ConnectionResult(
-                false, "未配置视觉模型",
+                false, "未配置视觉模型：填一个支持图片的模型，或把文本模型换成原生多模态模型（如 glm-5.3-flash）",
                 AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.NOT_CONFIGURED)
             )
         }
@@ -260,8 +264,10 @@ class OpenAiCompatibleProvider(
             validate(config, key, model)
             val body = JSONObject().apply {
                 put("model", model)
-                put("temperature", 0.1)
-                put("max_tokens", 300)
+                // GLM-5.3-Flash 思考不可关闭，300 token 会被思考吃完导致正文为空；
+                // 测试预算提高到 2048，并按官方推荐带 temperature/top_p/thinking。
+                putModelParams(model, temperature = 0.1, hasImage = true)
+                put("max_tokens", 2048)
                 put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON，items 数组中给出食物名称。"))
                     .put(JSONObject().put("role", "user").put("content", JSONArray()
@@ -304,8 +310,8 @@ class OpenAiCompatibleProvider(
     }
 
     private fun modelFor(request: AiRequest): String =
-        if (request.messages.hasImagePart()) request.config.visionModel.trim()
-        else request.config.textModel.trim()
+        if (request.messages.hasImagePart()) request.config.effectiveVisionModel()
+        else normalizeModelName(request.config.textModel)
 
     private fun List<AiMessage>.hasImagePart(): Boolean =
         any { message -> message.parts.any { it is AiContentPart.ImageBase64 } }
@@ -318,7 +324,7 @@ class OpenAiCompatibleProvider(
         val model = modelFor(request)
         return JSONObject().apply {
             put("model", model)
-            put("temperature", request.temperature)
+            putModelParams(model, request.temperature, request.messages.hasImagePart())
             request.maxTokens?.let { put("max_tokens", it) }
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
@@ -423,7 +429,14 @@ class OpenAiCompatibleProvider(
             result = post(config, key, withoutFormat)
         }
 
-        if (result.code !in 200..299) throw mapHttpError(result)
+        if (result.code !in 200..299) {
+            val req = runCatching { JSONObject(bodyJson) }.getOrNull()
+            throw mapHttpError(
+                result,
+                model = req?.optString("model").orEmpty(),
+                hasImage = bodyJson.contains("image_url")
+            )
+        }
         return result
     }
 
@@ -528,16 +541,55 @@ class OpenAiCompatibleProvider(
     private fun JSONObject.optIntOrNull(name: String): Int? =
         if (has(name) && !isNull(name)) optInt(name) else null
 
-    private fun mapHttpError(result: HttpResult): AiError {
+    /**
+     * 按模型代际补参数。GLM-5.3-Flash 官方推荐 temperature=1、top_p=0.95，
+     * 且思考只能开启；旧代码一律 temperature=0.1 且不带 thinking/top_p，
+     * 识图又慢又笨、测试还容易正文为空。仅图片请求套用官方参数，
+     * 文本/工具请求保持调用方温度，避免 JSON 格式被高温带偏。
+     */
+    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean) {
+        val isGlm53Flash = model.lowercase().startsWith("glm-5.3-flash")
+        if (isGlm53Flash && hasImage) {
+            put("temperature", 1.0)
+            put("top_p", 0.95)
+            put("thinking", JSONObject().put("type", "enabled").put("clear_thinking", false))
+        } else {
+            put("temperature", temperature)
+            if (isGlm53Flash) {
+                put("top_p", 0.95)
+                put("thinking", JSONObject().put("type", "enabled").put("clear_thinking", false))
+            }
+        }
+    }
+
+    private fun mapHttpError(
+        result: HttpResult,
+        model: String = "",
+        hasImage: Boolean = false
+    ): AiError {
         // 阶段 K：上游正文可能回显 Key / Token，先脱敏再进错误提示
         val detail = SecretRedactor.redact(result.body, 120)
+        val modelHint = if (model.isBlank()) "" else "（模型 $model）"
         return when (result.code) {
-            401, 403 -> AiError.InvalidApiKey()
+            401 -> AiError.InvalidApiKey()
+            403 -> AiError.Configuration(
+                "API Key 无效，或该 Key 没有模型 $model 的使用权限$modelHint。服务端：$detail"
+            )
             402 -> AiError.InsufficientBalance()
+            404 -> AiError.Configuration(
+                "模型 $model 不存在或未开通，请核对模型名拼写（智谱原生多模态填 glm-5.3-flash）。服务端：$detail"
+            )
             429 -> AiError.RateLimited(result.retryAfterSec)
             in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
-            400 -> AiError.InvalidResponse("请求参数错误：$detail")
-            else -> AiError.InvalidResponse("请求失败(${result.code})：$detail")
+            400 -> AiError.Configuration(
+                if (hasImage) {
+                    "视觉模型 $model 不接受这次图片请求，请核对模型名或换支持图片的模型" +
+                        "（如 glm-5.3-flash / glm-4v-flash）。服务端：$detail"
+                } else {
+                    "请求参数错误$modelHint：$detail"
+                }
+            )
+            else -> AiError.InvalidResponse("请求失败(${result.code})$modelHint：$detail")
         }
     }
 
@@ -577,7 +629,7 @@ class OpenAiCompatibleProvider(
         listOf(
             config.baseUrl.trim(),
             config.textModel.trim(),
-            config.visionModel.trim()
+            config.effectiveVisionModel()
         ).joinToString("|")
 
     private data class HttpResult(

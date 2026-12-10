@@ -1,6 +1,7 @@
 package com.qingji.app.data.remote
 
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.AiMessage
 import com.qingji.app.data.remote.ai.AiPrompts
@@ -202,8 +203,11 @@ class AiClient(
     private fun validateVision(config: AiConfig, key: String) {
         if (config.baseUrl.isBlank()) throw AiException("还没填 Base URL，去设置 → AI 服务配置")
         if (key.isBlank()) throw AiException("还没填 API Key，去设置 → AI 服务配置")
-        if (config.visionModel.isBlank()) {
-            throw AiException("还没填视觉模型名（要支持 image_url），去设置 → AI 服务配置")
+        if (config.effectiveVisionModel().isBlank()) {
+            throw AiException(
+                "还没配置能识图的模型：去设置 → AI 服务配置，填视觉模型，" +
+                    "或把文本模型换成原生多模态模型（如 glm-5.3-flash）"
+            )
         }
     }
 

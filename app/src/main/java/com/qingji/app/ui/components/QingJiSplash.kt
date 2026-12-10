@@ -153,13 +153,13 @@ fun QingJiSplash(
     var showTitle by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        delay(120)
+        delay(60)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 1050, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing)
         )
         showTitle = true
-        delay(400)
+        delay(250)
         onAnimationFinished()
     }
 
