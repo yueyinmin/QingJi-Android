@@ -4,9 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -433,67 +431,32 @@ fun QingJiAppRoot(
                     // 进出同节奏、零位移，转场期间两页始终占同一块区域。
                     // 一级 Tab 之间：轻微横移 10% + 淡入淡出，方向跟着手势/点击走；
                     // 其他路由（详情、弹层页）保持原来的纯淡入，不动。
+                    // Tab 切换无转场：页面背景透明，横移/淡化都会让新旧两页同屏
+                    // 重叠（真机录屏可见撕裂残留）。一级 Tab 直接切换；详情页
+                    // 进出仍用 Motion 转场，不受影响。
                     enterTransition = {
-                        val bothTabs = initialState.destination.route in tabRoutes &&
+                        if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        if (bothTabs && settings.pageTransition && navDirection != 0) {
-                            // 残影修复：只横移、不淡化。旧版 30% 横移+250ms 交叉淡化
-                            // 让新旧两页半透明重叠，掉一帧就被看成残影。
-                            slideInHorizontally(
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                initialOffsetX = { (it * 0.20f * navDirection).toInt() }
-                            )
-                        } else if (bothTabs) {
-                            fadeIn(tween(150))
-                        } else {
-                            com.qingji.app.ui.theme.Motion.pageEnter
-                        }
+                        ) androidx.compose.animation.EnterTransition.None
+                        else com.qingji.app.ui.theme.Motion.pageEnter
                     },
                     exitTransition = {
-                        val bothTabs = initialState.destination.route in tabRoutes &&
+                        if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        if (bothTabs && settings.pageTransition && navDirection != 0) {
-                            slideOutHorizontally(
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                targetOffsetX = { (-it * 0.20f * navDirection).toInt() }
-                            )
-                        } else if (bothTabs) {
-                            fadeOut(tween(150))
-                        } else {
-                            com.qingji.app.ui.theme.Motion.pageExit
-                        }
+                        ) androidx.compose.animation.ExitTransition.None
+                        else com.qingji.app.ui.theme.Motion.pageExit
                     },
-                    // V2 工单 · 返回首页动画割裂的真正根因：
-                    // goToTab() 带 popUpTo(Home) + launchSingleTop，回首页时目标
-                    // destination 已经在返回栈里（索引比当前页更小），NavHost 会把
-                    // 这次变化判定为 pop —— 于是走下面这组 popEnter/popExit，
-                    // 而它们原来是 Motion.popEnter/popExit（原地淡入淡出 150ms），
-                    // 与上面一级 Tab 的 250ms / 30% 横滑完全不是一套东西。
-                    // 修法不是调时长，而是让「一级 Tab 之间的 pop」也走同一套
-                    // 转场公式；二级页面 pop 仍旧用原来的 Motion，保持不变。
                     popEnterTransition = {
-                        val bothTabs = initialState.destination.route in tabRoutes &&
+                        if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        if (bothTabs && settings.pageTransition && navDirection != 0) {
-                            slideInHorizontally(
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                initialOffsetX = { (it * 0.20f * navDirection).toInt() }
-                            )
-                        } else {
-                            com.qingji.app.ui.theme.Motion.popEnter
-                        }
+                        ) androidx.compose.animation.EnterTransition.None
+                        else com.qingji.app.ui.theme.Motion.popEnter
                     },
                     popExitTransition = {
-                        val bothTabs = initialState.destination.route in tabRoutes &&
+                        if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        if (bothTabs && settings.pageTransition && navDirection != 0) {
-                            slideOutHorizontally(
-                                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                                targetOffsetX = { (-it * 0.20f * navDirection).toInt() }
-                            )
-                        } else {
-                            com.qingji.app.ui.theme.Motion.popExit
-                        }
+                        ) androidx.compose.animation.ExitTransition.None
+                        else com.qingji.app.ui.theme.Motion.popExit
                     }
                 ) {
                     composable(QingJiTab.Home.route) {

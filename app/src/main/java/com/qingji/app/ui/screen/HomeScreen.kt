@@ -389,9 +389,6 @@ fun HomeScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // P2：账本式小节标签（叶脉章 + 虚线），四餐即今日账本条目
-        com.qingji.app.ui.components.LedgerSectionLabel("今日账本")
-        Spacer(Modifier.height(6.dp))
         // 四餐固定顺序：早 / 午 / 晚 / 加餐
         MealRules.ALL.forEachIndexed { index, type ->
             val items = state.logs.filter { it.mealType == type }

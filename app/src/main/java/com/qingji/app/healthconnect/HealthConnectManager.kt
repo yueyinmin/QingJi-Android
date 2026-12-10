@@ -9,7 +9,12 @@ class HealthConnectManager(private val context: Context) {
     fun availability(): HealthConnectAvailability {
         if (Build.VERSION.SDK_INT < 26) return HealthConnectAvailability.UNSUPPORTED
         return try {
-            when (HealthConnectClient.getSdkStatus(context, PROVIDER_PACKAGE_NAME)) {
+            // 先查系统框架版 HC（Android 14+ 内置），再查 Google HC APK；
+            // 只查 APK 包名会让框架版设备误判为未安装。
+            when (maxOf(
+                HealthConnectClient.getSdkStatus(context),
+                HealthConnectClient.getSdkStatus(context, PROVIDER_PACKAGE_NAME)
+            )) {
                 HealthConnectClient.SDK_AVAILABLE -> HealthConnectAvailability.AVAILABLE
                 HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED ->
                     HealthConnectAvailability.PROVIDER_UPDATE_REQUIRED

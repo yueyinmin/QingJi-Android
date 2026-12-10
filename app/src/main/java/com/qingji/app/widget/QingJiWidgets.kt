@@ -369,11 +369,13 @@ class OverviewWidget : GlanceAppWidget() {
                         if (showEaten) {
                             Spacer(GlanceModifier.height(2.dp))
                             val kcalP = WidgetProgress.fraction(data.eatenKcal, data.goalKcal)
-                            Box(modifier = GlanceModifier.fillMaxWidth().height(3.dp)
-                                .background(ColorProvider(palette.greenLight)).cornerRadius(1.5.dp)) {
+                            // 轨道与营养素条同规格：主色 42% 透明底 + 实色进度，
+                            // 不用近白的 greenLight（半透明小组件上几乎看不见）。
+                            Box(modifier = GlanceModifier.fillMaxWidth().height(4.dp)
+                                .background(ColorProvider(palette.green.copy(alpha = WidgetSpec.MACRO_TRACK_ALPHA))).cornerRadius(2.dp)) {
                                 if (kcalP > 0f) Box(modifier = GlanceModifier.width(
                                     WidgetLayout.fullBarWidth(size.width) * kcalP
-                                ).height(3.dp).background(ColorProvider(palette.green)).cornerRadius(1.5.dp)) {}
+                                ).height(4.dp).background(ColorProvider(palette.green)).cornerRadius(2.dp)) {}
                             }
                         }
 
