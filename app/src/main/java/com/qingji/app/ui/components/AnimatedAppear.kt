@@ -59,12 +59,17 @@ fun AppearItem(
     index: Int = 0,
     content: @Composable () -> Unit
 ) {
-    var visible by remember { mutableStateOf(false) }
+    // 残影修复：入场淡入整个进程只播一次。切 Tab 回来页面重建时
+    // 若再逐张淡入，会和页面转场叠成拖影；之后直接显示终态。
+    var visible by remember { mutableStateOf(AppearOnce.played) }
 
     LaunchedEffect(Unit) {
-        val wait = index.coerceAtMost(Motion.MaxStaggerIndex) * Motion.StaggerStep
-        if (wait > 0) delay(wait)
-        visible = true
+        if (!AppearOnce.played) {
+            val wait = index.coerceAtMost(Motion.MaxStaggerIndex) * Motion.StaggerStep
+            if (wait > 0) delay(wait)
+            visible = true
+            AppearOnce.played = true
+        }
     }
 
     val contentAlpha by animateFloatAsState(
@@ -96,26 +101,10 @@ fun AnimatedNumber(
     Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
         AnimatedContent(
             targetState = value,
+            // 残影修复：数字只做短淡变，不再整行上下滑动（滑动+淡化叠加显糊）。
             transitionSpec = {
-                (
-                    slideInVertically(
-                        animationSpec = tween(
-                            durationMillis = Motion.Normal,
-                            easing = Motion.decelerate
-                        )
-                    ) { height -> height } + fadeIn(
-                        animationSpec = tween(durationMillis = Motion.Fast)
-                    )
-                    ) togetherWith (
-                    slideOutVertically(
-                        animationSpec = tween(
-                            durationMillis = Motion.Normal,
-                            easing = Motion.accelerate
-                        )
-                    ) { height -> -height } + fadeOut(
-                        animationSpec = tween(durationMillis = Motion.Fast)
-                    )
-                    )
+                fadeIn(animationSpec = tween(durationMillis = 120)) togetherWith
+                    fadeOut(animationSpec = tween(durationMillis = 120))
             },
             label = "number"
         ) { target ->
@@ -131,4 +120,9 @@ fun AnimatedNumber(
             )
         }
     }
+}
+
+/** 入场动画进程级开关：只在冷启动首屏播一次，避免切 Tab 重播造成残影。 */
+private object AppearOnce {
+    var played: Boolean = false
 }

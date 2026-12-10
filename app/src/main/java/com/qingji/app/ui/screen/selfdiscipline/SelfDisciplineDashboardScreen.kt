@@ -245,12 +245,14 @@ fun SelfDisciplineDashboardScreen(
                             verticalPadding = 10.dp,
                             onClick = { onOpenCheckin(goal.id) }
                         )
-                        QuickTile(
-                            label = "记冲动",
-                            modifier = Modifier.weight(1f),
-                            verticalPadding = 10.dp,
-                            onClick = { onOpenUrge(goal.id) }
-                        )
+                        if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
+                            QuickTile(
+                                label = "记冲动",
+                                modifier = Modifier.weight(1f),
+                                verticalPadding = 10.dp,
+                                onClick = { onOpenUrge(goal.id) }
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -264,14 +266,22 @@ fun SelfDisciplineDashboardScreen(
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
+                    val showsUrge = com.qingji.app.domain.SelfDisciplineContracts
+                        .showsUrgeEntry(goal.goalType)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuickTile("每日打卡", Modifier.weight(1f)) { onOpenCheckin(goal.id) }
-                        QuickTile("冲动记录", Modifier.weight(1f)) { onOpenUrge(goal.id) }
+                        if (showsUrge) {
+                            QuickTile("冲动记录", Modifier.weight(1f)) { onOpenUrge(goal.id) }
+                        } else {
+                            QuickTile("历史记录", Modifier.weight(1f)) { onOpenHistory(goal.id) }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuickTile("目标偏离", Modifier.weight(1f)) { onOpenDeviation(goal.id) }
-                        QuickTile("历史记录", Modifier.weight(1f)) { onOpenHistory(goal.id) }
+                        if (showsUrge) {
+                            QuickTile("历史记录", Modifier.weight(1f)) { onOpenHistory(goal.id) }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))

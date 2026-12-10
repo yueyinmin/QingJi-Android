@@ -6,6 +6,7 @@ import com.qingji.app.domain.memory.MemoryCategory
 import com.qingji.app.domain.memory.MemoryNote
 import com.qingji.app.domain.memory.MemoryTruth
 import java.time.LocalDate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +61,23 @@ class ContextBuilderMemoryTest {
         assertTrue(prompt.contains("长期记忆是过去保存的信息，不是本轮用户说的话"))
         assertTrue(prompt.contains("不能当事实"))
         assertTrue(prompt.contains("不要主动复述全部记忆"))
+    }
+
+    @Test
+    fun `历史对话夹在system与本轮问题之间`() {
+        val req = request(emptyList()).copy(
+            question = "那昨天呢？",
+            history = listOf(
+                ChatTurn("user", "我今天吃了多少？"),
+                ChatTurn("assistant", "今天记录了 1800 kcal。")
+            )
+        )
+        val messages = ContextBuilder().build(req, emptyList()).messages
+        assertEquals(4, messages.size)
+        assertEquals("system", messages[0].role)
+        assertEquals("user", messages[1].role)
+        assertEquals("assistant", messages[2].role)
+        assertTrue(messages[3].parts.filterIsInstance<AiContentPart.Text>()
+            .joinToString("") { it.text }.contains("那昨天呢"))
     }
 }

@@ -103,7 +103,9 @@ internal fun SelfDisciplineQuickCard(
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SelfDisciplineMenuItem("每日打卡", Icons.Outlined.CheckCircle, IconTones.Green, Modifier.weight(1f), onCheckin)
-            SelfDisciplineMenuItem("记一次冲动", Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
+            if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
+                SelfDisciplineMenuItem("记一次冲动", Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
+            }
             SelfDisciplineMenuItem("历史记录", Icons.Outlined.History, IconTones.Blue, Modifier.weight(1f), onHistory)
         }
     }

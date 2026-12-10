@@ -74,8 +74,11 @@ fun AerobicLibraryScreen(
     var sourceFilter by remember { mutableStateOf<String?>(null) }
 
     // 两套数据源合并；力量/柔韧预设必须先挡掉，再按规范化名称去重。
-    // 自有氧动作库只放系统内置动作；用户自建有氧动作走「我的自定义动作」管理页。
-    val cardioEntities = remember(all) { all.filter { it.isBuiltIn && AerobicLibrary.isAerobic(it) } }
+    // 用户自建有氧动作必须出现在记录列表并置顶——创建了却找不到是酷安用户反馈的真问题。
+    val cardioEntities = remember(all) {
+        all.filter { AerobicLibrary.isAerobic(it) }
+            .sortedWith(compareBy({ it.isBuiltIn }, { it.name }))
+    }
     val presetEntities = remember(presets) {
         presets.filter(AerobicLibrary::isAerobicPreset).map(AerobicLibrary::fromPreset)
     }
@@ -182,9 +185,13 @@ fun AerobicLibraryScreen(
                                 Text(e.name, fontSize = TextSizes.CardTitle,
                                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(
-                                    if (AerobicLibrary.presetIdOf(e.uuid) != null) "记录有氧预设 · 带 MET"
-                                    else listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
-                                        .joinToString(" · ").ifBlank { "有氧动作" },
+                                    when {
+                                        !e.isBuiltIn -> "我的 · 有氧"
+                                        AerobicLibrary.presetIdOf(e.uuid) != null -> "记录有氧预设 · 带 MET"
+                                        else -> listOf(e.primaryMuscles, e.equipment)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" · ").ifBlank { "有氧动作" }
+                                    },
                                     fontSize = TextSizes.Tiny, color = TextSecondary
                                 )
                             }

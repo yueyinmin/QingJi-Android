@@ -2,6 +2,7 @@ package com.qingji.app.ai.model
 
 import android.content.Context
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.effectiveVisionModel
 
 /**
  * QJ-HEALTH-AGENT-V6.1 · 能力验证结果持久化。
@@ -92,7 +93,7 @@ class ModelGateway(
                 streaming = true,
                 toolCalling = false,
                 jsonOutput = false,
-                imageInput = config.visionModel.isNotBlank(),
+                imageInput = config.effectiveVisionModel().isNotBlank(),
                 verifiedAt = 0L
             )
             ModelEndpoint(
@@ -101,7 +102,7 @@ class ModelGateway(
                 provider = config.provider,
                 baseUrl = config.baseUrl,
                 textModel = config.textModel,
-                visionModel = config.visionModel,
+                visionModel = config.effectiveVisionModel(),
                 enabled = config.enabled,
                 priority = index,
                 capabilities = capabilities,

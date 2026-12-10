@@ -171,6 +171,45 @@ data class Diary(
 )
 
 /**
+ * 模型名归一：用户手填时常见的少连字符写法自动纠正，
+ * 避免服务端因模型名不存在直接报错（如 glm5.3flash → glm-5.3-flash）。
+ */
+fun normalizeModelName(raw: String): String {
+    val name = raw.trim()
+    return when (name.lowercase().replace(" ", "")) {
+        "glm5.3flash" -> "glm-5.3-flash"
+        "glm5.3flashx" -> "glm-5.3-flashx"
+        "glm4vflash" -> "glm-4v-flash"
+        "glm4flash" -> "glm-4-flash"
+        else -> name
+    }
+}
+
+/** 文本模型本身是否大概率原生多模态（可直接识图）。 */
+fun looksMultimodalModel(raw: String): Boolean {
+    val name = normalizeModelName(raw).lowercase()
+    return listOf(
+        "glm-5.3-flash", "glm-4v", "qwen-vl", "qwen2-vl", "qwen2.5-vl",
+        "gpt-4o", "gpt-4.1", "gemini", "claude", "vision", "-vl", "vl-",
+        "multimodal", "pixtral", "llava"
+    ).any { name.contains(it) }
+}
+
+/**
+ * 实际用于识图的模型：
+ * 1) 填了视觉模型就用它；
+ * 2) 没填但文本模型本身原生多模态（如 glm-5.3-flash），直接用文本模型识图，
+ *    不再因为视觉字段留空就报错；
+ * 3) 都没有则返回空，由上层给出明确提示。
+ */
+fun AiConfig.effectiveVisionModel(): String {
+    val vision = normalizeModelName(visionModel)
+    if (vision.isNotBlank()) return vision
+    val text = normalizeModelName(textModel)
+    return if (looksMultimodalModel(text)) text else ""
+}
+
+/**
  * 表 7：AI 服务配置。
  * 注意：API Key 不存这张表，单独用加密的 SharedPreferences 存，
  * 因为数据库文件可能被完整备份导出，Key 不能跟着走。

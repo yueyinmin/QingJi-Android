@@ -917,16 +917,21 @@ fun ExercisePickerSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(o.name, fontSize = TextSizes.Body, color = TextPrimary)
                             Text(
-                                listOf(o.primaryMuscles, o.equipment).filter { it.isNotBlank() }
-                                    .joinToString(" · ").ifBlank {
-                                        o.met?.let { "MET $it" } ?: when (o.recordType) {
-                                            ExerciseRecordType.CARDIO -> "有氧"
-                                            ExerciseRecordType.STRENGTH -> "力量"
-                                            ExerciseRecordType.FLEXIBILITY -> "柔韧"
-                                            ExerciseRecordType.HIIT -> "间歇"
-                                            else -> "其它"
-                                        }
+                                // 原名显示，分类只做小标签；自建动作标「我的」，MET 直接可见
+                                listOfNotNull(
+                                    if (o.isCustom) "我的" else null,
+                                    when (o.recordType) {
+                                        ExerciseRecordType.CARDIO -> "有氧"
+                                        ExerciseRecordType.STRENGTH -> "力量"
+                                        ExerciseRecordType.FLEXIBILITY -> "柔韧"
+                                        ExerciseRecordType.HIIT -> "间歇"
+                                        else -> "其它"
                                     },
+                                    o.met?.let { "MET $it" },
+                                    o.primaryMuscles.takeIf { it.isNotBlank() },
+                                    o.equipment.takeIf { it.isNotBlank() }
+                                ).joinToString(" · "),
+
                                 fontSize = TextSizes.Tiny, color = TextSecondary
                             )
                         }

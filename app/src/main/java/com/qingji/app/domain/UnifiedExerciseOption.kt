@@ -21,7 +21,9 @@ data class UnifiedExerciseOption(
     val primaryMuscles: String = "",
     val englishName: String = "",
     val equipment: String = "",
-    val assetPath: String = ""
+    val assetPath: String = "",
+    /** 用户自建动作：列表置顶并标「我的」，名称原样显示。 */
+    val isCustom: Boolean = false
 ) {
     /** 是否走力量动作补记（动作库条目）。 */
     val isStrengthAction: Boolean get() = exerciseUuid != null && presetId == null
@@ -66,7 +68,8 @@ object UnifiedExerciseOptionFactory {
         uuid: String, name: String, englishName: String = "", exerciseType: String = "",
         category: String = "", isStretch: Boolean = false, recordTypeStored: String = "",
         favorite: Boolean = false, recentOrder: Int = Int.MAX_VALUE,
-        primaryMuscles: String = "", equipment: String = "", assetPath: String = ""
+        primaryMuscles: String = "", equipment: String = "", assetPath: String = "",
+        isCustom: Boolean = false, met: Double? = null
     ): UnifiedExerciseOption = UnifiedExerciseOption(
         key = "action:$uuid", name = name,
         recordType = TrainingTypeResolver.resolve(
@@ -76,15 +79,16 @@ object UnifiedExerciseOptionFactory {
         ).type,
         exerciseUuid = uuid, category = category, favorite = favorite, recentOrder = recentOrder,
         primaryMuscles = primaryMuscles, englishName = englishName,
-        equipment = equipment, assetPath = assetPath
+        equipment = equipment, assetPath = assetPath,
+        isCustom = isCustom, met = met
     )
 
-    /** 合并排序：收藏/最近优先，其余按名称；力量动作与预设不重复（同名时动作库优先）。 */
+    /** 合并排序：自建动作置顶，其次最近/收藏，其余按名称；同名时动作库优先于预设。 */
     fun merge(
         presets: List<UnifiedExerciseOption>, actions: List<UnifiedExerciseOption>
     ): List<UnifiedExerciseOption> {
         val actionNames = actions.map { it.name }.toSet()
         return (actions + presets.filterNot { it.name in actionNames })
-            .sortedWith(compareBy({ it.recentOrder }, { !it.favorite }, { it.name }))
+            .sortedWith(compareBy({ !it.isCustom }, { it.recentOrder }, { !it.favorite }, { it.name }))
     }
 }

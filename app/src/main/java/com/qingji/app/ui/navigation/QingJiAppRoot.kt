@@ -260,7 +260,7 @@ fun QingJiAppRoot(
         }
         scope.launch {
             // 动画 250ms，稍微多留一点再解锁，防止连点连切
-            kotlinx.coroutines.delay(280)
+            kotlinx.coroutines.delay(200)
             tabSwitching = false
             // V2：方向用完就归零。否则下一次系统返回 / 二级页进出时，
             // 还会拿着上一次的方向算转场，出现「方向不对」的残留问题。
@@ -437,12 +437,12 @@ fun QingJiAppRoot(
                         val bothTabs = initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
                         if (bothTabs && settings.pageTransition && navDirection != 0) {
+                            // 残影修复：只横移、不淡化。旧版 30% 横移+250ms 交叉淡化
+                            // 让新旧两页半透明重叠，掉一帧就被看成残影。
                             slideInHorizontally(
-                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                // v7：10% 位移太微弱，正常速度下感知不到（主人反馈「没有动效」）；
-                                // 加到 30% 才有明确的翻页方向感。
-                                initialOffsetX = { (it * 0.30f * navDirection).toInt() }
-                            ) + fadeIn(tween(250))
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                initialOffsetX = { (it * 0.20f * navDirection).toInt() }
+                            )
                         } else if (bothTabs) {
                             fadeIn(tween(150))
                         } else {
@@ -454,9 +454,9 @@ fun QingJiAppRoot(
                             targetState.destination.route in tabRoutes
                         if (bothTabs && settings.pageTransition && navDirection != 0) {
                             slideOutHorizontally(
-                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                targetOffsetX = { (-it * 0.30f * navDirection).toInt() }
-                            ) + fadeOut(tween(250))
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                targetOffsetX = { (-it * 0.20f * navDirection).toInt() }
+                            )
                         } else if (bothTabs) {
                             fadeOut(tween(150))
                         } else {
@@ -476,9 +476,9 @@ fun QingJiAppRoot(
                             targetState.destination.route in tabRoutes
                         if (bothTabs && settings.pageTransition && navDirection != 0) {
                             slideInHorizontally(
-                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                initialOffsetX = { (it * 0.30f * navDirection).toInt() }
-                            ) + fadeIn(tween(250))
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                initialOffsetX = { (it * 0.20f * navDirection).toInt() }
+                            )
                         } else {
                             com.qingji.app.ui.theme.Motion.popEnter
                         }
@@ -488,9 +488,9 @@ fun QingJiAppRoot(
                             targetState.destination.route in tabRoutes
                         if (bothTabs && settings.pageTransition && navDirection != 0) {
                             slideOutHorizontally(
-                                animationSpec = tween(250, easing = FastOutSlowInEasing),
-                                targetOffsetX = { (-it * 0.30f * navDirection).toInt() }
-                            ) + fadeOut(tween(250))
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                targetOffsetX = { (-it * 0.20f * navDirection).toInt() }
+                            )
                         } else {
                             com.qingji.app.ui.theme.Motion.popExit
                         }
@@ -509,6 +509,9 @@ fun QingJiAppRoot(
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            },
+                            onAddToMeal = { date, meal ->
+                                navController.navigate(QingJiRoutes.textAiContext(date, meal))
                             },
                             onOpenFasting = { navController.navigate(QingJiRoutes.Fasting) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
@@ -686,6 +689,23 @@ fun QingJiAppRoot(
                         TextAiScreen(
                             initialInput = "",
                             prefillToken = prefill,
+                            onBack = { navController.popBackStack() },
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                        )
+                    }
+                    // P1-4：餐次卡带 date+mealType 进入文字记录
+                    composable(
+                        route = QingJiRoutes.TextAiWithContext,
+                        arguments = listOf(
+                            navArgument("date") { type = NavType.StringType },
+                            navArgument("mealType") { type = NavType.StringType }
+                        )
+                    ) { entry ->
+                        TextAiScreen(
+                            initialDate = runCatching {
+                                java.time.LocalDate.parse(entry.arguments?.getString("date"))
+                            }.getOrNull(),
+                            initialMealType = entry.arguments?.getString("mealType").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
                         )

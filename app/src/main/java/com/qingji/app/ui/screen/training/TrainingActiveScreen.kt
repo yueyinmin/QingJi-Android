@@ -705,12 +705,13 @@ private fun NonStrengthEditorCard(
 
     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("$typeLabel · ${draft.name}", fontSize = TextSizes.CardTitle,
+            // 标题只显示动作原名；分类降为下方小标签，不再拼成「有氧 · 八部金刚功」
+            Text(draft.name, fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 modifier = Modifier.weight(1f))
             TextButton(onClick = onRemoveExercise) { Text("移除", color = TextSecondary) }
         }
-        Text(hint, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text("$typeLabel · $hint", fontSize = TextSizes.Tiny, color = TextSecondary)
         Spacer(Modifier.height(8.dp))
 
         // 步行类有氧：模式切换（仿「记录运动」页的时长/步数/公里）；固定器械类只有时长

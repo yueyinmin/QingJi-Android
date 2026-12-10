@@ -143,7 +143,7 @@ data class AiChatUiState(
         val WELCOME = ChatMessageUi(
             id = "welcome",
             role = ChatRole.ASSISTANT,
-            text = "你好，我是轻记 AI 管家。可以问我今天的饮食、训练或计划，我会先查本地记录再回答。"
+            text = "你好，我是轻记 AI 管家。可以直接说「中午吃了牛肉面」「喝了 300ml 水」「今天体重 60kg」，我会生成候选卡，你确认后才记下；也可以问我今天的饮食、训练或计划。"
         )
     }
 }
@@ -1414,8 +1414,30 @@ class AiChatViewModel private constructor(
             maxToolsPerRound = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 12 else 5,
             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
             allowedToolNames = allowedTools,
-            intent = intent
+            intent = intent,
+            history = recentHistory(question)
         )
+    }
+
+    /**
+     * 最近几轮对话给模型当上下文。
+     * 当前问题在发送时已先落库，persistedMessages 里包含它本身，
+     * 要把最后一条同文用户消息去掉，避免问题在请求里出现两次。
+     * 错误气泡和欢迎语不进上下文。
+     */
+    private fun recentHistory(currentQuestion: String): List<com.qingji.app.ai.agent.ChatTurn> {
+        val msgs = _uiState.value.persistedMessages
+            .filter { !it.isError && !it.pending && it.id != "welcome" && it.text.isNotBlank() }
+        val withoutCurrent = if (msgs.lastOrNull()?.let {
+                it.role == ChatRole.USER && it.text.trim() == currentQuestion.trim()
+            } == true
+        ) msgs.dropLast(1) else msgs
+        return withoutCurrent.takeLast(8).map { msg ->
+            com.qingji.app.ai.agent.ChatTurn(
+                role = if (msg.role == ChatRole.USER) "user" else "assistant",
+                text = msg.text
+            )
+        }
     }
 
     private fun observeMessages(conversationId: String) {

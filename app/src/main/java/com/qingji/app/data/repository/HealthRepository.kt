@@ -12,6 +12,8 @@ import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.SessionCalorieCalculator
 import com.qingji.app.domain.TrainingMath
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
@@ -234,7 +236,20 @@ class HealthRepository(
      * 快速路径：训练场次数 == 账本里 STRENGTH_TRAINING 行数时跳过场次补算，
      * 日常启动零成本；训练删除/新增都会让两边计数变化，自动触发重跑。
      */
-    suspend fun ensureLedgerBackfill(weightKg: Double) = db.withTransaction {
+    /**
+     * P1-5 单飞去重：冷启动 Home/Training 两个 ViewModel 各调一次，
+     * 原实现全量镜像重写两遍。进程内只跑一次（Mutex 串行 + 完成标记），
+     * 备份恢复等需要重跑的场景传 force=true。
+     */
+    suspend fun ensureLedgerBackfill(weightKg: Double, force: Boolean = false) {
+        backfillMutex.withLock {
+            if (backfillDone && !force) return
+            runLedgerBackfill(weightKg)
+            backfillDone = true
+        }
+    }
+
+    private suspend fun runLedgerBackfill(weightKg: Double) = db.withTransaction {
         // P1-04：整段补算放入同一 Room 事务，中途失败整批回滚（幂等可重跑）。
         // 1) 孤儿行清理（备份恢复/清记录后对齐）：镜像行 + 强度行
         ledgerDao.deleteOrphanExerciseLogMirrors()
@@ -368,5 +383,8 @@ class HealthRepository(
         const val SOURCE_WALKING = "WALKING"
         const val SOURCE_DEVICE_IMPORTED = "DEVICE_IMPORTED"
         const val SOURCE_MANUAL_EXERCISE = "MANUAL_EXERCISE"
+        // P1-5 单飞去重状态（进程级）
+        val backfillMutex = Mutex()
+        @Volatile var backfillDone = false
     }
 }

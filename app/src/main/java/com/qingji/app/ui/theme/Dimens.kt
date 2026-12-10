@@ -56,10 +56,10 @@ object TextSizes {
     val Body = 14.sp
 
     /** 次要说明文字 */
-    val Caption = 12.sp
+    val Caption = 13.sp // P1-2：次要说明回到 13sp，不再用 12sp 小灰字承载信息
 
     /** 最小号：角标、图例、单位 */
-    val Tiny = 11.sp
+    val Tiny = 12.sp // P1-2：最小号只用于角标/单位，12sp 为下限
 
     /** 超大数字（今日剩余、最新体重） */
     val HugeNumber = 34.sp

@@ -56,13 +56,16 @@ fun TextAiScreen(
     /** 阶段 D：AI 管家「去记一笔」深链带入的原始描述；只预填输入框，不直接写库。 */
     initialInput: String = "",
     prefillToken: String = "",
+    /** P1-4：餐次卡带入的日期/餐次（空 = 今天+按钟点猜，旧入口行为不变） */
+    initialDate: java.time.LocalDate? = null,
+    initialMealType: String = "",
     vm: TextAiViewModel = viewModel()
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     var input by remember { mutableStateOf(initialInput) }
-    var mealType by remember { mutableStateOf(MealRules.guess()) }
+    var mealType by remember { mutableStateOf(initialMealType.takeIf { MealRules.isValid(it) } ?: MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
@@ -70,7 +73,7 @@ fun TextAiScreen(
     var needClarify by remember { mutableStateOf(false) }
     val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用运动模块那套日期/时/分三列滚轮
-    var recordDate by remember { mutableStateOf(AppClock.today()) }
+    var recordDate by remember { mutableStateOf(initialDate ?: AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(prefillToken) {
@@ -137,7 +140,8 @@ fun TextAiScreen(
                                 onSuccess = { data ->
                                     items.clear()
                                     items.addAll(data.toEditableItems())
-                                    mealType = data.mealType
+                                    // P1-4：用户从餐次卡进来时已明确选了餐次，AI 猜测不覆盖
+                                    if (!MealRules.isValid(initialMealType)) mealType = data.mealType
                                     advice = data.advice
                                     needClarify = data.needClarify
                                     com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)

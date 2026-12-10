@@ -219,9 +219,7 @@ fun AddRecordSheet(
                 SheetIconCard("睡眠记录", Icons.Outlined.Bedtime, MultiColor.FastingText, Modifier.weight(1f)) {
                     go(onSleep)
                 }
-                SheetIconCard("自律管理", Icons.AutoMirrored.Outlined.AltRoute, MultiColor.QuickBook, Modifier.weight(1f)) {
-                    go(onSelfDiscipline)
-                }
+                // P1-4 瘦身：删与「每日打卡」同页的重复「自律管理」入口（每日打卡即达）
             }
 
             // ---------- D. 运动与身体区：按用户要求恢复两张直达卡 ----------
@@ -236,13 +234,9 @@ fun AddRecordSheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("记录体重", "⚖️", MultiColor.Weight, Modifier.weight(1f)) {
-                    go(onWeight)
-                }
-                SheetWideCard("体型照片", "📸", MultiColor.QuickBook, Modifier.weight(1f)) {
-                    go(onBodyPhoto)
-                }
+            // P1-4 瘦身：删假直达「体型照片」（只跳进展页顶），进展页内仍可达
+            SheetWideCard("记录体重", "⚖️", MultiColor.Weight, Modifier.fillMaxWidth()) {
+                go(onWeight)
             }
 
             // QJ-HEALTH-DATE-WATER-004：删掉底部常驻 X 关闭键，压缩弹窗高度。

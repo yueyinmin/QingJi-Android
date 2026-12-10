@@ -1,6 +1,7 @@
 package com.qingji.app.ai.model
 
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.data.remote.ai.AiProviderCapabilities
 import com.qingji.app.data.remote.ai.VisionCapabilityStatus
 
@@ -34,7 +35,7 @@ object ModelEndpointMapper {
         provider = config.provider,
         baseUrl = config.baseUrl,
         textModel = config.textModel,
-        visionModel = config.visionModel,
+        visionModel = config.effectiveVisionModel(),
         // V6.1：enabled 只表达用户开关；「有没有 Key」由 hasKey 单独表达。
         // 之前把两者与在一起，导致用户打开开关但还没填 Key 时，
         // 路由报 ALL_DISABLED（「所有服务都关闭」）——原因说错了，用户去改开关也修不好。

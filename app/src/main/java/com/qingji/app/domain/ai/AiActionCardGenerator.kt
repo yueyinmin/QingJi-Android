@@ -139,6 +139,39 @@ object AiActionCardGenerator {
         return match?.groupValues?.get(1)?.toDoubleOrNull() ?: 250.0
     }
 
+    /**
+     * 从原话解析相对日期：「昨天喝了 500ml」不能记到今天。
+     * 只认明确的相对词，不猜具体日期。
+     */
+    internal fun dateForQuestion(q: String): java.time.LocalDate {
+        val today = AppClock.today()
+        return when {
+            q.contains("前天") -> today.minusDays(2)
+            q.contains("昨天") || q.contains("昨晚") || q.contains("昨日") -> today.minusDays(1)
+            q.contains("明天") || q.contains("明早") -> today.plusDays(1)
+            else -> today
+        }
+    }
+
+    private fun dateLabel(q: String): String = when {
+        q.contains("前天") -> "前天"
+        q.contains("昨天") || q.contains("昨晚") || q.contains("昨日") -> "昨天"
+        q.contains("明天") || q.contains("明早") -> "明天"
+        else -> "今天"
+    }
+
+    /**
+     * 餐次识别补口语说法：「晚上吃了牛肉面」以前只认「晚餐」字面词，
+     * 会被默认记成午餐。顺序上夜宵优先于晚上，避免「夜宵」被晚餐吞掉。
+     */
+    internal fun mealForQuestion(q: String): String? = when {
+        Regex("夜宵|加餐|下午茶|零食").containsMatchIn(q) -> "snack"
+        Regex("早餐|早上|早晨|今早|明早").containsMatchIn(q) -> "breakfast"
+        Regex("晚餐|晚上|傍晚|今晚|昨晚").containsMatchIn(q) -> "dinner"
+        Regex("午餐|中午|中饭|午饭").containsMatchIn(q) -> "lunch"
+        else -> null
+    }
+
     /** V2：AI 新增自定义力量动作候选。缺少字段时由卡片提示补充，不猜值。 */
     fun forCustomStrengthExercise(question: String, answer: String): Generated? {
         if (!isCustomExerciseCreateIntent(question)) return null
@@ -307,7 +340,7 @@ object AiActionCardGenerator {
     fun forBusinessAction(question: String, answer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
         if (isQueryQuestion(question)) return null
-        val date = AppClock.today().toString()
+        val date = dateForQuestion(question).toString()
 
         if (Regex("喝.*水|饮水|水.*毫升|水.*ml", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
             // “多喝水有好处”不是写请求；有份量或明确写意图才生成卡片。
@@ -316,7 +349,8 @@ object AiActionCardGenerator {
             ) return null
             val ml = Regex("(\\d+)\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toIntOrNull() ?: 200
             return Generated(
-                AiActionCardPayload("WATER_ADD", "", "记录饮水", "新增 $ml ml 饮水；按增量记录，不覆盖全天总量。", "PENDING", "{}"),
+                AiActionCardPayload("WATER_ADD", "", "记录饮水", "新增 $ml ml 饮水（${dateLabel(question)}）；按增量记录，不覆盖全天总量。" +
+                    if (Regex("\\d+\\s*(?:毫升|ml)", RegexOption.IGNORE_CASE).containsMatchIn(question)) "" else "没说喝多少，按默认 200ml，可改。", "PENDING", "{}"),
                 "WATER_ADD", "water_log", "water-record",
                 JSONObject().put("date", date).put("ml", ml).toString(),
                 "用户明确表示新增饮水；使用现有累加逻辑。"
@@ -428,7 +462,7 @@ object AiActionCardGenerator {
             items.put(WorkoutItem.toJson(item))
         }
         val after = JSONObject()
-            .put("date", AppClock.today().toString())
+            .put("date", dateForQuestion(question).toString())
             .put("durationMinutes", 0)
             .put("note", "根据上一轮训练计划预填；实际重量与次数请确认。")
             .put("weightKg", 0.0)
@@ -438,7 +472,7 @@ object AiActionCardGenerator {
             payload = AiActionCardPayload(
                 actionType = "TRAINING_RECORD_CREATE",
                 proposalId = "",
-                title = "计入今日训练记录",
+                title = "计入${dateLabel(question)}训练记录",
                 summary = "动作：${names.joinToString("、")}。目标 3 组 × 10 次，重量未填；确认前请按实际完成情况修改。",
                 status = "PENDING",
                 payloadJson = JSONObject().put("exercises", org.json.JSONArray().also { arr -> names.forEach { arr.put(it) } }).toString()
@@ -455,7 +489,7 @@ object AiActionCardGenerator {
         "记下来", "记录一下", "记一下", "记一笔", "帮我记", "帮我记录", "计入", "记录到",
         "添加", "加入", "加到", "吃了", "吃了一碗", "吃了一份", "喝了", "来一份", "吃个", "吃点"
     ).any { q.contains(it) }
-    private fun hasMeal(q: String): Boolean = Regex("早餐|午餐|晚餐|加餐").containsMatchIn(q)
+    private fun hasMeal(q: String): Boolean = mealForQuestion(q) != null
     private fun hasAmount(q: String): Boolean = Regex("\\d+\\s*(?:克|g)|一碗|一份|一个|一杯|半碗|半份", RegexOption.IGNORE_CASE).containsMatchIn(q)
 
     fun forCustomFood(question: String, answer: String): Generated? {
@@ -509,17 +543,15 @@ object AiActionCardGenerator {
                 .containsMatchIn(question)) return null
         val foodName = foodNameFromQuestion(question) ?: return null
         if (foodName in setOf("了", "一碗", "一份", "一个", "一杯", "半碗", "半份")) return null
-        val meal = when {
-            question.contains("早餐") -> "breakfast"
-            question.contains("晚餐") -> "dinner"
-            question.contains("加餐") -> "snack"
-            else -> "lunch"
-        }
+        val meal = mealForQuestion(question) ?: "lunch"
         val name = foodName
-        val kcalPerServing = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
-            .find(answer)?.groupValues?.get(1)?.toDoubleOrNull() ?: 400.0
+        val kcalFromAnswer = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
+            .find(answer)?.groupValues?.get(1)?.toDoubleOrNull()
+        val kcalPerServing = kcalFromAnswer ?: 400.0
+        val gramsExplicit = Regex("\\d+(?:\\.\\d+)?\\s*(?:克|g)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(question)
         val after = JSONObject()
-            .put("date", java.time.LocalDate.now().toString())
+            .put("date", dateForQuestion(question).toString())
             .put("mealType", meal)
             .put("foodName", name)
             .put("grams", gramsFromQuestion(question))
@@ -535,8 +567,14 @@ object AiActionCardGenerator {
         return Generated(
             payload = AiActionCardPayload(
                 actionType = "FOOD_LOG_ADD", proposalId = "",
-                title = "记录到$label：$name",
-                summary = "估算 ${round1(kcalPerServing)} kcal。日期、餐次与份量按卡片数据写入。",
+                title = "记录到${dateLabel(question)}$label：$name",
+                summary = buildString {
+                    append("估算 ${round1(kcalPerServing)} kcal")
+                    if (kcalFromAnswer == null) append("（默认估算，可改）")
+                    append("。")
+                    if (!gramsExplicit) append("没说份量，按默认 250g，可改。")
+                    if (mealForQuestion(question) == null) append("没说哪一餐，先按午餐，可改。")
+                },
                 status = "PENDING",
                 payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
             ),
