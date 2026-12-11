@@ -53,7 +53,8 @@
 1. **装包**：从 [Releases](https://github.com/yueyinmin/QingJi-Android/releases/latest) 下载最新 APK，覆盖安装即可升级。之前装过 debug 包需先卸载（签名不同）。
 2. **走 5 步引导**：选目标（减脂 / 增肌 / 保持）、填性别年龄身高体重、选活动量，热量和营养目标当场算出，之后可在「我的 → 我的目标」修改。
 3. **想用 AI，先配 Key**：「设置 → 设备与数据 → AI 服务配置」，内置 DeepSeek、通义千问、Kimi、智谱、硅基流动、豆包、OpenAI 七家预设 + 自定义 OpenAI 兼容接口。Key 用硬件加密单独存，不写日志、不上传、不进备份。
-   - 注意：DeepSeek 没有视觉模型，只能做文字识别。拍照识别请用通义 `qwen-vl-plus`、Kimi 视觉版、智谱 `glm-4v-flash`、硅基流动 `Qwen/Qwen2-VL-7B-Instruct` 或 OpenAI `gpt-4o-mini`。
+   - 注意：DeepSeek 没有视觉模型，只能做文字识别。拍照识别请用通义 `qwen-vl-plus`、Kimi 视觉版、硅基流动 `Qwen/Qwen2-VL-7B-Instruct` 或 OpenAI `gpt-4o-mini`。
+   - 智谱用户按版本区分：**v1.4.7（当前正式版）**视觉模型填 `glm-4v-flash`；**ci-latest / 下一正式版起**文本模型填 `glm-5.3-flash`、视觉模型留空即可（该模型原生支持识图），`glm-4v-flash` 可作为更便宜的备选。
 4. **不配 Key 也能用**：食物库支持中文、别名、拼音首字母（`sp` 找薯片）和全拼搜索。
 5. **换手机前先导出**：「设置 → 设备与数据 → 数据导入与导出」。
 
