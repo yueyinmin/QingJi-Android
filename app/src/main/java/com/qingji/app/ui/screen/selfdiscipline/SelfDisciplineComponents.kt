@@ -164,9 +164,14 @@ fun MultiSelectChips(
 fun StatusSegmented(
     selected: String,
     onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    habit: Boolean = false
 ) {
-    val items = listOf(
+    val items = if (habit) listOf(
+        SelfDisciplineContracts.STATUS_ON_TARGET to "已完成",
+        SelfDisciplineContracts.STATUS_OFF_TARGET to "未完成",
+        SelfDisciplineContracts.STATUS_SKIP to "暂不记录"
+    ) else listOf(
         SelfDisciplineContracts.STATUS_ON_TARGET to "符合目标",
         SelfDisciplineContracts.STATUS_OFF_TARGET to "目标偏离",
         SelfDisciplineContracts.STATUS_SKIP to "暂不记录"

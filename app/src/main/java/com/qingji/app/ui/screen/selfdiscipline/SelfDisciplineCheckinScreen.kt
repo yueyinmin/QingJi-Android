@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,10 @@ fun SelfDisciplineCheckinScreen(
     onSaved: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val goals by vm.goals.collectAsState(initial = emptyList())
+    val goal = goals.firstOrNull { it.id == goalId }
+    // 习惯养成/自定义：正向打卡，不套冲动管理表单
+    val habit = goal != null && !SelfDisciplineContracts.showsUrgeEntry(goal.goalType)
 
     var date by remember { mutableStateOf(LocalDate.now()) }
     var status by remember { mutableStateOf(SelfDisciplineContracts.STATUS_ON_TARGET) }
@@ -151,7 +156,7 @@ fun SelfDisciplineCheckinScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "一键打卡：今天符合目标",
+                        if (habit) "一键打卡：今天已完成" else "一键打卡：今天符合目标",
                         fontSize = TextSizes.Body,
                         fontWeight = FontWeight.Medium,
                         color = QingJiGreen
@@ -169,7 +174,7 @@ fun SelfDisciplineCheckinScreen(
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(10.dp))
-                StatusSegmented(selected = status, onSelect = { status = it })
+                StatusSegmented(selected = status, onSelect = { status = it }, habit = habit)
                 Spacer(Modifier.height(16.dp))
 
                 Text("情绪（可选）", fontSize = TextSizes.Body, color = TextPrimary)
@@ -185,6 +190,7 @@ fun SelfDisciplineCheckinScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
+                if (!habit) {
                 Text("冲动程度（可选）", fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 LevelPicker(
@@ -218,6 +224,7 @@ fun SelfDisciplineCheckinScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
+                }
                 LabeledTextField(
                     label = "备注（可选）",
                     value = note,
