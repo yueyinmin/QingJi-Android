@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.ai.proposal.ProposalUiRules
 import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.data.local.ai.AiProposalEntity
+import com.qingji.app.domain.MealRules
+import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.SecondaryButton
@@ -54,17 +56,23 @@ fun FoodLogActionCard(
     onEditAndConfirm: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val initial = remember(proposal.id) { runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: JSONObject() }
+    val cardKey = "${proposal.id}:${proposal.updatedAt}"
+    val initial = remember(cardKey) { runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: JSONObject() }
     val baseGrams = initial.optDouble("grams", 0.0).takeIf { it > 0 } ?: 1.0
     val baseKcal = initial.optDouble("kcal", 0.0)
     val baseProtein = initial.optDouble("proteinG", 0.0)
     val baseCarb = initial.optDouble("carbG", 0.0)
     val baseFat = initial.optDouble("fatG", 0.0)
 
-    var name by remember(proposal.id) { mutableStateOf(initial.optString("foodName").ifBlank { "未命名食物" }) }
-    var gramsText by remember(proposal.id) { mutableStateOf(baseGrams.toInt().toString()) }
-    var error by remember(proposal.id) { mutableStateOf<String?>(null) }
-    var confirming by remember(proposal.id) { mutableStateOf(false) }
+    var name by remember(cardKey) { mutableStateOf(initial.optString("foodName").ifBlank { "未命名食物" }) }
+    var gramsText by remember(cardKey) {
+        mutableStateOf(if (baseGrams % 1.0 == 0.0) baseGrams.toInt().toString() else baseGrams.toString())
+    }
+    var mealType by remember(cardKey) {
+        mutableStateOf(initial.optString("mealType").takeIf { MealRules.isValid(it) } ?: MealRules.LUNCH)
+    }
+    var error by remember(cardKey) { mutableStateOf<String?>(null) }
+    var confirming by remember(cardKey) { mutableStateOf(false) }
     val executed = proposal.status == com.qingji.app.ai.proposal.ProposalStatus.EXECUTED
 
     val grams = gramsText.toDoubleOrNull()
@@ -76,24 +84,15 @@ fun FoodLogActionCard(
     val source = initial.optString("nutritionSource").ifBlank { "estimate" }
 
     fun buildAfterJson(): String? {
-        val g = grams
-        if (g == null || g <= 0 || !g.isFinite()) {
-            error = "份量必须大于 0"
-            return null
+        val json = buildFoodLogAfterJson(initial, name, grams, mealType)
+        if (json == null) {
+            error = when {
+                name.isBlank() -> "食物名称不能为空"
+                !MealRules.isValid(mealType) -> "餐次不正确"
+                else -> "份量必须大于 0"
+            }
         }
-        if (name.isBlank()) {
-            error = "食物名称不能为空"
-            return null
-        }
-        return JSONObject(initial.toString()).apply {
-            put("foodName", name.trim())
-            put("grams", g)
-            put("kcal", round1(kcal))
-            put("proteinG", round1(protein))
-            put("carbG", round1(carb))
-            put("fatG", round1(fat))
-            put("nutritionSource", source)
-        }.toString()
+        return json
     }
 
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
@@ -114,8 +113,15 @@ fun FoodLogActionCard(
                 OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text("份量（g）") }, singleLine = true,
                     modifier = Modifier.weight(1f), enabled = !busy)
                 Spacer(Modifier.width(8.dp))
-                Text("${initial.optString("mealType").ifBlank { "待确认" }}\n${initial.optString("date").ifBlank { "日期待确认" }}",
+                Text(initial.optString("date").ifBlank { "日期待确认" },
                     fontSize = 11.sp, color = TextSecondary)
+            }
+            Spacer(Modifier.height(8.dp))
+            // P1-6：餐次确认前可改（克数此前已可改）；只写回 afterJson 既有字段
+            if (executed) {
+                Text("餐次：${MealRules.label(mealType)}", fontSize = 12.sp, color = TextSecondary)
+            } else {
+                MealSelector(selected = mealType, onSelect = { mealType = it })
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -129,7 +135,7 @@ fun FoodLogActionCard(
             error?.let { Text(it, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545)) }
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text("✓ 已记录到${initial.optString("mealType").ifBlank { "对应餐次" }}，可在首页查看", fontSize = 12.sp, color = QingJiGreenDark)
+                Text("✓ 已记录到${MealRules.label(mealType)}，可在首页查看", fontSize = 12.sp, color = QingJiGreenDark)
             } else {
                 PrimaryButton(text = if (confirming) "正在保存…" else "确认记录", enabled = !busy && !confirming, onClick = {
                     val json = buildAfterJson() ?: return@PrimaryButton
@@ -156,3 +162,28 @@ private fun MacroValue(label: String, value: String, unit: String, color: androi
 }
 
 private fun round1(v: Double): Double = Math.round(max(0.0, v) * 10) / 10.0
+
+/**
+ * P1-6 纯函数：把用户在候选卡上改的名称/克数/餐次写回 afterJson。
+ * 营养按克数比例本地重算；未编辑字段（date/time 等）原样保留。
+ * 非法输入返回 null。AI 写入权限不变：仍须用户确认、走 PENDING 提案执行。
+ */
+internal fun buildFoodLogAfterJson(
+    initial: JSONObject, name: String, grams: Double?, mealType: String
+): String? {
+    if (name.isBlank() || !MealRules.isValid(mealType)) return null
+    val g = grams ?: return null
+    if (g <= 0 || !g.isFinite()) return null
+    val baseGrams = initial.optDouble("grams", 0.0).takeIf { it > 0 } ?: 1.0
+    val ratio = g / baseGrams
+    return JSONObject(initial.toString()).apply {
+        put("foodName", name.trim())
+        put("mealType", mealType)
+        put("grams", g)
+        put("kcal", round1(initial.optDouble("kcal", 0.0) * ratio))
+        put("proteinG", round1(initial.optDouble("proteinG", 0.0) * ratio))
+        put("carbG", round1(initial.optDouble("carbG", 0.0) * ratio))
+        put("fatG", round1(initial.optDouble("fatG", 0.0) * ratio))
+        if (!has("nutritionSource")) put("nutritionSource", "estimate")
+    }.toString()
+}
