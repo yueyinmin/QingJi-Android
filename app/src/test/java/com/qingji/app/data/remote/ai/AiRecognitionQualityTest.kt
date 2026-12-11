@@ -73,9 +73,9 @@ class AiRecognitionQualityTest {
     @Test
     fun `提示词明确多菜独立且禁止编造营养`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/data/remote/ai/AiPrompts.kt")
-        assertTrue(source.contains("禁止凭空编造精确数字"))
+        assertTrue(source.contains("禁止编造精确数字"))
         assertTrue(source.contains("nutrition_source"))
-        assertTrue(source.contains("默认按用户能理解的“整体的一餐/一盘菜”记录"))
+        assertTrue(source.contains("默认按整体一餐/一盘菜记录"))
         assertTrue(source.contains("拆不出来不是失败"))
     }
 
