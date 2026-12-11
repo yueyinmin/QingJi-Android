@@ -48,47 +48,23 @@ import kotlinx.coroutines.flow.flowOf
 internal fun SelfDisciplineQuickCard(
     vm: SelfDisciplineViewModel,
     onOpen: () -> Unit,
-    onCheckin: () -> Unit,
-    onUrge: () -> Unit,
-    onHistory: () -> Unit
+    onCheckin: (Long) -> Unit,
+    onUrge: (Long) -> Unit,
+    onHistory: (Long) -> Unit
 ) {
-    val primary by vm.primaryGoal.collectAsState()
-    val stats by vm.stats.collectAsState()
-    val checkinsFlow = remember(primary?.id) {
-        primary?.let { vm.observeCheckins(it.id) } ?: flowOf(emptyList())
-    }
-    val checkins by checkinsFlow.collectAsState(initial = emptyList())
-
-    val goal = primary ?: return
-    val todayStatus = checkins.firstOrNull { it.localDate == LocalDate.now() }?.status
+    // 全部目标都显示：建了几个打卡，首页就有几块，不再只露主要目标。
+    val goals by vm.goals.collectAsState(initial = emptyList())
+    if (goals.isEmpty()) return
 
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "今日自律",
-                    fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(goal.title, fontSize = TextSizes.Caption, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "已坚持 ${stats.currentDays} 天",
-                        fontSize = TextSizes.Caption,
-                        fontWeight = FontWeight.Medium,
-                        color = QingJiGreen
-                    )
-                    Text("  ·  ", fontSize = TextSizes.Caption, color = TextSecondary)
-                    Text(
-                        if (todayStatus == null) "今天还没记录" else "今天：${statusLabelOf(todayStatus)}",
-                        fontSize = TextSizes.Caption,
-                        color = if (todayStatus == null) TextSecondary else QingJiGreen
-                    )
-                }
-            }
+            Text(
+                "今日自律",
+                fontSize = TextSizes.CardTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
             Text(
                 "查看全部 ›",
                 fontSize = TextSizes.Caption,
@@ -99,15 +75,53 @@ internal fun SelfDisciplineQuickCard(
                     .padding(horizontal = 6.dp, vertical = 4.dp)
             )
         }
-
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SelfDisciplineMenuItem("每日打卡", Icons.Outlined.CheckCircle, IconTones.Green, Modifier.weight(1f), onCheckin)
-            if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
-                SelfDisciplineMenuItem("记一次冲动", Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
-            }
-            SelfDisciplineMenuItem("历史记录", Icons.Outlined.History, IconTones.Blue, Modifier.weight(1f), onHistory)
+        goals.forEachIndexed { index, goal ->
+            if (index > 0) Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
+            GoalQuickSection(
+                vm = vm,
+                goal = goal,
+                onCheckin = { onCheckin(goal.id) },
+                onUrge = { onUrge(goal.id) },
+                onHistory = { onHistory(goal.id) }
+            )
         }
+    }
+}
+
+@Composable
+private fun GoalQuickSection(
+    vm: SelfDisciplineViewModel,
+    goal: com.qingji.app.data.local.entity.SelfDisciplineGoalEntity,
+    onCheckin: () -> Unit,
+    onUrge: () -> Unit,
+    onHistory: () -> Unit
+) {
+    val checkinsFlow = remember(goal.id) { vm.observeCheckins(goal.id) }
+    val checkins by checkinsFlow.collectAsState(initial = emptyList())
+    val todayStatus = checkins.firstOrNull { it.localDate == LocalDate.now() }?.status
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            goal.title,
+            fontSize = TextSizes.Caption,
+            fontWeight = FontWeight.Medium,
+            color = TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            if (todayStatus == null) "今天还没记录" else "今天：${statusLabelOf(todayStatus)}",
+            fontSize = TextSizes.Caption,
+            color = if (todayStatus == null) TextSecondary else QingJiGreen
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SelfDisciplineMenuItem("每日打卡", Icons.Outlined.CheckCircle, IconTones.Green, Modifier.weight(1f), onCheckin)
+        if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
+            SelfDisciplineMenuItem("记一次冲动", Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
+        }
+        SelfDisciplineMenuItem("历史记录", Icons.Outlined.History, IconTones.Blue, Modifier.weight(1f), onHistory)
     }
 }
 
