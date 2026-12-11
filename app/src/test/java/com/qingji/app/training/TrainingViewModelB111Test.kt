@@ -89,6 +89,8 @@ class TrainingViewModelB111Test {
         val first = CompletableDeferred<Boolean>()
         val second = CompletableDeferred<Boolean>()
         vm.save { first.complete(it) }   // 第一次抢到锁，卡在 gate
+        // 等第一次确实进入保存中再触发第二次，避免调度竞态（CI 偶发）
+        withTimeout(5_000) { while (!vm.isSaving.value) delay(10) }
         vm.save { second.complete(it) }   // 第二次应立即被拒
 
         assertFalse("第二次保存必须被互斥拒绝", withTimeout(2_000) { second.await() })
