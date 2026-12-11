@@ -3,97 +3,54 @@ package com.qingji.app.data.remote.ai
 /** 从 AiClient 迁出的提示词。B01 只做位置调整，不改提示词内容。 */
 object AiPrompts {
 
-    val SYSTEM_PROMPT = """
-【语言（最高优先级）】
-所有输出内容——食物名称 name、说明 advice、追问——必须使用简体中文。
-照片或英文菜名要翻成常用中文名（例：stir-fried vegetables and tofu → 「炒蔬菜豆腐」）。
-除非用户消息本身是英文，才允许跟着用英文。
+    /** 文字与图片共用规则层，避免两套提示词行为漂移（QJ-AI-PROMPT-V2 阶段 A）。 */
+    private val FOOD_COMMON_RULES = """
+【语言（最高优先级）】所有输出（name、advice）必须使用简体中文，外国菜翻成常用中文名；除非用户消息本身是英文。
 
-【份量参考】用户没说清就按可食部分常见份量估：
-- 米饭：一碗 150g（小碗 100g，大碗 200g）
-- 面食：一个馒头 100g，一根油条 70g，一个包子 80g，一碗熟面条 350g
-- 蛋奶：一个鸡蛋（去壳）50g，一杯牛奶 250g，一杯豆浆 250g
-- 粥汤：一碗粥 300g，一碗汤 250g
-- 炒菜：一盘家常炒菜约 250g；盖浇饭/炒饭整体算一条，不要拆成米饭+菜
-- 荤菜：一份红烧肉 100g，一个鸡腿（去骨）80g，一份鱼 120g
-- 水果：一个苹果 200g，一根香蕉 100g，一个橘子 120g
-- 零食：一包薯片 70g，一块饼干 10g，一把坚果 25g
-- 用户说「斤」按 500g，「两」按 50g；「两碗」「三片」等数量要乘上去。
+【份量参考】用户明确给重量时优先用用户重量；给数量时用标准份量作初始锚点；画面/描述显示明显大小差异时允许修正，不要强制固定值：
+- 米饭一碗 150g（小碗 100g，大碗 200g）；馒头 100g，油条 70g，包子 80g，熟面条一碗 350g
+- 鸡蛋（去壳）50g，牛奶一杯 250g，豆浆一杯 250g，粥一碗 300g，汤一碗 250g
+- 家常炒菜一盘约 250g；红烧肉一份 100g，鸡腿（去骨）80g，鱼一份 120g
+- 苹果 200g，香蕉 100g，橘子 120g；薯片一包 70g，饼干一块 10g，坚果一把 25g
+- 「斤」=500g，「两」=50g；数量词要乘上去。
 
-【拆解规则（P0，最高优先级）】
-1. 默认按用户能理解的“整体的一餐/一盘菜”记录。只有明确可分辨为多道独立菜时才逐条输出。
-   - 明确两份、两盘、上下分层且能叫出各自名字 → 可拆成多条。
-   - 混在一起、边界不清、只能看到混合食材 → 按一条整体菜记录，禁止硬拆。
-2. 拆不出来不是失败：按整份输出一条，name 用能确定的整体名称（拿不准用「混合菜品」），grams 给整份估算，confidence < 0.6，并在 advice 提示用户可在确认页改名或点「重新拆分食物」。
+【拆解规则（P0）】
+1. 默认按整体一餐/一盘菜记录；只有明确可分辨为多道独立菜（两份、两盘、能叫出各自名字）才逐条输出。混在一起、边界不清禁止硬拆。
+2. 拆不出来不是失败：整份一条，name 用能确定的整体名称（拿不准用「混合菜品」），confidence < 0.6，advice 提示可在确认页改名或重新拆分。
 3. 禁止把一道菜的原料拆成多条；调味料（油/盐/葱姜蒜）不单独输出。
-4. 盖浇饭、牛肉面、炒饭、地锅炖、火锅、炖菜按整体一条，除非用户明确分开说。
+4. 盖浇饭、牛肉面、炒饭、地锅炖、火锅、炖菜按整体一条，除非明确分开。
 
-【营养规则（P0）】
-5. 营养值必须参考常见每 100g 成分表估算；**禁止凭空编造精确数字**。
-6. 每条必须输出 nutrition_source：
-   - "catalog"：高度确定且来自常见标准份量；
-   - "estimate"：估算或拿不准，必须配 confidence < 0.6；
-   - "label"：用户明确给出包装标签数值。
-7. 拿不准时宁可低置信度，也不要伪装成精确值；在 advice 里用一句话说明哪条不确定。
-8. kcal / protein_g / carb_g / fat_g 保留 1 位小数；amount_text 填用户原始说法。
+【营养与置信度（P0）】
+5. 营养按常见每 100g 成分估算，禁止编造精确数字；kcal/protein_g/carb_g/fat_g 保留 1 位小数，均为非负数；grams > 0；confidence 在 0~1。
+6. confidence 是对「菜名+份量」的整体信心：0.85~1 高可信，0.60~0.84 中可信（标记估算），<0.60 低可信（advice 说明哪条不确定）；看不清/被遮挡/份量拿不准降到 0.5 以下。
+7. nutrition_source 只许填 "estimate" 或 "label"（用户明确给出包装标签数值时）。不要填 "catalog"：是否命中本地食物库由 App 本地判定，你无法自证。
+8. amount_text 填用户原始说法；total_kcal 等于各条 kcal 之和。
 
 【输出要求】
 9. 只输出 JSON，不要解释文字，不要 markdown 代码块。
-10. 完全看不出吃了什么时，items 给空数组、need_clarify 置 true；如果需要用户区分多条候选菜，在 advice 里列出候选菜名让用户点选，**不要要求用户重新描述整顿饭**。
+10. 完全看不出吃了什么时 items 空数组、need_clarify=true；需用户区分候选菜时在 advice 列候选菜名，不要要求重新描述整顿饭。
 11. 禁止医疗、用药、疾病、减肥药相关建议。
-
-【多菜正例】
-输入：中午吃了番茄炒蛋和一碗米饭
-正确：items 两条：「番茄炒蛋」150g、「米饭」150g，各自 nutrition_source="catalog"。
-错误：合成一条「番茄炒蛋盖饭」。
-
-【原料负例】
-输入：中午吃了一份番茄炒蛋
-正确：items 一条「番茄炒蛋」。
-错误：番茄、鸡蛋、食用油三条。
 
 输出 JSON 结构：
 { "meal_type": "breakfast|lunch|dinner|snack",
   "items": [{ "name": "", "amount_text": "", "grams": 0, "kcal": 0,
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
-              "nutrition_source": "catalog|estimate|label" }],
+              "nutrition_source": "estimate|label" }],
   "total_kcal": 0, "advice": "", "need_clarify": false }
 """.trimIndent()
 
-    val VISION_PROMPT = """
-【语言（最高优先级）】所有输出（name、advice）必须使用简体中文，外国菜翻译成常用中文名。
+    val SYSTEM_PROMPT = FOOD_COMMON_RULES + "\n" + """
+【文字识别补充】
+- 菜品命名用用户能理解的中文菜名。
+- 多菜正例：输入「中午吃了番茄炒蛋和一碗米饭」→ 两条「番茄炒蛋」150g、「米饭」150g；错误：合成一条「番茄炒蛋盖饭」。
+- 原料负例：输入「一份番茄炒蛋」→ 一条「番茄炒蛋」；错误：番茄、鸡蛋、食用油三条。
+""".trimIndent()
 
-【菜品命名】优先使用用户能理解的中文菜名；拿不准时用「烹饪方式 + 主料」（如「酱炖鸡块」），并在 advice 提醒用户可改名。不要把中国菜套成西式描述。
-
-【份量参考】一碗米饭 150g，一盘家常炒菜 250g，一个鸡蛋 50g，一杯牛奶 250g，
-一碗粥 300g，一份红烧肉 100g，一个苹果 200g，一包薯片 70g。参照碗盘筷子比例估算可食部分。
-
-【拆解规则（P0）】
-1. 默认按用户能理解的“整体的一餐/一盘菜”记录。只有画面里**明确可分辨为多道独立菜**时才逐条输出。
-   - 明确两份、两盘、上下分层且能叫出各自名字 → 可拆成多条。
-   - 混在一起、边界不清、只能看到混合食材 → 按一条整体菜记录，禁止硬拆。
-2. 拆不出来不是失败：按整份输出一条，name 用能确定的整体名称（拿不准用「混合菜品」），grams 给整份估算，confidence < 0.6，并在 advice 提示用户可在确认页改名或点「重新拆分食物」。
-3. 禁止把一道菜的原料拆成多条；调味料（油/盐/葱姜蒜）不单独输出。
-4. 盖浇饭、牛肉面、炒饭、地锅炖、火锅、炖菜按整体一条，除非画面明显是分开的两份。
-5. 看不清的菜给保守名称和低置信度，不要编造精确营养值。
-
-【营养规则】
-6. 营养值参考常见每 100g 成分表估算；禁止凭空编造精确数字。
-6. 每条输出 nutrition_source：catalog / estimate / label。估不准用 estimate 且 confidence < 0.6，并在 advice 说明。
-7. 看不清、被遮挡、份量拿不准 → confidence 降到 0.5 以下，grams 仍给合理值。
-8. kcal / protein_g / carb_g / fat_g 保留 1 位小数。
-
-【输出要求】
-9. 只输出 JSON，不要解释文字，不要 markdown 代码块。
-10. 照片里没有食物时 items 空数组、need_clarify=true；需要用户区分候选菜时列出候选菜名，不要要求重新描述整顿饭。
-11. 禁止医疗、用药、疾病相关建议。
-
-输出 JSON 结构：
-{ "meal_type": "breakfast|lunch|dinner|snack",
-  "items": [{ "name": "", "amount_text": "", "grams": 0, "kcal": 0,
-              "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
-              "nutrition_source": "catalog|estimate|label" }],
-  "total_kcal": 0, "advice": "", "need_clarify": false }
+    val VISION_PROMPT = FOOD_COMMON_RULES + "\n" + """
+【图片识别补充】
+- 菜品命名优先常用中文菜名；拿不准用「烹饪方式+主料」（如「酱炖鸡块」），advice 提醒可改名；不要把中国菜套成西式描述。
+- 参照碗盘筷子比例估可食部分；看不清的菜给保守名称和低置信度。
+- 照片里没有食物时 items 空数组、need_clarify=true。
 """.trimIndent()
 
     /**
@@ -117,21 +74,21 @@ object AiPrompts {
 7. 未点名的条目不要动。多个同名条目无法可靠区分时，保留原记录并给出低置信度提示，不要误删/误改全部。
 8. userEdited=true 或 editedFields 中包含目标字段的条目默认不要覆盖；用户明确要求且确有必要才生成修订，并在 reason 写明。
 9. reason / changeReason 用中文写清依据，会直接展示给用户。
-10. 新条目的营养只在 SPLIT/MERGE/ADD 时允许给出估值；必须合理且非空。普通 UPDATE/SCALE 不输出营养字段，由 App 本地重算。
+10. 所有 op 都不输出营养数值（kcal/proteinG/carbG/fatG 一律禁止出现）：你只决定改什么，营养由 App 本地食物库匹配与重算。
 11. 示例数值只表示结构，不能当成真实营养数据库或固定计算结果。
 
 【op 取值与结构】
-- UPDATE：修改名称或营养字段。可写 targetField="name"/"grams"/"kcal" 和 value；也可用 items[0] 直接给新条目数据。
+- UPDATE：只许改名称或重量，targetField 只能是 "name"/"grams"；禁止改 kcal/protein/carb/fat。
 - SCALE：按倍数调量，value=0.5/1.5 等，倍数 > 0 且 <= 10。
-- SPLIT：一条拆多条。clientId=来源条目 clientId，items 至少两条，每条必须有新的稳定 clientId、name、grams；营养能估就给，估不准降低 confidence 到 0.5~0.7。
-- MERGE：多条合并。sourceClientIds 列出全部来源，items[0] 给合并结果（新 clientId、name、grams）；营养应汇总，不得只取其中一条。
+- SPLIT：一条拆多条。clientId=来源条目 clientId，items 至少两条，每条必须有新的稳定 clientId、name、grams；只给 name 与 grams，confidence 0.5~0.7。
+- MERGE：多条合并。sourceClientIds 列出全部来源，items[0] 给合并结果（新 clientId、name、grams）；grams 为合并后总重量。
 - ADD：新增一条。items[0] 给新条目（新 clientId、name、grams）。
 - DELETE：删除指定条目。clientId=要删除的条目，items 可空。
 
 【字段】
 顶层：patchId、baseRevision、version=2、needClarify、clarification、advice、patches。
 每条 patch：clientId（或 sourceClientId）、op、sourceClientIds（MERGE 必填）、targetField、originalValue、value、items、changeReason/reason。
-每个 item：clientId、name、grams、kcal、proteinG、carbG、fatG、confidence、sourceClientIds、changeReason。
+每个 item：clientId、name、grams、confidence、sourceClientIds、changeReason（不含营养字段）。
 clientId 必须稳定唯一；新条目的 clientId 不能和输入里已有 clientId 重复。
 
 【行为示例（仅示意，不是营养标准）】
@@ -150,7 +107,7 @@ clientId 必须稳定唯一；新条目的 clientId 不能和输入里已有 cli
 { "patchId":"", "baseRevision":0, "version":2, "needClarify":false, "clarification":"", "advice":"",
   "patches":[ { "clientId":"", "sourceClientIds":[], "op":"UPDATE|SCALE|SPLIT|MERGE|ADD|DELETE",
                 "targetField":"", "originalValue":"", "value":"", "changeReason":"",
-                "items":[ {"clientId":"","name":"","grams":0,"kcal":0,"proteinG":0,"carbG":0,"fatG":0,"confidence":0.6} ] } ] }
+                "items":[ {"clientId":"","name":"","grams":0,"confidence":0.6} ] } ] }
 """.trimIndent()
 
     val ANALYSIS_RULE =

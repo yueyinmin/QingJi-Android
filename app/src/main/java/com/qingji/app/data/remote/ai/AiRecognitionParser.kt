@@ -28,13 +28,7 @@ object AiRecognitionParser {
 
         val items = mutableListOf<AiFoodItem>()
         val notes = mutableListOf<String>()
-        // QJ-NEXT-D 遗留接线：兼容结构化「dishes」多菜品列表。
-        // 循环不设上限，6 项及以上不会被截断；餐次仍取模型明确给出的 meal_type。
-        val structuredDishes = !obj.has("items") && obj.has("dishes")
-        val array = obj.optJSONArray("items") ?: obj.optJSONArray("dishes") ?: JSONArray()
-        if (structuredDishes) {
-            notes.add("已按结构化菜品列表解析，共 ${array.length()} 项（未截断）")
-        }
+        val array = obj.optJSONArray("items") ?: JSONArray()
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: continue
             val name = item.optString("name", "").trim()
@@ -54,10 +48,8 @@ object AiRecognitionParser {
             )
             if (rawGrams <= 0.0) confidence = minOf(confidence, 0.4)
             val rawSource = item.optString("nutrition_source", "").ifBlank { item.optString("nutritionSource", "") }
-            var nutritionSource = when (rawSource.lowercase()) {
-                "catalog", "label" -> rawSource.lowercase()
-                else -> "estimate"
-            }
+            // catalog 由本地食物库命中决定，AI 自报不算数（QJ-AI-PROMPT-V2）
+            var nutritionSource = if (rawSource.lowercase() == "label") "label" else "estimate"
             if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
             if (nutritionUnknown) confidence = minOf(confidence, 0.45)
 

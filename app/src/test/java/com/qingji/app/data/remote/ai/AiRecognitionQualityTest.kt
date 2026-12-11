@@ -28,7 +28,8 @@ class AiRecognitionQualityTest {
     fun `parser读取营养来源并压低估算置信度`() {
         val json = """{"meal_type":"lunch","items":[{"name":"米饭","grams":150,"kcal":174,"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.9,"nutrition_source":"catalog"},{"name":"神秘炖菜","grams":200,"kcal":220,"protein_g":8,"carb_g":20,"fat_g":8,"confidence":0.9,"nutrition_source":"estimate"}],"advice":"","need_clarify":false}"""
         val result = AiRecognitionParser.parse(json)
-        assertEquals("catalog", result.items[0].nutritionSource)
+        // AI 自报 catalog 不算数，本地食物库命中才标 catalog
+        assertEquals("estimate", result.items[0].nutritionSource)
         assertEquals("estimate", result.items[1].nutritionSource)
         assertTrue(result.items[1].confidence <= 0.59)
     }
