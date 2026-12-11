@@ -1051,6 +1051,8 @@ class AiChatViewModel private constructor(
                         taskType = "clarify"
                     )
                 } else {
+                    // 切后台时系统可能掐断流式连接：自动重试一次，不让用户重发。
+                    runCatching {
                     runner(
                         question,
                         context,
@@ -1067,6 +1069,26 @@ class AiChatViewModel private constructor(
                         // V6.1：事件闭包绑定本次请求的 taskId，旧请求的迟到事件不可能改到新任务
                         { event -> requestTaskId?.let { onAgentEvent(it, event) } }
                     )
+                    }.recoverCatching { e ->
+                        if (e is CancellationException) throw e
+                        _uiState.update { it.copy(stageLabel = "连接中断，正在自动重试…") }
+                        kotlinx.coroutines.delay(1500)
+                        streamStarted = false
+                        runner(
+                            question, context,
+                            { delta ->
+                                if (delta.isNotEmpty()) {
+                                    _uiState.update { state ->
+                                        val current = state.pendingMessage ?: return@update state
+                                        val text = if (streamStarted) current.text + delta else delta
+                                        streamStarted = true
+                                        state.copy(pendingMessage = current.copy(text = text, pending = true))
+                                    }
+                                }
+                            },
+                            { event -> requestTaskId?.let { onAgentEvent(it, event) } }
+                        )
+                    }.getOrThrow()
                 }
                 // V3.2.1：先判定能否生成业务候选；信息不足时用本地追问覆盖旧只读话术。
                 val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
