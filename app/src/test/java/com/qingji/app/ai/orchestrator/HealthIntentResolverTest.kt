@@ -93,6 +93,14 @@ class HealthIntentResolverTest {
     }
 
     @Test
+    fun `报菜名记一下直接生成饮食候选不反问`() {
+        val intent = HealthIntentResolver.resolve("海陆空三鲜包给我记一下")
+        assertEquals(IntentKind.ACTION, intent.kind)
+        assertTrue(intent.domains.contains(HealthDomain.FOOD_LOG))
+        assertTrue(intent.requiresProposal)
+    }
+
+    @Test
     fun `证据词可追溯`() {
         val intent = HealthIntentResolver.resolve("今天蛋白吃够了吗")
         assertTrue(intent.evidence.isNotEmpty())

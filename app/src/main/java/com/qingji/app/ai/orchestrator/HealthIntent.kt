@@ -301,6 +301,26 @@ object HealthIntentResolver {
         if (matched.isEmpty()) {
             // 有写意图但一个业务域都没命中：「帮我记一下」这种，先追问记什么。
             val actionHit = ACTION_HINTS.firstOrNull { q.contains(it) }
+            // 「海陆空三鲜包给我记一下」：有明确记录对象只是没命中域关键词，
+            // 默认按饮食记录生成候选，不要反问用户想了解哪一块。
+            if (actionHit != null) {
+                var rest = q
+                (ACTION_HINTS + listOf("给我", "帮我", "一下", "了", "的", "我")).forEach {
+                    rest = rest.replace(it, "")
+                }
+                if (rest.trim().length >= 2) {
+                    return HealthIntent(
+                        domains = setOf(HealthDomain.FOOD_LOG),
+                        kind = IntentKind.ACTION,
+                        tools = setOf(Tools.TODAY_SUMMARY, Tools.DAILY_NUTRITION),
+                        requiresProposal = true,
+                        evidence = listOf(actionHit, rest.trim()),
+                        kinds = setOf(IntentKind.ACTION),
+                        proposedActions = setOf(ProposedAction.FOOD_LOG_ADD),
+                        needsDailyFacts = true
+                    )
+                }
+            }
             val clarifyHit = vagueHit ?: actionHit
             if (clarifyHit != null) {
                 return HealthIntent(
