@@ -103,4 +103,29 @@ class AiActionCardGeneratorTest {
         assertEquals(null, AiActionCardGenerator.clarification("帮我计入今日训练记录，我已经做完了"))
     }
 
-}
+    @Test
+    fun eveningMealIsDinnerNotLunch() {
+        val generated = AiActionCardGenerator.generate(
+            "昨天晚上吃了牛肉面，帮我记下来",
+            "牛肉面约 500 kcal"
+        )!!
+        assertEquals("FOOD_LOG_ADD", generated.proposalType)
+        assertTrue(generated.afterJson.contains("dinner"))
+        assertTrue(generated.payload.title.contains("昨天晚餐"))
+    }
+
+    @Test
+    fun yesterdayWaterIsNotToday() {
+        val generated = AiActionCardGenerator.generate("昨天喝了 500ml 水", "")!!
+        assertEquals("WATER_ADD", generated.proposalType)
+        assertTrue(generated.afterJson.contains("500"))
+        assertTrue(generated.payload.summary.contains("昨天"))
+    }
+
+    @Test
+    fun mealKeywordsCoverColloquial() {
+        assertEquals("breakfast", AiActionCardGenerator.mealForQuestion("早上吃了鸡蛋"))
+        assertEquals("lunch", AiActionCardGenerator.mealForQuestion("中午吃了米饭"))
+        assertEquals("dinner", AiActionCardGenerator.mealForQuestion("晚上吃了面条"))
+        assertEquals("snack", AiActionCardGenerator.mealForQuestion("夜宵吃了烧烤"))
+    }

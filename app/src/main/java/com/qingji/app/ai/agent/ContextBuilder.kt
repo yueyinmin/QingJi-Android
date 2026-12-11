@@ -72,11 +72,23 @@ class ContextBuilder(
             append(com.qingji.app.domain.ai.AiPromptLayers.OUTPUT_SCHEMA)
         }.trim()
 
+        // 历史对话夹在 system 与本轮问题之间，模型才能接住「那昨天呢」这类追问。
+        val historyMessages = request.history
+            .takeLast(8)
+            .filter { it.text.isNotBlank() }
+            .map { turn ->
+                val text = truncate(turn.text.trim(), 600)
+                if (turn.role == "assistant") {
+                    AiMessage(role = "assistant", parts = listOf(com.qingji.app.data.remote.ai.AiContentPart.Text(text)))
+                } else {
+                    AiMessage.user(text)
+                }
+            }
+
         return AiRequest(
             config = request.config,
             key = request.key,
-            messages = listOf(
-                AiMessage.system(system),
+            messages = listOf(AiMessage.system(system)) + historyMessages + listOf(
                 request.imageBase64?.let { base64 ->
                     AiMessage.userImage(
                         text = "用户问题（附一张图片）：$question",

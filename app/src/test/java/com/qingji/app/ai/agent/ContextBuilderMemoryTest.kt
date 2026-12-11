@@ -61,4 +61,22 @@ class ContextBuilderMemoryTest {
         assertTrue(prompt.contains("不能当事实"))
         assertTrue(prompt.contains("不要主动复述全部记忆"))
     }
+
+    @Test
+    fun `历史对话夹在system与本轮问题之间`() {
+        val req = request(emptyList()).copy(
+            question = "那昨天呢？",
+            history = listOf(
+                ChatTurn("user", "我今天吃了多少？"),
+                ChatTurn("assistant", "今天记录了 1800 kcal。")
+            )
+        )
+        val messages = ContextBuilder().build(req, emptyList()).messages
+        assertEquals(4, messages.size)
+        assertEquals("system", messages[0].role)
+        assertEquals("user", messages[1].role)
+        assertEquals("assistant", messages[2].role)
+        assertTrue(messages[3].parts.filterIsInstance<AiContentPart.Text>()
+            .joinToString("") { it.text }.contains("那昨天呢"))
+    }
 }

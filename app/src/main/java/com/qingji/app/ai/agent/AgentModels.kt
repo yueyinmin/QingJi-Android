@@ -46,8 +46,17 @@ data class AgentRequest(
     /** V4.1：本任务允许暴露给模型的只读工具白名单；null = 全部。 */
     val allowedToolNames: Set<String>? = null,
     /** V4.1 阶段 C：当前任务意图，用于按需装载提示词层。 */
-    val intent: com.qingji.app.domain.ai.AiIntent? = null
+    val intent: com.qingji.app.domain.ai.AiIntent? = null,
+    /**
+     * 本会话最近几轮对话（不含本轮问题）。
+     * 以前每轮只发 system+当前问题，「那昨天呢」「改成 200 克」模型看不到上文，
+     * 体感就是没记忆、答非所问。只带最近 8 条、单条截断，控制 token。
+     */
+    val history: List<ChatTurn> = emptyList()
 )
+
+/** 一轮历史对话。role 只用 user / assistant。 */
+data class ChatTurn(val role: String, val text: String)
 
 /** 模型最终结论。dataRange 为空表示模型未给出时间范围，应视为弱证据。 */
 data class AgentConclusion(

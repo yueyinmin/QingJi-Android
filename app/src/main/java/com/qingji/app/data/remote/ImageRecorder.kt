@@ -24,7 +24,7 @@ import java.io.FileOutputStream
  * ============================================================
  * 拍照 → 压缩 → Base64（M3.2）
  * ------------------------------------------------------------
- * 需求 7.3 明确要求「长边 768px、JPEG 72」，能省约 60% 的 token。
+ * 需求 7.3 明确要求「长边 1024px、JPEG 80」，能省约 60% 的 token。
  * 两件事同时做：
  * 1. 算出缩放后的字节，转 Base64 交给 AI；
  * 2. 在 App 私有目录里留一份压缩后的图，路径写进 food_log.imagePath，
@@ -182,7 +182,7 @@ object ImageRecorder {
             }
 
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
                 out.toByteArray()
             }
 
@@ -210,7 +210,7 @@ object ImageRecorder {
     }
 
     /**
-     * 读取 Uri 指向的图片 → 等比缩到长边 768 → JPEG 72 → Base64。
+     * 读取 Uri 指向的图片 → 等比缩到长边 1024 → JPEG 80 → Base64。
      * 全程在后台线程，避免大图解码把界面卡住。
      */
     suspend fun compressToBase64(context: Context, uri: Uri): Result<ImageResult> = withContext(Dispatchers.IO) {
@@ -235,7 +235,7 @@ object ImageRecorder {
             }
 
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
                 out.toByteArray()
             }
 

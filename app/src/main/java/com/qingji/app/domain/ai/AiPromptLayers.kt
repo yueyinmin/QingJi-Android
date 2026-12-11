@@ -21,7 +21,7 @@ object AiPromptLayers {
 
     const val OUTPUT_SCHEMA = """【输出契约】只输出 JSON：
 {"answer":"给用户看的中文回答","conclusions":[{"text":"结论","trust":"FACT|CALCULATED|INFERRED|UNKNOWN|SUGGESTION","dataRange":"今天|近7天|具体范围"}]}
-没有可靠数据时 conclusions 可以给出 UNKNOWN；不要为了凑数编造结论。"""
+answer 必填且先写好；conclusions 可选，普通聊天、记录类回复可以给空数组，不要为了凑格式牺牲回答质量或编造结论。"""
 
     fun intent(type: String): String = when (type) {
         "CHAT" -> "当前任务：普通聊天。只回答用户问题，不加载业务数据，不生成业务候选。"
