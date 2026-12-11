@@ -1925,11 +1925,24 @@ class QingJiRepository(
             db.selfDisciplineSettingDao().clearAll()
             db.selfDisciplineMilestoneDao().clearAll()
             db.selfDisciplineInterventionDao().clearAll()
+            // QJ-NEXT-A 遗留修复：睡眠 / 外部健康记录 / HC 同步游标同样要清干净
+            db.sleepDao().clearAll()
+            db.externalHealthRecordDao().clearAll()
+            db.healthConnectSyncRecordDao().clearAll()
+            db.healthConnectSyncStateDao().clearAll()
+            db.healthConnectSyncLogDao().clearAll()
+            db.healthConnectDailySnapshotDao().clearAll()
             db.aiProposalDao().clearExecutions()
             db.aiProposalDao().clearLogs()
         }
         // AI 库是独立数据库，不在主库事务里；主库清完再单独清。
-        com.qingji.app.data.local.ai.AiDatabase.get(context).aiChatDao().clearAll()
+        // QJ-NEXT-A：原实现只清 7 表，漏掉 Agent 任务与任务-提案关联两张表。
+        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
+        aiDb.withTransaction {
+            aiDb.aiChatDao().clearAll()
+            aiDb.aiAgentTaskDao().clearAll()
+            aiDb.aiAgentTaskProposalDao().clearAll()
+        }
 
         // 设置里含主题、昵称、目标模式、AI 纠错表、引导完成标记，一起清
         SettingsStore.clear(context)
@@ -1939,8 +1952,14 @@ class QingJiRepository(
         com.qingji.app.data.prefs.NudgePrefs.clear(context)
         // 训练草稿与 kg/lb 偏好（SharedPreferences，跟 DataStore 不是一个地方）
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clearAll()
-        // Key 在 AndroidKeyStore 加密存储里，跟 DataStore 是两个地方（清全部服务 + 旧字段）
+        // Key 在 AndroidKeyStore 加密存储里，跟 DataStore 是两个地方（清全部服务 + 旧字段）。
+        // 密钥策略：本 App 在 ApiKeyStore 里写入的所有服务 Key 与旧版单 Key 字段全部清除；
+        // Android 系统级 Keystore 条目不属于本 App，也不由本 App 创建，恢复出厂不触碰。
         ApiKeyStore.clearAll(context)
+        // QJ-NEXT-A：日记隐私锁的盐/hash 在独立 DataStore，不清就等于密码还在
+        com.qingji.app.data.prefs.DiaryPrivacyStore.disable(context)
+        // QJ-NEXT-A：更新提示的「已读版本」标记同样属于本机状态
+        com.qingji.app.data.prefs.UpdateNoticeStore(context).clear()
 
         // 图片：头像、记录图、进度照片整目录重建（不删目录本身，省得后面要判空）。
         // 清单里补了 filesDir/progress（TASK-03）；备份目录 getExternalFilesDir/backup 不在清单里，保留。
@@ -1954,6 +1973,14 @@ class QingJiRepository(
         // apply() 传一份默认设置 = 所有开关都是关的 = 全部取消。
         runCatching {
             com.qingji.app.notify.Reminders.apply(context, com.qingji.app.data.prefs.QingJiSettings())
+        }
+        // QJ-NEXT-A：闹钟取消不等于通知栏清空，已发出的通知也要撤掉
+        runCatching {
+            androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
+        }
+        // QJ-NEXT-A：所有后台任务（含 Health Connect 同步）统一取消，避免清完又写回来
+        runCatching {
+            androidx.work.WorkManager.getInstance(context).cancelAllWork()
         }
 
         // P1-01：恢复出厂一并清掉每日健康汇总缓存（否则空数据下仍显示旧汇总）

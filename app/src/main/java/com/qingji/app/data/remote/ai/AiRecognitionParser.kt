@@ -28,7 +28,13 @@ object AiRecognitionParser {
 
         val items = mutableListOf<AiFoodItem>()
         val notes = mutableListOf<String>()
-        val array = obj.optJSONArray("items") ?: JSONArray()
+        // QJ-NEXT-D 遗留接线：兼容结构化「dishes」多菜品列表。
+        // 循环不设上限，6 项及以上不会被截断；餐次仍取模型明确给出的 meal_type。
+        val structuredDishes = !obj.has("items") && obj.has("dishes")
+        val array = obj.optJSONArray("items") ?: obj.optJSONArray("dishes") ?: JSONArray()
+        if (structuredDishes) {
+            notes.add("已按结构化菜品列表解析，共 ${array.length()} 项（未截断）")
+        }
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: continue
             val name = item.optString("name", "").trim()
