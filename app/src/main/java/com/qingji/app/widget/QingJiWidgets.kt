@@ -338,7 +338,7 @@ class OverviewWidget : GlanceAppWidget() {
                         }
                         if (data.stale && !tiny) {
                             Spacer(GlanceModifier.height(2.dp))
-                            Text(todayStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp))
+                            Text(todayStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                         }
                         Spacer(GlanceModifier.height(if (tiny) 4.dp else 5.dp))
 
@@ -354,7 +354,7 @@ class OverviewWidget : GlanceAppWidget() {
                                 fontWeight = FontWeight.Bold))
                             Spacer(GlanceModifier.width(3.dp))
                             Text(WidgetSpec.LABEL_KCAL_UNIT,
-                                style = TextStyle(color = textColor(palette.sub), fontSize = 11.sp),
+                                style = TextStyle(color = textColor(palette.text), fontSize = 12.sp),
                                 modifier = GlanceModifier.padding(bottom = 3.dp))
                             if (showEaten && !withWater) {
                                 Spacer(GlanceModifier.width(6.dp))
@@ -418,7 +418,7 @@ class OverviewWidget : GlanceAppWidget() {
                             )
                             Spacer(GlanceModifier.height(3.dp))
                             Text("${data.waterMl}/${data.waterGoalMl}ml",
-                                style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp), maxLines = 1)
+                                style = TextStyle(color = textColor(palette.sub), fontSize = 9.sp), maxLines = 1)
                         }
                     }
                 }
@@ -460,7 +460,7 @@ private fun TodayMacro(
     val barH = if (compact) 3.dp else WidgetSpec.MACRO_BAR_HEIGHT_DP.dp
     Column(modifier = modifier) {
         Text(label, style = TextStyle(color = textColor(palette.sub),
-            fontSize = if (compact) 8.sp else 9.sp))
+            fontSize = if (compact) 9.sp else 10.sp))
         Text(if (progress == null) "--" else "$current",
             style = TextStyle(color = textColor(palette.text),
                 fontSize = if (compact) 14.sp else 17.sp, fontWeight = FontWeight.Bold))
@@ -476,7 +476,7 @@ private fun TodayMacro(
         if (!compact) {
             Spacer(GlanceModifier.height(2.dp))
             Text(if (progress == null) "--" else "$current/$goal",
-                style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp))
+                style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
         }
     }
 }
@@ -607,7 +607,7 @@ class BodyWidget : GlanceAppWidget() {
                         fontSize = 12.sp, fontWeight = FontWeight.Medium))
                     if (data.stale) {
                         Spacer(GlanceModifier.height(3.dp))
-                        Text(bodyStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp))
+                        Text(bodyStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                     }
                     Spacer(GlanceModifier.height(if (compact) 3.dp else 6.dp))
 
@@ -694,7 +694,7 @@ class BodyWidget : GlanceAppWidget() {
                             Spacer(GlanceModifier.height(6.dp))
                             Text("最近记录 " + (data.latestRecordDate?.toString() ?: "--") +
                                 " · 共 ${data.recordCount} 次",
-                                style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp))
+                                style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                         }
                     }
                 }

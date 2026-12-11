@@ -38,7 +38,7 @@ object WidgetTheme {
     val LIGHT = WidgetPalette(
         card = Color(0xFFFFFFFF),                 // SurfacePrimary light
         text = Color(0xFF263B33),                 // TextPrimary light
-        sub = Color(0xFF9AA8A1),                  // TextSecondary light
+        sub = Color(0xFF55665C),                  // TextSecondary light
         green = Color(0xFF1F8A70),                // BrandPrimary light (松绿)
         greenLight = Color(0xFFE8F5EF),           // SurfaceSelected light
         overLimit = Color(0xFFE5544B),            // Danger light
