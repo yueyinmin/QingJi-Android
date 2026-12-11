@@ -21,8 +21,8 @@ object AiPromptLayers {
 11. 禁止在正文里假装生成候选卡（不要写「饮食记录候选」「回复确认即可保存」这类文本卡片）；候选卡由 App 本地生成，你只需说明识别结果。answer 里不要出现字面量 \\n。"""
 
     const val OUTPUT_SCHEMA = """【输出契约】只输出 JSON：
-{"answer":"给用户看的中文回答","conclusions":[{"text":"结论","trust":"FACT|CALCULATED|INFERRED|UNKNOWN|SUGGESTION","dataRange":"今天|近7天|具体范围"}]}
-answer 必填且先写好；conclusions 可选，普通聊天、记录类回复可以给空数组，不要为了凑格式牺牲回答质量或编造结论。"""
+{"answer":"给用户看的中文回答","conclusions":[{"text":"结论","trust":"FACT|CALCULATED|INFERRED|UNKNOWN|SUGGESTION","dataRange":"今天|近7天|具体范围"}],"proposals":[{"type":"FOOD_LOG_ADD","foodName":"食物名","grams":150,"kcal":400,"proteinG":20,"carbG":50,"fatG":12,"mealType":"breakfast|lunch|dinner|snack"}]}
+answer 必填且先写好；conclusions 可选。用户要求记录饮食或发了餐食图片时，必须在 proposals 里给出结构化候选（营养为估算就按估算填），App 会生成候选卡由用户确认；不要只在 answer 里描述。非记录类回复 proposals 给空数组。"""
 
     fun intent(type: String): String = when (type) {
         "CHAT" -> "当前任务：普通聊天。只回答用户问题，不加载业务数据，不生成业务候选。"

@@ -47,10 +47,31 @@ class AgentResponseParser {
             conclusions.add(AgentConclusion(text, trust, dataRange))
         }
 
+        val proposals = mutableListOf<StructuredProposal>()
+        val parr = root.optJSONArray("proposals") ?: JSONArray()
+        for (i in 0 until parr.length()) {
+            val o = parr.optJSONObject(i) ?: continue
+            val type = o.optString("type").trim()
+            if (type != "FOOD_LOG_ADD") continue
+            val name = o.optString("foodName").trim()
+            if (name.isBlank()) continue
+            proposals.add(
+                StructuredProposal(
+                    type = type, foodName = name,
+                    grams = o.optDouble("grams", 0.0),
+                    kcal = o.optDouble("kcal", 0.0),
+                    proteinG = o.optDouble("proteinG", 0.0),
+                    carbG = o.optDouble("carbG", 0.0),
+                    fatG = o.optDouble("fatG", 0.0),
+                    mealType = o.optString("mealType").trim()
+                )
+            )
+        }
         return ParsedAgentReply(
             answer = answer.ifBlank { content.trim().ifBlank { "AI 没有给出内容" } },
             conclusions = conclusions,
-            warnings = warnings
+            warnings = warnings,
+            proposals = proposals
         )
     }
 
@@ -65,5 +86,6 @@ class AgentResponseParser {
 data class ParsedAgentReply(
     val answer: String,
     val conclusions: List<AgentConclusion>,
-    val warnings: List<String>
+    val warnings: List<String>,
+    val proposals: List<StructuredProposal> = emptyList()
 )

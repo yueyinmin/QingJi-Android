@@ -76,6 +76,18 @@ data class AgentToolExecution(
     val warning: String? = null
 )
 
+/** 模型结构化提案（阶段 C）：本地校验后生成候选卡，模型不能直接写库。 */
+data class StructuredProposal(
+    val type: String,
+    val foodName: String = "",
+    val grams: Double = 0.0,
+    val kcal: Double = 0.0,
+    val proteinG: Double = 0.0,
+    val carbG: Double = 0.0,
+    val fatG: Double = 0.0,
+    val mealType: String = ""
+)
+
 /** Agent 最终输出。 */
 data class AgentResult(
     val answer: String,
@@ -91,5 +103,6 @@ data class AgentResult(
     /** 阶段 L 验收要求：用量要能回答「哪个服务商、哪个模型、什么任务」 */
     val providerId: Int = 0,
     val modelId: String = "",
-    val taskType: String = ""
+    val taskType: String = "",
+    val proposals: List<StructuredProposal> = emptyList()
 )

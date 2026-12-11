@@ -689,7 +689,9 @@ class AiChatViewModel private constructor(
         val exercises = runCatching { trainingRepo.observeExercises().first() }.getOrDefault(emptyList())
         val currentMet = runCatching { trainingRepo.health().actionMetOverrides() }
             .getOrDefault(emptyMap()).mapValues { it.value.second }
-        val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
+        val generated = result.proposals.firstNotNullOfOrNull {
+            com.qingji.app.domain.ai.AiActionCardGenerator.fromStructured(question, it)
+        } ?: com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
             question, result.answer, lastAssistantAnswer(), exercises, currentMet
         ) ?: if (pendingImageBase64 != null) {
             com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)

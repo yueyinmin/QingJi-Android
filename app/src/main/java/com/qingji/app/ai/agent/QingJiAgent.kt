@@ -172,7 +172,8 @@ class QingJiAgent(
                     usage = totalUsage,
                     providerId = request.config.id,
                     modelId = request.config.textModel,
-                    taskType = request.taskType
+                    taskType = request.taskType,
+                    proposals = parsed.proposals
                 )
             }
 
