@@ -148,11 +148,8 @@ fun HealthDataCenterScreen(
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "轻记不直连厂商账号，而是通过系统 Health Connect 读取：" +
-                        "先在三星健康或小米运动健康里开启与 Health Connect 的数据共享，" +
-                        "再回这里点右上角「授权」，允许步数、睡眠、运动等类型，最后点「立即同步」。" +
-                        "手表数据会先同步到手机上的健康 App，再经 Health Connect 进入轻记；" +
-                        "如果这里没数据，先检查健康 App 里是否已开启共享、以及授权类型是否勾全。",
+                    "在三星健康 / 小米运动健康里开启与 Health Connect 的共享，" +
+                        "再回这里点「授权」并「立即同步」。没数据时先查共享是否开启、授权是否勾全。",
                     fontSize = 13.sp, color = TextSecondary
                 )
             }
@@ -163,7 +160,7 @@ fun HealthDataCenterScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("今日概览", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
                         modifier = Modifier.weight(1f))
-                    Text("共 $recordCount 条记录", fontSize = 10.sp, color = TextSecondary)
+                    Text("共 $recordCount 条记录", fontSize = 11.sp, color = TextSecondary)
                 }
                 Spacer(Modifier.height(8.dp))
                 if (metrics.isEmpty()) {
@@ -173,10 +170,10 @@ fun HealthDataCenterScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowItems.forEach { item ->
                                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                                    Text(item.label, fontSize = 11.sp, color = TextSecondary)
+                                    Text(item.label, fontSize = 12.sp, color = TextSecondary)
                                     Text(
                                         item.value,
-                                        fontSize = 15.sp,
+                                        fontSize = 17.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (item.granted) TextPrimary else TextSecondary
                                     )
@@ -202,7 +199,7 @@ fun HealthDataCenterScreen(
                     Spacer(Modifier.height(10.dp))
                     val maxSteps = (week.maxOfOrNull { it.steps } ?: 1L).coerceAtLeast(1L)
                     Row(
-                        Modifier.fillMaxWidth().height(90.dp),
+                        Modifier.fillMaxWidth().height(110.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -212,15 +209,21 @@ fun HealthDataCenterScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Bottom
                             ) {
+                                Text(
+                                    if (agg.steps > 0) "%,d".format(agg.steps) else "0",
+                                    fontSize = 10.sp, color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1
+                                )
+                                Spacer(Modifier.height(2.dp))
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
-                                        .height((6 + (agg.steps.toFloat() / maxSteps) * 60).dp)
+                                        .height((4 + (agg.steps.toFloat() / maxSteps) * 64).dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(QingJiGreenLight)
+                                        .background(QingJiGreenDark)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(vm.weekLabel(agg).takeLast(5), fontSize = 8.sp, color = TextSecondary)
+                                Text(vm.weekLabel(agg).takeLast(5), fontSize = 10.sp, color = TextSecondary)
                             }
                         }
                     }

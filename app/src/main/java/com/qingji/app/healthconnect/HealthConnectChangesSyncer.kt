@@ -82,6 +82,18 @@ class HealthConnectChangesSyncer(context: Context) {
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (e: SecurityException) {
+                    // 未授 READ_HEALTH_DATA_IN_BACKGROUND 且 App 不在前台：
+                    // 增量跳过即可，不算同步失败（回填走直接读取，不受影响）。
+                    if (e.message?.contains("foreground", ignoreCase = true) == true ||
+                        e.message?.contains("BACKGROUND") == true
+                    ) {
+                        if (HealthSyncError.BackgroundReadDenied !in errors) {
+                            errors += HealthSyncError.BackgroundReadDenied
+                        }
+                    } else {
+                        errors += HealthSyncError.ReadFailed("$type: 权限不足")
+                    }
                 } catch (e: Throwable) {
                     errors += HealthSyncError.ReadFailed("$type: ${e.message ?: e::class.simpleName}")
                 }

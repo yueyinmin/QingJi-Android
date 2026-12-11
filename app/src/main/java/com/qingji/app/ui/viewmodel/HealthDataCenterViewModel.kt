@@ -243,7 +243,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
                     append("部分权限已授权，已同步有权限的部分（新增 ${result.inserted}）")
                 HealthSyncState.NO_PERMISSION -> append("还没有授权任何健康数据")
                 HealthSyncState.UNAVAILABLE -> append("这台设备没有可用的 Health Connect")
-                HealthSyncState.FAILED -> append("同步失败：${result.errors.firstOrNull()?.message ?: "未知原因"}")
+                HealthSyncState.FAILED -> append("同步失败：${result.errors.firstOrNull()?.uiLabel ?: "未知原因"}，稍后再试")
                 else -> Unit
             }
             if (result.importedSessions > 0) append("；导入运动 ${result.importedSessions} 条")

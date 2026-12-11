@@ -24,6 +24,10 @@ sealed class HealthSyncError(val message: String) {
     /** token 失效，已内部重建；本次可能少了增量，只记录不报错。 */
     data object TokenExpired : HealthSyncError("健康数据变更游标已失效，已自动重建")
 
+    /** App 不在前台且未授后台读取：增量跳过，回填/前台同步不受影响。 */
+    data object BackgroundReadDenied :
+        HealthSyncError("应用不在前台，本次增量已跳过；回到轻记再同步即可")
+
     /** SDK 调用失败（RPC / IO / 限流）。 */
     data class ReadFailed(val detail: String) : HealthSyncError("读取健康数据失败：$detail")
 
@@ -42,6 +46,7 @@ sealed class HealthSyncError(val message: String) {
             is PartialPermission -> "部分授权"
             is ProviderUnavailable -> "不可用"
             is TokenExpired -> "已重建游标"
+            is BackgroundReadDenied -> "后台已跳过"
             is ReadFailed -> "读取失败"
             is ParseFailed -> "数据异常"
             is DbFailed -> "保存失败"
