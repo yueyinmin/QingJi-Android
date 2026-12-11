@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -431,31 +432,34 @@ fun QingJiAppRoot(
                     // 进出同节奏、零位移，转场期间两页始终占同一块区域。
                     // 一级 Tab 之间：轻微横移 10% + 淡入淡出，方向跟着手势/点击走；
                     // 其他路由（详情、弹层页）保持原来的纯淡入，不动。
-                    // Tab 切换无转场：页面背景透明，横移/淡化都会让新旧两页同屏
-                    // 重叠（真机录屏可见撕裂残留）。一级 Tab 直接切换；详情页
-                    // 进出仍用 Motion 转场，不受影响。
+                    // Tab 转场用 Material fade-through（一级目的地标准模式）：
+                    // 旧页 90ms 先淡出，新页延迟 90ms 淡入+0.97 缩放。
+                    // 不横移——页面背景透明，横移会同屏重叠撕裂；时序错开
+                    // 后两页几乎不同时可见，既有动画又不双影。
                     enterTransition = {
                         if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) androidx.compose.animation.EnterTransition.None
+                        ) fadeIn(tween(210, delayMillis = 90)) +
+                            scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
                         else com.qingji.app.ui.theme.Motion.pageEnter
                     },
                     exitTransition = {
                         if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) androidx.compose.animation.ExitTransition.None
+                        ) fadeOut(tween(90))
                         else com.qingji.app.ui.theme.Motion.pageExit
                     },
                     popEnterTransition = {
                         if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) androidx.compose.animation.EnterTransition.None
+                        ) fadeIn(tween(210, delayMillis = 90)) +
+                            scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
                         else com.qingji.app.ui.theme.Motion.popEnter
                     },
                     popExitTransition = {
                         if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) androidx.compose.animation.ExitTransition.None
+                        ) fadeOut(tween(90))
                         else com.qingji.app.ui.theme.Motion.popExit
                     }
                 ) {
