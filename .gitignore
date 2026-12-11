@@ -22,3 +22,6 @@ app/src/main/assets/exercises/
 # 本地构建/测试日志，不进仓库
 *.log
 .speedtest/
+
+# 一次性推送脚本，不进仓库
+_api_push.py
