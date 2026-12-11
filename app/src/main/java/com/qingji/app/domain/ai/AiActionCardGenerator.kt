@@ -584,6 +584,48 @@ object AiActionCardGenerator {
         )
     }
 
+    /**
+     * 图片餐食：用户发图即记录意图，不再要求问题里带餐次/吃等关键词。
+     * 从模型回答里提取菜名/克数/热量生成真实候选卡，而不是让模型在正文里假装落卡。
+     */
+    fun generateForImage(question: String, answer: String): Generated? {
+        val clean = answer.replace("\\n", "\n")
+        val name = Regex("内容[：:]\\s*([^\\s×x（(，。；;]{2,20})").find(clean)?.groupValues?.get(1)
+            ?: Regex("「([^」]{2,20})」").find(clean)?.groupValues?.get(1)
+            ?: foodNameFromQuestion(question)
+            ?: return null
+        if (!isPlausibleFoodName(name)) return null
+        val grams = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..2000.0 } ?: 250.0
+        val kcal = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..3000.0 } ?: 400.0
+        val meal = mealForQuestion(question) ?: mealForQuestion(clean) ?: "lunch"
+        val after = JSONObject()
+            .put("date", dateForQuestion(question).toString())
+            .put("mealType", meal)
+            .put("foodName", name)
+            .put("grams", grams)
+            .put("kcal", round1(kcal))
+            .put("proteinG", 20.0).put("carbG", 50.0).put("fatG", 12.0)
+            .put("nutritionSource", "ESTIMATED")
+            .toString()
+        val label = when (meal) {
+            "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
+        }
+        return Generated(
+            payload = AiActionCardPayload(
+                actionType = "FOOD_LOG_ADD", proposalId = "",
+                title = "记录到${dateLabel(question)}$label：$name",
+                summary = "图片识别估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。",
+                status = "PENDING",
+                payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
+            ),
+            proposalType = "FOOD_LOG_ADD", targetTable = "food_log",
+            targetRecordId = "$meal:$name", afterJson = after,
+            reason = "用户发图片记录餐食；营养为估算，写入前需用户确认。"
+        )
+    }
+
     fun forTrainingPlan(question: String, answer: String): Generated? {
         if (isQueryQuestion(question)) return null
         if (!question.contains("训练计划")) return null

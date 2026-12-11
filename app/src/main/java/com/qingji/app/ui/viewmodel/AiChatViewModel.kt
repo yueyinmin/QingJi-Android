@@ -691,7 +691,10 @@ class AiChatViewModel private constructor(
             .getOrDefault(emptyMap()).mapValues { it.value.second }
         val generated = com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
             question, result.answer, lastAssistantAnswer(), exercises, currentMet
-        ) ?: return
+        ) ?: if (pendingImageBase64 != null) {
+            com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
+        } else null
+        if (generated == null) return
         val messageId = UUID.randomUUID().toString()
         val proposalId = "action-$messageId"
         runCatching {
@@ -1406,7 +1409,7 @@ class AiChatViewModel private constructor(
                 repo.buildDailyFacts(factsDate)
             } else null,
             // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
-            healthContext = runCatching { healthContextProvider.build(question, factsDate, healthIntent) }
+            healthContext = runCatching { healthContextProvider.build(question, factsDate) }
                 .getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,
