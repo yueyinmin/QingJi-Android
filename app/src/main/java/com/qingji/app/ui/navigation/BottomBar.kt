@@ -804,11 +804,9 @@ private fun AddPillButton(width: Dp, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = Icons.Filled.Add,
-            contentDescription = com.qingji.app.ui.i18n.s("记一笔"),
-            tint = Color.White,
-            modifier = Modifier.size(20.dp)
+        // P2：叶脉章代替通用加号，成为底栏的品牌记号（文字仍是「记一笔」）
+        com.qingji.app.ui.components.LeafVeinMark(
+            modifier = Modifier.size(20.dp), color = Color.White
         )
         Spacer(Modifier.width(6.dp))
         Text(

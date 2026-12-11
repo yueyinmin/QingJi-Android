@@ -98,13 +98,17 @@ fun FoodLogActionCard(
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("饮食记录", fontSize = 11.sp, color = QingJiGreenDark,
+                com.qingji.app.ui.components.LeafVeinMark(modifier = Modifier.width(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (executed) "已入账" else "待入账凭证", fontSize = 11.sp, color = QingJiGreenDark,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(QingJiGreenLight).padding(horizontal = 8.dp, vertical = 2.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(10.dp))
             Text(payload.title.ifBlank { "饮食记录候选" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Spacer(Modifier.height(8.dp))
+            com.qingji.app.ui.components.LedgerDashedDivider()
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), enabled = !busy)
