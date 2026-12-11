@@ -27,6 +27,8 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.RecordDateChip
+import com.qingji.app.ui.components.RecordDateDialog
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextPrimary
@@ -66,6 +68,9 @@ fun WeightScreen(
     var lastWeightKg by remember { mutableStateOf<Double?>(null) }
     var errorText by remember { mutableStateOf("") }
     var confirmAsked by remember { mutableStateOf(false) }
+    // P1-4：可补记历史日期（保存接口本就支持任意日期，旧 UI 写死今天）
+    var recordDate by remember { mutableStateOf(AppClock.today()) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     // 进页面时读一次「上一次记的体重」，用来做 ±5kg 判断
     LaunchedEffect(Unit) {
@@ -79,7 +84,7 @@ fun WeightScreen(
         val kg = parsedKg() ?: return
         val fat = fatText.toDoubleOrNull()
         scope.launch {
-            vm.save(kg, fat, note, AppClock.today())
+            vm.save(kg, fat, note, recordDate)
             onBack()
         }
     }
@@ -114,7 +119,7 @@ fun WeightScreen(
             Spacer(Modifier.height(14.dp))
 
             SectionCard {
-                Text(text = AppClock.today().toString(), fontSize = 12.sp, color = TextSecondary)
+                RecordDateChip(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(10.dp))
                 LabeledTextField(
                     label = "体重（$unitName）",
@@ -181,5 +186,12 @@ fun WeightScreen(
                 color = TextPrimary
             )
         }
+    }
+    if (showDatePicker) {
+        RecordDateDialog(
+            initialDate = recordDate,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { recordDate = it; showDatePicker = false }
+        )
     }
 }

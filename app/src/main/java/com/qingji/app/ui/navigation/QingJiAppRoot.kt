@@ -510,6 +510,9 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onAddToMeal = { date, meal ->
+                                navController.navigate(QingJiRoutes.textAiContext(date, meal))
+                            },
                             onOpenFasting = { navController.navigate(QingJiRoutes.Fasting) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
@@ -686,6 +689,23 @@ fun QingJiAppRoot(
                         TextAiScreen(
                             initialInput = "",
                             prefillToken = prefill,
+                            onBack = { navController.popBackStack() },
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                        )
+                    }
+                    // P1-4：餐次卡带 date+mealType 进入文字记录
+                    composable(
+                        route = QingJiRoutes.TextAiWithContext,
+                        arguments = listOf(
+                            navArgument("date") { type = NavType.StringType },
+                            navArgument("mealType") { type = NavType.StringType }
+                        )
+                    ) { entry ->
+                        TextAiScreen(
+                            initialDate = runCatching {
+                                java.time.LocalDate.parse(entry.arguments?.getString("date"))
+                            }.getOrNull(),
+                            initialMealType = entry.arguments?.getString("mealType").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
                         )

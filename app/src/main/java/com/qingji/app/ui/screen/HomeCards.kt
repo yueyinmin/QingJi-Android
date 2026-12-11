@@ -510,6 +510,8 @@ internal fun MealCard(
     onDelete: (Long) -> Unit,
     onEditLog: (FoodLog) -> Unit,
     onOpenDetail: () -> Unit,
+    /** P1-4：「+ 添加」带当前日期+餐次进记录页 */
+    onAdd: () -> Unit = {},
     /** 是否在这一餐底部显示蛋白/碳水/脂肪的比例条（首页显示设置里可关） */
     showMacro: Boolean = true,
     /** 折叠态由外层按「日期+餐次」管理，切换日期不串状态 */
@@ -636,6 +638,13 @@ internal fun MealCard(
                         Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
                     }
                 }
+                Text(
+                    text = "+ 添加",
+                    fontSize = 12.sp,
+                    color = QingJiGreenDark,
+                    maxLines = 1,
+                    modifier = Modifier.pressable { onAdd() }.padding(vertical = 2.dp)
+                )
                 Text(
                     text = "小计 $subtitle 千卡",
                     fontSize = 11.sp,

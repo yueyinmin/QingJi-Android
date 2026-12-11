@@ -39,6 +39,10 @@ object QingJiRoutes {
         else "text_ai?prefill=${java.net.URLEncoder.encode(prefill, "UTF-8")}"
     fun textAiPrefill(raw: String?): String =
         runCatching { java.net.URLDecoder.decode(raw.orEmpty(), "UTF-8") }.getOrDefault("")
+    /** P1-4：餐次卡带 date+mealType 进入文字记录，上下文不丢。 */
+    const val TextAiWithContext = "text_ai_ctx/{date}/{mealType}"
+    fun textAiContext(date: java.time.LocalDate, mealType: String) =
+        "text_ai_ctx/$date/$mealType"
     const val Weight = "weight"
     const val AiConfig = "ai_config"
     const val Profile = "profile"
