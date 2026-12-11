@@ -321,6 +321,15 @@
                 android:value="fasting timer" />
         </service>
 
+        <service
+            android:name=".notify.AiTaskService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="ai recognition" />
+        </service>
+
     </application>
 
 </manifest>

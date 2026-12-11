@@ -992,6 +992,7 @@ class AiChatViewModel private constructor(
         }
 
         job?.cancel()
+        com.qingji.app.notify.AiTaskService.start(getApplication())
         job = viewModelScope.launch {
             val conversationId = _uiState.value.activeConversationId
                 ?: store.ensureConversation(_uiState.value.context).id.also { selectConversationInternal(it) }
@@ -1196,6 +1197,7 @@ class AiChatViewModel private constructor(
                         if (proposal != null) AgentTaskStatus.WAITING_CONFIRMATION else AgentTaskStatus.COMPLETED
                     )
                 }
+                com.qingji.app.notify.AiTaskService.stop(getApplication())
                 _uiState.update {
                     it.copy(
                         isRunning = false,
