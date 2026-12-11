@@ -52,39 +52,20 @@ internal fun SelfDisciplineQuickCard(
     onUrge: (Long) -> Unit,
     onHistory: (Long) -> Unit
 ) {
-    // 全部目标都显示：建了几个打卡，首页就有几块，不再只露主要目标。
     val goals by vm.goals.collectAsState(initial = emptyList())
     if (goals.isEmpty()) return
-
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "今日自律",
-                fontSize = TextSizes.CardTitle,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                "查看全部 ›",
-                fontSize = TextSizes.Caption,
-                color = QingJiGreen,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onOpen() }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-            )
+            Text("今日自律", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
+                color = TextPrimary, modifier = Modifier.weight(1f))
+            Text("查看全部 ›", fontSize = TextSizes.Caption, color = QingJiGreen,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpen() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp))
         }
         goals.forEachIndexed { index, goal ->
             if (index > 0) Spacer(Modifier.height(16.dp))
             Spacer(Modifier.height(10.dp))
-            GoalQuickSection(
-                vm = vm,
-                goal = goal,
-                onCheckin = { onCheckin(goal.id) },
-                onUrge = { onUrge(goal.id) },
-                onHistory = { onHistory(goal.id) }
-            )
+            GoalQuickSection(vm, goal, { onCheckin(goal.id) }, { onUrge(goal.id) }, { onHistory(goal.id) })
         }
     }
 }
@@ -100,20 +81,12 @@ private fun GoalQuickSection(
     val checkinsFlow = remember(goal.id) { vm.observeCheckins(goal.id) }
     val checkins by checkinsFlow.collectAsState(initial = emptyList())
     val todayStatus = checkins.firstOrNull { it.localDate == LocalDate.now() }?.status
-
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            goal.title,
+        Text(goal.title, fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
+            color = TextPrimary, modifier = Modifier.weight(1f))
+        Text(if (todayStatus == null) "今天还没记录" else "今天：${statusLabelOf(todayStatus)}",
             fontSize = TextSizes.Caption,
-            fontWeight = FontWeight.Medium,
-            color = TextPrimary,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            if (todayStatus == null) "今天还没记录" else "今天：${statusLabelOf(todayStatus)}",
-            fontSize = TextSizes.Caption,
-            color = if (todayStatus == null) TextSecondary else QingJiGreen
-        )
+            color = if (todayStatus == null) TextSecondary else QingJiGreen)
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

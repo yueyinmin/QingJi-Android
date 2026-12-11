@@ -3,6 +3,7 @@ package com.qingji.app.ai.model
 import android.content.Context
 import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.effectiveVisionModel
+import com.qingji.app.data.local.entity.looksMultimodalModel
 
 /**
  * QJ-HEALTH-AGENT-V6.1 · 能力验证结果持久化。
@@ -88,7 +89,11 @@ class ModelGateway(
     fun endpoints(configs: List<AiConfig>, hasKey: (Int) -> Boolean): List<ModelEndpoint> =
         configs.filter { it.id > 0 }.mapIndexed { index, config ->
             val stored = store?.load(config.id)
-            val capabilities = stored ?: ModelCapabilities(
+            // 已知原生多模态模型不被旧的失败记录永久排除（换模型后旧能力记录已过期）
+            val capabilities = if (looksMultimodalModel(config.effectiveVisionModel())) {
+                (stored ?: ModelCapabilities(text = true, streaming = true))
+                    .withState(ModelRequirement.IMAGE_INPUT, CapabilityState.SUPPORTED)
+            } else stored ?: ModelCapabilities(
                 text = true,
                 streaming = true,
                 toolCalling = false,

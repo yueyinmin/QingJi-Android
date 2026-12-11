@@ -503,15 +503,9 @@ fun QingJiAppRoot(
                                     navController.navigate(QingJiRoutes.ExercisePicker)
                                 }
                             },
-                            onSelfDisciplineCheckin = { id ->
-                                navController.navigate(QingJiRoutes.selfDisciplineCheckin(id))
-                            },
-                            onSelfDisciplineUrge = { id ->
-                                navController.navigate(QingJiRoutes.selfDisciplineUrge(id))
-                            },
-                            onSelfDisciplineHistory = { id ->
-                                navController.navigate(QingJiRoutes.selfDisciplineHistory(id))
-                            },
+                            onSelfDisciplineCheckin = { id -> navController.navigate(QingJiRoutes.selfDisciplineCheckin(id)) },
+                            onSelfDisciplineUrge = { id -> navController.navigate(QingJiRoutes.selfDisciplineUrge(id)) },
+                            onSelfDisciplineHistory = { id -> navController.navigate(QingJiRoutes.selfDisciplineHistory(id)) },
                             trainingVm = trainingVm,
                             planVm = planVm,
                             selfDisciplineVm = selfDisciplineVm,

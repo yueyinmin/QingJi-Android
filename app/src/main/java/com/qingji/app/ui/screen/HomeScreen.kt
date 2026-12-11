@@ -160,6 +160,8 @@ fun HomeScreen(
     // TASK-05：从统一出口取值，不再自己订阅 SettingsStore。
     val context = LocalContext.current
     val settings = com.qingji.app.ui.LocalAppSettings.current
+    // QJ-HOME-UX-V2：模式只决定展示哪些组件，不参与任何数据查询或计算
+    val displayMode = com.qingji.app.ui.screen.home.HomeDisplayMode.fromKey(settings.homeDisplayMode)
 
     // 日期下拉面板
     // 四餐折叠状态：key = 日期|餐次，切换日期不串用；默认「有记录的餐次展开」
@@ -183,6 +185,8 @@ fun HomeScreen(
     // 点水杯弹出的三级：先选做什么 → 首页设置 / 今日详情
     var showCupMenu by remember { mutableStateOf(false) }
     var showCupDetail by remember { mutableStateOf(false) }
+    // QJ-HOME-UX-V2：今日数据弹窗（点击「今日剩余」卡片非交互区打开）
+    var showTodayData by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -333,7 +337,8 @@ fun HomeScreen(
             fastingEatEnd = settings.fastingEatEndMinute,
             fastingDays = settings.fastingDays,
             fastingFreeStart = settings.fastingFreeStart,
-            onOpenFasting = { onOpenFasting() }
+            onOpenFasting = { onOpenFasting() },
+            onOpenTodayData = { showTodayData = true }
         )
         }
 
@@ -410,50 +415,55 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        // ---------- 本周运动消耗（工单：从进展页搬回首页，紧贴「今日训练」正上方） ----------
-        // 卡片本体、账本口径与显示规则都和原来进展页的 ExerciseWeekCard 完全一致，
-        // 只是渲染位置换到首页；进展页入口已同步移除，不会出现两张相同的卡。
-        Spacer(Modifier.height(12.dp))
-        ExerciseWeekCard(
-            list = exerciseMonth,
-            ledger = exerciseLedger,
-            sessions = trainingSessions,
-            onAdd = onOpenExercise,
-            onEdit = onEditExercise,
-            onEditSession = onEditTrainingSession,
-            onDelete = { id -> progressVm.deleteExercise(id) },
-            onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
-        )
+        // ---------- QJ-HOME-UX-V2：双模式内容分发 ----------
+        // FULL 保留「本周运动消耗（7 天运动）」及今日训练、睡眠、自律卡；
+        // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
+        // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
+        if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
+            // ---------- 本周运动消耗（从进展页搬回首页，紧贴「今日训练」正上方） ----------
+            // 卡片本体、账本口径与显示规则与原进展页 ExerciseWeekCard 完全一致。
+            Spacer(Modifier.height(12.dp))
+            ExerciseWeekCard(
+                list = exerciseMonth,
+                ledger = exerciseLedger,
+                sessions = trainingSessions,
+                onAdd = onOpenExercise,
+                onEdit = onEditExercise,
+                onEditSession = onEditTrainingSession,
+                onDelete = { id -> progressVm.deleteExercise(id) },
+                onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
+            )
 
-        // ---------- 今日训练（训练中心 P0，放在今日记录下面） ----------
-        Spacer(Modifier.height(12.dp))
-        TodayTrainingCard(
-            todaySessions = trainingSessions.filter { it.date == today },
-            draft = trainingDraft,
-            onClick = onOpenTraining,
-            arrangement = todayArrangement
-        )
+            // ---------- 今日训练 ----------
+            Spacer(Modifier.height(12.dp))
+            TodayTrainingCard(
+                todaySessions = trainingSessions.filter { it.date == today },
+                draft = trainingDraft,
+                onClick = onOpenTraining,
+                arrangement = todayArrangement
+            )
 
-        // ---------- 昨晚睡眠（健康体系 V1.1，工单 10.3：首页三大模块摘要之一） ----------
-        Spacer(Modifier.height(12.dp))
-        SleepSummaryCard(
-            lastNight = lastNightSleep,
-            recentNights = recentSleepNights,
-            onClick = onOpenSleep
-        )
+            Spacer(Modifier.height(12.dp))
+            SleepSummaryCard(
+                lastNight = lastNightSleep,
+                recentNights = recentSleepNights,
+                onClick = onOpenSleep
+            )
 
-        // ---------- 自律管理快捷卡片（SD-001） ----------
-        // 只在已经建过目标时出现，没建过就不占首页位置
-        Spacer(Modifier.height(12.dp))
-        SelfDisciplineQuickCard(
-            vm = selfDisciplineVm,
-            onOpen = onOpenSelfDiscipline,
-            onCheckin = onSelfDisciplineCheckin,
-            onUrge = onSelfDisciplineUrge,
-            onHistory = onSelfDisciplineHistory
-        )
+            // 自律快捷卡：只在已经建过目标时出现，没建过就不占首页位置
+            Spacer(Modifier.height(12.dp))
+            SelfDisciplineQuickCard(
+                vm = selfDisciplineVm,
+                onOpen = onOpenSelfDiscipline,
+                onCheckin = onSelfDisciplineCheckin,
+                onUrge = onSelfDisciplineUrge,
+                onHistory = onSelfDisciplineHistory
+            )
+        }
+        // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，
+        // 不复制任何业务计算，只跳过对应组件的渲染。
 
-        // v8：本周小结仍在进展页；本周运动消耗卡已按工单搬回首页「今日训练」正上方
+        // v8：本周小结仍在进展页；本周运动消耗（7 天运动）卡片在 FULL 模式位于「今日训练」正上方
 
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
@@ -586,5 +596,25 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    // ---------- QJ-HOME-UX-V2：今日数据（点击「今日剩余」卡片非交互区打开） ----------
+    // selectedDate 直接传首页 state.date，弹窗内不读系统当天；两模式共用同一个弹窗。
+    if (showTodayData) {
+        com.qingji.app.ui.screen.home.HomeTodayDataSheet(
+            selectedDate = state.date,
+            state = state,
+            waterGoalMl = settings.waterGoalMl,
+            exerciseCompensation = settings.exerciseCompensation,
+            exerciseCompensationPct = settings.exerciseCompensationPct,
+            exerciseLogs = exerciseMonth,
+            sessions = trainingSessions,
+            sleep = lastNightSleep,
+            recentSleep = recentSleepNights,
+            plan = activePlan,
+            planDays = planDays,
+            planExercises = planExercises,
+            onDismiss = { showTodayData = false }
+        )
     }
 }
