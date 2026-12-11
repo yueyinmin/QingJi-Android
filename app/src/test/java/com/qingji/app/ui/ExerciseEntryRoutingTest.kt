@@ -172,7 +172,10 @@ class ExerciseEntryRoutingTest {
         val strength = sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingLibraryScreens.kt")
         val aerobic = sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/AerobicLibraryScreen.kt")
         assertTrue("力训公共库必须按 isBuiltIn 过滤", strength.contains(".filter { it.isBuiltIn }"))
-        assertTrue("有氧公共库必须按 isBuiltIn 过滤", aerobic.contains("it.isBuiltIn && AerobicLibrary.isAerobic(it)"))
+        // QJ-CUSTOM-EXERCISE-FIX-V1：记一笔有氧库必须包含自建动作并置顶，
+        // 创建了却找不到是真实用户反馈的问题；自建力量动作走统一选择器。
+        assertTrue("有氧记录库不得再过滤自建动作", !aerobic.contains("it.isBuiltIn && AerobicLibrary.isAerobic(it)"))
+        assertTrue("自建有氧动作必须置顶", aerobic.contains("compareBy({ it.isBuiltIn }"))
     }
 
     @Test
