@@ -181,7 +181,7 @@ class ExerciseEntryRoutingTest {
     @Test
     fun trainingEditorTitleUsesOriginalNameWithoutTypePrefix() {
         val active = sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingActiveScreen.kt")
-        assertTrue("训练页标题不得拼分类前缀", !active.contains("\"$typeLabel · ${'$'}{draft.name}\""))
+        assertTrue("训练页标题不得拼分类前缀", !active.contains("typeLabel · " + "$" + "{draft.name}"))
         assertTrue("训练页标题应显示动作原名", active.contains("Text(draft.name"))
     }
 
