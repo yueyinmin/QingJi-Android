@@ -104,8 +104,8 @@ object ThemePalettes {
             surfaceDialog = hsl(base, 0.15f, 0.235f),
             surfaceSheet = hsl(base, 0.15f, 0.225f),
             textPrimary = hsl(base, 0.06f, 0.950f),
-            textSecondary = hsl(base, 0.06f, 0.780f),
-            textTertiary = hsl(base, 0.06f, 0.620f),
+            textSecondary = hsl(base, 0.06f, 0.840f), // P1-2 对比度：深色次要字提亮
+            textTertiary = hsl(base, 0.06f, 0.720f),
             // 深色模式主色较亮，按钮上用深色字才不刺眼。
             textOnPrimary = hsl(themeHue, 0.12f, 0.100f),
             textOnAccent = hsl(themeHue, 0.12f, 0.100f),
@@ -143,8 +143,8 @@ object ThemePalettes {
             surfaceDialog = hsl(themeHue, 0.035f, 0.992f),
             surfaceSheet = hsl(themeHue, 0.040f, 0.985f),
             textPrimary = hsl(themeHue, 0.100f, 0.170f),
-            textSecondary = hsl(themeHue, 0.060f, 0.440f),
-            textTertiary = hsl(themeHue, 0.050f, 0.600f),
+            textSecondary = hsl(themeHue, 0.070f, 0.350f), // P1-2 对比度：浅色次要字加深（用户反馈看不清）
+            textTertiary = hsl(themeHue, 0.060f, 0.470f),
             textOnPrimary = Color.White,
             textOnAccent = Color.White,
             divider = hsl(themeHue, 0.060f, 0.900f),
