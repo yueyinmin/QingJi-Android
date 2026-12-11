@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -104,19 +105,25 @@ fun AiChatScreen(
     var forceScrollTick by remember { mutableIntStateOf(0) }
 
     val appContext = LocalContext.current
+    val pickScope = androidx.compose.runtime.rememberCoroutineScope()
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val bytes = runCatching {
-            appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        }.getOrNull()
-        if (bytes == null) {
-            vm.onInputChange("图片读取失败，请换一张")
-        } else {
-            val mime = appContext.contentResolver.getType(uri) ?: "image/jpeg"
-            vm.attachImage(Base64.encodeToString(bytes, Base64.NO_WRAP), mime)
+        // P1-5：原图读取+Base64 移后台线程，不卡主线程
+        pickScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val bytes = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (bytes == null) {
+                    vm.onInputChange("图片读取失败，请换一张")
+                } else {
+                    val mime = appContext.contentResolver.getType(uri) ?: "image/jpeg"
+                    vm.attachImage(Base64.encodeToString(bytes, Base64.NO_WRAP), mime)
+                }
+            }
         }
     }
 

@@ -343,9 +343,12 @@ fun AiConfigScreen(
                         if (uri == null) return@rememberLauncherForActivityResult
                         scope.launch {
                             isTesting = true; message = ""
-                            val base64 = context.contentResolver.openInputStream(uri)?.use {
-                                Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)
-                            }.orEmpty()
+                            // P1-5：原图读取+Base64 移后台
+                            val base64 = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)?.use {
+                                    Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)
+                                }.orEmpty()
+                            }
                             val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
                             val result = vm.testVision(buildConfig(), keyInput, base64, mime)
                             isTesting = false
