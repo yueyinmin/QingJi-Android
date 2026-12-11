@@ -15,11 +15,13 @@ object SelfDisciplineContracts {
     const val GOAL_PORN = "porn"        // 减少色情内容
     const val GOAL_BEHAVIOR = "behavior" // 管理个人行为
     const val GOAL_CUSTOM = "custom"     // 自定义
+    const val GOAL_HABIT = "habit"       // 习惯养成（八部金刚功/早起等正向习惯）
 
     val GOAL_TYPE_LABELS = mapOf(
         GOAL_PORN to "减少色情内容",
         GOAL_BEHAVIOR to "管理个人行为",
-        GOAL_CUSTOM to "自定义目标"
+        GOAL_CUSTOM to "自定义目标",
+        GOAL_HABIT to "习惯养成"
     )
 
     // ---------- 打卡状态 ----------
@@ -62,6 +64,14 @@ object SelfDisciplineContracts {
     const val SETTING_CUSTOM_TRIGGERS = "custom_triggers"
     const val SETTING_CUSTOM_COPING = "custom_coping"
     const val SETTING_CUSTOM_MOODS = "custom_moods"
+
+    /**
+     * 冲动记录只属于戒除类目标（减少色情内容 / 管理个人行为）。
+     * 习惯养成与自定义目标（如八部金刚功）不显示「记一次冲动」入口，
+     * 避免正向习惯被冲动管理框架绑住（酷安用户反馈）。
+     */
+    fun showsUrgeEntry(goalType: String): Boolean =
+        goalType == GOAL_PORN || goalType == GOAL_BEHAVIOR
 
     /** 把逗号分隔的多选字符串拆成列表。 */
     fun splitCsv(value: String): List<String> =
