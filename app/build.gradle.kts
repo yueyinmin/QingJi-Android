@@ -122,8 +122,8 @@ android {
         //   睡眠日期/饮水记录 + 日记日期查询与动态列表治理 + 训练闭环重构（计划→训练→日记联动）。
         // v1.4.5 = 145（2026-11-24）：AI 分析支持首页历史日期 + WaterCup 安全重构 +
         //   从零新增七种进度条特效（统一动画架构与设置预览）。
-        versionCode = 147
-        versionName = "1.4.7"
+        versionCode = 148
+        versionName = "1.4.8"
     }
 
     signingConfigs {
