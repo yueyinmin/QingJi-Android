@@ -129,3 +129,4 @@ class AiActionCardGeneratorTest {
         assertEquals("dinner", AiActionCardGenerator.mealForQuestion("晚上吃了面条"))
         assertEquals("snack", AiActionCardGenerator.mealForQuestion("夜宵吃了烧烤"))
     }
+}
