@@ -1071,6 +1071,11 @@ class AiChatViewModel private constructor(
                     )
                     }.recoverCatching { e ->
                         if (e is CancellationException) throw e
+                        // 只对网络类异常自动重试，业务/配置错误直接暴露
+                        val net = generateSequence(e as Throwable?) { it?.cause }.any {
+                            it is java.io.IOException
+                        }
+                        if (!net) throw e
                         _uiState.update { it.copy(stageLabel = "连接中断，正在自动重试…") }
                         kotlinx.coroutines.delay(1500)
                         streamStarted = false
