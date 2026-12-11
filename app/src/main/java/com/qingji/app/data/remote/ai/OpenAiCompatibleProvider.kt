@@ -267,7 +267,7 @@ class OpenAiCompatibleProvider(
                 // GLM-5.3-Flash 思考不可关闭，300 token 会被思考吃完导致正文为空；
                 // 测试预算提高到 2048，并按官方推荐带 temperature/top_p/thinking。
                 putModelParams(model, temperature = 0.1, hasImage = true)
-                put("max_tokens", 2048)
+                put("max_tokens", cappedMaxTokens(model, 2048))
                 put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON，items 数组中给出食物名称。"))
                     .put(JSONObject().put("role", "user").put("content", JSONArray()
@@ -325,7 +325,7 @@ class OpenAiCompatibleProvider(
         return JSONObject().apply {
             put("model", model)
             putModelParams(model, request.temperature, request.messages.hasImagePart())
-            request.maxTokens?.let { put("max_tokens", it) }
+            request.maxTokens?.let { put("max_tokens", cappedMaxTokens(model, it)) }
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
             }
@@ -547,6 +547,18 @@ class OpenAiCompatibleProvider(
      * 识图又慢又笨、测试还容易正文为空。仅图片请求套用官方参数，
      * 文本/工具请求保持调用方温度，避免 JSON 格式被高温带偏。
      */
+    /**
+     * 按模型上限截断 max_tokens。glm-4v-flash 上限 1024，超了整请求被拒
+     * （服务端 code 1210）；识别请求默认 4096、视觉测试 2048 都要截。
+     */
+    internal fun cappedMaxTokens(model: String, requested: Int): Int {
+        val cap = when {
+            model.lowercase().startsWith("glm-4v") -> 1024
+            else -> Int.MAX_VALUE
+        }
+        return requested.coerceIn(1, cap)
+    }
+
     private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean) {
         val isGlm53Flash = model.lowercase().startsWith("glm-5.3-flash")
         if (isGlm53Flash && hasImage) {
@@ -576,12 +588,9 @@ class OpenAiCompatibleProvider(
                 "API Key 无效，或该 Key 没有模型 $model 的使用权限$modelHint。服务端：$detail"
             )
             402 -> AiError.InsufficientBalance()
-            // 合并双方语义：保留工单 03 的错误类型契约（404→ModelUnavailable、408→Timeout），
-            // 同时带上 muse 的模型名提示，帮助用户核对配置。
-            404 -> AiError.ModelUnavailable(
-                "模型 $model 不存在或未开通$modelHint，请核对模型名拼写（智谱原生多模态填 glm-5.3-flash）。服务端：$detail"
+            404 -> AiError.Configuration(
+                "模型 $model 不存在或未开通，请核对模型名拼写（智谱原生多模态填 glm-5.3-flash）。服务端：$detail"
             )
-            408 -> AiError.Timeout()
             429 -> AiError.RateLimited(result.retryAfterSec)
             in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
             400 -> AiError.Configuration(
