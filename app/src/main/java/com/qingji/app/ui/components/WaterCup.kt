@@ -154,11 +154,20 @@ fun WaterCup(
     // 会造成无意义的逐帧重组。Animatable 关闭后停住，绘制帧才真正静止。
     val wavePhase = remember { Animatable(0f) }
     var phase by remember { mutableFloatStateOf(0f) }
-    // 残影/掉帧修复：波浪不再无限循环。只在水位变化的脉冲期间流动，
-    // 静止时相位冻结、零逐帧重绘，不与切页/滚动抢帧。
-    val waveActive by remember(animationEnabled) {
-        derivedStateOf { animationEnabled && pulse.value > 0.01f }
+    // 波浪在当前界面常驻流动；离开界面时组合销毁自然停止，
+    // App 退到后台（生命周期非 RESUMED）也暂停，不空转耗电。
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            resumed = event == androidx.lifecycle.Lifecycle.Event.ON_RESUME ||
+                (resumed && event != androidx.lifecycle.Lifecycle.Event.ON_PAUSE &&
+                    event != androidx.lifecycle.Lifecycle.Event.ON_STOP)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val waveActive = animationEnabled && resumed
     LaunchedEffect(waveActive) {
         if (waveActive) {
             while (isActive) {
