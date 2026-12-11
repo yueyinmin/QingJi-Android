@@ -108,43 +108,14 @@ internal object WidgetArtwork {
         canvas.clipPath(cup)
 
         if (safe > 0.02f) {
+            // 小组件是静态帧：只画平直水位，不画波浪/气泡（无动效时显得假）。
             val waterTop = bottom - (bottom - top) * safe
-            val amp = heightPx * 0.016f
-            val waveLen = widthPx * 0.7f
-            fun wave(yTop: Float, amplitude: Float, shift: Float, fillPath: Boolean): Path {
-                val p = Path()
-                val n = 24
-                p.moveTo(cx - topHalf, yTop + amplitude * sin(((cx - topHalf + shift) / waveLen) * 2.0 * PI).toFloat())
-                for (i in 1..n) {
-                    val x = cx - topHalf + (topHalf * 2) * i / n
-                    p.lineTo(x, yTop + amplitude * sin(((x + shift) / waveLen) * 2.0 * PI).toFloat())
-                }
-                if (fillPath) {
-                    p.lineTo(cx + bottomHalf, bottom)
-                    p.lineTo(cx - bottomHalf, bottom)
-                    p.close()
-                }
-                return p
-            }
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-            fillPaint.color = Color.argb((Color.alpha(fill) * 0.45f).toInt(), Color.red(fill), Color.green(fill), Color.blue(fill))
-            canvas.drawPath(wave(waterTop - heightPx * 0.013f, amp * 1.15f, waveLen * 0.35f, true), fillPaint)
-            fillPaint.color = fill
-            canvas.drawPath(wave(waterTop, amp, 0f, true), fillPaint)
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = fill }
+            canvas.drawRect(cx - topHalf, waterTop, cx + topHalf, bottom, fillPaint)
             val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; color = surface; strokeWidth = stroke; this.strokeCap = Paint.Cap.ROUND
             }
-            canvas.drawPath(wave(waterTop, amp, 0f, false), linePaint)
-
-            // 固定种子气泡（与 App Random(20261108) 同思路）
-            val random = java.util.Random(20261108)
-            val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = bubbleTint }
-            repeat((9 * safe).toInt()) {
-                val bx = widthPx * (0.32f + 0.4f * random.nextFloat())
-                val by = waterTop + (bottom - waterTop) * (0.1f + 0.8f * random.nextFloat())
-                val r = widthPx * (0.018f + random.nextFloat() * 0.02f)
-                canvas.drawCircle(bx, by, r, bubblePaint)
-            }
+            canvas.drawLine(cx - topHalf, waterTop, cx + topHalf, waterTop, linePaint)
         }
         canvas.restore()
 
