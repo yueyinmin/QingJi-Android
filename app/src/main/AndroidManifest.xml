@@ -64,17 +64,27 @@
             android:exported="true"
             android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.QingJi">
-            <!-- Health Connect 权限说明入口：缺了这两个 intent-filter，
-                 系统不认轻记的健康权限申请，点击授权毫无反应。 -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
-                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
-            </intent-filter>
+            android:theme="@style/Theme.QingJi" />
+
+        <!-- Health Connect 权限说明（官方结构）：独立说明页 + 受
+             START_VIEW_PERMISSION_USAGE 保护的 alias（Android 14+）。 -->
+        <activity
+            android:name=".PermissionsRationaleActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
         </activity>
+        <activity-alias
+            android:name=".ViewPermissionUsageActivity"
+            android:exported="true"
+            android:targetActivity=".PermissionsRationaleActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- ============================================================
              v1.1.0：三套启动器图标（薄荷绿 / 森林绿 / 暖阳奶油）。
