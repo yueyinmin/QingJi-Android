@@ -107,10 +107,12 @@ class HealthConnectHistoryImporter(context: Context) {
         val targetFrom = today.minusDays((days - 1).toLong())
         val coveredFrom = coveredFromDate()
 
-        val range = planRange(coveredFrom, targetFrom, today)
-            ?: return@withContext Result(skippedBecauseCovered = true)
-
-        val chunks = planChunks(range.first, range.second)
+        // 最近 7 天每次都重读：源端常在首次回填后才写入/更新近期数据，
+        // 只补更早段会让今天永远是 0。指纹去重保证重复读不产生重复行。
+        val recentFrom = maxOf(targetFrom, today.minusDays((CHUNK_DAYS - 1).toLong()))
+        val olderRange = planRange(coveredFrom, targetFrom, recentFrom.minusDays(1))
+        val chunks = planChunks(recentFrom, today) +
+            (olderRange?.let { planChunks(it.first, it.second) } ?: emptyList())
         var inserted = 0
         var updated = 0
         var skipped = 0

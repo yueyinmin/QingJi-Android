@@ -186,7 +186,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = "正在读取 Health Connect…"
         viewModelScope.launch {
             val result = HealthConnectSyncEngine(getApplication())
-                .syncAll(includeHistory = false, today = AppClock.today())
+                .syncAll(days = 7, includeHistory = true, today = AppClock.today())
             applyResult(result)
             refresh()
         }
