@@ -18,6 +18,7 @@ import com.qingji.app.ui.viewmodel.TrainingViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -81,6 +82,9 @@ class TrainingViewModelB111Test {
         val repo = repoWith(saveHook = { entered++; gate.await() })
         repo.draftStore.save(draft("vm111-t12"))
         val vm = vm(repo)
+        // 草稿是异步恢复的：没等它加载完就点保存，第一次会因无草稿被拒，
+        // 第二次反而抢到锁，测试就成了竞态。先等草稿就绪再测互斥本身。
+        withTimeout(5_000) { while (vm.draft.value == null) delay(10) }
 
         val first = CompletableDeferred<Boolean>()
         val second = CompletableDeferred<Boolean>()
