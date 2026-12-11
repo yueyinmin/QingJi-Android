@@ -383,8 +383,7 @@ class HealthRepository(
         const val SOURCE_WALKING = "WALKING"
         const val SOURCE_DEVICE_IMPORTED = "DEVICE_IMPORTED"
         const val SOURCE_MANUAL_EXERCISE = "MANUAL_EXERCISE"
-    }
-    private companion object {
+        // P1-5 单飞去重状态（进程级）
         val backfillMutex = Mutex()
         @Volatile var backfillDone = false
     }
