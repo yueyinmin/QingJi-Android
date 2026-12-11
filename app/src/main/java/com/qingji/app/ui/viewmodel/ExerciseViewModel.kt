@@ -50,8 +50,9 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
      */
     val unifiedOptions: StateFlow<List<com.qingji.app.domain.UnifiedExerciseOption>> =
         kotlinx.coroutines.flow.combine(
-            presets, recentNames, trainingRepo.observeExercises()
-        ) { presetList, recent, actions ->
+            presets, recentNames, trainingRepo.observeExercises(),
+            healthRepo.observeActionMetOverrides()
+        ) { presetList, recent, actions, metOverrides ->
             val order = recent.withIndex().associate { it.value to it.index }
             val presetOpts = presetList.map { p ->
                 com.qingji.app.domain.UnifiedExerciseOptionFactory.fromPreset(
@@ -67,7 +68,10 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
                     favorite = a.isFavorite, recentOrder = order[a.name] ?: Int.MAX_VALUE,
                     // QJ-TRAINING-PLAN-UX-V1：统一数据源缺这三/四项会让肌群搜索与图示失效。
                     primaryMuscles = a.primaryMuscles, equipment = a.equipment,
-                    assetPath = a.assetPath
+                    assetPath = a.assetPath,
+                    isCustom = !a.isBuiltIn,
+                    // 动作级 MET（中等档）带进列表，用户填了就能看见、用得上
+                    met = metOverrides[a.uuid]?.second
                 )
             }
             com.qingji.app.domain.UnifiedExerciseOptionFactory.merge(presetOpts, actionOpts)

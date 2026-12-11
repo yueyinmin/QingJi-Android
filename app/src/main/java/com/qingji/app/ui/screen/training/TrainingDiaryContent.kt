@@ -349,6 +349,7 @@ fun TrainingDiaryContent(
         val sessionItems = byItemSession[uuid].orEmpty()
         val nonStrengthItems = sessionItems.filter { it !is com.qingji.app.domain.WorkoutItem.Strength }
         val sheetTitle = session?.note?.takeIf { it.isNotBlank() }
+            ?: items.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
             ?: when {
                 items.isEmpty() -> "训练记录"
                 nonStrengthItems.isEmpty() -> "力量训练"
@@ -497,7 +498,9 @@ private fun SessionRow(
         Column {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
+                // 单动作场次直接显示动作原名（如八部金刚功），不再只写大类
                 Text(session.note.takeIf { it.isNotBlank() }
+                    ?: exercises.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
                     ?: if (extraItems.isEmpty()) "力量训练" else "混合训练",
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)

@@ -57,7 +57,9 @@ fun CustomExerciseCreateSheet(
     var mode by remember {
         mutableStateOf(initial?.defaultInputMode?.takeIf { it.isNotBlank() } ?: CardioInputMode.MODE_MINUTES)
     }
-    var met by remember { mutableStateOf(initialMet.orEmpty()) }
+    // MET 是打开编辑页后异步读回来的，remember 必须带 initialMet 作 key，
+    // 否则读到了也不会刷新输入框，用户会以为 MET 没存上。
+    var met by remember(initial?.uuid, initialMet) { mutableStateOf(initialMet.orEmpty()) }
     var message by remember { mutableStateOf("") }
 
     val nameFocus = remember { FocusRequester() }
