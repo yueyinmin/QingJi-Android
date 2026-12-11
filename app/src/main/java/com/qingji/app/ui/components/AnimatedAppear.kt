@@ -64,7 +64,9 @@ fun AppearItem(
     var visible by remember { mutableStateOf(AppearOnce.played) }
 
     LaunchedEffect(Unit) {
-        if (!AppearOnce.played) {
+        // 不能用 played 做门控：首个卡片播完置 true 后，后组合的卡片
+        // 会永远停在 alpha=0（冷启动首页大块空白）。只要自己还没显示就播。
+        if (!visible) {
             val wait = index.coerceAtMost(Motion.MaxStaggerIndex) * Motion.StaggerStep
             if (wait > 0) delay(wait)
             visible = true
