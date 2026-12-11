@@ -142,6 +142,22 @@ fun HealthDataCenterScreen(
             }
             Spacer(Modifier.height(12.dp))
 
+            // ---- P1-3：三星/小米健康同步引导（走已有 Health Connect，不直连厂商云） ----
+            SectionCard(contentPadding = 14.dp) {
+                Text("三星健康 / 小米运动健康怎么同步？", fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "轻记不直连厂商账号，而是通过系统 Health Connect 读取：" +
+                        "先在三星健康或小米运动健康里开启与 Health Connect 的数据共享，" +
+                        "再回这里点右上角「授权」，允许步数、睡眠、运动等类型，最后点「立即同步」。" +
+                        "手表数据会先同步到手机上的健康 App，再经 Health Connect 进入轻记；" +
+                        "如果这里没数据，先检查健康 App 里是否已开启共享、以及授权类型是否勾全。",
+                    fontSize = 13.sp, color = TextSecondary
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
             // ---- 今日概览 ----
             SectionCard(contentPadding = 14.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
