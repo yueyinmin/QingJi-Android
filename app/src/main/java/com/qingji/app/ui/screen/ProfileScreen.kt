@@ -319,7 +319,7 @@ fun ProfileScreen(
                             errorText = ProfileInputRules.weightError(startWeight) ?: sNow("体重不对")
                         tw == null ->
                             errorText = ProfileInputRules.targetWeightError(mode, sw, targetWeight)
-                                ?: s("目标体重不对")
+                                ?: sNow("目标体重不对")
                         else -> {
                             errorText = ""
                             scope.launch {
@@ -343,7 +343,7 @@ fun ProfileScreen(
                                     ),
                                     mode = mode
                                 )
-                                Toast.makeText(context, s("已保存，首页目标已更新"), Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, sNow("已保存，首页目标已更新"), Toast.LENGTH_SHORT).show()
                                 onBack()
                             }
                         }

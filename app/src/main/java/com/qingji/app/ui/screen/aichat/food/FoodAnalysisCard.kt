@@ -28,6 +28,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.WarnOrange
 import kotlin.math.roundToInt
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * AI 管家里的饮食分析卡。
@@ -237,7 +238,7 @@ private fun MealSection(payload: AiFoodAnalysisPayload) {
             )
         }
         val foodLine = meal.foods.joinToString("、") { food ->
-            val flag = if (food.lowConfidence) s("（待核对）") else ""
+            val flag = if (food.lowConfidence) sNow("（待核对）") else ""
             "${food.name} ${fmt(food.grams)}g${flag}"
         }
         if (foodLine.isNotBlank()) {

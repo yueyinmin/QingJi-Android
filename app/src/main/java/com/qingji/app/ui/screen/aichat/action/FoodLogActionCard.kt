@@ -66,7 +66,7 @@ fun FoodLogActionCard(
     val baseCarb = initial.optDouble("carbG", 0.0)
     val baseFat = initial.optDouble("fatG", 0.0)
 
-    var name by remember(cardKey) { mutableStateOf(initial.optString("foodName").ifBlank { s("未命名食物") }) }
+    var name by remember(cardKey) { mutableStateOf(initial.optString("foodName").ifBlank { sNow("未命名食物") }) }
     var gramsText by remember(cardKey) {
         mutableStateOf(if (baseGrams % 1.0 == 0.0) baseGrams.toInt().toString() else baseGrams.toString())
     }

@@ -29,6 +29,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import org.json.JSONObject
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 /** 生命周期 V2：修改/清除已有自定义有氧动作 MET 的 AI 候选卡。 */
 @Composable

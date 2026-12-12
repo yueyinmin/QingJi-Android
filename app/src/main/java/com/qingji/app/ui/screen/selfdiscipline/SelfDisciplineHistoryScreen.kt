@@ -43,6 +43,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 历史日历（SD-008）。
@@ -219,12 +220,12 @@ private fun DayDetailSheet(
             val triggers = SelfDisciplineContracts.splitCsv(checkin.triggers)
             if (triggers.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text(s("诱因：") + triggers.joinToString("、") { s(it) }, fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("诱因：") + triggers.joinToString("、") { sNow(it) }, fontSize = TextSizes.Body, color = TextSecondary)
             }
             val coping = SelfDisciplineContracts.splitCsv(checkin.copingMethods)
             if (coping.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text(s("应对：") + coping.joinToString("、") { s(it) }, fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("应对：") + coping.joinToString("、") { sNow(it) }, fontSize = TextSizes.Body, color = TextSecondary)
             }
             if (checkin.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
