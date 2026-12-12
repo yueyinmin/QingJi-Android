@@ -55,6 +55,13 @@ class AgentResponseParser {
             if (type != "FOOD_LOG_ADD") continue
             val name = o.optString("foodName").trim()
             if (name.isBlank()) continue
+            // 一菜一卡去重：同名同餐同份量同热量的完全重复只保留一张，防模型重复计入同一份食物；
+            // 同名但份量不同视为两份，保留。
+            val dup = proposals.any {
+                it.foodName == name && it.mealType == o.optString("mealType").trim() &&
+                    it.grams == o.optDouble("grams", 0.0) && it.kcal == o.optDouble("kcal", 0.0)
+            }
+            if (dup) continue
             proposals.add(
                 StructuredProposal(
                     type = type, foodName = name,

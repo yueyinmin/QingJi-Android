@@ -22,7 +22,8 @@ object AiPromptLayers {
 
     const val OUTPUT_SCHEMA = """【输出契约】只输出 JSON：
 {"answer":"给用户看的中文回答","conclusions":[{"text":"结论","trust":"FACT|CALCULATED|INFERRED|UNKNOWN|SUGGESTION","dataRange":"今天|近7天|具体范围"}],"proposals":[{"type":"FOOD_LOG_ADD","foodName":"食物名","grams":150,"kcal":400,"proteinG":20,"carbG":50,"fatG":12,"mealType":"breakfast|lunch|dinner|snack"}]}
-answer 必填且先写好；conclusions 可选。用户要求记录饮食或发了餐食图片时，必须在 proposals 里给出结构化候选（营养为估算就按估算填），App 会生成候选卡由用户确认；不要只在 answer 里描述。非记录类回复 proposals 给空数组。"""
+answer 必填且先写好；conclusions 可选。用户要求记录饮食或发了餐食图片时，必须在 proposals 里给出结构化候选（营养为估算就按估算填），App 会生成候选卡由用户确认；不要只在 answer 里描述。非记录类回复 proposals 给空数组。
+【一菜一卡】一道菜一个 proposal，一桌多道菜就给多个 proposals（主食、汤、饮料各一个），每张卡独立可改；禁止把一道菜拆成食材多卡，禁止同一份食物重复计入两张卡（整菜与主料不能同时出现，共享米饭只算一次）。自制家常菜按整菜估重估热量（含烹调油）。某道菜看不清时用保守菜名低估算照常给卡，不要丢弃已认出的其他菜；置信度低时在 answer 只问最关键的一个问题。"""
 
     /**
      * 复盘完整版解读模板：数据卡由本地装配，AI 只写解读、不写入、不生成候选。

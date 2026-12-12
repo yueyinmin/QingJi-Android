@@ -177,4 +177,41 @@ class AiRecognitionQualityTest {
         assertEquals("NO_VALID_NAME", invalid.failureReason)
     }
 
+
+    @Test
+    fun `多菜逐条保留且完全重复只留一条`() {
+        val json = """{"meal_type":"dinner","items":[
+          {"name":"宫保鸡丁","grams":250,"kcal":380,"protein_g":28,"carb_g":18,"fat_g":22,"confidence":0.7,"nutrition_source":"estimate"},
+          {"name":"清炒青菜","grams":200,"kcal":90,"protein_g":4,"carb_g":8,"fat_g":5,"confidence":0.7,"nutrition_source":"estimate"},
+          {"name":"米饭","grams":150,"kcal":174,"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.8,"nutrition_source":"estimate"},
+          {"name":"米饭","grams":150,"kcal":174,"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.8,"nutrition_source":"estimate"}
+        ],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals(3, result.items.size)
+        assertEquals(listOf("宫保鸡丁", "清炒青菜", "米饭"), result.items.map { it.name })
+        assertTrue(result.advice.contains("重复"))
+    }
+
+    @Test
+    fun `同名不同份量视为两份保留`() {
+        val json = """{"meal_type":"lunch","items":[
+          {"name":"水煮蛋","grams":50,"kcal":72,"protein_g":6,"carb_g":1,"fat_g":5,"confidence":0.8,"nutrition_source":"estimate"},
+          {"name":"水煮蛋","grams":100,"kcal":144,"protein_g":12,"carb_g":2,"fat_g":10,"confidence":0.8,"nutrition_source":"estimate"}
+        ],"advice":"","need_clarify":false}"""
+        assertEquals(2, AiRecognitionParser.parse(json).items.size)
+    }
+
+    @Test
+    fun `提示词一菜一卡不拆食材不重复计算`() {
+        val prompts = sourceOf("app/src/main/java/com/qingji/app/data/remote/ai/AiPrompts.kt")
+        assertTrue(prompts.contains("一桌多道菜"))
+        assertTrue(prompts.contains("禁止既算整菜又把其中主料"))
+        assertTrue(prompts.contains("只在 advice 问最关键的一个问题"))
+        val layers = sourceOf("app/src/main/java/com/qingji/app/domain/ai/AiPromptLayers.kt")
+        assertTrue(layers.contains("一菜一卡"))
+        assertTrue(layers.contains("多个 proposals"))
+        val vm = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/AiChatViewModel.kt")
+        assertTrue(vm.contains("generatedList.forEachIndexed"))
+        assertFalse(vm.contains("firstNotNullOfOrNull"))
+    }
 }

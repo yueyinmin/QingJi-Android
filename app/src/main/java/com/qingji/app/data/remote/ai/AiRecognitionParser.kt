@@ -66,6 +66,12 @@ object AiRecognitionParser {
                 notes.add("「$name」每 100 克热量超出常识，已按上限修正")
             }
 
+            // 一菜一卡去重：同名同份量同热量的完全重复只保留一条，防同一份食物被重复计算；
+            // 同名不同份量视为两份，保留。
+            if (items.any { it.name == name && it.grams == grams && it.kcal == AiResultRules.saneKcal(rawKcal, grams) }) {
+                notes.add("「$name」重复出现，已只保留一条")
+                continue
+            }
             items.add(
                 AiFoodItem(
                     name = name,
