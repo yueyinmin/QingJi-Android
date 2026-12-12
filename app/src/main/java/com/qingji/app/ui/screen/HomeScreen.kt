@@ -91,6 +91,7 @@ fun HomeScreen(
     onAddRecord: () -> Unit = {},
     /** 统一 AI 管家入口：所有业务页上下文都进入同一会话系统。 */
     onOpenAiChat: () -> Unit = {},
+    onOpenDailyReview: (java.time.LocalDate) -> Unit = {},
     onOpenWeight: () -> Unit = {},
     onOpenImage: () -> Unit = {},
     /** 点某一餐卡片 → 进用餐详情（带那一天 + 餐次）。 */
@@ -360,11 +361,11 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                // 复盘入口已迁到进展页，首页只保留 AI 管家，避免两个入口重复。
+                // 复盘今日放首页今日记录旁（AI 管家入口在记一笔/底栏）。
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = s("✦ AI 管家"),
+                        text = s(if (state.date == today) "✦ 复盘今日" else "✦ 复盘当日"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         maxLines = 1,
@@ -372,7 +373,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
-                            .pressable { onOpenAiChat() }
+                            .pressable { onOpenDailyReview(state.date) }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
