@@ -29,7 +29,7 @@ class ContextBuilder(
         }
 
         val summary = request.recentSummary?.trim().takeUnless { it.isNullOrBlank() }
-            ?.let { truncate(it, maxSummaryChars) }
+            ?.let { truncate(it, maxOf(maxSummaryChars, request.recentSummaryMaxChars)) }
             ?: "[UNKNOWN] 未提供额外上下文摘要；不得猜测缺失数据。"
 
         val pageLine = request.page?.takeIf { it.isNotBlank() }?.let { "页面入口：$it" } ?: "页面入口：未提供"

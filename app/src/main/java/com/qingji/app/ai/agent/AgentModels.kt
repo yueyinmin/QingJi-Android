@@ -26,6 +26,10 @@ data class AgentRequest(
     val date: LocalDate,
     val page: String? = null,
     val recentSummary: String? = null,
+    /** 复盘完整版事实较长（档案+趋势+逐日聚合），允许调用方放宽摘要上限，避免截断证据。 */
+    val recentSummaryMaxChars: Int = 1200,
+    /** 复盘模式：注入完整版解读模板（只解读不写入）。 */
+    val reviewMode: Boolean = false,
     /**
      * QJ-HEALTH-PLATFORM-V3：按当前问题筛出的健康数据上下文。
      * 由 HealthContextProvider 生成，只读、已截断、已按问题选层；

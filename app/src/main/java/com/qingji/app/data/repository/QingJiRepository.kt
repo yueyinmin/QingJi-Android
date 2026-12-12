@@ -43,6 +43,7 @@ import com.qingji.app.domain.AiResultRules
 import com.qingji.app.domain.FoodRefinePatch
 import com.qingji.app.domain.FoodRefinePatchParser
 import com.qingji.app.domain.RefineRequestItem
+import com.qingji.app.domain.NutritionCalculator
 import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.OmniFoodDetail
 import com.qingji.app.domain.Per100g
@@ -1682,16 +1683,89 @@ class QingJiRepository(
     }
 
     /**
-     * 指定日期复盘的事实材料：当天饮食、餐次、营养素、饮水；目标值为用户当前配置。
+     * 复盘完整版的档案事实：性别/年龄/身高/活动水平/起始与目标体重，
+     * 以及本地公式算出的 BMR/TDEE 与目标缺口。档案没填全的项明确写「未填写」，
+     * 不让模型自己猜。目标值是用户当前配置，不是历史快照。
+     */
+    private fun profileFacts(profile: UserProfile?, latestWeightKg: Double?, onDate: LocalDate): String {
+        if (profile == null) return "【档案】用户尚未填写个人档案，无法计算基础代谢与目标缺口。"
+        val age = profile.birthday?.let { java.time.Period.between(it, onDate).years }
+        val weightForCalc = latestWeightKg ?: profile.startWeight.takeIf { it > 0 }
+        return buildString {
+            append("【档案（当前配置）】")
+            append(if (profile.gender == "female") "女性" else "男性")
+            append("，年龄").append(age?.let { "${it}岁" } ?: "未填写")
+            append("，身高").append(if (profile.heightCm > 0) "${profile.heightCm.toInt()}cm" else "未填写")
+            append("，活动水平：").append(NutritionCalculator.activityLabel(profile.activityLevel))
+            append("，起始体重").append(if (profile.startWeight > 0) "${fmt1(profile.startWeight)}kg" else "未填写")
+            append("，目标体重").append(if (profile.targetWeight > 0) "${fmt1(profile.targetWeight)}kg" else "未填写")
+            append("，当前体重").append(latestWeightKg?.let { "${fmt1(it)}kg" } ?: "无体重记录")
+            if (latestWeightKg != null && profile.heightCm > 0) {
+                val bmi = NutritionCalculator.bmi(latestWeightKg, profile.heightCm)
+                append("，BMI ${fmt1(bmi)}（${NutritionCalculator.bmiCategory(bmi)}）")
+            }
+            append("。")
+            if (age != null && weightForCalc != null && profile.heightCm > 0) {
+                val calc = NutritionCalculator.compute(
+                    profile.gender, age, profile.heightCm, weightForCalc,
+                    profile.activityLevel, NutritionCalculator.MODE_KEEP
+                )
+                append("本地公式估算：基础代谢约 ${calc.bmr}千卡/天，总消耗约 ${calc.tdee}千卡/天")
+                if (profile.dailyKcalGoal > 0) {
+                    val gap = calc.tdee - profile.dailyKcalGoal
+                    append("，每日目标 ${profile.dailyKcalGoal}千卡，目标缺口约 ${gap}千卡/天")
+                    append("（按 7700千卡≈1kg 粗算对应每周约 ${fmt1(gap * 7.0 / 7700.0)}kg，仅为估算）")
+                }
+                append("。")
+            } else {
+                append("档案不完整（缺年龄/体重/身高之一），不计算基础代谢与目标缺口，不要自行估算。")
+            }
+        }
+    }
+
+    private fun fmt1(v: Double): String = String.format(java.util.Locale.US, "%.1f", v)
+
+    /**
+     * 体重趋势事实 + 异常标记。变化速度明显超出常见范围时只提示核对记录，
+     * 不把异常当成果夸（例：30 天减 17kg 大概率是起始体重录错）。
+     */
+    private fun weightTrendFacts(weights: List<WeightLog>, windowLabel: String): String {
+        if (weights.isEmpty()) return "【体重趋势】$windowLabel 无体重记录（无记录不代表体重没变化）。"
+        val first = weights.first()
+        val last = weights.last()
+        if (weights.size == 1 || first.date == last.date) {
+            return "【体重趋势】$windowLabel 只有 ${last.date} 一条体重记录 ${fmt1(last.weightKg)}kg，数据不足以判断趋势。"
+        }
+        val days = java.time.temporal.ChronoUnit.DAYS.between(first.date, last.date).coerceAtLeast(1)
+        val delta = last.weightKg - first.weightKg
+        val perWeek = delta * 7.0 / days
+        return buildString {
+            append("【体重趋势】$windowLabel 共 ${weights.size} 条记录，")
+            append("${first.date} ${fmt1(first.weightKg)}kg → ${last.date} ${fmt1(last.weightKg)}kg，")
+            append("${days}天变化 ${if (delta >= 0) "+" else ""}${fmt1(delta)}kg，约每周 ${if (perWeek >= 0) "+" else ""}${fmt1(perWeek)}kg。")
+            if (kotlin.math.abs(perWeek) > 1.5) {
+                append("⚠️数据异常提示：该变化速度明显超出常见范围，可能有体重记录录入错误（如起始体重填错、单位混淆）；")
+                append("解读时必须先提示用户核对这几条体重记录，不得把异常变化当作减重/增重成果夸奖，也不得据此给激进建议。")
+            }
+        }
+    }
+
+    /**
+     * 指定日期复盘的事实材料：档案、30 天趋势、目标缺口 + 当天饮食/餐次/营养素/饮水/运动。
      * QJ-AI-HISTORY-DATE-V1：date = dataDate（分析哪天），所有记录查询都锚定它；
      * 热量预算/三大营养素目标是当前档案配置，不是历史快照，必须如实告诉模型，
      * 不能说成「那天定的目标」，更不能拿今天的数据补空缺。
+     * 缺失项一律写「无记录」：无记录只代表没记，不代表没吃/没喝/没运动。
      */
     suspend fun buildDailyFacts(date: LocalDate): String {
         val profile = db.userProfileDao().get()
         val summary = db.foodLogDao().observeDailySummary(date).first()
         val meals = db.foodLogDao().observeMealSummary(date).first()
         val water = db.waterLogDao().observeTodayMl(date).first() ?: 0
+        val exercises = db.exerciseLogDao().findRange(date, date)
+        val latestWeight = db.weightLogDao().latestEffective(date)
+        val trendWeights = db.weightLogDao().observeRange(date.minusDays(29), date).first()
+        val trendFood = db.foodLogDao().observeRange(date.minusDays(29), date).first()
         val kcal = summary?.totalKcal?.toInt() ?: 0
         val goal = profile?.dailyKcalGoal ?: 0
         val isToday = date == AppClock.today()
@@ -1699,13 +1773,35 @@ class QingJiRepository(
         val mealText = if (meals.isEmpty()) "${dayLabel}没有饮食记录" else meals.joinToString("、") {
             "${it.mealType}:${it.kcal?.toInt() ?: 0}千卡/${it.itemCount}项"
         }
+        val missing = mutableListOf<String>()
+        if (meals.isEmpty()) missing += "饮食"
+        if (water <= 0) missing += "饮水"
+        if (exercises.isEmpty()) missing += "运动"
+        if (latestWeight == null) missing += "体重"
+        val trendDays = trendFood.map { it.date }.distinct().size
         return buildString {
             append("【${if (isToday) "今日复盘" else "历史复盘"}】分析日期：$date（$dayLabel）。")
-            append("热量预算 ${goal}千卡（用户当前配置的目标，非该日历史目标），${dayLabel}摄入 ${kcal}千卡，按当前预算差额 ${goal - kcal}千卡。")
+            append(profileFacts(profile, latestWeight?.weightKg, date))
+            append(weightTrendFacts(trendWeights, "近30天（截至$date）"))
+            if (trendDays > 0) {
+                val avg = (trendFood.sumOf { it.kcal } / trendDays).toInt()
+                append("近30天有 $trendDays 天饮食记录，记录日平均摄入 $avg 千卡（未记录日不计入平均，也不代表未进食）。")
+            } else {
+                append("近30天无饮食记录，数据不足以判断摄入趋势。")
+            }
+            append("【当日数据】热量预算 ${goal}千卡（用户当前配置的目标，非该日历史目标），${dayLabel}摄入 ${kcal}千卡，按当前预算差额 ${goal - kcal}千卡。")
             append("蛋白 ${summary?.totalProtein?.toInt() ?: 0}/${profile?.proteinGoalG ?: 0}g，")
             append("碳水 ${summary?.totalCarb?.toInt() ?: 0}/${profile?.carbGoalG ?: 0}g，")
             append("脂肪 ${summary?.totalFat?.toInt() ?: 0}/${profile?.fatGoalG ?: 0}g（目标均为当前配置）。")
-            append("${dayLabel}饮水 ${water}ml。${dayLabel}各餐：$mealText。")
+            append("${dayLabel}饮水 ${water}ml（目标 ${profile?.waterGoalMl ?: 0}ml）。${dayLabel}各餐：$mealText。")
+            if (exercises.isEmpty()) {
+                append("${dayLabel}无运动记录（无记录不代表没有活动）。")
+            } else {
+                val exText = exercises.joinToString("、") {
+                    "${it.type}${it.minutes}分钟/${it.kcal.toInt()}千卡"
+                }
+                append("${dayLabel}运动：$exText，合计 ${exercises.sumOf { it.minutes }}分钟/${exercises.sumOf { it.kcal }.toInt()}千卡。")
+            }
             db.healthConnectDailySnapshotDao().get(date.toString())?.let { hc ->
                 append("外部健康数据（Health Connect）：来源=").append(hc.sourcesCsv.ifBlank { "未知" })
                 append("；步数=").append(hc.steps)
@@ -1714,34 +1810,79 @@ class QingJiRepository(
                 append("；睡眠=").append(hc.sleepMinutes)
                 append("分钟。该汇总独立保存，不与其他运动消耗重复累计。")
             }
-            append("只针对 $date 的上述记录给 1-2 条具体、可执行、不带医疗表述的建议；")
-            append("没有记录的项明确说明该日无数据，不要编造，也不要混入其他日期的数据。")
+            if (missing.isNotEmpty()) {
+                append("【数据缺失】以下项目该日无记录：${missing.joinToString("、")}。")
+                append("无记录只代表没有记录，绝不能解读为用户没有吃/没有喝/没有运动/体重没变化。")
+            }
+            append("请按完整版复盘结构解读（综合评估/数据/配餐/运动与饮水/风险与注意/小行动），")
+            append("只针对 $date 及上述趋势范围，不编造数字，不混入其他日期的数据，不带医疗表述。")
         }
     }
 
-    /** 周报的事实材料：近 7 天平均摄入、体重变化、最常吃的食物。 */
+    /**
+     * 周复盘事实材料：近 7 天逐日聚合饮食/饮水/运动/体重 + 缺失日期清单。
+     * 平均值只按有记录的天数算；无记录日明确列出，不当作 0 执行。
+     */
     suspend fun buildWeeklyFacts(): String {
         val today = AppClock.today()
         val from = today.minusDays(6)
+        val profile = db.userProfileDao().get()
         val logs = db.foodLogDao().observeRange(from, today).first()
+        val waters = db.waterLogDao().observeRange(from, today).first()
+        val exercises = db.exerciseLogDao().findRange(from, today)
         val weights = db.weightLogDao().observeRange(from, today).first()
-        val days = logs.map { it.date }.distinct().size.coerceAtLeast(1)
+        val latestWeight = db.weightLogDao().latestEffective(today)
+        val foodByDay = logs.groupBy { it.date }
+        val waterByDay = waters.groupBy { it.date }.mapValues { e -> e.value.sumOf { it.ml } }
+        val exerciseByDay = exercises.groupBy { it.date }
+        val weightByDay = weights.associateBy { it.date }
+        val days = (0..6).map { from.plusDays(it.toLong()) }
+        val foodDays = days.filter { foodByDay[it]?.isNotEmpty() == true }
         val total = logs.sumOf { it.kcal }
-        val average = (total / days).toInt()
+        val average = if (foodDays.isNotEmpty()) (total / foodDays.size).toInt() else 0
         val topFoods = logs.groupingBy { it.foodName }.eachCount()
             .entries.sortedByDescending { it.value }.take(3)
             .joinToString("、") { "${it.key}(${it.value}次)" }
             .ifBlank { "无" }
-        val firstWeight = weights.firstOrNull()?.weightKg
-        val lastWeight = weights.lastOrNull()?.weightKg
-        val weightText = if (firstWeight != null && lastWeight != null) {
-            "${String.format("%.1f", firstWeight)}kg → ${String.format("%.1f", lastWeight)}kg"
-        } else "本周没有体重记录"
+        fun missingDates(has: (LocalDate) -> Boolean): String =
+            days.filterNot(has).joinToString("、") { it.toString() }.ifBlank { "无" }
         return buildString {
-            append("【周报】$from 到 $today，共 $days 天有记录。")
-            append("总摄入 ${total.toInt()}千卡，日均 $average 千卡。")
-            append("体重：$weightText。最常吃：$topFoods。")
-            append("请总结这一周，并给下周一条具体改进建议，不要医疗表述。")
+            append("【本周复盘】$from 到 $today（近7天）。")
+            append(profileFacts(profile, latestWeight?.weightKg, today))
+            append(weightTrendFacts(weights, "本周"))
+            append("【逐日数据】")
+            days.forEach { day ->
+                append("\n$day：")
+                val dayFood = foodByDay[day].orEmpty()
+                if (dayFood.isEmpty()) {
+                    append("饮食无记录；")
+                } else {
+                    append("摄入 ${dayFood.sumOf { it.kcal }.toInt()}千卡")
+                    append("（蛋白${dayFood.sumOf { it.proteinG }.toInt()}g/碳水${dayFood.sumOf { it.carbG }.toInt()}g/脂肪${dayFood.sumOf { it.fatG }.toInt()}g，${dayFood.size}项）；")
+                }
+                val ml = waterByDay[day]
+                append(if (ml == null) "饮水无记录；" else "饮水 ${ml}ml；")
+                val dayEx = exerciseByDay[day].orEmpty()
+                if (dayEx.isEmpty()) {
+                    append("运动无记录；")
+                } else {
+                    append("运动 ${dayEx.joinToString("、") { "${it.type}${it.minutes}分钟" }}")
+                    append("合计${dayEx.sumOf { it.kcal }.toInt()}千卡；")
+                }
+                append(weightByDay[day]?.let { "体重 ${fmt1(it.weightKg)}kg" } ?: "体重无记录")
+                append("。")
+            }
+            append("\n【本周汇总】有饮食记录 ${foodDays.size}/7 天，总摄入 ${total.toInt()}千卡，")
+            append("记录日平均 $average 千卡（目标 ${profile?.dailyKcalGoal ?: 0}千卡/天，当前配置）；")
+            append("运动共 ${exercises.size} 次、${exercises.sumOf { it.minutes }}分钟、${exercises.sumOf { it.kcal }.toInt()}千卡；")
+            append("最常吃：$topFoods。")
+            append("【数据缺失】饮食无记录日期：${missingDates { foodByDay[it]?.isNotEmpty() == true }}；")
+            append("饮水无记录日期：${missingDates { waterByDay.containsKey(it) }}；")
+            append("运动无记录日期：${missingDates { exerciseByDay[it]?.isNotEmpty() == true }}；")
+            append("体重无记录日期：${missingDates { weightByDay.containsKey(it) }}。")
+            append("无记录只代表没有记录，绝不能解读为用户当天没有吃/没有喝/没有运动。")
+            append("请按完整版复盘结构解读（综合评估/数据/配餐/运动与饮水/风险与注意/小行动），")
+            append("不编造数字，不带医疗表述。")
         }
     }
 

@@ -1144,8 +1144,9 @@ class AiChatViewModel private constructor(
                 // 饮食复盘的首问落一张本地数据卡：数字由 FoodLog/UserProfile 装配，
                 // 模型 answer 只作为卡片里的「AI 解读」。后续追问仍是普通文本，
                 // 避免每次补问都重复塞一张同样的卡。
-                val isDailyReviewQuestion =
-                    AiAnalysisLauncher.questionFor(context, clock())?.let { it == question } ?: false
+                // 数据卡是当日饮食卡：只挂今日/历史日复盘，周复盘不挂（否则会把今天的卡冒充本周）。
+                val isDailyReviewQuestion = !AiAnalysisLauncher.isWeekly(context) &&
+                    (AiAnalysisLauncher.questionFor(context, clock())?.let { it == question } ?: false)
                 val foodPayload = if (isDailyReviewQuestion) {
                     AiAnalysisLauncher.targetDate(context, clock())?.let { dataDate ->
                         runCatching {
@@ -1454,9 +1455,17 @@ class AiChatViewModel private constructor(
             taskType = "ai_chat",
             date = date,
             page = context,
-            recentSummary = if (intent.needsDailyFacts || com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) {
-                repo.buildDailyFacts(factsDate)
-            } else null,
+            // 复盘完整版：周复盘必须接周事实（逐日聚合+缺失日期），不能再走日事实；
+            // 今日/历史复盘走日事实（档案+30天趋势+目标缺口+当日数据）。
+            recentSummary = when {
+                com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) ->
+                    repo.buildWeeklyFacts()
+                intent.needsDailyFacts || com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context) ->
+                    repo.buildDailyFacts(factsDate)
+                else -> null
+            },
+            recentSummaryMaxChars = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 6000 else 1200,
+            reviewMode = com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context),
             // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
             healthContext = runCatching { healthContextProvider.build(question, factsDate) }
                 .getOrNull()?.takeIf { it.isNotBlank() },
