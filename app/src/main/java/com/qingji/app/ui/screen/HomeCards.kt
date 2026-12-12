@@ -262,7 +262,7 @@ internal fun TodaySummaryCard(
             style = progressBarStyle,
             barHeight = 10.dp,
             // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
-            animationEnabled = true
+            animationEnabled = animateProgress
         )
         Spacer(Modifier.height(8.dp))
         // 左边「已吃/预算」；右边「预期缺口」= 纯饮食剩余（不含运动补偿），
@@ -309,6 +309,7 @@ internal fun TodaySummaryCard(
                 goal = profile?.proteinGoalG ?: 0,
                 dotColor = MacroProtein,
                 progressBarStyle = progressBarStyle,
+                animationEnabled = animateProgress,
                 modifier = Modifier.weight(1f)
             )
             NutrientColumn(
@@ -317,6 +318,7 @@ internal fun TodaySummaryCard(
                 goal = profile?.carbGoalG ?: 0,
                 dotColor = MacroCarb,
                 progressBarStyle = progressBarStyle,
+                animationEnabled = animateProgress,
                 modifier = Modifier.weight(1f)
             )
             NutrientColumn(
@@ -325,6 +327,7 @@ internal fun TodaySummaryCard(
                 goal = profile?.fatGoalG ?: 0,
                 dotColor = MacroFat,
                 progressBarStyle = progressBarStyle,
+                animationEnabled = animateProgress,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -475,6 +478,7 @@ internal fun NutrientColumn(
     /** QJ-PROGRESS-V2：与首页其它进度条共用特效样式 */
     progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
         com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
+    animationEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val fraction = if (goal == 0) 0f else (current.toFloat() / goal).coerceIn(0f, 1f)
@@ -495,7 +499,7 @@ internal fun NutrientColumn(
             color = dotColor,
             barHeight = 6.dp,
             style = progressBarStyle,
-            animationEnabled = true
+            animationEnabled = animationEnabled
         )
         // 小字是真正在动的数：已吃/目标
         Spacer(Modifier.height(5.dp))

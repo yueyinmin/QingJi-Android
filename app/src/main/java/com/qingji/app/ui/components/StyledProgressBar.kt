@@ -15,6 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -67,8 +71,19 @@ fun StyledProgressBar(
     val safe = safeProgress(shown)
 
     // ---------- 统一无限相位：单一 Animatable owner ----------
+    // 当前页可见才动画：离屏（ON_PAUSE）/退后台暂停，回来恢复
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val obs = LifecycleEventObserver { _, e ->
+            resumed = e == Lifecycle.Event.ON_RESUME || e == Lifecycle.Event.ON_START
+            if (e == Lifecycle.Event.ON_PAUSE || e == Lifecycle.Event.ON_STOP) resumed = false
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
     val animatedStyles = style != ProgressBarStyle.SIMPLE
-    val needLoop = animationEnabled && animatedStyles && safe > 0f
+    val needLoop = animationEnabled && resumed && animatedStyles && safe > 0f
     val phaseAnim = remember { Animatable(0f) }
     var phase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(style, needLoop) {
@@ -144,10 +159,10 @@ fun StyledProgressBar(
 // ---------------- 七种绘制策略 ----------------
 
 private fun DrawScope.drawComet(w: Float, h: Float, phase: Float, path: Path, color: Color) {
-    val tailLen = (h * 2.2f).coerceAtMost(w)
+    val tailLen = (h * 4.5f).coerceAtMost(w)
     val headX = w - h / 2f
     val brush = Brush.linearGradient(
-        colors = listOf(color.copy(alpha = 0.15f), color),
+        colors = listOf(color.copy(alpha = 0.05f), color.copy(alpha = 0.55f), color),
         start = Offset(headX - tailLen, h / 2f),
         end = Offset(headX, h / 2f)
     )
@@ -164,6 +179,7 @@ private fun DrawScope.drawComet(w: Float, h: Float, phase: Float, path: Path, co
     // 相位只做极轻微呼吸，避免高频位移
     val pulse = 0.85f + 0.15f * sin(phase * 2.0 * PI).toFloat()
     drawCircle(color = color.copy(alpha = 0.35f * pulse), radius = h * 0.42f, center = Offset(headX, h / 2f))
+    drawCircle(color = brighten(color).copy(alpha = 0.25f * pulse), radius = h * 0.62f, center = Offset(headX, h / 2f))
 }
 
 private fun DrawScope.drawShimmer(path: Path, w: Float, h: Float, phase: Float, color: Color) {
@@ -188,7 +204,7 @@ private fun DrawScope.drawLiquid(
     clipPath(path) {
         drawRect(color.copy(alpha = 0.85f))
         // 双层波浪：错相位、波长不同，接缝连续
-        val amplitude = h * 0.30f
+        val amplitude = h * 0.22f
         for (layer in 0..1) {
             val wavePath = Path().apply {
                 val shift = loopPhase(phase + layer * 0.37f) * w

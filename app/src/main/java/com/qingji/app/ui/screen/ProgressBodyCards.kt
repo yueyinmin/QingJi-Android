@@ -81,6 +81,7 @@ internal fun BodyDataCard(
     /** QJ-PROGRESS-V2：减重进度条特效样式 */
     progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
         com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
+    progressAnimation: Boolean = true,
     /** 点卡片进记体重页 */
     onClick: () -> Unit = {}
 ) {
@@ -125,7 +126,7 @@ internal fun BodyDataCard(
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
         Spacer(Modifier.height(12.dp))
 
-        WeightLossProgressSection(animProgress, remain, unit, recordCount, goalReached, progressBarStyle)
+        WeightLossProgressSection(animProgress, remain, unit, recordCount, goalReached, progressBarStyle, progressAnimation)
         if (profile == null) {
             Spacer(Modifier.height(6.dp))
             Text(text = s("个人资料还没填完整，进度可能显示为 0"), fontSize = 11.sp, color = WarnOrange)
@@ -230,7 +231,8 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
 private fun WeightLossProgressSection(
     progress: Float, remain: Double, unit: String, recordCount: Int, goalReached: Boolean,
     progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
-        com.qingji.app.ui.components.ProgressBarStyle.SIMPLE
+        com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
+    progressAnimation: Boolean = true
 ) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text = s("减重进度"), fontSize = 14.sp, color = TextPrimary)
@@ -245,7 +247,7 @@ private fun WeightLossProgressSection(
         progress = progress.coerceIn(0f, 1f),
         barHeight = 8.dp,
         style = progressBarStyle,
-        animationEnabled = true
+        animationEnabled = progressAnimation
     )
     Spacer(Modifier.height(8.dp))
     Text(

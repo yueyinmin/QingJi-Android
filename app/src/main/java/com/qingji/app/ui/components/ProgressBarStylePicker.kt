@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +37,15 @@ fun ProgressBarStylePicker(
     onSelect: (ProgressBarStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 预览循环演示：进度在 0.25→0.85 间往复，特效全程可见
+    val sweep = androidx.compose.animation.core.rememberInfiniteTransition(label = "previewSweep")
+    val previewProgress by sweep.animateFloat(
+        initialValue = 0.25f, targetValue = 0.85f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "previewProgress"
+    )
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = "进度条特效",
@@ -44,7 +55,7 @@ fun ProgressBarStylePicker(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "仅影响首页热量进度条；与「进度条动效」补间开关互不覆盖",
+            text = "作用于热量、营养素与减重进度条；关掉「进度条动效」后全部静态",
             fontSize = 11.sp,
             color = TextSecondary
         )
@@ -75,13 +86,13 @@ fun ProgressBarStylePicker(
                         )
                         Spacer(Modifier.height(8.dp))
                         StyledProgressBar(
-                            progress = 0.72f,
+                            progress = previewProgress,
                             modifier = Modifier.fillMaxWidth(),
                             color = QingJiGreen,
                             barHeight = 8.dp,
                             style = style,
                             // 只让当前可见且选中的预览播放，其余静态
-                            animationEnabled = selected
+                            animationEnabled = true
                         )
                     }
                 }

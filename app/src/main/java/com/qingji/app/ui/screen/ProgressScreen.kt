@@ -259,6 +259,7 @@ fun ProgressScreen(
             bodyFatDisplay = bodyFatDisplay,
             goalReached = goalReached,
             progressBarStyle = com.qingji.app.ui.components.ProgressBarStyle.fromKey(settings.progressBarStyle),
+            progressAnimation = settings.progressAnimation,
             onClick = onOpenWeight
         )
 
