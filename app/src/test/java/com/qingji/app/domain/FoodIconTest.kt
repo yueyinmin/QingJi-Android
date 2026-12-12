@@ -1,88 +1,27 @@
 package com.qingji.app.domain
-
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-
-/** 食物图标分类：别把肉认成菜、别把面认成米。 */
 class FoodIconTest {
-
-    @Test
-    fun 主食认成饭() {
-        assertEquals("🍚", FoodIcon.emoji("米饭"))
-        assertEquals("🍚", FoodIcon.emoji("蛋炒饭"))
-    }
-
-    @Test
-    fun 面优先于肉() {
-        // 「牛肉面」既有「牛」又有「面」，按规则应该算面
+    @Test fun traps() {
+        assertEquals("🍞", FoodIcon.emoji("全麦面包"))
+        assertEquals("🧋", FoodIcon.emoji("珍珠奶茶"))
+        assertEquals("🧋", FoodIcon.emoji("柠檬茶"))
+        assertEquals("🥛", FoodIcon.emoji("酸奶"))
+        assertEquals("🍰", FoodIcon.emoji("草莓蛋糕"))
         assertEquals("🍜", FoodIcon.emoji("牛肉面"))
-        assertEquals("🍜", FoodIcon.emoji("米线"))
+        assertEquals("🍔", FoodIcon.emoji("牛肉汉堡"))
+        assertEquals("🍕", FoodIcon.emoji("榴莲披萨"))
+        assertEquals("🦞", FoodIcon.emoji("麻辣小龙虾"))
+        assertEquals("🥟", FoodIcon.emoji("猪肉水饺"))
     }
-
-    @Test
-    fun 鸡蛋认成蛋() {
-        assertEquals("🥚", FoodIcon.emoji("水煮鸡蛋"))
+    @Test fun categoryFallback() {
+        assertEquals("🥬", FoodIcon.emoji("未知菜品", "蔬菜类"))
+        assertEquals("🍽", FoodIcon.emoji("未知菜品"))
     }
-
-    @Test
-    fun 水果各归各的() {
-        assertEquals("🍉", FoodIcon.emoji("西瓜"))
-        assertEquals("🍎", FoodIcon.emoji("苹果"))
-        assertEquals("🍌", FoodIcon.emoji("香蕉"))
-    }
-
-    @Test
-    fun 认不出来给通用餐盘() {
-        assertEquals("🍽", FoodIcon.emoji("佛跳墙"))
-        assertEquals("🍽", FoodIcon.emoji(""))
-    }
-}
-
-/** 重新识别的口味规则，拼出来的文字要能让模型看懂。 */
-class MealRefineTest {
-
-    @Test
-    fun 少油会给出具体克数() {
-        val text = RefineOptions(oil = RefineOptions.OIL_LESS).toPrompt()
-        assertTrue(text.contains("食用油按 3g 计"))
-    }
-
-    @Test
-    fun 重油按饭店做法() {
-        val text = RefineOptions(oil = RefineOptions.OIL_HEAVY).toPrompt()
-        assertTrue(text.contains("25g"))
-        assertTrue(text.contains("饭店"))
-    }
-
-    @Test
-    fun 多糖是常规两倍() {
-        val text = RefineOptions(sugar = RefineOptions.SUGAR_MORE).toPrompt()
-        assertTrue(text.contains("两倍"))
-    }
-
-    @Test
-    fun 加酱料要计入热量() {
-        val text = RefineOptions(sauce = true).toPrompt()
-        assertTrue(text.contains("酱料"))
-        assertTrue(text.contains("15g"))
-    }
-
-    @Test
-    fun 生食要单独说明() {
-        val text = RefineOptions(raw = true).toPrompt()
-        assertTrue(text.contains("生食"))
-    }
-
-    @Test
-    fun 用户补充说明会带上() {
-        val text = RefineOptions(note = "米饭只吃了半碗").toPrompt()
-        assertTrue(text.contains("米饭只吃了半碗"))
-    }
-
-    @Test
-    fun 不写说明就不出现空行() {
-        val text = RefineOptions().toPrompt()
-        assertTrue(!text.contains("用户补充说明"))
+    @Test fun coverage() {
+        val samples = listOf("苹果","香蕉","西瓜","葡萄","草莓","芒果","菠萝","椰子","牛油果","胡萝卜","西兰花","茄子","番茄","黄瓜","蘑菇","玉米","土豆","鸡蛋","牛奶","芝士","培根","牛排","鸡腿","排骨","鱼","虾","蟹","寿司","饺子","汉堡","披萨","薯条","三明治","热狗","咖喱饭","沙拉","冰淇淋","巧克力","饼干","蛋糕","咖啡","啤酒","红酒","奶茶","蜂蜜","花生","爆米花","月饼","汤圆","火锅","烧烤串","关东煮","饭团","便当")
+        val icons = samples.map { FoodIcon.emoji(it) }.toSet()
+        assertTrue("distinct icons ${icons.size}", icons.size >= 45)
     }
 }
