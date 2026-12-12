@@ -59,7 +59,7 @@ internal fun ProgressPhotoCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (photos.isEmpty()) "拍一张留个底，过段时间对比最有感觉" else "${photos.size} 张",
+                    text = if (photos.isEmpty()) s("拍一张留个底，过段时间对比最有感觉") else "${photos.size} ${s("张")}",
                     fontSize = TextSizes.Caption,
                     color = TextSecondary
                 )
@@ -116,7 +116,7 @@ internal fun ProgressPhotoCard(
                     Box {
                         coil.compose.AsyncImage(
                             model = java.io.File(photo.path),
-                            contentDescription = "进度照片",
+                            contentDescription = s("进度照片"),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier
                                 .size(88.dp)

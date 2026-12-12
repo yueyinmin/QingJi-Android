@@ -151,7 +151,7 @@ private fun BodyWeightSummary(currentWeight: Double, targetWeight: Double, unit:
     }
     Spacer(Modifier.height(2.dp))
     Text(
-        text = "目标 ${
+        text = "${s("目标 ")}${
             if (targetWeight > 0) com.qingji.app.domain.WeightUnit.format(targetWeight, unit) else "--"
         } ${com.qingji.app.domain.WeightUnit.symbol(unit)}",
         fontSize = 12.sp, color = TextSecondary
@@ -177,7 +177,7 @@ private fun BodyFatSummary(display: com.qingji.app.domain.BodyMetricsCalculator.
             // 实测显示记录日期；推算值不再附加「估算/仅供趋势参考」说明
             if (display.source == BodyFatSource.MEASURED) {
                 Text(
-                    text = "${display.measuredDate} 记录",
+                    text = "${display.measuredDate}${s(" 记录")}",
                     fontSize = 10.sp, color = TextSecondary
                 )
             }
@@ -199,7 +199,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
         Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
         if (hasData) {
             Text(
-                text = category,
+                text = s(category),
                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = categoryColor,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -253,11 +253,11 @@ private fun WeightLossProgressSection(
     Spacer(Modifier.height(8.dp))
     Text(
         text = when {
-            recordCount == 0 -> "还没有体重记录"
-            goalReached -> s("已达成目标") + " · 已记录 $recordCount 次"
-            else -> "还差 ${
-                com.qingji.app.domain.WeightUnit.format(remain, unit)
-            } ${com.qingji.app.domain.WeightUnit.symbol(unit)} · 已记录 $recordCount 次"
+            recordCount == 0 -> s("还没有体重记录")
+            goalReached -> s("已达成目标") + " · " + s("已记录") + " $recordCount " + s("次")
+            else -> s("还差 ") + com.qingji.app.domain.WeightUnit.format(remain, unit) +
+                " " + com.qingji.app.domain.WeightUnit.symbol(unit) +
+                " · " + s("已记录") + " $recordCount " + s("次")
         },
         fontSize = 12.sp, color = TextSecondary
     )
@@ -381,13 +381,13 @@ internal fun BodyMeasureCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (latest == null) "还没量过围度" else "最近一次：${latest.date}",
+                    text = if (latest == null) s("还没量过围度") else "${s("最近一次：")}${latest.date}",
                     fontSize = TextSizes.Caption,
                     color = TextSecondary
                 )
             }
             Text(
-                text = if (latest == null) "+ 记录" else "更新",
+                text = if (latest == null) s("+ 记录") else s("更新"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
                 modifier = Modifier
@@ -411,11 +411,11 @@ internal fun BodyMeasureCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                MeasureCell("腰围", latest.waistCm)
-                MeasureCell("胸围", latest.chestCm)
-                MeasureCell("臀围", latest.hipCm)
-                MeasureCell("大腿", latest.thighCm)
-                MeasureCell("上臂", latest.armCm)
+                MeasureCell(s("腰围"), latest.waistCm)
+                MeasureCell(s("胸围"), latest.chestCm)
+                MeasureCell(s("臀围"), latest.hipCm)
+                MeasureCell(s("大腿"), latest.thighCm)
+                MeasureCell(s("上臂"), latest.armCm)
             }
         }
     }
@@ -451,9 +451,9 @@ internal fun BodyMeasureDialog(
     var arm by remember { mutableStateOf(initial?.armCm?.toInt()?.toString().orEmpty()) }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "记一组围度",
-        subtitle = "只填量过的就行，单位厘米",
-        confirmText = "保存",
+        title = s("记一组围度"),
+        subtitle = s("只填量过的就行，单位厘米"),
+        confirmText = s("保存"),
         onConfirm = {
             onConfirm(
                 com.qingji.app.data.local.entity.BodyMeasure(
@@ -469,11 +469,11 @@ internal fun BodyMeasureDialog(
         onDismiss = onDismiss
     ) {
         Column {
-            MeasureField("腰围", waist) { waist = it }
-            MeasureField("胸围", chest) { chest = it }
-            MeasureField("臀围", hip) { hip = it }
-            MeasureField("大腿围", thigh) { thigh = it }
-            MeasureField("上臂围", arm) { arm = it }
+            MeasureField(s("腰围"), waist) { waist = it }
+            MeasureField(s("胸围"), chest) { chest = it }
+            MeasureField(s("臀围"), hip) { hip = it }
+            MeasureField(s("大腿围"), thigh) { thigh = it }
+            MeasureField(s("上臂围"), arm) { arm = it }
         }
     }
 }

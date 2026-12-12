@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.WeightForecastCalculator
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -29,13 +30,13 @@ fun WeightForecastCard(
     SectionCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "目标达成预估",
+                text = s("目标达成预估"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
             Spacer(Modifier.weight(1f))
-            Text(text = "近 14 天趋势", fontSize = 11.sp, color = TextSecondary)
+            Text(text = s("近 14 天趋势"), fontSize = 11.sp, color = TextSecondary)
         }
         Spacer(Modifier.height(10.dp))
         Text(

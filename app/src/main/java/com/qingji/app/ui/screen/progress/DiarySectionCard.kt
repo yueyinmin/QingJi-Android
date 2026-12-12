@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.progress.DiaryGrouping
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -40,7 +41,6 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
-import java.time.format.DateTimeFormatter
 
 /**
  * ============================================================
@@ -126,7 +126,7 @@ fun <T> DiarySectionCard(
                     Box(Modifier.size(6.dp).clip(CircleShape).background(QingJiGreen))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = group.date.format(DATE_CN),
+                        text = monthDayLabel(group.date),
                         fontSize = TextSizes.Caption, color = TextPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -165,4 +165,3 @@ fun <T> DiarySectionCard(
     }
 }
 
-private val DATE_CN: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")

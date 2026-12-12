@@ -28,6 +28,7 @@ import com.qingji.app.domain.progress.DiaryGrouping
 import com.qingji.app.domain.progress.ProgressCardCatalog
 import com.qingji.app.ui.components.WeightForecastCard
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -119,7 +120,7 @@ private fun exerciseDiaryRows(
         return logs.filter { it.date == date }.map { log ->
             ExerciseDiaryRow(
                 id = "exlog:${log.id}",
-                title = "${log.type} · ${log.minutes}分钟",
+                title = "${log.type} · ${log.minutes}${sNow("分钟")}",
                 kcal = log.kcal.toInt(),
                 log = log
             )
@@ -132,13 +133,13 @@ private fun exerciseDiaryRows(
             ?.let { id -> logs.firstOrNull { it.id == id } }
         val session = sessions.firstOrNull { it.uuid == row.sourceId }
         val title = when {
-            log != null -> "${log.type} · ${log.minutes}分钟"
-            session != null -> "训练 · ${session.durationMinutes}分钟"
+            log != null -> "${log.type} · ${log.minutes}${sNow("分钟")}"
+            session != null -> "${sNow("训练")} · ${session.durationMinutes}${sNow("分钟")}"
             else -> when (row.sourceType) {
-                "CARDIO" -> "有氧"
-                "WALKING" -> "步行"
-                "STRENGTH_TRAINING" -> "力量训练"
-                else -> "运动"
+                "CARDIO" -> sNow("有氧")
+                "WALKING" -> sNow("步行")
+                "STRENGTH_TRAINING" -> sNow("力量训练")
+                else -> sNow("运动")
             }
         }
         ExerciseDiaryRow(
@@ -217,7 +218,7 @@ fun ProgressCardRenderer(
 
         ProgressCardCatalog.SLEEP_DIARY ->  {
             if (privacyVm != null) {
-                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = "睡眠日记已隐藏") {
+                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("睡眠日记已隐藏")) {
     
                 val groups = DiaryGrouping.groupByDate(data.sleepRecords, { it.date })
                 DiarySectionCard(
@@ -276,7 +277,7 @@ fun ProgressCardRenderer(
             )
             val dayTotal = diaryRows.sumOf { it.kcal }
             if (privacyVm != null) {
-                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = "运动日记已隐藏") {
+                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("运动日记已隐藏")) {
                     DayQueryDiaryCard(
                         title = s("运动日记"),
                         selectedDate = data.diaryDate,
@@ -298,17 +299,17 @@ fun ProgressCardRenderer(
                         val log = row.log
                         val session = row.session
                         if (log != null) {
-                            Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                            Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
                                 modifier = Modifier.clickable { actions.onEditExercise(log) }
                                     .padding(start = 6.dp))
-                            Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                            Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
                                 modifier = Modifier.clickable { actions.onDeleteExercise(log.id) }
                                     .padding(start = 4.dp))
                         } else if (session != null) {
-                            Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                            Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
                                 modifier = Modifier.clickable { actions.onEditExerciseSession(session) }
                                     .padding(start = 6.dp))
-                            Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                            Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
                                 modifier = Modifier.clickable { actions.onDeleteExerciseSession(session.uuid) }
                                     .padding(start = 4.dp))
                         }
@@ -336,17 +337,17 @@ fun ProgressCardRenderer(
                     val log = row.log
                     val session = row.session
                     if (log != null) {
-                        Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                        Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
                             modifier = Modifier.clickable { actions.onEditExercise(log) }
                                 .padding(start = 6.dp))
-                        Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                        Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
                             modifier = Modifier.clickable { actions.onDeleteExercise(log.id) }
                                 .padding(start = 4.dp))
                     } else if (session != null) {
-                        Text("改", fontSize = TextSizes.Tiny, color = QingJiGreen,
+                        Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
                             modifier = Modifier.clickable { actions.onEditExerciseSession(session) }
                                 .padding(start = 6.dp))
-                        Text("删", fontSize = TextSizes.Tiny, color = TextSecondary,
+                        Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
                             modifier = Modifier.clickable { actions.onDeleteExerciseSession(session.uuid) }
                                 .padding(start = 4.dp))
                     }
@@ -356,7 +357,7 @@ fun ProgressCardRenderer(
 
         ProgressCardCatalog.FOOD_DIARY ->  {
             if (privacyVm != null) {
-                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = "饮食日记已隐藏") {
+                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("饮食日记已隐藏")) {
     
                 // QJ 日记日期查询：只显示选中日期的饮食记录，同一食物多次录入各自显示不合并
                 DayQueryDiaryCard(

@@ -35,7 +35,10 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExerciseLedgerCalculator
 import com.qingji.app.domain.ExerciseRangeCalculator
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.i18n.LocalUiLang
+import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -71,7 +74,7 @@ internal fun WaterWeekCard(week: List<Pair<LocalDate, Int>>, goalMl: Int) {
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
-            Text(text = "共 $total ml", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(text = "${s("共 ")}$total ml", fontSize = TextSizes.Caption, color = TextSecondary)
         }
         Spacer(Modifier.height(12.dp))
 
@@ -117,7 +120,7 @@ internal fun WaterWeekCard(week: List<Pair<LocalDate, Int>>, goalMl: Int) {
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "目标 $goalMl ml/天 · 柱子满格代表达标",
+                text = "${s("目标")} $goalMl ml${s("/天 · 柱子满格代表达标")}",
                 fontSize = TextSizes.Tiny,
                 color = TextSecondary
             )
@@ -150,7 +153,7 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                 color = TextPrimary
             )
             Text(
-                text = "共 ${totalKcal.toInt()} 千卡",
+                text = "${s("共 ")}${totalKcal.toInt()} ${s("千卡")}",
                 fontSize = TextSizes.Caption,
                 color = TextSecondary
             )
@@ -175,7 +178,7 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                             Box(Modifier.weight((fK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroFat))
                         }
                     }
-                    Text(text = if (kcal > 0) "${kcal.toInt()} 千卡" else "无记录",
+                    Text(text = if (kcal > 0) "${kcal.toInt()} ${s("千卡")}" else s("无记录"),
                         fontSize = 11.sp, color = TextSecondary,
                         modifier = Modifier.width(64.dp).padding(start = 8.dp))
                 }
@@ -190,9 +193,9 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            MacroFigure("日均蛋白", avgProtein, MacroProtein)
-            MacroFigure("日均碳水", avgCarb, MacroCarb)
-            MacroFigure("日均脂肪", avgFat, MacroFat)
+            MacroFigure(s("日均蛋白"), avgProtein, MacroProtein)
+            MacroFigure(s("日均碳水"), avgCarb, MacroCarb)
+            MacroFigure(s("日均脂肪"), avgFat, MacroFat)
         }
         Spacer(Modifier.height(6.dp))
         Text(
@@ -265,7 +268,8 @@ fun ExerciseWeekCard(
     val minutes = if (useLedger) ledgerSummary.minutes else cardioSummary.minutes
     val total = if (useLedger) ledgerSummary.kcal else cardioSummary.kcal
     // 明细：账本优先，按 sourceId 映射回 ExerciseLog 或训练场次；只显示最近 3 条。
-    val visibleDetails = remember(list, ledger, sessions, range, today) {
+    val uiLang = LocalUiLang.current
+    val visibleDetails = remember(list, ledger, sessions, range, today, uiLang) {
         if (ledger.isEmpty()) {
             ExerciseRangeCalculator.filter(list, range, today).map { log ->
                 ExerciseLedgerDetailRow(
@@ -293,15 +297,15 @@ fun ExerciseWeekCard(
                 } else {
                     val session = sessions.firstOrNull { it.uuid == row.sourceId }
                     val kindTitle = when (ExerciseLedgerCalculator.kindOf(row.sourceType)) {
-                        ExerciseLedgerCalculator.KIND_STRENGTH -> "力量训练"
-                        ExerciseLedgerCalculator.KIND_CARDIO -> "有氧训练"
-                        ExerciseLedgerCalculator.KIND_WALK -> "步行"
-                        else -> "训练"
+                        ExerciseLedgerCalculator.KIND_STRENGTH -> sNow("力量训练")
+                        ExerciseLedgerCalculator.KIND_CARDIO -> sNow("有氧训练")
+                        ExerciseLedgerCalculator.KIND_WALK -> sNow("步行")
+                        else -> sNow("训练")
                     }
                     ExerciseLedgerDetailRow(
                         date = row.date,
                         title = session?.note?.takeIf { it.isNotBlank() }?.let { "$kindTitle · $it" } ?: kindTitle,
-                        detail = "${row.durationSeconds / 60} 分钟 · 训练场次" + if (session != null && !WorkoutSession.isManual(session.source)) " · 手表同步" else "",
+                        detail = "${row.durationSeconds / 60} ${sNow("分钟")} · ${sNow("训练场次")}" + if (session != null && !WorkoutSession.isManual(session.source)) " · ${sNow("手表同步")}" else "",
                         kcal = row.caloriesGross,
                         sessionUuid = row.sourceId
                     )
@@ -327,14 +331,14 @@ fun ExerciseWeekCard(
         ) {
             Column {
                 Text(
-                    text = s("${ledgerSummary.label}运动消耗"),
+                    text = s(ledgerSummary.label) + " " + s("运动消耗"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "共 ${total.toInt()} 千卡 · $count 次 · $minutes 分钟",
+                    text = "${s("共 ")}${total.toInt()} ${s("千卡")} · $count ${s("次")} · $minutes ${s("分钟")}",
                     fontSize = TextSizes.Caption,
                     color = TextSecondary
                 )
@@ -400,7 +404,7 @@ fun ExerciseWeekCard(
                 if (expandedAll && row.date != lastDate) {
                     lastDate = row.date
                     Text(
-                        text = "${row.date.monthValue}月${row.date.dayOfMonth}日",
+                        text = monthDayLabel(row.date),
                         fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
@@ -449,7 +453,7 @@ fun ExerciseWeekCard(
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(text = "${row.kcal.toInt()} 千卡", fontSize = 12.sp, color = QingJiGreenDark)
+                    Text(text = "${row.kcal.toInt()} ${s("千卡")}", fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.size(6.dp))
                     Box(
                         modifier = Modifier.size(36.dp).clickable {
@@ -467,17 +471,19 @@ fun ExerciseWeekCard(
                 if (row.sessionUuid != null && expandedSession == row.sessionUuid) {
                     val items = workoutExercises.filter { it.sessionUuid == row.sessionUuid }
                         .sortedBy { it.orderInSession }
+                    val repsLabel = s("次")
+                    val secLabel = s("秒")
                     Column(modifier = Modifier.padding(start = 36.dp, bottom = 6.dp)) {
                         if (items.isEmpty()) {
-                            Text("暂无动作明细", fontSize = 11.sp, color = TextSecondary)
+                            Text(s("暂无动作明细"), fontSize = 11.sp, color = TextSecondary)
                         }
                         items.forEach { item ->
                             val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)
                             val setText = if (sets.isEmpty()) "" else sets.joinToString(" · ") { set ->
                                 buildString {
                                     if (set.weightKg > 0) append("${set.weightKg}kg×")
-                                    append("${set.reps}次")
-                                    set.durationSec?.let { append(" ${it}秒") }
+                                    append("${set.reps} $repsLabel")
+                                    set.durationSec?.let { append(" ${it} $secLabel") }
                                 }
                             }
                             Text(
@@ -491,7 +497,7 @@ fun ExerciseWeekCard(
             }
             if (visibleDetails.size > 3) {
                 Text(
-                    text = if (expandedAll) "收起" else "展开全部（${visibleDetails.size} 条）",
+                    text = if (expandedAll) s("收起") else "${s("展开全部（")}${visibleDetails.size}${s(" 条）")}",
                     fontSize = 12.sp, color = QingJiGreenDark,
                     modifier = Modifier.fillMaxWidth()
                         .pressable { expandedAll = !expandedAll }
@@ -511,11 +517,11 @@ fun ExerciseWeekCard(
  * 不是「走了 0 步」，所以不能显示成「0 步」。
  */
 internal fun exerciseDetail(log: com.qingji.app.data.local.entity.ExerciseLog): String {
-    val parts = mutableListOf("${log.minutes} 分钟")
-    if (log.steps > 0) parts.add("${log.steps} 步")
+    val parts = mutableListOf("${log.minutes} ${sNow("分钟")}")
+    if (log.steps > 0) parts.add("${log.steps} ${sNow("步")}")
     if (log.distanceKm > 0) {
         parts.add(kmText(log.distanceKm))
-        if (log.minutes > 0) parts.add("配速 ${"%.1f".format(log.minutes / log.distanceKm)} 分/公里")
+        if (log.minutes > 0) parts.add("${sNow("配速")} ${"%.1f".format(log.minutes / log.distanceKm)} ${sNow("分/公里")}")
     }
     return parts.joinToString(" · ")
 }
@@ -525,5 +531,5 @@ internal fun exerciseDetail(log: com.qingji.app.data.local.entity.ExerciseLog): 
 internal fun kmText(km: Double): String {
     val raw = String.format(java.util.Locale.US, "%.1f", km)
     val trimmed = if (raw.endsWith(".0")) raw.dropLast(2) else raw
-    return "$trimmed 公里"
+    return "$trimmed ${sNow("公里")}"
 }

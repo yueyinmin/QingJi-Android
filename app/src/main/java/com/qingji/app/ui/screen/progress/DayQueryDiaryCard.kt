@@ -92,7 +92,9 @@ fun <T> DayQueryDiaryCard(
                     .padding(horizontal = 10.dp, vertical = 2.dp)
             )
             Text(
-                text = if (isToday) s("今天") else selectedDate.format(DATE_CN_FULL),
+                text = if (isToday) s("今天") else selectedDate.format(
+                    DateTimeFormatter.ofPattern(s("yyyy年M月d日"), java.util.Locale.ENGLISH)
+                ),
                 fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 modifier = Modifier
@@ -168,4 +170,3 @@ fun <T> DayQueryDiaryCard(
     }
 }
 
-private val DATE_CN_FULL: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日")

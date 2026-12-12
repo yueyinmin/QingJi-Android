@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.WeeklySummaryCalculator
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -31,13 +32,13 @@ fun WeeklySummaryCard(
     SectionCard(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "本周小结",
+                text = s("本周小结"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
             Spacer(Modifier.weight(1f))
-            Text(text = "近 7 天", fontSize = 11.sp, color = TextSecondary)
+            Text(text = s("近 7 天"), fontSize = 11.sp, color = TextSecondary)
         }
         Spacer(Modifier.height(10.dp))
 
@@ -50,10 +51,10 @@ fun WeeklySummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            SummaryStat("平均摄入", summary.avgKcal.toString(), "千卡")
-            SummaryStat("平均缺口", summary.avgGap.toString(), "千卡")
-            SummaryStat("饮水达标", summary.waterDays.toString(), "天")
-            SummaryStat("运动", summary.exerciseDays.toString(), "天")
+            SummaryStat(s("平均摄入"), summary.avgKcal.toString(), s("千卡"))
+            SummaryStat(s("平均缺口"), summary.avgGap.toString(), s("千卡"))
+            SummaryStat(s("饮水达标"), summary.waterDays.toString(), s("天"))
+            SummaryStat(s("运动"), summary.exerciseDays.toString(), s("天"))
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -76,6 +77,6 @@ private fun SummaryStat(label: String, value: String, unit: String) {
             fontWeight = FontWeight.Bold,
             color = QingJiGreen
         )
-        Text(text = "$label($unit)", fontSize = 10.sp, color = TextSecondary)
+        Text(text = "$label ($unit)", fontSize = 10.sp, color = TextSecondary)
     }
 }

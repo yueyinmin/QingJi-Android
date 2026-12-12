@@ -49,7 +49,6 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.ui.viewmodel.ProgressViewModel
-import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -226,7 +225,7 @@ fun ProgressScreen(
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onOpenWeeklyReview) {
-                Text("复盘本周", fontSize = 13.sp)
+                Text(s("复盘本周"), fontSize = 13.sp)
             }
             // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）
             IconButton(onClick = { showCardManager = true }) {

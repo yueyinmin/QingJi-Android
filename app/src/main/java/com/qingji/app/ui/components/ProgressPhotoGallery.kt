@@ -32,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.qingji.app.data.local.entity.ProgressPhoto
+import com.qingji.app.ui.i18n.s
 import java.io.File
 
 /**
@@ -78,13 +79,13 @@ fun ProgressPhotoGallery(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = if (comparing) "前后对比" else "全部进度照片（${photos.size} 张）",
+                        text = if (comparing) s("前后对比") else "${s("全部进度照片（")}${photos.size}${s(" 张）")}",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White
                     )
                     Text(
-                        text = "关闭",
+                        text = s("关闭"),
                         fontSize = 13.sp,
                         color = Color.White,
                         modifier = Modifier
@@ -96,7 +97,7 @@ fun ProgressPhotoGallery(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = if (comparing) "左右两张按拍摄日期排列，方便看变化" else "点两张照片就能并排对比",
+                    text = if (comparing) s("左右两张按拍摄日期排列，方便看变化") else s("点两张照片就能并排对比"),
                     fontSize = 11.sp,
                     color = Color(0xFFBDBDBD)
                 )
@@ -149,7 +150,7 @@ private fun GridView(
                     Column(modifier = Modifier.weight(1f)) {
                         AsyncImage(
                             model = File(photo.path),
-                            contentDescription = "进度照片 ${photo.date}",
+                            contentDescription = "${s("进度照片")} ${photo.date}",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -198,12 +199,12 @@ private fun CompareView(
                 .weight(1f),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ComparePanel(photo = left, label = "之前 · ${left.date}", modifier = Modifier.weight(1f))
-            ComparePanel(photo = right, label = "之后 · ${right.date}", modifier = Modifier.weight(1f))
+            ComparePanel(photo = left, label = "${s("之前")} · ${left.date}", modifier = Modifier.weight(1f))
+            ComparePanel(photo = right, label = "${s("之后")} · ${right.date}", modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "重新选择",
+            text = s("重新选择"),
             fontSize = 14.sp,
             color = Color.White,
             modifier = Modifier
