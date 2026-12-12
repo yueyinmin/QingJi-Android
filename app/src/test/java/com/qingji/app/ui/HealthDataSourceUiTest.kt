@@ -51,7 +51,7 @@ class HealthDataSourceUiTest {
     @Test
     fun `来源类型码翻成人话而不是直接显示英文常量`() {
         assertTrue(vm.contains("fun typeLabel(raw: String)"))
-        assertTrue(vm.contains("HealthConnectDataTypes.STEPS -> \"步数\""))
+        assertTrue(vm.contains("HealthConnectDataTypes.STEPS -> sNow(\"步数\")"))
         assertFalse("未登记类型必须原样返回，不能猜", vm.contains("else -> \"其他\""))
     }
 
