@@ -53,7 +53,9 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.WheelDatePicker
 import com.qingji.app.ui.components.WheelTimePicker
+import com.qingji.app.ui.i18n.UiLang
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
@@ -159,7 +161,7 @@ fun SleepScreen(
                             .padding(horizontal = 14.dp, vertical = 4.dp)
                     )
                     Text(
-                        text = if (isToday) s("今天") else selectedDate.format(DATE_CN),
+                        text = if (isToday) s("今天") else selectedDate.format(dateCnFormatter()),
                         fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                         color = TextPrimary, textAlign = TextAlign.Center,
                         // QJ-HEALTH-DATE-WATER-004：点日期弹月历；加个轻微底色提示可点。
@@ -249,7 +251,7 @@ fun SleepScreen(
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                 )
                 Text(
-                    text = if (isToday) s("今天") else selectedDate.format(DATE_CN),
+                    text = if (isToday) s("今天") else selectedDate.format(dateCnFormatter()),
                     fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                     color = TextPrimary, textAlign = TextAlign.Center,
                     // QJ-HEALTH-DATE-WATER-004：点日期弹月历；加个轻微底色提示可点。
@@ -330,7 +332,7 @@ fun SleepScreen(
         ) {
             score.parts.forEach { part ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                    Text(part.label, fontSize = TextSizes.Caption, color = TextSecondary,
+                    Text(s(part.label), fontSize = TextSizes.Caption, color = TextSecondary,
                         modifier = Modifier.weight(1f))
                     Text(
                         if (part.delta > 0) "+${part.delta}" else part.delta.toString(),
@@ -340,7 +342,7 @@ fun SleepScreen(
                     )
                 }
                 if (part.note.isNotBlank()) {
-                    Text(part.note, fontSize = 10.sp, color = TextSecondary)
+                    Text(s(part.note), fontSize = 10.sp, color = TextSecondary)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -371,7 +373,7 @@ fun SleepScreen(
             onConfirm = { vm.delete(r.id); pendingDelete = null; showForm = false },
             onDismiss = { pendingDelete = null }
         ) {
-            Text("${r.date} 的记录会被删掉，其他数据不受影响。", fontSize = 14.sp, color = TextPrimary)
+            Text(s("将删除 ") + r.date.toString() + s(" 的记录，其他数据不受影响。"), fontSize = 14.sp, color = TextPrimary)
         }
     }
 
@@ -446,7 +448,7 @@ private fun CoreSleepDashboard(
             Column(modifier = Modifier.weight(1f)) {
                 val h = night.durationMinutes / 60
                 val m = night.durationMinutes % 60
-                Text("%d小时%d分".format(h, m), fontSize = 28.sp,
+                Text(s("%d小时%d分").format(h, m), fontSize = 28.sp,
                     fontWeight = FontWeight.ExtraBold, color = TextPrimary)
                 Spacer(Modifier.height(2.dp))
                 Text(s("实际睡眠时长"), fontSize = TextSizes.Caption, color = TextSecondary)
@@ -533,7 +535,7 @@ private fun WeeklyTrendCard(
             } else {
                 val avgH = trend.avgHours!!.toInt()
                 val avgM = ((trend.avgHours!! - avgH) * 60).toInt()
-                Text("%d小时%d分".format(avgH, avgM), fontSize = 18.sp,
+                Text(s("%d小时%d分").format(avgH, avgM), fontSize = 18.sp,
                     fontWeight = FontWeight.Bold, color = QingJiGreen)
             }
         }
@@ -586,7 +588,8 @@ private fun SleepDayBar(
             )
         }
         Spacer(Modifier.height(3.dp))
-        Text(date.format(DateTimeFormatter.ofPattern("EEE").withLocale(java.util.Locale.CHINA)),
+        Text(date.format(DateTimeFormatter.ofPattern("EEE").withLocale(
+                if (UiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINA)),
             fontSize = 9.sp, color = if (isSelected) QingJiGreen else TextSecondary)
         Text(hours?.let { "%.1f".format(it) } ?: "—",
             fontSize = 8.sp, color = if (hours != null) QingJiGreen else TextSecondary)
@@ -676,8 +679,8 @@ private fun OtherAnalysisCard(night: SleepRecordEntity?, score: SleepScoreCalcul
             }
             MetricRow("👁", s("夜间清醒"), "${night.wakeCount} ${s("次")}", wakeTag)
             MetricRow("☀", s("起床精神状态"),
-                SleepRecordEntity.feelingLabel(night.morningFeeling),
-                SleepRecordEntity.feelingLabel(night.morningFeeling))
+                s(SleepRecordEntity.feelingLabel(night.morningFeeling)),
+                s(SleepRecordEntity.feelingLabel(night.morningFeeling)))
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -829,10 +832,10 @@ private fun SleepFormSheet(
 
                 // 四组胶囊统一组件与间距
                 ChoiceGroup(s("睡眠质量"),
-                    (1..5).map { SleepRecordEntity.qualityLabel(it) to it },
+                    (1..5).map { s(SleepRecordEntity.qualityLabel(it)) to it },
                     quality) { quality = it }
                 ChoiceGroup(s("起床精神状态"),
-                    (1..4).map { SleepRecordEntity.feelingLabel(it) to it },
+                    (1..4).map { s(SleepRecordEntity.feelingLabel(it)) to it },
                     feeling) { feeling = it }
                 ChoiceGroup(s("夜间醒来"),
                     listOf(s("没醒") to 0, "${1}${s("次")}" to 1,
@@ -923,7 +926,7 @@ private fun SleepFormSheet(
             },
             onDismiss = { showNapCustom = false }
         ) {
-            Text("输入午睡分钟数（1~300）", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("输入午睡分钟数（1~300）"), fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             BasicTextField(
                 value = napInput,
@@ -973,7 +976,7 @@ private fun SleepFormSheet(
             }
             if (!valid) {
                 Spacer(Modifier.height(8.dp))
-                Text(s("超出可记录范围") + "：${minSleepDate.format(DATE_CN)} ~ ${today.format(DATE_CN)}",
+                Text(s("超出可记录范围") + "：${minSleepDate.format(dateCnFormatter())} ~ ${today.format(dateCnFormatter())}",
                     fontSize = TextSizes.Caption, color = DangerRed)
             }
         }
@@ -1028,7 +1031,7 @@ private fun DateTimeBlock(
         if (formMinutes <= 0) {
             Text(s("起床时间必须晚于入睡时间"), fontSize = TextSizes.Caption, color = DangerRed)
         } else {
-            Text("${s("睡眠时长")}：%d小时%d分".format(formMinutes / 60, formMinutes % 60),
+            Text(s("睡眠时长：") + s("%d小时%d分").format(formMinutes / 60, formMinutes % 60),
                 fontSize = TextSizes.Body, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -1054,7 +1057,7 @@ private fun DateTimeRow(
                 .clickable { onDateClick() }
                 .padding(horizontal = 8.dp, vertical = 5.dp)
         ) {
-            Text(date.format(DATE_CN), fontSize = TextSizes.Caption, color = TextPrimary)
+            Text(date.format(dateCnFormatter()), fontSize = TextSizes.Caption, color = TextPrimary)
         }
         Text("›", fontSize = 20.sp,
             color = if (date.isBefore(today)) TextSecondary else DividerColor,
@@ -1105,8 +1108,10 @@ private fun ChoicePill(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 日期展示格式「11月19日」。 */
-private val DATE_CN: DateTimeFormatter = DateTimeFormatter.ofPattern("M月d日")
+/** 日期展示格式「11月19日」/ 英文「Nov 19」；仅展示，不用于解析。 */
+private fun dateCnFormatter(): DateTimeFormatter =
+    if (UiLang.current == "en") DateTimeFormatter.ofPattern(sNow("M月d日"), java.util.Locale.ENGLISH)
+    else DateTimeFormatter.ofPattern("M月d日", java.util.Locale.CHINA)
 
 /** epoch 毫秒 → HH:mm。 */
 private fun formatMillis(millis: Long): String =

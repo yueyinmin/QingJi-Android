@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import com.qingji.app.domain.BiometricAvailability
 import com.qingji.app.domain.DiaryPrivacyState
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -94,9 +95,9 @@ fun DiaryPrivacyGate(
     // 数字密码输入框（所有页面复用，不在各模块重复实现）
     if (showPasscode) {
         AppDialog(
-            title = "数字密码解锁",
+            title = s("数字密码解锁"),
             onDismiss = { showPasscode = false; pinInput = "" },
-            confirmText = "解锁",
+            confirmText = s("解锁"),
             onConfirm = {
                 val ok = vm.verifyPasscode(pinInput)
                 if (ok) { showPasscode = false; pinInput = "" }
@@ -106,7 +107,7 @@ fun DiaryPrivacyGate(
             OutlinedTextField(
                 value = pinInput,
                 onValueChange = { if (it.length <= com.qingji.app.domain.DiaryPasscode.MAX_LENGTH) pinInput = it.filter { c -> c.isDigit() } },
-                label = { Text("${com.qingji.app.domain.DiaryPasscode.MIN_LENGTH}~${com.qingji.app.domain.DiaryPasscode.MAX_LENGTH}位数字密码") },
+                label = { Text("${com.qingji.app.domain.DiaryPasscode.MIN_LENGTH}~${com.qingji.app.domain.DiaryPasscode.MAX_LENGTH}${s("位数字密码")}") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -139,23 +140,23 @@ private fun DiaryLockPlaceholder(
     ) {
         Icon(
             imageVector = Icons.Outlined.Lock,
-            contentDescription = "日记已锁定",
+            contentDescription = s("日记已锁定"),
             tint = QingJiGreen,
             modifier = Modifier.size(36.dp)
         )
         Spacer(Modifier.height(10.dp))
-        Text(hiddenText, fontSize = 15.sp, color = TextPrimary, textAlign = TextAlign.Center)
+        Text(s(hiddenText), fontSize = 15.sp, color = TextPrimary, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text("完成验证后查看", fontSize = 12.sp, color = TextSecondary)
+        Text(s("完成验证后查看"), fontSize = 12.sp, color = TextSecondary)
         if (availability == BiometricAvailability.SUCCESS) {
             Spacer(Modifier.height(14.dp))
             Button(onClick = { onBiometric(context) }) {
-                Text("系统生物识别解锁")
+                Text(s("系统生物识别解锁"))
             }
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onPasscode) {
-            Text("使用数字密码")
+            Text(s("使用数字密码"))
         }
         if (message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.repository.SleepRepository
 import com.qingji.app.domain.AppClock
+import com.qingji.app.ui.i18n.sNow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -129,8 +130,8 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
             )
             result.onSuccess {
                 _editing.value = null
-                say("睡眠已记录")
-            }.onFailure { say(it.message ?: "保存失败") }
+                say(sNow("睡眠已记录"))
+            }.onFailure { say(sNow(it.message ?: "保存失败")) }
         }
     }
 
@@ -138,7 +139,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.deleteById(id)
             if (_editing.value?.id == id) _editing.value = null
-            say("已删除这条睡眠记录")
+            say(sNow("已删除这条睡眠记录"))
         }
     }
 }

@@ -112,7 +112,7 @@ internal fun SleepSummaryCard(
                 Column(horizontalAlignment = Alignment.End) {
                     if (score != null) {
                         Text(
-                            "${score.score} · ${score.rating}",
+                            "${score.score} · ${s(score.rating)}",
                             fontSize = TextSizes.Caption,
                             color = MultiColor.FastingText,
                             fontWeight = FontWeight.SemiBold

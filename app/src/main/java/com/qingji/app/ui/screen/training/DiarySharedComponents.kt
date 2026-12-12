@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -39,7 +40,7 @@ import com.qingji.app.ui.theme.TextSizes
 fun DiaryPrimaryButton(text: String, onClick: () -> Unit) {
     // v1.4.2：统一走全局 PrimaryButton（主题色实心 + 白字 + 按压缩放反馈），
     // 和 App 其它主要操作保持一致，不再各写一份裸 Button。
-    com.qingji.app.ui.components.PrimaryButton(text = text, onClick = onClick)
+    com.qingji.app.ui.components.PrimaryButton(text = s(text), onClick = onClick)
 }
 
 /** 统一的三栏统计项：value 在上、18sp 粗体，label 在下、Tiny 灰字。 */
@@ -48,7 +49,7 @@ fun DiarySummaryItem(value: String, label: String, modifier: Modifier = Modifier
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
     }
 }
 
@@ -56,7 +57,7 @@ fun DiarySummaryItem(value: String, label: String, modifier: Modifier = Modifier
 @Composable
 fun DiarySectionTitle(text: String) {
     Text(
-        text = text,
+        text = s(text),
         fontSize = TextSizes.CardTitle,
         fontWeight = FontWeight.SemiBold,
         color = TextPrimary,

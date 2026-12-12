@@ -45,6 +45,8 @@ import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -100,7 +102,7 @@ fun DiaryEditScreen(
     ) { uris ->
         val remain = 9 - imagePaths.size
         if (remain <= 0) {
-            errorText = "最多 9 张图，先删掉几张再加"
+            errorText = sNow("最多 9 张图，先删掉几张再加")
             return@rememberLauncherForActivityResult
         }
         scope.launch {
@@ -114,7 +116,7 @@ fun DiaryEditScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = if (diaryId > 0) "编辑日记" else "写一篇日记", onBack = onBack)
+        PageTopBar(title = if (diaryId > 0) s("编辑日记") else s("写一篇日记"), onBack = onBack)
 
         if (privacyVm != null) {
             com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm) {
@@ -128,13 +130,13 @@ fun DiaryEditScreen(
     
                 SectionCard {
                     LabeledTextField(
-                        label = "日期（yyyy-MM-dd）",
+                        label = s("日期（yyyy-MM-dd）"),
                         value = dateText,
                         onValueChange = { dateText = it },
                         hint = "2026-11-07"
                     )
                     Spacer(Modifier.height(14.dp))
-                    Text(text = "今天给自己打几分", fontSize = 13.sp, color = TextSecondary)
+                    Text(text = s("今天给自己打几分"), fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         (1..5).forEach { star ->
@@ -158,10 +160,10 @@ fun DiaryEditScreen(
                     }
                     Spacer(Modifier.height(14.dp))
                     LabeledTextField(
-                        label = "写点什么",
+                        label = s("写点什么"),
                         value = content,
                         onValueChange = { content = it },
-                        hint = "今天吃了什么、感觉怎么样…",
+                        hint = s("今天吃了什么、感觉怎么样…"),
                         singleLine = false,
                         minLines = 5
                     )
@@ -172,15 +174,15 @@ fun DiaryEditScreen(
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "照片（最多 9 张）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            Text(text = s("照片（最多 9 张）"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                             Text(
-                                text = "照片只存在这个 App 里，不会进系统相册",
+                                text = s("照片只存在这个 App 里，不会进系统相册"),
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
                         }
                         Text(
-                            text = "+ 添加",
+                            text = s("+ 添加"),
                             fontSize = 13.sp,
                             color = QingJiGreenDark,
                             modifier = Modifier
@@ -235,9 +237,9 @@ fun DiaryEditScreen(
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(text = "关联当日体重", fontSize = 14.sp, color = TextPrimary)
+                            Text(text = s("关联当日体重"), fontSize = 14.sp, color = TextPrimary)
                             Text(
-                                text = weightValue?.let { "最近记录 ${it}kg" } ?: "还没有体重记录",
+                                text = if (weightValue != null) "${s("最近记录")} ${weightValue}kg" else s("还没有体重记录"),
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -258,12 +260,12 @@ fun DiaryEditScreen(
                 Spacer(Modifier.height(14.dp))
     
                 PrimaryButton(
-                    text = "保存日记",
+                    text = s("保存日记"),
                     onClick = {
                         val date = try {
                             LocalDate.parse(dateText.trim())
                         } catch (e: Exception) {
-                            errorText = "日期格式不对，要写成 2026-11-07"
+                            errorText = sNow("日期格式不对，要写成 2026-11-07")
                             return@PrimaryButton
                         }
                         errorText = ""
@@ -298,13 +300,13 @@ fun DiaryEditScreen(
 
             SectionCard {
                 LabeledTextField(
-                    label = "日期（yyyy-MM-dd）",
+                    label = s("日期（yyyy-MM-dd）"),
                     value = dateText,
                     onValueChange = { dateText = it },
                     hint = "2026-11-07"
                 )
                 Spacer(Modifier.height(14.dp))
-                Text(text = "今天给自己打几分", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("今天给自己打几分"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (1..5).forEach { star ->
@@ -328,10 +330,10 @@ fun DiaryEditScreen(
                 }
                 Spacer(Modifier.height(14.dp))
                 LabeledTextField(
-                    label = "写点什么",
+                    label = s("写点什么"),
                     value = content,
                     onValueChange = { content = it },
-                    hint = "今天吃了什么、感觉怎么样…",
+                    hint = s("今天吃了什么、感觉怎么样…"),
                     singleLine = false,
                     minLines = 5
                 )
@@ -342,15 +344,15 @@ fun DiaryEditScreen(
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "照片（最多 9 张）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(text = s("照片（最多 9 张）"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                         Text(
-                            text = "照片只存在这个 App 里，不会进系统相册",
+                            text = s("照片只存在这个 App 里，不会进系统相册"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
                     }
                     Text(
-                        text = "+ 添加",
+                        text = s("+ 添加"),
                         fontSize = 13.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier
@@ -405,9 +407,9 @@ fun DiaryEditScreen(
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "关联当日体重", fontSize = 14.sp, color = TextPrimary)
+                        Text(text = s("关联当日体重"), fontSize = 14.sp, color = TextPrimary)
                         Text(
-                            text = weightValue?.let { "最近记录 ${it}kg" } ?: "还没有体重记录",
+                            text = if (weightValue != null) "${s("最近记录")} ${weightValue}kg" else s("还没有体重记录"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -428,12 +430,12 @@ fun DiaryEditScreen(
             Spacer(Modifier.height(14.dp))
 
             PrimaryButton(
-                text = "保存日记",
+                text = s("保存日记"),
                 onClick = {
                     val date = try {
                         LocalDate.parse(dateText.trim())
                     } catch (e: Exception) {
-                        errorText = "日期格式不对，要写成 2026-11-07"
+                        errorText = sNow("日期格式不对，要写成 2026-11-07")
                         return@PrimaryButton
                     }
                     errorText = ""

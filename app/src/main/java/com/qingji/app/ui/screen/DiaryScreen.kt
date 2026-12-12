@@ -152,7 +152,7 @@ fun DiaryScreen(
                 // 清空只对心情日记有意义，放在标题右侧，不占额外一行
                 if (!trainingTab && diaries.isNotEmpty()) {
                     Text(
-                        text = "清空",
+                        text = s("清空"),
                         fontSize = 13.sp,
                         color = Color(0xFFD64545),
                         modifier = Modifier
@@ -189,7 +189,7 @@ fun DiaryScreen(
         //   位置尺寸字号完全一致，切换时上半部分静止不动。
         // · 顶部标题、切换胶囊、悬浮快捷栏在这层之外，完全不参与动画。
         if (privacyVm != null) {
-            DiaryPrivacyGate(vm = privacyVm, hiddenText = "训练与心情日记已隐藏") {
+            DiaryPrivacyGate(vm = privacyVm, hiddenText = s("训练与心情日记已隐藏")) {
         Box(modifier = Modifier
             .weight(1f)
             .clipToBounds()
@@ -318,17 +318,17 @@ fun DiaryScreen(
     // ---------- 清空全部确认 ----------
     if (showClearAll) {
         AppDialog(
-            title = "清空全部日记？",
-            confirmText = "全部删除",
+            title = s("清空全部日记？"),
+            confirmText = s("全部删除"),
             onConfirm = {
                 scope.launch { vm.clearAllDiaries() }
                 showClearAll = false
             },
-            dismissText = "取消",
+            dismissText = s("取消"),
             danger = true,
             onDismiss = { showClearAll = false }
         ) {
-            Text("会把所有心情日记都删掉，删了就找不回来了。建议先导出备份。",
+            Text(s("会把所有心情日记都删掉，删了就找不回来了。建议先导出备份。"),
                 fontSize = 14.sp, color = TextPrimary)
         }
     }
@@ -336,17 +336,17 @@ fun DiaryScreen(
     // ---------- 删除单篇确认 ----------
     pendingDelete?.let { target ->
         AppDialog(
-            title = "删掉这篇日记？",
-            confirmText = "删除",
+            title = s("删掉这篇日记？"),
+            confirmText = s("删除"),
             onConfirm = {
                 scope.launch { vm.delete(target.id) }
                 pendingDelete = null
             },
-            dismissText = "取消",
+            dismissText = s("取消"),
             danger = true,
             onDismiss = { pendingDelete = null }
         ) {
-            Text("删了就找不回来了，确认一下。", fontSize = 14.sp, color = TextPrimary)
+            Text(s("删了就找不回来了，确认一下。"), fontSize = 14.sp, color = TextPrimary)
         }
     }
 }

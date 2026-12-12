@@ -15,6 +15,7 @@ import com.qingji.app.domain.DiaryPasscode
 import com.qingji.app.domain.DiaryPasscodeGuard
 import com.qingji.app.domain.DiaryPrivacyController
 import com.qingji.app.domain.DiaryPrivacyState
+import com.qingji.app.ui.i18n.sNow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -93,9 +94,9 @@ class DiaryPrivacyViewModel(
 
     // ---------- 数字密码设置/修改/验证 ----------
     fun setupPasscode(pin: String, confirm: String, onDone: (Boolean) -> Unit) {
-        if (pin != confirm) { message = "两次密码不一致"; onDone(false); return }
+        if (pin != confirm) { message = sNow("两次密码不一致"); onDone(false); return }
         if (!DiaryPasscode.isValidFormat(pin)) {
-            message = "密码需 ${DiaryPasscode.MIN_LENGTH}~${DiaryPasscode.MAX_LENGTH} 位数字"
+            message = sNow("密码需 ") + "${DiaryPasscode.MIN_LENGTH}~${DiaryPasscode.MAX_LENGTH}" + sNow(" 位数字")
             onDone(false); return
         }
         viewModelScope.launch {
@@ -103,7 +104,7 @@ class DiaryPrivacyViewModel(
             config = store.get(getApplication())
             controller.onEnabledChanged(true)
             guard.reset()
-            message = "日记隐私锁已开启"
+            message = sNow("日记隐私锁已开启")
             sync()
             onDone(true)
         }
@@ -112,23 +113,23 @@ class DiaryPrivacyViewModel(
     fun changePasscode(oldPin: String, newPin: String, confirm: String, onDone: (Boolean) -> Unit) {
         val stored = config.passcode
         if (stored == null || !DiaryPasscode.verify(oldPin, stored)) {
-            message = "原密码不正确"; onDone(false); return
+            message = sNow("原密码不正确"); onDone(false); return
         }
-        if (newPin != confirm) { message = "两次密码不一致"; onDone(false); return }
+        if (newPin != confirm) { message = sNow("两次密码不一致"); onDone(false); return }
         if (!DiaryPasscode.isValidFormat(newPin)) {
-            message = "密码需 ${DiaryPasscode.MIN_LENGTH}~${DiaryPasscode.MAX_LENGTH} 位数字"
+            message = sNow("密码需 ") + "${DiaryPasscode.MIN_LENGTH}~${DiaryPasscode.MAX_LENGTH}" + sNow(" 位数字")
             onDone(false); return
         }
         viewModelScope.launch {
             store.changePasscode(getApplication(), newPin)
             config = store.get(getApplication())
-            message = "密码已修改"; sync(); onDone(true)
+            message = sNow("密码已修改"); sync(); onDone(true)
         }
     }
 
     fun verifyPasscode(pin: String): Boolean {
         if (!guard.canAttempt()) {
-            message = "尝试次数过多，请 ${(guard.cooldownRemainingMs / 1000 + 1)} 秒后重试"
+            message = sNow("尝试次数过多，请 ") + "${guard.cooldownRemainingMs / 1000 + 1}" + sNow(" 秒后重试")
             sync()
             return false
         }
@@ -141,8 +142,8 @@ class DiaryPrivacyViewModel(
             message = ""
         } else {
             guard.onFailure()
-            message = if (guard.isCoolingDown) "密码错误次数过多，已暂时锁定"
-                      else "密码错误，还可尝试 ${guard.remainingAttempts} 次"
+            message = if (guard.isCoolingDown) sNow("密码错误次数过多，已暂时锁定")
+                      else sNow("密码错误，还可尝试 ") + "${guard.remainingAttempts}" + sNow(" 次机会")
         }
         sync()
         return ok
@@ -151,17 +152,17 @@ class DiaryPrivacyViewModel(
     // ---------- 生物识别 ----------
     fun authenticateWithBiometric(
         activity: androidx.fragment.app.FragmentActivity,
-        title: String = "解锁日记",
-        subtitle: String = "使用系统生物识别验证"
+        title: String = sNow("解锁日记"),
+        subtitle: String = sNow("使用系统生物识别验证")
     ) {
         refreshAvailability()
         if (availability != BiometricAvailability.SUCCESS) {
             message = when (availability) {
                 BiometricAvailability.NONE_ENROLLED, BiometricAvailability.NO_BIOMETRICS ->
-                    "设备未录入生物识别，请使用数字密码"
+                    sNow("设备未录入生物识别，请使用数字密码")
                 BiometricAvailability.HW_NOT_PRESENT, BiometricAvailability.HW_UNAVAILABLE ->
-                    "生物识别硬件不可用，请使用数字密码"
-                else -> "系统生物识别不可用，请使用数字密码"
+                    sNow("生物识别硬件不可用，请使用数字密码")
+                else -> sNow("系统生物识别不可用，请使用数字密码")
             }
             sync()
             return
@@ -187,7 +188,7 @@ class DiaryPrivacyViewModel(
         config = store.get(getApplication())
         guard.reset()
         controller.onEnabledChanged(false)
-        message = "日记隐私锁已关闭"
+        message = sNow("日记隐私锁已关闭")
         sync()
         onDone(true)
     }

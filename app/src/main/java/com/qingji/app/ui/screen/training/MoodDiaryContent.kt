@@ -43,6 +43,7 @@ import com.qingji.app.domain.DiaryRules
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
@@ -133,23 +134,23 @@ fun MoodDiaryContent(
             Spacer(Modifier.height(12.dp))
 
             // 与训练日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
-            DiaryPrimaryButton("写一篇日记") { onOpenEdit(0L) }
+            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 本月总结：和训练日记同样三栏 ----------
             SectionCard {
-                Text("本月心情", fontSize = TextSizes.CardTitle,
+                Text(s("本月心情"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    DiarySummaryItem("${monthDiaries.size} 篇", "篇数", Modifier.weight(1f))
+                    DiarySummaryItem("${monthDiaries.size} ${s("篇")}", s("篇数"), Modifier.weight(1f))
                     DiarySummaryItem(
                         // 当月平均：只对「这个月真的写了的日记」求平均，不是按 30 天摊
                         //（例如当月写了 10 篇，就是这 10 篇评分的平均；没写日记的天数不参与计算）
                         if (monthDiaries.isEmpty()) "--" else "%.1f / 5".format(avgRating),
-                        "平均评分", Modifier.weight(1f)
+                        s("平均评分"), Modifier.weight(1f)
                     )
-                    DiarySummaryItem("$streak 天", "连续记录", Modifier.weight(1f))
+                    DiarySummaryItem("$streak ${s("天")}", s("连续记录"), Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -165,15 +166,15 @@ fun MoodDiaryContent(
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                MoodLegend("低", QingJiGreenLight)
-                MoodLegend("中", QingJiGreen.copy(alpha = 0.55f))
-                MoodLegend("高", QingJiGreen)
+                MoodLegend(s("低"), QingJiGreenLight)
+                MoodLegend(s("中"), QingJiGreen.copy(alpha = 0.55f))
+                MoodLegend(s("高"), QingJiGreen)
             }
             Spacer(Modifier.height(12.dp))
 
             // QJ 日记日期查询：标题行带日期入口 + 前后一天；列表只显示选中日期
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("日记记录", fontSize = TextSizes.CardTitle,
+                Text(s("日记记录"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary,
                     modifier = Modifier.weight(1f))
                 Text("‹", fontSize = 20.sp, color = TextSecondary,
@@ -183,7 +184,7 @@ fun MoodDiaryContent(
                     }.padding(horizontal = 8.dp))
                 Text(
                     text = if (queryDate == com.qingji.app.domain.AppClock.today())
-                        "今天" else queryDate.toString(),
+                        s("今天") else queryDate.toString(),
                     fontSize = TextSizes.Caption, color = QingJiGreen,
                     modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
                 )
@@ -206,7 +207,7 @@ fun MoodDiaryContent(
             val dayDiaries = diaries.filter { it.date == queryDate }
             if (dayDiaries.isEmpty()) {
                 SectionCard {
-                    Text("这天没有日记。点上面的「写一篇日记」，记下心情怎么样。",
+                    Text(s("这天没有日记。点上面的「写一篇日记」，记下心情怎么样。"),
                         fontSize = TextSizes.Body, color = TextSecondary)
                 }
             } else {
@@ -228,10 +229,10 @@ fun MoodDiaryContent(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { detailDate = diary.date }) {
-                                Text("明细", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { onRequestDelete(diary) }) {
-                                Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                         }
                     }
@@ -251,17 +252,17 @@ fun MoodDiaryContent(
     detailDate?.let { date ->
         val sameDay = diaries.filter { it.date == date }
         AppBottomSheet(
-            title = "心情明细",
+            title = s("心情明细"),
             subtitle = date.toString(),
             skipPartiallyExpanded = true,
             onDismiss = { detailDate = null }
         ) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (sameDay.isEmpty()) {
-                    Text("这天还没写日记。", fontSize = TextSizes.Body, color = TextSecondary)
+                    Text(s("这天还没写日记。"), fontSize = TextSizes.Body, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { detailDate = null; onOpenEdit(0L) }) {
-                        Text("写一篇", fontSize = TextSizes.Body)
+                        Text(s("写一篇"), fontSize = TextSizes.Body)
                     }
                 } else {
                     sameDay.forEach { d ->
@@ -269,15 +270,15 @@ fun MoodDiaryContent(
                             fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold, color = QingJiGreen)
                         Spacer(Modifier.height(6.dp))
-                        Text(d.content.ifBlank { "（没写内容）" },
+                        Text(d.content.ifBlank { s("（没写内容）") },
                             fontSize = TextSizes.Body, color = TextPrimary, lineHeight = 21.sp)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = { detailDate = null; onOpenEdit(d.id) }) {
-                                Text("编辑", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("编辑"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { onRequestDelete(d); detailDate = null }) {
-                                Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                         }
                         Spacer(Modifier.height(10.dp))
@@ -316,12 +317,13 @@ private fun moodColor(level: Int): Color = when (level) {
     else -> DividerColor
 }
 
+@Composable
 private fun moodLabel(rating: Int): String = when {
-    rating <= 0 -> "未评分"
-    rating <= 2 -> "有点糟"
-    rating == 3 -> "一般"
-    rating == 4 -> "不错"
-    else -> "很好"
+    rating <= 0 -> s("未评分")
+    rating <= 2 -> s("有点糟")
+    rating == 3 -> s("一般")
+    rating == 4 -> s("不错")
+    else -> s("很好")
 }
 
 /** 从今天往回数，连续有记录的天数；今天没写就从昨天算起。 */
