@@ -92,9 +92,9 @@ class ExerciseEntryRoutingTest {
     @Test
     fun addRecordSheetHasDirectAerobicAndTrainingCards() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/AddRecordSheet.kt")
-        assertTrue("记一笔应保留记录有氧直达卡", source.contains("SheetWideCard(\"记录有氧\""))
-        assertTrue("记一笔应保留开始训练直达卡", source.contains("SheetWideCard(\"开始训练\""))
-        assertFalse("记一笔不应再把运动合成一个二级入口", source.contains("SheetWideCard(\"运动\""))
+        assertTrue("记一笔应保留记录有氧直达卡", source.contains("SheetWideCard(s(\"记录有氧\")"))
+        assertTrue("记一笔应保留开始训练直达卡", source.contains("SheetWideCard(s(\"开始训练\")"))
+        assertFalse("记一笔不应再把运动合成一个二级入口", source.contains("SheetWideCard(s(\"运动\")"))
     }
 
     @Test
