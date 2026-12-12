@@ -157,36 +157,37 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
         }
         Spacer(Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             kcalByDay.forEach { (date, kcal) ->
-                val ratio = (kcal / peak).coerceIn(0.0, 1.0).toFloat()
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                val dayLogs = byDate[date].orEmpty()
+                val pK = dayLogs.sumOf { it.proteinG } * 4.0
+                val cK = dayLogs.sumOf { it.carbG } * 4.0
+                val fK = dayLogs.sumOf { it.fatG } * 9.0
+                val sum = (pK + cK + fK).coerceAtLeast(1.0)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(14.dp)
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(PageBackground),
-                        contentAlignment = Alignment.BottomCenter
+                    Text(
+                        text = "${date.monthValue}/${date.dayOfMonth}",
+                        fontSize = 11.sp, color = TextSecondary,
+                        modifier = Modifier.width(36.dp)
+                    )
+                    Row(
+                        modifier = Modifier.weight(1f).height(10.dp)
+                            .clip(RoundedCornerShape(5.dp)).background(PageBackground)
                     ) {
-                        if (ratio > 0f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(ratio)
-                                    .background(QingJiGreen)
-                            )
+                        if (kcal > 0) {
+                            Box(Modifier.weight((pK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroProtein))
+                            Box(Modifier.weight((cK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroCarb))
+                            Box(Modifier.weight((fK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroFat))
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(text = "${date.dayOfMonth}", fontSize = 10.sp, color = TextSecondary)
+                    Text(
+                        text = "${kcal.toInt()} 千卡",
+                        fontSize = 11.sp, color = TextSecondary,
+                        modifier = Modifier.width(64.dp).padding(start = 8.dp)
+                    )
                 }
             }
         }

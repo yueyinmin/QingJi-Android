@@ -99,7 +99,7 @@ internal fun ProgressPhotoCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(Dimens.ItemCorner))
                     .background(PageBackground)
                     .pressable { onAdd() },

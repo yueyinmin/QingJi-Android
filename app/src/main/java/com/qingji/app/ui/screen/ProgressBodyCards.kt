@@ -42,6 +42,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -294,7 +295,7 @@ internal fun MiniBmiGauge(
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(modifier = Modifier.size(width = width, height = height)) {
-            val stroke = 8.dp.toPx()
+            val stroke = 5.dp.toPx()
             val inset = stroke / 2
             val arcSize = Size(
                 width = size.width - stroke,
@@ -338,17 +339,13 @@ internal fun MiniBmiGauge(
             val radius = arcSize.width / 2 - stroke / 2
             if (hasData) {
                 val angle = Math.toRadians((180f + 180f * sweep).toDouble())
-                drawLine(
-                    color = needle,
-                    start = Offset(cx, cy),
-                    end = Offset(
-                        cx + (radius * kotlin.math.cos(angle)).toFloat(),
-                        cy + (radius * kotlin.math.sin(angle)).toFloat()
-                    ),
-                    strokeWidth = 2.dp.toPx()
+                val dot = Offset(
+                    cx + (radius * kotlin.math.cos(angle)).toFloat(),
+                    cy + (radius * kotlin.math.sin(angle)).toFloat()
                 )
+                drawCircle(color = CardWhite, radius = 5.dp.toPx(), center = dot)
+                drawCircle(color = categoryColor, radius = 3.5.dp.toPx(), center = dot)
             }
-            drawCircle(color = needle, radius = 3.dp.toPx(), center = Offset(cx, cy))
         }
         if (showLabels) {
             Text(

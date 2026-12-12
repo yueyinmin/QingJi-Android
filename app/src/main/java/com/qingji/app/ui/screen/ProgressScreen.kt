@@ -225,13 +225,9 @@ fun ProgressScreen(
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { onOpenDailyReview(AppClock.today()) }) {
-                Text("复盘今日", fontSize = 11.sp)
-            }
             TextButton(onClick = onOpenWeeklyReview) {
-                Text("复盘本周", fontSize = 11.sp)
+                Text("复盘本周", fontSize = 13.sp)
             }
-            TextButton(onClick = onOpenAiChat) { Text("AI 管家") }
             // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）
             IconButton(onClick = { showCardManager = true }) {
                 Icon(
