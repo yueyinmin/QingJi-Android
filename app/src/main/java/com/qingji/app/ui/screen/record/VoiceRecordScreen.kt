@@ -119,7 +119,7 @@ fun VoiceRecordScreen(
         if (!text.isNullOrBlank()) {
             recognizedText = text
         } else {
-            errorText = s("没听清，可以直接在下面手打")
+            errorText = sNow("没听清，可以直接在下面手打")
         }
     }
 
@@ -197,7 +197,7 @@ fun VoiceRecordScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startListening() else errorText = s("需要麦克风权限才能语音输入，也可以直接在下面手打")
+        if (granted) startListening() else errorText = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
     }
 
     Column(
