@@ -1774,6 +1774,14 @@ class QingJiRepository(
     }
 
     /** 清空全部日记 */
+    /** 记录心情：写当天最新一篇日记的 mood，没有则新建只有 mood 的日记。 */
+    suspend fun recordMood(date: java.time.LocalDate, mood: String) {
+        val dao = db.diaryDao()
+        val latest = dao.findLatestByDate(date)
+        if (latest != null) dao.save(latest.copy(mood = mood, updatedAt = System.currentTimeMillis()))
+        else dao.save(Diary(date = date, mood = mood))
+    }
+
     suspend fun clearAllDiaries() = db.diaryDao().clearAll()
 
     suspend fun deleteDiary(id: Long) = db.diaryDao().deleteById(id)

@@ -292,6 +292,9 @@ interface DiaryDao {
     @Query("SELECT * FROM diary WHERE id = :id")
     suspend fun findById(id: Long): Diary?
 
+    @Query("SELECT * FROM diary WHERE date = :date ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun findLatestByDate(date: LocalDate): Diary?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(diary: Diary): Long
 

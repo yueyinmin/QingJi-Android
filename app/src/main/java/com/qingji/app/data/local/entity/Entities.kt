@@ -167,6 +167,7 @@ data class Diary(
     val content: String = "",
     val imagePaths: String = "",         // 多张图用英文逗号拼起来存
     val weightKg: Double? = null,
+    @ColumnInfo(defaultValue = "''") val mood: String = "",
     val updatedAt: Long = System.currentTimeMillis()
 )
 

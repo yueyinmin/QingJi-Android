@@ -409,6 +409,7 @@ class BackupManager(
                     put(JSONObject().apply {
                         put("date", d.date.toString())
                         put("rating", d.rating)
+                        put("mood", d.mood)
                         put("content", d.content)
                         put("imagePaths", d.imagePaths)
                         put("weightKg", d.weightKg ?: JSONObject.NULL)

@@ -157,6 +157,7 @@ fun QingJiAppRoot(
     // V2 工单：四个一级页面 + 「＋」面板共用的喝水入口。
     // 这里只控制弹层显隐，绝不在这里写库 —— 写库只发生在弹层点「确认记录」之后。
     var showWaterSheet by remember { mutableStateOf(false) }
+    var showMoodSheet by remember { mutableStateOf(false) }
     val openWaterSheet: () -> Unit = { showWaterSheet = true }
 
     // 小组件点进来 → 直接跳到目标页。
@@ -476,11 +477,6 @@ fun QingJiAppRoot(
                         HomeScreen(
                             onAddRecord = { showAddSheet = true },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("首页")) },
-                            onOpenDailyReview = { date ->
-                                navController.navigate(
-                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date))
-                                )
-                            },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenMealDetail = { date, meal ->
@@ -1189,6 +1185,8 @@ fun QingJiAppRoot(
                 openExerciseChoiceSheet()
             },
             onBodyPhoto = { navController.navigate(QingJiTab.Progress.route) },
+            onAiChat = { navController.navigate(QingJiRoutes.aiChat("记一笔")) },
+            onMood = { showAddSheet = false; showMoodSheet = true },
             // v1.4（工单 9）：睡眠从记一笔直达记录页
             onSleep = { navController.navigate(QingJiRoutes.Sleep) },
             // v1.4（工单 3）：自律管理统一入口，直达「目标与打卡」页面（SelfDisciplineGoals
@@ -1214,6 +1212,31 @@ fun QingJiAppRoot(
     // 弹层内部默认 200ml、可改、必须点「确认记录」才会调用 onAdd；
     // 取消 / 下拉 / 点遮罩都不写库。写库走同一个 QingJiRepository.addWater，
     // 不新建第二套饮水逻辑，日期用 AppClock.today() 保证跨午夜取本地当天。
+    if (showMoodSheet) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showMoodSheet = false },
+            title = { androidx.compose.material3.Text("记录心情") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    com.qingji.app.domain.SelfDisciplineContracts.MOODS.forEach { mood ->
+                        androidx.compose.material3.TextButton(onClick = {
+                            showMoodSheet = false
+                            scope.launch {
+                                appRepo.recordMood(com.qingji.app.domain.AppClock.today(), mood)
+                            }
+                        }) { androidx.compose.material3.Text(mood) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showMoodSheet = false }) {
+                    androidx.compose.material3.Text("取消")
+                }
+            }
+        )
+    }
+
     if (showWaterSheet) {
         com.qingji.app.ui.screen.QuickWaterSheet(
             waterMl = homeUiState.waterMl,

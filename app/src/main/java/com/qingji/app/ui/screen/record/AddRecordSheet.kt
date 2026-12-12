@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.QrCode
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -96,7 +97,9 @@ fun AddRecordSheet(
      * 健康体系 V1.1（工单 3）：自律管理统一入口，直达「目标与打卡」页面。
      * 原「冲动记录」「目标偏离」两个独立快捷入口并入自律管理，不再单独出现。
      */
-    onSelfDiscipline: () -> Unit = {}
+    onSelfDiscipline: () -> Unit = {},
+    onAiChat: () -> Unit = {},
+    onMood: () -> Unit = {}
 ) {
     // 先收起弹层再执行动作，否则弹层会盖住刚打开的新页面
     val go: (() -> Unit) -> Unit = { action ->
@@ -219,7 +222,9 @@ fun AddRecordSheet(
                 SheetIconCard("睡眠记录", Icons.Outlined.Bedtime, MultiColor.FastingText, Modifier.weight(1f)) {
                     go(onSleep)
                 }
-                // P1-4 瘦身：删与「每日打卡」同页的重复「自律管理」入口（每日打卡即达）
+                SheetIconCard("AI 管家", Icons.Outlined.SmartToy, MultiColor.TextAi, Modifier.weight(1f)) {
+                    go(onAiChat)
+                }
             }
 
             // ---------- D. 运动与身体区：按用户要求恢复两张直达卡 ----------
@@ -235,8 +240,13 @@ fun AddRecordSheet(
             }
             Spacer(Modifier.height(8.dp))
             // P1-4 瘦身：删假直达「体型照片」（只跳进展页顶），进展页内仍可达
-            SheetWideCard("记录体重", "⚖️", MultiColor.Weight, Modifier.fillMaxWidth()) {
-                go(onWeight)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SheetWideCard("记录体重", "⚖️", MultiColor.Weight, Modifier.weight(1f)) {
+                    go(onWeight)
+                }
+                SheetWideCard("记录心情", "🙂", MultiColor.QuickWater, Modifier.weight(1f)) {
+                    go(onMood)
+                }
             }
 
             // QJ-HEALTH-DATE-WATER-004：删掉底部常驻 X 关闭键，压缩弹窗高度。

@@ -188,7 +188,7 @@ class Converters {
         // QJ-HEALTH-PLATFORM-V3（Room 26→27）：外部健康记录级存储，旧表一列不动
         ExternalHealthRecordEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -579,7 +579,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_23_24,
                 MIGRATION_24_25,
                 MIGRATION_25_26,
-                MIGRATION_26_27
+                MIGRATION_26_27,
+                MIGRATION_27_28
             )
         }
 
@@ -1214,6 +1215,13 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE INDEX IF NOT EXISTS `index_external_health_record_deletedAt` " +
                         "ON `external_health_record` (`deletedAt`)"
                 )
+            }
+        }
+
+        /** 27 → 28：日记加 mood（与自律共享心情词表，不双向同步）。 */
+        internal val MIGRATION_27_28 = object : Migration(27, 28) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `diary` ADD COLUMN `mood` TEXT NOT NULL DEFAULT ''")
             }
         }
 

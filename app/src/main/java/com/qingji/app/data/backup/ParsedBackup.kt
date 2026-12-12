@@ -459,6 +459,7 @@ private fun parseDiary(o: JSONObject): Diary? {
     return Diary(
         date = date,
         rating = o.optInt("rating", 0),
+        mood = o.optString("mood", ""),
         content = o.optString("content", ""),
         imagePaths = o.optString("imagePaths", ""),
         weightKg = nullableDouble(o, "weightKg"),
