@@ -180,7 +180,7 @@ fun HomeScreen(
     // QJ-FOOD-LOG-SWIPE-V2：删除失败轻量提示（不阻塞页面）
     LaunchedEffect(Unit) {
         vm.deleteFailed.collect {
-            android.widget.Toast.makeText(context, "删除失败，记录已保留", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, com.qingji.app.ui.i18n.sNow("删除失败，记录已保留"), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -248,7 +248,7 @@ fun HomeScreen(
                 // maxLines + Ellipsis：屏幕窄到放不下时是日期显示「11月…」，
                 // 而不是让右边的「减脂」被挤成竖排。
                 Text(
-                    text = "${state.date.monthValue}月${state.date.dayOfMonth}日",
+                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -262,7 +262,7 @@ fun HomeScreen(
                 // 下拉箭头：点它和点标题一样弹出日历（不再用 emoji 胶囊）
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = "选择日期",
+                    contentDescription = s("选择日期"),
                     tint = QingJiGreenDark,
                     modifier = Modifier
                         .size(24.dp)
@@ -297,7 +297,7 @@ fun HomeScreen(
                 (today.toEpochDay() - created.toEpochDay()).toInt() + 1
             } ?: 1
             Text(
-                text = "🔥 $joinedDays 连续天数",
+                text = "🔥 $joinedDays " + s("连续天数"),
                 fontSize = 11.sp,
                 color = MultiColor.StreakText,
                 maxLines = 1,
@@ -365,7 +365,7 @@ fun HomeScreen(
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = s(if (state.date == today) "✦ 复盘今日" else "✦ 复盘当日"),
+                        text = s(if (state.date == today) s("✦ 复盘今日") else s("✦ 复盘当日")),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         maxLines = 1,
@@ -382,7 +382,7 @@ fun HomeScreen(
             androidx.compose.material3.IconButton(onClick = onOpenTools) {
                 androidx.compose.material3.Icon(
                     imageVector = Icons.Outlined.Build,
-                    contentDescription = "工具",
+                    contentDescription = s("工具"),
                     tint = QingJiGreenDark,
                     modifier = Modifier.size(22.dp)
                 )
@@ -555,11 +555,11 @@ fun HomeScreen(
                 color = MultiColor.WaterFill
             )
             Spacer(Modifier.height(10.dp))
-            Text(text = "完成 $percent%", fontSize = 12.sp, color = TextSecondary)
+            Text(text = s("完成") + " $percent%", fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (state.waterMl >= goal) {
-                    "今天已经达标，保持就行"
+                    s("今天已经达标，保持就行")
                 } else {
                     "还差 ${goal - state.waterMl} ml，大概 ${
                         ((goal - state.waterMl) / 250.0).let { if (it < 1) 1 else it.toInt() }

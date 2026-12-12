@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.home
 
+import com.qingji.app.ui.i18n.s
+
 import android.app.Application
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -75,7 +77,7 @@ fun HomeTodayDataSheet(
     // 体重是「最近一次有效记录」，与选中日期无关；打开弹窗读一次即可。
     LaunchedEffect(Unit) { weightLog = weightVm.latest() }
 
-    val dateText = "${selectedDate.year}年${selectedDate.monthValue}月${selectedDate.dayOfMonth}日"
+    val dateText = com.qingji.app.ui.i18n.fullDateLabel(selectedDate)
     val profile = state.profile
     val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
     val eatenKcal = state.totalKcal.toInt()
@@ -122,20 +124,20 @@ fun HomeTodayDataSheet(
     val weekLogs = exerciseLogs.filter { it.date in weekStart..weekStart.plusDays(6) }
 
     AppBottomSheet(
-        title = "今日数据",
+        title = s("今日数据"),
         subtitle = dateText,
         onDismiss = onDismiss
     ) {
         // ---------- A 热量预算 ----------
-        SectionTitle("热量预算")
+        SectionTitle(s("热量预算"))
         SectionCard {
-            DataRow("每日目标", "$goalKcal 千卡")
-            DataRow("已摄入", "$eatenKcal 千卡")
-            DataRow("剩余预算", "$remaining 千卡", valueColor = QingJiGreen)
-            DataRow("今日运动消耗", "${state.exerciseKcal.toInt()} 千卡")
-            DataRow("基础代谢 / 总消耗", "档案暂无可靠数据")
+            DataRow(s("每日目标"), "$goalKcal" + s(" 千卡"))
+            DataRow(s("已摄入"), "$eatenKcal" + s(" 千卡"))
+            DataRow(s("剩余预算"), "$remaining" + s(" 千卡"), valueColor = QingJiGreen)
+            DataRow(s("今日运动消耗"), "${state.exerciseKcal.toInt()}" + s(" 千卡"))
+            DataRow(s("基础代谢 / 总消耗"), s("档案暂无可靠数据"))
             Text(
-                "依据：目标 − 摄入 + 运动补偿（当前${if (exerciseCompensation) "开启 $exerciseCompensationPct%" else "关闭"}）",
+                s("依据：目标 − 摄入 + 运动补偿（当前") + (if (exerciseCompensation) s("开启 ") + "$exerciseCompensationPct%" else s("关闭")) + s("）"),
                 fontSize = 10.sp,
                 color = TextTertiary
             )
@@ -143,23 +145,23 @@ fun HomeTodayDataSheet(
 
         Spacer(Modifier.height(12.dp))
         // ---------- B 营养素 ----------
-        SectionTitle("营养素")
+        SectionTitle(s("营养素"))
         SectionCard {
-            MacroRow("蛋白质", state.totalProtein, profile?.proteinGoalG ?: 0)
-            MacroRow("碳水化合物", state.totalCarb, profile?.carbGoalG ?: 0)
-            MacroRow("脂肪", state.totalFat, profile?.fatGoalG ?: 0)
+            MacroRow(s("蛋白质"), state.totalProtein, profile?.proteinGoalG ?: 0)
+            MacroRow(s("碳水化合物"), state.totalCarb, profile?.carbGoalG ?: 0)
+            MacroRow(s("脂肪"), state.totalFat, profile?.fatGoalG ?: 0)
         }
 
         Spacer(Modifier.height(12.dp))
         // ---------- C 饮水 ----------
-        SectionTitle("饮水")
+        SectionTitle(s("饮水"))
         SectionCard {
             val goal = waterGoalMl.coerceAtLeast(1)
-            DataRow("今日饮水", "${state.waterMl} / $goal ml")
+            DataRow(s("今日饮水"), "${state.waterMl} / $goal ml")
             ThinProgressBar(progress = (state.waterMl.toFloat() / goal).coerceIn(0f, 1f))
             Spacer(Modifier.height(8.dp))
             if (state.waterLogs.isEmpty()) {
-                Text("暂无逐笔饮水记录", fontSize = 11.sp, color = TextTertiary)
+                Text(s("暂无逐笔饮水记录"), fontSize = 11.sp, color = TextTertiary)
             } else {
                 state.waterLogs.forEach { log ->
                     val time = java.time.Instant.ofEpochMilli(log.createdAt)
@@ -172,28 +174,28 @@ fun HomeTodayDataSheet(
 
         Spacer(Modifier.height(12.dp))
         // ---------- D 今日运动（复用统一账本数据源，不重复计入） ----------
-        SectionTitle("今日运动")
+        SectionTitle(s("今日运动"))
         SectionCard {
             if (dedupedExercise.isEmpty()) {
-                Text("暂无运动记录", fontSize = 11.sp, color = TextTertiary)
+                Text(s("暂无运动记录"), fontSize = 11.sp, color = TextTertiary)
             } else {
                 dedupedExercise.forEach { entry ->
                     val r = entry.kept
                     val label = when (r.source) {
-                        ExerciseSource.MANUAL_LOG -> "手动运动 · ${r.minutes} 分钟"
-                        ExerciseSource.WORKOUT_SESSION -> "训练场次 · ${r.minutes} 分钟"
-                        ExerciseSource.HEALTH_CONNECT -> "设备同步 · ${r.minutes} 分钟"
+                        ExerciseSource.MANUAL_LOG -> s("手动运动 · ") + "${r.minutes}" + s(" 分钟")
+                        ExerciseSource.WORKOUT_SESSION -> s("训练场次 · ") + "${r.minutes}" + s(" 分钟")
+                        ExerciseSource.HEALTH_CONNECT -> s("设备同步 · ") + "${r.minutes}" + s(" 分钟")
                     }
-                    val value = r.kcal?.let { "${it.toInt()} 千卡" }
-                        ?: r.note.ifBlank { "已完成" }
+                    val value = r.kcal?.let { "${it.toInt()}" + s(" 千卡") }
+                        ?: r.note.ifBlank { s("已完成") }
                     DataRow(label, value)
                 }
                 val dropped = dedupedExercise.sumOf { it.dropped.size }
                 Text(
                     if (dropped > 0) {
-                        "三源去重：折叠 $dropped 条重叠记录，未重复计入"
+                        s("三源去重：折叠 ") + "$dropped" + s(" 条重叠记录，未重复计入")
                     } else {
-                        "手动有氧、训练场次与设备同步共用统一账本，不重复计入"
+                        s("手动有氧、训练场次与设备同步共用统一账本，不重复计入")
                     },
                     fontSize = 10.sp,
                     color = TextTertiary
@@ -203,25 +205,25 @@ fun HomeTodayDataSheet(
 
         Spacer(Modifier.height(12.dp))
         // ---------- E 睡眠（沿用现有归属日期，不按结束时间重算） ----------
-        SectionTitle("睡眠")
+        SectionTitle(s("睡眠"))
         SectionCard {
             if (daySleep == null) {
-                Text("暂无睡眠记录", fontSize = 11.sp, color = TextTertiary)
+                Text(s("暂无睡眠记录"), fontSize = 11.sp, color = TextTertiary)
             } else {
                 val fmt = DateTimeFormatter.ofPattern("MM-dd HH:mm")
                 val start = java.time.Instant.ofEpochMilli(daySleep.startTime)
                     .atZone(java.time.ZoneId.systemDefault()).format(fmt)
                 val end = java.time.Instant.ofEpochMilli(daySleep.endTime)
                     .atZone(java.time.ZoneId.systemDefault()).format(fmt)
-                DataRow("归属日期", daySleep.date.toString())
-                DataRow("入睡 / 起床", "$start → $end")
-                DataRow("时长", "${daySleep.durationMinutes / 60} 小时 ${daySleep.durationMinutes % 60} 分")
-                if (daySleep.quality > 0) DataRow("质量", "${daySleep.quality} / 5")
+                DataRow(s("归属日期"), daySleep.date.toString())
+                DataRow(s("入睡 / 起床"), "$start → $end")
+                DataRow(s("时长"), "${daySleep.durationMinutes / 60}" + s(" 小时 ") + "${daySleep.durationMinutes % 60}" + s(" 分"))
+                if (daySleep.quality > 0) DataRow(s("质量"), "${daySleep.quality} / 5")
                 Text(
                     if (sleepIsFallback) {
-                        "所选日期没有睡眠记录，下面显示最近一次（${daySleep.date}）"
+                        s("所选日期没有睡眠记录，下面显示最近一次（") + "${daySleep.date}）"
                     } else {
-                        "跨午夜按系统既有归属规则显示"
+                        s("跨午夜按系统既有归属规则显示")
                     },
                     fontSize = 10.sp,
                     color = TextTertiary
@@ -231,53 +233,53 @@ fun HomeTodayDataSheet(
 
         Spacer(Modifier.height(12.dp))
         // ---------- F 体重（必须显示实际记录日期） ----------
-        SectionTitle("体重")
+        SectionTitle(s("体重"))
         SectionCard {
             val w = weightLog
             if (w == null) {
-                Text("暂无体重记录", fontSize = 11.sp, color = TextTertiary)
+                Text(s("暂无体重记录"), fontSize = 11.sp, color = TextTertiary)
             } else {
-                DataRow("最近一次", "${w.weightKg} kg")
-                DataRow("记录日期", w.date.toString(), valueColor = if (w.date == selectedDate) QingJiGreen else TextSecondary)
+                DataRow(s("最近一次"), "${w.weightKg} kg")
+                DataRow(s("记录日期"), w.date.toString(), valueColor = if (w.date == selectedDate) QingJiGreen else TextSecondary)
                 if (profile != null && profile.targetWeight > 0) {
-                    DataRow("距目标", "%.1f kg".format(w.weightKg - profile.targetWeight))
+                    DataRow(s("距目标"), "%.1f kg".format(w.weightKg - profile.targetWeight))
                 }
                 if (w.date != selectedDate) {
-                    Text("所选日期没有体重记录，上方为最近一次", fontSize = 10.sp, color = TextTertiary)
+                    Text(s("所选日期没有体重记录，上方为最近一次"), fontSize = 10.sp, color = TextTertiary)
                 }
             }
         }
 
         Spacer(Modifier.height(12.dp))
         // ---------- G 训练计划与实际完成严格区分 ----------
-        SectionTitle("训练计划与完成")
+        SectionTitle(s("训练计划与完成"))
         SectionCard {
             if (plan == null) {
-                Text("尚未设置训练计划", fontSize = 11.sp, color = TextTertiary)
+                Text(s("尚未设置训练计划"), fontSize = 11.sp, color = TextTertiary)
             } else {
-                DataRow("计划", plan.name)
+                DataRow(s("计划"), plan.name)
                 val day = planDays.firstOrNull { it.planUuid == plan.uuid && it.weekday == selectedDate.dayOfWeek.value }
                 if (day == null || day.isRest) {
-                    DataRow("当日安排", "休息日")
+                    DataRow(s("当日安排"), s("休息日"))
                 } else {
-                    DataRow("当日安排", day.title.ifBlank { "训练日" })
+                    DataRow(s("当日安排"), day.title.ifBlank { s("训练日") })
                     planExercises.filter { it.dayId == day.id }.forEach { ex ->
-                        DataRow(ex.exerciseNameSnapshot.ifBlank { "动作" }, "${ex.targetSets} 组 × ${ex.targetReps}")
+                        DataRow(ex.exerciseNameSnapshot.ifBlank { s("动作") }, "${ex.targetSets}" + s(" 组 × ") + "${ex.targetReps}")
                     }
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text("实际完成：${daySessions.size} 场（计划不计入完成量）", fontSize = 11.sp, color = TextSecondary)
+            Text(s("实际完成：") + "${daySessions.size}" + s(" 场（计划不计入完成量）"), fontSize = 11.sp, color = TextSecondary)
         }
 
         Spacer(Modifier.height(12.dp))
         // ---------- H 周统计（以选中日期所在周为准） ----------
-        SectionTitle("本周统计 · ${weekStart} ~ ${weekStart.plusDays(6)}")
+        SectionTitle(s("本周统计 · ") + "$weekStart ~ ${weekStart.plusDays(6)}")
         SectionCard {
-            DataRow("运动次数", "${weekLogs.size} 次")
-            DataRow("运动时长", "${weekLogs.sumOf { it.minutes }} 分钟")
-            DataRow("运动消耗", "${weekLogs.sumOf { it.kcal }.toInt()} 千卡")
-            DataRow("已完成训练", "${sessions.filter { it.date in weekStart..weekStart.plusDays(6) }.size} 场")
+            DataRow(s("运动次数"), "${weekLogs.size}" + s(" 次"))
+            DataRow(s("运动时长"), "${weekLogs.sumOf { it.minutes }}" + s(" 分钟"))
+            DataRow(s("运动消耗"), "${weekLogs.sumOf { it.kcal }.toInt()}" + s(" 千卡"))
+            DataRow(s("已完成训练"), "${sessions.filter { it.date in weekStart..weekStart.plusDays(6) }.size}" + s(" 场"))
         }
 
         Spacer(Modifier.height(16.dp))

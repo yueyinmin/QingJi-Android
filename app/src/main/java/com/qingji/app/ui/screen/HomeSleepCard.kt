@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.i18n.s
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,18 +86,18 @@ internal fun SleepSummaryCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("昨晚睡眠", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("昨晚睡眠"), fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(2.dp))
                     if (lastNight == null) {
                         Text(
-                            "尚未记录",
+                            s("尚未记录"),
                             fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold,
                             color = TextSecondary
                         )
                     } else {
                         Text(
-                            text = "%d小时%d分".format(
+                            text = s("%d小时%d分").format(
                                 lastNight.durationMinutes / 60,
                                 lastNight.durationMinutes % 60
                             ),
@@ -118,7 +120,7 @@ internal fun SleepSummaryCard(
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "点开看详情",
+                        s("点开看详情"),
                         fontSize = 10.sp,
                         color = TextSecondary,
                         modifier = Modifier

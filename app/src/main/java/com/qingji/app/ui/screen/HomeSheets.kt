@@ -137,7 +137,7 @@ fun QuickWaterSheet(
                     )
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "已喝 $waterMl / 目标 ${goalMl}ml",
+                        text = s("已喝 ") + "$waterMl" + s(" / 目标 ") + "${goalMl}ml",
                         fontSize = 11.sp,
                         color = TextSecondary
                     )
@@ -197,7 +197,7 @@ fun QuickWaterSheet(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("+", fontSize = 20.sp, color = QingJiGreenDark)
+                    Text(s("+"), fontSize = 20.sp, color = QingJiGreenDark)
                 }
             }
             // 空值/越界时给明确反馈：确认按钮同步置灰，不写库、不静默失败

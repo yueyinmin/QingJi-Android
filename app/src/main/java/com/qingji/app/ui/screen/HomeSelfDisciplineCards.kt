@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.i18n.s
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,9 +58,9 @@ internal fun SelfDisciplineQuickCard(
     if (goals.isEmpty()) return
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("今日自律", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
+            Text(s("今日自律"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary, modifier = Modifier.weight(1f))
-            Text("查看全部 ›", fontSize = TextSizes.Caption, color = QingJiGreen,
+            Text(s("查看全部 ›"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpen() }
                     .padding(horizontal = 6.dp, vertical = 4.dp))
         }
@@ -84,17 +86,17 @@ private fun GoalQuickSection(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(goal.title, fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
             color = TextPrimary, modifier = Modifier.weight(1f))
-        Text(if (todayStatus == null) "今天还没记录" else "今天：${statusLabelOf(todayStatus)}",
+        Text(if (todayStatus == null) s("今天还没记录") else s("今天：") + s(statusLabelOf(todayStatus)),
             fontSize = TextSizes.Caption,
             color = if (todayStatus == null) TextSecondary else QingJiGreen)
     }
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SelfDisciplineMenuItem("每日打卡", Icons.Outlined.CheckCircle, IconTones.Green, Modifier.weight(1f), onCheckin)
+        SelfDisciplineMenuItem(s("每日打卡"), Icons.Outlined.CheckCircle, IconTones.Green, Modifier.weight(1f), onCheckin)
         if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
-            SelfDisciplineMenuItem("记一次冲动", Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
+            SelfDisciplineMenuItem(s("记一次冲动"), Icons.Filled.Bolt, IconTones.Orange, Modifier.weight(1f), onUrge)
         }
-        SelfDisciplineMenuItem("历史记录", Icons.Outlined.History, IconTones.Blue, Modifier.weight(1f), onHistory)
+        SelfDisciplineMenuItem(s("历史记录"), Icons.Outlined.History, IconTones.Blue, Modifier.weight(1f), onHistory)
     }
 }
 

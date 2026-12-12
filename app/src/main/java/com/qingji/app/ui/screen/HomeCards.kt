@@ -233,7 +233,7 @@ internal fun TodaySummaryCard(
                 fontWeight = FontWeight.Bold
             ),
             color = if (remainingKcal < 0) DangerRed else TextPrimary,
-            suffix = " 千卡"
+            suffix = s(" 千卡")
         )
 
         // 运动消耗橙色小字（参考图样式）：有运动记录才出现，
@@ -242,9 +242,9 @@ internal fun TodaySummaryCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (exerciseBonus > 0) {
-                    "运动消耗 ${state.exerciseKcal.toInt()} · 补偿 +$exerciseBonus"
+                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" · 补偿 +") + exerciseBonus
                 } else {
-                    "运动消耗 ${state.exerciseKcal.toInt()} · 未计补偿"
+                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" · 未计补偿")
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -274,9 +274,9 @@ internal fun TodaySummaryCard(
             Text(text = "$eatenKcal/$goalKcal", fontSize = 12.sp, color = TextSecondary)
             Text(
                 text = if (remainingFoodOnly >= 0) {
-                    "预期缺口：$remainingFoodOnly"
+                    s("预期缺口：") + remainingFoodOnly
                 } else {
-                    "反超 ${-remainingFoodOnly}"
+                    s("反超 ") + "${-remainingFoodOnly}"
                 },
                 fontSize = 12.sp,
                 color = if (remainingFoodOnly >= 0) TextSecondary else DangerRed
@@ -406,34 +406,34 @@ internal fun TodaySummaryCard(
             freeRunning -> Triple(
                 MultiColor.FastingBackground,
                 WarnOrange,
-                "自由断食 · 断食中 · $freeClock"
+                s("自由断食 · 断食中 · ") + freeClock
             )
             freeScheduled -> Triple(
                 MultiColor.FastingBackground,
                 WarnOrange,
-                "自由断食 · " + com.qingji.app.domain.FastingRules.freeScheduleLabel(freeStart, statusNow)
+                s("自由断食 · ") + com.qingji.app.domain.FastingRules.freeScheduleLabel(freeStart, statusNow)
             )
             fastingEnabled && isFastingDay && fasting.active -> Triple(
                 MultiColor.FastingBackground,
                 WarnOrange,
                 com.qingji.app.domain.FastingRules.planLabel(fastingPlanHours) +
-                    " 轻断食 · 断食中 · 剩 " +
+                    s(" 轻断食 · 断食中 · 剩 ") +
                     com.qingji.app.domain.FastingRules.durationLabel(fasting.remainMinutes)
             )
             fastingEnabled && isFastingDay -> Triple(
                 QingJiGreenLight,
                 QingJiGreenDark,
-                com.qingji.app.domain.FastingRules.planLabel(fastingPlanHours) + " 轻断食 · 进食中"
+                com.qingji.app.domain.FastingRules.planLabel(fastingPlanHours) + s(" 轻断食 · 进食中")
             )
             fastingEnabled && !isFastingDay -> Triple(
                 QingJiGreenLight,
                 QingJiGreenDark,
-                "轻断食 · 今日休息"
+                s("轻断食 · 今日休息")
             )
             else -> Triple(
                 DividerColor.copy(alpha = 0.35f),
                 TextSecondary,
-                "轻断食 · 未开始"
+                s("轻断食 · 未开始")
             )
         }
         val (streakBg, streakFg, streakText) = streakState
@@ -622,7 +622,7 @@ internal fun MealCard(
                 Spacer(Modifier.size(4.dp))
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (expanded) "收起" else "展开",
+                    contentDescription = if (expanded) s("收起") else s("展开"),
                     tint = TextSecondary,
                     modifier = Modifier
                         .size(16.dp)
@@ -639,7 +639,7 @@ internal fun MealCard(
                             .padding(vertical = 2.dp)
                     ) {
                         Text(
-                            text = "查看明细",
+                            text = s("查看明细"),
                             fontSize = 12.sp,
                             color = QingJiGreenDark,
                             maxLines = 1,
@@ -650,14 +650,14 @@ internal fun MealCard(
                     }
                 }
                 Text(
-                    text = "+ 添加",
+                    text = s("+ 添加"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
                     maxLines = 1,
                     modifier = Modifier.pressable { onAdd() }.padding(vertical = 2.dp)
                 )
                 Text(
-                    text = "小计 $subtitle 千卡",
+                    text = s("小计 ") + subtitle + s(" 千卡"),
                     fontSize = 11.sp,
                     color = TextSecondary,
                     maxLines = 1,
@@ -690,8 +690,8 @@ internal fun MealCard(
                     ) {
                         Text(
                             text = buildString {
-                                append(log.foodName.ifBlank { "未命名食物" })
-                                append(" ${log.kcal.toInt()} 千卡")
+                                append(log.foodName.ifBlank { s("未命名食物") })
+                                append(" ${log.kcal.toInt()}" + s(" 千卡"))
                             },
                             fontSize = 11.sp,
                             color = if (lowConfidence) WarnOrange else TextSecondary,
@@ -702,7 +702,7 @@ internal fun MealCard(
                 }
                 if (items.size > 6) {
                     Text(
-                        text = "+${items.size - 6} 道",
+                        text = "+${items.size - 6}" + s(" 道"),
                         fontSize = 11.sp,
                         color = QingJiGreen,
                         modifier = Modifier
@@ -787,7 +787,7 @@ internal fun MealCard(
                     if (thumbPath != null) {
                         coil.compose.AsyncImage(
                             model = java.io.File(thumbPath),
-                            contentDescription = "食物照片",
+                            contentDescription = s("食物照片"),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
                         )
@@ -799,28 +799,28 @@ internal fun MealCard(
                                 .background(PageBackground),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { "未命名食物" }), fontSize = 15.sp)
+                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { s("未命名食物") }), fontSize = 15.sp)
                         }
                     }
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = log.foodName.ifBlank { "未命名食物" }, fontSize = 14.sp, color = TextPrimary)
+                            Text(text = log.foodName.ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary)
                         }
                         val macroText = buildString {
-                            append(if (log.grams > 0) "${log.grams.toInt()} g" else "份量未知")
+                            append(if (log.grams > 0) "${log.grams.toInt()} g" else s("份量未知"))
                             if (log.proteinG == 0.0 && log.carbG == 0.0 && log.fatG == 0.0) {
-                                append(" · 营养未填")
+                                append(s(" · 营养未填"))
                             } else {
-                                append(" · 蛋白 ${log.proteinG.toInt()}g")
-                                append(" · 碳水 ${log.carbG.toInt()}g")
-                                append(" · 脂肪 ${log.fatG.toInt()}g")
+                                append(s(" · 蛋白 ") + "${log.proteinG.toInt()}g")
+                                append(s(" · 碳水 ") + "${log.carbG.toInt()}g")
+                                append(s(" · 脂肪 ") + "${log.fatG.toInt()}g")
                             }
                         }
                         Text(text = macroText, fontSize = 11.sp, color = TextSecondary)
                     }
                     Text(
-                        text = "${log.kcal.toInt()} 千卡",
+                        text = "${log.kcal.toInt()}" + s(" 千卡"),
                         fontSize = 13.sp,
                         color = TextPrimary
                     )
@@ -833,9 +833,9 @@ internal fun MealCard(
             // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
             if (items.size > 3) {
                 Text(
-                    text = if (expandedFoods) "收起" else if (items.size >= 6) {
-                        "展开全部（${items.size} 道菜）"
-                    } else "查看全部（${items.size}）",
+                    text = if (expandedFoods) s("收起") else if (items.size >= 6) {
+                        s("展开全部（") + "${items.size}" + s(" 道菜）")
+                    } else s("查看全部（") + "${items.size}）",
                     fontSize = 12.sp, color = QingJiGreen,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -863,18 +863,18 @@ internal fun MealCard(
                 onDismissRequest = { pendingDeleteLog = null },
                 containerColor = SurfaceElevated,
                 shape = RoundedCornerShape(18.dp),
-                title = { Text("删除这条食物记录？") },
-                text = { Text("「${target.foodName.ifBlank { "未命名食物" }}」删除后不可恢复。") },
+                title = { Text(s("删除这条食物记录？")) },
+                text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删除后不可恢复。")) },
                 confirmButton = {
                     TextButton(onClick = {
                         onDelete(target.id)
                         pendingDeleteLog = null
                         // 删除后清理全局展开状态，避免已删记录的 id 残留。
                         if (expandedFoodLogId == target.id) onExpandedFoodLogIdChange(null)
-                    }) { Text("删除", color = Color(0xFFD64545)) }
+                    }) { Text(s("删除"), color = Color(0xFFD64545)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDeleteLog = null }) { Text("取消") }
+                    TextButton(onClick = { pendingDeleteLog = null }) { Text(s("取消")) }
                 }
             )
         }
@@ -915,9 +915,9 @@ internal fun MealCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "蛋白 ${items.sumOf { it.proteinG }.toInt()}g · " +
-                        "碳水 ${items.sumOf { it.carbG }.toInt()}g · " +
-                        "脂肪 ${items.sumOf { it.fatG }.toInt()}g",
+                    text = s("蛋白 ") + "${items.sumOf { it.proteinG }.toInt()}g · " +
+                        s("碳水 ") + "${items.sumOf { it.carbG }.toInt()}g · " +
+                        s("脂肪 ") + "${items.sumOf { it.fatG }.toInt()}g",
                     fontSize = 10.sp,
                     color = TextSecondary
                 )
@@ -953,9 +953,9 @@ private fun FoodLogEditDialog(
         val p = protein.toDoubleOrNull()
         val c = carb.toDoubleOrNull()
         val f = fat.toDoubleOrNull()
-        if (name.isBlank()) { error = "食物名称不能为空"; return }
-        if (k == null || p == null || c == null || f == null) { error = "营养数据必须是数字"; return }
-        if (listOf(g, k, p, c, f).any { it < 0.0 }) { error = "不能填负数"; return }
+        if (name.isBlank()) { error = com.qingji.app.ui.i18n.sNow("食物名称不能为空"); return }
+        if (k == null || p == null || c == null || f == null) { error = com.qingji.app.ui.i18n.sNow("营养数据必须是数字"); return }
+        if (listOf(g, k, p, c, f).any { it < 0.0 }) { error = com.qingji.app.ui.i18n.sNow("不能填负数"); return }
         onSave(log.copy(
             foodName = name.trim(),
             grams = g,
@@ -983,20 +983,20 @@ private fun FoodLogEditDialog(
         titleContentColor = TextPrimary,
         textContentColor = TextPrimary,
         shape = RoundedCornerShape(18.dp),
-        title = { Text("编辑食物记录") },
+        title = { Text(s("编辑食物记录")) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s("食物名称")) }, singleLine = true, colors = fieldColors)
                 Spacer(Modifier.height(6.dp))
-                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text("份量（g）") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text("热量（千卡）") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text("蛋白质（g）") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text("碳水（g）") }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text("脂肪（g）") }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text(s("份量（g）")) }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text(s("热量（千卡）")) }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text(s("蛋白质（g）")) }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text(s("碳水（g）")) }, singleLine = true, colors = fieldColors)
+                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text(s("脂肪（g）")) }, singleLine = true, colors = fieldColors)
                 error?.let { Text(it, fontSize = 11.sp, color = DangerRed) }
             }
         },
-        confirmButton = { TextButton(onClick = { save() }, colors = ButtonDefaults.textButtonColors(contentColor = QingJiGreenDark)) { Text("保存") } },
-        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)) { Text("取消") } }
+        confirmButton = { TextButton(onClick = { save() }, colors = ButtonDefaults.textButtonColors(contentColor = QingJiGreenDark)) { Text(s("保存")) } },
+        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)) { Text(s("取消")) } }
     )
 }
