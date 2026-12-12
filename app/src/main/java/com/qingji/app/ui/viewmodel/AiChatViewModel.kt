@@ -699,47 +699,62 @@ class AiChatViewModel private constructor(
         val exercises = runCatching { trainingRepo.observeExercises().first() }.getOrDefault(emptyList())
         val currentMet = runCatching { trainingRepo.health().actionMetOverrides() }
             .getOrDefault(emptyMap()).mapValues { it.value.second }
-        val generated = result.proposals.firstNotNullOfOrNull {
+        // 一菜一卡、多菜多卡：结构化 proposals 全部保留（精确重复去重），每张独立可改、独立确认；
+        // 某张生成/落卡失败不影响其他已识别的菜。无结构化提案时才走 regex/图片兜底单卡。
+        val structured = result.proposals.mapNotNull {
             com.qingji.app.domain.ai.AiActionCardGenerator.fromStructured(question, it)
-        } ?: com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
-            question, result.answer, lastAssistantAnswer(), exercises, currentMet
-        ) ?: if (pendingImageBase64 != null) {
-            com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
-        } else null
-        if (generated == null) return
-        // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入）
+        }.distinctBy { it.proposalType + "|" + it.afterJson }
+        val generatedList = structured.ifEmpty {
+            listOfNotNull(
+                com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
+                    question, result.answer, lastAssistantAnswer(), exercises, currentMet
+                ) ?: if (pendingImageBase64 != null) {
+                    com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
+                } else null
+            )
+        }
+        if (generatedList.isEmpty()) return
+        // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入；多菜同图共用，引用保护删图）
         val taskImagePath = pendingImagePath
-        val boundAfterJson = if (generated.proposalType == "FOOD_LOG_ADD" && taskImagePath.isNotBlank()) {
+        generatedList.forEachIndexed { index, generated ->
+            val boundAfterJson = if (generated.proposalType == "FOOD_LOG_ADD" && taskImagePath.isNotBlank()) {
+                runCatching {
+                    org.json.JSONObject(generated.afterJson).put("imagePath", taskImagePath).toString()
+                }.getOrDefault(generated.afterJson)
+            } else generated.afterJson
+            val messageId = UUID.randomUUID().toString()
+            val proposalId = "action-$messageId"
             runCatching {
-                org.json.JSONObject(generated.afterJson).put("imagePath", taskImagePath).toString()
-            }.getOrDefault(generated.afterJson)
-        } else generated.afterJson
-        val messageId = UUID.randomUUID().toString()
-        val proposalId = "action-$messageId"
-        runCatching {
-            manager.createProposal(
-                id = proposalId,
-                proposalType = generated.proposalType,
-                title = generated.payload.title,
-                reason = generated.reason,
-                beforeJson = "{}",
-                afterJson = boundAfterJson,
-                targetTable = generated.targetTable,
-                targetRecordId = generated.targetRecordId,
-                baseVersion = generated.baseVersion
-            )
-            store.appendAssistantMessage(
-                messageId,
-                conversationId,
-                result.copy(
-                    answer = "已生成候选卡片，请确认后再写入。",
-                    conclusions = emptyList(),
-                    warnings = emptyList(),
-                    toolExecutions = emptyList()
-                ),
-                generated.payload.copy(proposalId = proposalId)
-            )
-            linkProposalToTask(proposalId, conversationId)
+                manager.createProposal(
+                    id = proposalId,
+                    proposalType = generated.proposalType,
+                    title = generated.payload.title,
+                    reason = generated.reason,
+                    beforeJson = "{}",
+                    afterJson = boundAfterJson,
+                    targetTable = generated.targetTable,
+                    targetRecordId = generated.targetRecordId,
+                    baseVersion = generated.baseVersion
+                )
+                store.appendAssistantMessage(
+                    messageId,
+                    conversationId,
+                    result.copy(
+                        answer = if (generatedList.size > 1 && index == 0) {
+                            "已生成 ${generatedList.size} 张候选卡片（一菜一卡），请逐张确认后再写入。"
+                        } else if (generatedList.size > 1) {
+                            generated.payload.title
+                        } else {
+                            "已生成候选卡片，请确认后再写入。"
+                        },
+                        conclusions = emptyList(),
+                        warnings = emptyList(),
+                        toolExecutions = emptyList()
+                    ),
+                    generated.payload.copy(proposalId = proposalId)
+                )
+                linkProposalToTask(proposalId, conversationId)
+            }
         }
         refreshProposals()
     }
