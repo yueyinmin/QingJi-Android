@@ -54,12 +54,12 @@ import com.qingji.app.ui.theme.TextSecondary
 // ============================================================
 
 internal fun timezoneOptions(): List<Pair<String, String>> = listOf(
-    "Asia/Shanghai" to s("北京时间（UTC+8）"),
-    "Asia/Tokyo" to s("东京（UTC+9）"),
-    "Asia/Singapore" to s("新加坡（UTC+8）"),
-    "Europe/London" to s("伦敦（UTC+0/+1）"),
-    "America/New_York" to s("纽约（UTC-5/-4）"),
-    "UTC" to s("协调世界时 UTC")
+    "Asia/Shanghai" to "北京时间（UTC+8）",
+    "Asia/Tokyo" to "东京（UTC+9）",
+    "Asia/Singapore" to "新加坡（UTC+8）",
+    "Europe/London" to "伦敦（UTC+0/+1）",
+    "America/New_York" to "纽约（UTC-5/-4）",
+    "UTC" to "协调世界时 UTC"
 )
 
 
