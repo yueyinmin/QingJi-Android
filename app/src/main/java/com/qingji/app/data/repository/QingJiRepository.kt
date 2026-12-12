@@ -1932,6 +1932,9 @@ class QingJiRepository(
             db.healthConnectSyncStateDao().clearAll()
             db.healthConnectSyncLogDao().clearAll()
             db.healthConnectDailySnapshotDao().clearAll()
+            // 用户自建品牌/菜品与食物分组同样是用户数据，恢复出厂必须清（GPT审计）
+            db.userBrandDao().clearAll()
+            db.userFoodGroupDao().clearAll()
             db.aiProposalDao().clearExecutions()
             db.aiProposalDao().clearLogs()
         }

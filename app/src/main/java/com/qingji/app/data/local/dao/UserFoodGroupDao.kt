@@ -85,6 +85,12 @@ interface UserFoodGroupDao {
     @Query("SELECT * FROM user_food_group_item")
     suspend fun backupItems(): List<UserFoodGroupItem>
 
+    @Transaction
+    suspend fun clearAll() {
+        clearAllItems()
+        clearAllGroups()
+    }
+
     @Query("DELETE FROM user_food_group")
     suspend fun clearAllGroups()
 
