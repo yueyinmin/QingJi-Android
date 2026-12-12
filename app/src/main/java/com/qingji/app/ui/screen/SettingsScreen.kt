@@ -26,13 +26,30 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.Dock
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.DinnerDining
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.MonitorWeight
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewQuilt
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -242,10 +259,10 @@ fun SettingsScreen(
         // V2.8：原「个人与安全」点进去只有一项，改为直接展示「个人资料」入口。
         CategoryDef(DialogKind.CAT_PERSONAL, s("个人资料"), Icons.Filled.Person, SettingsIconBlue,
             direct = EntryDest.Page(PageRoute.PROFILE)),
-        CategoryDef(DialogKind.CAT_HEALTH, s("饮食与健康"), Icons.Filled.Favorite, SettingsIconCoral),
+        CategoryDef(DialogKind.CAT_HEALTH, s("饮食与健康"), Icons.Filled.Restaurant, SettingsIconCoral),
         CategoryDef(DialogKind.CAT_GENERAL, s("通用设置"), Icons.Filled.Tune, SettingsIconPurple),
         CategoryDef(DialogKind.CAT_DISPLAY, s("显示与交互"), Icons.Filled.Dashboard, SettingsIconCyanSafe),
-        CategoryDef(DialogKind.CAT_AI_DATA, s("AI 与数据"), Icons.Filled.Storage, SettingsIconBlueLight),
+        CategoryDef(DialogKind.CAT_AI_DATA, s("AI 与数据"), Icons.Filled.SmartToy, SettingsIconBlueLight),
         // V2.8：关于轻记直达关于页（版本/更新/隐私都在里面），不再展开空壳分类。
         CategoryDef(DialogKind.CAT_ABOUT, s("关于轻记"), Icons.Filled.Info, SettingsIconPink,
             direct = EntryDest.Dlg(DialogKind.CAT_ABOUT))
@@ -261,51 +278,51 @@ fun SettingsScreen(
         // V2.8：删掉「关于轻记」指向自身的重复行；分类卡点开即关于内容，
         // 里面只保留「隐私与安全」作为子菜单。
         DialogKind.CAT_ABOUT to listOf(
-            EntryRow(s("隐私与安全"), "隐私说明、清除记录、恢复出厂", Icons.Filled.Info, SettingsIconGreen,
+            EntryRow(s("隐私与安全"), "隐私说明、清除记录、恢复出厂", Icons.Filled.Shield, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.PRIVACY))
         ),
         DialogKind.CAT_HEALTH to listOf(
-            EntryRow(s("营养素分配"), "蛋白 / 碳水 / 脂肪比例与目标克数", Icons.Filled.Favorite, SettingsIconGreen,
+            EntryRow(s("营养素分配"), "蛋白 / 碳水 / 脂肪比例与目标克数", Icons.Filled.PieChart, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.MACRO)),
-            EntryRow(s("运动消耗补偿"), "运动消耗按多少比例加回额度", Icons.Filled.Dashboard, SettingsIconOrange,
+            EntryRow(s("运动消耗补偿"), "运动消耗按多少比例加回额度", Icons.Filled.LocalFireDepartment, SettingsIconOrange,
                 EntryDest.Dlg(DialogKind.EXERCISE_PCT)),
-            EntryRow(s("饮水目标"), "首页水杯按这个目标灌满", Icons.Filled.Info, SettingsIconBlueLight,
+            EntryRow(s("饮水目标"), "首页水杯按这个目标灌满", Icons.Filled.WaterDrop, SettingsIconBlueLight,
                 EntryDest.Dlg(DialogKind.WATER_GOAL)),
-            EntryRow(s("饮食偏好与忌口"), "过敏原、忌口、菜系、烹饪时长", Icons.Filled.Favorite, SettingsIconCoral,
+            EntryRow(s("饮食偏好与忌口"), "过敏原、忌口、菜系、烹饪时长", Icons.Filled.DinnerDining, SettingsIconCoral,
                 EntryDest.Page(PageRoute.FOOD_PREF)),
-            EntryRow(s("健康数据中心"), "Health Connect 授权、同步与数据来源", Icons.Filled.Favorite, SettingsIconGreen,
+            EntryRow(s("健康数据中心"), "Health Connect 授权、同步与数据来源", Icons.Filled.MonitorHeart, SettingsIconGreen,
                 EntryDest.Page(PageRoute.HEALTH_DATA))
         ),
         DialogKind.CAT_GENERAL to listOf(
-            EntryRow(s("识别偏好"), "自动识别餐次、估算口径、AI 语言", Icons.Filled.Info, SettingsIconPurple,
+            EntryRow(s("识别偏好"), "自动识别餐次、估算口径、AI 语言", Icons.Filled.DocumentScanner, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.RECOGNITION)),
-            EntryRow(s("通知与提醒"), "称重 / 断食 / 热量 / 饮水提醒", Icons.Filled.Info, SettingsIconPurple,
+            EntryRow(s("通知与提醒"), "称重 / 断食 / 热量 / 饮水提醒", Icons.Filled.Notifications, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.REMINDERS)),
-            EntryRow(s("界面语言"), "简体中文 / English", Icons.Filled.Info, SettingsIconBlue,
+            EntryRow(s("界面语言"), "简体中文 / English", Icons.Filled.Language, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.UI_LANG)),
-            EntryRow(s("记录时区"), "决定「今天」从几点开始算", Icons.Filled.Info, SettingsIconCyanSafe,
+            EntryRow(s("记录时区"), "决定「今天」从几点开始算", Icons.Filled.Schedule, SettingsIconCyanSafe,
                 EntryDest.Dlg(DialogKind.TIMEZONE)),
-            EntryRow(s("体重单位"), "公斤 / 斤，只改显示", Icons.Filled.Info, SettingsIconGreen,
+            EntryRow(s("体重单位"), "公斤 / 斤，只改显示", Icons.Filled.MonitorWeight, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.UNIT))
         ),
         DialogKind.CAT_DISPLAY to listOf(
-            EntryRow(s("桌面小组件"), "今日剩余 / 体重 / 记一笔的外观与预览", Icons.Filled.Dashboard, SettingsIconGreen,
+            EntryRow(s("桌面小组件"), "今日剩余 / 体重 / 记一笔的外观与预览", Icons.Filled.Widgets, SettingsIconGreen,
                 EntryDest.Page(PageRoute.WIDGET)),
-            EntryRow(s("主题与外观"), "主题色、深浅模式、图标、字体、气泡", Icons.Filled.Dashboard, SettingsIconPurple,
+            EntryRow(s("主题与外观"), "主题色、深浅模式、图标、字体、气泡", Icons.Filled.Palette, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.CAT_THEME)),
-            EntryRow(s("首页布局"), "AI 分析、饮水卡、快捷按钮、小结、营养素比例", Icons.Filled.Dashboard, SettingsIconBlue,
+            EntryRow(s("首页布局"), "AI 分析、饮水卡、快捷按钮、小结、营养素比例", Icons.Filled.ViewQuilt, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT)),
-            EntryRow(s("导航设置"), "悬浮底栏、底部 Tab、左右滑动", Icons.Filled.Dashboard, SettingsIconGreen,
+            EntryRow(s("导航设置"), "悬浮底栏、底部 Tab、左右滑动", Icons.Filled.Explore, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.CAT_NAVIGATION)),
-            EntryRow(s("动效与性能"), "页面切换、进度条动效、刷新率", Icons.Filled.Dashboard, SettingsIconOrange,
+            EntryRow(s("动效与性能"), "页面切换、进度条动效、刷新率", Icons.Filled.Bolt, SettingsIconOrange,
                 EntryDest.Dlg(DialogKind.CAT_MOTION))
         ),
         DialogKind.CAT_AI_DATA to listOf(
-            EntryRow(s("AI 服务配置"), "服务商、模型、API 地址与 Key 管理", Icons.Filled.Storage, SettingsIconCyanSafe,
+            EntryRow(s("AI 服务配置"), "服务商、模型、API 地址与 Key 管理", Icons.Filled.SmartToy, SettingsIconCyanSafe,
                 EntryDest.Page(PageRoute.AI_CONFIG)),
-            EntryRow(s("数据导入与导出"), "备份 / 恢复 / 换机迁移 / 缓存", Icons.Filled.Storage, SettingsIconBlue,
+            EntryRow(s("数据导入与导出"), "备份 / 恢复 / 换机迁移 / 缓存", Icons.Filled.ImportExport, SettingsIconBlue,
                 EntryDest.Page(PageRoute.BACKUP)),
-            EntryRow(s("缓存管理"), "清理临时图片，不影响记录照片", Icons.Filled.Storage, SettingsIconRed,
+            EntryRow(s("缓存管理"), "清理临时图片，不影响记录照片", Icons.Filled.CleaningServices, SettingsIconRed,
                 EntryDest.Dlg(DialogKind.CACHE))
         )
     )
