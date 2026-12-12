@@ -7,11 +7,9 @@
 [![下载最新版](https://img.shields.io/github/v/release/yueyinmin/QingJi-Android?label=%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88)](https://github.com/yueyinmin/QingJi-Android/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green)
-![APK 约 20.6 MB](https://img.shields.io/badge/APK-%E7%BA%A6%2020.6%20MB-lightgrey)
+![APK 17 MB](https://img.shields.io/badge/APK-17%20MB-lightgrey)
 
-[能记什么](#能记什么) · [不做什么](#轻记不做什么) · [界面](#界面) · [完整功能清单](docs/功能清单.md) · [快速开始](#快速开始) · [技术实现](#技术实现) · [反馈](#反馈)
-
-> 当前版本 v1.4.8 · APK 约 20.6 MB · 支持 Android 8.0 及以上 · 全部功能免费
+> 当前版本 v1.4.8 · APK 约 17 MB · 支持 Android 8.0 及以上 · 全部功能免费
 
 ## 界面
 
@@ -79,17 +77,15 @@
 
 ## 技术实现
 
-| 模块 | 技术 | 说明 |
-|---|---|---|
-| 界面 | Kotlin + Jetpack Compose | 图表、日历、进度条全部自绘，没引图表库和动画库 |
-| 本地库 | 主库 Room 27 版 / 43 个 Entity；AI 库 Room 6 版 | 另有 1 张只读食物库；主库迁移链 1→27、AI 库 1→6 均有自动测试 |
-| 设置 | DataStore | 68 个键，桌面小组件跨进程直读，不依赖 App 进程活着 |
-| 小组件 | Glance | 快捷记录、今日概览、体重闪记三个 |
-| 条码 | ZXing | 刻意没用 ML Kit，那个会把包撑到 40 MB |
-| 打包 | R8 混淆 + 资源收缩 | 当前 Release 约 20.6 MB（含本地动作/食物资源） |
-| 测试 | 1621 个 JVM 单元测试 | 覆盖计时、营养换算、备份解析、迁移链、健康数据、AI 管家与自律规则；真机项另行标注 |
-
-换手机前在「设置 → 设备与数据 → 数据导入与导出」导出备份：新版 `.qjbackup`（ZIP 容器，带真实图片附件）或旧版 JSON，新手机导回去。
+| 模块 | 技术 |
+|---|---|
+| 界面 | Kotlin + Jetpack Compose，图表/日历/进度条全部自绘 |
+| 本地库 | Room，迁移链有自动测试 |
+| 设置 | DataStore，桌面小组件跨进程直读 |
+| 小组件 | Glance（快捷记录、今日概览、体重闪记） |
+| 条码 | ZXing（刻意不用 ML Kit，避免包体积膨胀） |
+| 打包 | R8 混淆 + 资源收缩，Release 约 17 MB |
+| 测试 | 1572 个单元测试（v1.4.8） |
 
 AI 识别结果会先跟本地食物库比对校正，再交给确认页，减少误认。
 
