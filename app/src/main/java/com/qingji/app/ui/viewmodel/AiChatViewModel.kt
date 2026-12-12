@@ -390,7 +390,7 @@ class AiChatViewModel private constructor(
             return
         }
         val path = runCatching {
-            val dir = java.io.File(getApplication<Application>().filesDir, "chat_images")
+            val dir = java.io.File(getApplication<Application>().filesDir, com.qingji.app.data.local.PhotoDirs.CHAT_IMAGES_DIR)
             if (!dir.exists()) dir.mkdirs()
             val file = java.io.File(dir, "${UUID.randomUUID()}.jpg")
             file.writeBytes(android.util.Base64.decode(base64, android.util.Base64.NO_WRAP))
@@ -414,7 +414,15 @@ class AiChatViewModel private constructor(
 
     /** 输入容器里的「移除」：只清掉待发送的图片，不动已发出的消息。 */
     fun clearAttachment() {
-        _uiState.update { it.copy(attachedImageBase64 = null, attachedImageMime = "image/jpeg") }
+        // A2：附件尚未发送（发送时已清空 attachedImagePath），移除即删文件；
+        // 与识别中任务的图片相同则不删（引用保护）。
+        val path = _uiState.value.attachedImagePath
+        if (path.isNotBlank() && path != pendingImagePath) {
+            runCatching { java.io.File(path).takeIf { it.exists() }?.delete() }
+        }
+        _uiState.update {
+            it.copy(attachedImageBase64 = null, attachedImageMime = "image/jpeg", attachedImagePath = "")
+        }
     }
 
     /**

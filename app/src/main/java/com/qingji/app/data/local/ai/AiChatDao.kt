@@ -111,6 +111,14 @@ interface AiChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertProposal(proposal: AiProposalEntity)
 
+    /** A2 图片引用检查：聊天消息是否仍引用这张图。 */
+    @Query("SELECT COUNT(*) FROM ai_message WHERE imagePath = :path")
+    suspend fun countMessagesByImagePath(path: String): Int
+
+    /** A2 图片引用检查：待确认提案 afterJson 是否仍引用这张图。 */
+    @Query("SELECT COUNT(*) FROM ai_proposal WHERE status = 'PENDING_CONFIRMATION' AND afterJson LIKE '%' || :path || '%'")
+    suspend fun countPendingProposalsByImagePath(path: String): Int
+
     @Query("SELECT * FROM ai_proposal WHERE id = :id LIMIT 1")
     suspend fun proposal(id: String): AiProposalEntity?
 

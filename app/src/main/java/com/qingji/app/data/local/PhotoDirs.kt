@@ -22,6 +22,8 @@ object PhotoDirs {
     const val IMAGES_DIR = "images"
     /** v1.6：自定义食物组封面，存应用私有目录，避免相册临时 URI 失效。 */
     const val FOOD_GROUP_DIR = "food_group_covers"
+    /** AI 管家聊天附件图。 */
+    const val CHAT_IMAGES_DIR = "chat_images"
 
     /**
      * 恢复出厂要整目录重建的图片目录清单，沿用 deleteRecursively() + mkdirs() 写法。
@@ -32,7 +34,9 @@ object PhotoDirs {
             File(context.filesDir, IMAGES_DIR),
             File(context.cacheDir, IMAGES_DIR),
             // QJ-NEXT-A：自定义食物组封面也是图片附件，恢复出厂必须一起清
-            File(context.filesDir, FOOD_GROUP_DIR)
+            File(context.filesDir, FOOD_GROUP_DIR),
+            // A2：聊天附件图也是用户数据，恢复出厂必须一起清
+            File(context.filesDir, CHAT_IMAGES_DIR)
         )
         if (includeProgress) dirs.add(File(context.filesDir, PROGRESS_DIR))
         dirs.forEach { dir ->

@@ -193,6 +193,16 @@ interface FoodLogDao {
     @Update
     suspend fun update(log: FoodLog)
 
+    @Query("SELECT * FROM food_log WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): FoodLog?
+
+    @Query("SELECT * FROM food_log WHERE date = :date AND mealType = :mealType")
+    suspend fun findByMeal(date: LocalDate, mealType: String): List<FoodLog>
+
+    /** A2 图片引用检查：还有几条记录引用这张图。 */
+    @Query("SELECT COUNT(*) FROM food_log WHERE imagePath = :path")
+    suspend fun countByImagePath(path: String): Int
+
     @Query("DELETE FROM food_log WHERE id = :id")
     suspend fun deleteById(id: Long)
 

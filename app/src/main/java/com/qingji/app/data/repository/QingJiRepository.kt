@@ -4,6 +4,7 @@ import com.qingji.app.domain.AppClock
 import android.content.Context
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.FoodCatalogDatabase
+import com.qingji.app.data.local.ImageLifecycle
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.data.local.SeedData
 import com.qingji.app.data.local.entity.CatalogFood
@@ -1128,8 +1129,13 @@ class QingJiRepository(
      * 依赖 Room Flow 自动刷新列表，不另建第二套刷新机制。
      */
     suspend fun deleteFoodLog(id: Long): Boolean {
+        val imagePath = runCatching { db.foodLogDao().findById(id)?.imagePath }.getOrNull()
         val deleted = db.foodLogDao().deleteByIdCount(id)
         if (deleted > 0) {
+            // A2：删记录后安全删图（仍被消息/提案/其他记录引用则保留）
+            ImageLifecycle.deleteIfUnreferenced(
+                imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
+            )
             refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
         return deleted > 0
@@ -1149,10 +1155,16 @@ class QingJiRepository(
      * 用事务保证「先删后插」不会中途失败留下半餐数据。
      */
     suspend fun replaceMeal(date: LocalDate, mealType: String, logs: List<FoodLog>) {
+        val oldPaths = runCatching {
+            db.foodLogDao().findByMeal(date, mealType).mapNotNull { it.imagePath }
+        }.getOrDefault(emptyList())
         db.withTransaction {
             db.foodLogDao().deleteByMeal(date, mealType)
             if (logs.isNotEmpty()) db.foodLogDao().insertAll(logs)
         }
+        // A2：重新识别替换后清理旧图（新记录仍引用或消息/提案引用则保留）
+        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
+        oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(it, db, aiDb) }
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
@@ -1843,6 +1855,9 @@ class QingJiRepository(
         // 照片文件要先从库里取路径，清表之后就查不到了
         val photoPaths = runCatching { db.progressPhotoDao().findAll().map { it.path } }
             .getOrDefault(emptyList())
+        val foodImagePaths = runCatching {
+            db.foodLogDao().findAll().mapNotNull { it.imagePath }
+        }.getOrDefault(emptyList())
         // 头像不算记录，必须留着（它就在同一个目录里）
         val avatar = runCatching { SettingsStore.observe(context).first().avatarPath }
             .getOrDefault("")
@@ -1873,6 +1888,10 @@ class QingJiRepository(
             db.selfDisciplineMilestoneDao().clearAll()
             db.selfDisciplineInterventionDao().clearAll()
         }
+
+        // A2：清记录后清理饮食图（聊天消息仍引用的保留）
+        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
+        foodImagePaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(it, db, aiDb) }
 
         // 还没保存的「进行中训练」也算记录，一并作废
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clear()

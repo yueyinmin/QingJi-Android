@@ -2,6 +2,7 @@ package com.qingji.app.ai.proposal
 
 import androidx.room.withTransaction
 import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.ImageLifecycle
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.local.entity.AiOperationLogEntity
@@ -97,10 +98,19 @@ class ProposalManager(
         return ProposalResult.Done(ProposalStatus.PENDING)
     }
 
+    /** A2：提案终结后清理其图片（仍被消息/记录/其他待确认提案引用则保留）。 */
+    private suspend fun cleanupProposalImage(proposal: AiProposalEntity) {
+        val path = runCatching {
+            org.json.JSONObject(proposal.afterJson).optString("imagePath")
+        }.getOrNull()
+        ImageLifecycle.deleteIfUnreferenced(path, mainDb, aiDb)
+    }
+
     suspend fun reject(proposalId: String): ProposalResult {
         val proposal = displayDao.proposal(proposalId)
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
         displayDao.updateProposalStatus(proposalId, ProposalStatus.REJECTED, clock())
+        cleanupProposalImage(proposal)
         return ProposalResult.Done(ProposalStatus.REJECTED)
     }
 
@@ -113,6 +123,7 @@ class ProposalManager(
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
         if (proposal.status != ProposalStatus.PENDING) return existingResult(proposal)
         displayDao.updateProposalStatus(proposalId, ProposalStatus.IGNORED, clock())
+        cleanupProposalImage(proposal)
         return ProposalResult.Done(ProposalStatus.IGNORED)
     }
 
@@ -130,6 +141,7 @@ class ProposalManager(
         }
         if (proposal.expiresAt > 0 && now > proposal.expiresAt) {
             displayDao.updateProposalStatus(proposalId, ProposalStatus.EXPIRED, now)
+            cleanupProposalImage(proposal)
             return ProposalResult.Done(ProposalStatus.EXPIRED)
         }
 
