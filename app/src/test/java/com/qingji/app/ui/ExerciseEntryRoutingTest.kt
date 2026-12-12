@@ -85,7 +85,7 @@ class ExerciseEntryRoutingTest {
         assertTrue(
             "CI 必须解压 22 条有氧单帧 PNG，否则正式包里有氧库会显示首字占位",
             text.contains("docs/exercise-cardio-22/exercises_cardio_png.zip") &&
-                text.contains("unzip -q docs/exercise-cardio-22/exercises_cardio_png.zip")
+                text.contains("unzip -qo docs/exercise-cardio-22/exercises_cardio_png.zip")
         )
     }
 
