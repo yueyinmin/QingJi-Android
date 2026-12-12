@@ -100,6 +100,7 @@ class MainActivity : FragmentActivity() {
                 }
                 // v3.5.0：界面语言放进 CompositionLocal，核心页的 s() 据此取文案；
                 // 切语言只写 DataStore，这里跟着重组，不需要重启 Activity
+                com.qingji.app.ui.i18n.UiLang.current = settings.uiLanguage
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.qingji.app.ui.i18n.LocalUiLang provides settings.uiLanguage,
                     // TASK-05：这里是全 App 唯一的设置订阅点，页面统一从这里读。
