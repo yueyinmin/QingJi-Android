@@ -273,7 +273,7 @@ fun FoodRecordSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = MealRules.label(type),
+                                text = s(MealRules.label(type)),
                                 fontSize = 12.sp,
                                 color = if (active) Color.White else TextPrimary,
                                 maxLines = 1
@@ -298,7 +298,7 @@ fun FoodRecordSheet(
 
                 // ---------- 重量 ----------
                 SheetSectionLabel(
-                    "吃了多少（${FoodNutritionCalculator.basisLabel(draft.basis)}）"
+                    s("吃了多少（") + s(FoodNutritionCalculator.basisLabel(draft.basis)) + "）"
                 )
                 Spacer(Modifier.height(6.dp))
                 NumericKeypadInput(
@@ -308,7 +308,7 @@ fun FoodRecordSheet(
                             draft.copy(gramsText = it.text, isEditing = it.isEditing)
                         )
                     },
-                    unit = if (draft.basis == FoodNutritionCalculator.PER_100ML) "毫升" else "克",
+                    unit = if (draft.basis == FoodNutritionCalculator.PER_100ML) s("毫升") else s("克"),
                     min = 1.0,
                     max = 3000.0,
                     step = 10.0
@@ -323,7 +323,7 @@ fun FoodRecordSheet(
                 } else {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "约 ${draft.previewKcal().toInt()} 千卡",
+                        text = s("约 ") + (draft.previewKcal().toInt()).toString() + s(" 千卡"),
                         fontSize = 11.sp,
                         color = TextSecondary
                     )

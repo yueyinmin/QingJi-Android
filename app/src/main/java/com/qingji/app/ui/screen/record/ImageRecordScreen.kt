@@ -61,6 +61,8 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ImageRecordViewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -120,10 +122,10 @@ fun ImageRecordScreen(
                     com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "decode_compress", "bytes=${source.length()}")
                     ImageRecorder.compressFileToBase64(context, source).fold(
                         onSuccess = { imageInfo = it },
-                        onFailure = { e -> errorText = e.message ?: "处理图片失败" }
+                        onFailure = { e -> errorText = e.message ?: sNow("处理图片失败") }
                     )
                 },
-                onFailure = { e -> errorText = e.message ?: "打不开这张图片" }
+                onFailure = { e -> errorText = e.message ?: sNow("打不开这张图片") }
             )
             isLoading = false
             compressionGuard.end()
@@ -162,7 +164,7 @@ fun ImageRecordScreen(
                         else -> "recognize_failed"
                     }
                     com.qingji.app.data.remote.RecognitionPerf.finish(rid, -1, kind)
-                    errorText = e.message ?: "识别失败"
+                    errorText = e.message ?: sNow("识别失败")
                 }
             )
             isLoading = false
@@ -186,7 +188,7 @@ fun ImageRecordScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "拍照识别", onBack = onBack)
+        PageTopBar(title = s("拍照识别"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -196,11 +198,11 @@ fun ImageRecordScreen(
         ) {
             Spacer(Modifier.height(14.dp))
 
-            HintBox(text = "AI 估算，仅供参考。识别完请逐条核对份量，不准就手改。")
+            HintBox(text = s("AI 估算，仅供参考。识别完请逐条核对份量，不准就手改。"))
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "选一张饭菜照片", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("选一张饭菜照片"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
 
                 // 预览优先用压缩后落盘的文件（File），最稳；
@@ -210,7 +212,7 @@ fun ImageRecordScreen(
                 if (previewModel != null) {
                     AsyncImage(
                         model = previewModel,
-                        contentDescription = "待识别的食物照片",
+                        contentDescription = s("待识别的食物照片"),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -221,7 +223,7 @@ fun ImageRecordScreen(
                     Spacer(Modifier.height(8.dp))
                     imageInfo?.let {
                         Text(
-                            text = "已压缩到 ${it.width}×${it.height}，约 ${it.bytes / 1024} KB（省 token）",
+                            text = s("已压缩到 ") + (it.width).toString() + "×" + (it.height).toString() + s("，约 ") + (it.bytes / 1024).toString() + s(" KB（省 token）"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -236,7 +238,7 @@ fun ImageRecordScreen(
                             .background(PageBackground),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "还没选照片", fontSize = 13.sp, color = TextSecondary)
+                        Text(text = s("还没选照片"), fontSize = 13.sp, color = TextSecondary)
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -255,7 +257,7 @@ fun ImageRecordScreen(
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("拍照", color = Color.White, fontSize = 14.sp)
+                        Text(s("拍照"), color = Color.White, fontSize = 14.sp)
                     }
                     Box(
                         modifier = Modifier
@@ -266,7 +268,7 @@ fun ImageRecordScreen(
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("从相册选", color = QingJiGreenDark, fontSize = 14.sp)
+                        Text(s("从相册选"), color = QingJiGreenDark, fontSize = 14.sp)
                     }
                 }
 
@@ -274,8 +276,8 @@ fun ImageRecordScreen(
                 OutlinedTextField(
                     value = userHint,
                     onValueChange = { userHint = it },
-                    label = { Text("补充一句（可选）", fontSize = 11.sp) },
-                    placeholder = { Text("例如：上面是奥尔良烤鸡肉，下面是黑豆花煮蘑菇", fontSize = 11.sp) },
+                    label = { Text(s("补充一句（可选）"), fontSize = 11.sp) },
+                    placeholder = { Text(s("例如：上面是奥尔良烤鸡肉，下面是黑豆花煮蘑菇"), fontSize = 11.sp) },
                     minLines = 2,
                     maxLines = 3,
                     shape = RoundedCornerShape(8.dp),
@@ -289,33 +291,33 @@ fun ImageRecordScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(4.dp))
-                Text("看不清或多道菜混在一起时，补一句通常比反复拍照更有效。", fontSize = 11.sp, color = TextSecondary)
+                Text(s("看不清或多道菜混在一起时，补一句通常比反复拍照更有效。"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(12.dp))
-                Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("记到哪一餐"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 MealSelector(selected = mealType, onSelect = { mealType = it })
                 Spacer(Modifier.height(12.dp))
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading) "处理中…" else "开始识别",
+                    text = if (isLoading) s("处理中…") else s("开始识别"),
                     enabled = !isLoading && !busy && imageInfo != null,
                     onClick = { startRecognition(false) }
                 )
                 if (recognized && (needClarify || items.size <= 1)) {
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton(
-                        text = "多道菜才用：重新拆分",
+                        text = s("多道菜才用：重新拆分"),
                         enabled = !isLoading && !busy && imageInfo != null,
                         onClick = { startRecognition(true) }
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text("整份菜不用点。只有画面里确实有多道独立菜时才用；会复用原图和原补充文字，不用重新拍照。",
+                    Text(s("整份菜不用点。只有画面里确实有多道独立菜时才用；会复用原图和原补充文字，不用重新拍照。"),
                         fontSize = 11.sp, color = TextSecondary)
                 }
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
-                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                    Text(s("取消"), fontSize = 12.sp, color = QingJiGreenDark,
                         modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
                 }
             }
@@ -326,13 +328,13 @@ fun ImageRecordScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        text = "改用手动搜索 →",
+                        text = s("改用手动搜索 →"),
                         fontSize = 13.sp,
                         color = QingJiGreen,
                         modifier = Modifier.clickable { onFallback() }.padding(4.dp)
                     )
                     Text(
-                        text = "去设置 AI 服务 →",
+                        text = s("去设置 AI 服务 →"),
                         fontSize = 13.sp,
                         color = QingJiGreen,
                         modifier = Modifier.clickable { onOpenAiConfig() }.padding(4.dp)
@@ -342,7 +344,7 @@ fun ImageRecordScreen(
 
             if (advice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
-                HintBox(text = (if (needClarify) "⚠ 信息不足：" else "AI 说明：") + advice, isError = needClarify)
+                HintBox(text = (if (needClarify) s("⚠ 信息不足：") else s("AI 说明：")) + advice, isError = needClarify)
             }
 
             if (items.isNotEmpty()) {
@@ -362,7 +364,7 @@ fun ImageRecordScreen(
                     ) {
                         AsyncImage(
                             model = thumbModel,
-                            contentDescription = "识别依据的照片",
+                            contentDescription = s("识别依据的照片"),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(52.dp)
@@ -371,13 +373,13 @@ fun ImageRecordScreen(
                         Spacer(Modifier.size(10.dp))
                         Column {
                             Text(
-                                text = "识别依据：这张照片",
+                                text = s("识别依据：这张照片"),
                                 fontSize = 12.sp,
                                 color = TextPrimary
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "不满意可以点上面的「重新拍」换一张",
+                                text = s("不满意可以点上面的「重新拍」换一张"),
                                 fontSize = 10.sp,
                                 color = TextSecondary
                             )
@@ -421,7 +423,7 @@ fun ImageRecordScreen(
                                 imagePath = imageInfo?.path
                             )
                             if (logs.isEmpty()) {
-                                errorText = "每条都要有名字，克数要大于 0"
+                                errorText = sNow("每条都要有名字，克数要大于 0")
                             } else {
                                 vm.save(logs, items.nameCorrections())
                                 onBack()

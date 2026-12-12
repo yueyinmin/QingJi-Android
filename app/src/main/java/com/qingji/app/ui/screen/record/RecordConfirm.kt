@@ -70,6 +70,7 @@ import com.qingji.app.domain.FoodRefinePatchApplier
 import com.qingji.app.domain.RefineItem
 import com.qingji.app.domain.RefineRequestItem
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -432,13 +433,13 @@ fun FoodRefinePanel(
     SectionCard(contentPadding = 14.dp) {
         // ---------- 第一部分：输入 ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("补充修正", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text(s("补充修正"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.weight(1f))
-            Text(statusText, fontSize = 11.sp, color = statusColor)
+            Text(s(statusText), fontSize = 11.sp, color = statusColor)
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "说一句要怎么改，例如「只喝了半杯牛奶」「上面鸡肉下面豆腐」「另外加个鸡蛋」。应用一次消耗 1 次 AI 额度。",
+            text = s("说一句要怎么改，例如「只喝了半杯牛奶」「上面鸡肉下面豆腐」「另外加个鸡蛋」。应用一次消耗 1 次 AI 额度。"),
             fontSize = 11.sp,
             color = TextSecondary
         )
@@ -446,7 +447,7 @@ fun FoodRefinePanel(
         OutlinedTextField(
             value = correctionText,
             onValueChange = { correctionText = it },
-            label = { Text(text = "要补充修正什么？", fontSize = 11.sp) },
+            label = { Text(text = s("要补充修正什么？"), fontSize = 11.sp) },
             singleLine = false,
             minLines = 2,
             shape = RoundedCornerShape(8.dp),
@@ -455,12 +456,12 @@ fun FoodRefinePanel(
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "说说要补充修正什么")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说要补充修正什么"))
                     }
                     runCatching { voiceLauncher.launch(intent) }
-                        .onFailure { errorText = "这台手机没有系统语音输入，请直接打字" }
+                        .onFailure { errorText = sNow("这台手机没有系统语音输入，请直接打字") }
                 }) {
-                    Icon(Icons.Outlined.Mic, contentDescription = "语音输入", tint = QingJiGreenDark)
+                    Icon(Icons.Outlined.Mic, contentDescription = s("语音输入"), tint = QingJiGreenDark)
                 }
             },
             colors = TextFieldDefaults.colors(
@@ -493,7 +494,7 @@ fun FoodRefinePanel(
                                 overwriteUserEdited = false
                                 preview = recompute(result.operations, false)
                             },
-                            onFailure = { e -> errorText = e.message ?: "补充修正失败，请重试" }
+                            onFailure = { e -> errorText = e.message ?: sNow("补充修正失败，请重试") }
                         )
                         refineGuard.end()
                     }
@@ -503,7 +504,7 @@ fun FoodRefinePanel(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (isRefining) "正在分析…" else "应用补充",
+                text = if (isRefining) s("正在分析…") else s("应用补充"),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (canApplyRefine) QingJiGreenDark else TextSecondary
@@ -518,7 +519,7 @@ fun FoodRefinePanel(
         // ---------- 第二部分：修订结果 ----------
         if (currentPreview != null) {
             Spacer(Modifier.height(12.dp))
-            Text("修订结果", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text(s("修订结果"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
 
             val softNote = currentPreview.advice.ifBlank {
                 if (currentPreview.needClarify) currentPreview.clarification else ""
@@ -545,18 +546,18 @@ fun FoodRefinePanel(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${change.kind.ifBlank { "修改" }} · ${change.before} → ${change.after}",
+                                text = s(change.kind.ifBlank { "修改" }) + " · " + change.before + " → " + change.after,
                                 fontSize = 12.sp,
                                 color = TextPrimary
                             )
                             if (change.reason.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
-                                Text("原因：${change.reason}", fontSize = 11.sp, color = TextSecondary)
+                                Text(s("原因：") + (change.reason).toString(), fontSize = 11.sp, color = TextSecondary)
                             }
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = "撤销",
+                            text = s("撤销"),
                             fontSize = 12.sp,
                             color = QingJiGreenDark,
                             modifier = Modifier
@@ -579,7 +580,7 @@ fun FoodRefinePanel(
                 }
             } else if (currentPreview.rejectionReason.isBlank()) {
                 Spacer(Modifier.height(4.dp))
-                Text("没有可应用的改动，原记录保持不变。", fontSize = 12.sp, color = TextSecondary)
+                Text(s("没有可应用的改动，原记录保持不变。"), fontSize = 12.sp, color = TextSecondary)
             }
 
             val protectedCount = currentPreview.skipped.count { it.reason.contains("手动改过") }
@@ -593,17 +594,17 @@ fun FoodRefinePanel(
                             preview = recompute(operations, checked)
                         }
                     )
-                    Text("仍要覆盖这 $protectedCount 条手动修改", fontSize = 12.sp, color = TextSecondary)
+                    Text(s("仍要覆盖这 ") + (protectedCount).toString() + s(" 条手动修改"), fontSize = 12.sp, color = TextSecondary)
                 }
             }
             currentPreview.skipped.forEach { skipped ->
-                Text("已跳过：${skipped.reason}", fontSize = 11.sp, color = TextSecondary)
+                Text(s("已跳过：") + (skipped.reason).toString(), fontSize = 11.sp, color = TextSecondary)
             }
 
             // ---------- 第三部分：操作 ----------
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
-                text = if (applied) "修订已应用" else "确认应用修订（${currentPreview.changes.size} 条）",
+                text = if (applied) s("修订已应用") else s("确认应用修订（") + (currentPreview.changes.size).toString() + s(" 条）"),
                 enabled = currentPreview.applied && !applied,
                 onClick = {
                     onApply(items.mergeRefineResult(currentPreview))
@@ -617,7 +618,7 @@ fun FoodRefinePanel(
         if (revertSnapshot != null && (currentPreview != null || applied)) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "整体恢复到修订前",
+                text = s("整体恢复到修订前"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
                 modifier = Modifier
@@ -643,14 +644,14 @@ fun EditableFoodList(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = "识别结果（${items.size} 条，请核对）",
+            text = s("识别结果（") + (items.size).toString() + s(" 条，请核对）"),
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
         )
         Spacer(Modifier.weight(1f))
         Text(
-            text = "共 ${items.sumOf { it.kcal.toDoubleOrNull() ?: 0.0 }.toInt()} 千卡",
+            text = s("共 ") + (items.sumOf { it.kcal.toDoubleOrNull() ?: 0.0 }.toInt()).toString() + s(" 千卡"),
             fontSize = 12.sp,
             color = TextSecondary
         )
@@ -687,11 +688,11 @@ fun EditableFoodList(
 fun ConfirmSaveBar(
     items: List<EditableItem>,
     onSave: () -> Unit,
-    hint: String = "保存后自动回到首页，数据只存本机"
+    hint: String = sNow("保存后自动回到首页，数据只存本机")
 ) {
     val verdict = items.verdict()
     PrimaryButton(
-        text = if (verdict.canSave) "全部保存（${items.size} 条）" else "请先核对标红的数据",
+        text = if (verdict.canSave) s("全部保存（") + (items.size).toString() + s(" 条）") else s("请先核对标红的数据"),
         enabled = items.isNotEmpty() && verdict.canSave,
         onClick = onSave
     )
@@ -724,7 +725,7 @@ private fun EditableFoodRow(
             SmallField(
                 value = item.name,
                 onValueChange = onNameChange,
-                label = if (item.amountText.isBlank()) "名称" else "名称（AI 估：${item.amountText}）",
+                label = if (item.amountText.isBlank()) s("名称") else s("名称（AI 估：") + (item.amountText).toString() + "）",
                 modifier = Modifier.weight(1f),
                 isNumber = false
             )
@@ -745,19 +746,19 @@ private fun EditableFoodRow(
             SmallField(
                 value = item.grams,
                 onValueChange = onGramsChange,
-                label = "克数 g",
+                label = s("克数 g"),
                 modifier = Modifier.weight(1f),
                 isNumber = true
             )
             SmallField(
                 value = item.kcal,
                 onValueChange = onKcalChange,
-                label = "热量 kcal",
+                label = s("热量 kcal"),
                 modifier = Modifier.weight(1f),
                 isNumber = true
             )
             Text(
-                text = if (showDetails) "收起" else "营养详情",
+                text = if (showDetails) s("收起") else s("营养详情"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
                 maxLines = 1,
@@ -770,9 +771,9 @@ private fun EditableFoodRow(
 
         // 一条只显示一行状态：数据不自洽优先说清原因，否则才提示置信度低。
         val status = when {
-            issue != null -> "需要核对：$issue"
+            issue != null -> s("需要核对：") + (issue).toString()
             item.confidence < 0.6 ->
-                "AI 把握不大（置信度 ${(item.confidence * 100).toInt()}%），建议核对包装和份量"
+                s("AI 把握不大（置信度 ") + ((item.confidence * 100).toInt()).toString() + s("%），建议核对包装和份量")
             else -> null
         }
         if (status != null) {
@@ -786,11 +787,11 @@ private fun EditableFoodRow(
         }
         if (item.nutritionSource == "estimate" && issue == null) {
             Spacer(Modifier.height(2.dp))
-            Text("未命中食物库 · 营养为估算", fontSize = 11.sp, color = TextSecondary)
+            Text(s("未命中食物库 · 营养为估算"), fontSize = 11.sp, color = TextSecondary)
         }
         if (item.nutritionUnknown) {
             Spacer(Modifier.height(2.dp))
-            Text("营养字段未给全 · 请核对", fontSize = 11.sp, color = TextSecondary)
+            Text(s("营养字段未给全 · 请核对"), fontSize = 11.sp, color = TextSecondary)
         }
 
         // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份
@@ -822,21 +823,21 @@ private fun EditableFoodRow(
                 SmallField(
                     value = item.proteinG,
                     onValueChange = onProteinChange,
-                    label = "蛋白 g",
+                    label = s("蛋白 g"),
                     modifier = Modifier.weight(1f),
                     isNumber = true
                 )
                 SmallField(
                     value = item.carbG,
                     onValueChange = onCarbChange,
-                    label = "碳水 g",
+                    label = s("碳水 g"),
                     modifier = Modifier.weight(1f),
                     isNumber = true
                 )
                 SmallField(
                     value = item.fatG,
                     onValueChange = onFatChange,
-                    label = "脂肪 g",
+                    label = s("脂肪 g"),
                     modifier = Modifier.weight(1f),
                     isNumber = true
                 )
@@ -885,10 +886,10 @@ private fun SmallField(
 fun RecordDateRow(date: LocalDate, onClick: () -> Unit) {
     val today = AppClock.today()
     val label = when (date) {
-        today -> "今天"
-        today.minusDays(1) -> "昨天"
-        today.minusDays(2) -> "前天"
-        else -> "${date.monthValue} 月 ${date.dayOfMonth} 日"
+        today -> s("今天")
+        today.minusDays(1) -> s("昨天")
+        today.minusDays(2) -> s("前天")
+        else -> (date.monthValue).toString() + s(" 月 ") + (date.dayOfMonth).toString() + s(" 日")
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

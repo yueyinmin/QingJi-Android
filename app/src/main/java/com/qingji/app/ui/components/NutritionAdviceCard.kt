@@ -34,6 +34,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.i18n.s
 
 /** 一天饮食结束后的营养建议 + 推荐食物卡（本地规则，不写 food_log）。 */
 @Composable
@@ -52,7 +53,7 @@ fun NutritionAdviceCard(
                     .background(QingJiGreenLight),
                 contentAlignment = Alignment.Center
             ) {
-                Text("衡", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = QingJiGreenDark)
+                Text(s("衡"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = QingJiGreenDark)
             }
             Spacer(Modifier.width(8.dp))
             Text(
@@ -94,7 +95,7 @@ fun NutritionAdviceCard(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "让管家展开说说 ›",
+            text = s("让管家展开说说 ›"),
             fontSize = TextSizes.Caption,
             color = QingJiGreenDark,
             modifier = Modifier.clickable { onOpenAi() }
@@ -121,7 +122,7 @@ private fun NutritionFoodChip(food: RecommendedFood, onAdd: () -> Unit) {
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "${food.servingGrams.toInt()}g · ${(food.kcalPer100g * food.servingGrams / 100).toInt()} 千卡",
+            text = (food.servingGrams.toInt()).toString() + "g · " + ((food.kcalPer100g * food.servingGrams / 100).toInt()).toString() + s(" 千卡"),
             fontSize = TextSizes.Tiny,
             color = TextSecondary
         )
@@ -142,7 +143,7 @@ private fun NutritionFoodChip(food: RecommendedFood, onAdd: () -> Unit) {
                 .padding(vertical = 6.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text("加入食物库", fontSize = TextSizes.Tiny, color = CardWhite)
+            Text(s("加入食物库"), fontSize = TextSizes.Tiny, color = CardWhite)
         }
     }
 }

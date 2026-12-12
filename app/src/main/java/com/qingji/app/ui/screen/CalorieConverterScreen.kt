@@ -46,6 +46,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.i18n.s
 
 /**
  * 卡路里换算页（2026-11-24）：按截图实现。
@@ -66,9 +67,9 @@ fun CalorieConverterScreen(
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "卡路里转换",
+            title = s("卡路里转换"),
             onBack = onBack,
-            actionText = "清除",
+            actionText = s("清除"),
             onAction = { weight = ""; kj = "" }
         )
         Column(
@@ -83,11 +84,11 @@ fun CalorieConverterScreen(
             SectionCard {
                 RowWithLabel(
                     icon = { Text("#", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = QingJiGreenDark) },
-                    label = "重量",
+                    label = s("重量"),
                     unit = "g"
                 )
                 Spacer(Modifier.height(10.dp))
-                NumberField(value = weight, onValueChange = { weight = it }, placeholder = "请输入重量")
+                NumberField(value = weight, onValueChange = { weight = it }, placeholder = s("请输入重量"))
             }
 
             Spacer(Modifier.height(12.dp))
@@ -103,14 +104,14 @@ fun CalorieConverterScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     },
-                    label = "千焦 (kJ)",
+                    label = s("千焦 (kJ)"),
                     unit = "/100g"
                 )
                 Spacer(Modifier.height(10.dp))
                 NumberField(
                     value = kj,
                     onValueChange = { kj = it },
-                    placeholder = "请输入数值",
+                    placeholder = s("请输入数值"),
                     largePlaceholder = true
                 )
             }
@@ -128,7 +129,7 @@ fun CalorieConverterScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = TextPrimary
                             )
-                            Text(text = "大卡 (kcal)", fontSize = TextSizes.Caption, color = TextSecondary)
+                            Text(text = s("大卡 (kcal)"), fontSize = TextSizes.Caption, color = TextSecondary)
                         }
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -139,9 +140,9 @@ fun CalorieConverterScreen(
                                 modifier = Modifier.size(32.dp)
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text("请输入重量和千焦值", fontSize = TextSizes.Body, color = TextSecondary)
+                            Text(s("请输入重量和千焦值"), fontSize = TextSizes.Body, color = TextSecondary)
                             Text(
-                                "系统将自动计算总卡路里",
+                                s("系统将自动计算总卡路里"),
                                 fontSize = TextSizes.Tiny,
                                 color = Color(0xFFB8BEC4)
                             )
@@ -154,12 +155,12 @@ fun CalorieConverterScreen(
 
             // 公式说明
             SectionCard {
-                Text("转换公式", fontSize = TextSizes.CardTitle,
+                Text(s("转换公式"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
                 Spacer(Modifier.height(8.dp))
-                Text("1 大卡 (kcal) = 4.184 千焦 (kJ)", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("1 大卡 (kcal) = 4.184 千焦 (kJ)"), fontSize = TextSizes.Body, color = TextSecondary)
                 Spacer(Modifier.height(4.dp))
-                Text("总大卡 = (重量 × 千焦/100g) ÷ 100 ÷ 4.184", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("总大卡 = (重量 × 千焦/100g) ÷ 100 ÷ 4.184"), fontSize = TextSizes.Body, color = TextSecondary)
             }
             Spacer(Modifier.height(Dimens.FabSpace))
         }

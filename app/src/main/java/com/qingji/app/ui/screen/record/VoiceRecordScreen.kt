@@ -59,6 +59,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.TextAiViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -117,7 +119,7 @@ fun VoiceRecordScreen(
         if (!text.isNullOrBlank()) {
             recognizedText = text
         } else {
-            errorText = "没听清，可以直接在下面手打"
+            errorText = s("没听清，可以直接在下面手打")
         }
     }
 
@@ -142,14 +144,14 @@ fun VoiceRecordScreen(
             override fun onError(error: Int) {
                 isListening = false
                 errorText = when (error) {
-                    SpeechRecognizer.ERROR_AUDIO -> "录音出问题了，检查麦克风"
-                    SpeechRecognizer.ERROR_NO_MATCH -> "没听清，再说一遍试试"
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "没听到声音，点一下再讲"
+                    SpeechRecognizer.ERROR_AUDIO -> sNow("录音出问题了，检查麦克风")
+                    SpeechRecognizer.ERROR_NO_MATCH -> sNow("没听清，再说一遍试试")
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> sNow("没听到声音，点一下再讲")
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        "系统语音服务连不上，可以直接在下面手打"
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "语音服务忙，稍等一下再点"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "没给麦克风权限，去系统设置里打开"
-                    else -> "这台手机的语音识别不可用，可以直接在下面手打"
+                        sNow("系统语音服务连不上，可以直接在下面手打")
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> sNow("语音服务忙，稍等一下再点")
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> sNow("没给麦克风权限，去系统设置里打开")
+                    else -> sNow("这台手机的语音识别不可用，可以直接在下面手打")
                 }
             }
 
@@ -176,10 +178,10 @@ fun VoiceRecordScreen(
             val fallback = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "说说你吃了什么")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说你吃了什么"))
             }
             runCatching { systemVoiceLauncher.launch(fallback) }
-                .onFailure { errorText = "这台手机连系统的语音输入界面都没有，直接在下面打字就行，效果一样" }
+                .onFailure { errorText = sNow("这台手机连系统的语音输入界面都没有，直接在下面打字就行，效果一样") }
             return
         }
 
@@ -195,7 +197,7 @@ fun VoiceRecordScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startListening() else errorText = "需要麦克风权限才能语音输入，也可以直接在下面手打"
+        if (granted) startListening() else errorText = s("需要麦克风权限才能语音输入，也可以直接在下面手打")
     }
 
     Column(
@@ -203,7 +205,7 @@ fun VoiceRecordScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "语音记录", onBack = onBack)
+        PageTopBar(title = s("语音记录"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -214,15 +216,15 @@ fun VoiceRecordScreen(
             Spacer(Modifier.height(14.dp))
             HintBox(
                 text = if (noVoiceOnDevice) {
-                    "这台手机不支持语音转文字（系统没装语音服务）。直接在下面打字，一样能记、一样能用 AI 拆条。"
+                    s("这台手机不支持语音转文字（系统没装语音服务）。直接在下面打字，一样能记、一样能用 AI 拆条。")
                 } else {
-                    "说话转文字由手机系统完成，免费、不花 AI 额度；拆条才用 AI。"
+                    s("说话转文字由手机系统完成，免费、不花 AI 额度；拆条才用 AI。")
                 }
             )
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "说一句吃了什么", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("说一句吃了什么"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(12.dp))
 
                 // 一个大大的录音按钮，点一下就开始听
@@ -239,14 +241,14 @@ fun VoiceRecordScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = if (isListening) "● 正在听…" else "🎤 点一下开始说",
+                            text = if (isListening) s("● 正在听…") else s("🎤 点一下开始说"),
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (isListening) QingJiGreenDark else TextPrimary
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = if (isListening) "说完停顿一下会自动结束" else "例如：中午吃了米饭、番茄炒蛋和一碗汤",
+                            text = if (isListening) s("说完停顿一下会自动结束") else s("例如：中午吃了米饭、番茄炒蛋和一碗汤"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -255,22 +257,22 @@ fun VoiceRecordScreen(
 
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "识别出来的文字（可以手改）",
+                    label = s("识别出来的文字（可以手改）"),
                     value = recognizedText,
                     onValueChange = { recognizedText = it },
-                    hint = "也可以直接在这里打字",
+                    hint = s("也可以直接在这里打字"),
                     singleLine = false,
                     minLines = 2
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("记到哪一餐"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 MealSelector(selected = mealType, onSelect = { mealType = it })
                 Spacer(Modifier.height(12.dp))
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading) "拆条中…" else "用 AI 拆成食物条目",
+                    text = if (isLoading) s("拆条中…") else s("用 AI 拆成食物条目"),
                     enabled = !isLoading && !busy && recognizedText.isNotBlank(),
                     onClick = {
                         if (!vm.beginRecognition()) return@PrimaryButton
@@ -291,7 +293,7 @@ fun VoiceRecordScreen(
                                 },
                                 onFailure = { e ->
                                     com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
-                                    errorText = e.message ?: "识别失败"
+                                    errorText = e.message ?: sNow("识别失败")
                                 }
                             )
                             isLoading = false
@@ -302,7 +304,7 @@ fun VoiceRecordScreen(
                 )
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
-                    Text("取消", fontSize = 12.sp, color = QingJiGreenDark,
+                    Text(s("取消"), fontSize = 12.sp, color = QingJiGreenDark,
                         modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
                 }
             }
@@ -310,18 +312,18 @@ fun VoiceRecordScreen(
             Spacer(Modifier.height(12.dp))
 
             if (advice.isNotBlank()) {
-                HintBox(text = (if (needClarify) "⚠ 信息不足：" else "") + advice, isError = needClarify)
+                HintBox(text = (if (needClarify) s("⚠ 信息不足：") else "") + advice, isError = needClarify)
                 Spacer(Modifier.height(8.dp))
             }
             if (errorText.isNotBlank()) {
                 // 「这台手机不支持语音」不是错误，是设备能力问题——用中性提示别吓人
                 HintBox(
                     text = errorText,
-                    isError = !(noVoiceOnDevice || errorText.startsWith("这台手机连系统的语音输入界面"))
+                    isError = !(noVoiceOnDevice || errorText.startsWith(sNow("这台手机连系统的语音输入界面")))
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "去设置 AI 服务 →",
+                    text = s("去设置 AI 服务 →"),
                     fontSize = 13.sp,
                     color = QingJiGreen,
                     modifier = Modifier.clickable { onOpenAiConfig() }.padding(4.dp)
@@ -339,7 +341,7 @@ fun VoiceRecordScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "不用 AI，去手动搜索记这一笔",
+                    text = s("不用 AI，去手动搜索记这一笔"),
                     fontSize = 13.sp,
                     color = QingJiGreenDark
                 )
@@ -377,7 +379,7 @@ fun VoiceRecordScreen(
                         scope.launch {
                             val logs = items.toFoodLogs(mealType, "voice", date = recordDate)
                             if (logs.isEmpty()) {
-                                errorText = "每条都要有名字，克数要大于 0"
+                                errorText = sNow("每条都要有名字，克数要大于 0")
                             } else {
                                 vm.save(logs, items.nameCorrections())
                                 onBack()

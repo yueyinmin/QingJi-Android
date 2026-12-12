@@ -67,6 +67,8 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.MealDetailViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -129,7 +131,7 @@ fun MealDetailScreen(
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "说说这一餐实际吃了什么")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说这一餐实际吃了什么"))
         }
         runCatching { voiceLauncher.launch(intent) }
     }
@@ -140,14 +142,14 @@ fun MealDetailScreen(
             .background(PageBackground)
     ) {
         PageTopBar(
-            title = "${MealRules.label(state.mealType)}详情",
+            title = s(MealRules.label(state.mealType)) + s("详情"),
             onBack = onBack,
-            actionText = "更多",
+            actionText = s("更多"),
             onAction = { showMenu = true }
         )
 
         Text(
-            text = "问 AI 管家这一餐",
+            text = s("问 AI 管家这一餐"),
             fontSize = 12.sp,
             color = QingJiGreenDark,
             modifier = Modifier
@@ -170,7 +172,7 @@ fun MealDetailScreen(
             if (heroPath != null) {
                 coil.compose.AsyncImage(
                     model = java.io.File(heroPath),
-                    contentDescription = "本餐照片",
+                    contentDescription = s("本餐照片"),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -196,19 +198,19 @@ fun MealDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "AI 估算",
+                        text = s("AI 估算"),
                         fontSize = 11.sp,
                         color = TextSecondary
                     )
                     Spacer(Modifier.size(8.dp))
                     Text(
-                        text = "份量可能偏",
+                        text = s("份量可能偏"),
                         fontSize = 12.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "重新识别",
+                        text = s("重新识别"),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = QingJiGreenDark,
@@ -229,13 +231,13 @@ fun MealDetailScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "这一餐吃了什么",
+                        text = s("这一餐吃了什么"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "${state.logs.size} 道菜",
+                        text = (state.logs.size).toString() + s(" 道菜"),
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
@@ -244,7 +246,7 @@ fun MealDetailScreen(
 
                 if (state.logs.isEmpty()) {
                     Text(
-                        text = "这一餐还没有记录。回首页点「+ 记一笔」，或者用上方的重新识别。",
+                        text = s("这一餐还没有记录。回首页点「+ 记一笔」，或者用上方的重新识别。"),
                         fontSize = 13.sp,
                         color = TextSecondary
                     )
@@ -296,7 +298,7 @@ fun MealDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "🎙 长按说话修改",
+                    text = s("🎙 长按说话修改"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreenDark
@@ -312,7 +314,7 @@ fun MealDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "✏️ 文字修改",
+                    text = s("✏️ 文字修改"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White
@@ -324,30 +326,30 @@ fun MealDetailScreen(
     // ---------- 更多菜单 ----------
     if (showMenu) {
         com.qingji.app.ui.components.AppDialog(
-            title = "更多操作",
+            title = s("更多操作"),
             dismissText = "",
             onDismiss = { showMenu = false }
         ) {
             Column {
-                    MenuRow("改餐次和日期") { showMenu = false; showMove = true }
-                    MenuRow("写日记") {
+                    MenuRow(s("改餐次和日期")) { showMenu = false; showMove = true }
+                    MenuRow(s("写日记")) {
                         showMenu = false
                         onOpenDiary(0L)
                     }
-                    MenuRow("重新识别这一餐") {
+                    MenuRow(s("重新识别这一餐")) {
                         showMenu = false
                         refineSeed = ""
                         showRefine = true
                     }
-                    MenuRow("把这一餐存进我的食物库") {
+                    MenuRow(s("把这一餐存进我的食物库")) {
                         showMenu = false
                         scope.launch {
                             val (added, skipped, invalid) = vm.saveToFoodLibrary()
                             val msg = when {
-                                added > 0 && skipped == 0 && invalid == 0 -> "已存 $added 条到自定义食物库"
-                                added > 0 -> "已存 $added 条；$skipped 条库里已有同名跳过，$invalid 条没记克数存不了"
-                                skipped > 0 -> "这餐的食物自定义库里都有了，没有新增"
-                                else -> "这一餐没有可存的食物"
+                                added > 0 && skipped == 0 && invalid == 0 -> sNow("已存 ") + (added).toString() + sNow(" 条到自定义食物库")
+                                added > 0 -> sNow("已存 ") + (added).toString() + sNow(" 条；") + (skipped).toString() + sNow(" 条库里已有同名跳过，") + (invalid).toString() + sNow(" 条没记克数存不了")
+                                skipped > 0 -> sNow("这餐的食物自定义库里都有了，没有新增")
+                                else -> sNow("这一餐没有可存的食物")
                             }
                             android.widget.Toast.makeText(
                                 context, msg, android.widget.Toast.LENGTH_SHORT
@@ -386,13 +388,13 @@ fun MealDetailScreen(
                         vm.applyRefined(r.items, state.mealType)
                         android.widget.Toast.makeText(
                             context,
-                            "已按新条件重新算过",
+                            sNow("已按新条件重新算过"),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }.onFailure { e ->
                         android.widget.Toast.makeText(
                             context,
-                            e.message ?: "识别失败，稍后再试",
+                            e.message ?: sNow("识别失败，稍后再试"),
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
@@ -410,7 +412,7 @@ private fun MealSummaryCard(
 ) {
     SectionCard {
         Text(
-            text = "总热量",
+            text = s("总热量"),
             fontSize = TextSizes.Caption,
             color = TextSecondary
         )
@@ -424,14 +426,14 @@ private fun MealSummaryCard(
             )
             Spacer(Modifier.size(4.dp))
             Text(
-                text = "千卡",
+                text = s("千卡"),
                 fontSize = 13.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${state.logs.size} 样食物",
+                text = (state.logs.size).toString() + s(" 样食物"),
                 fontSize = TextSizes.Caption,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -504,7 +506,7 @@ private fun FoodLogRow(
                 if (log.source == "text" || log.source == "image" || log.source == "voice") {
                     Spacer(Modifier.size(5.dp))
                     Text(
-                        text = "估算",
+                        text = s("估算"),
                         fontSize = 9.sp,
                         color = TextSecondary
                     )
@@ -513,7 +515,7 @@ private fun FoodLogRow(
             if (log.aiConfidence != null && log.aiConfidence < 0.6) {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "待核对 · 点击核对",
+                    text = s("待核对 · 点击核对"),
                     fontSize = 11.sp,
                     color = QingJiGreenDark,
                     modifier = Modifier.clickable { onVerify(log) }
@@ -521,15 +523,13 @@ private fun FoodLogRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${log.grams.toInt()} g · 蛋白 ${log.proteinG.toInt()}g · 碳水 ${
-                    log.carbG.toInt()
-                }g · 脂肪 ${log.fatG.toInt()}g",
+                text = (log.grams.toInt()).toString() + s(" g · 蛋白 ") + (log.proteinG.toInt()).toString() + s("g · 碳水 ") + (log.carbG.toInt()).toString() + s("g · 脂肪 ") + (log.fatG.toInt()).toString() + "g",
                 fontSize = 11.sp,
                 color = TextSecondary
             )
         }
         Text(
-            text = "${log.kcal.toInt()} 千卡",
+            text = (log.kcal.toInt()).toString() + s(" 千卡"),
             fontSize = 13.sp,
             color = TextPrimary
         )
@@ -574,13 +574,13 @@ private fun MoveMealDialog(
     var error by remember { mutableStateOf("") }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "改餐次和日期",
-        confirmText = "确定",
+        title = s("改餐次和日期"),
+        confirmText = s("确定"),
         closeOnConfirm = false,
         onConfirm = {
             val d = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
             if (d == null) {
-                error = "日期格式不对，要写成 2026-11-08 这样"
+                error = sNow("日期格式不对，要写成 2026-11-08 这样")
             } else {
                 onConfirm(d, meal)
             }
@@ -588,13 +588,13 @@ private fun MoveMealDialog(
         onDismiss = onDismiss
     ) {
         Column {
-                Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("记到哪一餐"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MealRules.ALL.forEach { type ->
                         val selected = type == meal
                         Text(
-                            text = MealRules.label(type),
+                            text = s(MealRules.label(type)),
                             fontSize = 12.sp,
                             color = if (selected) Color.White else TextSecondary,
                             modifier = Modifier
@@ -607,14 +607,14 @@ private fun MoveMealDialog(
                 }
                 Spacer(Modifier.height(14.dp))
                 LabeledTextField(
-                    label = "记到哪一天（格式 2026-11-08）",
+                    label = s("记到哪一天（格式 2026-11-08）"),
                     value = dateText,
                     onValueChange = { dateText = it },
                     hint = "2026-11-08"
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0L to "今天", 1L to "昨天", 2L to "前天").forEach { (offset, label) ->
+                    listOf(0L to s("今天"), 1L to s("昨天"), 2L to s("前天")).forEach { (offset, label) ->
                         Text(
                             text = label,
                             fontSize = 12.sp,
@@ -651,8 +651,8 @@ private fun RefineDialog(
     var raw by remember { mutableStateOf(false) }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "重新识别这一餐",
-        confirmText = "开始识别",
+        title = s("重新识别这一餐"),
+        confirmText = s("开始识别"),
         onConfirm = {
             onConfirm(
                 text,
@@ -671,21 +671,21 @@ private fun RefineDialog(
     ) {
         Column {
                 LabeledTextField(
-                    label = "补充说明（可以不写）",
+                    label = s("补充说明（可以不写）"),
                     value = text,
                     onValueChange = { text = it },
-                    hint = "例如：米饭只吃了半碗，剩下了"
+                    hint = s("例如：米饭只吃了半碗，剩下了")
                 )
                 Spacer(Modifier.height(12.dp))
 
-                OptionGroup("含油量", RefineOptions.OIL_OPTIONS, oil) { oil = it }
+                OptionGroup(s("含油量"), RefineOptions.OIL_OPTIONS, oil) { oil = it }
                 Spacer(Modifier.height(10.dp))
-                OptionGroup("含糖量", RefineOptions.SUGAR_OPTIONS, sugar) { sugar = it }
+                OptionGroup(s("含糖量"), RefineOptions.SUGAR_OPTIONS, sugar) { sugar = it }
                 Spacer(Modifier.height(10.dp))
-                OptionGroup("含盐量", RefineOptions.SALT_OPTIONS, salt) { salt = it }
+                OptionGroup(s("含盐量"), RefineOptions.SALT_OPTIONS, salt) { salt = it }
                 Spacer(Modifier.height(12.dp))
 
-                Text(text = "烹饪方式", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("烹饪方式"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RefineOptions.COOKING_OPTIONS.chunked(4).forEach { row ->
@@ -718,7 +718,7 @@ private fun RefineDialog(
                 ) {
                     Text(text = if (sauce) "☑" else "☐", fontSize = 15.sp, color = QingJiGreen)
                     Spacer(Modifier.size(8.dp))
-                    Text(text = "加了酱料（酱油/沙拉酱/辣椒酱等）", fontSize = 13.sp, color = TextPrimary)
+                    Text(text = s("加了酱料（酱油/沙拉酱/辣椒酱等）"), fontSize = 13.sp, color = TextPrimary)
                 }
                 Row(
                     modifier = Modifier
@@ -730,7 +730,7 @@ private fun RefineDialog(
                 ) {
                     Text(text = if (raw) "☑" else "☐", fontSize = 15.sp, color = QingJiGreen)
                     Spacer(Modifier.size(8.dp))
-                    Text(text = "食物是生的（凉拌/刺身/沙拉）", fontSize = 13.sp, color = TextPrimary)
+                    Text(text = s("食物是生的（凉拌/刺身/沙拉）"), fontSize = 13.sp, color = TextPrimary)
                 }
             }
         }

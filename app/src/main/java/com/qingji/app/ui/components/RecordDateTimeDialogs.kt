@@ -26,6 +26,7 @@ import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import java.time.LocalDate
 import java.time.LocalTime
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -127,14 +128,14 @@ fun RecordDateDialog(
     val valid = draftDate != null && !draftDate.isAfter(today) && !draftDate.isBefore(earliest)
 
     AppDialog(
-        title = "选择记录日期",
-        confirmText = "确定",
+        title = s("选择记录日期"),
+        confirmText = s("确定"),
         confirmEnabled = valid,
         onConfirm = { if (draftDate != null && valid) onConfirm(draftDate) },
         onDismiss = onDismiss
     ) {
         Text(
-            text = if (valid) "可记录最近一年内的日期，未来日期不能记" else "日期无效或超出可记录范围",
+            text = if (valid) s("可记录最近一年内的日期，未来日期不能记") else s("日期无效或超出可记录范围"),
             fontSize = 11.sp,
             color = com.qingji.app.ui.theme.TextSecondary
         )
@@ -158,8 +159,8 @@ fun RecordTimeDialog(
 ) {
     var time by remember { mutableStateOf(initialTime) }
     AppDialog(
-        title = "选择记录时间",
-        confirmText = "确定",
+        title = s("选择记录时间"),
+        confirmText = s("确定"),
         onConfirm = { onConfirm(time) },
         onDismiss = onDismiss
     ) {

@@ -52,6 +52,7 @@ import com.qingji.app.ui.theme.SurfaceSecondary
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -168,7 +169,7 @@ fun AddRecordSheet(
                 Spacer(Modifier.width(14.dp))
                 // QJ-HEALTH-DATE-WATER-004：删掉标题下的重复辅助小字，只留记录类型名称
                 Text(
-                    text = "扫描食物",
+                    text = s("扫描食物"),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -194,16 +195,16 @@ fun AddRecordSheet(
             // 分区小标题已按用户要求移除，只保留功能入口；用间距维持分组感
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SheetIconCard("语音输入", Icons.Outlined.Mic, MultiColor.Voice, Modifier.weight(1f)) {
+                SheetIconCard(s("语音输入"), Icons.Outlined.Mic, MultiColor.Voice, Modifier.weight(1f)) {
                     go(onVoice)
                 }
-                SheetIconCard("文字录入", Icons.Outlined.EditNote, MultiColor.TextAi, Modifier.weight(1f)) {
+                SheetIconCard(s("文字录入"), Icons.Outlined.EditNote, MultiColor.TextAi, Modifier.weight(1f)) {
                     go(onTextAi)
                 }
-                SheetIconCard("扫条形码", Icons.Outlined.QrCode, MultiColor.Barcode, Modifier.weight(1f)) {
+                SheetIconCard(s("扫条形码"), Icons.Outlined.QrCode, MultiColor.Barcode, Modifier.weight(1f)) {
                     go(onBarcode)
                 }
-                SheetIconCard("食物库", Icons.AutoMirrored.Outlined.MenuBook, MultiColor.FoodLibrary, Modifier.weight(1f)) {
+                SheetIconCard(s("食物库"), Icons.AutoMirrored.Outlined.MenuBook, MultiColor.FoodLibrary, Modifier.weight(1f)) {
                     go(onSearchFood)
                 }
             }
@@ -213,16 +214,16 @@ fun AddRecordSheet(
             // 睡眠从记一笔直达（工单 9）。
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SheetIconCard("记录喝水", Icons.Outlined.WaterDrop, MultiColor.Drink, Modifier.weight(1f)) {
+                SheetIconCard(s("记录喝水"), Icons.Outlined.WaterDrop, MultiColor.Drink, Modifier.weight(1f)) {
                     go(onWater)
                 }
-                SheetIconCard("每日打卡", Icons.Outlined.TaskAlt, MultiColor.QuickWeight, Modifier.weight(1f)) {
+                SheetIconCard(s("每日打卡"), Icons.Outlined.TaskAlt, MultiColor.QuickWeight, Modifier.weight(1f)) {
                     go(onSelfDiscipline)
                 }
-                SheetIconCard("睡眠记录", Icons.Outlined.Bedtime, MultiColor.FastingText, Modifier.weight(1f)) {
+                SheetIconCard(s("睡眠记录"), Icons.Outlined.Bedtime, MultiColor.FastingText, Modifier.weight(1f)) {
                     go(onSleep)
                 }
-                SheetIconCard("AI 管家", Icons.Outlined.SmartToy, MultiColor.TextAi, Modifier.weight(1f)) {
+                SheetIconCard(s("AI 管家"), Icons.Outlined.SmartToy, MultiColor.TextAi, Modifier.weight(1f)) {
                     go(onAiChat)
                 }
             }
@@ -231,20 +232,20 @@ fun AddRecordSheet(
             // 不再合成「运动」二级弹窗；记录有氧 / 开始训练各自直达对应页面。
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.weight(1f)) {
+                SheetWideCard(s("记录有氧"), "🚶", MultiColor.QuickWater, Modifier.weight(1f)) {
                     go(onAerobic)
                 }
-                SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.weight(1f)) {
+                SheetWideCard(s("开始训练"), "🏋️", MultiColor.Exercise, Modifier.weight(1f)) {
                     go(onStartTraining)
                 }
             }
             Spacer(Modifier.height(8.dp))
             // P1-4 瘦身：删假直达「体型照片」（只跳进展页顶），进展页内仍可达
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SheetWideCard("记录体重", "⚖️", MultiColor.Weight, Modifier.weight(1f)) {
+                SheetWideCard(s("记录体重"), "⚖️", MultiColor.Weight, Modifier.weight(1f)) {
                     go(onWeight)
                 }
-                SheetWideCard("记录心情", "🙂", MultiColor.QuickWater, Modifier.weight(1f)) {
+                SheetWideCard(s("记录心情"), "🙂", MultiColor.QuickWater, Modifier.weight(1f)) {
                     go(onMood)
                 }
             }
@@ -277,13 +278,13 @@ fun ExerciseChoiceSheet(
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 20.dp)
         ) {
-            Text("运动", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(s("运动"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(12.dp))
-            SheetWideCard("记录有氧", "🚶", MultiColor.QuickWater, Modifier.fillMaxWidth()) {
+            SheetWideCard(s("记录有氧"), "🚶", MultiColor.QuickWater, Modifier.fillMaxWidth()) {
                 go(onAerobic)
             }
             Spacer(Modifier.height(8.dp))
-            SheetWideCard("开始训练", "🏋️", MultiColor.Exercise, Modifier.fillMaxWidth()) {
+            SheetWideCard(s("开始训练"), "🏋️", MultiColor.Exercise, Modifier.fillMaxWidth()) {
                 go(onStartTraining)
             }
         }

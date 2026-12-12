@@ -51,6 +51,8 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.BarcodeViewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -116,13 +118,13 @@ fun BarcodeScreen(
                     editFat = it.fatPer100g.toString()
                     editNutrition = false
                     infoText = if (it.source == "openfoodfacts") {
-                        "从开放食品库查到，已缓存到本机，下次断网也能用"
+                        sNow("从开放食品库查到，已缓存到本机，下次断网也能用")
                     } else {
-                        "命中本机食物库，没有联网"
+                        sNow("命中本机食物库，没有联网")
                     }
                 },
                 onFailure = {
-                    errorText = it.message ?: "没查到这个条码"
+                    errorText = it.message ?: sNow("没查到这个条码")
                     showManual = true
                 }
             )
@@ -142,7 +144,7 @@ fun BarcodeScreen(
                 val raw = ImageRecorder.decodeBarcode(context, uri)
                 isLoading = false
                 if (raw.isNullOrBlank()) {
-                    errorText = "照片里没认出条码，对准一点再拍，或者直接手动输入数字"
+                    errorText = sNow("照片里没认出条码，对准一点再拍，或者直接手动输入数字")
                 } else {
                     codeInput = BarcodeRules.normalize(raw)
                     resolve(codeInput)
@@ -156,7 +158,7 @@ fun BarcodeScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "扫码记录", onBack = onBack)
+        PageTopBar(title = s("扫码记录"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -165,17 +167,17 @@ fun BarcodeScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
-            HintBox(text = "先查本机食物库，查不到才联网；断网时本地记录和手动录入照样能用。")
+            HintBox(text = s("先查本机食物库，查不到才联网；断网时本地记录和手动录入照样能用。"))
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "商品条码", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("商品条码"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 LabeledTextField(
-                    label = "条码数字（EAN-13 / EAN-8）",
+                    label = s("条码数字（EAN-13 / EAN-8）"),
                     value = codeInput,
                     onValueChange = { codeInput = it },
-                    hint = "例如 6901234567892",
+                    hint = s("例如 6901234567892"),
                     numberOnly = true
                 )
                 Spacer(Modifier.height(10.dp))
@@ -193,7 +195,7 @@ fun BarcodeScreen(
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("拍照扫", color = Color.White, fontSize = 14.sp)
+                        Text(s("拍照扫"), color = Color.White, fontSize = 14.sp)
                     }
                     Box(
                         modifier = Modifier
@@ -205,7 +207,7 @@ fun BarcodeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (isLoading) "查询中…" else "查询",
+                            text = if (isLoading) s("查询中…") else s("查询"),
                             color = QingJiGreenDark,
                             fontSize = 14.sp
                         )
@@ -229,14 +231,14 @@ fun BarcodeScreen(
                     Text(text = item.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "每 100g：${item.kcalPer100g.toInt()} 千卡 · 蛋白 ${item.proteinPer100g.toInt()}g" +
-                            " · 碳水 ${item.carbPer100g.toInt()}g · 脂肪 ${item.fatPer100g.toInt()}g",
+                        text = s("每 100g：") + (item.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + (item.proteinPer100g.toInt()).toString() + "g" +
+                            s(" · 碳水 ") + (item.carbPer100g.toInt()).toString() + s("g · 脂肪 ") + (item.fatPer100g.toInt()).toString() + "g",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (editNutrition) "✏️ 正在修改营养数据" else "数据不对？可点下方修改后再记",
+                        text = if (editNutrition) s("✏️ 正在修改营养数据") else s("数据不对？可点下方修改后再记"),
                         fontSize = 12.sp,
                         color = com.qingji.app.ui.theme.QingJiGreen,
                         modifier = Modifier.clickable { editNutrition = !editNutrition }
@@ -244,21 +246,21 @@ fun BarcodeScreen(
                     // v1.5 阶段三：命中结果可编辑（用户核对后再保存）
                     if (editNutrition) {
                         Spacer(Modifier.height(10.dp))
-                        LabeledTextField(label = "热量（千卡/100g）", value = editKcal, onValueChange = { editKcal = it }, decimalOnly = true)
+                        LabeledTextField(label = s("热量（千卡/100g）"), value = editKcal, onValueChange = { editKcal = it }, decimalOnly = true)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Box(Modifier.weight(1f)) { LabeledTextField(label = "蛋白质(g)", value = editProtein, onValueChange = { editProtein = it }, decimalOnly = true) }
-                            Box(Modifier.weight(1f)) { LabeledTextField(label = "碳水(g)", value = editCarb, onValueChange = { editCarb = it }, decimalOnly = true) }
+                            Box(Modifier.weight(1f)) { LabeledTextField(label = s("蛋白质(g)"), value = editProtein, onValueChange = { editProtein = it }, decimalOnly = true) }
+                            Box(Modifier.weight(1f)) { LabeledTextField(label = s("碳水(g)"), value = editCarb, onValueChange = { editCarb = it }, decimalOnly = true) }
                         }
                         Spacer(Modifier.height(8.dp))
-                        LabeledTextField(label = "脂肪(g/100g)", value = editFat, onValueChange = { editFat = it }, decimalOnly = true)
+                        LabeledTextField(label = s("脂肪(g/100g)"), value = editFat, onValueChange = { editFat = it }, decimalOnly = true)
                         Spacer(Modifier.height(10.dp))
                         com.qingji.app.ui.components.PrimaryButton(
-                            text = "保存营养修改",
+                            text = s("保存营养修改"),
                             onClick = {
                                 val k = editKcal.toDoubleOrNull()
                                 if (k == null || k < 0) {
-                                    errorText = "热量要填非负数字"
+                                    errorText = sNow("热量要填非负数字")
                                 } else {
                                     scope.launch {
                                         val updated = item.copy(
@@ -270,7 +272,7 @@ fun BarcodeScreen(
                                         vm.updateScannedFood(updated)
                                         food = updated
                                         editNutrition = false
-                                        infoText = "营养数据已更新到本机食物库"
+                                        infoText = sNow("营养数据已更新到本机食物库")
                                     }
                                 }
                             }
@@ -278,24 +280,24 @@ fun BarcodeScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     LabeledTextField(
-                        label = "吃了多少克",
+                        label = s("吃了多少克"),
                         value = gramsText,
                         onValueChange = { gramsText = it },
                         decimalOnly = true
                     )
                     Spacer(Modifier.height(12.dp))
-                    Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
+                    Text(text = s("记到哪一餐"), fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     MealSelector(selected = mealType, onSelect = { mealType = it })
                     Spacer(Modifier.height(12.dp))
                     RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(
-                        text = "保存这一笔",
+                        text = s("保存这一笔"),
                         onClick = {
                             val grams = gramsText.toDoubleOrNull()
                             if (grams == null || grams <= 0) {
-                                errorText = "请填一个大于 0 的克数"
+                                errorText = sNow("请填一个大于 0 的克数")
                                 return@PrimaryButton
                             }
                             scope.launch {
@@ -311,37 +313,37 @@ fun BarcodeScreen(
             if (showManual) {
                 Spacer(Modifier.height(12.dp))
                 SectionCard {
-                    Text(text = "手动录入并保存到食物库", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text(text = s("手动录入并保存到食物库"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
-                        label = "食物名称",
+                        label = s("食物名称"),
                         value = manualName,
                         onValueChange = { manualName = it },
-                        hint = "看包装上的名字填"
+                        hint = s("看包装上的名字填")
                     )
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
-                        label = "每 100 克热量（千卡）",
+                        label = s("每 100 克热量（千卡）"),
                         value = manualKcal,
                         onValueChange = { manualKcal = it },
-                        hint = "看包装上的营养成分表",
+                        hint = s("看包装上的营养成分表"),
                         decimalOnly = true
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f)) { LabeledTextField(label = "蛋白质(g)", value = manualProtein, onValueChange = { manualProtein = it }, hint = "选填", decimalOnly = true) }
-                        Box(Modifier.weight(1f)) { LabeledTextField(label = "碳水(g)", value = manualCarb, onValueChange = { manualCarb = it }, hint = "选填", decimalOnly = true) }
+                        Box(Modifier.weight(1f)) { LabeledTextField(label = s("蛋白质(g)"), value = manualProtein, onValueChange = { manualProtein = it }, hint = s("选填"), decimalOnly = true) }
+                        Box(Modifier.weight(1f)) { LabeledTextField(label = s("碳水(g)"), value = manualCarb, onValueChange = { manualCarb = it }, hint = s("选填"), decimalOnly = true) }
                     }
                     Spacer(Modifier.height(10.dp))
-                    LabeledTextField(label = "脂肪(g/100g)", value = manualFat, onValueChange = { manualFat = it }, hint = "选填", decimalOnly = true)
+                    LabeledTextField(label = s("脂肪(g/100g)"), value = manualFat, onValueChange = { manualFat = it }, hint = s("选填"), decimalOnly = true)
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton(
-                        text = "保存并继续记一笔",
+                        text = s("保存并继续记一笔"),
                         onClick = {
                             val kcal = manualKcal.toDoubleOrNull()
                             when {
-                                manualName.isBlank() -> errorText = "填一下食物名称"
-                                kcal == null || kcal <= 0 -> errorText = "热量要填大于 0 的数字"
+                                manualName.isBlank() -> errorText = sNow("填一下食物名称")
+                                kcal == null || kcal <= 0 -> errorText = sNow("热量要填大于 0 的数字")
                                 else -> scope.launch {
                                     val created = vm.saveManual(
                                         name = manualName,
@@ -354,7 +356,7 @@ fun BarcodeScreen(
                                     food = created
                                     gramsText = "100"
                                     showManual = false
-                                    infoText = "已存进本机食物库，下次扫这个条码直接命中"
+                                    infoText = sNow("已存进本机食物库，下次扫这个条码直接命中")
                                 }
                             }
                         }

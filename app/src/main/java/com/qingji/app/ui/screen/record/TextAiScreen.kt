@@ -40,6 +40,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.TextAiViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -90,7 +92,7 @@ fun TextAiScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "文字 AI 记录", onBack = onBack)
+        PageTopBar(title = s("文字 AI 记录"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -102,7 +104,7 @@ fun TextAiScreen(
 
             SectionCard {
                 Text(
-                    text = "说说你吃了什么",
+                    text = s("说说你吃了什么"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -112,19 +114,19 @@ fun TextAiScreen(
                     label = "",
                     value = input,
                     onValueChange = { input = it },
-                    hint = "例如：早上一碗白粥、一个水煮蛋、一杯牛奶",
+                    hint = s("例如：早上一碗白粥、一个水煮蛋、一杯牛奶"),
                     singleLine = false,
                     minLines = 3
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(text = "记到哪一餐", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("记到哪一餐"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 MealSelector(selected = mealType, onSelect = { mealType = it })
                 Spacer(Modifier.height(12.dp))
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading) "识别中…" else "开始识别",
+                    text = if (isLoading) s("识别中…") else s("开始识别"),
                     enabled = !isLoading && !busy && input.isNotBlank(),
                     onClick = {
                         if (!vm.beginRecognition()) return@PrimaryButton
@@ -148,7 +150,7 @@ fun TextAiScreen(
                                 },
                                 onFailure = { e ->
                                     com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
-                                    errorText = e.message ?: "识别失败，请重试"
+                                    errorText = e.message ?: sNow("识别失败，请重试")
                                 }
                             )
                         }
@@ -157,7 +159,7 @@ fun TextAiScreen(
                 )
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
-                    Text("取消", fontSize = 12.sp, color = com.qingji.app.ui.theme.QingJiGreen,
+                    Text(s("取消"), fontSize = 12.sp, color = com.qingji.app.ui.theme.QingJiGreen,
                         modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
                 }
             }
@@ -168,7 +170,7 @@ fun TextAiScreen(
                 HintBox(text = errorText, isError = true)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "去设置 AI 服务 →",
+                    text = s("去设置 AI 服务 →"),
                     fontSize = 13.sp,
                     color = QingJiGreen,
                     modifier = Modifier
@@ -180,7 +182,7 @@ fun TextAiScreen(
 
             if (advice.isNotBlank()) {
                 HintBox(
-                    text = (if (needClarify) "⚠ 信息不足：" else "AI 建议：") + advice,
+                    text = (if (needClarify) s("⚠ 信息不足：") else s("AI 建议：")) + advice,
                     isError = needClarify
                 )
                 Spacer(Modifier.height(12.dp))
@@ -217,7 +219,7 @@ fun TextAiScreen(
                         scope.launch {
                             val logs = items.toFoodLogs(mealType, "text", date = recordDate)
                             if (logs.isEmpty()) {
-                                errorText = "每条都要有名字，克数要大于 0"
+                                errorText = sNow("每条都要有名字，克数要大于 0")
                             } else {
                                 vm.save(logs, items.nameCorrections())
                                 onBack()
@@ -226,7 +228,7 @@ fun TextAiScreen(
                     }
                 )
             } else {
-                HintBox(text = "识别出来的每一条都能改名称、改克数、删掉，确认无误再保存。")
+                HintBox(text = s("识别出来的每一条都能改名称、改克数、删掉，确认无误再保存。"))
             }
 
             Spacer(Modifier.height(24.dp))

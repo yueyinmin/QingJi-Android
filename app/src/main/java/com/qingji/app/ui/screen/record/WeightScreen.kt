@@ -35,6 +35,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.WeightViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -93,11 +95,11 @@ fun WeightScreen(
         errorText = ""
         val kg = parsedKg()
         when {
-            weightText.isBlank() -> errorText = "请填一个数字，例如 68.5"
+            weightText.isBlank() -> errorText = sNow("请填一个数字，例如 68.5")
             kg == null -> errorText =
-                "体重看起来不太对（合理范围 20~500 kg，或 40~1000 斤），检查一下单位"
+                sNow("体重看起来不太对（合理范围 20~500 kg，或 40~1000 斤），检查一下单位")
             fatText.isNotBlank() && (fatText.toDoubleOrNull() == null || fatText.toDouble() !in 3.0..70.0) ->
-                errorText = "体脂率请填 3~70 之间的数字，不测就留空"
+                errorText = sNow("体脂率请填 3~70 之间的数字，不测就留空")
             lastWeightKg != null && kotlin.math.abs(kg - lastWeightKg!!) > 5.0 -> confirmAsked = true
             else -> doSave()
         }
@@ -108,7 +110,7 @@ fun WeightScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "记体重", onBack = onBack, actionText = "AI 管家", onAction = onOpenAiChat)
+        PageTopBar(title = s("记体重"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
 
         Column(
             modifier = Modifier
@@ -122,31 +124,31 @@ fun WeightScreen(
                 RecordDateChip(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(10.dp))
                 LabeledTextField(
-                    label = "体重（$unitName）",
+                    label = s("体重（") + (unitName).toString() + "）",
                     value = weightText,
                     onValueChange = { weightText = it },
                     hint = lastWeightKg?.let {
-                        "上次 ${WeightUnit.format(it, unit)} $unitName"
-                    } ?: if (unit == WeightUnit.JIN) "例如 137.0" else "例如 68.5",
+                        s("上次 ") + (WeightUnit.format(it, unit)).toString() + " " + (unitName).toString()
+                    } ?: if (unit == WeightUnit.JIN) s("例如 137.0") else s("例如 68.5"),
                     decimalOnly = true
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "体脂率（%，可以不填）",
+                    label = s("体脂率（%，可以不填）"),
                     value = fatText,
                     onValueChange = { fatText = it },
-                    hint = "例如 22.5",
+                    hint = s("例如 22.5"),
                     decimalOnly = true
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "备注（可以不填）",
+                    label = s("备注（可以不填）"),
                     value = note,
                     onValueChange = { note = it },
-                    hint = "例如：晨起空腹"
+                    hint = s("例如：晨起空腹")
                 )
                 Spacer(Modifier.height(14.dp))
-                PrimaryButton(text = "保存", onClick = { onSaveClick() })
+                PrimaryButton(text = s("保存"), onClick = { onSaveClick() })
             }
 
             if (errorText.isNotBlank()) {
@@ -157,9 +159,9 @@ fun WeightScreen(
             Spacer(Modifier.height(12.dp))
             HintBox(
                 text = lastWeightKg?.let {
-                    "上次记录 ${WeightUnit.formatWithSymbol(it, unit)}。" +
-                        "一天只保留一条，再记一次会覆盖当天的数据。"
-                } ?: "还没有体重记录，记下第一条后进展页就会出现曲线。"
+                    s("上次记录 ") + (WeightUnit.formatWithSymbol(it, unit)).toString() + "。" +
+                        s("一天只保留一条，再记一次会覆盖当天的数据。")
+                } ?: s("还没有体重记录，记下第一条后进展页就会出现曲线。")
             )
 
             Spacer(Modifier.height(24.dp))
@@ -169,19 +171,19 @@ fun WeightScreen(
     // ---------- ±5kg 二次确认 ----------
     if (confirmAsked) {
         com.qingji.app.ui.components.AppDialog(
-            title = "确认一下体重",
-            confirmText = "确认保存",
+            title = s("确认一下体重"),
+            confirmText = s("确认保存"),
             onConfirm = {
                 confirmAsked = false
                 doSave()
             },
-            dismissText = "再改改",
+            dismissText = s("再改改"),
             onDismiss = { confirmAsked = false }
         ) {
             Text(
-                text = "上次是 ${lastWeightKg?.let { WeightUnit.formatWithSymbol(it, unit) }}，" +
-                    "这次填的是 ${weightText} $unitName，相差超过 5 公斤。\n\n" +
-                    "常见原因是把「斤」当成「公斤」，或者手滑多按了一位。确认无误再保存。",
+                text = s("上次是 ") + (lastWeightKg?.let { WeightUnit.formatWithSymbol(it, unit) }).toString() + "，" +
+                    s("这次填的是 ") + (weightText).toString() + " " + (unitName).toString() + s("，相差超过 5 公斤。\\n\\n") +
+                    s("常见原因是把「斤」当成「公斤」，或者手滑多按了一位。确认无误再保存。"),
                 fontSize = 14.sp,
                 color = TextPrimary
             )

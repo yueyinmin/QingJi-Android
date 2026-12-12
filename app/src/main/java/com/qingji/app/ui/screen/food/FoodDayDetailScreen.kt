@@ -56,6 +56,8 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.FoodDayDetailViewModel
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -110,9 +112,9 @@ fun FoodDayDetailScreen(
             .background(PageBackground)
     ) {
         PageTopBar(
-            title = "饮食详情",
+            title = s("饮食详情"),
             onBack = onBack,
-            actionText = "换日期",
+            actionText = s("换日期"),
             onAction = { showDateWheel = true }
         )
 
@@ -143,7 +145,7 @@ fun FoodDayDetailScreen(
                 advice = advice,
                 onAddFood = { food ->
                     vm.addRecommendedFood(food) { ok ->
-                        adviceHint = if (ok) "已加入自定义食物库：${food.name}" else "自定义食物库已有：${food.name}"
+                        adviceHint = if (ok) sNow("已加入自定义食物库：") + (food.name).toString() else sNow("自定义食物库已有：") + (food.name).toString()
                     }
                 },
                 onOpenAi = { onOpenAiAdvice(dateIso) }
@@ -177,7 +179,7 @@ fun FoodDayDetailScreen(
             if (logs.isEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "这一天还没有饮食记录。回首页记一笔，或用食物库加一餐。",
+                    text = s("这一天还没有饮食记录。回首页记一笔，或用食物库加一餐。"),
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -232,9 +234,9 @@ private fun DateSwitchRow(
             )
             Text(
                 text = when (date) {
-                    today -> "今天"
-                    today.minusDays(1) -> "昨天"
-                    else -> "历史记录"
+                    today -> s("今天")
+                    today.minusDays(1) -> s("昨天")
+                    else -> s("历史记录")
                 },
                 fontSize = 11.sp,
                 color = TextSecondary
@@ -261,7 +263,7 @@ private fun DateSwitchRow(
 @Composable
 private fun DaySummaryCard(totals: FoodDayNutrition) {
     SectionCard {
-        Text(text = "全天总热量", fontSize = TextSizes.Caption, color = TextSecondary)
+        Text(text = s("全天总热量"), fontSize = TextSizes.Caption, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -272,14 +274,14 @@ private fun DaySummaryCard(totals: FoodDayNutrition) {
             )
             Spacer(Modifier.size(4.dp))
             Text(
-                text = "千卡",
+                text = s("千卡"),
                 fontSize = 13.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${totals.itemCount} 道菜",
+                text = (totals.itemCount).toString() + s(" 道菜"),
                 fontSize = TextSizes.Caption,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -288,11 +290,11 @@ private fun DaySummaryCard(totals: FoodDayNutrition) {
 
         Spacer(Modifier.height(14.dp))
 
-        MacroRow("蛋白", totals.protein, totals.protein * 4 / totals.macroKcal, MacroProtein)
+        MacroRow(s("蛋白"), totals.protein, totals.protein * 4 / totals.macroKcal, MacroProtein)
         Spacer(Modifier.height(8.dp))
-        MacroRow("碳水", totals.carb, totals.carb * 4 / totals.macroKcal, MacroCarb)
+        MacroRow(s("碳水"), totals.carb, totals.carb * 4 / totals.macroKcal, MacroCarb)
         Spacer(Modifier.height(8.dp))
-        MacroRow("脂肪", totals.fat, totals.fat * 9 / totals.macroKcal, MacroFat)
+        MacroRow(s("脂肪"), totals.fat, totals.fat * 9 / totals.macroKcal, MacroFat)
     }
 }
 

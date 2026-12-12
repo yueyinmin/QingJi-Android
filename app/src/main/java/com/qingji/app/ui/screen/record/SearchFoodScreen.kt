@@ -56,6 +56,7 @@ import com.qingji.app.ui.viewmodel.SearchFoodViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -96,7 +97,7 @@ fun SearchFoodScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "手动搜索食物", onBack = onBack)
+        PageTopBar(title = s("手动搜索食物"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -107,10 +108,10 @@ fun SearchFoodScreen(
             Spacer(Modifier.height(14.dp))
 
             LabeledTextField(
-                label = "搜索食物",
+                label = s("搜索食物"),
                 value = keyword,
                 onValueChange = vm::onKeywordChange,
-                hint = "输入名称、拼音首字母或全拼，如：米饭 / mf / mifan"
+                hint = s("输入名称、拼音首字母或全拼，如：米饭 / mf / mifan")
             )
 
             // 最近搜过的词：点一下直接回填搜索框，省得重打一遍
@@ -148,9 +149,9 @@ fun SearchFoodScreen(
                     isError = true
                 )
                 results.isEmpty() -> HintBox(
-                    text = "食物库有 ${foodCount} 条，但没找到「$keyword」。换个说法试试，比如「米饭」「鸡蛋」。"
+                    text = s("食物库有 ") + (foodCount).toString() + s(" 条，但没找到「") + (keyword).toString() + s("」。换个说法试试，比如「米饭」「鸡蛋」。")
                 )
-                else -> HintBox(text = "共 ${results.size} 条 · 点一条填份量")
+                else -> HintBox(text = s("共 ") + (results.size).toString() + s(" 条 · 点一条填份量"))
             }
 
             // 标准库没读出来时的兜底出口：手动再开一次库，不用重装 App
@@ -195,28 +196,28 @@ fun SearchFoodScreen(
     if (food != null) {
         com.qingji.app.ui.components.AppBottomSheet(
             title = food.name,
-            subtitle = "每 100 克约 ${food.kcalPer100g.toInt()} 千卡 · 蛋白 ${food.proteinPer100g.toInt()}g",
-            confirmText = "保存",
+            subtitle = s("每 100 克约 ") + (food.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + (food.proteinPer100g.toInt()).toString() + "g",
+            confirmText = s("保存"),
             closeOnConfirm = false,
             onConfirm = {
                 val grams = gramsText.toDoubleOrNull()
                 if (grams == null || grams <= 0) {
-                    errorText = "请填一个大于 0 的克数"
+                    errorText = sNow("请填一个大于 0 的克数")
                     return@AppBottomSheet
                 }
                 val targetDate = runCatching { java.time.LocalDate.parse(dateText.trim()) }.getOrNull()
                 if (targetDate == null) {
-                    errorText = "日期格式不对，要写成 2026-11-08 这样"
+                    errorText = sNow("日期格式不对，要写成 2026-11-08 这样")
                     return@AppBottomSheet
                 }
                 scope.launch {
                     try {
                         vm.addFood(food, grams, mealType, targetDate)
                         picked = null
-                        Toast.makeText(context, "已记入${MealRules.label(mealType)}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, sNow("已记入") + sNow(MealRules.label(mealType)), Toast.LENGTH_SHORT).show()
                         onBack()
                     } catch (e: Exception) {
-                        errorText = "保存失败：${e.message ?: "未知原因"}，请再点一次"
+                        errorText = sNow("保存失败：") + (e.message ?: sNow("未知原因")).toString() + sNow("，请再点一次")
                     }
                 }
             },
@@ -228,10 +229,10 @@ fun SearchFoodScreen(
             Column {
                     Spacer(Modifier.height(4.dp))
                     LabeledTextField(
-                        label = "吃了多少克",
+                        label = s("吃了多少克"),
                         value = gramsText,
                         onValueChange = { gramsText = it },
-                        hint = "例如 150",
+                        hint = s("例如 150"),
                         decimalOnly = true
                     )
                     Spacer(Modifier.height(12.dp))
@@ -243,7 +244,7 @@ fun SearchFoodScreen(
                     Text(text = s("记到哪一天"), fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0L to "今天", 1L to "昨天", 2L to "前天").forEach { (offset, label) ->
+                        listOf(0L to s("今天"), 1L to s("昨天"), 2L to s("前天")).forEach { (offset, label) ->
                             val value = AppClock.today().minusDays(offset).toString()
                             val selected = dateText == value
                             Text(
@@ -260,7 +261,7 @@ fun SearchFoodScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     LabeledTextField(
-                        label = "或者自己填（2026-11-08）",
+                        label = s("或者自己填（2026-11-08）"),
                         value = dateText,
                         onValueChange = { dateText = it },
                         hint = "2026-11-08"
@@ -297,18 +298,18 @@ private fun OmniFoodDetailSection(detail: com.qingji.app.domain.OmniFoodDetail) 
             .padding(12.dp)
     ) {
         // —— 组成明细：这份样本由哪些配料组成 ——
-        Text(text = "组成明细", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Text(text = s("组成明细"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         detail.sample?.let { sample ->
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "样本共 ${formatWeight(sample.totalWeightG)}g，营养值按样本实测换算成每 100g",
+                text = s("样本共 ") + (formatWeight(sample.totalWeightG)).toString() + s("g，营养值按样本实测换算成每 100g"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
         }
         Spacer(Modifier.height(8.dp))
         if (detail.composition.isEmpty()) {
-            Text(text = "这道食物没有单独的配料明细（如水果类），只有整份营养值。", fontSize = 12.sp, color = TextSecondary)
+            Text(text = s("这道食物没有单独的配料明细（如水果类），只有整份营养值。"), fontSize = 12.sp, color = TextSecondary)
         } else {
             // 弹窗内容本身不能滚，明细行数不定，这里自己限高滚动，最多显示约 5 行
             Column(
@@ -347,7 +348,7 @@ private fun OmniFoodDetailSection(detail: com.qingji.app.domain.OmniFoodDetail) 
 
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "数据来源：OmniFood8K 公开数据集（CC BY-NC 4.0，非商业用途）",
+            text = s("数据来源：OmniFood8K 公开数据集（CC BY-NC 4.0，非商业用途）"),
             fontSize = 11.sp,
             color = TextSecondary
         )
@@ -356,13 +357,13 @@ private fun OmniFoodDetailSection(detail: com.qingji.app.domain.OmniFoodDetail) 
         if (detail.issueFlags.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "⚠ 这份样本有 ${detail.issueFlags.size} 处数据异常（配料重量对不上等），热量仅供参考。",
+                text = s("⚠ 这份样本有 ") + (detail.issueFlags.size).toString() + s(" 处数据异常（配料重量对不上等），热量仅供参考。"),
                 fontSize = 11.sp,
                 color = WarnOrange
             )
         } else {
             Spacer(Modifier.height(8.dp))
-            Text(text = "✓ 样本校验：未发现异常", fontSize = 11.sp, color = NormalGreen)
+            Text(text = s("✓ 样本校验：未发现异常"), fontSize = 11.sp, color = NormalGreen)
         }
     }
 }
@@ -387,9 +388,9 @@ private fun SearchResultRow(food: Food, onClick: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {
-                    append("每 100g · 蛋白 ${food.proteinPer100g.toInt()}g")
-                    append(" · 碳水 ${food.carbPer100g.toInt()}g")
-                    append(" · 脂肪 ${food.fatPer100g.toInt()}g")
+                    append(s("每 100g · 蛋白 ") + (food.proteinPer100g.toInt()).toString() + "g")
+                    append(s(" · 碳水 ") + (food.carbPer100g.toInt()).toString() + "g")
+                    append(s(" · 脂肪 ") + (food.fatPer100g.toInt()).toString() + "g")
                 },
                 fontSize = 11.sp,
                 color = TextSecondary
