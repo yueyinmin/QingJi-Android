@@ -127,9 +127,7 @@ class HomeDualModeTest {
     fun `弹窗日期来自首页选中日期 不使用系统当天`() {
         assertTrue(home.contains("selectedDate = state.date"))
         assertFalse(sheet.contains("LocalDate.now()"))
-        assertTrue(sheet.contains("selectedDate.year"))
-        assertTrue(sheet.contains("selectedDate.monthValue"))
-        assertTrue(sheet.contains("selectedDate.dayOfMonth"))
+        assertTrue(sheet.contains("fullDateLabel(selectedDate)"))
         assertTrue(sheet.contains("weekStart = selectedDate.with(java.time.DayOfWeek.MONDAY)"))
     }
 
@@ -140,7 +138,7 @@ class HomeDualModeTest {
         ).forEach { assertTrue("缺少分区 $it", sheet.contains(it)) }
         assertTrue(sheet.contains("ExerciseCompensation.remainingWithBonus("))
         assertTrue(sheet.contains("weightVm.latest()"))
-        assertTrue(sheet.contains("DataRow(\"记录日期\", w.date.toString()"))
+        assertTrue(sheet.contains("DataRow(s(\"记录日期\"), w.date.toString()"))
         assertTrue(sheet.contains("所选日期没有体重记录，上方为最近一次"))
     }
 
