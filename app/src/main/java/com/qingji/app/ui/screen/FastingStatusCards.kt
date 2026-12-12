@@ -41,6 +41,8 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 
 /** 胶囊按钮：filled = 实底绿（主操作），否则浅绿（次操作）。 */
@@ -60,7 +62,7 @@ internal fun PillText(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = text,
+            text = s(text),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (filled) Color.White else QingJiGreenDark
@@ -75,9 +77,9 @@ internal fun startLabel(millis: Long): String {
     val date = zoned.toLocalDate()
     val today = AppClock.today()
     val day = when (date) {
-        today -> "今天"
-        today.minusDays(1) -> "昨天"
-        else -> "${date.monthValue}月${date.dayOfMonth}日"
+        today -> sNow("今天")
+        today.minusDays(1) -> sNow("昨天")
+        else -> "" + (date.monthValue) + sNow("月") + (date.dayOfMonth) + sNow("日")
     }
     return "%s %02d:%02d".format(day, zoned.hour, zoned.minute)
 }
@@ -91,8 +93,8 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
     // 其余情况今天开始断食、明天才能吃。
     val nowMinute = now.hour * 60 + now.minute
     val startedYesterday = nowMinute < status.eatStartMinute
-    val startDay = if (startedYesterday) "昨天" else "今天"
-    val eatDay = if (startedYesterday) "今天" else "明天"
+    val startDay = if (startedYesterday) s("昨天") else s("今天")
+    val eatDay = if (startedYesterday) s("今天") else s("明天")
 
     SectionCard {
         Row(
@@ -101,7 +103,7 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text(text = "断食开始时间", fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("断食开始时间"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "$startDay ${FastingRules.minuteLabel(status.eatEndMinute)}",
@@ -112,7 +114,7 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
             }
             Text(text = "→", fontSize = 18.sp, color = QingJiGreen)
             Column(horizontalAlignment = Alignment.End) {
-                Text(text = "可进食时间", fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("可进食时间"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "$eatDay ${FastingRules.minuteLabel(status.eatStartMinute)}",
@@ -125,7 +127,7 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
         Spacer(Modifier.height(8.dp))
         // 这句是用户最常问的：到底要不要自己点开始/结束
         Text(
-            text = "到点自动开始和结束，不需要手动操作；两段切换前会发提醒",
+            text = s("到点自动开始和结束，不需要手动操作；两段切换前会发提醒"),
             fontSize = 10.sp,
             color = TextSecondary
         )
@@ -170,7 +172,7 @@ internal fun FastingRing(status: FastingStatus) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = if (status.active) "断食中" else "可以进食",
+                text = if (status.active) s("断食中") else s("可以进食"),
                 fontSize = 13.sp,
                 color = TextSecondary
             )
@@ -188,9 +190,9 @@ internal fun FastingRing(status: FastingStatus) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (status.active) {
-                    "剩余 ${FastingRules.durationLabel(status.remainMinutes)}"
+                    s("剩余 ") + (FastingRules.durationLabel(status.remainMinutes))
                 } else {
-                    "断食 ${status.planHours} 小时"
+                    s("断食 ") + (status.planHours) + s(" 小时")
                 },
                 fontSize = 12.sp,
                 color = TextSecondary
@@ -218,14 +220,14 @@ internal fun PhaseCard(status: FastingStatus) {
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(
-                    text = if (status.active) "$title · 已断食 ${status.elapsedHours.toInt()}h" else "当前不在断食时段",
+                    text = if (status.active) "" + (title) + s(" · 已断食 ") + (status.elapsedHours.toInt()) + "h" else s("当前不在断食时段"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (status.active) detail else "在进食窗口内正常吃就好，别忘了记饮食",
+                    text = if (status.active) detail else s("在进食窗口内正常吃就好，别忘了记饮食"),
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -233,7 +235,7 @@ internal fun PhaseCard(status: FastingStatus) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "以上为常见代谢科普参考，个体差异大，不构成医疗建议。",
+            text = s("以上为常见代谢科普参考，个体差异大，不构成医疗建议。"),
             fontSize = 10.sp,
             color = TextSecondary
         )
@@ -255,7 +257,7 @@ internal fun FastingStreakCard(days: Int) {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "连续断食",
+                    text = s("连续断食"),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -263,7 +265,7 @@ internal fun FastingStreakCard(days: Int) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = if (days <= 0) {
-                        "今天或昨天记一次断食，连续天数就开始累计"
+                        s("今天或昨天记一次断食，连续天数就开始累计")
                     } else {
                         FastingRules.nextMilestoneText(days)
                     },
@@ -278,7 +280,7 @@ internal fun FastingStreakCard(days: Int) {
                 color = if (days > 0) QingJiGreenDark else TextSecondary
             )
             Text(
-                text = " 天",
+                text = s(" 天"),
                 fontSize = 12.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 4.dp)
@@ -328,7 +330,7 @@ internal fun WeekBars(
 
     SectionCard {
         Text(
-            text = "近 7 日断食",
+            text = s("近 7 日断食"),
             fontSize = TextSizes.CardTitle,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
@@ -366,8 +368,8 @@ internal fun WeekBars(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = when (date.dayOfWeek.value) {
-                            1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"
-                            5 -> "五"; 6 -> "六"; else -> "日"
+                            1 -> s("一"); 2 -> s("二"); 3 -> s("三"); 4 -> s("四")
+                            5 -> s("五"); 6 -> s("六"); else -> s("日")
                         },
                         fontSize = 10.sp,
                         color = TextSecondary
@@ -378,7 +380,7 @@ internal fun WeekBars(
         if (logs.isEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "还没有断食记录。在设置里保存一次方案，今天这条就会记下来。",
+                text = s("还没有断食记录。在设置里保存一次方案，今天这条就会记下来。"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )

@@ -43,6 +43,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
 
 /**
  * 自律管理设置（SD-012，P0 轻量版）。
@@ -71,7 +72,7 @@ fun SelfDisciplineSettingsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "自律管理设置", onBack = onBack)
+        PageTopBar(title = s("自律管理设置"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -83,8 +84,8 @@ fun SelfDisciplineSettingsScreen(
 
             SectionCard {
                 SettingSwitchRow(
-                    title = "启用自律管理",
-                    subtitle = "关掉后入口卡片不再显示，数据全部保留",
+                    title = s("启用自律管理"),
+                    subtitle = s("关掉后入口卡片不再显示，数据全部保留"),
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
@@ -98,8 +99,8 @@ fun SelfDisciplineSettingsScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 SettingSwitchRow(
-                    title = "隐私显示",
-                    subtitle = "在公共场合隐藏具体行为词，只显示天数",
+                    title = s("隐私显示"),
+                    subtitle = s("在公共场合隐藏具体行为词，只显示天数"),
                     checked = privacyHidden,
                     onCheckedChange = {
                         privacyHidden = it
@@ -117,14 +118,14 @@ fun SelfDisciplineSettingsScreen(
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "默认展示目标",
+                        s("默认展示目标"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        "管理目标",
+                        s("管理目标"),
                         fontSize = TextSizes.Caption,
                         color = QingJiGreen,
                         modifier = Modifier
@@ -135,7 +136,7 @@ fun SelfDisciplineSettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 if (goals.isEmpty()) {
-                    Text("还没有目标", fontSize = TextSizes.Body, color = TextSecondary)
+                    Text(s("还没有目标"), fontSize = TextSizes.Body, color = TextSecondary)
                 } else {
                     goals.forEach { goal ->
                         val selected = primary?.id == goal.id
@@ -158,9 +159,9 @@ fun SelfDisciplineSettingsScreen(
                             )
                             Text(
                                 when {
-                                    selected -> "当前显示"
-                                    !goal.isEnabled -> "已暂停"
-                                    else -> "设为显示"
+                                    selected -> s("当前显示")
+                                    !goal.isEnabled -> s("已暂停")
+                                    else -> s("设为显示")
                                 },
                                 fontSize = TextSizes.Tiny,
                                 color = if (selected) QingJiGreen else TextSecondary
@@ -174,17 +175,17 @@ fun SelfDisciplineSettingsScreen(
 
             SectionCard {
                 Text(
-                    "隐私说明",
+                    s("隐私说明"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(8.dp))
                 listOf(
-                    "所有记录只保存在本机，不上传、不同步。",
-                    "提醒文案是中性提示，锁屏不显示具体行为。",
-                    "不申请与功能无关的权限。",
-                    "清空数据需要二次确认。"
+                    s("所有记录只保存在本机，不上传、不同步。"),
+                    s("提醒文案是中性提示，锁屏不显示具体行为。"),
+                    s("不申请与功能无关的权限。"),
+                    s("清空数据需要二次确认。")
                 ).forEach {
                     Text("· $it", fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(4.dp))
@@ -203,18 +204,18 @@ fun SelfDisciplineSettingsScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "清空自律数据",
+                            s("清空自律数据"),
                             fontSize = TextSizes.Body,
                             color = DangerRed
                         )
                         Text(
-                            "删除全部目标、周期、打卡、冲动、设置、里程碑与应对记录",
+                            s("删除全部目标、周期、打卡、冲动、设置、里程碑与应对记录"),
                             fontSize = TextSizes.Tiny,
                             color = TextSecondary
                         )
                     }
                     Text(
-                        "${goals.size} 个目标",
+                        "" + (goals.size) + s(" 个目标"),
                         fontSize = TextSizes.Tiny,
                         color = TextSecondary
                     )
@@ -226,9 +227,9 @@ fun SelfDisciplineSettingsScreen(
 
     if (showClearDialog) {
         AppDialog(
-            title = "清空全部自律数据？",
+            title = s("清空全部自律数据？"),
             onDismiss = { showClearDialog = false },
-            confirmText = "全部删除",
+            confirmText = s("全部删除"),
             danger = true,
             onConfirm = {
                 scope.launch {
@@ -238,7 +239,7 @@ fun SelfDisciplineSettingsScreen(
             }
         ) {
             Text(
-                "所有目标、周期、打卡、冲动、设置、里程碑与应对记录都会被删除，无法恢复。这个操作只影响自律管理模块，其他数据不受影响。",
+                s("所有目标、周期、打卡、冲动、设置、里程碑与应对记录都会被删除，无法恢复。这个操作只影响自律管理模块，其他数据不受影响。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -255,9 +256,9 @@ private fun SettingSwitchRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = TextSizes.Body, color = TextPrimary)
+            Text(s(title), fontSize = TextSizes.Body, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, fontSize = TextSizes.Tiny, color = TextSecondary)
+            Text(s(subtitle), fontSize = TextSizes.Tiny, color = TextSecondary)
         }
         Spacer(Modifier.height(0.dp))
         Switch(

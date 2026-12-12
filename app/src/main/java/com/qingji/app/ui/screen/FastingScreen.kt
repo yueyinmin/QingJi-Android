@@ -32,6 +32,7 @@ import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.viewmodel.FastingViewModel
 import kotlinx.coroutines.delay
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -103,9 +104,9 @@ fun FastingScreen(
             .background(PageBackground)
     ) {
         PageTopBar(
-            title = "轻断食",
+            title = s("轻断食"),
             onBack = onBack,
-            actionText = "设置",
+            actionText = s("设置"),
             onAction = { showSettings = true }
         )
 
@@ -131,7 +132,7 @@ fun FastingScreen(
                 )
             } else {
                 if (!isFastingDay) {
-                    HintBox(text = "今天不在你的断食周期里（可在设置里改生效星期），想吃就吃，计划明天继续。")
+                    HintBox(text = s("今天不在你的断食周期里（可在设置里改生效星期），想吃就吃，计划明天继续。"))
                     Spacer(Modifier.height(Dimens.Gap))
                 }
                 // 断食时间（中上位置，打开一眼看到）
@@ -195,7 +196,7 @@ fun FastingScreen(
     if (showFreeStartPicker) {
         com.qingji.app.ui.components.ExerciseDateTimeWheelSheet(
             initial = java.time.LocalDateTime.now(),
-            title = "选择断食开始时间",
+            title = s("选择断食开始时间"),
             futureDays = 7,
             pastDays = 0,
             onConfirm = { picked ->

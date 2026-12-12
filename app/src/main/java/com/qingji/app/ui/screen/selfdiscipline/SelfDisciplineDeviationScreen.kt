@@ -41,6 +41,7 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.s
 
 /**
  * 目标偏离（SD-007）。
@@ -67,7 +68,7 @@ fun SelfDisciplineDeviationScreen(
     var endedPeriodId by remember { mutableStateOf<Long?>(null) }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "目标偏离", onBack = onBack)
+        PageTopBar(title = s("目标偏离"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -81,20 +82,20 @@ fun SelfDisciplineDeviationScreen(
                 // 已记录：给「重新开始」和「撤销」两个出口
                 SectionCard {
                     Text(
-                        "已记录这次偏离",
+                        s("已记录这次偏离"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "当前周期在 ${date.displayCn()} 结束，之前的记录都还在。要不要从今天重新开始？",
+                        s("当前周期在 ") + (date.displayCn()) + s(" 结束，之前的记录都还在。要不要从今天重新开始？"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(14.dp))
                     PrimaryButton(
-                        text = "从今天重新开始",
+                        text = s("从今天重新开始"),
                         onClick = {
                             scope.launch {
                                 vm.restartPeriod(goalId)
@@ -119,26 +120,26 @@ fun SelfDisciplineDeviationScreen(
                             .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text("记错了，撤销这次记录", fontSize = TextSizes.Body, color = TextSecondary)
+                        Text(s("记错了，撤销这次记录"), fontSize = TextSizes.Body, color = TextSecondary)
                     }
                 }
             } else {
                 SectionCard {
                     Text(
-                        "记录一次目标偏离",
+                        s("记录一次目标偏离"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "这不是失败，只是一次记录。记下来，然后决定要不要重新开始。",
+                        s("这不是失败，只是一次记录。记下来，然后决定要不要重新开始。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(14.dp))
 
-                    Text("发生日期", fontSize = TextSizes.Body, color = TextPrimary)
+                    Text(s("发生日期"), fontSize = TextSizes.Body, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
@@ -150,11 +151,11 @@ fun SelfDisciplineDeviationScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(date.displayCn(includeYear = true), fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
-                        Text("修改", fontSize = TextSizes.Caption, color = QingJiGreen)
+                        Text(s("修改"), fontSize = TextSizes.Caption, color = QingJiGreen)
                     }
                     Spacer(Modifier.height(14.dp))
 
-                    Text("诱因（可选，多选）", fontSize = TextSizes.Body, color = TextPrimary)
+                    Text(s("诱因（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
                     EditableChips(
                         options = SelfDisciplineContracts.TRIGGERS,
@@ -162,11 +163,11 @@ fun SelfDisciplineDeviationScreen(
                         onSelectedChange = { triggers = it },
                         customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
                         vm = vm,
-                        addLabel = "新增诱因"
+                        addLabel = s("新增诱因")
                     )
                     Spacer(Modifier.height(14.dp))
 
-                    Text("当时的情绪（可选）", fontSize = TextSizes.Body, color = TextPrimary)
+                    Text(s("当时的情绪（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
                     EditableChips(
                         options = SelfDisciplineContracts.MOODS,
@@ -175,15 +176,15 @@ fun SelfDisciplineDeviationScreen(
                         customKey = SelfDisciplineContracts.SETTING_CUSTOM_MOODS,
                         vm = vm,
                         single = true,
-                        addLabel = "新增情绪"
+                        addLabel = s("新增情绪")
                     )
                     Spacer(Modifier.height(14.dp))
 
                     LabeledTextField(
-                        label = "备注（可选）",
+                        label = s("备注（可选）"),
                         value = note,
                         onValueChange = { note = it },
-                        hint = "发生了什么、下次可以怎么做",
+                        hint = s("发生了什么、下次可以怎么做"),
                         singleLine = false,
                         minLines = 3
                     )
@@ -198,7 +199,7 @@ fun SelfDisciplineDeviationScreen(
                         .padding(12.dp)
                 ) {
                     Text(
-                        "保存后会结束当前这一轮计时，历史最长记录不会被删。结束之后可以随时重新开始。",
+                        s("保存后会结束当前这一轮计时，历史最长记录不会被删。结束之后可以随时重新开始。"),
                         fontSize = TextSizes.Tiny,
                         color = TextSecondary
                     )
@@ -206,7 +207,7 @@ fun SelfDisciplineDeviationScreen(
 
                 Spacer(Modifier.height(14.dp))
                 PrimaryButton(
-                    text = if (saving) "保存中…" else "记录这次偏离",
+                    text = if (saving) s("保存中…") else s("记录这次偏离"),
                     enabled = !saving,
                     onClick = { showConfirm = true }
                 )
@@ -228,9 +229,9 @@ fun SelfDisciplineDeviationScreen(
 
     if (showConfirm) {
         AppDialog(
-            title = "确认记录这次偏离？",
+            title = s("确认记录这次偏离？"),
             onDismiss = { showConfirm = false },
-            confirmText = "确认记录",
+            confirmText = s("确认记录"),
             onConfirm = {
                 showConfirm = false
                 saving = true
@@ -247,7 +248,7 @@ fun SelfDisciplineDeviationScreen(
             }
         ) {
             Text(
-                "记录后当前周期会结束，但所有历史都会保留。如果点错了，下一步可以直接撤销。",
+                s("记录后当前周期会结束，但所有历史都会保留。如果点错了，下一步可以直接撤销。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )

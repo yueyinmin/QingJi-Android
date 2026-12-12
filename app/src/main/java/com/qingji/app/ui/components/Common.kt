@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextSecondary
 import androidx.compose.foundation.layout.size
+import com.qingji.app.ui.i18n.s
 
 /**
  * 全 App 复用的两个小零件：细进度条 + 白色卡片。
@@ -166,7 +167,7 @@ fun LegendDot(
                 .background(color)
         )
         Text(
-            text = label,
+            text = s(label),
             fontSize = 11.sp,
             color = TextSecondary,
             modifier = Modifier.padding(start = 4.dp)

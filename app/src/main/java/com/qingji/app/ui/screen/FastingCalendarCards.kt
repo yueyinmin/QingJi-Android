@@ -33,6 +33,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 
 /** 断食期间的注意事项。 */
@@ -59,7 +60,7 @@ internal fun FastingCalendarCard(
         // 标题 + 月份切换
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "断食日历",
+                text = s("断食日历"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
@@ -75,7 +76,7 @@ internal fun FastingCalendarCard(
                     .padding(horizontal = 10.dp, vertical = 2.dp)
             )
             Text(
-                text = "${month.year} 年 ${month.monthValue} 月",
+                text = "" + (month.year) + s(" 年 ") + (month.monthValue) + s(" 月"),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
@@ -95,9 +96,9 @@ internal fun FastingCalendarCard(
 
         // 星期表头
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+            listOf(s("一"), s("二"), s("三"), s("四"), s("五"), s("六"), s("日")).forEach { label ->
                 Text(
-                    text = label,
+                    text = s(label),
                     fontSize = 10.sp,
                     color = TextSecondary,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -183,7 +184,7 @@ internal fun FastingCalendarCard(
                     .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
                 Text(
-                    text = "${day.monthValue} 月 ${day.dayOfMonth} 日",
+                    text = "" + (day.monthValue) + s(" 月 ") + (day.dayOfMonth) + s(" 日"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary
@@ -191,11 +192,11 @@ internal fun FastingCalendarCard(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = when {
-                        log == null -> "这天没有断食记录"
-                        log.freeMode -> "自由断食 · ${FastingRules.freeDurationLabel(log.actualMinutes)} · " +
+                        log == null -> s("这天没有断食记录")
+                        log.freeMode -> s("自由断食 · ") + (FastingRules.freeDurationLabel(log.actualMinutes)) + " · " +
                             FastingRules.minuteLabel(log.eatStartMinute) + " - " +
                             FastingRules.minuteLabel(log.eatEndMinute)
-                        else -> "${FastingRules.planLabel(log.planHours)} · 进食窗口 " +
+                        else -> "" + (FastingRules.planLabel(log.planHours)) + s(" · 进食窗口 ") +
                             FastingRules.minuteLabel(log.eatStartMinute) + " - " +
                             FastingRules.minuteLabel(log.eatEndMinute)
                     },
@@ -211,10 +212,10 @@ internal fun FastingCalendarCard(
 @Composable
 internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>) {
     SectionCard {
-        Text(text = "历史记录", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Text(text = s("历史记录"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
         if (logs.isEmpty()) {
-            Text(text = "还没有记录，保存一次方案就会开始记。", fontSize = 13.sp, color = TextSecondary)
+            Text(text = s("还没有记录，保存一次方案就会开始记。"), fontSize = 13.sp, color = TextSecondary)
         } else {
             val today = AppClock.today()
             logs.sortedByDescending { it.date }.take(10).forEach { log ->
@@ -226,9 +227,9 @@ internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        val head = if (isToday) "今天 · " else "${log.date.monthValue}月${log.date.dayOfMonth}日 · "
+                        val head = if (isToday) s("今天 · ") else "" + (log.date.monthValue) + s("月") + (log.date.dayOfMonth) + s("日 · ")
                         Text(
-                            text = head + if (log.freeMode) "自由断食" else FastingRules.planLabel(log.planHours),
+                            text = head + if (log.freeMode) s("自由断食") else FastingRules.planLabel(log.planHours),
                             fontSize = 14.sp,
                             fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
                             color = TextPrimary
@@ -237,11 +238,11 @@ internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>
                         Text(
                             text = if (log.freeMode) {
                                 // 自由断食记的是真实起止，不显示「进食窗口」这个方案概念
-                                "断食 ${FastingRules.freeDurationLabel(log.actualMinutes)} · " +
+                                s("断食 ") + (FastingRules.freeDurationLabel(log.actualMinutes)) + " · " +
                                     FastingRules.minuteLabel(log.eatStartMinute) + " - " +
                                     FastingRules.minuteLabel(log.eatEndMinute)
                             } else {
-                                "进食窗口 " +
+                                s("进食窗口 ") +
                                     FastingRules.minuteLabel(log.eatStartMinute) + " - " +
                                     FastingRules.minuteLabel(log.eatEndMinute)
                             },
@@ -250,7 +251,7 @@ internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>
                         )
                     }
                     Text(
-                        text = if (log.freeMode) "已完成" else if (isToday) "进行中" else "按计划",
+                        text = if (log.freeMode) s("已完成") else if (isToday) s("进行中") else s("按计划"),
                         fontSize = 12.sp,
                         color = if (log.freeMode || isToday) QingJiGreenDark else TextSecondary
                     )

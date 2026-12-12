@@ -46,6 +46,7 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import java.time.LocalDate
 import androidx.compose.ui.unit.Dp
+import com.qingji.app.ui.i18n.s
 
 /**
  * 自律管理首页 Dashboard（SD-002）。
@@ -86,9 +87,9 @@ fun SelfDisciplineDashboardScreen(
         modifier = Modifier.fillMaxSize().background(PageBackground)
     ) {
         PageTopBar(
-            title = "自律管理",
+            title = s("自律管理"),
             onBack = onBack,
-            actionText = "目标",
+            actionText = s("目标"),
             onAction = onOpenGoals
         )
         Column(
@@ -103,19 +104,19 @@ fun SelfDisciplineDashboardScreen(
                 // 无目标：引导
                 SectionCard {
                     Text(
-                        "还没有自律目标",
+                        s("还没有自律目标"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "设定一个想管理的行为目标，每天记录、冲动时干预，慢慢建立更好的习惯。",
+                        s("设定一个想管理的行为目标，每天记录、冲动时干预，慢慢建立更好的习惯。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(12.dp))
-                    PrimaryButton(text = "设定第一个目标", onClick = onOpenGoals)
+                    PrimaryButton(text = s("设定第一个目标"), onClick = onOpenGoals)
                 }
             } else {
                 val goal = primary!!
@@ -137,10 +138,10 @@ fun SelfDisciplineDashboardScreen(
                             color = QingJiGreen
                         )
                         Spacer(Modifier.size(6.dp))
-                        Text("天", fontSize = TextSizes.SectionTitle, color = TextSecondary)
+                        Text(s("天"), fontSize = TextSizes.SectionTitle, color = TextSecondary)
                         Spacer(Modifier.weight(1f))
                         Text(
-                            "开始于 ${goal.startDate.displayCn()}",
+                            s("开始于 ") + (goal.startDate.displayCn()),
                             fontSize = TextSizes.Tiny, color = TextSecondary
                         )
                     }
@@ -160,20 +161,20 @@ fun SelfDisciplineDashboardScreen(
                     val endedAt = lastDeviation.endAt!!
                     SectionCard {
                         Text(
-                            "本轮周期已结束",
+                            s("本轮周期已结束"),
                             fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "结束于 ${endedAt.displayCn()}（目标偏离）。历史记录都保留着。",
+                            s("结束于 ") + (endedAt.displayCn()) + s("（目标偏离）。历史记录都保留着。"),
                             fontSize = TextSizes.Body,
                             color = TextSecondary
                         )
                         Spacer(Modifier.height(12.dp))
                         PrimaryButton(
-                            text = "从今天重新开始",
+                            text = s("从今天重新开始"),
                             onClick = { scope.launch { vm.restartPeriod(goal.id) } }
                         )
                         Spacer(Modifier.height(6.dp))
@@ -190,7 +191,7 @@ fun SelfDisciplineDashboardScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "记错了，撤销这次偏离",
+                                s("记错了，撤销这次偏离"),
                                 fontSize = TextSizes.Body,
                                 color = TextSecondary
                             )
@@ -202,14 +203,14 @@ fun SelfDisciplineDashboardScreen(
                 // B. 今日记录
                 SectionCard {
                     Text(
-                        "今日记录",
+                        s("今日记录"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     if (todayCheckin == null) {
-                        Text("今天还没记录", fontSize = TextSizes.Body, color = TextSecondary)
+                        Text(s("今天还没记录"), fontSize = TextSizes.Body, color = TextSecondary)
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
@@ -231,7 +232,7 @@ fun SelfDisciplineDashboardScreen(
                             }
                             if (todayCheckin.urgeLevel > 0) {
                                 Text(
-                                    " · 冲动 ${todayCheckin.urgeLevel} 级",
+                                    s(" · 冲动 ") + (todayCheckin.urgeLevel) + s(" 级"),
                                     fontSize = TextSizes.Body, color = TextSecondary
                                 )
                             }
@@ -240,14 +241,14 @@ fun SelfDisciplineDashboardScreen(
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QuickTile(
-                            label = if (todayCheckin == null) "去打卡" else "改打卡",
+                            label = if (todayCheckin == null) s("去打卡") else s("改打卡"),
                             modifier = Modifier.weight(1f),
                             verticalPadding = 10.dp,
                             onClick = { onOpenCheckin(goal.id) }
                         )
                         if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
                             QuickTile(
-                                label = "记冲动",
+                                label = s("记冲动"),
                                 modifier = Modifier.weight(1f),
                                 verticalPadding = 10.dp,
                                 onClick = { onOpenUrge(goal.id) }
@@ -260,7 +261,7 @@ fun SelfDisciplineDashboardScreen(
                 // C. 快捷功能
                 SectionCard {
                     Text(
-                        "快捷功能",
+                        s("快捷功能"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -269,18 +270,18 @@ fun SelfDisciplineDashboardScreen(
                     val showsUrge = com.qingji.app.domain.SelfDisciplineContracts
                         .showsUrgeEntry(goal.goalType)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile("每日打卡", Modifier.weight(1f)) { onOpenCheckin(goal.id) }
+                        QuickTile(s("每日打卡"), Modifier.weight(1f)) { onOpenCheckin(goal.id) }
                         if (showsUrge) {
-                            QuickTile("冲动记录", Modifier.weight(1f)) { onOpenUrge(goal.id) }
+                            QuickTile(s("冲动记录"), Modifier.weight(1f)) { onOpenUrge(goal.id) }
                         } else {
-                            QuickTile("历史记录", Modifier.weight(1f)) { onOpenHistory(goal.id) }
+                            QuickTile(s("历史记录"), Modifier.weight(1f)) { onOpenHistory(goal.id) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile("目标偏离", Modifier.weight(1f)) { onOpenDeviation(goal.id) }
+                        QuickTile(s("目标偏离"), Modifier.weight(1f)) { onOpenDeviation(goal.id) }
                         if (showsUrge) {
-                            QuickTile("历史记录", Modifier.weight(1f)) { onOpenHistory(goal.id) }
+                            QuickTile(s("历史记录"), Modifier.weight(1f)) { onOpenHistory(goal.id) }
                         }
                     }
                 }
@@ -289,7 +290,7 @@ fun SelfDisciplineDashboardScreen(
                 // D. 成长统计 + 最近 7 天
                 SectionCard {
                     Text(
-                        "成长统计",
+                        s("成长统计"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -298,15 +299,15 @@ fun SelfDisciplineDashboardScreen(
                     RecentSevenDays(checkins = checkins, today = today)
                     Spacer(Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        GrowthItem("${stats.currentDays}", "当前连续", Modifier.weight(1f))
-                        GrowthItem("${stats.bestDays}", "历史最长", Modifier.weight(1f))
-                        GrowthItem("${stats.onTargetDays}", "累计符合", Modifier.weight(1f))
+                        GrowthItem("${stats.currentDays}", s("当前连续"), Modifier.weight(1f))
+                        GrowthItem("${stats.bestDays}", s("历史最长"), Modifier.weight(1f))
+                        GrowthItem("${stats.onTargetDays}", s("累计符合"), Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
-                        GrowthItem("${stats.deviationCount}", "偏离次数", Modifier.weight(1f))
-                        GrowthItem("${stats.urgeCount}", "冲动次数", Modifier.weight(1f))
-                        GrowthItem("${stats.streak}", "连续记录", Modifier.weight(1f))
+                        GrowthItem("${stats.deviationCount}", s("偏离次数"), Modifier.weight(1f))
+                        GrowthItem("${stats.urgeCount}", s("冲动次数"), Modifier.weight(1f))
+                        GrowthItem("${stats.streak}", s("连续记录"), Modifier.weight(1f))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -318,9 +319,9 @@ fun SelfDisciplineDashboardScreen(
                     modifier = Modifier.fillMaxWidth().clickable { onOpenSettings() },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("模块设置", fontSize = TextSizes.Body, color = TextPrimary)
+                    Text(s("模块设置"), fontSize = TextSizes.Body, color = TextPrimary)
                     Spacer(Modifier.weight(1f))
-                    Text("隐私 / 提醒 / 数据", fontSize = TextSizes.Tiny, color = TextSecondary)
+                    Text(s("隐私 / 提醒 / 数据"), fontSize = TextSizes.Tiny, color = TextSecondary)
                 }
             }
             Spacer(Modifier.height(Dimens.FabSpace))
@@ -337,7 +338,7 @@ private fun RecentSevenDays(
     val byDate = checkins.associateBy { it.localDate }
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
     Column {
-        Text("最近 7 天", fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s("最近 7 天"), fontSize = TextSizes.Tiny, color = TextSecondary)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             days.forEach { d ->
@@ -373,13 +374,13 @@ private fun QuickTile(
             .clickable { onClick() }
             .padding(vertical = verticalPadding),
         contentAlignment = Alignment.Center
-    ) { Text(label, fontSize = TextSizes.Body, color = QingJiGreen) }
+    ) { Text(s(label), fontSize = TextSizes.Body, color = QingJiGreen) }
 }
 
 @Composable
 private fun GrowthItem(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
     }
 }

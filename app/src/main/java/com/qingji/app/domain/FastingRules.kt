@@ -3,6 +3,7 @@ package com.qingji.app.domain
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -31,18 +32,18 @@ object FastingRules {
 
     fun planLabel(hours: Int): String = "$hours:${24 - hours}"
 
-    fun planSubtitle(hours: Int): String = "${hours}h 禁食"
+    fun planSubtitle(hours: Int): String = "" + (hours) + sNow("h 禁食")
 
     /**
      * 断食阶段说明（常见代谢科普，不是医疗建议）。
      * 按已断食小时数给一句人话 + 一句解释。
      */
     fun phase(elapsedHours: Double): Pair<String, String> = when {
-        elapsedHours < 4 -> "消化吸收" to "刚吃完，身体正在处理血糖和营养"
-        elapsedHours < 8 -> "血糖回落" to "胰岛素下降，身体开始动用储备"
-        elapsedHours < 12 -> "脂肪动员" to "脂肪分解加速，酮体开始上升"
-        elapsedHours < 16 -> "酮体上升" to "以脂肪供能为主，饥饿感通常会减轻"
-        else -> "深度断食" to "酮体维持较高水平，注意补水和电解质"
+        elapsedHours < 4 -> sNow("消化吸收") to sNow("刚吃完，身体正在处理血糖和营养")
+        elapsedHours < 8 -> sNow("血糖回落") to sNow("胰岛素下降，身体开始动用储备")
+        elapsedHours < 12 -> sNow("脂肪动员") to sNow("脂肪分解加速，酮体开始上升")
+        elapsedHours < 16 -> sNow("酮体上升") to sNow("以脂肪供能为主，饥饿感通常会减轻")
+        else -> sNow("深度断食") to sNow("酮体维持较高水平，注意补水和电解质")
     }
 
     /**
@@ -172,10 +173,10 @@ object FastingRules {
         val startDay = java.time.Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
         val today = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         return when {
-            startMillis <= 0L -> "还没选开始时间"
+            startMillis <= 0L -> sNow("还没选开始时间")
             // 2026-11-12：今天以前的日期直接拒绝（用户要求），最多约到 7 天后
-            startDay.isBefore(today) -> "开始时间不能选今天以前"
-            startMillis - nowMillis > 7L * 24 * 60 * 60 * 1000 -> "开始时间最多只能约到 7 天后"
+            startDay.isBefore(today) -> sNow("开始时间不能选今天以前")
+            startMillis - nowMillis > 7L * 24 * 60 * 60 * 1000 -> sNow("开始时间最多只能约到 7 天后")
             else -> null
         }
     }
@@ -190,17 +191,17 @@ object FastingRules {
         val startDay = start.toLocalDate()
         val nowDay = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val day = when ((startDay.toEpochDay() - nowDay.toEpochDay()).toInt()) {
-            0 -> "今天"
-            1 -> "明天"
-            else -> "${startDay.monthValue}月${startDay.dayOfMonth}日"
+            0 -> sNow("今天")
+            1 -> sNow("明天")
+            else -> "" + (startDay.monthValue) + sNow("月") + (startDay.dayOfMonth) + sNow("日")
         }
         val gapMinutes = freeElapsedMinutes(nowMillis, startMillis)
-        return "$day ${"%02d:%02d".format(start.hour, start.minute)} 开始 · 还有 ${freeDurationLabel(gapMinutes)}"
+        return sNow(day) + " " + "%02d:%02d".format(start.hour, start.minute) + sNow(" 开始 · 还有 ") + freeDurationLabel(gapMinutes)
     }
 
     /** 结束时不足 1 分钟不值得记一条，返回提示语；null = 正常可记录。 */
     fun freeEndIssue(minutes: Int): String? =
-        if (minutes < 1) "这段只有不到 1 分钟，没有记录" else null
+        if (minutes < 1) sNow("这段只有不到 1 分钟，没有记录") else null
 
     /** 自由断食时长文案：14 小时 20 分 / 45 分钟。 */
     fun freeDurationLabel(minutes: Int): String {
@@ -208,9 +209,9 @@ object FastingRules {
         val h = m / 60
         val rest = m % 60
         return when {
-            h <= 0 -> "$rest 分钟"
-            rest == 0 -> "$h 小时"
-            else -> "$h 小时 $rest 分"
+            h <= 0 -> "" + (rest) + sNow(" 分钟")
+            rest == 0 -> "" + (h) + sNow(" 小时")
+            else -> "" + (h) + sNow(" 小时 ") + (rest) + sNow(" 分")
         }
     }
 
@@ -228,12 +229,12 @@ object FastingRules {
 
     /** 里程碑：天数 → 名字。和成就页一样只放少量、够得着的档位。 */
     val STREAK_MILESTONES: List<Pair<Int, String>> = listOf(
-        3 to "起步",
-        7 to "一周",
-        14 to "两周",
-        30 to "一月",
-        60 to "两月",
-        100 to "百日"
+        3 to sNow("起步"),
+        7 to sNow("一周"),
+        14 to sNow("两周"),
+        30 to sNow("一月"),
+        60 to sNow("两月"),
+        100 to sNow("百日")
     )
 
     /**
@@ -264,9 +265,9 @@ object FastingRules {
 
     /** 成就卡片上那句话：「再坚持 3 天解锁『一周』」/「全部解锁了」。 */
     fun nextMilestoneText(days: Int): String {
-        val next = nextMilestone(days) ?: return "里程碑都解锁了，稳住就行"
+        val next = nextMilestone(days) ?: return sNow("里程碑都解锁了，稳住就行")
         val gap = next.first - days
-        return "再坚持 $gap 天解锁「${next.second}」"
+        return sNow("再坚持 ") + (gap) + sNow(" 天解锁「") + (next.second) + "」"
     }
 
     // ============================================================

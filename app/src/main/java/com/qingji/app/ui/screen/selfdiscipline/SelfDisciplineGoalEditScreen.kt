@@ -45,6 +45,8 @@ import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import com.qingji.app.domain.TimeFormat
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 新建 / 编辑目标（SD-003）。
@@ -92,7 +94,7 @@ fun SelfDisciplineGoalEditScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = if (isEdit) "编辑目标" else "新建目标",
+            title = if (isEdit) s("编辑目标") else s("新建目标"),
             onBack = onBack
         )
         Column(
@@ -105,22 +107,22 @@ fun SelfDisciplineGoalEditScreen(
 
             SectionCard {
                 LabeledTextField(
-                    label = "目标名称",
+                    label = s("目标名称"),
                     value = title,
                     onValueChange = {
                         title = it
                         error = ""
                     },
-                    hint = "例如：减少色情内容、早睡、控制刷手机"
+                    hint = s("例如：减少色情内容、早睡、控制刷手机")
                 )
                 Spacer(Modifier.height(14.dp))
 
-                Text("管理范围", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("管理范围"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 MultiSelectChips(
                     options = SelfDisciplineContracts.GOAL_TYPE_LABELS.values.toList(),
                     selected = setOf(
-                        SelfDisciplineContracts.GOAL_TYPE_LABELS[goalType] ?: "自定义目标"
+                        SelfDisciplineContracts.GOAL_TYPE_LABELS[goalType] ?: s("自定义目标")
                     ),
                     onToggle = { label ->
                         val token = SelfDisciplineContracts.GOAL_TYPE_LABELS.entries
@@ -134,7 +136,7 @@ fun SelfDisciplineGoalEditScreen(
                 )
                 Spacer(Modifier.height(14.dp))
 
-                Text("开始日期", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("开始日期"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
@@ -152,7 +154,7 @@ fun SelfDisciplineGoalEditScreen(
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        if (isEdit) "不可修改" else "修改",
+                        if (isEdit) s("不可修改") else s("修改"),
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
@@ -160,19 +162,19 @@ fun SelfDisciplineGoalEditScreen(
                 if (isEdit) {
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "开始日期决定周期起点，改动会让历史周期对不上，所以编辑时锁死。",
+                        s("开始日期决定周期起点，改动会让历史周期对不上，所以编辑时锁死。"),
                         fontSize = TextSizes.Tiny,
                         color = TextSecondary
                     )
                 }
                 Spacer(Modifier.height(14.dp))
 
-                Text("目标周期", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("目标周期"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 MultiSelectChips(
                     options = listOf("7 天", "14 天", "30 天", "60 天", "90 天", "不限"),
                     selected = setOf(
-                        if (targetDays <= 0) "不限" else "$targetDays 天"
+                        if (targetDays <= 0) "不限" else "" + (targetDays) + s(" 天")
                     ),
                     onToggle = { label ->
                         targetDays = if (label == "不限") 0 else label.filter { it.isDigit() }.toIntOrNull() ?: 0
@@ -182,9 +184,9 @@ fun SelfDisciplineGoalEditScreen(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("打卡提醒", fontSize = TextSizes.Body, color = TextPrimary)
+                        Text(s("打卡提醒"), fontSize = TextSizes.Body, color = TextPrimary)
                         Text(
-                            "只发中性提示，不写具体行为",
+                            s("只发中性提示，不写具体行为"),
                             fontSize = TextSizes.Tiny,
                             color = TextSecondary
                         )
@@ -209,7 +211,7 @@ fun SelfDisciplineGoalEditScreen(
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("提醒时间", fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
+                        Text(s("提醒时间"), fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
                         Text(
                             TimeFormat.dayMinute(reminderMinute),
                             fontSize = TextSizes.Body,
@@ -220,10 +222,10 @@ fun SelfDisciplineGoalEditScreen(
                 Spacer(Modifier.height(14.dp))
 
                 LabeledTextField(
-                    label = "备注（可选）",
+                    label = s("备注（可选）"),
                     value = note,
                     onValueChange = { note = it },
-                    hint = "写点给自己的话",
+                    hint = s("写点给自己的话"),
                     singleLine = false,
                     minLines = 3
                 )
@@ -236,11 +238,11 @@ fun SelfDisciplineGoalEditScreen(
 
             Spacer(Modifier.height(14.dp))
             PrimaryButton(
-                text = if (saving) "保存中…" else "保存目标",
+                text = if (saving) s("保存中…") else s("保存目标"),
                 enabled = !saving && loaded,
                 onClick = {
                     if (title.isBlank()) {
-                        error = "请先填写目标名称"
+                        error = sNow("请先填写目标名称")
                         return@PrimaryButton
                     }
                     saving = true
@@ -294,9 +296,9 @@ fun SelfDisciplineGoalEditScreen(
         var hour by remember { mutableStateOf(reminderMinute / 60) }
         var minute by remember { mutableStateOf(reminderMinute % 60) }
         AppBottomSheet(
-            title = "提醒时间",
-            subtitle = "到点发一条中性提醒",
-            confirmText = "确定",
+            title = s("提醒时间"),
+            subtitle = s("到点发一条中性提醒"),
+            confirmText = s("确定"),
             onConfirm = { reminderMinute = hour * 60 + minute },
             onDismiss = { showTimeSheet = false }
         ) {

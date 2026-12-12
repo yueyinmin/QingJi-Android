@@ -44,6 +44,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
 
 /**
  * 目标管理列表（SD-003）。
@@ -65,9 +66,9 @@ fun SelfDisciplineGoalsScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "自律目标",
+            title = s("自律目标"),
             onBack = onBack,
-            actionText = "新建",
+            actionText = s("新建"),
             onAction = onCreate
         )
         Column(
@@ -81,19 +82,19 @@ fun SelfDisciplineGoalsScreen(
             if (goals.isEmpty()) {
                 SectionCard {
                     Text(
-                        "还没有目标",
+                        s("还没有目标"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "一个目标就是一段想坚持的行为改变。可以建多个，首页只突出显示其中一个。",
+                        s("一个目标就是一段想坚持的行为改变。可以建多个，首页只突出显示其中一个。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
                     Spacer(Modifier.height(12.dp))
-                    PrimaryButton(text = "新建目标", onClick = onCreate)
+                    PrimaryButton(text = s("新建目标"), onClick = onCreate)
                 }
             } else {
                 goals.forEach { goal ->
@@ -109,7 +110,7 @@ fun SelfDisciplineGoalsScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 Text(
-                    "暂停或结束目标都不会删除历史记录；删除才会连同周期和打卡一起清掉。",
+                    s("暂停或结束目标都不会删除历史记录；删除才会连同周期和打卡一起清掉。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -121,9 +122,9 @@ fun SelfDisciplineGoalsScreen(
 
     pendingDelete?.let { goal ->
         AppDialog(
-            title = "删除「${goal.title}」？",
+            title = s("删除「") + (goal.title) + "」？",
             onDismiss = { pendingDelete = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 scope.launch { vm.deleteGoal(goal.id) }
@@ -131,7 +132,7 @@ fun SelfDisciplineGoalsScreen(
             }
         ) {
             Text(
-                "这个目标名下的所有周期、打卡、冲动记录都会一起删除，无法恢复。",
+                s("这个目标名下的所有周期、打卡、冲动记录都会一起删除，无法恢复。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -174,7 +175,7 @@ private fun GoalCard(
                 )
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    if (goal.isEnabled) "进行中" else "已暂停",
+                    if (goal.isEnabled) s("进行中") else s("已暂停"),
                     fontSize = TextSizes.Tiny,
                     color = if (goal.isEnabled) QingJiGreen else TextSecondary
                 )
@@ -183,26 +184,26 @@ private fun GoalCard(
         Spacer(Modifier.height(6.dp))
         Text(
             buildString {
-                append(SelfDisciplineContracts.GOAL_TYPE_LABELS[goal.goalType] ?: "自定义目标")
-                append(" · 开始于 ")
+                append(s(SelfDisciplineContracts.GOAL_TYPE_LABELS[goal.goalType] ?: s("自定义目标")))
+                append(s(" · 开始于 "))
                 append(goal.startDate.displayCn())
                 append(" · ")
-                append(if (goal.targetDays > 0) "${goal.targetDays} 天目标" else "长期目标")
+                append(if (goal.targetDays > 0) "" + (goal.targetDays) + s(" 天目标") else s("长期目标"))
             },
             fontSize = TextSizes.Caption,
             color = TextSecondary
         )
         if (isPrimary) {
             Spacer(Modifier.height(6.dp))
-            Text("首页突出显示", fontSize = TextSizes.Tiny, color = QingJiGreen)
+            Text(s("首页突出显示"), fontSize = TextSizes.Tiny, color = QingJiGreen)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GoalAction("去打卡", QingJiGreen, onCheckin)
-            if (goal.isEnabled && !isPrimary) GoalAction("设为首页", QingJiGreen, onSetPrimary)
-            GoalAction(if (goal.isEnabled) "暂停" else "恢复", QingJiGreen, onToggleEnabled)
-            GoalAction("编辑", QingJiGreen, onEdit)
-            GoalAction("删除", DangerRed, onDelete)
+            GoalAction(s("去打卡"), QingJiGreen, onCheckin)
+            if (goal.isEnabled && !isPrimary) GoalAction(s("设为首页"), QingJiGreen, onSetPrimary)
+            GoalAction(if (goal.isEnabled) s("暂停") else s("恢复"), QingJiGreen, onToggleEnabled)
+            GoalAction(s("编辑"), QingJiGreen, onEdit)
+            GoalAction(s("删除"), DangerRed, onDelete)
         }
     }
 }
@@ -210,7 +211,7 @@ private fun GoalCard(
 @Composable
 private fun GoalAction(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
     Text(
-        text = label,
+        text = s(label),
         fontSize = TextSizes.Caption,
         color = color,
         modifier = Modifier

@@ -52,6 +52,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.qingji.app.ui.i18n.s
 
 /**
  * 冲动记录（SD-006）。
@@ -72,9 +73,9 @@ fun SelfDisciplineUrgeScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "冲动记录",
+            title = s("冲动记录"),
             onBack = onBack,
-            actionText = "记一次",
+            actionText = s("记一次"),
             onAction = { showSheet = true }
         )
         Column(
@@ -88,14 +89,14 @@ fun SelfDisciplineUrgeScreen(
             if (sorted.isEmpty()) {
                 SectionCard {
                     Text(
-                        "还没有冲动记录",
+                        s("还没有冲动记录"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "冲动来的时候记一笔，写下诱因和用了什么办法，时间长了就能看出什么方式对你最有效。",
+                        s("冲动来的时候记一笔，写下诱因和用了什么办法，时间长了就能看出什么方式对你最有效。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
@@ -109,7 +110,7 @@ fun SelfDisciplineUrgeScreen(
                             .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text("记下第一次冲动", fontSize = TextSizes.Body, color = CardWhite)
+                        Text(s("记下第一次冲动"), fontSize = TextSizes.Body, color = CardWhite)
                     }
                 }
             } else {
@@ -118,7 +119,7 @@ fun SelfDisciplineUrgeScreen(
                     Spacer(Modifier.height(10.dp))
                 }
                 Text(
-                    "共 ${sorted.size} 次。冲动记录不会重置计时，也不会被算作目标偏离。",
+                    s("共 ") + (sorted.size) + s(" 次。冲动记录不会重置计时，也不会被算作目标偏离。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -151,9 +152,9 @@ fun SelfDisciplineUrgeScreen(
 
     pendingDelete?.let { urge ->
         AppDialog(
-            title = "删除这条记录？",
+            title = s("删除这条记录？"),
             onDismiss = { pendingDelete = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 scope.launch { vm.deleteUrge(urge.id) }
@@ -161,7 +162,7 @@ fun SelfDisciplineUrgeScreen(
             }
         ) {
             Text(
-                "只删这一条误记，其他记录和计时都不受影响。",
+                s("只删这一条误记，其他记录和计时都不受影响。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -175,7 +176,7 @@ private fun UrgeCard(urge: SelfDisciplineUrgeEntity, onDelete: () -> Unit) {
         Instant.ofEpochMilli(urge.occurredAt)
             .atZone(ZoneId.systemDefault())
             .toLocalDateTime()
-            .format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
+            .format(DateTimeFormatter.ofPattern(if (com.qingji.app.ui.i18n.UiLang.current == "en") "MMM d HH:mm" else "M月d日 HH:mm", if (com.qingji.app.ui.i18n.UiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINA))
     }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,18 +200,18 @@ private fun UrgeCard(urge: SelfDisciplineUrgeEntity, onDelete: () -> Unit) {
             }
         }
         val detail = buildString {
-            if (urge.trigger.isNotBlank()) append("诱因：${urge.trigger}")
+            if (urge.trigger.isNotBlank()) append(s("诱因：") + (urge.trigger))
             if (urge.copingMethod.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
-                append("应对：${urge.copingMethod}")
+                append(s("应对：") + (urge.copingMethod))
             }
             if (urge.intensityAfter > 0) {
                 if (isNotEmpty()) append(" · ")
-                append("之后：${urge.intensityAfter} 级")
+                append(s("之后：") + (urge.intensityAfter) + s(" 级"))
             }
             if (urge.resolved) {
                 if (isNotEmpty()) append(" · ")
-                append("已缓解")
+                append(s("已缓解"))
             }
         }
         if (detail.isNotBlank()) {
@@ -223,7 +224,7 @@ private fun UrgeCard(urge: SelfDisciplineUrgeEntity, onDelete: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "删除",
+            s("删除"),
             fontSize = TextSizes.Tiny,
             color = DangerRed,
             modifier = Modifier
@@ -248,9 +249,9 @@ private fun AddUrgeSheet(
     var note by remember { mutableStateOf("") }
 
     AppBottomSheet(
-        title = "记一次冲动",
-        subtitle = "写下当下的情况，方便以后复盘",
-        confirmText = "保存",
+        title = s("记一次冲动"),
+        subtitle = s("写下当下的情况，方便以后复盘"),
+        confirmText = s("保存"),
         // 内容比半屏高，直接展开到内容高度，避免「保存」被裁到屏幕外
         skipPartiallyExpanded = true,
         onConfirm = { onSave(intensity, trigger, coping, after, resolved, note) },
@@ -264,12 +265,12 @@ private fun AddUrgeSheet(
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-        Text("冲动程度", fontSize = TextSizes.Body, color = TextPrimary)
+        Text(s("冲动程度"), fontSize = TextSizes.Body, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         LevelPicker(level = intensity, onSelect = { intensity = it })
         Spacer(Modifier.height(14.dp))
 
-        Text("主要诱因", fontSize = TextSizes.Body, color = TextPrimary)
+        Text(s("主要诱因"), fontSize = TextSizes.Body, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         EditableChips(
             options = SelfDisciplineContracts.TRIGGERS,
@@ -278,11 +279,11 @@ private fun AddUrgeSheet(
             customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
             vm = vm,
             single = true,
-            addLabel = "新增诱因"
+            addLabel = s("新增诱因")
         )
         Spacer(Modifier.height(14.dp))
 
-        Text("采取的应对方式", fontSize = TextSizes.Body, color = TextPrimary)
+        Text(s("采取的应对方式"), fontSize = TextSizes.Body, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         EditableChips(
             options = SelfDisciplineContracts.COPING_METHODS,
@@ -291,17 +292,17 @@ private fun AddUrgeSheet(
             customKey = SelfDisciplineContracts.SETTING_CUSTOM_COPING,
             vm = vm,
             single = true,
-            addLabel = "新增应对方式"
+            addLabel = s("新增应对方式")
         )
         Spacer(Modifier.height(14.dp))
 
-        Text("应对后的冲动程度（可选）", fontSize = TextSizes.Body, color = TextPrimary)
+        Text(s("应对后的冲动程度（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         LevelPicker(level = after, onSelect = { after = it }, allowClear = true)
         Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("是否缓解", fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
+            Text(s("是否缓解"), fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
             Switch(
                 checked = resolved,
                 onCheckedChange = { resolved = it },
@@ -314,10 +315,10 @@ private fun AddUrgeSheet(
         Spacer(Modifier.height(14.dp))
 
         LabeledTextField(
-            label = "备注（可选）",
+            label = s("备注（可选）"),
             value = note,
             onValueChange = { note = it },
-            hint = "当时在做什么、怎么走出来的",
+            hint = s("当时在做什么、怎么走出来的"),
             singleLine = false,
             minLines = 2
         )

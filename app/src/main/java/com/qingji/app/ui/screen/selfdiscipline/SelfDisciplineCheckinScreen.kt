@@ -43,6 +43,7 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.s
 
 /**
  * 每日打卡（SD-005）。
@@ -106,7 +107,7 @@ fun SelfDisciplineCheckinScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "每日打卡", onBack = onBack)
+        PageTopBar(title = s("每日打卡"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -127,7 +128,7 @@ fun SelfDisciplineCheckinScreen(
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("记录日期", fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
+                    Text(s("记录日期"), fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
                     Text(
                         date.displayCn(includeYear = true),
                         fontSize = TextSizes.Body,
@@ -136,7 +137,7 @@ fun SelfDisciplineCheckinScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (hasExisting) "这一天已经记过，保存会覆盖原记录" else "支持补记以前的日子",
+                    if (hasExisting) s("这一天已经记过，保存会覆盖原记录") else s("支持补记以前的日子"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary
                 )
@@ -156,7 +157,7 @@ fun SelfDisciplineCheckinScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (habit) "一键打卡：今天已完成" else "一键打卡：今天符合目标",
+                        if (habit) s("一键打卡：今天已完成") else s("一键打卡：今天符合目标"),
                         fontSize = TextSizes.Body,
                         fontWeight = FontWeight.Medium,
                         color = QingJiGreen
@@ -168,7 +169,7 @@ fun SelfDisciplineCheckinScreen(
             // 详细打卡
             SectionCard {
                 Text(
-                    "今日状态",
+                    s("今日状态"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -177,7 +178,7 @@ fun SelfDisciplineCheckinScreen(
                 StatusSegmented(selected = status, onSelect = { status = it }, habit = habit)
                 Spacer(Modifier.height(16.dp))
 
-                Text("情绪（可选）", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("情绪（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.MOODS,
@@ -186,12 +187,12 @@ fun SelfDisciplineCheckinScreen(
                     customKey = SelfDisciplineContracts.SETTING_CUSTOM_MOODS,
                     vm = vm,
                     single = true,
-                    addLabel = "新增情绪"
+                    addLabel = s("新增情绪")
                 )
                 Spacer(Modifier.height(16.dp))
 
                 if (!habit) {
-                Text("冲动程度（可选）", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("冲动程度（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 LevelPicker(
                     level = urgeLevel,
@@ -200,7 +201,7 @@ fun SelfDisciplineCheckinScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
-                Text("主要诱因（可选，多选）", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("主要诱因（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.TRIGGERS,
@@ -208,11 +209,11 @@ fun SelfDisciplineCheckinScreen(
                     onSelectedChange = { triggers = it },
                     customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
                     vm = vm,
-                    addLabel = "新增诱因"
+                    addLabel = s("新增诱因")
                 )
                 Spacer(Modifier.height(16.dp))
 
-                Text("应对方式（可选，多选）", fontSize = TextSizes.Body, color = TextPrimary)
+                Text(s("应对方式（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.COPING_METHODS,
@@ -220,16 +221,16 @@ fun SelfDisciplineCheckinScreen(
                     onSelectedChange = { coping = it },
                     customKey = SelfDisciplineContracts.SETTING_CUSTOM_COPING,
                     vm = vm,
-                    addLabel = "新增应对方式"
+                    addLabel = s("新增应对方式")
                 )
                 Spacer(Modifier.height(16.dp))
 
                 }
                 LabeledTextField(
-                    label = "备注（可选）",
+                    label = s("备注（可选）"),
                     value = note,
                     onValueChange = { note = it },
-                    hint = "今天想记点什么",
+                    hint = s("今天想记点什么"),
                     singleLine = false,
                     minLines = 3
                 )
@@ -237,7 +238,7 @@ fun SelfDisciplineCheckinScreen(
 
             Spacer(Modifier.height(14.dp))
             PrimaryButton(
-                text = if (saving) "保存中…" else "保存打卡",
+                text = if (saving) s("保存中…") else s("保存打卡"),
                 enabled = !saving,
                 onClick = { save() }
             )
@@ -252,7 +253,7 @@ fun SelfDisciplineCheckinScreen(
                         .padding(vertical = 12.dp),
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    Text("删除这一天记录", fontSize = TextSizes.Body, color = TextSecondary)
+                    Text(s("删除这一天记录"), fontSize = TextSizes.Body, color = TextSecondary)
                 }
             }
             Spacer(Modifier.height(Dimens.FabSpace))
@@ -272,9 +273,9 @@ fun SelfDisciplineCheckinScreen(
 
     if (showDeleteDialog) {
         AppDialog(
-            title = "删除这天的打卡？",
+            title = s("删除这天的打卡？"),
             onDismiss = { showDeleteDialog = false },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 scope.launch {
@@ -285,7 +286,7 @@ fun SelfDisciplineCheckinScreen(
             }
         ) {
             Text(
-                "只删掉这一天，其他日子的记录不受影响。",
+                s("只删掉这一天，其他日子的记录不受影响。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )

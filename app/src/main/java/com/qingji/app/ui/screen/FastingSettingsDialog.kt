@@ -37,6 +37,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 
 /** 断食设置：启用、方案、进食窗口。 */
@@ -57,8 +58,8 @@ internal fun FastingSettingsDialog(
     val daySet = fastingDays.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "轻断食设置",
-        confirmText = "保存",
+        title = s("轻断食设置"),
+        confirmText = s("保存"),
         onConfirm = {
             onSave(enabled, planHours, startMinute, endMinute, fastingDays, phaseAlert)
         },
@@ -81,20 +82,20 @@ internal fun FastingSettingsDialog(
                     Text(text = "⏱", fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "启用轻断食",
+                        text = s("启用轻断食"),
                         fontSize = 15.sp,
                         color = TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = if (enabled) "已开启" else "未开启",
+                        text = if (enabled) s("已开启") else s("未开启"),
                         fontSize = 12.sp,
                         color = if (enabled) QingJiGreen else TextSecondary
                     )
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Text(text = "方案", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("方案"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 FastingRules.PLANS.chunked(3).forEach { rowPlans ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,14 +133,14 @@ internal fun FastingSettingsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // v1.0.3：生效周期（周几多选，默认全选）
-                Text(text = "生效周期", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("生效周期"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("一" to 1, "二" to 2, "三" to 3, "四" to 4, "五" to 5, "六" to 6, "日" to 7)
+                    listOf(s("一") to 1, s("二") to 2, s("三") to 3, s("四") to 4, s("五") to 5, s("六") to 6, s("日") to 7)
                         .forEach { (label, day) ->
                             val on = day in daySet
                             Text(
-                                text = label,
+                                text = s(label),
                                 fontSize = 13.sp,
                                 color = if (on) QingJiGreenDark else TextSecondary,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -170,25 +171,25 @@ internal fun FastingSettingsDialog(
                     Text(text = "🔔", fontSize = 16.sp)
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "时段切换提醒", fontSize = 15.sp, color = TextPrimary)
+                        Text(text = s("时段切换提醒"), fontSize = 15.sp, color = TextPrimary)
                         Text(
-                            text = "到进食开始、断食开始的时间点提醒你一声",
+                            text = s("到进食开始、断食开始的时间点提醒你一声"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
                     }
                     Text(
-                        text = if (phaseAlert) "已开启" else "未开启",
+                        text = if (phaseAlert) s("已开启") else s("未开启"),
                         fontSize = 12.sp,
                         color = if (phaseAlert) QingJiGreen else TextSecondary
                     )
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text(text = "断食时间", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("断食时间"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 TimeAdjustRow(
-                    label = "断食开始时间",
+                    label = s("断食开始时间"),
                     minute = endMinute,
                     onMinus = { endMinute = (endMinute - 30 + 1440) % 1440 },
                     onPlus = { endMinute = (endMinute + 30) % 1440 }
@@ -206,7 +207,7 @@ internal fun FastingSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "可进食时间",
+                        text = s("可进食时间"),
                         fontSize = 13.sp,
                         color = TextSecondary,
                         modifier = Modifier.weight(1f)
@@ -224,8 +225,8 @@ internal fun FastingSettingsDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "结束时间按方案自动对标（${FastingRules.planLabel(planHours)} 即 ${planHours} 小时后），不可修改。" +
-                        "窗口外的时段就是断食期，跨零点也能算。",
+                    text = s("结束时间按方案自动对标（") + (FastingRules.planLabel(planHours)) + s(" 即 ") + (planHours) + s(" 小时后），不可修改。") +
+                        s("窗口外的时段就是断食期，跨零点也能算。"),
                     fontSize = 10.sp,
                     color = TextSecondary
                 )
@@ -249,7 +250,7 @@ internal fun TimeAdjustRow(
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+        Text(text = s(label), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
         TimeStepButton("−", onMinus)
         Text(
             text = FastingRules.minuteLabel(minute),

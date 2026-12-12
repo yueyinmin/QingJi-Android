@@ -42,6 +42,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import com.qingji.app.ui.i18n.s
 
 /**
  * 历史日历（SD-008）。
@@ -85,7 +86,7 @@ fun SelfDisciplineHistoryScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "历史记录", onBack = onBack)
+        PageTopBar(title = s("历史记录"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -112,7 +113,7 @@ fun SelfDisciplineHistoryScreen(
             Spacer(Modifier.height(12.dp))
             SectionCard {
                 Text(
-                    "本月概览",
+                    s("本月概览"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -122,13 +123,13 @@ fun SelfDisciplineHistoryScreen(
                 val offTarget = monthCheckins.count { it.status == SelfDisciplineContracts.STATUS_OFF_TARGET }
                 val skipped = monthCheckins.count { it.status == SelfDisciplineContracts.STATUS_SKIP }
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    MonthStat("$onTarget", "符合", Modifier.weight(1f))
-                    MonthStat("$offTarget", "偏离", Modifier.weight(1f))
-                    MonthStat("$skipped", "暂不记录", Modifier.weight(1f))
+                    MonthStat("$onTarget", s("符合"), Modifier.weight(1f))
+                    MonthStat("$offTarget", s("偏离"), Modifier.weight(1f))
+                    MonthStat("$skipped", s("暂不记录"), Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "点日历上的任意一天，可以看当天的打卡和冲动记录。",
+                    s("点日历上的任意一天，可以看当天的打卡和冲动记录。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary
                 )
@@ -158,7 +159,7 @@ private fun SelfDisciplineUrgeEntity.localDate(): LocalDate =
 private fun MonthStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, fontSize = TextSizes.CardTitle, fontWeight = FontWeight.Bold, color = QingJiGreen)
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
     }
 }
 
@@ -174,18 +175,18 @@ private fun DayDetailSheet(
     AppBottomSheet(
         title = date.displayCn(includeYear = true),
         subtitle = when {
-            isBeforeGoal -> "这天在目标开始之前，不算有效日期"
-            deviationPeriods.isNotEmpty() -> "这天记录了目标偏离"
-            checkin == null -> "这天没有记录"
+            isBeforeGoal -> s("这天在目标开始之前，不算有效日期")
+            deviationPeriods.isNotEmpty() -> s("这天记录了目标偏离")
+            checkin == null -> s("这天没有记录")
             else -> statusLabelOf(checkin.status)
         },
-        confirmText = "知道了",
+        confirmText = s("知道了"),
         onConfirm = {},
         onDismiss = onDismiss
     ) {
         if (checkin == null && urgesOfDay.isEmpty() && deviationPeriods.isEmpty()) {
             Text(
-                if (isBeforeGoal) "目标还没开始，这天不参与统计。" else "这天没有打卡，也没有冲动记录。",
+                if (isBeforeGoal) s("目标还没开始，这天不参与统计。") else s("这天没有打卡，也没有冲动记录。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -194,7 +195,7 @@ private fun DayDetailSheet(
 
         if (deviationPeriods.isNotEmpty()) {
             Text(
-                "目标偏离记录：这天的偏离结束了当轮周期",
+                s("目标偏离记录：这天的偏离结束了当轮周期"),
                 fontSize = TextSizes.Body,
                 color = DangerRed
             )
@@ -203,38 +204,38 @@ private fun DayDetailSheet(
 
         if (checkin != null) {
             Text(
-                "状态：${statusLabelOf(checkin.status)}",
+                s("状态：") + (statusLabelOf(checkin.status)),
                 fontSize = TextSizes.Body,
                 color = TextPrimary
             )
             if (checkin.mood.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text("情绪：${checkin.mood}", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("情绪：") + s(checkin.mood), fontSize = TextSizes.Body, color = TextSecondary)
             }
             if (checkin.urgeLevel > 0) {
                 Spacer(Modifier.height(6.dp))
-                Text("冲动程度：${checkin.urgeLevel} 级", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("冲动程度：") + (checkin.urgeLevel) + s(" 级"), fontSize = TextSizes.Body, color = TextSecondary)
             }
             val triggers = SelfDisciplineContracts.splitCsv(checkin.triggers)
             if (triggers.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text("诱因：${triggers.joinToString("、")}", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("诱因：") + triggers.joinToString("、") { s(it) }, fontSize = TextSizes.Body, color = TextSecondary)
             }
             val coping = SelfDisciplineContracts.splitCsv(checkin.copingMethods)
             if (coping.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
-                Text("应对：${coping.joinToString("、")}", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("应对：") + coping.joinToString("、") { s(it) }, fontSize = TextSizes.Body, color = TextSecondary)
             }
             if (checkin.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
-                Text("备注：${checkin.note}", fontSize = TextSizes.Body, color = TextSecondary)
+                Text(s("备注：") + (checkin.note), fontSize = TextSizes.Body, color = TextSecondary)
             }
         }
 
         if (urgesOfDay.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "这天的冲动记录（${urgesOfDay.size} 次）",
+                s("这天的冲动记录（") + (urgesOfDay.size) + s(" 次）"),
                 fontSize = TextSizes.Body,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
@@ -243,10 +244,10 @@ private fun DayDetailSheet(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     buildString {
-                        append("强度 ${u.intensity} 级")
-                        if (u.trigger.isNotBlank()) append(" · 诱因 ${u.trigger}")
-                        if (u.copingMethod.isNotBlank()) append(" · 应对 ${u.copingMethod}")
-                        if (u.resolved) append(" · 已缓解")
+                        append(s("强度 ") + (u.intensity) + s(" 级"))
+                        if (u.trigger.isNotBlank()) append(s(" · 诱因 ") + (u.trigger))
+                        if (u.copingMethod.isNotBlank()) append(s(" · 应对 ") + (u.copingMethod))
+                        if (u.resolved) append(s(" · 已缓解"))
                     },
                     fontSize = TextSizes.Caption,
                     color = TextSecondary

@@ -50,6 +50,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import com.qingji.app.ui.components.LegendDot
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -71,15 +73,18 @@ fun statusColorOf(status: String): Color = when (status) {
 
 /** 状态中文名；空值返回「未记录」。 */
 fun statusLabelOf(status: String?): String = when (status) {
-    SelfDisciplineContracts.STATUS_ON_TARGET -> "符合目标"
-    SelfDisciplineContracts.STATUS_OFF_TARGET -> "目标偏离"
-    SelfDisciplineContracts.STATUS_SKIP -> "暂不记录"
-    else -> "未记录"
+    SelfDisciplineContracts.STATUS_ON_TARGET -> sNow("符合目标")
+    SelfDisciplineContracts.STATUS_OFF_TARGET -> sNow("目标偏离")
+    SelfDisciplineContracts.STATUS_SKIP -> sNow("暂不记录")
+    else -> sNow("未记录")
 }
 
 /** 日期显示成「11月13日」，需要时带年份。 */
 fun LocalDate.displayCn(includeYear: Boolean = false): String =
-    if (includeYear) "${year}年${monthValue}月${dayOfMonth}日" else "${monthValue}月${dayOfMonth}日"
+    if (com.qingji.app.ui.i18n.UiLang.current == "en") {
+        val months = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+        if (includeYear) "${months[monthValue - 1]} $dayOfMonth, $year" else "${months[monthValue - 1]} $dayOfMonth"
+    } else if (includeYear) "" + (year) + sNow("年") + (monthValue) + sNow("月") + (dayOfMonth) + sNow("日") else "" + (monthValue) + sNow("月") + (dayOfMonth) + sNow("日")
 
 /** 当前进度所处的下一个里程碑。 */
 val MILESTONES = listOf(1, 3, 7, 14, 30, 60, 90)
@@ -114,8 +119,8 @@ fun MilestoneTimeline(currentDays: Int, modifier: Modifier = Modifier) {
         ThinProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(
-            if (currentDays >= MILESTONES.last()) "已达成全部里程碑 🎉"
-            else "下一个里程碑：${next} 天（还差 ${next - currentDays} 天）",
+            if (currentDays >= MILESTONES.last()) s("已达成全部里程碑 🎉")
+            else s("下一个里程碑：") + (next) + s(" 天（还差 ") + (next - currentDays) + s(" 天）"),
             fontSize = TextSizes.Tiny, color = TextSecondary
         )
     }
@@ -150,7 +155,7 @@ fun MultiSelectChips(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    opt,
+                    s(opt),
                     fontSize = TextSizes.Body,
                     color = if (on) CardWhite else TextPrimary
                 )
@@ -168,13 +173,13 @@ fun StatusSegmented(
     habit: Boolean = false
 ) {
     val items = if (habit) listOf(
-        SelfDisciplineContracts.STATUS_ON_TARGET to "已完成",
-        SelfDisciplineContracts.STATUS_OFF_TARGET to "未完成",
-        SelfDisciplineContracts.STATUS_SKIP to "暂不记录"
+        SelfDisciplineContracts.STATUS_ON_TARGET to s("已完成"),
+        SelfDisciplineContracts.STATUS_OFF_TARGET to s("未完成"),
+        SelfDisciplineContracts.STATUS_SKIP to s("暂不记录")
     ) else listOf(
-        SelfDisciplineContracts.STATUS_ON_TARGET to "符合目标",
-        SelfDisciplineContracts.STATUS_OFF_TARGET to "目标偏离",
-        SelfDisciplineContracts.STATUS_SKIP to "暂不记录"
+        SelfDisciplineContracts.STATUS_ON_TARGET to s("符合目标"),
+        SelfDisciplineContracts.STATUS_OFF_TARGET to s("目标偏离"),
+        SelfDisciplineContracts.STATUS_SKIP to s("暂不记录")
     )
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (token, label) ->
@@ -233,9 +238,9 @@ fun LevelPicker(
 @Composable
 fun SelfDisciplineLegend(modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.Center) {
-        LegendDot("符合", QingJiGreen, dotSize = 9.dp, horizontalPadding = 6.dp)
-        LegendDot("偏离", DangerRed, dotSize = 9.dp, horizontalPadding = 6.dp)
-        LegendDot("未记录", DividerColor, dotSize = 9.dp, horizontalPadding = 6.dp)
+        LegendDot(s("符合"), QingJiGreen, dotSize = 9.dp, horizontalPadding = 6.dp)
+        LegendDot(s("偏离"), DangerRed, dotSize = 9.dp, horizontalPadding = 6.dp)
+        LegendDot(s("未记录"), DividerColor, dotSize = 9.dp, horizontalPadding = 6.dp)
     }
 }
 
@@ -257,9 +262,9 @@ fun DatePickerSheet(
     var selected by remember { mutableStateOf(initial) }
 
     AppBottomSheet(
-        title = "选择日期",
-        subtitle = if (minDate != null) "可选 ${minDate.displayCn()} 至今天" else "只能选择今天及以前的日期",
-        confirmText = "确定",
+        title = s("选择日期"),
+        subtitle = if (minDate != null) s("可选 ") + (minDate.displayCn()) + s(" 至今天") else s("只能选择今天及以前的日期"),
+        confirmText = s("确定"),
         // 月历有 6 行格子，半屏放不下，直接整屏展开
         skipPartiallyExpanded = true,
         onConfirm = { onPick(selected) },
@@ -268,20 +273,20 @@ fun DatePickerSheet(
         // 月份切换：和训练月历保持同一套「上个月 / 下个月」文字，视觉统一
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "${month.year} 年 ${month.monthValue} 月",
+                text = "" + (month.year) + s(" 年 ") + (month.monthValue) + s(" 月"),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                "上个月", fontSize = TextSizes.Caption, color = QingJiGreen,
+                s("上个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier
                     .clickable { month = month.minusMonths(1) }
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
             Text(
-                "下个月", fontSize = TextSizes.Caption, color = QingJiGreen,
+                s("下个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier
                     .clickable {
                         val next = month.plusMonths(1)
@@ -293,9 +298,9 @@ fun DatePickerSheet(
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { d ->
+            listOf(s("一"), s("二"), s("三"), s("四"), s("五"), s("六"), s("日")).forEach { d ->
                 Text(
-                    text = d,
+                    text = s(d),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary,
                     textAlign = TextAlign.Center,
@@ -351,7 +356,7 @@ fun DatePickerSheet(
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "已选择：${selected.displayCn(includeYear = true)}",
+            s("已选择：") + (selected.displayCn(includeYear = true)),
             fontSize = TextSizes.Tiny,
             color = TextSecondary
         )
@@ -422,7 +427,7 @@ fun EditableChips(
         Spacer(Modifier.height(8.dp))
         if (!showInput) {
             Text(
-                text = "＋ $addLabel",
+                text = "＋ " + s(addLabel),
                 fontSize = TextSizes.Caption,
                 color = QingJiGreen,
                 modifier = Modifier
@@ -437,7 +442,7 @@ fun EditableChips(
                     value = input,
                     onValueChange = { input = it },
                     singleLine = true,
-                    placeholder = { Text("写下你自己的选项", fontSize = TextSizes.Caption, color = TextSecondary) },
+                    placeholder = { Text(s("写下你自己的选项"), fontSize = TextSizes.Caption, color = TextSecondary) },
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = TextSizes.Body),
                     shape = RoundedCornerShape(Dimens.ItemCorner),
                     colors = TextFieldDefaults.colors(
@@ -451,7 +456,7 @@ fun EditableChips(
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    "添加",
+                    s("添加"),
                     fontSize = TextSizes.Body,
                     color = if (input.isBlank()) TextSecondary else QingJiGreen,
                     modifier = Modifier
