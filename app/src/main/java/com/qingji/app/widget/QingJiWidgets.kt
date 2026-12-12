@@ -42,6 +42,7 @@ import com.qingji.app.MainActivity
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.WeightUnit
 import kotlinx.coroutines.flow.first
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -100,6 +101,7 @@ private suspend fun loadWidgetAppearance(context: Context): WidgetAppearance = t
     // 工单 B2：走进程级缓存，避免 provideGlance 主线程冷读 DataStore。
     // 设置写入后 SettingsViewModel 会 invalidate，保证最终一致。
     val s = WidgetSettingsCache.get(context)
+    com.qingji.app.ui.i18n.UiLang.current = s.uiLanguage
     WidgetAppearance(
         alphaPercent = s.widgetAlpha,
         showWater = s.widgetShowWater,
@@ -119,13 +121,13 @@ private suspend fun loadWidgetData(context: Context): WidgetData = WidgetSnapsho
  * - 当天快照：显示"最近成功 HH:mm"，超过阈值则标注"数据较旧"。
  */
 private fun staleLabel(data: WidgetData): String {
-    if (!data.hasSnapshot) return "数据暂不可用 · 打开 App 后再看"
+    if (!data.hasSnapshot) return sNow("数据暂不可用 · 打开 App 后再看")
     val time = java.time.Instant.ofEpochMilli(data.snapshotAt)
         .atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
     return when (WidgetSnapshotRepo.freshnessOf(data)) {
-        WidgetSnapshotRepo.Freshness.STALE -> "数据较旧 · 最近成功 $time"
-        else -> "数据暂不可用 · 最近成功 $time"
+        WidgetSnapshotRepo.Freshness.STALE -> sNow("数据较旧 · 最近成功 ") + (time)
+        else -> sNow("数据暂不可用 · 最近成功 ") + (time)
     }
 }
 
@@ -180,7 +182,7 @@ class QuickRecordWidget : GlanceAppWidget() {
             ) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
                     Text(
-                        text = WidgetSpec.LABEL_QUICK_TITLE,
+                        text = sNow(WidgetSpec.LABEL_QUICK_TITLE),
                         style = TextStyle(
                             color = textColor(palette.sub),
                             fontSize = 11.sp,
@@ -270,7 +272,7 @@ private fun QuickTile(
         )
         Spacer(GlanceModifier.height(WidgetSpec.QUICK_ICON_LABEL_GAP_DP.dp))
         Text(
-            text = label,
+            text = sNow(label),
             style = TextStyle(
                 color = textColor(palette.text),
                 fontSize = WidgetSpec.QUICK_LABEL_SP.sp
@@ -323,7 +325,7 @@ class OverviewWidget : GlanceAppWidget() {
                         // 标题行（4×2 起就带目标胶囊）
                         Row(modifier = GlanceModifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Vertical.CenterVertically) {
-                            Text(WidgetSpec.LABEL_REMAINING,
+                            Text(sNow(WidgetSpec.LABEL_REMAINING),
                                 style = TextStyle(color = textColor(palette.text),
                                     fontSize = if (tiny) 11.sp else 12.sp, fontWeight = FontWeight.Medium))
                             Spacer(GlanceModifier.defaultWeight())
@@ -331,7 +333,7 @@ class OverviewWidget : GlanceAppWidget() {
                                 Box(modifier = GlanceModifier.background(ColorProvider(palette.greenLight))
                                     .cornerRadius(999.dp).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                     Text(when (data.goalMode) {
-                                        "gain" -> "增肌"; "keep" -> "保持"; else -> "减脂"
+                                        "gain" -> sNow("增肌"); "keep" -> sNow("保持"); else -> sNow("减脂")
                                     }, style = TextStyle(color = textColor(palette.green), fontSize = 8.sp))
                                 }
                             }
@@ -353,7 +355,7 @@ class OverviewWidget : GlanceAppWidget() {
                                 fontSize = if (withWater) 32.sp else if (tiny) 26.sp else 28.sp,
                                 fontWeight = FontWeight.Bold))
                             Spacer(GlanceModifier.width(3.dp))
-                            Text(WidgetSpec.LABEL_KCAL_UNIT,
+                            Text(sNow(WidgetSpec.LABEL_KCAL_UNIT),
                                 style = TextStyle(color = textColor(palette.text), fontSize = 12.sp),
                                 modifier = GlanceModifier.padding(bottom = 3.dp))
                             if (showEaten && !withWater) {
@@ -383,22 +385,22 @@ class OverviewWidget : GlanceAppWidget() {
                         if (!tiny && data.hasSnapshot) {
                             if (withWater) {
                                 Spacer(GlanceModifier.height(7.dp))
-                                Text("营养素 (g)", style = TextStyle(color = textColor(palette.text),
+                                Text(sNow("营养素 (g)"), style = TextStyle(color = textColor(palette.text),
                                     fontSize = 10.sp, fontWeight = FontWeight.Medium))
                             }
                             Spacer(GlanceModifier.height(if (withWater) 4.dp else 5.dp))
                             val track = WidgetLayout.macroTrackWidth(size.width)
                             Row(modifier = GlanceModifier.fillMaxWidth()) {
-                                TodayMacro(if (withWater) "蛋白质" else "蛋白",
+                                TodayMacro(if (withWater) sNow("蛋白质") else sNow("蛋白"),
                                     data.proteinCurrent, data.proteinGoal, data.dietState, data.goalConfigured,
                                     palette.macroProtein, track, GlanceModifier.defaultWeight(), palette,
                                     compact = !withWater)
                                 Spacer(GlanceModifier.width(WidgetSpec.MACRO_GAP_DP.dp))
-                                TodayMacro("碳水", data.carbCurrent, data.carbGoal, data.dietState, data.goalConfigured,
+                                TodayMacro(sNow("碳水"), data.carbCurrent, data.carbGoal, data.dietState, data.goalConfigured,
                                     palette.macroCarb, track, GlanceModifier.defaultWeight(), palette,
                                     compact = !withWater)
                                 Spacer(GlanceModifier.width(WidgetSpec.MACRO_GAP_DP.dp))
-                                TodayMacro("脂肪", data.fatCurrent, data.fatGoal, data.dietState, data.goalConfigured,
+                                TodayMacro(sNow("脂肪"), data.fatCurrent, data.fatGoal, data.dietState, data.goalConfigured,
                                     palette.macroFat, track, GlanceModifier.defaultWeight(), palette,
                                     compact = !withWater)
                             }
@@ -411,7 +413,7 @@ class OverviewWidget : GlanceAppWidget() {
                             horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                             Image(
                                 provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f)),
-                                contentDescription = "饮水 ${data.waterMl}/${data.waterGoalMl} 毫升",
+                                contentDescription = sNow("饮水 ") + (data.waterMl) + "/" + (data.waterGoalMl) + sNow(" 毫升"),
                                 modifier = GlanceModifier.size(width = 54.dp, height = 130.dp)
                                     // V3.0：改为进入首页并打开记录饮水弹窗（原静默+200ml 用户以为没反应）
                                     .clickable(jumpAction(context, WidgetRefresher.TARGET_WATER))
@@ -429,11 +431,11 @@ class OverviewWidget : GlanceAppWidget() {
 
 /** 今日剩余投影的 stale 文案：安全降级不伪造实时。 */
 private fun todayStaleLabel(d: TodayRemainingWidgetData): String {
-    if (!d.hasSnapshot) return WidgetSpec.LABEL_STALE_TODAY
+    if (!d.hasSnapshot) return sNow(WidgetSpec.LABEL_STALE_TODAY)
     val time = java.time.Instant.ofEpochMilli(d.snapshotAt)
         .atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return "数据较旧 · 最近成功 $time"
+    return sNow("数据较旧 · 最近成功 ") + (time)
 }
 
 /**
@@ -459,7 +461,7 @@ private fun TodayMacro(
     val progress = todayMacroProgress(state, goalConfigured, current, goal)
     val barH = if (compact) 3.dp else WidgetSpec.MACRO_BAR_HEIGHT_DP.dp
     Column(modifier = modifier) {
-        Text(label, style = TextStyle(color = textColor(palette.sub),
+        Text(sNow(label), style = TextStyle(color = textColor(palette.sub),
             fontSize = if (compact) 9.sp else 10.sp))
         Text(if (progress == null) "--" else "$current",
             style = TextStyle(color = textColor(palette.text),
@@ -505,7 +507,7 @@ class WeightWidget : GlanceAppWidget() {
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = WidgetSpec.LABEL_CURRENT_WEIGHT,
+                            text = sNow(WidgetSpec.LABEL_CURRENT_WEIGHT),
                             style = TextStyle(color = textColor(palette.sub), fontSize = 11.sp)
                         )
                         if (data.stale) {
@@ -516,7 +518,7 @@ class WeightWidget : GlanceAppWidget() {
                         }
                         Text(
                             text = if (!appearance.showWeight) {
-                                WidgetSpec.LABEL_WEIGHT_HIDDEN
+                                sNow(WidgetSpec.LABEL_WEIGHT_HIDDEN)
                             } else if (data.weightState == ItemState.FAILED) {
                                 // P0：读体重失败 → --；无记录(EMPTY) → 原来的「还没有记录」，不显示 0kg。
                                 "--"
@@ -524,7 +526,7 @@ class WeightWidget : GlanceAppWidget() {
                                 itemText(data.weightState,
                                     data.latestWeight?.let {
                                         WeightUnit.formatWithSymbol(it, data.unit)
-                                    } ?: WidgetSpec.LABEL_WEIGHT_EMPTY)
+                                    } ?: sNow(WidgetSpec.LABEL_WEIGHT_EMPTY))
                             },
                             style = TextStyle(
                                 color = textColor(
@@ -553,7 +555,7 @@ class WeightWidget : GlanceAppWidget() {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = WidgetSpec.LABEL_RECORD,
+                            text = sNow(WidgetSpec.LABEL_RECORD),
                             style = TextStyle(
                                 color = textColor(palette.green),
                                 fontSize = 12.sp,
@@ -603,7 +605,7 @@ class BodyWidget : GlanceAppWidget() {
                     // 标题独占一行：轮盘不再放这里（原 V2.7 把标题行撑到 36dp，
                     // 整块内容超高，底部 BMI/体脂的第三行小字被卡片裁切）。
                     // 轮盘下移到体重行，与体重数字持平；体脂率仍在下方双栏右侧，正好落在轮盘下。
-                    Text("身体数据", style = TextStyle(color = textColor(palette.text),
+                    Text(sNow("身体数据"), style = TextStyle(color = textColor(palette.text),
                         fontSize = 12.sp, fontWeight = FontWeight.Medium))
                     if (data.stale) {
                         Spacer(GlanceModifier.height(3.dp))
@@ -612,7 +614,7 @@ class BodyWidget : GlanceAppWidget() {
                     Spacer(GlanceModifier.height(if (compact) 3.dp else 6.dp))
 
                     if (!data.canShowBody) {
-                        Text(if (data.stale && !data.hasSnapshot) WidgetSpec.LABEL_NO_DATA else WidgetSpec.LABEL_WEIGHT_EMPTY,
+                        Text(sNow(if (data.stale && !data.hasSnapshot) WidgetSpec.LABEL_NO_DATA else WidgetSpec.LABEL_WEIGHT_EMPTY),
                             style = TextStyle(color = textColor(palette.sub), fontSize = 12.sp))
                     } else {
                         // 体重 + 目标在左列；轮盘放大后放右列、与体重数字垂直居中持平。
@@ -630,7 +632,7 @@ class BodyWidget : GlanceAppWidget() {
                                         modifier = GlanceModifier.padding(bottom = 4.dp))
                                 }
                                 Spacer(GlanceModifier.height(3.dp))
-                                Text("目标 " + if (data.targetWeight > 0) WeightUnit.format(data.targetWeight, data.unit) else "--",
+                                Text(sNow("目标 ") + if (data.targetWeight > 0) WeightUnit.format(data.targetWeight, data.unit) else "--",
                                     style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                             }
                             Spacer(GlanceModifier.width(6.dp))
@@ -652,12 +654,12 @@ class BodyWidget : GlanceAppWidget() {
                             }
                             Spacer(GlanceModifier.height(3.dp))
                             val dir = when (data.goalDirection) {
-                                com.qingji.app.domain.BodyMetricsCalculator.GoalDirection.GAIN -> "增重"
-                                com.qingji.app.domain.BodyMetricsCalculator.GoalDirection.MAINTAIN -> "维持"
-                                else -> "减重"
+                                com.qingji.app.domain.BodyMetricsCalculator.GoalDirection.GAIN -> sNow("增重")
+                                com.qingji.app.domain.BodyMetricsCalculator.GoalDirection.MAINTAIN -> sNow("维持")
+                                else -> sNow("减重")
                             }
-                            Text(if (data.goalReached) "${dir}目标已达成" else
-                                "${dir}目标 ${(p * 100).toInt()}% · 还差 ${WeightUnit.format(data.remainToTarget, data.unit)} ${WeightUnit.symbol(data.unit)}",
+                            Text(if (data.goalReached) sNow(dir) + sNow("目标已达成") else
+                                "" + (dir) + sNow("目标 ") + ((p * 100).toInt()) + sNow("% · 还差 ") + (WeightUnit.format(data.remainToTarget, data.unit)) + " " + (WeightUnit.symbol(data.unit)),
                                 style = TextStyle(color = textColor(palette.sub), fontSize = 9.sp))
                         }
 
@@ -672,7 +674,7 @@ class BodyWidget : GlanceAppWidget() {
                         Row(modifier = GlanceModifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Vertical.CenterVertically) {
                             Column(modifier = GlanceModifier.defaultWeight()) {
-                                Text("体脂率", style = TextStyle(color = textColor(palette.sub), fontSize = dualLabelSp))
+                                Text(sNow("体脂率"), style = TextStyle(color = textColor(palette.sub), fontSize = dualLabelSp))
                                 Text(if (data.bodyFat != null) "${String.format("%.1f", data.bodyFat)}%" else "--",
                                     style = TextStyle(color = textColor(palette.text),
                                         fontSize = dualValueSp, fontWeight = FontWeight.Bold))
@@ -686,14 +688,14 @@ class BodyWidget : GlanceAppWidget() {
                                 Text(if (data.bmi > 0) String.format("%.1f", data.bmi) else "--",
                                     style = TextStyle(color = textColor(bmiColor(data.bmiCategory, palette)),
                                         fontSize = dualValueSp, fontWeight = FontWeight.Bold))
-                                Text(data.bmiCategory.ifBlank { "--" },
+                                Text(sNow(data.bmiCategory.ifBlank { "--" }),
                                     style = TextStyle(color = textColor(bmiColor(data.bmiCategory, palette)), fontSize = dualLabelSp))
                             }
                         }
                         if (full || wide) {
                             Spacer(GlanceModifier.height(6.dp))
-                            Text("最近记录 " + (data.latestRecordDate?.toString() ?: "--") +
-                                " · 共 ${data.recordCount} 次",
+                            Text(sNow("最近记录 ") + (data.latestRecordDate?.toString() ?: "--") +
+                                sNow(" · 共 ") + (data.recordCount) + sNow(" 次"),
                                 style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                         }
                     }
@@ -705,19 +707,19 @@ class BodyWidget : GlanceAppWidget() {
 
 /** 身体数据 stale 文案。 */
 private fun bodyStaleLabel(d: BodyDataWidgetData): String {
-    if (!d.hasSnapshot) return WidgetSpec.LABEL_STALE_WEIGHT
+    if (!d.hasSnapshot) return sNow(WidgetSpec.LABEL_STALE_WEIGHT)
     val time = java.time.Instant.ofEpochMilli(d.snapshotAt)
         .atZone(java.time.ZoneId.systemDefault())
         .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-    return "数据较旧 · 最近成功 $time"
+    return sNow("数据较旧 · 最近成功 ") + (time)
 }
 
 /** 体脂来源必须明确区分实测/估算，不能让用户误认。 */
 private fun bodyFatSourceLabel(source: String) = when (source) {
-    "measured" -> "实测"
-    "estimated" -> "估算 · 仅趋势参考"
-    "unsupported" -> "暂不支持估算"
-    else -> "完善资料后估算"
+    "measured" -> sNow("实测")
+    "estimated" -> sNow("估算 · 仅趋势参考")
+    "unsupported" -> sNow("暂不支持估算")
+    else -> sNow("完善资料后估算")
 }
 
 /** V2.3 高保真：生成水杯静态帧（与首页 WaterCup 同形状/配色，固定语义色不随主题）。 */

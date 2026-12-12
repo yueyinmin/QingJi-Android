@@ -2644,6 +2644,28 @@ private val EN: Map<String, String> = mapOf(
     "减脂模式下，目标体重要比现在轻一点" to "In fat-loss mode, target weight should be a bit lighter than now",
     "增肌模式下，目标体重要比现在重一点" to "In muscle-gain mode, target weight should be a bit heavier than now",
 
+    // ---------- 小组件 ----------
+    "数据暂不可用 · 打开 App 后再看" to "Data unavailable · open the app to view",
+    "数据较旧 · 最近成功 " to "Data may be stale · last updated ",
+    "数据暂不可用 · 最近成功 " to "Data unavailable · last updated ",
+    "增重" to "Gain",
+    "维持" to "Maintain",
+    "减重" to "Lose",
+    "目标已达成" to " goal reached",
+    "% · 还差 " to "% · ",
+    "最近记录 " to "Latest record ",
+    " · 共 " to " · ",
+    "实测" to "Measured",
+    "估算 · 仅趋势参考" to "Estimated · trend only",
+    "暂不支持估算" to "Estimation not supported",
+    "完善资料后估算" to "Complete profile to estimate",
+    "喝水" to "Water",
+    "已隐藏" to "Hidden",
+    "还没有记录" to "No records yet",
+    "数据暂不可用" to "Data unavailable",
+    "数据暂不可用 · 显示今天最近一次成功数据" to "Data unavailable · showing today's last successful data",
+    "数据暂不可用 · 今天的最近值" to "Data unavailable · today's latest value",
+
 )
 
 
