@@ -108,15 +108,15 @@ class ExerciseEntryRoutingTest {
     }
 
     @Test
-    fun reviewEntriesMovedFromHomeToProgress() {
+    fun reviewEntriesDailyHomeWeeklyProgress() {
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
-        assertFalse("首页今日记录不应再放复盘入口", home.contains("onOpenDailyReview"))
-        assertFalse("首页今日记录不应再显示复盘今日", home.contains("复盘今日"))
+        assertTrue("首页今日记录应有复盘今日入口", home.contains("onOpenDailyReview"))
+        assertTrue("首页应显示复盘今日", home.contains("复盘今日"))
 
         val progress = sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt")
-        assertTrue("进展页应有复盘今日入口", progress.contains("Text(\"复盘今日\""))
+        assertFalse("进展页不应再有复盘今日入口", progress.contains("Text(\"复盘今日\""))
         assertTrue("进展页应有复盘本周入口", progress.contains("Text(\"复盘本周\""))
-        assertTrue("复盘今日应传当天日期", progress.contains("onOpenDailyReview(AppClock.today())"))
+        assertTrue("复盘今日应传所选日期", home.contains("onOpenDailyReview(state.date)"))
     }
 
     @Test
