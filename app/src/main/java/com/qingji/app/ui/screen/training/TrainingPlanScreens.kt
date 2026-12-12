@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -120,7 +122,7 @@ fun TrainingPlanScreen(
     var showHistoryDatePicker by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "我的训练计划", onBack = onBack, actionText = "AI 管家", onAction = onOpenAiChat)
+        PageTopBar(title = s("我的训练计划"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -139,17 +141,17 @@ fun TrainingPlanScreen(
                     .background(QingJiGreenLight)
                     .padding(10.dp)
             ) {
-                Text(TrainingTemplateData.NOTICE, fontSize = TextSizes.Caption, color = QingJiGreen)
+                Text(s(TrainingTemplateData.NOTICE), fontSize = TextSizes.Caption, color = QingJiGreen)
             }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 当前启用 ----------
             SectionCard {
-                Text("当前计划", fontSize = TextSizes.CardTitle,
+                Text(s("当前计划"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 if (active == null) {
-                    Text("还没启用计划。选一个模板，或者自己排一周。",
+                    Text(s("还没启用计划。选一个模板，或者自己排一周。"),
                         fontSize = TextSizes.Body, color = TextSecondary)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -159,36 +161,36 @@ fun TrainingPlanScreen(
                         TextButton(onClick = {
                             renameTarget = active!!.uuid to active!!.name
                             renameInput = active!!.name
-                        }) { Text("重命名", fontSize = TextSizes.Caption, color = QingJiGreen) }
+                        }) { Text(s("重命名"), fontSize = TextSizes.Caption, color = QingJiGreen) }
                     }
                     Spacer(Modifier.height(10.dp))
                     days.sortedBy { it.weekday }.forEach { d ->
                         val count = planExercises.count { it.dayId == d.id }
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text(WEEKDAYS[d.weekday - 1], fontSize = TextSizes.Caption,
+                            Text(s(WEEKDAYS[d.weekday - 1]), fontSize = TextSizes.Caption,
                                 color = TextSecondary, modifier = Modifier.weight(1f))
                             Text(
-                                if (d.isRest) "休息" else "${d.title} · $count 个动作",
+                                if (d.isRest) s("休息") else "${d.title} · $count" + s(" 个动作"),
                                 fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(3f)
                             )
                             TextButton(onClick = {
                                 savedCopySource = d.weekday
                                 savedCopyTargets = emptySet()
-                            }) { Text("复制", fontSize = TextSizes.Caption, color = QingJiGreen) }
+                            }) { Text(s("复制"), fontSize = TextSizes.Caption, color = QingJiGreen) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { vm.deactivate(active!!.uuid) }) {
-                        Text("停用计划（会留在历史里）", fontSize = TextSizes.Caption, color = TextSecondary)
+                        Text(s("停用计划（会留在历史里）"), fontSize = TextSizes.Caption, color = TextSecondary)
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 7 类模板 ----------
-            Text("计划模板", fontSize = TextSizes.CardTitle,
+            Text(s("计划模板"), fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(8.dp))
             TrainingTemplateData.templates.forEach { t ->
@@ -202,7 +204,7 @@ fun TrainingPlanScreen(
                     Text(t.summary, fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        t.days.joinToString(" / ") { "${WEEKDAYS[it.weekday - 1]} ${it.title}" },
+                        t.days.joinToString(" / ") { sNow(WEEKDAYS[it.weekday - 1]) + " " + it.title },
                         fontSize = TextSizes.Tiny, color = QingJiGreen
                     )
                 }
@@ -211,7 +213,7 @@ fun TrainingPlanScreen(
 
             if (templates.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("我的训练日模板", fontSize = TextSizes.CardTitle,
+                Text(s("我的训练日模板"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 templates.forEach { t ->
@@ -220,16 +222,16 @@ fun TrainingPlanScreen(
                             Text(t.name, fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(1f))
                             TextButton(onClick = { vm.applyTemplate(t.uuid) }) {
-                                Text("套用", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("套用"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = {
                                 templateNameInput = t.name
                                 renamingTemplate = t
                             }) {
-                                Text("改名", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { deletingTemplate = t }) {
-                                Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                         }
                     }
@@ -238,7 +240,7 @@ fun TrainingPlanScreen(
             }
 
             PrimaryButton(
-                text = "自己排一周（自定义计划）",
+                text = s("自己排一周（自定义计划）"),
                 // QJ 训练联动：改为进独立全屏编辑页；原弹层入口保留兼容（见下方 showCustom）。
                 onClick = onOpenCustomEdit
             )
@@ -260,22 +262,22 @@ fun TrainingPlanScreen(
             }
             if (eligibleHistory.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("从历史训练生成", fontSize = TextSizes.CardTitle,
+                    Text(s("从历史训练生成"), fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary,
                         modifier = Modifier.weight(1f))
                     Text(
-                        text = if (historyFilterDate != null) "${historyFilterDate} ✕" else "按日期筛选",
+                        text = if (historyFilterDate != null) "${historyFilterDate} ✕" else s("按日期筛选"),
                         fontSize = TextSizes.Caption, color = QingJiGreen,
                         modifier = Modifier.clickable { showHistoryDatePicker = true }
                             .padding(4.dp)
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("把练过的一场动作安排存成计划副本，之后可随时启用；不影响历史记录。",
+                Text(s("把练过的一场动作安排存成计划副本，之后可随时启用；不影响历史记录。"),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 if (historyCandidates.isEmpty()) {
-                    Text("这天没有可生成的历史训练", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("这天没有可生成的历史训练"), fontSize = TextSizes.Caption, color = TextSecondary)
                 } else {
                     ExpandableHistoryList(
                         items = historyCandidates,
@@ -287,10 +289,10 @@ fun TrainingPlanScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(s.date.toString(), fontSize = TextSizes.Body, color = TextPrimary)
-                                    Text("${s.durationMinutes} 分钟", fontSize = TextSizes.Tiny, color = TextSecondary)
+                                    Text("${s.durationMinutes}" + s(" 分钟"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 }
                                 TextButton(onClick = { vm.saveHistoryAsTemplate(s) }) {
-                                    Text("存为我的计划", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                    Text(s("存为我的计划"), fontSize = TextSizes.Caption, color = QingJiGreen)
                                 }
                             }
                         }
@@ -305,7 +307,7 @@ fun TrainingPlanScreen(
             // 重新启用 / 删除 / source 关联全部原样保留。
             val history = plans.filter { !it.isActive }
             if (history.isNotEmpty()) {
-                Text("计划历史", fontSize = TextSizes.CardTitle,
+                Text(s("计划历史"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 ExpandableHistoryList(
@@ -320,21 +322,21 @@ fun TrainingPlanScreen(
                                 Text(p.name, fontSize = TextSizes.Body, color = TextPrimary)
                                 Text(
                                     when {
-                                        p.source.startsWith("template:") -> "来自模板"
-                                        p.source.startsWith("history:") -> "来自历史训练"
-                                        else -> "自定义"
+                                        p.source.startsWith("template:") -> s("来自模板")
+                                        p.source.startsWith("history:") -> s("来自历史训练")
+                                        else -> s("自定义")
                                     },
                                     fontSize = TextSizes.Tiny, color = TextSecondary)
                             }
                             TextButton(onClick = {
                                 renameTarget = p.uuid to p.name
                                 renameInput = p.name
-                            }) { Text("改名", fontSize = TextSizes.Caption, color = QingJiGreen) }
+                            }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen) }
                             TextButton(onClick = { vm.reactivate(p.uuid) }) {
-                                Text("重新启用", fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("重新启用"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { pendingDelete = p.uuid }) {
-                                Text("删除", fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                         }
                     }
@@ -357,42 +359,42 @@ fun TrainingPlanScreen(
     pendingTemplate?.let { id ->
         val t = TrainingTemplateData.byId(id)
         AppDialog(
-            title = "启用「${t?.name}」？",
-            confirmText = "启用",
+            title = s("启用「") + t?.name + s("」？"),
+            confirmText = s("启用"),
             onConfirm = {
                 vm.useTemplate(id)
                 pendingTemplate = null
             },
             onDismiss = { pendingTemplate = null }
         ) {
-            Text("当前计划会被停用并留在历史里，训练记录不受影响。\n${TrainingTemplateData.NOTICE}",
+            Text(s("当前计划会被停用并留在历史里，训练记录不受影响。\n") + s(TrainingTemplateData.NOTICE),
                 fontSize = 14.sp, color = TextPrimary)
         }
     }
 
     pendingDelete?.let { uuid ->
         AppDialog(
-            title = "删掉这份计划？",
-            confirmText = "删除",
+            title = s("删掉这份计划？"),
+            confirmText = s("删除"),
             danger = true,
             onConfirm = { vm.delete(uuid); pendingDelete = null },
             onDismiss = { pendingDelete = null }
         ) {
-            Text("只删计划安排，已经保存的训练记录不会动。", fontSize = 14.sp, color = TextPrimary)
+            Text(s("只删计划安排，已经保存的训练记录不会动。"), fontSize = 14.sp, color = TextPrimary)
         }
     }
 
     renameTarget?.let { (uuid, oldName) ->
         AppDialog(
-            title = "给计划改名",
-            confirmText = "保存",
+            title = s("给计划改名"),
+            confirmText = s("保存"),
             onConfirm = {
                 if (renameInput.trim().isNotBlank()) vm.rename(uuid, renameInput.trim())
                 renameTarget = null
             },
             onDismiss = { renameTarget = null }
         ) {
-            Text("原名称：$oldName", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("原名称：") + oldName, fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             BasicTextField(
                 value = renameInput,
@@ -405,15 +407,15 @@ fun TrainingPlanScreen(
                     .padding(10.dp)
             )
             Spacer(Modifier.height(6.dp))
-            Text("只改名字，历史训练记录与来源关联不受影响。",
+            Text(s("只改名字，历史训练记录与来源关联不受影响。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }
 
     renamingTemplate?.let { t ->
         AppDialog(
-            title = "给模板改名",
-            confirmText = "保存",
+            title = s("给模板改名"),
+            confirmText = s("保存"),
             onConfirm = {
                 if (templateNameInput.trim().isNotBlank()) vm.renameTemplate(t.uuid, templateNameInput.trim())
                 renamingTemplate = null
@@ -431,15 +433,15 @@ fun TrainingPlanScreen(
                     .padding(10.dp)
             )
             Spacer(Modifier.height(6.dp))
-            Text("只改模板名，已套用出来的计划不受影响。",
+            Text(s("只改模板名，已套用出来的计划不受影响。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }
 
     deletingTemplate?.let { t ->
         AppDialog(
-            title = "删除模板",
-            confirmText = "删除",
+            title = s("删除模板"),
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 vm.deleteTemplate(t.uuid)
@@ -447,15 +449,15 @@ fun TrainingPlanScreen(
             },
             onDismiss = { deletingTemplate = null }
         ) {
-            Text("确定删除模板「${t.name}」吗？已经套用出来的训练计划不受影响。",
+            Text(s("确定删除模板「") + t.name + s("」吗？已经套用出来的训练计划不受影响。"),
                 fontSize = TextSizes.Caption, color = TextSecondary)
         }
     }
 
     savedCopySource?.let { source ->
         AppDialog(
-            title = "把${WEEKDAYS[source - 1]}复制到",
-            confirmText = "应用",
+            title = s("把") + s(WEEKDAYS[source - 1]) + s("复制到"),
+            confirmText = s("应用"),
             onConfirm = {
                 if (savedCopyTargets.isNotEmpty() && active != null) {
                     vm.copySavedDay(active!!.uuid, source, savedCopyTargets.toList(), savedCopyStrategy)
@@ -464,7 +466,7 @@ fun TrainingPlanScreen(
             },
             onDismiss = { savedCopySource = null }
         ) {
-            Text("选目标星期（可多选）", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("选目标星期（可多选）"), fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (1..7).filter { it != source }.chunked(3).forEach { chunk ->
@@ -485,7 +487,7 @@ fun TrainingPlanScreen(
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(WEEKDAYS[wd - 1], fontSize = TextSizes.Tiny, maxLines = 1,
+                                Text(s(WEEKDAYS[wd - 1]), fontSize = TextSizes.Tiny, maxLines = 1,
                                     color = if (selected) CardWhite else QingJiGreen)
                             }
                         }
@@ -493,7 +495,7 @@ fun TrainingPlanScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Text("目标日已有动作时", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("目标日已有动作时"), fontSize = TextSizes.Caption, color = TextSecondary)
             listOf(
                 PlanDayBatchCopier.Strategy.OVERWRITE to "覆盖：替换原有动作",
                 PlanDayBatchCopier.Strategy.MERGE to "合并：追加不重复的动作"
@@ -504,11 +506,11 @@ fun TrainingPlanScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(if (savedCopyStrategy == strategy) "● " else "○ ", color = QingJiGreen)
-                    Text(label, fontSize = TextSizes.Body, color = TextPrimary)
+                    Text(s(label), fontSize = TextSizes.Body, color = TextPrimary)
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text("复制后每一天都可独立修改；历史训练不受影响。",
+            Text(s("复制后每一天都可独立修改；历史训练不受影响。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }
@@ -523,7 +525,7 @@ fun TrainingPlanScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = Dimens.ScreenPadding)) {
                 if (editingDay == null) {
-                    Text("自定义计划", fontSize = TextSizes.CardTitle,
+                    Text(s("自定义计划"), fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     BasicTextField(
@@ -546,11 +548,11 @@ fun TrainingPlanScreen(
                                 .padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(WEEKDAYS[day.weekday - 1], fontSize = TextSizes.Body,
+                            Text(s(WEEKDAYS[day.weekday - 1]), fontSize = TextSizes.Body,
                                 color = TextSecondary, modifier = Modifier.weight(1f))
                             Text(
-                                if (day.exerciseNames.isEmpty()) "休息 / 点这里选动作"
-                                else "${day.title} · ${day.exerciseNames.size} 个动作",
+                                if (day.exerciseNames.isEmpty()) s("休息 / 点这里选动作")
+                                else "${day.title} · ${day.exerciseNames.size}" + s(" 个动作"),
                                 fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(3f)
                             )
@@ -573,14 +575,14 @@ fun TrainingPlanScreen(
                             showCustom = false
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("保存并启用", fontSize = TextSizes.Body) }
+                    ) { Text(s("保存并启用"), fontSize = TextSizes.Body) }
                 } else {
                     val weekday = editingDay!!
                     val day = customDays.first { it.weekday == weekday }
-                    Text("${WEEKDAYS[weekday - 1]} · 选动作", fontSize = TextSizes.CardTitle,
+                    Text(s(WEEKDAYS[weekday - 1]) + s(" · 选动作"), fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(4.dp))
-                    Text("点一下选中，再点一下取消。选完按「完成」。",
+                    Text(s("点一下选中，再点一下取消。选完按「完成」。"),
                         fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
                     // QJ：搜索框（名称 / 主要肌群）
@@ -652,13 +654,13 @@ fun TrainingPlanScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        TargetField("组", preset.first.toString(), Modifier.weight(1f)) { v ->
+                                        TargetField(s("组"), preset.first.toString(), Modifier.weight(1f)) { v ->
                                             val sets = v.toIntOrNull()?.coerceIn(1, 20) ?: return@TargetField
                                             updateCustomTarget(weekday, e.name, customDays) { old ->
                                                 Triple(sets, old.second, old.third)
                                             }.let { customDays = it }
                                         }
-                                        TargetField("次", preset.second.toString(), Modifier.weight(1f)) { v ->
+                                        TargetField(s("次"), preset.second.toString(), Modifier.weight(1f)) { v ->
                                             val reps = v.toIntOrNull()?.coerceIn(1, 100) ?: return@TargetField
                                             updateCustomTarget(weekday, e.name, customDays) { old ->
                                                 Triple(old.first, reps, old.third)
@@ -678,7 +680,7 @@ fun TrainingPlanScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = { editingDay = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text("完成", fontSize = TextSizes.Body)
+                        Text(s("完成"), fontSize = TextSizes.Body)
                     }
                 }
                 Spacer(Modifier.height(20.dp))
@@ -696,7 +698,7 @@ fun PersonalBestScreen(
 ) {
     val bests by vm.personalBests.collectAsState()
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "个人最佳", onBack = onBack)
+        PageTopBar(title = s("个人最佳"), onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -704,12 +706,12 @@ fun PersonalBestScreen(
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
-            Text("按历史记录自动汇总，改动作名不影响已保存的成绩。",
+            Text(s("按历史记录自动汇总，改动作名不影响已保存的成绩。"),
                 fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(10.dp))
             if (bests.isEmpty()) {
                 SectionCard {
-                    Text("还没有训练记录。先去记一次训练，这里就会自动出现最好成绩。",
+                    Text(s("还没有训练记录。先去记一次训练，这里就会自动出现最好成绩。"),
                         fontSize = TextSizes.Body, color = TextSecondary)
                 }
             } else {
@@ -720,28 +722,28 @@ fun PersonalBestScreen(
                         Spacer(Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("最大重量", fontSize = TextSizes.Tiny, color = TextSecondary)
+                                Text(s("最大重量"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 Text("%.1f kg".format(b.maxWeightKg), fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text("${b.repsAtMax} 次", fontSize = TextSizes.Tiny, color = TextSecondary)
+                                Text("${b.repsAtMax}" + s(" 次"), fontSize = TextSizes.Tiny, color = TextSecondary)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("估算 1RM", fontSize = TextSizes.Tiny, color = TextSecondary)
+                                Text(s("估算 1RM"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 Text("%.1f kg".format(b.best1RM), fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold, color = QingJiGreen)
-                                Text("估算", fontSize = TextSizes.Tiny, color = QingJiGreen)
+                                Text(s("估算"), fontSize = TextSizes.Tiny, color = QingJiGreen)
                             }
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "共 ${b.sessionCount} 次训练 / ${b.totalSets} 组" +
-                                (b.date?.let { " · 最好成绩 ${it}" } ?: ""),
+                            s("共 ") + b.sessionCount + s(" 次训练 / ") + b.totalSets + s(" 组") +
+                                (b.date?.let { sNow(" · 最好成绩 ") + it } ?: ""),
                             fontSize = TextSizes.Tiny, color = TextSecondary
                         )
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Text("1RM 用 Epley 公式估算，次数越多误差越大，仅供参考，不是医学结论。",
+                Text(s("1RM 用 Epley 公式估算，次数越多误差越大，仅供参考，不是医学结论。"),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
             }
             Spacer(Modifier.height(Dimens.FabSpace))
@@ -760,7 +762,7 @@ private fun TargetField(label: String, initial: String, modifier: Modifier = Mod
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
         Spacer(Modifier.width(3.dp))
         BasicTextField(
             value = text,

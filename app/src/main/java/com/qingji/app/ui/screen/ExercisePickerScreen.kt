@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.i18n.monthDayLabel
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -144,9 +147,9 @@ fun ExercisePickerScreen(
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         // ---------- 固定区 1：顶栏 ----------
         PageTopBar(
-            title = "记录运动",
+            title = s("记录运动"),
             onBack = onBack,
-            actionText = "新建",
+            actionText = s("新建"),
             onAction = { showCreateTypeDialog = true }
         )
 
@@ -161,7 +164,7 @@ fun ExercisePickerScreen(
                 value = keyword,
                 onValueChange = { keyword = it },
                 singleLine = true,
-                placeholder = { Text("搜索运动", fontSize = 13.sp, color = TextSecondary) },
+                placeholder = { Text(s("搜索运动"), fontSize = 13.sp, color = TextSecondary) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -205,7 +208,7 @@ fun ExercisePickerScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = label,
+                            text = s(label),
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) Color.White else TextPrimary
@@ -235,9 +238,9 @@ fun ExercisePickerScreen(
                     }
                     val kcal = ledgerRow?.caloriesGross ?: 0.0
                     val kindLabel = when (ledgerRow?.sourceType) {
-                        HealthRepository.SOURCE_CARDIO -> "有氧训练"
-                        HealthRepository.SOURCE_WALKING -> "步行"
-                        else -> "力量训练"
+                        HealthRepository.SOURCE_CARDIO -> s("有氧训练")
+                        HealthRepository.SOURCE_WALKING -> s("步行")
+                        else -> s("力量训练")
                     }
                     TrainingSessionRow(
                         date = session.date,
@@ -258,7 +261,7 @@ fun ExercisePickerScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "还没有训练记录，先到训练中心完成一次训练",
+                                text = s("还没有训练记录，先到训练中心完成一次训练"),
                                 fontSize = 13.sp, color = TextSecondary
                             )
                         }
@@ -291,7 +294,7 @@ fun ExercisePickerScreen(
                                     Spacer(Modifier.width(10.dp))
                                 }
                                 Text(a.name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                                Text("记组数 ›", fontSize = 11.sp, color = QingJiGreen)
+                                Text(s("记组数 ›"), fontSize = 11.sp, color = QingJiGreen)
                             }
                             Spacer(Modifier.height(4.dp))
                         }
@@ -315,11 +318,11 @@ fun ExercisePickerScreen(
                     ) {
                         Text(
                             text = when {
-                                keyword.isNotBlank() -> "没找到这个运动，换个词或点「新建」"
-                                tab == TAB_CUSTOM -> "还没有自定义运动，点右上角「新建」加一个"
-                                tab == TAB_RECENT -> "还没有记录过运动，先选一项记一次吧"
-                                tab == TAB_FAVORITE -> "还没有收藏的运动，点卡片右边的星标就能收藏"
-                                else -> "这里暂时没有运动"
+                                keyword.isNotBlank() -> s("没找到这个运动，换个词或点「新建」")
+                                tab == TAB_CUSTOM -> s("还没有自定义运动，点右上角「新建」加一个")
+                                tab == TAB_RECENT -> s("还没有记录过运动，先选一项记一次吧")
+                                tab == TAB_FAVORITE -> s("还没有收藏的运动，点卡片右边的星标就能收藏")
+                                else -> s("这里暂时没有运动")
                             },
                             fontSize = 13.sp,
                             color = TextSecondary
@@ -335,18 +338,18 @@ fun ExercisePickerScreen(
     // ---------- 生命周期 V2：动作库新建统一走正式自定义动作表单 ----------
     if (showCreateTypeDialog) {
         AppBottomSheet(
-            title = "新增自定义动作",
-            subtitle = "力量 / 有氧分开创建，保存为正式动作档案",
-            confirmText = "取消",
+            title = s("新增自定义动作"),
+            subtitle = s("力量 / 有氧分开创建，保存为正式动作档案"),
+            confirmText = s("取消"),
             onConfirm = { showCreateTypeDialog = false },
             onDismiss = { showCreateTypeDialog = false }
         ) {
-            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+            Text(s("力量训练"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showCreateTypeDialog = false
                     createKind = CustomExerciseKind.STRENGTH
                 }.padding(vertical = 10.dp))
-            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+            Text(s("有氧运动"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showCreateTypeDialog = false
                     createKind = CustomExerciseKind.CARDIO
@@ -371,7 +374,7 @@ fun ExercisePickerScreen(
                             keyword = ""
                             onOpenCreatedExercise(entity)
                         },
-                        onFailure = { vm.showCustomMessage(it.message ?: "添加失败") }
+                        onFailure = { vm.showCustomMessage(it.message ?: sNow("添加失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {
@@ -386,23 +389,23 @@ fun ExercisePickerScreen(
     // ---------- 2026-11-18：选训练后调整它已计入的消耗 ----------
     selectedSession?.let { session ->
         AppBottomSheet(
-            title = "这次训练的消耗",
-            subtitle = "${session.date} · ${session.durationMinutes} 分钟 · 已计入运动消耗",
-            confirmText = "保存",
+            title = s("这次训练的消耗"),
+            subtitle = "${session.date} · ${session.durationMinutes}" + s(" 分钟 · 已计入运动消耗"),
+            confirmText = s("保存"),
             closeOnConfirm = false,
             onConfirm = {
                 val kcal = sessionKcalInput.toDoubleOrNull()
                 if (kcal == null || kcal < 0) {
-                    sessionAdjustError = "请填一个不小于 0 的数字"
+                    sessionAdjustError = sNow("请填一个不小于 0 的数字")
                 } else {
                     vm.adjustTrainingCalorie(session.uuid, kcal) { ok ->
                         if (ok) {
                             selectedSession = null
                             android.widget.Toast.makeText(
-                                context, "已更新，运动消耗总额已同步", android.widget.Toast.LENGTH_SHORT
+                                context, sNow("已更新，运动消耗总额已同步"), android.widget.Toast.LENGTH_SHORT
                             ).show()
                         } else {
-                            sessionAdjustError = "这场训练没有找到消耗记录，请到训练中心重新保存一次"
+                            sessionAdjustError = sNow("这场训练没有找到消耗记录，请到训练中心重新保存一次")
                         }
                     }
                 }
@@ -410,8 +413,8 @@ fun ExercisePickerScreen(
             onDismiss = { selectedSession = null }
         ) {
             Text(
-                text = "训练保存时已自动算过本次消耗。这里改的数字会直接更新到运动消耗总额，" +
-                    "不会重复记一笔。",
+                text = s("训练保存时已自动算过本次消耗。这里改的数字会直接更新到运动消耗总额，") +
+                    s("不会重复记一笔。"),
                 fontSize = 12.sp, color = TextSecondary
             )
             Spacer(Modifier.height(12.dp))
@@ -419,7 +422,7 @@ fun ExercisePickerScreen(
                 value = sessionKcalInput,
                 onValueChange = { sessionKcalInput = it; sessionAdjustError = "" },
                 singleLine = true,
-                label = { Text("消耗（千卡）", fontSize = 12.sp) },
+                label = { Text(s("消耗（千卡）"), fontSize = 12.sp) },
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -475,7 +478,7 @@ private fun ExercisePresetRow(
                         .background(tagBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
-                    Text(text = tag, fontSize = 10.sp, color = tagFg)
+                    Text(text = s(tag), fontSize = 10.sp, color = tagFg)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(text = "MET ${item.met}", fontSize = 11.sp, color = TextSecondary)
@@ -483,7 +486,7 @@ private fun ExercisePresetRow(
         }
         Icon(
             imageVector = if (item.favorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-            contentDescription = "收藏",
+            contentDescription = s("收藏"),
             tint = if (item.favorite) QingJiGreen else DividerColor,
             modifier = Modifier
                 .size(24.dp)
@@ -524,16 +527,16 @@ private fun TrainingSessionRow(
         }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
             Text(
-                text = "${date.monthValue}月${date.dayOfMonth}日 $kindLabel",
+                text = monthDayLabel(date) + " " + s(kindLabel),
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
             )
             Spacer(Modifier.height(5.dp))
             Text(
-                text = "$durationMinutes 分钟 · 已计入 ${kcal.toInt()} 千卡",
+                text = "$durationMinutes" + s(" 分钟 · 已计入 ") + kcal.toInt() + s(" 千卡"),
                 fontSize = 12.sp, color = TextSecondary
             )
         }
-        Text(text = "调整", fontSize = 12.sp, color = QingJiGreenDark,
+        Text(text = s("调整"), fontSize = 12.sp, color = QingJiGreenDark,
             modifier = Modifier.padding(8.dp))
     }
 }

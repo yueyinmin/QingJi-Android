@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -212,7 +214,7 @@ fun TrainingDiaryContent(
             }
 
             // 与心情日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
-            DiaryPrimaryButton("开始训练", onStartTraining)
+            DiaryPrimaryButton(s("开始训练"), onStartTraining)
             Spacer(Modifier.height(8.dp))
             androidx.compose.material3.OutlinedButton(
                 onClick = {
@@ -221,19 +223,19 @@ fun TrainingDiaryContent(
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("补记一次（昨天忘了记？点这里）", fontSize = TextSizes.Body)
+                Text(s("补记一次（昨天忘了记？点这里）"), fontSize = TextSizes.Body)
             }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 本月总结：数字全部由明细累加，不手写 ----------
             SectionCard {
-                Text("本月训练", fontSize = TextSizes.CardTitle,
+                Text(s("本月训练"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    DiarySummaryItem("${monthSessions.size} 次", "次数", Modifier.weight(1f))
-                    DiarySummaryItem("$monthMinutes 分钟", "总时长", Modifier.weight(1f))
-                    DiarySummaryItem("$monthSets 组", "总组数", Modifier.weight(1f))
+                    DiarySummaryItem("${monthSessions.size}" + s(" 次"), s("训练次数"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthMinutes" + s(" 分钟"), s("总时长"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthSets" + s(" 组"), s("总组数"), Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -273,7 +275,7 @@ fun TrainingDiaryContent(
             // QJ 日记日期查询：标题行带日期入口（复用首页 MonthPickerSheet）+ 前后一天切换；
             // 只显示选中日期的训练记录，没有就简洁空态，不回退、不平铺其它日期。
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("训练记录", fontSize = TextSizes.CardTitle,
+                Text(s("训练记录"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary,
                     modifier = Modifier.weight(1f))
                 Text("‹", fontSize = 20.sp, color = TextSecondary,
@@ -284,7 +286,7 @@ fun TrainingDiaryContent(
                     }.padding(horizontal = 8.dp))
                 Text(
                     text = if (activeDate == com.qingji.app.domain.AppClock.today())
-                        "今天" else activeDate.toString(),
+                        s("今天") else activeDate.toString(),
                     fontSize = TextSizes.Caption, color = com.qingji.app.ui.theme.QingJiGreen,
                     modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
                 )
@@ -310,7 +312,7 @@ fun TrainingDiaryContent(
                     val daySessions = sessions.filter { it.date == activeDate }
                     if (daySessions.isEmpty()) {
                         SectionCard {
-                            Text("这一天还没有训练记录", fontSize = TextSizes.Body, color = TextSecondary)
+                            Text(s("这一天还没有训练记录"), fontSize = TextSizes.Body, color = TextSecondary)
                         }
                     } else {
                         daySessions.forEach { s ->
@@ -351,9 +353,9 @@ fun TrainingDiaryContent(
         val sheetTitle = session?.note?.takeIf { it.isNotBlank() }
             ?: items.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
             ?: when {
-                items.isEmpty() -> "训练记录"
-                nonStrengthItems.isEmpty() -> "力量训练"
-                else -> "混合训练"
+                items.isEmpty() -> s("训练记录")
+                nonStrengthItems.isEmpty() -> s("力量训练")
+                else -> s("混合训练")
             }
         AppBottomSheet(
             title = sheetTitle,
@@ -365,7 +367,7 @@ fun TrainingDiaryContent(
                 // QJ 来源信息：从计划启动的训练显示来源快照，手动训练不显示
                 session?.source?.takeIf { it.startsWith("plan:") }?.let { src ->
                     Text(
-                        "来自计划：${src.removePrefix("plan:")}",
+                        s("来自计划：") + src.removePrefix("plan:"),
                         fontSize = TextSizes.Caption, color = QingJiGreen
                     )
                     Spacer(Modifier.height(8.dp))
@@ -375,8 +377,8 @@ fun TrainingDiaryContent(
                 OutlinedTextField(
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
-                    label = { Text("训练标题 / 速记") },
-                    placeholder = { Text("给这次训练留个备注，例如：胸部强化、卧推突破60kg") },
+                    label = { Text(s("训练标题 / 速记")) },
+                    placeholder = { Text(s("给这次训练留个备注，例如：胸部强化、卧推突破60kg")) },
                     singleLine = true,
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
@@ -386,7 +388,7 @@ fun TrainingDiaryContent(
                     onClick = { vm.updateSessionNote(uuid, noteDraft) },
                     enabled = noteDraft != session?.note.orEmpty()
                 ) {
-                    Text("保存备注", fontSize = TextSizes.Caption, color = QingJiGreen)
+                    Text(s("保存备注"), fontSize = TextSizes.Caption, color = QingJiGreen)
                 }
                 Spacer(Modifier.height(12.dp))
 
@@ -407,7 +409,7 @@ fun TrainingDiaryContent(
                             "%.1f %s × ".format(shown, unit)
                         } else ""
                         Text(
-                            "  第 ${i + 1} 组：$weightText${set.reps} 次" +
+                            s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + s(" 次") +
                                 if (set.rpe > 0) " · RPE ${set.rpe}" else "",
                             fontSize = TextSizes.Body, color = TextPrimary
                         )
@@ -417,19 +419,19 @@ fun TrainingDiaryContent(
                 // B1.1：有氧 / HIIT / 柔韧 / 其他按各自字段展示，不再空白组或混入力量。
                 nonStrengthItems.sortedBy { it.order }.forEach { item ->
                     val (label, detail) = when (item) {
-                        is com.qingji.app.domain.WorkoutItem.Cardio -> "有氧" to buildString {
-                            if (item.durationSec > 0) append("${item.durationSec / 60} 分钟")
-                            item.distanceMeters?.let { append(" · ${"%.2f".format(it / 1000.0)} 公里") }
-                            item.intensity?.let { append(" · 强度 $it") }
-                            if (item.calculatedKcal > 0) append(" · 约 ${item.calculatedKcal.toInt()} 千卡")
+                        is com.qingji.app.domain.WorkoutItem.Cardio -> s("有氧") to buildString {
+                            if (item.durationSec > 0) append("${item.durationSec / 60}" + sNow(" 分钟"))
+                            item.distanceMeters?.let { append(" · " + "%.2f".format(it / 1000.0) + sNow(" 公里")) }
+                            item.intensity?.let { append(sNow(" · 强度 ") + it) }
+                            if (item.calculatedKcal > 0) append(sNow(" · 约 ") + item.calculatedKcal.toInt() + sNow(" 千卡"))
                         }
                         is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT" to
-                            "${item.workSec}s 工作 / ${item.restSec}s 休息 × ${item.rounds} 轮"
-                        is com.qingji.app.domain.WorkoutItem.Flexibility -> "柔韧" to
-                            "${item.durationSec / 60} 分钟${item.content.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}"
-                        is com.qingji.app.domain.WorkoutItem.Other -> "其他" to
-                            "${item.durationSec / 60} 分钟${item.reps?.let { " · $it 次" }.orEmpty()}"
-                        else -> "未知" to "保留原始数据"
+                            "${item.workSec}" + s("s 工作 / ") + item.restSec + s("s 休息 × ") + item.rounds + s(" 轮")
+                        is com.qingji.app.domain.WorkoutItem.Flexibility -> s("柔韧") to
+                            ("${item.durationSec / 60}" + s(" 分钟") + item.content.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                        is com.qingji.app.domain.WorkoutItem.Other -> s("其他") to
+                            ("${item.durationSec / 60}" + s(" 分钟") + item.reps?.let { " · $it" + sNow(" 次") }.orEmpty())
+                        else -> s("未知") to s("保留原始数据")
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("$label · ${item.name}", fontSize = TextSizes.CardTitle,
@@ -439,10 +441,10 @@ fun TrainingDiaryContent(
                 val allSets = items.flatMap { TrainingMath.decodeSets(it.setsJson) }
                 val volume = TrainingMath.sessionVolume(allSets)
                 Text(
-                    "总时长 ${session?.durationMinutes ?: 0} 分钟 · 总组数 ${allSets.size} 组 · 训练量 ${TrainingMath.formatVolume(volume)}",
+                    s("总时长 ") + (session?.durationMinutes ?: 0) + s(" 分钟 · 总组数 ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
                     fontSize = TextSizes.Caption, color = TextSecondary
                 )
-                Text("训练量是「重量 × 次数」的加总，估算值，仅供参考。",
+                Text(s("训练量是「重量 × 次数」的加总，估算值，仅供参考。"),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
                 Spacer(Modifier.height(12.dp))
             }
@@ -452,8 +454,8 @@ fun TrainingDiaryContent(
     // ---------- 删除确认 ----------
     pendingDelete?.let { uuid ->
         AppDialog(
-            title = "删掉这次训练？",
-            confirmText = "删除",
+            title = s("删掉这次训练？"),
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 vm.deleteSession(uuid)
@@ -462,7 +464,7 @@ fun TrainingDiaryContent(
             },
             onDismiss = { pendingDelete = null }
         ) {
-            Text("这次训练的所有组记录都会一起删掉，删了找不回来。",
+            Text(s("这次训练的所有组记录都会一起删掉，删了找不回来。"),
                 fontSize = 14.sp, color = TextPrimary)
         }
     }
@@ -501,26 +503,26 @@ private fun SessionRow(
                 // 单动作场次直接显示动作原名（如八部金刚功），不再只写大类
                 Text(session.note.takeIf { it.isNotBlank() }
                     ?: exercises.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
-                    ?: if (extraItems.isEmpty()) "力量训练" else "混合训练",
+                    ?: if (extraItems.isEmpty()) s("力量训练") else s("混合训练"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "${session.date} · ${session.durationMinutes} 分钟 · ${exercises.size + extraItems.size} 个动作 · ${allSets.size} 组 · 训练量 ${TrainingMath.formatVolume(volume)}",
+                    "${session.date} · ${session.durationMinutes}" + s(" 分钟 · ") + (exercises.size + extraItems.size) + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
                     fontSize = TextSizes.Tiny, color = TextSecondary
                 )
             }
-            Text("明细", fontSize = TextSizes.Caption, color = QingJiGreen,
+            Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clickable { onDetail() }.padding(6.dp))
         }
         // 动作内容直接展示：按 orderInSession 原始顺序（DAO 已排序），快照名，逐组准确渲染。
         exercises.forEach { item ->
             val sets = TrainingMath.decodeSets(item.setsJson)
             Spacer(Modifier.height(6.dp))
-            Text(item.exerciseNameSnapshot.ifBlank { "未命名动作" },
+            Text(item.exerciseNameSnapshot.ifBlank { s("未命名动作") },
                 fontSize = TextSizes.Body, color = TextPrimary)
             if (sets.isEmpty()) {
-                Text("  无组数据", fontSize = TextSizes.Tiny, color = TextSecondary)
+                Text(s("  无组数据"), fontSize = TextSizes.Tiny, color = TextSecondary)
             } else {
                 // 各组重量/次数全一致时才合并成「重量×次数×组数」，否则逐组列出。
                 val uniform = sets.all { it.weightKg == sets.first().weightKg && it.reps == sets.first().reps }
@@ -530,7 +532,7 @@ private fun SessionRow(
                         val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
                         "%.1f %s × ".format(shown, unit)
                     } else ""
-                    Text("  $weightText${sets.first().reps} 次 × ${sets.size} 组",
+                    Text("  $weightText${sets.first().reps}" + s(" 次 × ") + sets.size + s(" 组"),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 } else {
                     sets.forEachIndexed { i, set ->
@@ -538,7 +540,7 @@ private fun SessionRow(
                             val shown = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg
                             "%.1f %s × ".format(shown, unit)
                         } else ""
-                        Text("  第 ${i + 1} 组：$weightText${set.reps} 次",
+                        Text(s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + s(" 次"),
                             fontSize = TextSizes.Tiny, color = TextSecondary)
                     }
                 }
@@ -547,26 +549,26 @@ private fun SessionRow(
         extraItems.sortedBy { it.order }.forEach { item ->
             Spacer(Modifier.height(6.dp))
             val label = when (item) {
-                is com.qingji.app.domain.WorkoutItem.Cardio -> "有氧"
+                is com.qingji.app.domain.WorkoutItem.Cardio -> s("有氧")
                 is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT"
-                is com.qingji.app.domain.WorkoutItem.Flexibility -> "柔韧"
-                else -> "其他"
+                is com.qingji.app.domain.WorkoutItem.Flexibility -> s("柔韧")
+                else -> s("其他")
             }
             val sub = when (item) {
                 is com.qingji.app.domain.WorkoutItem.Cardio ->
-                    "${item.durationSec / 60} 分钟" + (item.distanceMeters?.let { " · ${"%.2f".format(it / 1000.0)} 公里" }.orEmpty())
-                is com.qingji.app.domain.WorkoutItem.Hiit -> "${item.workSec}s/${item.restSec}s × ${item.rounds} 轮"
-                is com.qingji.app.domain.WorkoutItem.Flexibility -> "${item.durationSec / 60} 分钟"
-                is com.qingji.app.domain.WorkoutItem.Other -> "${item.durationSec / 60} 分钟"
-                else -> "已保留"
+                    "${item.durationSec / 60}" + s(" 分钟") + (item.distanceMeters?.let { " · " + "%.2f".format(it / 1000.0) + sNow(" 公里") }.orEmpty())
+                is com.qingji.app.domain.WorkoutItem.Hiit -> "${item.workSec}s/${item.restSec}s × ${item.rounds}" + s(" 轮")
+                is com.qingji.app.domain.WorkoutItem.Flexibility -> "${item.durationSec / 60}" + s(" 分钟")
+                is com.qingji.app.domain.WorkoutItem.Other -> "${item.durationSec / 60}" + s(" 分钟")
+                else -> s("已保留")
             }
             Text("$label · ${item.name} · $sub", fontSize = TextSizes.Tiny, color = TextPrimary)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             if (session.date == AppClock.today()) {
-                TextButton(onClick = onEdit) { Text("修改", fontSize = TextSizes.Caption, color = QingJiGreen) }
+                TextButton(onClick = onEdit) { Text(s("修改"), fontSize = TextSizes.Caption, color = QingJiGreen) }
             }
-            TextButton(onClick = onDelete) { Text("删除", fontSize = TextSizes.Caption, color = TextSecondary) }
+            TextButton(onClick = onDelete) { Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary) }
         }
         }
     }
@@ -580,21 +582,21 @@ private fun SessionRow(
 private fun DayFoodDetailCard(foods: List<FoodLog>) {
     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
         val total = foods.sumOf { it.kcal }
-        Text("当天饮食 · 合计 ${total.toInt()} 千卡",
+        Text(s("当天饮食 · 合计 ") + total.toInt() + s(" 千卡"),
             fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         if (foods.isEmpty()) {
-            Text("这天还没有饮食记录。", fontSize = TextSizes.Body, color = TextSecondary)
+            Text(s("这天还没有饮食记录。"), fontSize = TextSizes.Body, color = TextSecondary)
             return@SectionCard
         }
         MealRules.ALL.forEach { meal ->
             val items = foods.filter { it.mealType == meal }
             if (items.isEmpty()) return@forEach
             val sub = items.sumOf { it.kcal }
-            Text("${MealRules.label(meal)} · 小计 ${sub.toInt()} 千卡",
+            Text(s(MealRules.label(meal)) + s(" · 小计 ") + sub.toInt() + s(" 千卡"),
                 fontSize = TextSizes.Caption, color = QingJiGreen)
             items.forEach { food ->
-                Text("  ${food.foodName} · ${food.grams.toInt()}g · ${food.kcal.toInt()} 千卡",
+                Text("  ${food.foodName} · ${food.grams.toInt()}g · ${food.kcal.toInt()}" + s(" 千卡"),
                     fontSize = TextSizes.Tiny, color = TextPrimary)
             }
             Spacer(Modifier.height(6.dp))

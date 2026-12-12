@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -79,21 +81,21 @@ fun CustomExerciseCreateSheet(
         }
         message = if (result.isValid) "" else {
             val all = result.missingFields + result.errors
-            "还需要填写 / 修正：${all.joinToString("、")}"
+            sNow("还需要填写 / 修正：") + all.joinToString("、")
         }
         return result.isValid
     }
 
     AppBottomSheet(
         title = when {
-            editing && kind == CustomExerciseKind.STRENGTH -> "编辑力量动作"
-            editing -> "编辑有氧运动"
-            kind == CustomExerciseKind.STRENGTH -> "新增力量动作"
-            else -> "新增有氧运动"
+            editing && kind == CustomExerciseKind.STRENGTH -> s("编辑力量动作")
+            editing -> s("编辑有氧运动")
+            kind == CustomExerciseKind.STRENGTH -> s("新增力量动作")
+            else -> s("新增有氧运动")
         },
-        subtitle = if (editing) "修改后仍使用原动作 UUID；历史训练记录保持原样" else
-            if (kind == CustomExerciseKind.STRENGTH) "按力量动作库字段创建" else "按有氧动作库字段创建",
-        confirmText = if (editing) "保存修改" else "保存",
+        subtitle = if (editing) s("修改后仍使用原动作 UUID；历史训练记录保持原样") else
+            if (kind == CustomExerciseKind.STRENGTH) s("按力量动作库字段创建") else s("按有氧动作库字段创建"),
+        confirmText = if (editing) s("保存修改") else s("保存"),
         onConfirm = {
             if (!validate()) return@AppBottomSheet
             onSave(
@@ -113,18 +115,18 @@ fun CustomExerciseCreateSheet(
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (editing) {
-                Text("动作 UUID：${initial?.uuid.orEmpty()}", fontSize = 10.sp, color = TextSecondary)
+                Text(s("动作 UUID：") + initial?.uuid.orEmpty(), fontSize = 10.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
             }
-            Field("动作名称", name, { name = it; message = "" }, nameFocus, "例如：哑铃侧平举")
+            Field(s("动作名称"), name, { name = it; message = "" }, nameFocus, s("例如：哑铃侧平举"))
             Spacer(Modifier.height(8.dp))
 
             if (kind == CustomExerciseKind.STRENGTH) {
-                Text("动作分类", fontSize = 12.sp, color = TextSecondary)
+                Text(s("动作分类"), fontSize = 12.sp, color = TextSecondary)
                 Row(Modifier.fillMaxWidth()) {
                     TrainingSeed.CATEGORY_LABELS.forEach { (key, label) ->
                         Text(
-                            label,
+                            s(label),
                             fontSize = 12.sp,
                             fontWeight = if (category == key) FontWeight.Bold else FontWeight.Normal,
                             color = if (category == key) TextPrimary else TextSecondary,
@@ -135,15 +137,15 @@ fun CustomExerciseCreateSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Field("主要肌群", primaryMuscles, { primaryMuscles = it; message = "" }, muscleFocus, "例如：肩部")
-                Field("使用器械", equipment, { equipment = it; message = "" }, equipmentFocus, "例如：哑铃")
-                Field("动作步骤（每行一步）", steps, { steps = it; message = "" }, stepsFocus, "例如：\n1. 自然站立\n2. 侧平举", minLines = 3)
+                Field(s("主要肌群"), primaryMuscles, { primaryMuscles = it; message = "" }, muscleFocus, s("例如：肩部"))
+                Field(s("使用器械"), equipment, { equipment = it; message = "" }, equipmentFocus, s("例如：哑铃"))
+                Field(s("动作步骤（每行一步）"), steps, { steps = it; message = "" }, stepsFocus, s("例如：\n1. 自然站立\n2. 侧平举"), minLines = 3)
             } else {
-                Text("记录方式", fontSize = 12.sp, color = TextSecondary)
+                Text(s("记录方式"), fontSize = 12.sp, color = TextSecondary)
                 Row(Modifier.fillMaxWidth()) {
                     CardioInputMode.modes().forEach { (key, label) ->
                         Text(
-                            label,
+                            s(label),
                             fontSize = 12.sp,
                             fontWeight = if (mode == key) FontWeight.Bold else FontWeight.Normal,
                             color = if (mode == key) TextPrimary else TextSecondary,
@@ -154,20 +156,20 @@ fun CustomExerciseCreateSheet(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Text("未选择时默认按时长记录", fontSize = 11.sp, color = TextSecondary)
+                Text(s("未选择时默认按时长记录"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(10.dp))
-                Text("运动消耗配置", fontSize = 12.sp, color = TextSecondary)
+                Text(s("运动消耗配置"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(4.dp))
                 val suggestion = AerobicExerciseValidator.suggestMet(name)
                 OutlinedTextField(
                     value = met,
                     onValueChange = { met = it; message = "" },
-                    label = { Text("MET（可选）") },
-                    placeholder = { Text("例如 4.3") },
+                    label = { Text(s("MET（可选）")) },
+                    placeholder = { Text(s("例如 4.3")) },
                     singleLine = true,
                     trailingIcon = if (suggestion != null) {
                         {
-                            Text("AI建议 ${suggestion}", fontSize = 10.sp, color = QingJiGreenDark,
+                            Text(s("AI建议 ") + suggestion, fontSize = 10.sp, color = QingJiGreenDark,
                                 modifier = Modifier.clickable { met = suggestion.toString(); message = "" })
                         }
                     } else null,
@@ -176,7 +178,7 @@ fun CustomExerciseCreateSheet(
                 Spacer(Modifier.height(4.dp))
                 if (editing && onClearMet != null) {
                     Text(
-                        "清除动作级 MET",
+                        s("清除动作级 MET"),
                         fontSize = 12.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier.clickable {
@@ -187,11 +189,11 @@ fun CustomExerciseCreateSheet(
                     Spacer(Modifier.height(4.dp))
                 }
                 Text(
-                    "MET 用于估算运动能量消耗，实际消耗会受到体重、运动强度和个人差异影响。留空则保留原配置或沿用系统默认。",
+                    s("MET 用于估算运动能量消耗，实际消耗会受到体重、运动强度和个人差异影响。留空则保留原配置或沿用系统默认。"),
                     fontSize = 10.sp, color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
-                Field("动作说明（可不填）", steps, { steps = it; message = "" }, stepsFocus, "例如：跑步机快走，坡度 3", minLines = 2)
+                Field(s("动作说明（可不填）"), steps, { steps = it; message = "" }, stepsFocus, s("例如：跑步机快走，坡度 3"), minLines = 2)
             }
 
             if (message.isNotBlank()) {

@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -165,9 +167,9 @@ fun TrainingActiveScreen(
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
             title = when {
-                d != null && d.backfillDate.isNotBlank() -> "补记训练"
-                d?.editingUuid?.isNotEmpty() == true -> "修改训练"
-                else -> "开始训练"
+                d != null && d.backfillDate.isNotBlank() -> s("补记训练")
+                d?.editingUuid?.isNotEmpty() == true -> s("修改训练")
+                else -> s("开始训练")
             },
             onBack = onBack
         )
@@ -194,7 +196,7 @@ fun TrainingActiveScreen(
 
             // QJ 训练联动：初始化中 / 失败重试提示（成功状态不打扰用户）
             if (initState == com.qingji.app.ui.viewmodel.TrainingInitState.Loading) {
-                Text("正在识别今天的训练计划…", fontSize = TextSizes.Caption, color = TextSecondary)
+                Text(s("正在识别今天的训练计划…"), fontSize = TextSizes.Caption, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
             }
             if (initState == com.qingji.app.ui.viewmodel.TrainingInitState.Failed) {
@@ -206,9 +208,9 @@ fun TrainingActiveScreen(
                         .padding(10.dp)
                 ) {
                     Column {
-                        Text("计划读取失败，已按空白训练继续。", fontSize = TextSizes.Caption, color = TextPrimary)
+                        Text(s("计划读取失败，已按空白训练继续。"), fontSize = TextSizes.Caption, color = TextPrimary)
                         Text(
-                            "重试（重新识别当天计划）",
+                            s("重试（重新识别当天计划）"),
                             fontSize = TextSizes.Caption, color = QingJiGreen,
                             modifier = Modifier.clickable { scope.launch { vm.retryInit() } }.padding(vertical = 4.dp)
                         )
@@ -246,7 +248,7 @@ fun TrainingActiveScreen(
 
                 // kg / lb 只影响显示与输入，库里始终存 kg
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("重量单位", fontSize = TextSizes.Caption, color = TextSecondary,
+                    Text(s("重量单位"), fontSize = TextSizes.Caption, color = TextSecondary,
                         modifier = Modifier.weight(1f))
                     listOf(WorkoutDraftStore.UNIT_KG, WorkoutDraftStore.UNIT_LB).forEach { u ->
                         Box(
@@ -303,11 +305,11 @@ fun TrainingActiveScreen(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                PrimaryButton(text = "添加动作", icon = Icons.Filled.Add, onClick = { showPicker = true })
+                PrimaryButton(text = s("添加动作"), icon = Icons.Filled.Add, onClick = { showPicker = true })
                 Spacer(Modifier.height(12.dp))
 
                 SectionCard(contentPadding = Dimens.CardPaddingCompact) {
-                    Text("训练备注（可不填）", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("训练备注（可不填）"), fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     BasicTextField(
                         value = noteText,
@@ -322,7 +324,7 @@ fun TrainingActiveScreen(
                             .background(DividerColor.copy(alpha = 0.45f))
                             .padding(10.dp),
                         decorationBox = { inner ->
-                            if (noteText.isEmpty()) Text("今天状态怎么样？", fontSize = TextSizes.Caption, color = TextSecondary)
+                            if (noteText.isEmpty()) Text(s("今天状态怎么样？"), fontSize = TextSizes.Caption, color = TextSecondary)
                             inner()
                         }
                     )
@@ -330,7 +332,7 @@ fun TrainingActiveScreen(
                 Spacer(Modifier.height(12.dp))
 
                 SectionCard(contentPadding = Dimens.CardPaddingCompact) {
-                    Text("本次小结", fontSize = TextSizes.CardTitle,
+                    Text(s("本次小结"), fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
                     // v1.4 健康体系：整场预计消耗 = 各组做功+组间休息（静息 MET）+ 动作切换准备时间
@@ -340,14 +342,14 @@ fun TrainingActiveScreen(
                         SessionCalorieCalculator.PreviewEntry(met.first, met.second, met.third, e.sets)
                     }
                     val previewKcal = SessionCalorieCalculator.previewSessionTotalKcal(previewEntries, settleWeight)
-                    Text("${d.exercises.size} 个动作 · ${allSets.size} 组 · 训练量 ${TrainingMath.formatVolume(volume)}",
+                    Text("${d.exercises.size}" + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
                         fontSize = TextSizes.Body, color = TextPrimary)
                     if (allSets.any { it.reps > 0 || it.weightKg > 0.0 }) {
                         Spacer(Modifier.height(2.dp))
-                        Text("预计消耗约 ${SessionCalorieCalculator.displayKcal(previewKcal)} 千卡（估算，保存后计入运动消耗）",
+                        Text(s("预计消耗约 ") + SessionCalorieCalculator.displayKcal(previewKcal) + s(" 千卡（估算，保存后计入运动消耗）"),
                             fontSize = TextSizes.Body, color = QingJiGreen)
                     }
-                    Text("训练量与消耗都是估算值，仅供参考，不是医学结论。",
+                    Text(s("训练量与消耗都是估算值，仅供参考，不是医学结论。"),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 }
                 Spacer(Modifier.height(16.dp))
@@ -366,7 +368,7 @@ fun TrainingActiveScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(onClick = { showDiscard = true }, modifier = Modifier.weight(1f)) {
-                Text("放弃", fontSize = TextSizes.Body)
+                Text(s("放弃"), fontSize = TextSizes.Body)
             }
             val saving by vm.isSaving.collectAsState()
             Button(
@@ -374,7 +376,7 @@ fun TrainingActiveScreen(
                 modifier = Modifier.weight(2f),
                 enabled = !saving
             ) {
-                Text(if (saving) "保存中…" else "保存训练", fontSize = TextSizes.Body)
+                Text(if (saving) s("保存中…") else s("保存训练"), fontSize = TextSizes.Body)
             }
         }
     }
@@ -427,7 +429,7 @@ fun TrainingActiveScreen(
                             vm.addExercise(entity)
                             customCreateKind = null
                         },
-                        onFailure = { exerciseVm.showCustomMessage(it.message ?: "添加失败") }
+                        onFailure = { exerciseVm.showCustomMessage(it.message ?: sNow("添加失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {
@@ -444,7 +446,7 @@ fun TrainingActiveScreen(
         com.qingji.app.ui.components.ExerciseNumberWheelSheet(
             values = (5..300 step 5).toList(),
             initialValue = (d?.durationOverrideMin ?: 60).coerceIn(5, 300),
-            unitLabel = "分钟",
+            unitLabel = s("分钟"),
             onConfirm = { vm.setDurationOverride(it) },
             onDismiss = { showDurationWheel = false }
         )
@@ -457,7 +459,7 @@ fun TrainingActiveScreen(
         com.qingji.app.ui.components.ExerciseDateTimeWheelSheet(
             initial = initialDate.atTime(12, 0),
             pastDays = 90,
-            title = "补记到哪一天？",
+            title = s("补记到哪一天？"),
             onConfirm = { dt -> vm.setBackfillDate(dt.toLocalDate()) },
             onDismiss = { showDateWheel = false }
         )
@@ -465,8 +467,8 @@ fun TrainingActiveScreen(
 
     if (showDiscard) {
         AppDialog(
-            title = "放弃这次训练？",
-            confirmText = "放弃",
+            title = s("放弃这次训练？"),
+            confirmText = s("放弃"),
             danger = true,
             onConfirm = {
                 vm.discard()
@@ -475,7 +477,7 @@ fun TrainingActiveScreen(
             },
             onDismiss = { showDiscard = false }
         ) {
-            Text("还没保存的动作和组数据都会清掉，已经保存过的训练不受影响。",
+            Text(s("还没保存的动作和组数据都会清掉，已经保存过的训练不受影响。"),
                 fontSize = 14.sp, color = TextPrimary)
         }
     }
@@ -691,16 +693,16 @@ private fun NonStrengthEditorCard(
     }
 
     val typeLabel = when (type) {
-        ExerciseRecordType.CARDIO -> "有氧"
-        ExerciseRecordType.HIIT -> "HIIT 间歇"
-        ExerciseRecordType.FLEXIBILITY -> "柔韧"
-        else -> "其他"
+        ExerciseRecordType.CARDIO -> s("有氧")
+        ExerciseRecordType.HIIT -> s("HIIT 间歇")
+        ExerciseRecordType.FLEXIBILITY -> s("柔韧")
+        else -> s("其他")
     }
     val hint = buildString {
-        target?.durationSec?.let { append("目标时长 ${it / 60} 分钟；") }
-        target?.distanceMeters?.let { append("目标距离 ${"%.2f".format(it / 1000.0)} 公里；") }
-        target?.rounds?.let { append("目标 $it 轮；") }
-        if (isEmpty()) append("没有计划目标，填实际完成值即可")
+        target?.durationSec?.let { append(sNow("目标时长 ") + (it / 60) + sNow(" 分钟；")) }
+        target?.distanceMeters?.let { append(sNow("目标距离 ") + "%.2f".format(it / 1000.0) + sNow(" 公里；")) }
+        target?.rounds?.let { append(sNow("目标 ") + it + sNow(" 轮；")) }
+        if (isEmpty()) append(sNow("没有计划目标，填实际完成值即可"))
     }
 
     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
@@ -709,14 +711,14 @@ private fun NonStrengthEditorCard(
             Text(draft.name, fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 modifier = Modifier.weight(1f))
-            TextButton(onClick = onRemoveExercise) { Text("移除", color = TextSecondary) }
+            TextButton(onClick = onRemoveExercise) { Text(s("移除"), color = TextSecondary) }
         }
         Text("$typeLabel · $hint", fontSize = TextSizes.Tiny, color = TextSecondary)
         Spacer(Modifier.height(8.dp))
 
         // 步行类有氧：模式切换（仿「记录运动」页的时长/步数/公里）；固定器械类只有时长
         if (canChooseMode) {
-            Text("记录方式", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("记录方式"), fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.qingji.app.domain.CardioInputMode.modes().forEach { (key, label) ->
@@ -728,7 +730,7 @@ private fun NonStrengthEditorCard(
                             .clickable { cardioMode = key; emit() }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Text(label, fontSize = TextSizes.Caption,
+                        Text(s(label), fontSize = TextSizes.Caption,
                             color = if (active) CardWhite else QingJiGreen)
                     }
                 }
@@ -762,13 +764,11 @@ private fun NonStrengthEditorCard(
                     }
                     emit()
                 },
-                label = "实际${com.qingji.app.domain.CardioInputMode.unit(cardioMode)}（${
-                    when (cardioMode) {
-                        com.qingji.app.domain.CardioInputMode.MODE_STEPS -> "按 100 步/分钟折算消耗"
-                        com.qingji.app.domain.CardioInputMode.MODE_KM -> "按 10 分钟/公里折算消耗"
-                        else -> "分钟"
-                    }
-                }）"
+                label = s("实际") + s(com.qingji.app.domain.CardioInputMode.unit(cardioMode)) + s("（") + when (cardioMode) {
+                        com.qingji.app.domain.CardioInputMode.MODE_STEPS -> s("按 100 步/分钟折算消耗")
+                        com.qingji.app.domain.CardioInputMode.MODE_KM -> s("按 10 分钟/公里折算消耗")
+                        else -> s("分钟")
+                    } + s("）")
             )
             Spacer(Modifier.height(6.dp))
         } else if (type == ExerciseRecordType.CARDIO) {
@@ -779,7 +779,7 @@ private fun NonStrengthEditorCard(
                     minutesState = next
                     emit()
                 },
-                label = "实际时长（分钟）"
+                label = s("实际时长（分钟）")
             )
             Spacer(Modifier.height(6.dp))
         } else {
@@ -790,13 +790,13 @@ private fun NonStrengthEditorCard(
                     minutesState = next
                     emit()
                 },
-                label = "实际时长（分钟）"
+                label = s("实际时长（分钟）")
             )
         }
         if (type == ExerciseRecordType.CARDIO) {
             // 固定器械类（划船机/椭圆机/动感单车等）只能记时长；强度仍可选。
             Spacer(Modifier.height(6.dp))
-            Text("强度", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("强度"), fontSize = TextSizes.Caption, color = TextSecondary)
             Row {
                 listOf(
                     com.qingji.app.domain.ExerciseCalculator.INTENSITY_LIGHT to "轻",
@@ -811,7 +811,7 @@ private fun NonStrengthEditorCard(
                             .clickable { intensity = key; emit() }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Text(label, fontSize = TextSizes.Caption,
+                        Text(s(label), fontSize = TextSizes.Caption,
                             color = if (intensity == key) CardWhite else QingJiGreen)
                     }
                 }
@@ -822,19 +822,19 @@ private fun NonStrengthEditorCard(
             SelfSelectingNumberField(
                 state = workSecState,
                 onStateChange = { workSecState = it; emit() },
-                label = "工作时长（秒/轮）"
+                label = s("工作时长（秒/轮）")
             )
             Spacer(Modifier.height(6.dp))
             SelfSelectingNumberField(
                 state = restSecState,
                 onStateChange = { restSecState = it; emit() },
-                label = "休息时长（秒/轮）"
+                label = s("休息时长（秒/轮）")
             )
             Spacer(Modifier.height(6.dp))
             SelfSelectingNumberField(
                 state = roundsState,
                 onStateChange = { roundsState = it; emit() },
-                label = "完成轮数"
+                label = s("完成轮数")
             )
         }
         if (type == ExerciseRecordType.FLEXIBILITY) {
@@ -842,7 +842,7 @@ private fun NonStrengthEditorCard(
             OutlinedTextField(
                 value = content,
                 onValueChange = { content = it; emit() },
-                label = { Text("动作/部位说明（可不填）") },
+                label = { Text(s("动作/部位说明（可不填）")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -852,12 +852,12 @@ private fun NonStrengthEditorCard(
             SelfSelectingNumberField(
                 state = repsState,
                 onStateChange = { repsState = it; emit() },
-                label = "次数（可不填）"
+                label = s("次数（可不填）")
             )
         }
         if (type == ExerciseRecordType.HIIT || type == ExerciseRecordType.FLEXIBILITY || type == ExerciseRecordType.OTHER) {
             Spacer(Modifier.height(6.dp))
-            Text("当前版本保留类型、目标配置和原始输入，不生成估算热量。",
+            Text(s("当前版本保留类型、目标配置和原始输入，不生成估算热量。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }

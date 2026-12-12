@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -103,7 +104,7 @@ fun CustomPlanEditor(
     var templateName by remember { mutableStateOf("") }
 
     if (editingDay == null) {
-        Text("自定义计划", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(s("自定义计划"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
         BasicTextField(
             value = customName,
@@ -119,7 +120,7 @@ fun CustomPlanEditor(
         Spacer(Modifier.height(10.dp))
 
         if (templates.isNotEmpty()) {
-            Text("我的训练日模板", fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(s("我的训练日模板"), fontSize = TextSizes.Caption, color = TextSecondary)
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -136,7 +137,7 @@ fun CustomPlanEditor(
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text("套用 ${tpl.name}", fontSize = TextSizes.Tiny, color = QingJiGreen)
+                        Text(s("套用 ") + tpl.name, fontSize = TextSizes.Tiny, color = QingJiGreen)
                     }
                 }
             }
@@ -149,21 +150,21 @@ fun CustomPlanEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    WEEKDAYS[day.weekday - 1], fontSize = TextSizes.Body,
+                    s(WEEKDAYS[day.weekday - 1]), fontSize = TextSizes.Body,
                     color = TextSecondary, modifier = Modifier
                         .weight(1f)
                         .clickable { editingDay = day.weekday }
                 )
                 Text(
-                    if (day.exerciseNames.isEmpty()) "休息 / 点这里选动作"
-                    else "${day.title} · ${day.exerciseNames.size} 个动作",
+                    if (day.exerciseNames.isEmpty()) s("休息 / 点这里选动作")
+                    else "${day.title} · ${day.exerciseNames.size}" + s(" 个动作"),
                     fontSize = TextSizes.Body, color = TextPrimary,
                     modifier = Modifier
                         .weight(3f)
                         .clickable { editingDay = day.weekday }
                 )
                 Text(
-                    "复制", fontSize = TextSizes.Caption, color = QingJiGreen,
+                    s("复制"), fontSize = TextSizes.Caption, color = QingJiGreen,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Dimens.TinyCorner))
                         .background(QingJiGreenLight)
@@ -173,21 +174,21 @@ fun CustomPlanEditor(
             }
         }
         Spacer(Modifier.height(10.dp))
-        PrimaryButton(text = "保存并启用", onClick = {
+        PrimaryButton(text = s("保存并启用"), onClick = {
             vm.useCustomPlan(customName, days.filter { it.exerciseNames.isNotEmpty() }.map { it.toTemplateDay() })
             onDone()
         })
         Spacer(Modifier.height(8.dp))
         Button(onClick = { showTemplateName = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("把当前一周存为训练日模板", fontSize = TextSizes.Body)
+            Text(s("把当前一周存为训练日模板"), fontSize = TextSizes.Body)
         }
     } else {
         val weekday = editingDay!!
         val day = days.first { it.weekday == weekday }
-        Text("${WEEKDAYS[weekday - 1]} · 选动作", fontSize = TextSizes.CardTitle,
+        Text(s(WEEKDAYS[weekday - 1]) + s(" · 选动作"), fontSize = TextSizes.CardTitle,
             fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.height(4.dp))
-        Text("搜索后点一下选中，再点一下取消。目标参数不会因搜索丢失。",
+        Text(s("搜索后点一下选中，再点一下取消。目标参数不会因搜索丢失。"),
             fontSize = TextSizes.Caption, color = TextSecondary)
         Spacer(Modifier.height(8.dp))
         BasicTextField(
@@ -216,7 +217,7 @@ fun CustomPlanEditor(
                             .clickable { exerciseTypeFilter = key }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Text(label, fontSize = TextSizes.Tiny,
+                        Text(s(label), fontSize = TextSizes.Tiny,
                             color = if (active) CardWhite else QingJiGreen)
                     }
                 }
@@ -279,7 +280,7 @@ fun CustomPlanEditor(
                             val detail = listOfNotNull(
                                 opt.englishName.takeIf { it.isNotBlank() },
                                 opt.primaryMuscles.takeIf { it.isNotBlank() },
-                                if (opt.favorite) "收藏" else null
+                                if (opt.favorite) s("收藏") else null
                             ).joinToString(" · ")
                             if (detail.isNotBlank()) Text(detail, fontSize = TextSizes.Tiny, color = TextSecondary)
                         }
@@ -291,11 +292,11 @@ fun CustomPlanEditor(
                         if (isStrengthTarget) {
                             Row(modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PlanTargetField("组", preset.first.toString(), Modifier.weight(1f)) { v ->
+                                PlanTargetField(s("组"), preset.first.toString(), Modifier.weight(1f)) { v ->
                                     val sets = v.toIntOrNull()?.coerceIn(1, 20) ?: return@PlanTargetField
                                     days = updatePlanTarget(weekday, opt.name, days) { Triple(sets, it.second, it.third) }
                                 }
-                                PlanTargetField("次", preset.second.toString(), Modifier.weight(1f)) { v ->
+                                PlanTargetField(s("次"), preset.second.toString(), Modifier.weight(1f)) { v ->
                                     val reps = v.toIntOrNull()?.coerceIn(1, 100) ?: return@PlanTargetField
                                     days = updatePlanTarget(weekday, opt.name, days) { Triple(it.first, reps, it.third) }
                                 }
@@ -308,7 +309,7 @@ fun CustomPlanEditor(
                         } else {
                             Row(modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                PlanTargetField("分钟", (cardioTarget.durationSec?.div(60) ?: 0).toString(),
+                                PlanTargetField(s("分钟"), (cardioTarget.durationSec?.div(60) ?: 0).toString(),
                                     Modifier.weight(1f)) { v ->
                                     val min = v.toLongOrNull()?.coerceIn(0, 600) ?: 0
                                     days = updateCardioTarget(weekday, opt.name, days) {
@@ -322,7 +323,7 @@ fun CustomPlanEditor(
                                         it.copy(distanceMeters = if (km > 0) km * 1000 else null)
                                     }
                                 }
-                                PlanTargetField("强度", cardioTarget.intensity.orEmpty(), Modifier.weight(1f)) { v ->
+                                PlanTargetField(s("强度"), cardioTarget.intensity.orEmpty(), Modifier.weight(1f)) { v ->
                                     days = updateCardioTarget(weekday, opt.name, days) {
                                         it.copy(intensity = v.takeIf { s -> s.isNotBlank() })
                                     }
@@ -335,17 +336,17 @@ fun CustomPlanEditor(
         }
         Spacer(Modifier.height(8.dp))
         Button(onClick = { editingDay = null }, modifier = Modifier.fillMaxWidth()) {
-            Text("完成", fontSize = TextSizes.Body)
+            Text(s("完成"), fontSize = TextSizes.Body)
         }
     }
 
     copySource?.let { source ->
         AlertDialog(
             onDismissRequest = { copySource = null },
-            title = { Text("把${WEEKDAYS[source - 1]}复制到") },
+            title = { Text(s("把") + s(WEEKDAYS[source - 1]) + s("复制到")) },
             text = {
                 Column {
-                    Text("选目标星期（可多选）", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("选目标星期（可多选）"), fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         (1..7).filter { it != source }.chunked(3).forEach { chunk ->
@@ -366,7 +367,7 @@ fun CustomPlanEditor(
                                             .padding(horizontal = 8.dp, vertical = 6.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(WEEKDAYS[wd - 1], fontSize = TextSizes.Tiny, maxLines = 1,
+                                        Text(s(WEEKDAYS[wd - 1]), fontSize = TextSizes.Tiny, maxLines = 1,
                                             color = if (selected) CardWhite else QingJiGreen)
                                     }
                                 }
@@ -374,7 +375,7 @@ fun CustomPlanEditor(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("目标日已有动作时", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("目标日已有动作时"), fontSize = TextSizes.Caption, color = TextSecondary)
                     listOf(
                         PlanDayBatchCopier.Strategy.OVERWRITE to "覆盖：替换原有动作",
                         PlanDayBatchCopier.Strategy.MERGE to "合并：追加不重复的动作"
@@ -387,7 +388,7 @@ fun CustomPlanEditor(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(if (copyStrategy == strategy) "● " else "○ ", color = QingJiGreen)
-                            Text(label, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(s(label), fontSize = TextSizes.Body, color = TextPrimary)
                         }
                     }
                 }
@@ -402,16 +403,16 @@ fun CustomPlanEditor(
                         )
                     }
                     copySource = null
-                }) { Text("应用") }
+                }) { Text(s("应用")) }
             },
-            dismissButton = { TextButton(onClick = { copySource = null }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { copySource = null }) { Text(s("取消")) } }
         )
     }
 
     if (showTemplateName) {
         AlertDialog(
             onDismissRequest = { showTemplateName = false },
-            title = { Text("存为训练日模板") },
+            title = { Text(s("存为训练日模板")) },
             text = {
                 BasicTextField(
                     value = templateName,
@@ -429,10 +430,10 @@ fun CustomPlanEditor(
                     }
                     templateName = ""
                     showTemplateName = false
-                }) { Text("保存") }
+                }) { Text(s("保存")) }
             },
             dismissButton = {
-                TextButton(onClick = { showTemplateName = false }) { Text("取消") }
+                TextButton(onClick = { showTemplateName = false }) { Text(s("取消")) }
             }
         )
     }
@@ -452,7 +453,7 @@ fun CustomPlanEditScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        com.qingji.app.ui.components.PageTopBar(title = "自定义训练计划", onBack = onBack)
+        com.qingji.app.ui.components.PageTopBar(title = s("自定义训练计划"), onBack = onBack)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -514,7 +515,7 @@ private fun PlanTargetField(label: String, initial: String, modifier: Modifier =
             .background(DividerColor.copy(alpha = 0.4f)).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
         Spacer(Modifier.width(3.dp))
         BasicTextField(value = text, onValueChange = { text = it; onValue(it) },
             singleLine = true, textStyle = TextStyle(fontSize = TextSizes.Caption, color = TextPrimary),

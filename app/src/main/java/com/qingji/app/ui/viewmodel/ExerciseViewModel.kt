@@ -1,4 +1,5 @@
 package com.qingji.app.ui.viewmodel
+import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -129,7 +130,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
                 // saveUnifiedSession：力量+有氧整场一条账本（有氧列表为空）
                 trainingRepo.saveUnifiedSession(session, listOf(item), emptyList(), weightKg)
             }.onSuccess { onDone() }
-                .onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(e.message ?: "保存失败") }
+                .onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(e.message ?: sNow("保存失败")) }
         }
     }
 
@@ -244,14 +245,14 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteCustomExercise(uuid: String) {
         viewModelScope.launch {
             _customMessage.value = trainingRepo.deleteCustomExerciseChecked(uuid)
-                .fold({ "已删除自定义动作" }) { it.message ?: "删除失败" }
+                .fold({ sNow("已删除自定义动作") }) { it.message ?: sNow("删除失败") }
         }
     }
 
     fun deleteCustomPreset(id: Long) {
         viewModelScope.launch {
             _customMessage.value = repo.deleteCustomExercisePreset(id)
-                .fold({ "已删除自定义运动预设" }) { it.message ?: "删除失败" }
+                .fold({ sNow("已删除自定义运动预设") }) { it.message ?: sNow("删除失败") }
         }
     }
 }

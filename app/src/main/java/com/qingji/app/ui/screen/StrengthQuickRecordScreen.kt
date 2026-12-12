@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +54,7 @@ fun StrengthQuickRecordScreen(
     var error by remember { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "补记 $name", onBack = onBack)
+        PageTopBar(title = s("补记 ") + name, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -63,16 +64,16 @@ fun StrengthQuickRecordScreen(
                 SectionCard(contentPadding = 14.dp) {
                     Text("$today · $name", fontSize = 14.sp, color = TextSecondary)
                     Spacer(Modifier.height(4.dp))
-                    Text("直接补记组数，保存后计入运动消耗与今日剩余", fontSize = 12.sp, color = TextSecondary)
+                    Text(s("直接补记组数，保存后计入运动消耗与今日剩余"), fontSize = 12.sp, color = TextSecondary)
                 }
             }
             itemsIndexed(sets) { idx, set ->
                 SectionCard(contentPadding = 12.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("第 ${idx + 1} 组", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        Text(s("第 ") + (idx + 1) + s(" 组 "), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                             color = TextPrimary, modifier = Modifier.weight(1f))
                         if (sets.size > 1) {
-                            Text("删除", fontSize = 12.sp, color = DangerRed,
+                            Text(s("删除"), fontSize = 12.sp, color = DangerRed,
                                 modifier = Modifier.pressable { sets = sets.filterIndexed { i, _ -> i != idx } }
                                     .padding(8.dp))
                         }
@@ -83,7 +84,7 @@ fun StrengthQuickRecordScreen(
                             value = if (set.weightKg == 0.0) "" else set.weightKg.toString(),
                             onValueChange = { v -> sets = sets.mapIndexed { i, s ->
                                 if (i == idx) s.copy(weightKg = v.toDoubleOrNull() ?: 0.0) else s } },
-                            label = { Text("重量 kg") }, singleLine = true,
+                            label = { Text(s("重量 kg")) }, singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f)
                         )
@@ -91,7 +92,7 @@ fun StrengthQuickRecordScreen(
                             value = if (set.reps == 0) "" else set.reps.toString(),
                             onValueChange = { v -> sets = sets.mapIndexed { i, s ->
                                 if (i == idx) s.copy(reps = v.toIntOrNull() ?: 0) else s } },
-                            label = { Text("次数") }, singleLine = true,
+                            label = { Text(s("次数")) }, singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f)
                         )
@@ -117,7 +118,7 @@ fun StrengthQuickRecordScreen(
             item {
                 Row {
                     PrimaryButton(
-                        text = "+ 添加一组",
+                        text = s("+ 添加一组"),
                         onClick = { sets = sets + WorkoutSet(reps = 10, completed = true) },
                         modifier = Modifier.weight(1f)
                     )
@@ -126,7 +127,7 @@ fun StrengthQuickRecordScreen(
             item {
                 OutlinedTextField(
                     value = note, onValueChange = { note = it },
-                    label = { Text("备注（可选）") }, modifier = Modifier.fillMaxWidth(), minLines = 2
+                    label = { Text(s("备注（可选）")) }, modifier = Modifier.fillMaxWidth(), minLines = 2
                 )
             }
             if (error.isNotBlank()) {
@@ -135,7 +136,7 @@ fun StrengthQuickRecordScreen(
         }
         Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             PrimaryButton(
-                text = if (isSaving) "保存中…" else "保存补记",
+                text = if (isSaving) s("保存中…") else s("保存补记"),
                 enabled = !isSaving && sets.any { it.reps > 0 },
                 onClick = {
                     vm.saveStrengthQuick(

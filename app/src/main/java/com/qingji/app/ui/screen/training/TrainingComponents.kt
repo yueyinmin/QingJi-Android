@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -175,20 +176,20 @@ fun TodayTrainingCard(
         label = "training_expand_arrow"
     )
     val status = when {
-        draft != null -> if (draft.editingUuid.isNotEmpty()) "正在修改一次训练" else "训练进行中 · 点这里继续"
+        draft != null -> if (draft.editingUuid.isNotEmpty()) s("正在修改一次训练") else s("训练进行中 · 点这里继续")
         arrangement != null -> if (arrangement.isRest) {
-            "今天休息 · ${arrangement.planName}"
+            s("今天休息 · ") + arrangement.planName
         } else {
-            "${arrangement.title} · ${arrangement.exercises.size} 个动作（${arrangement.planName}）"
+            "${arrangement.title} · ${arrangement.exercises.size}" + s(" 个动作（") + arrangement.planName + s("）")
         }
-        todaySessions.isNotEmpty() -> "点这里记录下一次训练"
-        else -> "还没开始，点这里记录第一次训练"
+        todaySessions.isNotEmpty() -> s("点这里记录下一次训练")
+        else -> s("还没开始，点这里记录第一次训练")
     }
     // 训练次数与总时长拆成独立摘要行：原来它是 status 的一个分支，
     // 有草稿/计划时会被覆盖，收起态看不到（工单要求收起保留该摘要）。
     val summary = if (todaySessions.isNotEmpty()) {
         val minutes = todaySessions.sumOf { it.durationMinutes }
-        "今天已练 ${todaySessions.size} 次 · $minutes 分钟"
+        s("今天已练 ") + todaySessions.size + s(" 次 · ") + minutes + s(" 分钟")
     } else null
 
     SectionCard(modifier = modifier) {
@@ -202,12 +203,12 @@ fun TodayTrainingCard(
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("今日训练", fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text(s("今日训练"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     if (hasContent) {
                         Spacer(Modifier.size(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = if (expanded) "收起" else "展开",
+                            contentDescription = if (expanded) s("收起") else s("展开"),
                             tint = TextSecondary,
                             modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation }
                         )
@@ -223,7 +224,7 @@ fun TodayTrainingCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Add,
-                        contentDescription = "开始训练",
+                        contentDescription = s("开始训练"),
                         tint = QingJiGreen,
                         modifier = Modifier.size(20.dp)
                     )
@@ -246,7 +247,7 @@ fun TodayTrainingCard(
                 }
                 if (arrangement != null) {
                     Spacer(Modifier.height(3.dp))
-                    Text(arrangement.notice, fontSize = TextSizes.Tiny, color = TextSecondary)
+                    Text(s(arrangement.notice), fontSize = TextSizes.Tiny, color = TextSecondary)
                 }
             }
         }
@@ -288,21 +289,21 @@ fun TrainingCalendarCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${month.year} 年 ${month.monthValue} 月",
+                text = month.format(java.time.format.DateTimeFormatter.ofPattern(s("yyyy年M月"))),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
             // 翻月文字与日期格同口径：去掉矩形 ripple，避免点出灰色方块
-            Text("上个月", fontSize = TextSizes.Caption, color = QingJiGreen,
+            Text(s("上个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onPrevMonth() }
                     .padding(horizontal = 8.dp, vertical = 4.dp))
-            Text("下个月", fontSize = TextSizes.Caption, color = QingJiGreen,
+            Text(s("下个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -313,7 +314,7 @@ fun TrainingCalendarCard(
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd)) {
             listOf("一", "二", "三", "四", "五", "六", "日").forEach { d ->
-                Text(d, fontSize = TextSizes.Tiny, color = TextSecondary,
+                Text(s(d), fontSize = TextSizes.Tiny, color = TextSecondary,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
@@ -471,25 +472,25 @@ fun SetEditorCard(
                         .background(QingJiGreenLight)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
-                    Text("上次成绩", fontSize = TextSizes.Tiny, color = QingJiGreen)
+                    Text(s("上次成绩"), fontSize = TextSizes.Tiny, color = QingJiGreen)
                 }
             }
             Spacer(Modifier.width(6.dp))
-            Icon(Icons.Filled.Close, contentDescription = "移除动作", tint = TextSecondary,
+            Icon(Icons.Filled.Close, contentDescription = s("移除动作"), tint = TextSecondary,
                 modifier = Modifier.size(18.dp).clickable { onRemoveExercise() })
         }
         if (fromLast) {
             Spacer(Modifier.height(4.dp))
-            Text("已带出上一次每组的重量和次数，直接改成这次的就行。",
+            Text(s("已带出上一次每组的重量和次数，直接改成这次的就行。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary)
         }
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("组", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(24.dp))
-            Text("重量($unit)", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            Text("次数", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(s("组"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(24.dp))
+            Text(s("重量(") + unit + ")", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(s("次数"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Text("RPE", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            Text("完成", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(32.dp))
+            Text(s("完成"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(32.dp))
             Spacer(Modifier.width(28.dp))
         }
         Spacer(Modifier.height(6.dp))
@@ -526,7 +527,7 @@ fun SetEditorCard(
                 NumberField(
                     value = set.rpe.toDouble(),
                     isDecimal = false,
-                    placeholder = "可选",
+                    placeholder = s("可选"),
                     onValue = { raw -> onUpdate(index, set.copy(rpe = raw.toInt().coerceIn(0, 10))) },
                     modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
                 )
@@ -546,14 +547,14 @@ fun SetEditorCard(
             }
             Spacer(Modifier.height(6.dp))
         }
-        PrimaryButton(text = "添加一组", icon = Icons.Filled.Add, onClick = onAdd)
+        PrimaryButton(text = s("添加一组"), icon = Icons.Filled.Add, onClick = onAdd)
         // 每组估算热量：只列已记的组（次数或重量至少填一个），数字随
         // 次数/RPE/休息时长自然变化，不是固定值；整体是估算，仅供参考。
         if (setKcal.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "各组热量（估算）：" + setKcal.withIndex().joinToString(" · ") { (i, kcal) ->
-                    "第${i + 1}组 ≈ ${com.qingji.app.domain.SessionCalorieCalculator.displayKcal(kcal)} 千卡"
+                text = s("各组热量（估算）：") + setKcal.withIndex().joinToString(" · ") { (i, kcal) ->
+                    sNow("第") + (i + 1) + sNow("组 ≈ ") + com.qingji.app.domain.SessionCalorieCalculator.displayKcal(kcal) + sNow(" 千卡")
                 },
                 fontSize = TextSizes.Tiny,
                 color = TextSecondary
@@ -629,17 +630,17 @@ fun WorkoutTimerBar(
             // 补记：日期行 + 时长行，没有计时器
             val dateText = runCatching {
                 val d = java.time.LocalDate.parse(backfillDate)
-                "${d.year}年${d.monthValue}月${d.dayOfMonth}日"
+                d.format(java.time.format.DateTimeFormatter.ofPattern(sNow("yyyy年M月d日")))
             }.getOrDefault(backfillDate)
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { onDateClick() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("补记日期", fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s("补记日期"), fontSize = TextSizes.Caption, color = TextSecondary)
                     Text(dateText, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 }
-                Text("改日期", fontSize = TextSizes.Body, color = QingJiGreen)
+                Text(s("改日期"), fontSize = TextSizes.Body, color = QingJiGreen)
             }
             Spacer(Modifier.height(8.dp))
             Row(
@@ -647,11 +648,11 @@ fun WorkoutTimerBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("训练时长", fontSize = TextSizes.Caption, color = TextSecondary)
-                    Text("${durationOverrideMin.coerceAtLeast(1)} 分钟",
+                    Text(s("训练时长"), fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text("${durationOverrideMin.coerceAtLeast(1)}" + s(" 分钟"),
                         fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 }
-                Text("改时长", fontSize = TextSizes.Body, color = QingJiGreen)
+                Text(s("改时长"), fontSize = TextSizes.Body, color = QingJiGreen)
             }
         } else {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -659,21 +660,21 @@ fun WorkoutTimerBar(
                     modifier = Modifier.weight(1f).clickable { onDurationClick() },
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(if (editing) "修改这次训练 · 时长" else "本次训练时长",
+                    Text(if (editing) s("修改这次训练 · 时长") else s("本次训练时长"),
                         fontSize = TextSizes.Caption, color = TextSecondary)
                     // 大数字只放纯时长，不再缀「点这里可改」小尾巴；
                     // 入口是右边的绿字「改时长」，整个大数字区域照样能点。
                     Text(
                         text = when {
-                            durationOverrideMin > 0 -> "${durationOverrideMin} 分钟"
-                            editing && editingDurationMin > 0 -> "${editingDurationMin} 分钟"
+                            durationOverrideMin > 0 -> "${durationOverrideMin}" + s(" 分钟")
+                            editing && editingDurationMin > 0 -> "${editingDurationMin}" + s(" 分钟")
                             else -> TrainingMath.formatDuration(elapsedSeconds)
                         },
                         fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary
                     )
                 }
                 Text(
-                    text = if (durationOverrideMin > 0) "恢复计时" else "改时长",
+                    text = if (durationOverrideMin > 0) s("恢复计时") else s("改时长"),
                     fontSize = TextSizes.Body,
                     color = QingJiGreen,
                     modifier = Modifier.clickable {
@@ -683,7 +684,7 @@ fun WorkoutTimerBar(
                 if (!editing) {
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = onTogglePause) {
-                        Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
+                        Text(if (paused) s("继续") else s("暂停"), fontSize = TextSizes.Body)
                     }
                 }
             }
@@ -711,12 +712,12 @@ fun RestTimerBar(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (finished) "休息结束，开练！" else "组间休息",
+                    text = if (finished) s("休息结束，开练！") else s("组间休息"),
                     fontSize = TextSizes.Caption,
                     color = if (finished) QingJiGreen else TextSecondary
                 )
                 Text(
-                    text = if (finished) "搞定" else TrainingMath.formatDuration(remainingSeconds),
+                    text = if (finished) s("搞定") else TrainingMath.formatDuration(remainingSeconds),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (finished) QingJiGreen else TextPrimary
@@ -724,12 +725,12 @@ fun RestTimerBar(
             }
             if (!finished) {
                 OutlinedButton(onClick = onPauseResume) {
-                    Text(if (paused) "继续" else "暂停", fontSize = TextSizes.Body)
+                    Text(if (paused) s("继续") else s("暂停"), fontSize = TextSizes.Body)
                 }
                 Spacer(Modifier.width(8.dp))
             }
             OutlinedButton(onClick = onSkip) {
-                Text(if (finished) "知道了" else "跳过", fontSize = TextSizes.Body)
+                Text(if (finished) s("知道了") else s("跳过"), fontSize = TextSizes.Body)
             }
         }
         // 进度条：按总时长画剩余比例，总时长为 0 时不画（防除零）
@@ -778,7 +779,7 @@ fun MuscleCategoryTabs(
                     .clickable { onSelect(key) }
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                Text(label, fontSize = TextSizes.Caption,
+                Text(s(label), fontSize = TextSizes.Caption,
                     color = if (active) CardWhite else QingJiGreen)
             }
         }
@@ -826,7 +827,7 @@ fun ExercisePickerSheet(
         contentColor = TextPrimary
     ) {
         Column(modifier = Modifier.padding(horizontal = Dimens.ScreenPadding)) {
-            Text("选一个动作", fontSize = TextSizes.CardTitle,
+            Text(s("选一个动作"), fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -840,7 +841,7 @@ fun ExercisePickerSheet(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = key ?: "全部",
+                            text = if (key == null) s("全部") else s(key),
                             fontSize = TextSizes.Tiny,
                             color = if (selected) CardWhite else QingJiGreenDark
                         )
@@ -866,7 +867,7 @@ fun ExercisePickerSheet(
                     textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("搜动作名或肌群", fontSize = TextSizes.Body, color = TextSecondary)
+                        if (query.isEmpty()) Text(s("搜动作名或肌群"), fontSize = TextSizes.Body, color = TextSecondary)
                         inner()
                     }
                 )
@@ -919,13 +920,13 @@ fun ExercisePickerSheet(
                             Text(
                                 // 原名显示，分类只做小标签；自建动作标「我的」，MET 直接可见
                                 listOfNotNull(
-                                    if (o.isCustom) "我的" else null,
+                                    if (o.isCustom) s("我的") else null,
                                     when (o.recordType) {
-                                        ExerciseRecordType.CARDIO -> "有氧"
-                                        ExerciseRecordType.STRENGTH -> "力量"
-                                        ExerciseRecordType.FLEXIBILITY -> "柔韧"
-                                        ExerciseRecordType.HIIT -> "间歇"
-                                        else -> "其它"
+                                        ExerciseRecordType.CARDIO -> s("有氧")
+                                        ExerciseRecordType.STRENGTH -> s("力量")
+                                        ExerciseRecordType.FLEXIBILITY -> s("柔韧")
+                                        ExerciseRecordType.HIIT -> s("间歇")
+                                        else -> s("其它")
                                     },
                                     o.met?.let { "MET $it" },
                                     o.primaryMuscles.takeIf { it.isNotBlank() },
@@ -947,7 +948,7 @@ fun ExercisePickerSheet(
                 }
                 if (filtered.isEmpty()) {
                     item {
-                        Text("没找到，下面可以自己加一个动作。",
+                        Text(s("没找到，下面可以自己加一个动作。"),
                             fontSize = TextSizes.Caption, color = TextSecondary,
                             modifier = Modifier.padding(vertical = 12.dp))
                     }
@@ -962,7 +963,7 @@ fun ExercisePickerSheet(
             }
             // 生命周期 V2：全部筛选时明确选择动作类型；力量/有氧筛选直接进入对应表单。
             PrimaryButton(
-                text = "添加自定义动作",
+                text = s("添加自定义动作"),
                 icon = Icons.Filled.Add,
                 onClick = {
                     if (typeFilter == null) showCreatorTypeDialog = true
@@ -974,13 +975,13 @@ fun ExercisePickerSheet(
     }
 
     if (showCreatorTypeDialog) {
-        AppDialog(title = "添加自定义动作", onDismiss = { showCreatorTypeDialog = false }) {
-            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+        AppDialog(title = s("添加自定义动作"), onDismiss = { showCreatorTypeDialog = false }) {
+            Text(s("力量训练"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showCreatorTypeDialog = false
                     onOpenCustomCreator(CustomExerciseKind.STRENGTH)
                 }.padding(vertical = 10.dp))
-            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+            Text(s("有氧运动"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showCreatorTypeDialog = false
                     onOpenCustomCreator(CustomExerciseKind.CARDIO)

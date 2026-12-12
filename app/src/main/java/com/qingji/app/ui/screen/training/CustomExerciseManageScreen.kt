@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,9 +84,9 @@ fun CustomExerciseManageScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "我的自定义动作",
+            title = s("我的自定义动作"),
             onBack = onBack,
-            actionText = "+ 添加",
+            actionText = s("+ 添加"),
             onAction = { showTypeDialog = true }
         )
         Column(
@@ -105,7 +107,7 @@ fun CustomExerciseManageScreen(
                     .background(CardWhite)
                     .padding(12.dp),
                 decorationBox = { inner ->
-                    if (query.isEmpty()) Text("搜索自定义动作 / 预设", fontSize = 14.sp, color = TextSecondary)
+                    if (query.isEmpty()) Text(s("搜索自定义动作 / 预设"), fontSize = 14.sp, color = TextSecondary)
                     inner()
                 }
             )
@@ -117,17 +119,17 @@ fun CustomExerciseManageScreen(
                     it.englishName.contains(q, ignoreCase = true)
             }
             SectionCard {
-                Text("自定义力量动作（${strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size}）", fontSize = 15.sp, color = TextPrimary)
+                Text(s("自定义力量动作（") + strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 val shownStrength = strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
                 if (shownStrength.isEmpty()) {
-                    Text("还没有自定义力量动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
+                    Text(s("还没有自定义力量动作。点右上角「+ 添加」创建。"), fontSize = 12.sp, color = TextSecondary)
                 }
                 shownStrength.forEach { e ->
                     ManageRow(
                         name = e.name,
                         subtitle = listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
-                            .joinToString(" · ").ifBlank { "力量动作 · 点击查看详情" },
+                            .joinToString(" · ").ifBlank { s("力量动作 · 点击查看详情") },
                         onClick = { editingExercise = e },
                         onDelete = { pendingDelete = e }
                     )
@@ -135,18 +137,18 @@ fun CustomExerciseManageScreen(
             }
             Spacer(Modifier.height(12.dp))
             SectionCard {
-                Text("自定义有氧动作（${cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size}）", fontSize = 15.sp, color = TextPrimary)
+                Text(s("自定义有氧动作（") + cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 val shownCardio = cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
                 if (shownCardio.isEmpty()) {
-                    Text("还没有自定义有氧动作。点右上角「+ 添加」创建。", fontSize = 12.sp, color = TextSecondary)
+                    Text(s("还没有自定义有氧动作。点右上角「+ 添加」创建。"), fontSize = 12.sp, color = TextSecondary)
                 }
                 shownCardio.forEach { e ->
                     val modeLabel = CardioInputMode.modes()
                         .firstOrNull { it.first == e.defaultInputMode }?.second ?: "时长"
                     ManageRow(
                         name = e.name,
-                        subtitle = "有氧 · $modeLabel · 点击查看详情",
+                        subtitle = s("有氧 · ") + s(modeLabel) + s(" · 点击查看详情"),
                         onClick = { editingExercise = e },
                         onDelete = { pendingDelete = e }
                     )
@@ -156,10 +158,10 @@ fun CustomExerciseManageScreen(
             Spacer(Modifier.height(12.dp))
             val shownPresets = presets.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
             SectionCard {
-                Text("自定义运动预设（${shownPresets.size}）", fontSize = 15.sp, color = TextPrimary)
+                Text(s("自定义运动预设（") + shownPresets.size + s("）"), fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 if (shownPresets.isEmpty()) {
-                    Text("还没有自定义运动预设。", fontSize = 12.sp, color = TextSecondary)
+                    Text(s("还没有自定义运动预设。"), fontSize = 12.sp, color = TextSecondary)
                 }
                 shownPresets.forEach { p ->
                     ManageRow(
@@ -180,13 +182,13 @@ fun CustomExerciseManageScreen(
     }
 
     if (showTypeDialog) {
-        AppDialog(title = "添加自定义动作", onDismiss = { showTypeDialog = false }) {
-            Text("力量训练", fontSize = 14.sp, color = TextPrimary,
+        AppDialog(title = s("添加自定义动作"), onDismiss = { showTypeDialog = false }) {
+            Text(s("力量训练"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showTypeDialog = false
                     createKind = CustomExerciseKind.STRENGTH
                 }.padding(vertical = 10.dp))
-            Text("有氧运动", fontSize = 14.sp, color = TextPrimary,
+            Text(s("有氧运动"), fontSize = 14.sp, color = TextPrimary,
                 modifier = Modifier.fillMaxWidth().clickable {
                     showTypeDialog = false
                     createKind = CustomExerciseKind.CARDIO
@@ -207,7 +209,7 @@ fun CustomExerciseManageScreen(
                 val done: (Result<ExerciseEntity>) -> Unit = { result ->
                     result.fold(
                         onSuccess = { createKind = null },
-                        onFailure = { vm.showCustomMessage(it.message ?: "添加失败") }
+                        onFailure = { vm.showCustomMessage(it.message ?: sNow("添加失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {
@@ -244,9 +246,9 @@ fun CustomExerciseManageScreen(
                         onSuccess = {
                             editingExercise = null
                             clearMetRequested = false
-                            vm.showCustomMessage("已保存自定义动作")
+                            vm.showCustomMessage(sNow("已保存自定义动作"))
                         },
-                        onFailure = { vm.showCustomMessage(it.message ?: "保存失败") }
+                        onFailure = { vm.showCustomMessage(it.message ?: sNow("保存失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {
@@ -270,30 +272,30 @@ fun CustomExerciseManageScreen(
 
     pendingDelete?.let { e ->
         AppDialog(
-            title = "删除自定义动作",
+            title = s("删除自定义动作"),
             onDismiss = { pendingDelete = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 vm.deleteCustomExercise(e.uuid)
                 pendingDelete = null
             }
         ) {
-            Text("确定删除「${e.name}」吗？系统动作、训练计划引用和未保存草稿中的动作不会被删除。历史训练记录保留原名称快照。", fontSize = 13.sp, color = TextSecondary)
+            Text(s("确定删除「") + e.name + s("」吗？系统动作、训练计划引用和未保存草稿中的动作不会被删除。历史训练记录保留原名称快照。"), fontSize = 13.sp, color = TextSecondary)
         }
     }
     pendingPreset?.let { p ->
         AppDialog(
-            title = "删除运动预设",
+            title = s("删除运动预设"),
             onDismiss = { pendingPreset = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = {
                 vm.deleteCustomPreset(p.id)
                 pendingPreset = null
             }
         ) {
-            Text("确定删除「${p.name}」吗？系统预设不会受影响。", fontSize = 13.sp, color = TextSecondary)
+            Text(s("确定删除「") + p.name + s("」吗？系统预设不会受影响。"), fontSize = 13.sp, color = TextSecondary)
         }
     }
 }
@@ -312,7 +314,7 @@ private fun ManageRow(name: String, subtitle: String, onClick: () -> Unit, onDel
             Text(subtitle, fontSize = 11.sp, color = TextSecondary)
         }
         Text(
-            text = "删除",
+            text = s("删除"),
             fontSize = 13.sp,
             color = DangerRed,
             modifier = Modifier.clickable(onClick = onDelete).padding(horizontal = 8.dp, vertical = 4.dp)

@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -102,7 +104,7 @@ fun AerobicLibraryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "有氧动作库", onBack = onBack)
+        PageTopBar(title = s("有氧动作库"), onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f).padding(horizontal = Dimens.ScreenPadding)
         ) {
@@ -119,7 +121,7 @@ fun AerobicLibraryScreen(
                         .background(CardWhite)
                         .padding(12.dp),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("搜运动名 / 英文名", fontSize = TextSizes.Body, color = TextSecondary)
+                        if (query.isEmpty()) Text(s("搜运动名 / 英文名"), fontSize = TextSizes.Body, color = TextSecondary)
                         inner()
                     }
                 )
@@ -140,7 +142,7 @@ fun AerobicLibraryScreen(
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = key ?: "全部",
+                                text = if (key == null) s("全部") else s(key),
                                 fontSize = TextSizes.Caption,
                                 color = if (active) CardWhite else QingJiGreen
                             )
@@ -152,7 +154,7 @@ fun AerobicLibraryScreen(
             if (shown.isEmpty()) {
                 item {
                     SectionCard {
-                        Text("没找到有氧动作。换个关键词试试。", fontSize = TextSizes.Body, color = TextSecondary)
+                        Text(s("没找到有氧动作。换个关键词试试。"), fontSize = TextSizes.Body, color = TextSecondary)
                     }
                 }
             } else {
@@ -186,11 +188,11 @@ fun AerobicLibraryScreen(
                                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(
                                     when {
-                                        !e.isBuiltIn -> "我的 · 有氧"
-                                        AerobicLibrary.presetIdOf(e.uuid) != null -> "记录有氧预设 · 带 MET"
+                                        !e.isBuiltIn -> s("我的 · 有氧")
+                                        AerobicLibrary.presetIdOf(e.uuid) != null -> s("记录有氧预设 · 带 MET")
                                         else -> listOf(e.primaryMuscles, e.equipment)
                                             .filter { it.isNotBlank() }
-                                            .joinToString(" · ").ifBlank { "有氧动作" }
+                                            .joinToString(" · ").ifBlank { s("有氧动作") }
                                     },
                                     fontSize = TextSizes.Tiny, color = TextSecondary
                                 )
@@ -204,7 +206,7 @@ fun AerobicLibraryScreen(
                                     .clickable { onRecord(e.uuid) }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
-                                Text("直接记", fontSize = TextSizes.Caption,
+                                Text(s("直接记"), fontSize = TextSizes.Caption,
                                     color = CardWhite, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -220,5 +222,5 @@ fun AerobicLibraryScreen(
 /** 仅供详情页展示：预设项没有 302 条素材与步骤，显示占位说明。 */
 internal fun aerobicPresetHint(entity: ExerciseEntity): String =
     if (AerobicLibrary.presetIdOf(entity.uuid) != null)
-        "这一项来自「记录有氧」预设，用 MET 与时长按消耗自动计算；暂无动作图示和步骤。"
+        sNow("这一项来自「记录有氧」预设，用 MET 与时长按消耗自动计算；暂无动作图示和步骤。")
     else ""

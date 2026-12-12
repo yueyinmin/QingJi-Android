@@ -1,4 +1,5 @@
 package com.qingji.app.ui.viewmodel
+import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -218,7 +219,7 @@ class TrainingViewModel @JvmOverloads constructor(
         _initState.value = TrainingInitState.Loading
         val planResult = runCatching { repo.todayPlanExercises() }
         val planItems = planResult.getOrElse {
-            say("读取当天训练计划失败，已按空白训练开始")
+            say(sNow("读取当天训练计划失败，已按空白训练开始"))
             emptyList()
         }
         if (planResult.isFailure) {
@@ -301,7 +302,7 @@ class TrainingViewModel @JvmOverloads constructor(
             val detail = repo.sessionDetail(uuid)
             val session = detail.session
             if (session == null) {
-                say("这次训练已经不在了")
+                say(sNow("这次训练已经不在了"))
                 return@launch
             }
             val t = System.currentTimeMillis()
@@ -344,7 +345,7 @@ class TrainingViewModel @JvmOverloads constructor(
     fun addExercise(item: ExerciseEntity) {
         val d = _draft.value ?: return
         if (d.exercises.any { it.name == item.name }) {
-            say("「${item.name}」已经在这次训练里了")
+            say(sNow("「") + item.name + sNow("」已经在这次训练里了"))
             return
         }
         viewModelScope.launch {
@@ -441,8 +442,8 @@ class TrainingViewModel @JvmOverloads constructor(
     fun updateSessionNote(uuid: String, note: String) {
         viewModelScope.launch {
             runCatching { repo.updateSessionNote(uuid, note) }
-                .onSuccess { say("备注已保存") }
-                .onFailure { say("备注保存失败，请重试") }
+                .onSuccess { say(sNow("备注已保存")) }
+                .onFailure { say(sNow("备注保存失败，请重试")) }
         }
     }
 
@@ -483,7 +484,7 @@ class TrainingViewModel @JvmOverloads constructor(
     fun save(onDone: (Boolean) -> Unit) {
         // 1) 抢锁：任何时刻只有一个 save 能往前走。 superstition: 不用 UI disable 当唯一保护。
         if (!savingGuard.compareAndSet(false, true)) {
-            say("正在保存，请稍候")
+            say(sNow("正在保存，请稍候"))
             onDone(false)
             return
         }
@@ -513,7 +514,7 @@ class TrainingViewModel @JvmOverloads constructor(
         }
         val nonStrength = typed.filter { (_, type) -> type != com.qingji.app.domain.ExerciseRecordType.STRENGTH }
         if (strengthDrafts.isEmpty() && nonStrength.isEmpty()) {
-            say("至少要记一组有效力量或一个非力量项目才能保存")
+            say(sNow("至少要记一组有效力量或一个非力量项目才能保存"))
             savingGuard.set(false)
             _isSaving.value = false
             onDone(false)
@@ -606,7 +607,7 @@ class TrainingViewModel @JvmOverloads constructor(
                     throw c
                 } catch (e: Exception) {
                     // 数据库/事务失败：草稿一个字节都不动，回调 false 让用户重试。
-                    runCatching { say("保存失败，草稿已保留，请重试：${e.message ?: "未知错误"}") }
+                    runCatching { say(sNow("保存失败，草稿已保留，请重试：") + (e.message ?: sNow("未知错误"))) }
                     runCatching { onDone(false) }
                     return@launch
                 }
@@ -631,8 +632,8 @@ class TrainingViewModel @JvmOverloads constructor(
                         }
                         !outcome.draftRemains -> null  // 磁盘本来就是空的
                         current != null && current.revision != snapshotRevision ->
-                            "保存期间的新修改仍保留在草稿里，可再次保存"   // T15/T16
-                        else -> "草稿区仍有未清理的草稿，已为你保留"        // T22/T25
+                            sNow("保存期间的新修改仍保留在草稿里，可再次保存")   // T15/T16
+                        else -> sNow("草稿区仍有未清理的草稿，已为你保留")        // T22/T25
                     }
                     val hasActual = snapshot.exercises.any { e ->
                         e.sets.any { s -> s.reps > 0 || s.weightKg > 0.0 } ||
@@ -640,18 +641,18 @@ class TrainingViewModel @JvmOverloads constructor(
                     }
                     val kcalText = ExerciseCalorieHint.message(hasActual, weight > 0.0, result)
                     val baseMessage = when {
-                        result.hasSkipped -> "训练已保存${kcalText}；${result.notComputableItems} 项缺少可靠时长/参数未计入消耗"
-                        !editing -> "训练已保存${kcalText}"
-                        else -> "已更新这次训练，消耗已重新结算${kcalText}"
+                        result.hasSkipped -> sNow("训练已保存") + kcalText + sNow("；") + result.notComputableItems + sNow(" 项缺少可靠时长/参数未计入消耗")
+                        !editing -> sNow("训练已保存") + kcalText
+                        else -> sNow("已更新这次训练，消耗已重新结算") + kcalText
                     }
                     runCatching {
-                        say(if (draftNotice == null) baseMessage else "$baseMessage；$draftNotice")
+                        say(if (draftNotice == null) baseMessage else baseMessage + sNow("；") + draftNotice)
                     }
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (e: Exception) {
                     // 草稿清理/提示异常：数据已落库，绝不误报保存失败，也不回滚数据库。
-                    runCatching { say("训练已保存，但界面刷新遇到问题") }
+                    runCatching { say(sNow("训练已保存，但界面刷新遇到问题")) }
                 }
                 completed = true
             } finally {
@@ -670,7 +671,7 @@ class TrainingViewModel @JvmOverloads constructor(
     fun deleteSession(uuid: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
             repo.deleteSession(uuid)
-            say("已删除这次训练")
+            say(sNow("已删除这次训练"))
             onDone()
         }
     }
@@ -689,7 +690,7 @@ class TrainingViewModel @JvmOverloads constructor(
         if (ok.isSuccess) {
             _draft.value = versioned
         } else {
-            say("草稿保存失败（存储空间可能不足），这次修改没有保留，请重试")
+            say(sNow("草稿保存失败（存储空间可能不足），这次修改没有保留，请重试"))
         }
     }
 }

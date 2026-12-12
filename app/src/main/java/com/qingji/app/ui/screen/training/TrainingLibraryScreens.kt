@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -98,7 +100,7 @@ fun ExerciseLibraryScreen(
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = if (favoritesOnly) "我的动作收藏" else "力训动作库",
+            title = if (favoritesOnly) s("我的动作收藏") else s("力训动作库"),
             onBack = onBack
         )
         // v1.4 性能专项（工单 11）：旧写法 Column+verticalScroll 会把 302 张动作卡
@@ -129,7 +131,7 @@ fun ExerciseLibraryScreen(
                         .background(CardWhite)
                         .padding(12.dp),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text("搜中文名 / 英文名 / 肌群 / 器械", fontSize = TextSizes.Body, color = TextSecondary)
+                        if (query.isEmpty()) Text(s("搜中文名 / 英文名 / 肌群 / 器械"), fontSize = TextSizes.Body, color = TextSecondary)
                         inner()
                     }
                 )
@@ -144,8 +146,8 @@ fun ExerciseLibraryScreen(
                 item {
                     SectionCard {
                         Text(
-                            if (favoritesOnly) "还没有收藏动作。在动作详情里点「收藏」就会出现在这里。"
-                            else "没找到动作。可以回训练页用「自己加一个」新建。",
+                            if (favoritesOnly) s("还没有收藏动作。在动作详情里点「收藏」就会出现在这里。")
+                            else s("没找到动作。可以回训练页用「自己加一个」新建。"),
                             fontSize = TextSizes.Body, color = TextSecondary
                         )
                     }
@@ -190,7 +192,7 @@ fun ExerciseLibraryScreen(
                                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(
                                     listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
-                                        .joinToString(" · ").ifBlank { "自建动作" },
+                                        .joinToString(" · ").ifBlank { s("自建动作") },
                                     fontSize = TextSizes.Tiny, color = TextSecondary
                                 )
                             }
@@ -237,10 +239,10 @@ fun ExerciseDetailScreen(
     val e = (all + extra).firstOrNull { it.uuid == uuid }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = e?.name ?: "动作详情", onBack = onBack)
+        PageTopBar(title = e?.name ?: s("动作详情"), onBack = onBack)
         if (e == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("这个动作已经不在动作库里了", color = TextSecondary, fontSize = TextSizes.Body)
+                Text(s("这个动作已经不在动作库里了"), color = TextSecondary, fontSize = TextSizes.Body)
             }
             return
         }
@@ -272,11 +274,11 @@ fun ExerciseDetailScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            TrainingSeed.CATEGORY_LABELS.firstOrNull { it.first == e.category }?.second ?: "动作",
+                            s(TrainingSeed.CATEGORY_LABELS.firstOrNull { it.first == e.category }?.second ?: "动作"),
                             fontSize = 28.sp, fontWeight = FontWeight.Bold, color = QingJiGreen
                         )
                         Spacer(Modifier.height(4.dp))
-                        Text("暂无动作图示", fontSize = TextSizes.Tiny, color = TextSecondary)
+                        Text(s("暂无动作图示"), fontSize = TextSizes.Tiny, color = TextSecondary)
                     }
                 }
             }
@@ -285,7 +287,7 @@ fun ExerciseDetailScreen(
             if (media != null) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "素材来源：${attributionText(media.attribution)}；动作示意仅供参考",
+                    s("素材来源：") + attributionText(media.attribution) + s("；动作示意仅供参考"),
                     fontSize = TextSizes.Tiny, color = TextSecondary
                 )
             }
@@ -301,29 +303,29 @@ fun ExerciseDetailScreen(
             }
 
             SectionCard {
-                InfoLine("英文名", e.englishName.ifBlank { "—" })
-                InfoLine("主肌群", e.primaryMuscles.ifBlank { "未填" })
-                InfoLine("辅助肌群", e.secondaryMuscles.ifBlank { "未填" })
-                InfoLine("器械", e.equipment.ifBlank { "徒手 / 不限" })
-                InfoLine("分类", TrainingSeed.CATEGORY_LABELS.firstOrNull { it.first == e.category }?.second ?: "其它")
-                InfoLine("训练类型", e.exerciseType.ifBlank { "未标注" })
-                InfoLine("动作属性", if (e.isStretch) "拉伸类动作" else "训练类动作")
-                InfoLine("收藏状态", if (e.isFavorite) "已收藏" else "未收藏")
+                InfoLine(s("英文名"), e.englishName.ifBlank { "—" })
+                InfoLine(s("主肌群"), e.primaryMuscles.ifBlank { s("未填") })
+                InfoLine(s("辅助肌群"), e.secondaryMuscles.ifBlank { s("未填") })
+                InfoLine(s("器械"), e.equipment.ifBlank { s("徒手 / 不限") })
+                InfoLine(s("分类"), s(TrainingSeed.CATEGORY_LABELS.firstOrNull { it.first == e.category }?.second ?: "其它"))
+                InfoLine(s("训练类型"), e.exerciseType.ifBlank { s("未标注") })
+                InfoLine(s("动作属性"), if (e.isStretch) s("拉伸类动作") else s("训练类动作"))
+                InfoLine(s("收藏状态"), if (e.isFavorite) s("已收藏") else s("未收藏"))
             }
             if (media != null) {
                 Spacer(Modifier.height(10.dp))
                 SectionCard {
-                    InfoLine("素材署名", attributionText(media.attribution))
+                    InfoLine(s("素材署名"), attributionText(media.attribution))
                 }
             }
             Spacer(Modifier.height(10.dp))
             SectionCard {
-                Text("动作要点", fontSize = TextSizes.CardTitle,
+                Text(s("动作要点"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
                 val steps = e.steps.split("\n").filter { it.isNotBlank() }
                 if (steps.isEmpty()) {
-                    Text("上游未提供训练要点，保持空白，不生成训练指导。",
+                    Text(s("上游未提供训练要点，保持空白，不生成训练指导。"),
                         fontSize = TextSizes.Body, color = TextSecondary)
                 } else {
                     steps.forEach { step ->
@@ -332,15 +334,15 @@ fun ExerciseDetailScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("常见错误", fontSize = TextSizes.CardTitle,
+                Text(s("常见错误"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
-                Text(e.commonMistakes.ifBlank { "暂无记录" },
+                Text(e.commonMistakes.ifBlank { s("暂无记录") },
                     fontSize = TextSizes.Body, color = TextSecondary)
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "动作说明为通用要点，不是训练处方；请按自身情况调整，量力而行。",
+                s("动作说明为通用要点，不是训练处方；请按自身情况调整，量力而行。"),
                 fontSize = TextSizes.Tiny, color = TextSecondary
             )
             Spacer(Modifier.height(16.dp))
@@ -363,8 +365,8 @@ fun ExerciseDetailScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    if (com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) != null) "预设项不可收藏"
-                    else if (e.isFavorite) "取消收藏" else "收藏",
+                    if (com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) != null) s("预设项不可收藏")
+                    else if (e.isFavorite) s("取消收藏") else s("收藏"),
                     fontSize = TextSizes.Body
                 )
             }
@@ -376,7 +378,7 @@ fun ExerciseDetailScreen(
                 modifier = Modifier.weight(2f)
             ) {
                 Text(
-                    if (isAerobic) "记一次有氧" else "用这个动作开始训练",
+                    if (isAerobic) s("记一次有氧") else s("用这个动作开始训练"),
                     fontSize = TextSizes.Body
                 )
             }
@@ -389,18 +391,18 @@ fun ExerciseDetailScreen(
  * AI 生成 PNG，明确标 AI-generated，绝不泛化成 CC BY-SA 4.0。
  */
 internal fun attributionText(raw: String): String {
-    if (raw.isBlank()) return "未标注"
-    val json = try { JSONObject(raw) } catch (_: Exception) { return "未标注" }
-    val creator = json.optString("creator").ifBlank { "未标注" }
+    if (raw.isBlank()) return sNow("未标注")
+    val json = try { JSONObject(raw) } catch (_: Exception) { return sNow("未标注") }
+    val creator = json.optString("creator").ifBlank { sNow("未标注") }
     val license = json.optString("license").ifBlank { "" }
     return when {
         license.equals("AI-generated", ignoreCase = true) ->
-            "$creator · AI 生成（无 CC 授权）"
+            creator + sNow(" · AI 生成（无 CC 授权）")
         creator.contains("Everkinetic", ignoreCase = true) ->
             "$creator · CC BY-SA 4.0"
         license.contains("CC BY-SA", ignoreCase = true) ->
             "$creator · CC BY-SA 4.0"
-        else -> "$creator · ${license.ifBlank { "未标注" }}"
+        else -> "$creator · ${license.ifBlank { sNow("未标注") }}"
     }
 }
 

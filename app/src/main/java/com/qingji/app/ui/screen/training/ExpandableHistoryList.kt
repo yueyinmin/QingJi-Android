@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -71,7 +72,7 @@ fun <T> ExpandableHistoryList(
         }
         if (items.size > collapsedCount) {
             Text(
-                text = if (expanded) collapseText else "$expandText（${items.size}）",
+                text = if (expanded) s(collapseText) else s(expandText) + s("（") + items.size + s("）"),
                 fontSize = TextSizes.Caption,
                 color = QingJiGreen,
                 modifier = Modifier

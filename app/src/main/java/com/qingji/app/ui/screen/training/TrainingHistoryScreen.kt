@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.training
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -26,7 +27,7 @@ fun TrainingHistoryScreen(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "训练日记", onBack = onBack, actionText = "AI 管家", onAction = onOpenAiChat)
+        PageTopBar(title = s("训练日记"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
         TrainingDiaryContent(
             vm = vm,
             onStartTraining = onStartTraining,

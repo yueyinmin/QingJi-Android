@@ -1,4 +1,6 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -184,7 +186,7 @@ fun ExerciseNumberWheelSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "取消",
+                    text = s("取消"),
                     fontSize = 14.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -193,7 +195,7 @@ fun ExerciseNumberWheelSheet(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "确定",
+                    text = s("确定"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = QingJiGreenDark,
@@ -243,11 +245,11 @@ fun ExerciseDateTimeWheelSheet(
     // 位置差会把「明天」错标成「昨天」（2026-11-12 修）
     val dayLabels = days.mapIndexed { _, d ->
         when ((d.toEpochDay() - today.toEpochDay()).toInt()) {
-            0 -> "今天"
-            -1 -> "昨天"
-            1 -> "明天"
-            2 -> "后天"
-            else -> "${d.monthValue}月${d.dayOfMonth}日周${weekdayCn[d.dayOfWeek.value - 1]}"
+            0 -> sNow("今天")
+            -1 -> sNow("昨天")
+            1 -> sNow("明天")
+            2 -> sNow("后天")
+            else -> d.format(java.time.format.DateTimeFormatter.ofPattern(sNow("M月d日"))) + sNow("周" + weekdayCn[d.dayOfWeek.value - 1])
         }
     }
     val initialDay = days.indexOf(initial.toLocalDate()).coerceAtLeast(0)
@@ -273,14 +275,14 @@ fun ExerciseDateTimeWheelSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = title,
+                    text = s(title),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "取消",
+                    text = s("取消"),
                     fontSize = 13.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -324,7 +326,7 @@ fun ExerciseDateTimeWheelSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "确定",
+                    text = s("确定"),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White

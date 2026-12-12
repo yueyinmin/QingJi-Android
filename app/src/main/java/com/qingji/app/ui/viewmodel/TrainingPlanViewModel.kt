@@ -1,4 +1,5 @@
 package com.qingji.app.ui.viewmodel
+import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -83,7 +84,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         val plan = activePlan.value ?: return null
         val weekday = AppClock.today().dayOfWeek.value   // 周一=1 … 周日=7
         val day = activePlanDays.value.firstOrNull { it.weekday == weekday }
-        if (day == null) return TodayArrangement(plan.name, "休息", true, emptyList())
+        if (day == null) return TodayArrangement(plan.name, sNow("休息"), true, emptyList())
         return TodayArrangement(
             planName = plan.name,
             title = day.title,
@@ -98,7 +99,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         val template = TrainingTemplateData.byId(templateId) ?: return
         viewModelScope.launch {
             repo.useTemplate(template)
-            say("已启用「${template.name}」")
+            say(sNow("已启用「") + template.name + sNow("」"))
         }
     }
 
@@ -107,7 +108,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = name.trim().ifBlank { "我的训练计划" }
         viewModelScope.launch {
             repo.activatePlan(trimmed, "custom", days)
-            say("已启用「$trimmed」")
+            say(sNow("已启用「") + trimmed + sNow("」"))
         }
     }
 
@@ -128,17 +129,17 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
                 // 原 UI 层只排除「当前激活计划」，停用后同一场能重复存——这里补齐 VM 层校验。
                 val source = "history:${session.uuid}"
                 if (plans.value.any { it.source == source }) {
-                    say("这场训练已经存成过计划了，去「计划历史」里启用即可")
+                    say(sNow("这场训练已经存成过计划了，去「计划历史」里启用即可"))
                     return@runCatching
                 }
                 val name = "我的计划 · ${session.date}"
                 val (_, missing) = repo.saveSessionAsTemplate(session.uuid, name)
                 if (missing.isEmpty()) {
-                    say("已存为「$name」，在计划历史里可随时启用")
+                    say(sNow("已存为「") + name + sNow("」，在计划历史里可随时启用"))
                 } else {
-                    say("已存为「$name」；${missing.size} 个动作在动作库找不到（${missing.take(3).joinToString("、")}）已按名字保留")
+                    say(sNow("已存为「") + name + sNow("」；") + missing.size + sNow(" 个动作在动作库找不到（") + missing.take(3).joinToString("、") + sNow("）已按名字保留"))
                 }
-            }.onFailure { say("保存失败：${it.message ?: "未知错误"}") }
+            }.onFailure { say(sNow("保存失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -146,8 +147,8 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(uuid: String, name: String) {
         viewModelScope.launch {
             runCatching { repo.renamePlan(uuid, name) }
-                .onSuccess { say("已改名为「${name.trim()}」") }
-                .onFailure { say("改名失败：${it.message ?: "未知错误"}") }
+                .onSuccess { say(sNow("已改名为「") + name.trim() + sNow("」")) }
+                .onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -161,62 +162,62 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 repo.copyDayToWeekdays(planUuid, sourceWeekday, targetWeekdays, strategy)
             }.onSuccess { applied ->
-                if (applied <= 0) say("来源日没有动作，未复制")
-                else say("已应用到 $applied 天，各天可独立修改")
-            }.onFailure { say("复制失败：${it.message ?: "未知错误"}") }
+                if (applied <= 0) say(sNow("来源日没有动作，未复制"))
+                else say(sNow("已应用到 ") + applied + sNow(" 天，各天可独立修改"))
+            }.onFailure { say(sNow("复制失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
     fun renameTemplate(uuid: String, name: String) {
         viewModelScope.launch {
             runCatching { repo.renameTemplate(uuid, name) }
-                .onSuccess { say("模板已改名为「${name.trim()}」") }
-                .onFailure { say("改名失败：${it.message ?: "未知错误"}") }
+                .onSuccess { say(sNow("模板已改名为「") + name.trim() + sNow("」")) }
+                .onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
     fun saveTemplate(name: String, days: List<com.qingji.app.data.local.TrainingTemplateData.TemplateDay>) {
         viewModelScope.launch {
             runCatching { repo.saveTemplate(name, days) }
-                .onSuccess { say("已存为模板「${name.trim()}」") }
-                .onFailure { say("存模板失败：${it.message ?: "未知错误"}") }
+                .onSuccess { say(sNow("已存为模板「") + name.trim() + sNow("」")) }
+                .onFailure { say(sNow("存模板失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
     fun applyTemplate(uuid: String) {
         viewModelScope.launch {
             runCatching { repo.applyTemplate(uuid) }
-                .onSuccess { say("已套用模板并启用新计划") }
-                .onFailure { say("套用失败：${it.message ?: "未知错误"}") }
+                .onSuccess { say(sNow("已套用模板并启用新计划")) }
+                .onFailure { say(sNow("套用失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
     fun deleteTemplate(uuid: String) {
         viewModelScope.launch {
             runCatching { repo.deleteTemplate(uuid) }
-                .onSuccess { say("已删除模板") }
-                .onFailure { say("删除失败：${it.message ?: "未知错误"}") }
+                .onSuccess { say(sNow("已删除模板")) }
+                .onFailure { say(sNow("删除失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
     fun deactivate(uuid: String) {
         viewModelScope.launch {
             repo.deactivatePlan(uuid)
-            say("已停用，计划留在历史里")
+            say(sNow("已停用，计划留在历史里"))
         }
     }
 
     fun reactivate(uuid: String) {
         viewModelScope.launch {
             repo.reactivatePlan(uuid)
-            say("已重新启用该计划")
+            say(sNow("已重新启用该计划"))
         }
     }
 
     fun delete(uuid: String) {
         viewModelScope.launch {
             repo.deletePlan(uuid)
-            say("已删除该计划")
+            say(sNow("已删除该计划"))
         }
     }
 

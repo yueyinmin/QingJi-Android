@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -125,7 +127,7 @@ fun ExerciseConfirmScreen(
     val minAmount = minOf(mode)
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = if (editLogId > 0L) "修改记录" else "确认记录", onBack = onBack)
+        PageTopBar(title = if (editLogId > 0L) s("修改记录") else s("确认记录"), onBack = onBack)
 
         // ---------- 中间滚动区 ----------
         Column(
@@ -149,14 +151,14 @@ fun ExerciseConfirmScreen(
                         )
                     }
                     Text(
-                        text = preset?.name ?: "加载中…",
+                        text = preset?.name ?: s("加载中…"),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                         modifier = Modifier.weight(1f).padding(start = 10.dp)
                     )
                     Text(
-                        text = "更换",
+                        text = s("更换"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = QingJiGreenDark,
@@ -166,12 +168,12 @@ fun ExerciseConfirmScreen(
             }
 
             Spacer(Modifier.height(20.dp))
-            Text(text = "记录方式", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text(text = s("记录方式"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExerciseCalculator.modes().forEach { (key, label) ->
                     OptionChip(
-                        text = label,
+                        text = s(label),
                         selected = mode == key,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -195,7 +197,7 @@ fun ExerciseConfirmScreen(
                     color = TextPrimary
                 )
                 Text(
-                    text = " $unit",
+                    text = " " + s(unit),
                     fontSize = 16.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(bottom = 6.dp)
@@ -204,9 +206,9 @@ fun ExerciseConfirmScreen(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (mode == ExerciseCalculator.MODE_KCAL) {
-                    "约等于 ${estimate.minutes} 分钟运动"
+                    s("约等于 ") + estimate.minutes + s(" 分钟运动")
                 } else {
-                    "约 ${estimate.kcal.toInt()} 千卡"
+                    s("约 ") + estimate.kcal.toInt() + s(" 千卡")
                 },
                 fontSize = 13.sp,
                 color = TextSecondary,
@@ -233,7 +235,7 @@ fun ExerciseConfirmScreen(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OptionChip(
-                        text = "自定义",
+                        text = s("自定义"),
                         selected = amount !in presetsForMode,
                         modifier = Modifier.weight(1f),
                         onClick = { showCustomWheel = true }
@@ -250,7 +252,7 @@ fun ExerciseConfirmScreen(
             ) {
                 StepButton("−") { amount = (amount - step).coerceAtLeast(minAmount) }
                 Text(
-                    text = "$amount $unit",
+                    text = "$amount " + s(unit),
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -262,7 +264,7 @@ fun ExerciseConfirmScreen(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "强度（可选）",
+                text = s("强度（可选）"),
                 fontSize = 13.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 8.dp)
@@ -274,7 +276,7 @@ fun ExerciseConfirmScreen(
                     ExerciseCalculator.INTENSITY_HIGH to "高"
                 ).forEach { (key, label) ->
                     OptionChip(
-                        text = label,
+                        text = s(label),
                         selected = intensity == key,
                         modifier = Modifier.width(64.dp),
                         onClick = { intensity = if (intensity == key) null else key }
@@ -283,10 +285,10 @@ fun ExerciseConfirmScreen(
             }
 
             Spacer(Modifier.height(24.dp))
-            Text(text = "日记", fontSize = 13.sp, color = TextSecondary)
+            Text(text = s("日记"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "保存运动后可写日记",
+                text = s("保存运动后可写日记"),
                 fontSize = 12.sp,
                 color = TextSecondary.copy(alpha = 0.7f)
             )
@@ -352,7 +354,7 @@ fun ExerciseConfirmScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isSaving) "保存中…" else "保存",
+                    text = if (isSaving) s("保存中…") else s("保存"),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White
@@ -365,7 +367,7 @@ fun ExerciseConfirmScreen(
         ExerciseNumberWheelSheet(
             values = customValues(mode),
             initialValue = amount,
-            unitLabel = unit,
+            unitLabel = s(unit),
             onConfirm = { amount = it },
             onDismiss = { showCustomWheel = false }
         )
@@ -403,10 +405,10 @@ private fun minOf(mode: String): Int = when (mode) {
 
 /** 快捷档位上的短单位：10 分 / 300 千卡 / 5000 步 / 3 公里。 */
 private fun shortUnit(mode: String): String = when (mode) {
-    ExerciseCalculator.MODE_KCAL -> "千卡"
-    ExerciseCalculator.MODE_STEPS -> "步"
-    ExerciseCalculator.MODE_KM -> "公里"
-    else -> "分"
+    ExerciseCalculator.MODE_KCAL -> sNow("千卡")
+    ExerciseCalculator.MODE_STEPS -> sNow("步")
+    ExerciseCalculator.MODE_KM -> sNow("公里")
+    else -> sNow("分")
 }
 
 @Composable
