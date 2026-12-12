@@ -120,7 +120,7 @@ fun AiChatScreen(
             }.getOrNull()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (bytes == null) {
-                    vm.onInputChange(s("图片读取失败，请换一张"))
+                    vm.onInputChange(sNow("图片读取失败，请换一张"))
                 } else {
                     val mime = appContext.contentResolver.getType(uri) ?: "image/jpeg"
                     vm.attachImage(Base64.encodeToString(bytes, Base64.NO_WRAP), mime)

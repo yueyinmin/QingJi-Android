@@ -54,6 +54,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.AiConfigViewModel
 import kotlinx.coroutines.launch
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -244,7 +245,7 @@ fun AiConfigScreen(
                                         .atZone(java.time.ZoneId.systemDefault())
                                         .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
                                     Text(
-                                        s("最近测试（") + time + s("）：") + test.label + if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "",
+                                        s("最近测试（") + time + s("）：") + s(test.label) + if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "",
                                         fontSize = 11.sp,
                                         color = if (test.ok) QingJiGreen else TextSecondary
                                     )

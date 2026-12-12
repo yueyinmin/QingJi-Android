@@ -14,6 +14,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -593,7 +594,7 @@ class BackupManager(
         try {
             val text = context.contentResolver.openInputStream(uri)?.use {
                 it.readBytes().toString(Charsets.UTF_8)
-            } ?: return@withContext Result.failure(IllegalStateException("打不开这个文件"))
+            } ?: return@withContext Result.failure(IllegalStateException(sNow("打不开这个文件")))
 
             // ---------- 第一步：整份解析（完全不碰数据库） ----------
             // 这一步失败就原样返回，用户数据库一个字节都没动。
@@ -619,7 +620,7 @@ class BackupManager(
             // 反过来如果 AI 库先写、主库回滚，会出现「对话指向一套已经不存在的记录」的错位。
             // AI 库失败不推翻已提交的业务恢复，但要如实告诉用户（摘要里加一句）。
             val aiRestored = runCatching { restoreAiData(parsed) }.onFailure { e ->
-                val reason = e.message ?: "未知原因"
+                val reason = e.message ?: sNow("未知原因")
                 Log.w(TAG, "业务数据已恢复，AI 数据恢复失败（$reason）", e)
             }.isSuccess
 
@@ -649,7 +650,7 @@ class BackupManager(
         db.aiProposalDao().markExecutingStale(
             status = com.qingji.app.ai.proposal.ProposalStatus.STALE,
             errorCode = "RESTORED",
-            errorMessage = "恢复了备份，这条执行记录已作废",
+            errorMessage = sNow("恢复了备份，这条执行记录已作废"),
             updatedAt = now
         )
         aiDb.aiMemoryDao().invalidateDanglingSourceRefs(now)
@@ -854,41 +855,41 @@ class BackupManager(
      */
     private fun summaryText(p: ParsedBackup, aiRestored: Boolean = true): String {
         val parts = mutableListOf<String>()
-        if (p.foodLogs.isNotEmpty()) parts.add("饮食 ${p.foodLogs.size} 条")
-        if (p.weights.isNotEmpty()) parts.add("体重 ${p.weights.size} 条")
-        if (p.waters.isNotEmpty()) parts.add("饮水 ${p.waters.size} 条")
-        if (p.diaries.isNotEmpty()) parts.add("日记 ${p.diaries.size} 篇")
-        if (p.bodyMeasures.isNotEmpty()) parts.add("围度 ${p.bodyMeasures.size} 次")
-        if (p.exercises.isNotEmpty()) parts.add("运动 ${p.exercises.size} 次")
-        if (p.fastings.isNotEmpty()) parts.add("断食 ${p.fastings.size} 天")
-        if (p.photos.isNotEmpty()) parts.add("照片条目 ${p.photos.size} 张")
-        if (p.foods.isNotEmpty()) parts.add("自建食物 ${p.foods.size} 种")
+        if (p.foodLogs.isNotEmpty()) parts.add(sNow("饮食 ") + (p.foodLogs.size) + sNow(" 条"))
+        if (p.weights.isNotEmpty()) parts.add(sNow("体重 ") + (p.weights.size) + sNow(" 条"))
+        if (p.waters.isNotEmpty()) parts.add(sNow("饮水 ") + (p.waters.size) + sNow(" 条"))
+        if (p.diaries.isNotEmpty()) parts.add(sNow("日记 ") + (p.diaries.size) + sNow(" 篇"))
+        if (p.bodyMeasures.isNotEmpty()) parts.add(sNow("围度 ") + (p.bodyMeasures.size) + sNow(" 次"))
+        if (p.exercises.isNotEmpty()) parts.add(sNow("运动 ") + (p.exercises.size) + sNow(" 次"))
+        if (p.fastings.isNotEmpty()) parts.add(sNow("断食 ") + (p.fastings.size) + sNow(" 天"))
+        if (p.photos.isNotEmpty()) parts.add(sNow("照片条目 ") + (p.photos.size) + sNow(" 张"))
+        if (p.foods.isNotEmpty()) parts.add(sNow("自建食物 ") + (p.foods.size) + sNow(" 种"))
         if (p.training != null && p.training.sessions.isNotEmpty()) {
-            parts.add("训练 ${p.training.sessions.size} 次")
+            parts.add(sNow("训练 ") + (p.training.sessions.size) + sNow(" 次"))
         }
         val sd = p.selfDiscipline
         if (sd != null) {
             val total = sd.goals.size + sd.periods.size + sd.checkins.size +
                 sd.urgeLogs.size + sd.settings.size + sd.milestones.size + sd.interventions.size
-            if (total > 0) parts.add("自律 $total 条")
+            if (total > 0) parts.add(sNow("自律 ") + (total) + sNow(" 条"))
         }
         val brandTotal = p.userBrands.size + p.userBrandDishes.size
-        if (brandTotal > 0) parts.add("自建品牌 $brandTotal 条")
-        if (p.userFoodGroups.isNotEmpty()) parts.add("食物组 ${p.userFoodGroups.size} 个")
+        if (brandTotal > 0) parts.add(sNow("自建品牌 ") + (brandTotal) + sNow(" 条"))
+        if (p.userFoodGroups.isNotEmpty()) parts.add(sNow("食物组 ") + (p.userFoodGroups.size) + sNow(" 个"))
         // 阶段 L：AI 数据（会话 / 消息 / 记忆 / 提醒）
-        if (p.aiData.conversations.isNotEmpty()) parts.add("AI 会话 ${p.aiData.conversations.size} 段")
-        if (p.aiData.memories.isNotEmpty()) parts.add("AI 记忆 ${p.aiData.memories.size} 条")
-        if (p.aiData.nudges.isNotEmpty()) parts.add("管家提醒 ${p.aiData.nudges.size} 条")
-        if (p.sleep.isNotEmpty()) parts.add("睡眠 ${p.sleep.size} 条")
+        if (p.aiData.conversations.isNotEmpty()) parts.add(sNow("AI 会话 ") + (p.aiData.conversations.size) + sNow(" 段"))
+        if (p.aiData.memories.isNotEmpty()) parts.add(sNow("AI 记忆 ") + (p.aiData.memories.size) + sNow(" 条"))
+        if (p.aiData.nudges.isNotEmpty()) parts.add(sNow("管家提醒 ") + (p.aiData.nudges.size) + sNow(" 条"))
+        if (p.sleep.isNotEmpty()) parts.add(sNow("睡眠 ") + (p.sleep.size) + sNow(" 条"))
         if (p.externalHealthRecords.isNotEmpty()) {
-            parts.add("外部健康记录 ${p.externalHealthRecords.size} 条")
+            parts.add(sNow("外部健康记录 ") + (p.externalHealthRecords.size) + sNow(" 条"))
         }
 
-        val body = if (parts.isEmpty()) "这份备份里没有记录" else parts.joinToString("、")
-        val photoNote = if (p.photos.isNotEmpty()) "照片文件本身不在备份里，需要从旧手机把图片拷过来。" else ""
+        val body = if (parts.isEmpty()) sNow("这份备份里没有记录") else parts.joinToString("、")
+        val photoNote = if (p.photos.isNotEmpty()) sNow("照片文件本身不在备份里，需要从旧手机把图片拷过来。") else ""
         // AI 库写入失败：主库已经恢复成功，不能整单报失败，但必须让用户知道
-        val aiNote = if (!aiRestored) "AI 对话与记忆这次没能恢复，可以稍后重试。" else ""
-        return "导入完成：$body。$photoNote$aiNote AI Key 不随备份走，需要重新填一次。"
+        val aiNote = if (!aiRestored) sNow("AI 对话与记忆这次没能恢复，可以稍后重试。") else ""
+        return sNow("导入完成：") + (body) + "。" + (photoNote) + (aiNote) + sNow(" AI Key 不随备份走，需要重新填一次。")
     }
 
     /** QJ-NEXT-A：备份 V2 直接复用现有 JSON 生成逻辑，避免两份序列化实现漂移。 */
@@ -907,14 +908,14 @@ class BackupManager(
         runCatching {
             sideEffects.aiActiveProviderId?.let { id -> aiSettingWriter(id) }
         }.onFailure { e ->
-            val reason = e.message ?: "未知原因"
+            val reason = e.message ?: sNow("未知原因")
             Log.w(TAG, "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
-            warnings += "AI 激活服务设置写入失败：$reason，请手动检查 AI 设置"
+            warnings += sNow("AI 激活服务设置写入失败：") + (reason) + sNow("，请手动检查 AI 设置")
         }
         runCatching { widgetRefresher() }.onFailure { e ->
-            val reason = e.message ?: "未知原因"
+            val reason = e.message ?: sNow("未知原因")
             Log.w(TAG, "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
-            warnings += "桌面组件刷新失败：$reason，下次进入首页会自动刷新"
+            warnings += sNow("桌面组件刷新失败：") + (reason) + sNow("，下次进入首页会自动刷新")
         }
         return warnings
     }

@@ -6,7 +6,9 @@ package com.qingji.app.healthconnect
  * 工单 6.6 明令禁止「统一 catch 后返回空列表」。
  * 这里把「没数据」和「读失败」彻底分开：两者在 UI 上文案不同，日志里结论不同。
  */
-sealed class HealthSyncError(val message: String) {
+sealed class HealthSyncError(private val rawMessage: String) {
+
+    val message: String get() = com.qingji.app.ui.i18n.sNow(rawMessage)
 
     /** 成功执行，但该时间范围内确实没有记录。不是错误，只是没数据。 */
     data object NoData : HealthSyncError("这段范围没有健康数据")

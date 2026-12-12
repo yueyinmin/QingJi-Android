@@ -15,7 +15,17 @@ class PermissionsRationaleActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val text = TextView(this).apply {
-            text = """
+            text = if (com.qingji.app.ui.i18n.UiLang.current == "en" ||
+                java.util.Locale.getDefault().language == "en"
+            ) """
+                How QingJi uses Health Connect data
+
+                QingJi is a fully local app: no account, no server. With your permission, QingJi reads steps, distance, exercise, sleep, weight and similar data from Health Connect, stores it only on your phone, and uses it for display and statistics inside QingJi. It is never uploaded to any server or shared with third parties.
+
+                You can revoke any of QingJi's permissions at any time in the system Health Connect settings. After revoking, QingJi can no longer read that data; history already stored locally can be deleted inside the app.
+
+                QingJi only requests the types listed on the health data page and reads no other health data.
+            """.trimIndent() else """
                 轻记如何使用 Health Connect 数据
 
                 轻记是纯本地应用：没有账号、没有服务器。经你授权后，轻记从 Health Connect 读取步数、距离、运动、睡眠、体重等数据，只保存在你的手机本地，用于在轻记内展示和统计，不会上传到任何服务器，也不会分享给第三方。

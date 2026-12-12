@@ -21,6 +21,7 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import com.qingji.app.ui.i18n.sNow
 
 /** 恢复方式：Replace = 清空后覆盖；Merge = 只补不存在的记录。 */
 enum class RestoreMode { REPLACE, MERGE }
@@ -102,12 +103,12 @@ internal class BackupArchive(private val manager: BackupManager) {
             sources.distinctBy { it.path }.forEachIndexed { index, source ->
                 val file = runCatching { File(source.path) }.getOrNull()
                 if (file == null || !file.exists() || !file.isFile) {
-                    warnings += "附件文件已丢失，未写入包内：${source.path}"
+                    warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
                     return@forEachIndexed
                 }
                 val bytes = file.readBytes()
                 if (bytes.size > BackupManifestSpec.MAX_SINGLE_BYTES) {
-                    warnings += "附件超过单文件上限，未写入包内：${source.path}"
+                    warnings += sNow("附件超过单文件上限，未写入包内：") + (source.path)
                     return@forEachIndexed
                 }
                 val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
@@ -137,7 +138,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 ),
                 payloadChecksum = BackupManifest.sha256(payload),
                 attachments = entries,
-                warnings = warnings + "AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示"
+                warnings = warnings + sNow("AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示")
             )
 
             val out = File(
@@ -186,14 +187,14 @@ internal class BackupArchive(private val manager: BackupManager) {
             try {
                 val unpacked = unpack(file, staging)
                 val manifest = unpacked.manifest
-                    ?: throw IllegalStateException("备份包缺少 manifest.json")
+                    ?: throw IllegalStateException(sNow("备份包缺少 manifest.json"))
                 val payload = unpacked.payload
-                    ?: throw IllegalStateException("备份包缺少 payload.json")
+                    ?: throw IllegalStateException(sNow("备份包缺少 payload.json"))
                 val checksumOk = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8)) ==
                     manifest.payloadChecksum
                 val parsed = parseBackup(payload).getOrElse { throw it }
                 val warnings = manifest.warnings.toMutableList()
-                if (!checksumOk) warnings += "数据校验失败：payload.json 与清单哈希不一致"
+                if (!checksumOk) warnings += sNow("数据校验失败：payload.json 与清单哈希不一致")
                 BackupPreview(
                     isV2 = true,
                     version = manifest.formatVersion,
@@ -203,8 +204,8 @@ internal class BackupArchive(private val manager: BackupManager) {
                     attachmentCount = manifest.attachments.size,
                     checksumOk = checksumOk,
                     warnings = warnings,
-                    summary = "V2 备份 · ${manifest.createdAt} · 附件 ${manifest.attachments.size} 个 · " +
-                        (if (checksumOk) "校验通过" else "校验失败")
+                    summary = sNow("V2 备份 · ") + (manifest.createdAt) + sNow(" · 附件 ") + (manifest.attachments.size) + sNow(" 个 · ") +
+                        (if (checksumOk) sNow("校验通过") else sNow("校验失败"))
                 )
             } finally {
                 staging.deleteRecursively()
@@ -217,11 +218,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                 version = parsed.version,
                 exportedAt = parsed.exportedAt,
                 appVersionName = "",
-                domains = listOf("旧版 JSON（v${parsed.version}）"),
+                domains = listOf(sNow("旧版 JSON（v") + (parsed.version) + "）"),
                 attachmentCount = 0,
                 checksumOk = true,
-                warnings = listOf("旧版 JSON 备份，不含附件；按原有覆盖恢复方式导入"),
-                summary = "旧版 JSON 备份 · v${parsed.version}"
+                warnings = listOf(sNow("旧版 JSON 备份，不含附件；按原有覆盖恢复方式导入")),
+                summary = sNow("旧版 JSON 备份 · v") + (parsed.version)
             )
         }
     }
@@ -249,14 +250,14 @@ internal class BackupArchive(private val manager: BackupManager) {
             // A3：空间不足在碰数据库前就报错，不半恢复（解包+落盘约需包体积 3 倍）。
             val usable = stagingBase().usableSpace
             if (usable in 1 until file.length() * 3 + 10L * 1024 * 1024) {
-                throw IllegalStateException("存储空间不足，无法恢复备份，请先清理空间")
+                throw IllegalStateException(sNow("存储空间不足，无法恢复备份，请先清理空间"))
             }
             val (manifest, payload, parsed) = if (isZip(file)) {
                 val unpacked = unpack(file, staging)
-                val m = unpacked.manifest ?: throw IllegalStateException("备份包缺少 manifest.json")
-                val p = unpacked.payload ?: throw IllegalStateException("备份包缺少 payload.json")
+                val m = unpacked.manifest ?: throw IllegalStateException(sNow("备份包缺少 manifest.json"))
+                val p = unpacked.payload ?: throw IllegalStateException(sNow("备份包缺少 payload.json"))
                 if (BackupManifest.sha256(p.toByteArray(Charsets.UTF_8)) != m.payloadChecksum) {
-                    throw IllegalStateException("备份数据校验失败：文件可能被改动过")
+                    throw IllegalStateException(sNow("备份数据校验失败：文件可能被改动过"))
                 }
                 Triple(m, p, parseBackup(p).getOrElse { throw it })
             } else {
@@ -269,11 +270,11 @@ internal class BackupArchive(private val manager: BackupManager) {
             manifest?.attachments?.forEach { a ->
                 val staged = File(staging, a.relativePath)
                 val bytes = runCatching { staged.readBytes() }.getOrElse {
-                    warnings += "附件读取失败，该图降级为无图：${a.sourcePath}"
+                    warnings += sNow("附件读取失败，该图降级为无图：") + (a.sourcePath)
                     return@forEach
                 }
                 if (bytes.size.toLong() != a.sizeBytes || BackupManifest.sha256(bytes) != a.sha256) {
-                    warnings += "附件校验失败，该图降级为无图：${a.sourcePath}"
+                    warnings += sNow("附件校验失败，该图降级为无图：") + (a.sourcePath)
                     return@forEach
                 }
                 val dir = File(context.filesDir, targetDir(a.domain)).apply { mkdirs() }
@@ -281,7 +282,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     .ifBlank { "attachment" }
                 val target = File(dir, "qj_${UUID.randomUUID()}_$safe")
                 runCatching { target.writeBytes(bytes) }.onFailure {
-                    warnings += "附件写入失败，该图降级为无图：${a.sourcePath}"
+                    warnings += sNow("附件写入失败，该图降级为无图：") + (a.sourcePath)
                 }.onSuccess {
                     installed += target
                     remap[a.sourcePath] = target.absolutePath
@@ -329,11 +330,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                 false
             }
             if (mode == RestoreMode.MERGE) {
-                warnings += "合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状"
+                warnings += sNow("合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状")
             }
             if (manifest != null) {
                 val removed = deleteUnreferencedOldAttachments(manifest)
-                warnings += "已清理 $removed 个不再被任何记录引用的旧附件文件"
+                warnings += sNow("已清理 ") + (removed) + sNow(" 个不再被任何记录引用的旧附件文件")
             }
 
             RestoreReport(
@@ -463,7 +464,7 @@ internal class BackupArchive(private val manager: BackupManager) {
     private fun copyUriToTemp(uri: Uri): File {
         val file = File(context.cacheDir, "backup_input_${UUID.randomUUID()}.tmp")
         val input = context.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("打不开这个文件")
+            ?: throw IllegalStateException(sNow("打不开这个文件"))
         FileOutputStream(file).use { out ->
             val buffer = ByteArray(8192)
             var total = 0L
@@ -472,7 +473,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 if (n < 0) break
                 total += n
                 if (total > BackupManifestSpec.MAX_TOTAL_BYTES) {
-                    throw IllegalStateException("文件超过 ${BackupManifestSpec.MAX_TOTAL_BYTES / 1024 / 1024}MB 上限")
+                    throw IllegalStateException(sNow("文件超过 ") + (BackupManifestSpec.MAX_TOTAL_BYTES / 1024 / 1024) + sNow("MB 上限"))
                 }
                 out.write(buffer, 0, n)
             }
@@ -490,15 +491,15 @@ internal class BackupArchive(private val manager: BackupManager) {
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val rawName = entry.name
-                require(!rawName.startsWith("/") && !rawName.contains("\\")) { "备份包含非法路径：$rawName" }
+                require(!rawName.startsWith("/") && !rawName.contains("\\")) { sNow("备份包含非法路径：") + (rawName) }
                 val segments = rawName.split("/")
-                require(segments.none { it == ".." }) { "备份包含路径穿越：$rawName" }
-                require(seen.add(rawName)) { "备份包有重复条目：$rawName" }
-                require(seen.size <= BackupManifestSpec.MAX_ENTRIES) { "备份包条目过多" }
+                require(segments.none { it == ".." }) { sNow("备份包含路径穿越：") + (rawName) }
+                require(seen.add(rawName)) { sNow("备份包有重复条目：") + (rawName) }
+                require(seen.size <= BackupManifestSpec.MAX_ENTRIES) { sNow("备份包条目过多") }
                 val target = File(staging, rawName)
                 val canonical = target.canonicalPath
                 val root = staging.canonicalPath + File.separator
-                require(canonical.startsWith(root)) { "备份包含路径穿越：$rawName" }
+                require(canonical.startsWith(root)) { sNow("备份包含路径穿越：") + (rawName) }
                 if (entry.isDirectory) {
                     target.mkdirs()
                     zip.closeEntry()
@@ -513,8 +514,8 @@ internal class BackupArchive(private val manager: BackupManager) {
                         if (n < 0) break
                         fileBytes += n
                         total += n
-                        require(fileBytes <= BackupManifestSpec.MAX_SINGLE_BYTES) { "单个附件超过 50MB" }
-                        require(total <= BackupManifestSpec.MAX_TOTAL_BYTES) { "备份包解压后超过 500MB" }
+                        require(fileBytes <= BackupManifestSpec.MAX_SINGLE_BYTES) { sNow("单个附件超过 50MB") }
+                        require(total <= BackupManifestSpec.MAX_TOTAL_BYTES) { sNow("备份包解压后超过 500MB") }
                         out.write(buffer, 0, n)
                     }
                 }
@@ -526,7 +527,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 zip.closeEntry()
             }
         }
-        require(manifest?.formatVersion == BackupManifestSpec.FORMAT_VERSION) { "不支持的备份格式版本" }
+        require(manifest?.formatVersion == BackupManifestSpec.FORMAT_VERSION) { sNow("不支持的备份格式版本") }
         return Unpacked(manifest, payload)
     }
 

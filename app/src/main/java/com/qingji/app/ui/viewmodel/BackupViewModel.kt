@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.YearMonth
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -89,9 +90,9 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             archive.exportV2()
                 .onSuccess { file ->
                     _lastFile.value = file
-                    _message.value = UiMessage("已导出：${file.name}")
+                    _message.value = UiMessage(sNow("已导出：") + (file.name))
                 }
-                .onFailure { _message.value = UiMessage("导出失败：${it.message}", long = true) }
+                .onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -104,9 +105,9 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             manager.exportCsv(month, meals)
                 .onSuccess { file ->
                     _lastFile.value = file
-                    _message.value = UiMessage("已导出：${file.name}")
+                    _message.value = UiMessage(sNow("已导出：") + (file.name))
                 }
-                .onFailure { _message.value = UiMessage("导出失败：${it.message}", long = true) }
+                .onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -121,10 +122,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             manager.importJson(uri)
                 .onSuccess { summary ->
                     _importResult.value = summary
-                    _message.value = UiMessage("导入完成")
+                    _message.value = UiMessage(sNow("导入完成"))
                 }
                 .onFailure {
-                    _importResult.value = "导入失败：${it.message ?: "文件格式不对"}"
+                    _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
                 }
             _busy.value = false
         }
@@ -140,12 +141,12 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             archive.inspect(uri)
                 .onSuccess { preview ->
                     if (!preview.checksumOk) {
-                        _message.value = UiMessage("备份校验失败，不能导入", long = true)
+                        _message.value = UiMessage(sNow("备份校验失败，不能导入"), long = true)
                     } else {
                         _preview.value = preview
                     }
                 }
-                .onFailure { _message.value = UiMessage("读不了这份备份：${it.message}", long = true) }
+                .onFailure { _message.value = UiMessage(sNow("读不了这份备份：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -159,10 +160,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { report ->
                     _restoreReport.value = report
                     _importResult.value = report.summary
-                    _message.value = UiMessage("导入完成")
+                    _message.value = UiMessage(sNow("导入完成"))
                 }
                 .onFailure {
-                    _importResult.value = "导入失败：${it.message ?: "文件格式不对"}"
+                    _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
                 }
             _busy.value = false
         }

@@ -2,6 +2,7 @@ package com.qingji.app.domain
 
 import java.time.LocalDate
 import java.time.YearMonth
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 饮食 CSV 导出的筛选规则（v3.4.0）。
@@ -27,14 +28,14 @@ object ExportFilter {
 
     /** 界面上给用户看的一句话，说明这次会导出哪些记录。 */
     fun describe(month: YearMonth?, mealTypes: Set<String>): String {
-        val time = month?.let { "${it.year} 年 ${it.monthValue} 月" } ?: "全部时间"
+        val time = month?.let { "" + (it.year) + sNow(" 年 ") + (it.monthValue) + sNow(" 月") } ?: sNow("全部时间")
         val meals = if (mealTypes.isEmpty()) {
-            "全部餐次"
+            sNow("全部餐次")
         } else {
             MealRules.ALL
                 .filter { it in mealTypes }
-                .joinToString("、") { MealRules.label(it) }
-                .ifBlank { "全部餐次" }
+                .joinToString("、") { sNow(MealRules.label(it)) }
+                .ifBlank { sNow("全部餐次") }
         }
         return "$time · $meals"
     }
