@@ -31,14 +31,15 @@ class FoodLogAddProposalExecutor(
         val protein = o.optDouble("proteinG", 0.0).coerceAtLeast(0.0)
         val carb = o.optDouble("carbG", 0.0).coerceAtLeast(0.0)
         val fat = o.optDouble("fatG", 0.0).coerceAtLeast(0.0)
+        val imagePath = o.optString("imagePath").trim().ifBlank { null }
         if (timeText.isNotBlank()) {
             val time = runCatching { LocalTime.parse(timeText) }.getOrNull() ?: return false
-            repo.addFoodLogAt(date, time, meal, foodName, grams, kcal, protein, carb, fat, source = "ai")
+            repo.addFoodLogAt(date, time, meal, foodName, grams, kcal, protein, carb, fat, source = "ai", imagePath = imagePath)
         } else {
             repo.addFoodLog(
                 FoodLog(
                     date = date, mealType = meal, foodName = foodName, grams = grams,
-                    kcal = kcal, proteinG = protein, carbG = carb, fatG = fat, source = "ai"
+                    kcal = kcal, proteinG = protein, carbG = carb, fatG = fat, source = "ai", imagePath = imagePath
                 )
             )
         }

@@ -778,15 +778,25 @@ internal fun MealCard(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 食物图标：按名字归类，认不出来给个通用餐盘
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(PageBackground),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = FoodIcon.emoji(log.foodName.ifBlank { "未命名食物" }), fontSize = 15.sp)
+                    // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标
+                    val thumbPath = log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                    if (thumbPath != null) {
+                        coil.compose.AsyncImage(
+                            model = java.io.File(thumbPath),
+                            contentDescription = "食物照片",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(PageBackground),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { "未命名食物" }), fontSize = 15.sp)
+                        }
                     }
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {

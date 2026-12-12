@@ -321,6 +321,8 @@ class AiChatViewModel private constructor(
 
     private var job: Job? = null
     private var pendingImageBase64: String? = null
+    // A1：本次识别任务绑定的图片路径（发送时快照，防连续上传串图）
+    private var pendingImagePath: String = ""
     private var pendingImageMime: String = "image/jpeg"
     private var messagesJob: Job? = null
     private var messageLimit = 100
@@ -697,6 +699,13 @@ class AiChatViewModel private constructor(
             com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
         } else null
         if (generated == null) return
+        // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入）
+        val taskImagePath = pendingImagePath
+        val boundAfterJson = if (generated.proposalType == "FOOD_LOG_ADD" && taskImagePath.isNotBlank()) {
+            runCatching {
+                org.json.JSONObject(generated.afterJson).put("imagePath", taskImagePath).toString()
+            }.getOrDefault(generated.afterJson)
+        } else generated.afterJson
         val messageId = UUID.randomUUID().toString()
         val proposalId = "action-$messageId"
         runCatching {
@@ -706,7 +715,7 @@ class AiChatViewModel private constructor(
                 title = generated.payload.title,
                 reason = generated.reason,
                 beforeJson = "{}",
-                afterJson = generated.afterJson,
+                afterJson = boundAfterJson,
                 targetTable = generated.targetTable,
                 targetRecordId = generated.targetRecordId,
                 baseVersion = generated.baseVersion
@@ -978,6 +987,7 @@ class AiChatViewModel private constructor(
         val snapshotImagePath = imagePath ?: _uiState.value.attachedImagePath
         val snapshotImageMime = imageMime ?: _uiState.value.attachedImageMime
         pendingImageBase64 = imageBase64 ?: _uiState.value.attachedImageBase64
+        pendingImagePath = snapshotImagePath
         pendingImageMime = snapshotImageMime
         _uiState.update {
             it.copy(

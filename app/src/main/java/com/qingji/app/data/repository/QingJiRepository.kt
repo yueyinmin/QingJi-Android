@@ -1088,7 +1088,8 @@ class QingJiRepository(
         proteinG: Double,
         carbG: Double,
         fatG: Double,
-        source: String = "manual"
+        source: String = "manual",
+        imagePath: String? = null
     ) {
         val createdAt = java.time.LocalDateTime.of(date, time)
             .atZone(com.qingji.app.domain.AppClock.zone)
@@ -1104,6 +1105,7 @@ class QingJiRepository(
                 carbG = carbG,
                 fatG = fatG,
                 source = source,
+                imagePath = imagePath,
                 createdAt = createdAt
             )
         )

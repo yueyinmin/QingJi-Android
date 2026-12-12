@@ -106,7 +106,19 @@ fun FoodLogActionCard(
                 Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(10.dp))
-            Text(payload.title.ifBlank { "饮食记录候选" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val cardImage = initial.optString("imagePath").takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                if (cardImage != null) {
+                    coil.compose.AsyncImage(
+                        model = java.io.File(cardImage),
+                        contentDescription = "识别照片",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.width(56.dp).height(56.dp).clip(RoundedCornerShape(12.dp))
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
+                Text(payload.title.ifBlank { "饮食记录候选" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, modifier = Modifier.weight(1f))
+            }
             Spacer(Modifier.height(8.dp))
             com.qingji.app.ui.components.LedgerDashedDivider()
             Spacer(Modifier.height(8.dp))

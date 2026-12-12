@@ -163,6 +163,23 @@ fun MealDetailScreen(
         ) {
             Spacer(Modifier.height(Dimens.Gap))
 
+            // A1：顶部大图（本餐第一张存在的识别照片）
+            val heroPath = state.logs.firstNotNullOfOrNull { log ->
+                log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+            }
+            if (heroPath != null) {
+                coil.compose.AsyncImage(
+                    model = java.io.File(heroPath),
+                    contentDescription = "本餐照片",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                )
+                Spacer(Modifier.height(Dimens.Gap))
+            }
+
             // ---------- 汇总 ----------
             MealSummaryCard(state, profile)
 
