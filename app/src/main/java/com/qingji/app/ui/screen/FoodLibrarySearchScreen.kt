@@ -339,7 +339,7 @@ private fun SearchFoodRow(food: Food, onClick: () -> Unit, onDetail: () -> Unit)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(food.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcal = if (food.kcalPer100g > 0) food.kcalPer100g.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(food.nutritionBasis)) else s("暂无营养数据")
+            val kcal = if (food.kcalPer100g > 0) (food.kcalPer100g.toInt()).toString() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(food.nutritionBasis)) else s("暂无营养数据")
             Text(kcal, fontSize = 12.sp, color = TextSecondary)
             Text(s(FoodDataSource.label(food.source)), fontSize = 11.sp, color = TextSecondary)
         }
@@ -376,7 +376,7 @@ private fun SearchDishRow(dish: UserBrandDish, brandName: String, onClick: () ->
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(dish.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcal = if (dish.kcal > 0) dish.kcal.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
+            val kcal = if (dish.kcal > 0) (dish.kcal.toInt()).toString() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
             Text(kcal, fontSize = 12.sp, color = TextSecondary)
             Text("${brandName} · ${FoodDataSource.label(dish.source)}", fontSize = 11.sp, color = TextSecondary)
         }

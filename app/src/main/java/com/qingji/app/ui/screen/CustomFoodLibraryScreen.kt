@@ -203,7 +203,7 @@ fun CustomFoodLibraryScreen(
                 // QJ-FOOD-UI-003：空态改为简洁提示，入口指向标题栏右上角 +
                 HintBox(text = s("点击右上角 + 添加自定义食物"))
             } else if (matched.isEmpty()) {
-                HintBox(text = s("没有匹配「") + query + s("」的自定义食物"))
+                HintBox(text = s("没有匹配「") + (query).toString() + s("」的自定义食物"))
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                     items(matched, key = { it.id }) { food ->
@@ -259,7 +259,7 @@ fun CustomFoodLibraryScreen(
                 if (groups.isEmpty()) {
                     HintBox(text = s("还没有食物组，点上方「+ 新建组」把常一起吃的食物归到一组"))
                 } else if (matchedGroups.isEmpty()) {
-                    HintBox(text = s("没有匹配「") + query + s("」的食物组"))
+                    HintBox(text = s("没有匹配「") + (query).toString() + s("」的食物组"))
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                         items(matchedGroups, key = { it.id }) { g ->
@@ -361,8 +361,8 @@ private fun CustomFoodRow(
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = food.kcalPer100g.toInt() + s(" 千卡/100g") +
-                        if (groupCount > 0) s(" · 已归入 ") + groupCount + s(" 组") else "",
+                    text = (food.kcalPer100g.toInt()).toString() + s(" 千卡/100g") +
+                        if (groupCount > 0) s(" · 已归入 ") + (groupCount).toString() + s(" 组") else "",
                     fontSize = 11.sp, color = TextSecondary
                 )
             }
@@ -410,7 +410,7 @@ private fun FoodGroupRow(
         Column(Modifier.weight(1f)) {
             Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
-            Text(count + s(" 个食物"), fontSize = 11.sp, color = TextSecondary)
+            Text((count).toString() + s(" 个食物"), fontSize = 11.sp, color = TextSecondary)
         }
         Icon(Icons.Filled.Edit, contentDescription = s("编辑"), tint = TextSecondary,
             modifier = Modifier.size(20.dp).pressable { onEdit() })
@@ -467,7 +467,7 @@ private fun GroupDetailView(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(food.name, fontSize = 14.sp, color = TextPrimary)
-                            Text(food.kcalPer100g.toInt() + s(" 千卡/100g"), fontSize = 11.sp, color = TextSecondary)
+                            Text((food.kcalPer100g.toInt()).toString() + s(" 千卡/100g"), fontSize = 11.sp, color = TextSecondary)
                         }
                         Icon(Icons.Filled.Delete, contentDescription = s("移出组"),
                             tint = Color(0xFFE53935), modifier = Modifier.size(20.dp).clickable { onRemove(food.id) })

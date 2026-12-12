@@ -157,7 +157,7 @@ fun UserBrandManageScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(currentBrand.name + " · " + dishes.size + s(" 道菜"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                        Text((currentBrand.name).toString() + " · " + (dishes.size).toString() + s(" 道菜"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
                         Text(s(FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" })), fontSize = 11.sp, color = TextSecondary)
                     }
                     IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, s("品牌说明"), tint = TextSecondary) }
@@ -237,15 +237,15 @@ fun UserBrandManageScreen(
 
     // 品牌说明
     if (showInfo && currentBrand != null) {
-        AppDialog(title = currentBrand.name + s(" · 数据来源"), onDismiss = { showInfo = false }) {
+        AppDialog(title = (currentBrand.name).toString() + s(" · 数据来源"), onDismiss = { showInfo = false }) {
             Text(s("数据来源：") + s(FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" })), fontSize = 14.sp, color = TextPrimary)
             Spacer(Modifier.height(8.dp))
-            Text(s("适用范围：本品牌下 ") + dishes.size + s(" 道自建菜品"), fontSize = 13.sp, color = TextSecondary)
+            Text(s("适用范围：本品牌下 ") + (dishes.size).toString() + s(" 道自建菜品"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Text(s("这些营养数据由你手动录入，未收录的项目显示「暂无营养数据」，不代表官方数值。"), fontSize = 13.sp, color = TextSecondary)
             if (currentBrand.note.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(s("备注：") + currentBrand.note, fontSize = 13.sp, color = TextSecondary)
+                Text(s("备注：") + (currentBrand.note).toString(), fontSize = 13.sp, color = TextSecondary)
             }
         }
     }
@@ -253,20 +253,20 @@ fun UserBrandManageScreen(
     // 删除品牌确认
     deleteBrand?.let { b ->
         AppDialog(
-            title = s("删除品牌「") + b.name + "」？",
+            title = s("删除品牌「") + (b.name).toString() + "」？",
             onDismiss = { deleteBrand = null },
             confirmText = s("删除"),
             danger = true,
             onConfirm = { vm.deleteBrand(b.id); deleteBrand = null }
         ) {
-            Text(s("这个品牌下的 ") + dishes.size + s(" 道菜品会一起删除。已经记过的饮食记录不受影响。"), fontSize = 13.sp, color = TextSecondary)
+            Text(s("这个品牌下的 ") + (dishes.size).toString() + s(" 道菜品会一起删除。已经记过的饮食记录不受影响。"), fontSize = 13.sp, color = TextSecondary)
         }
     }
 
     // 删除菜品确认
     deleteDish?.let { d ->
         AppDialog(
-            title = s("删除菜品「") + d.name + "」？",
+            title = s("删除菜品「") + (d.name).toString() + "」？",
             onDismiss = { deleteDish = null },
             confirmText = s("删除"),
             danger = true,
@@ -300,7 +300,7 @@ private fun BrandDishManageRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(dish.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcalText = if (dish.kcal > 0) dish.kcal.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
+            val kcalText = if (dish.kcal > 0) (dish.kcal.toInt()).toString() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
             Text(kcalText, fontSize = 12.sp, color = TextSecondary)
             Text(s(FoodDataSource.label(dish.source)), fontSize = 11.sp, color = TextSecondary)
         }

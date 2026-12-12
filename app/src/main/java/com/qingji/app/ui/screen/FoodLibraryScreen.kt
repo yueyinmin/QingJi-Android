@@ -629,7 +629,7 @@ private fun LibraryFoodRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = kcalPer100g.toInt() + s(" 千卡/100g"),
+                text = (kcalPer100g.toInt()).toString() + s(" 千卡/100g"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
@@ -676,8 +676,8 @@ private fun EatenRow(item: EatenFood, onClick: () -> Unit) {
             Text(text = item.name, fontSize = 14.sp, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
             Text(
-                text = s("最近 ") + item.lastDate + s(" · 吃过 ") + item.count + s(" 次 · ") +
-                    item.kcalPer100g.toInt() + s(" 千卡/100g"),
+                text = s("最近 ") + (item.lastDate).toString() + s(" · 吃过 ") + (item.count).toString() + s(" 次 · ") +
+                    (item.kcalPer100g.toInt()).toString() + s(" 千卡/100g"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
