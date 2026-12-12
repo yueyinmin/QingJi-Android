@@ -33,7 +33,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
+      - name: 安装 Android SDK
+        uses: android-actions/setup-android@v3
+     
       # 不用 android-actions/setup-android：第一次跑它自己就挂在这一步。
       # GitHub 的 ubuntu-latest 镜像本来就预装了 Android SDK，直接用它，只补缺的组件。
       - name: 准备 Android SDK（用 runner 自带的，缺啥补啥）
