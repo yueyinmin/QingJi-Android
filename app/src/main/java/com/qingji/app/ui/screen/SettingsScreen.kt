@@ -218,7 +218,7 @@ fun SettingsScreen(
         val action = pendingNotifAction
         pendingNotifAction = null
         if (granted) action?.invoke()
-        else Toast.makeText(context, "没给通知权限，提醒保持关闭", Toast.LENGTH_LONG).show()
+        else Toast.makeText(context, com.qingji.app.ui.i18n.sNow("没给通知权限，提醒保持关闭"), Toast.LENGTH_LONG).show()
     }
     fun enableReminderWithPermission(action: () -> Unit) {
         val needAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -271,58 +271,58 @@ fun SettingsScreen(
     // 每个分类落地页里的入口行（统一命名参数，避免位置错位）
     val categoryRows: Map<DialogKind, List<EntryRow>> = mapOf(
         DialogKind.CAT_PERSONAL to listOf(
-            EntryRow(s("个人资料"), "头像、昵称、身高体重目标", Icons.Filled.Person, SettingsIconBlue,
+            EntryRow(s("个人资料"), s("头像、昵称、身高体重目标"), Icons.Filled.Person, SettingsIconBlue,
                 EntryDest.Page(PageRoute.PROFILE))
         ),
         // 「隐私与安全」从个人与安全移入关于轻记：隐私说明、清数据属于 App 信息，不属于个人资料。
         // V2.8：删掉「关于轻记」指向自身的重复行；分类卡点开即关于内容，
         // 里面只保留「隐私与安全」作为子菜单。
         DialogKind.CAT_ABOUT to listOf(
-            EntryRow(s("隐私与安全"), "隐私说明、清除记录、恢复出厂", Icons.Filled.Shield, SettingsIconGreen,
+            EntryRow(s("隐私与安全"), s("隐私说明、清除记录、恢复出厂"), Icons.Filled.Shield, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.PRIVACY))
         ),
         DialogKind.CAT_HEALTH to listOf(
-            EntryRow(s("营养素分配"), "蛋白 / 碳水 / 脂肪比例与目标克数", Icons.Filled.PieChart, SettingsIconGreen,
+            EntryRow(s("营养素分配"), s("蛋白 / 碳水 / 脂肪比例与目标克数"), Icons.Filled.PieChart, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.MACRO)),
-            EntryRow(s("运动消耗补偿"), "运动消耗按多少比例加回额度", Icons.Filled.LocalFireDepartment, SettingsIconOrange,
+            EntryRow(s("运动消耗补偿"), s("运动消耗按多少比例加回额度"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
                 EntryDest.Dlg(DialogKind.EXERCISE_PCT)),
-            EntryRow(s("饮水目标"), "首页水杯按这个目标灌满", Icons.Filled.WaterDrop, SettingsIconBlueLight,
+            EntryRow(s("饮水目标"), s("首页水杯按这个目标灌满"), Icons.Filled.WaterDrop, SettingsIconBlueLight,
                 EntryDest.Dlg(DialogKind.WATER_GOAL)),
-            EntryRow(s("饮食偏好与忌口"), "过敏原、忌口、菜系、烹饪时长", Icons.Filled.DinnerDining, SettingsIconCoral,
+            EntryRow(s("饮食偏好与忌口"), s("过敏原、忌口、菜系、烹饪时长"), Icons.Filled.DinnerDining, SettingsIconCoral,
                 EntryDest.Page(PageRoute.FOOD_PREF)),
-            EntryRow(s("健康数据中心"), "Health Connect 授权、同步与数据来源", Icons.Filled.MonitorHeart, SettingsIconGreen,
+            EntryRow(s("健康数据中心"), s("Health Connect 授权、同步与数据来源"), Icons.Filled.MonitorHeart, SettingsIconGreen,
                 EntryDest.Page(PageRoute.HEALTH_DATA))
         ),
         DialogKind.CAT_GENERAL to listOf(
-            EntryRow(s("识别偏好"), "自动识别餐次、估算口径、AI 语言", Icons.Filled.DocumentScanner, SettingsIconPurple,
+            EntryRow(s("识别偏好"), s("自动识别餐次、估算口径、AI 语言"), Icons.Filled.DocumentScanner, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.RECOGNITION)),
-            EntryRow(s("通知与提醒"), "称重 / 断食 / 热量 / 饮水提醒", Icons.Filled.Notifications, SettingsIconPurple,
+            EntryRow(s("通知与提醒"), s("称重 / 断食 / 热量 / 饮水提醒"), Icons.Filled.Notifications, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.REMINDERS)),
             EntryRow(s("界面语言"), "简体中文 / English", Icons.Filled.Language, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.UI_LANG)),
-            EntryRow(s("记录时区"), "决定「今天」从几点开始算", Icons.Filled.Schedule, SettingsIconCyanSafe,
+            EntryRow(s("记录时区"), s("决定「今天」从几点开始算"), Icons.Filled.Schedule, SettingsIconCyanSafe,
                 EntryDest.Dlg(DialogKind.TIMEZONE)),
-            EntryRow(s("体重单位"), "公斤 / 斤，只改显示", Icons.Filled.MonitorWeight, SettingsIconGreen,
+            EntryRow(s("体重单位"), s("公斤 / 斤，只改显示"), Icons.Filled.MonitorWeight, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.UNIT))
         ),
         DialogKind.CAT_DISPLAY to listOf(
-            EntryRow(s("桌面小组件"), "今日剩余 / 体重 / 记一笔的外观与预览", Icons.Filled.Widgets, SettingsIconGreen,
+            EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
                 EntryDest.Page(PageRoute.WIDGET)),
-            EntryRow(s("主题与外观"), "主题色、深浅模式、图标、字体、气泡", Icons.Filled.Palette, SettingsIconPurple,
+            EntryRow(s("主题与外观"), s("主题色、深浅模式、图标、字体、气泡"), Icons.Filled.Palette, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.CAT_THEME)),
-            EntryRow(s("首页布局"), "AI 分析、饮水卡、快捷按钮、小结、营养素比例", Icons.Filled.ViewQuilt, SettingsIconBlue,
+            EntryRow(s("首页布局"), s("AI 分析、饮水卡、快捷按钮、小结、营养素比例"), Icons.Filled.ViewQuilt, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT)),
-            EntryRow(s("导航设置"), "悬浮底栏、底部 Tab、左右滑动", Icons.Filled.Explore, SettingsIconGreen,
+            EntryRow(s("导航设置"), s("悬浮底栏、底部 Tab、左右滑动"), Icons.Filled.Explore, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.CAT_NAVIGATION)),
-            EntryRow(s("动效与性能"), "页面切换、进度条动效、刷新率", Icons.Filled.Bolt, SettingsIconOrange,
+            EntryRow(s("动效与性能"), s("页面切换、进度条动效、刷新率"), Icons.Filled.Bolt, SettingsIconOrange,
                 EntryDest.Dlg(DialogKind.CAT_MOTION))
         ),
         DialogKind.CAT_AI_DATA to listOf(
-            EntryRow(s("AI 服务配置"), "服务商、模型、API 地址与 Key 管理", Icons.Filled.SmartToy, SettingsIconCyanSafe,
+            EntryRow(s("AI 服务配置"), s("服务商、模型、API 地址与 Key 管理"), Icons.Filled.SmartToy, SettingsIconCyanSafe,
                 EntryDest.Page(PageRoute.AI_CONFIG)),
-            EntryRow(s("数据导入与导出"), "备份 / 恢复 / 换机迁移 / 缓存", Icons.Filled.ImportExport, SettingsIconBlue,
+            EntryRow(s("数据导入与导出"), s("备份 / 恢复 / 换机迁移 / 缓存"), Icons.Filled.ImportExport, SettingsIconBlue,
                 EntryDest.Page(PageRoute.BACKUP)),
-            EntryRow(s("缓存管理"), "清理临时图片，不影响记录照片", Icons.Filled.CleaningServices, SettingsIconRed,
+            EntryRow(s("缓存管理"), s("清理临时图片，不影响记录照片"), Icons.Filled.CleaningServices, SettingsIconRed,
                 EntryDest.Dlg(DialogKind.CACHE))
         )
     )
@@ -349,21 +349,21 @@ fun SettingsScreen(
         addRows(DialogKind.CAT_ABOUT, s("关于轻记"))
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
         val themeItems = listOf("主题色" to listOf("主色", "颜色", "配色"), "深浅模式" to listOf("夜间", "深色", "浅色", "跟随系统"),
-            "应用图标" to listOf("桌面图标", "icon"), "自定义字体" to listOf("字体", "ttf", "otf"), "水杯气泡量" to listOf("气泡", "水杯"))
-        themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", t, kw + t, s("显示与交互"), s("主题与外观"),
+            s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"), s("水杯气泡量") to listOf("气泡", "水杯"))
+        themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
             EntryDest.Dlg(DialogKind.CAT_THEME))) }
         val homeItems = listOf("AI 分析按钮" to listOf("ai", "分析"), "饮水卡" to listOf("喝水", "水杯"),
-            "悬浮快捷按钮" to listOf("悬浮", "快捷"), "本周小结" to listOf("每周小结", "小结"),
-            "每餐营养素比例" to listOf("营养素", "蛋白", "碳水", "脂肪"))
-        homeItems.forEach { (t, kw) -> add(SettingIndexItem("home_$t", t, kw + t, s("显示与交互"), s("首页布局"),
+            s("悬浮快捷按钮") to listOf("悬浮", "快捷"), s("本周小结") to listOf("每周小结", "小结"),
+            s("每餐营养素比例") to listOf(s("营养素"), "蛋白", s("碳水"), s("脂肪")))
+        homeItems.forEach { (t, kw) -> add(SettingIndexItem("home_$t", s(t), kw + t + s(t), s("显示与交互"), s("首页布局"),
             EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT))) }
         val navItems = listOf("悬浮底栏" to listOf("dock", "底栏"), "底部导航" to listOf("tab", "底部"),
             "左右滑动切换页面" to listOf("滑动", "手势", "翻页"))
-        navItems.forEach { (t, kw) -> add(SettingIndexItem("nav_$t", t, kw + t, s("显示与交互"), s("导航设置"),
+        navItems.forEach { (t, kw) -> add(SettingIndexItem("nav_$t", s(t), kw + t + s(t), s("显示与交互"), s("导航设置"),
             EntryDest.Dlg(DialogKind.CAT_NAVIGATION))) }
         val motionItems = listOf("页面切换动画" to listOf("转场", "动画"), "进度条动效" to listOf("进度条", "动效"),
             "实时刷新率" to listOf("fps", "帧率", "调试"))
-        motionItems.forEach { (t, kw) -> add(SettingIndexItem("motion_$t", t, kw + t, s("显示与交互"), s("动效与性能"),
+        motionItems.forEach { (t, kw) -> add(SettingIndexItem("motion_$t", s(t), kw + t + s(t), s("显示与交互"), s("动效与性能"),
             EntryDest.Dlg(DialogKind.CAT_MOTION))) }
     }
 
@@ -388,7 +388,7 @@ fun SettingsScreen(
                 modifier = Modifier.size(40.dp).clip(CircleShape).clickableNoRipple { onBack() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"),
                     tint = TextPrimary, modifier = Modifier.size(22.dp))
             }
             Text(s("设置"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
@@ -510,13 +510,13 @@ fun SettingsScreen(
 
             DialogKind.CAT_HOME_LAYOUT -> ToggleDetailPage(
                 title = s("首页布局"),
-                subtitle = "控制首页各模块是否显示，不影响记录数据",
+                subtitle = s("控制首页各模块是否显示，不影响记录数据"),
                 items = listOf(
-                    ToggleItem(s("AI 分析按钮"), "不配 AI 可以关掉", settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
-                    ToggleItem(s("饮水卡"), "不记喝水可以关掉", settings.showWaterCard) { vm.setShowWaterCard(it) },
-                    ToggleItem(s("悬浮快捷按钮"), "首页右下角三个圆按钮（喝水/体重/拍照）", settings.showQuickButtons) { vm.setShowQuickButtons(it) },
-                    ToggleItem(s("本周小结"), "进展页显示近 7 天一句话小结（本地计算）", settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
-                    ToggleItem(s("每餐营养素比例"), "餐次卡片底部显示蛋白·碳水·脂肪比例条", settings.showMealMacro) { vm.setShowMealMacro(it) }
+                    ToggleItem(s("AI 分析按钮"), s("不配 AI 可以关掉"), settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
+                    ToggleItem(s("饮水卡"), s("不记喝水可以关掉"), settings.showWaterCard) { vm.setShowWaterCard(it) },
+                    ToggleItem(s("悬浮快捷按钮"), s("首页右下角三个圆按钮（喝水/体重/拍照）"), settings.showQuickButtons) { vm.setShowQuickButtons(it) },
+                    ToggleItem(s("本周小结"), s("进展页显示近 7 天一句话小结（本地计算）"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
+                    ToggleItem(s("每餐营养素比例"), s("餐次卡片底部显示蛋白·碳水·脂肪比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
                 // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
                 // 不新增设置入口或独立页面。
@@ -533,12 +533,12 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    mode.label,
+                                    s(mode.label),
                                     fontSize = 14.sp,
                                     color = if (selected) QingJiGreenDark else TextPrimary,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
-                                Text(mode.description, fontSize = 11.sp, color = TextSecondary)
+                                Text(s(mode.description), fontSize = 11.sp, color = TextSecondary)
                             }
                             if (selected) Text("✓", fontSize = 17.sp, color = QingJiGreenDark)
                         }
@@ -549,24 +549,24 @@ fun SettingsScreen(
 
             DialogKind.CAT_NAVIGATION -> ToggleDetailPage(
                 title = s("导航设置"),
-                subtitle = "调整底栏与页面切换方式，不影响手势与点击",
+                subtitle = s("调整底栏与页面切换方式，不影响手势与点击"),
                 items = listOf(
-                    ToggleItem(s("悬浮底栏"), "关掉切回经典通栏底栏", settings.floatingBottomBar) { vm.setFloatingBottomBar(it) },
-                    ToggleItem("显示进展 Tab", "体重曲线、围度、饮水、运动", settings.showProgressTab) { vm.setTabVisible("progress", it) },
-                    ToggleItem("显示日记 Tab", "写日记与打卡记录", settings.showDiaryTab) { vm.setTabVisible("diary", it) },
-                    ToggleItem("显示我的 Tab", "个人资料、成就、设置入口", settings.showMineTab) { vm.setTabVisible("mine", it) },
-                    ToggleItem(s("左右滑动切换页面"), "在首页等主页面左右滑动切换", settings.swipeNavigate) { vm.setSwipeNavigate(it) }
+                    ToggleItem(s("悬浮底栏"), s("关掉切回经典通栏底栏"), settings.floatingBottomBar) { vm.setFloatingBottomBar(it) },
+                    ToggleItem(s("显示进展 Tab"), s("体重曲线、围度、饮水、运动"), settings.showProgressTab) { vm.setTabVisible("progress", it) },
+                    ToggleItem(s("显示日记 Tab"), s("写日记与打卡记录"), settings.showDiaryTab) { vm.setTabVisible("diary", it) },
+                    ToggleItem(s("显示我的 Tab"), s("个人资料、成就、设置入口"), settings.showMineTab) { vm.setTabVisible("mine", it) },
+                    ToggleItem(s("左右滑动切换页面"), s("在首页等主页面左右滑动切换"), settings.swipeNavigate) { vm.setSwipeNavigate(it) }
                 ),
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 
             DialogKind.CAT_MOTION -> ToggleDetailPage(
                 title = s("动效与性能"),
-                subtitle = "页面切换与进度条动效分开控制；刷新率为调试辅助",
+                subtitle = s("页面切换与进度条动效分开控制；刷新率为调试辅助"),
                 items = listOf(
-                    ToggleItem(s("页面切换动画"), "关掉只留淡入淡出，老机器更稳", settings.pageTransition) { vm.setPageTransition(it) },
-                    ToggleItem(s("进度条动效"), "关掉可以省一点点电", settings.progressAnimation) { vm.setProgressAnimation(it) },
-                    ToggleItem(s("水杯动效"), "关掉水杯波浪/气泡/按压动画", settings.waterCupAnimation) { vm.setWaterCupAnimation(it) }
+                    ToggleItem(s("页面切换动画"), s("关掉只留淡入淡出，老机器更稳"), settings.pageTransition) { vm.setPageTransition(it) },
+                    ToggleItem(s("进度条动效"), s("关掉可以省一点点电"), settings.progressAnimation) { vm.setProgressAnimation(it) },
+                    ToggleItem(s("水杯动效"), s("关掉水杯波浪/气泡/按压动画"), settings.waterCupAnimation) { vm.setWaterCupAnimation(it) }
                 ),
                 extra = {
                     // QJ-PROGRESS-V2：七种特效预览与选择（复用 StyledProgressBar）
@@ -575,11 +575,11 @@ fun SettingsScreen(
                         onSelect = { style -> vm.setProgressBarStyle(style) }
                     )
                     Spacer(Modifier.height(16.dp))
-                    DetailGroupTitle("开发调试")
+                    DetailGroupTitle(s("开发调试"))
                     com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
                         com.qingji.app.ui.screen.settings.SwitchRow(
                             title = s("实时刷新率"),
-                            subtitle = "首页右上角浮一个徽章显示实测 FPS，平时关掉",
+                            subtitle = s("首页右上角浮一个徽章显示实测 FPS，平时关掉"),
                             checked = settings.showRefreshRate
                         ) { vm.setShowRefreshRate(it) }
                     }
@@ -625,7 +625,7 @@ fun SettingsScreen(
 
             DialogKind.TIMEZONE -> OptionDetailPage(
                 title = s("记录时区"), subtitle = s("改这里会影响「今天」从几点开始算，跨时区出差时用得上"),
-                options = timezoneOptions().map { OptionItem(it.first, it.second) },
+                options = timezoneOptions().map { OptionItem(it.first, s(it.second)) },
                 selectedKey = settings.timeZone, onPick = { vm.setTimezone(it); dialog = null },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
@@ -653,7 +653,7 @@ fun SettingsScreen(
 
             DialogKind.UNIT -> OptionDetailPage(
                 title = s("体重单位"), subtitle = s("只改显示，数据库里永远存公斤"),
-                options = listOf(OptionItem("kg", "公斤（kg）"), OptionItem("jin", "斤（500g）")),
+                options = listOf(OptionItem("kg", s("公斤（kg）")), OptionItem("jin", s("斤（500g）"))),
                 selectedKey = settings.unit, onPick = { vm.setUnit(it); dialog = null },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
@@ -684,7 +684,7 @@ fun SettingsScreen(
                     s("已经保存到饮食记录和日记里的照片不受影响。"),
                 actionText = s("清理缓存"),
                 onAction = { backup.clearCache(); cacheSize = backup.cacheSize()
-                    Toast.makeText(context, "已清理", Toast.LENGTH_SHORT).show() },
+                    Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show() },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 

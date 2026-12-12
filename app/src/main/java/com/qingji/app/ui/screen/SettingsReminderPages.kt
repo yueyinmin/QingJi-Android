@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.i18n.s
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -76,9 +78,9 @@ internal fun ThemeSettingsPage(
     onBack: () -> Unit,
     useSheet: Boolean = false
 ) {
-    SettingsDetailScaffold(title = "主题与外观", onBack = onBack, useSheet = useSheet) {
+    SettingsDetailScaffold(title = s("主题与外观"), onBack = onBack, useSheet = useSheet) {
         // ---------- 主题色 ----------
-        DetailGroupTitle("主题色")
+        DetailGroupTitle(s("主题色"))
         SectionCard {
             // 8 套主题色在 360dp 窄屏上塞进一行会把最后一个挤成竖条（用户反馈"挤变形"）。
             // 改 FlowRow：每格固定 44dp、可换行，圆点和标签都不再被压缩。
@@ -116,7 +118,7 @@ internal fun ThemeSettingsPage(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "换主色后，按钮、进度条、三大营养素的配色会一起变。",
+                text = s("换主色后，按钮、进度条、三大营养素的配色会一起变。"),
                 fontSize = 11.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -126,7 +128,7 @@ internal fun ThemeSettingsPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 深浅模式 ----------
-        DetailGroupTitle("深浅模式")
+        DetailGroupTitle(s("深浅模式"))
         SectionCard {
             Row(
                 modifier = Modifier
@@ -134,7 +136,7 @@ internal fun ThemeSettingsPage(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("system" to "跟随系统", "light" to "浅色", "dark" to "深色").forEach { (key, label) ->
+                listOf("system" to s("跟随系统"), "light" to s("浅色"), "dark" to s("深色")).forEach { (key, label) ->
                     val selected = settings.themeMode == key
                     Text(
                         text = label,
@@ -155,7 +157,7 @@ internal fun ThemeSettingsPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 应用图标（保留原有 AppIconSettingsPage 实现） ----------
-        DetailGroupTitle("应用图标")
+        DetailGroupTitle(s("应用图标"))
         SectionCard {
             Row(
                 modifier = Modifier
@@ -165,9 +167,9 @@ internal fun ThemeSettingsPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("桌面图标样式", fontSize = 15.sp, color = TextPrimary)
+                    Text(s("桌面图标样式"), fontSize = 15.sp, color = TextPrimary)
                     Spacer(Modifier.height(2.dp))
-                    Text("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据", fontSize = 11.sp, color = TextSecondary)
+                    Text(s("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据"), fontSize = 11.sp, color = TextSecondary)
                 }
                 Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
             }
@@ -176,13 +178,13 @@ internal fun ThemeSettingsPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 水杯气泡量 ----------
-        DetailGroupTitle("水杯气泡量")
+        DetailGroupTitle(s("水杯气泡量"))
         SectionCard {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = "气泡越少越省电，关掉只剩水位", fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("气泡越少越省电，关掉只剩水位"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "关", 1 to "少", 2 to "标准", 3 to "多").forEach { (level, label) ->
+                    listOf(0 to s("关"), 1 to s("少"), 2 to s("标准"), 3 to s("多")).forEach { (level, label) ->
                         val selected = settings.waterBubbles == level
                         Text(
                             text = label,
@@ -202,7 +204,7 @@ internal fun ThemeSettingsPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 自定义字体 ----------
-        DetailGroupTitle("自定义字体")
+        DetailGroupTitle(s("自定义字体"))
         SectionCard {
             val fontCtx = androidx.compose.ui.platform.LocalContext.current
             val fontScope = rememberCoroutineScope()
@@ -235,25 +237,25 @@ internal fun ThemeSettingsPage(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "自定义字体", fontSize = 15.sp, color = TextPrimary)
+                    Text(text = s("自定义字体"), fontSize = 15.sp, color = TextPrimary)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (settings.customFontPath.isBlank()) {
-                            "支持导入 ttf / otf 字体文件，整个 App 换字"
-                        } else "已启用自定义字体",
+                            s("支持导入 ttf / otf 字体文件，整个 App 换字")
+                        } else s("已启用自定义字体"),
                         fontSize = 11.sp, color = TextSecondary
                     )
                 }
                 Text(
-                    text = if (settings.customFontPath.isBlank()) "去设置" else "已启用",
+                    text = if (settings.customFontPath.isBlank()) s("去设置") else s("已启用"),
                     fontSize = 13.sp, color = QingJiGreenDark
                 )
             }
 
             if (showFontSheet) {
                 com.qingji.app.ui.components.AppBottomSheet(
-                    title = "自定义字体",
-                    subtitle = "选一个 ttf 或 otf 文件，App 所有文字会换成它",
+                    title = s("自定义字体"),
+                    subtitle = s("选一个 ttf 或 otf 文件，App 所有文字会换成它"),
                     onDismiss = { showFontSheet = false }
                 ) {
                     Box(
@@ -265,7 +267,7 @@ internal fun ThemeSettingsPage(
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "选择字体文件", fontSize = 15.sp, color = Color.White)
+                        Text(text = s("选择字体文件"), fontSize = 15.sp, color = Color.White)
                     }
                     Spacer(Modifier.height(10.dp))
                     Box(
@@ -277,7 +279,7 @@ internal fun ThemeSettingsPage(
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "恢复系统默认字体", fontSize = 14.sp, color = TextSecondary)
+                        Text(text = s("恢复系统默认字体"), fontSize = 14.sp, color = TextSecondary)
                     }
                 }
             }
@@ -309,30 +311,30 @@ internal fun ReminderPage(
     var weekday by remember { mutableStateOf(settings.weighWeekday) }
     var weighHour by remember { mutableStateOf(settings.reminderHour) }
     var weighMinute by remember { mutableStateOf(settings.reminderMinute) }
-    val weekdayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+    val weekdayLabels = listOf(s("周一"), s("周二"), s("周三"), s("周四"), s("周五"), s("周六"), s("周日"))
 
-    SettingsDetailScaffold(title = "通知与提醒", onBack = onBack, useSheet = useSheet) {
+    SettingsDetailScaffold(title = s("通知与提醒"), onBack = onBack, useSheet = useSheet) {
         // ---------- 总开关 ----------
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
-                title = "禁用所有通知",
-                subtitle = "打开后下面的所有提醒都不会再响，适合出差或休假",
+                title = s("禁用所有通知"),
+                subtitle = s("打开后下面的所有提醒都不会再响，适合出差或休假"),
                 checked = allDisabled
             ) { onSetAllDisabled(it) }
         }
 
         if (allDisabled) {
             Spacer(Modifier.height(Dimens.Gap))
-            com.qingji.app.ui.components.HintBox(text = "所有提醒已禁用。关掉上面的开关即可恢复。")
+            com.qingji.app.ui.components.HintBox(text = s("所有提醒已禁用。关掉上面的开关即可恢复。"))
             Spacer(Modifier.height(Dimens.FabSpace))
             return@SettingsDetailScaffold
         }
 
         // ---------- 称重提醒 ----------
-        DetailGroupTitle("称重提醒")
+        DetailGroupTitle(s("称重提醒"))
         SectionCard {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = "每周几提醒上秤", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("每周几提醒上秤"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 // v12：七个圆改成「Row + weight(1f) 七等分」，每格内圆居中。
                 // 之前是 7 个固定 36dp 圆直接求和（288dp），父链三层 padding 吃掉
@@ -373,7 +375,7 @@ internal fun ReminderPage(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(text = "几点提醒（左边选小时、右边选分钟）", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("几点提醒（左边选小时、右边选分钟）"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 com.qingji.app.ui.components.WheelTimePicker(
                     initialHour = weighHour,
@@ -397,22 +399,22 @@ internal fun ReminderPage(
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "保存称重提醒", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            Text(text = s("保存称重提醒"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
         }
 
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 断食提醒 ----------
-        DetailGroupTitle("断食提醒")
+        DetailGroupTitle(s("断食提醒"))
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
-                title = "轻断食提醒",
-                subtitle = "每天到点提醒开始 / 结束断食",
+                title = s("轻断食提醒"),
+                subtitle = s("每天到点提醒开始 / 结束断食"),
                 checked = settings.fastingReminder
             ) { onSetFastingSwitch(it) }
             RowDivider()
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = "提醒时间（左边小时、右边分钟，松开即保存）", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 com.qingji.app.ui.components.WheelTimePicker(
                     initialHour = settings.fastStartHour,
@@ -424,16 +426,16 @@ internal fun ReminderPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 热量提醒 ----------
-        DetailGroupTitle("热量提醒")
+        DetailGroupTitle(s("热量提醒"))
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
-                title = "热量提醒",
-                subtitle = "当天还没记饮食才提醒，记了就不烦你",
+                title = s("热量提醒"),
+                subtitle = s("当天还没记饮食才提醒，记了就不烦你"),
                 checked = settings.kcalReminder
             ) { onSetKcalSwitch(it) }
             RowDivider()
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = "提醒时间（左边小时、右边分钟，松开即保存）", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 com.qingji.app.ui.components.WheelTimePicker(
                     initialHour = settings.kcalReminderHour,
@@ -445,16 +447,16 @@ internal fun ReminderPage(
         Spacer(Modifier.height(Dimens.Gap))
 
         // ---------- 喝水提醒（v3.4.0 第四类） ----------
-        DetailGroupTitle("喝水提醒")
+        DetailGroupTitle(s("喝水提醒"))
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
-                title = "喝水提醒",
-                subtitle = "到点提醒补一杯；当天已经喝够目标就不打扰",
+                title = s("喝水提醒"),
+                subtitle = s("到点提醒补一杯；当天已经喝够目标就不打扰"),
                 checked = settings.waterReminder
             ) { onSetWaterSwitch(it) }
             RowDivider()
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = "提醒时间（左边小时、右边分钟，松开即保存）", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 com.qingji.app.ui.components.WheelTimePicker(
                     initialHour = settings.waterReminderHour,
@@ -465,8 +467,8 @@ internal fun ReminderPage(
 
         Spacer(Modifier.height(Dimens.Gap))
         HintBox(
-            text = "提醒靠系统闹钟实现，误差几分钟属正常。" +
-                "小米 / 华为 / OPPO 建议把轻记加进自启动白名单，否则重启后可能不再提醒。"
+            text = s("提醒靠系统闹钟实现，误差几分钟属正常。") +
+                s("小米 / 华为 / OPPO 建议把轻记加进自启动白名单，否则重启后可能不再提醒。")
         )
     }
 }
@@ -484,11 +486,11 @@ internal fun ExercisePctDetailPage(
     onBack: () -> Unit,
     useSheet: Boolean = false
 ) {
-    SettingsDetailScaffold(title = "运动消耗补偿", onBack = onBack, useSheet = useSheet) {
+    SettingsDetailScaffold(title = s("运动消耗补偿"), onBack = onBack, useSheet = useSheet) {
         SectionCard {
             Text(
-                text = "运动消耗按比例加回当天饮食额度。运动设备和算法普遍高估消耗，" +
-                    "全额加回容易越练越多吃，所以默认只补一半。",
+                text = s("运动消耗按比例加回当天饮食额度。运动设备和算法普遍高估消耗，") +
+                    s("全额加回容易越练越多吃，所以默认只补一半。"),
                 fontSize = 13.sp,
                 color = TextPrimary,
                 lineHeight = 21.sp
@@ -517,7 +519,7 @@ internal fun ExercisePctDetailPage(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "0% 等于关闭；25% 和 75% 是折中档，选完立刻生效。",
+                text = s("0% 等于关闭；25% 和 75% 是折中档，选完立刻生效。"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
@@ -525,8 +527,8 @@ internal fun ExercisePctDetailPage(
         Spacer(Modifier.height(Dimens.Gap))
         SectionCard {
             Text(
-                text = "举例：今天运动消耗 500 千卡、补偿 50% → 当天预算加 250 千卡，" +
-                    "首页的「预计热量缺口」会同步变大。",
+                text = s("举例：今天运动消耗 500 千卡、补偿 50% → 当天预算加 250 千卡，") +
+                    s("首页的「预计热量缺口」会同步变大。"),
                 fontSize = 12.sp,
                 color = TextSecondary,
                 lineHeight = 18.sp

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.settings
 
+import com.qingji.app.ui.i18n.s
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -68,7 +70,7 @@ fun ConfirmDialog(
         onDismiss = onDismiss,
         confirmText = confirmText,
         onConfirm = onConfirm,
-        dismissText = "取消",
+        dismissText = s("取消"),
         danger = danger
     ) {
         Text(body, fontSize = 13.sp, color = TextPrimary, lineHeight = 21.sp)
@@ -179,14 +181,14 @@ fun SettingsSearchBox(query: String, onQueryChange: (String) -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Filled.Search,
-            contentDescription = "搜索",
+            contentDescription = s("搜索"),
             tint = TextSecondary,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
         Box(modifier = Modifier.weight(1f)) {
             if (query.isBlank()) {
-                Text(text = "搜索设置", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("搜索设置"), fontSize = 13.sp, color = TextSecondary)
             }
             BasicTextField(
                 value = query,
@@ -200,7 +202,7 @@ fun SettingsSearchBox(query: String, onQueryChange: (String) -> Unit) {
             Spacer(Modifier.width(6.dp))
             Icon(
                 imageVector = Icons.Filled.Close,
-                contentDescription = "清空",
+                contentDescription = s("清空"),
                 tint = TextSecondary,
                 modifier = Modifier
                     .size(16.dp)

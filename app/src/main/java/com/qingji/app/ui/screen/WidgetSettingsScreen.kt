@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.i18n.s
+
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -88,7 +90,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "桌面小组件", onBack = onBack)
+        PageTopBar(title = s("桌面小组件"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -99,8 +101,8 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             Spacer(Modifier.height(Dimens.Gap))
 
             HintBox(
-                text = "点「添加到桌面」会弹系统的固定请求（安卓 8 以上支持）。" +
-                    "没反应就长按桌面空白处 → 小组件 → 找到「轻记」。"
+                text = s("点「添加到桌面」会弹系统的固定请求（安卓 8 以上支持）。") +
+                    s("没反应就长按桌面空白处 → 小组件 → 找到「轻记」。")
             )
 
             Spacer(Modifier.height(Dimens.Gap))
@@ -108,20 +110,20 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             // ---------- v3.4.0 外观自定义 ----------
             SectionCard {
                 Text(
-                    text = "外观与展示内容",
+                    text = s("外观与展示内容"),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "改完会立刻刷新桌面上的小组件；下面的预览也会跟着变。",
+                    text = s("改完会立刻刷新桌面上的小组件；下面的预览也会跟着变。"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "背景不透明度：${settings.widgetAlpha}%",
+                    text = s("背景不透明度：") + "${settings.widgetAlpha}%",
                     fontSize = 12.sp,
                     color = TextPrimary
                 )
@@ -134,24 +136,24 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "数值越小越透，0% 时卡片背景完全透明（文字仍在，浅色壁纸下可能看不清）。",
+                    text = s("数值越小越透，0% 时卡片背景完全透明（文字仍在，浅色壁纸下可能看不清）。"),
                     fontSize = 10.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(8.dp))
                 SwitchRow(
-                    title = "显示饮水进度",
-                    subtitle = "今日概览卡左下角的饮水数字",
+                    title = s("显示饮水进度"),
+                    subtitle = s("今日概览卡左下角的饮水数字"),
                     checked = settings.widgetShowWater
                 ) { vm.setWidgetShowWater(it) }
                 SwitchRow(
-                    title = "显示营养素进度条",
-                    subtitle = "今日概览卡里的蛋白 / 碳水 / 脂肪三条",
+                    title = s("显示营养素进度条"),
+                    subtitle = s("今日概览卡里的蛋白 / 碳水 / 脂肪三条"),
                     checked = settings.widgetShowMacro
                 ) { vm.setWidgetShowMacro(it) }
                 SwitchRow(
-                    title = "显示体重数字",
-                    subtitle = "体重闪记卡；关掉后桌面上只显示「已隐藏」",
+                    title = s("显示体重数字"),
+                    subtitle = s("体重闪记卡；关掉后桌面上只显示「已隐藏」"),
                     checked = settings.widgetShowWeight
                 ) { vm.setWidgetShowWeight(it) }
             }
@@ -160,8 +162,8 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 
             // 1. 快捷记录 2×2
             WidgetCard(
-                title = "快捷记录（2×2）",
-                desc = "早餐 / 体重 / 喝水 / 拍照，点一下直达",
+                title = s("快捷记录（2×2）"),
+                desc = s("早餐 / 体重 / 喝水 / 拍照，点一下直达"),
                 onAdd = { requestPin(context, QuickRecordWidgetReceiver::class.java, WidgetTarget.QUICK) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
@@ -181,8 +183,8 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 
             // 2. 今日概览 4×2
             WidgetCard(
-                title = "今日剩余（4×4）",
-                desc = "剩余热量 + 三条营养条 + 饮水",
+                title = s("今日剩余（4×4）"),
+                desc = s("剩余热量 + 三条营养条 + 饮水"),
                 onAdd = { requestPin(context, OverviewWidgetReceiver::class.java, WidgetTarget.OVERVIEW) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
@@ -216,8 +218,8 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 
             // 3. 体重闪记 4×1
             WidgetCard(
-                title = "体重闪记（4×1）",
-                desc = "当前体重 + 记录按钮",
+                title = s("体重闪记（4×1）"),
+                desc = s("当前体重 + 记录按钮"),
                 onAdd = { requestPin(context, WeightWidgetReceiver::class.java, WidgetTarget.WEIGHT) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
@@ -255,20 +257,20 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 
             // 阶段D：身体数据（复用 BodyWidget，不新增第二套 Provider）
             WidgetCard(
-                title = "身体数据（4×4）",
-                desc = "当前体重 · 目标进度 · BMI · 体脂率（实测/估算）",
+                title = s("身体数据（4×4）"),
+                desc = s("当前体重 · 目标进度 · BMI · 体脂率（实测/估算）"),
                 onAdd = { requestPin(context, BodyWidgetReceiver::class.java, WidgetTarget.BODY_DATA) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "当前体重", fontSize = 10.sp, color = TextSecondary)
+                        Text(text = s("当前体重"), fontSize = 10.sp, color = TextSecondary)
                         Text(text = "82.4 kg", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text(text = "目标 75.0 kg · 还差 7.4 kg", fontSize = 9.sp, color = TextSecondary)
+                        Text(text = s("目标 75.0 kg · 还差 7.4 kg"), fontSize = 9.sp, color = TextSecondary)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "BMI 24.4 · 正常", fontSize = 11.sp, color = WidgetSpec.GREEN)
-                        Text(text = "体脂率 21.5% · 估算", fontSize = 11.sp, color = TextSecondary)
+                        Text(text = s("BMI 24.4 · 正常"), fontSize = 11.sp, color = WidgetSpec.GREEN)
+                        Text(text = s("体脂率 21.5% · 估算"), fontSize = 11.sp, color = TextSecondary)
                     }
                 }
             }
@@ -277,27 +279,27 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 
             SectionCard {
                 Text(
-                    text = "小提示",
+                    text = s("小提示"),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "小米 / 华为 / OPPO 请在系统设置里给轻记「允许自启动 + 允许后台运行」，" +
-                        "否则小组件可能停止刷新。系统规定小组件最快 30 分钟才会自动刷一次，" +
-                        "所以 App 里记完东西会主动推一把。",
+                    text = s("小米 / 华为 / OPPO 请在系统设置里给轻记「允许自启动 + 允许后台运行」，") +
+                        s("否则小组件可能停止刷新。系统规定小组件最快 30 分钟才会自动刷一次，") +
+                        s("所以 App 里记完东西会主动推一把。"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "删掉重新添加不会重置外观设置。若外观和预期不一致，可恢复默认：",
+                    text = s("删掉重新添加不会重置外观设置。若外观和预期不一致，可恢复默认："),
                     fontSize = 11.sp, color = TextSecondary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "恢复默认外观",
+                    text = s("恢复默认外观"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreenDark,
@@ -345,7 +347,7 @@ private fun WidgetCard(
                 Text(text = desc, fontSize = 11.sp, color = TextSecondary)
             }
             Text(
-                text = "添加到桌面",
+                text = s("添加到桌面"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
                 modifier = Modifier
@@ -371,7 +373,7 @@ private fun WidgetCard(
         ) {
             Text(
                 // v1.1.0：示例数字必须明确标注，不冒充用户真实记录
-                text = "预览（示例数据，非真实记录）",
+                text = s("预览（示例数据，非真实记录）"),
                 fontSize = 9.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -439,7 +441,7 @@ private fun MiniBar(
 /** 请求把小组件固定到桌面。 */
 private fun requestPin(context: Context, receiver: Class<*>, target: WidgetTarget? = null) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-        Toast.makeText(context, "系统版本太低，请长按桌面手动添加", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, com.qingji.app.ui.i18n.sNow("系统版本太低，请长按桌面手动添加"), Toast.LENGTH_SHORT).show()
         WidgetPerf.mark("pin_request", target?.name ?: "-", "unsupported_sdk")
         return
     }
@@ -447,7 +449,7 @@ private fun requestPin(context: Context, receiver: Class<*>, target: WidgetTarge
     val manager = AppWidgetManager.getInstance(context)
     val component = ComponentName(context, receiver)
     if (!manager.isRequestPinAppWidgetSupported) {
-        Toast.makeText(context, "这台手机不支持自动添加，请长按桌面手动添加", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, com.qingji.app.ui.i18n.sNow("这台手机不支持自动添加，请长按桌面手动添加"), Toast.LENGTH_SHORT).show()
         WidgetPerf.mark("pin_request", target?.name ?: "-", "unsupported_launcher")
         WidgetPerf.end(pinTrace, extra = "supported=false") // V3：早退也要闭合埋点生命周期
         return

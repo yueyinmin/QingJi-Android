@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.settings
 
+import com.qingji.app.ui.i18n.s
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,7 +49,7 @@ fun AppIconSettingsPage(
     onBack: () -> Unit,
     useSheet: Boolean = true
 ) {
-    SettingsDetailScaffold(title = "应用图标", onBack = onBack, useSheet = useSheet) {
+    SettingsDetailScaffold(title = s("应用图标"), onBack = onBack, useSheet = useSheet) {
         SectionCard(contentPadding = 0.dp) {
             AppIconManager.VARIANTS.forEachIndexed { index, variant ->
                 val selected = variant == currentVariant
@@ -82,7 +84,7 @@ fun AppIconSettingsPage(
                             color = TextPrimary
                         )
                         if (selected) {
-                            Text(text = "当前使用", fontSize = 11.sp, color = TextSecondary)
+                            Text(text = s("当前使用"), fontSize = 11.sp, color = TextSecondary)
                         }
                     }
                     if (selected) {
@@ -100,9 +102,9 @@ fun AppIconSettingsPage(
 
         Spacer(Modifier.height(Dimens.Gap))
         HintBox(
-            text = "点一下立即切换。桌面图标可能延迟几秒刷新；" +
-                "个别桌面会先把旧图标当「已失效」处理，重新放一次即可。" +
-                "切换不影响任何数据。"
+            text = s("点一下立即切换。桌面图标可能延迟几秒刷新；") +
+                s("个别桌面会先把旧图标当「已失效」处理，重新放一次即可。") +
+                s("切换不影响任何数据。")
         )
     }
 }
