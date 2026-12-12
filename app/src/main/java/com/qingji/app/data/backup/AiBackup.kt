@@ -240,4 +240,11 @@ data class AiBackup(
             if (m.imagePath.isEmpty()) m else m.copy(imagePath = remap[m.imagePath] ?: m.imagePath)
         }
     )
+
+    /** A3：恢复后无对应文件的图片引用清空降级（聊天附件默认不进备份包）。 */
+    internal fun withRestoredImages(remap: Map<String, String>): AiBackup = copy(
+        messages = messages.map { m ->
+            if (m.imagePath.isEmpty()) m else m.copy(imagePath = remap[m.imagePath] ?: "")
+        }
+    )
 }

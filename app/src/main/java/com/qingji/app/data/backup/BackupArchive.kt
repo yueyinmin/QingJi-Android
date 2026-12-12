@@ -95,9 +95,8 @@ internal class BackupArchive(private val manager: BackupManager) {
                     .forEach { add(it, "diary") }
             }
             db.userFoodGroupDao().backupGroups().forEach { add(it.coverUri, "food_group") }
-            aiDb.aiChatDao().conversations().forEach { c ->
-                aiDb.aiChatDao().messages(c.id).forEach { m -> add(m.imagePath, "ai_message") }
-            }
+            // A3 隐私优先：AI 聊天附件默认不打包（manifest warnings 注明），
+            // 恢复时聊天消息图片引用清空降级，饮食/日记/进度/封面图随包走。
 
             val entries = mutableListOf<BackupAttachment>()
             sources.distinctBy { it.path }.forEachIndexed { index, source ->
@@ -138,7 +137,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 ),
                 payloadChecksum = BackupManifest.sha256(payload),
                 attachments = entries,
-                warnings = warnings
+                warnings = warnings + "AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示"
             )
 
             val out = File(
@@ -147,7 +146,8 @@ internal class BackupArchive(private val manager: BackupManager) {
                     "backup-v2", "qjbackup", BackupFormat.stamp(AppClock.now())
                 )
             )
-            ZipOutputStream(FileOutputStream(out)).use { zip ->
+            val tmpOut = File(backupDir(), out.name + ".tmp")
+            ZipOutputStream(FileOutputStream(tmpOut)).use { zip ->
                 zip.putNextEntry(ZipEntry(BackupManifestSpec.MANIFEST_FILE))
                 zip.write(manifest.toJson().toString().toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
@@ -161,6 +161,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     zip.closeEntry()
                 }
             }
+            if (!tmpOut.renameTo(out)) { tmpOut.copyTo(out, overwrite = true); tmpOut.delete() }
             staging.deleteRecursively()
             out
         }
@@ -245,6 +246,11 @@ internal class BackupArchive(private val manager: BackupManager) {
         val warnings = mutableListOf<String>()
 
         try {
+            // A3：空间不足在碰数据库前就报错，不半恢复（解包+落盘约需包体积 3 倍）。
+            val usable = stagingBase().usableSpace
+            if (usable in 1 until file.length() * 3 + 10L * 1024 * 1024) {
+                throw IllegalStateException("存储空间不足，无法恢复备份，请先清理空间")
+            }
             val (manifest, payload, parsed) = if (isZip(file)) {
                 val unpacked = unpack(file, staging)
                 val m = unpacked.manifest ?: throw IllegalStateException("备份包缺少 manifest.json")
@@ -263,11 +269,11 @@ internal class BackupArchive(private val manager: BackupManager) {
             manifest?.attachments?.forEach { a ->
                 val staged = File(staging, a.relativePath)
                 val bytes = runCatching { staged.readBytes() }.getOrElse {
-                    warnings += "附件读取失败，保留原路径：${a.sourcePath}"
+                    warnings += "附件读取失败，该图降级为无图：${a.sourcePath}"
                     return@forEach
                 }
                 if (bytes.size.toLong() != a.sizeBytes || BackupManifest.sha256(bytes) != a.sha256) {
-                    warnings += "附件校验失败，保留原路径：${a.sourcePath}"
+                    warnings += "附件校验失败，该图降级为无图：${a.sourcePath}"
                     return@forEach
                 }
                 val dir = File(context.filesDir, targetDir(a.domain)).apply { mkdirs() }
@@ -275,7 +281,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     .ifBlank { "attachment" }
                 val target = File(dir, "qj_${UUID.randomUUID()}_$safe")
                 runCatching { target.writeBytes(bytes) }.onFailure {
-                    warnings += "附件写入失败，保留原路径：${a.sourcePath}"
+                    warnings += "附件写入失败，该图降级为无图：${a.sourcePath}"
                 }.onSuccess {
                     installed += target
                     remap[a.sourcePath] = target.absolutePath
@@ -283,7 +289,24 @@ internal class BackupArchive(private val manager: BackupManager) {
             }
             warnings += manifest?.warnings.orEmpty()
 
-            val parsed2 = parsed.withRemappedAttachments(remap)
+            // A3：zip 包以 remap 为准，未打包/损坏/缺失的引用清空；
+            // 旧 JSON 同机恢复时文件还在的保留，文件已不在的同样清空降级。
+            val parsed2 = if (manifest != null) {
+                parsed.withRestoredImages(remap)
+            } else {
+                val existing = mutableMapOf<String, String>()
+                fun keep(path: String?) {
+                    if (!path.isNullOrBlank() && File(path).exists()) existing[path] = path
+                }
+                parsed.foodLogs.forEach { keep(it.imagePath) }
+                parsed.diaries.forEach { d ->
+                    d.imagePaths.split(",").forEach { keep(it.trim()) }
+                }
+                parsed.photos.forEach { keep(it.path) }
+                parsed.userFoodGroups.forEach { keep(it.coverUri) }
+                parsed.aiData.messages.forEach { keep(it.imagePath) }
+                parsed.withRestoredImages(existing)
+            }
 
             // 阶段 3：Room 事务内落库。失败时新附件无人引用，直接删除。
             val sideEffects = try {

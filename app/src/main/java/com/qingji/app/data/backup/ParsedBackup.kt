@@ -133,6 +133,29 @@ data class ParsedBackup(
         },
         aiData = aiData.withRemappedAttachments(remap)
     )
+
+    /**
+     * A3：图片资源化恢复。remap 里没有的引用一律清空降级为无图，
+     * 不把指向不存在文件的失效路径写进库（缺失/损坏/聊天附件未打包都走这里）。
+     */
+    internal fun withRestoredImages(remap: Map<String, String>): ParsedBackup = copy(
+        foodLogs = foodLogs.map { log ->
+            val old = log.imagePath
+            if (old.isNullOrEmpty()) log else log.copy(imagePath = remap[old])
+        },
+        diaries = diaries.map { diary ->
+            if (diary.imagePaths.isEmpty()) diary else diary.copy(
+                imagePaths = diary.imagePaths.split(",")
+                    .mapNotNull { remap[it.trim()] }.joinToString(",")
+            )
+        },
+        photos = photos.map { photo -> photo.copy(path = remap[photo.path] ?: "") },
+        userFoodGroups = userFoodGroups.map { group ->
+            if (group.coverUri.isEmpty()) group
+            else group.copy(coverUri = remap[group.coverUri] ?: "")
+        },
+        aiData = aiData.withRestoredImages(remap)
+    )
 }
 
 /**

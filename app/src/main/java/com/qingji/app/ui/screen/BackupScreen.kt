@@ -59,7 +59,7 @@ import java.time.YearMonth
  * 数据备份与导出（M9）
  * ------------------------------------------------------------
  * 三条路：
- * 1. 导出记录类 JSON —— 换手机用这份，覆盖档案 / 饮食 / 体重 / 饮水 / 日记 / 围度 /
+ * 1. 导出备份包（带图片） —— 换手机用这份，覆盖档案 / 饮食 / 体重 / 饮水 / 日记 / 围度 /
  *    运动 / 断食 / 训练 / 自律等记录类数据；不含 68 个设置项、食物搜索历史、照片文件本身、AI Key；
  * 2. 导出饮食 CSV —— 想在 Excel 里自己分析用；
  * 3. 导入 JSON —— 覆盖恢复（记录类数据），二次确认后才执行。
@@ -137,8 +137,8 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "轻记的数据全部存在本机，不上云、不需要账号。换手机两步：\n" +
-                        "1. 旧手机：用下面的「导出记录类 JSON」→ 系统分享发到微信 / 网盘；\n" +
-                        "2. 新手机：装好轻记 → 用下面的「导入」→ 选中那个 JSON 文件。",
+                        "1. 旧手机：用下面的「导出备份包（带图片）」→ 系统分享发到微信 / 网盘；\n" +
+                        "2. 新手机：装好轻记 → 用下面的「导入」→ 选中那个备份文件。",
                     fontSize = 12.sp,
                     color = TextPrimary,
                     lineHeight = 19.sp
@@ -154,8 +154,8 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Text(
                     text = "✅ 包含：个人档案、饮食记录、体重、饮水、日记、围度、运动、断食、训练、自律等记录类数据，以及照片条目；"
                         + "v9 起还包含 AI 管家的对话、长期记忆与提醒历史。\n" +
-                        "❌ 不包含：68 个设置项、食物搜索历史、照片文件本身（只存路径）、AI Key（单独加密存在系统 Keystore）。\n\n" +
-                        "所以备份不是「完整克隆设备」：换机后设置要重新调一遍，照片文件要单独拷贝 files/images 与 files/progress 目录，" +
+                        "❌ 不包含：68 个设置项、食物搜索历史、AI 聊天附件图片（隐私优先，不打包）、AI Key（单独加密存在系统 Keystore）。\n\n" +
+                        "所以备份不是「完整克隆设备」：换机后设置要重新调一遍，饮食/日记/进度照片随备份包一起走，聊天图片不随包，" +
                         "AI Key 要重新填一次。JSON 里没有的数据不会被恢复。",
                     fontSize = 11.sp,
                     color = TextSecondary,
@@ -189,7 +189,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(12.dp))
 
                 PrimaryButton(
-                    text = if (busy) "正在导出…" else "导出记录类 JSON（换手机用这个）",
+                    text = if (busy) "正在导出…" else "导出备份包（带图片，换手机用这个）",
                     enabled = !busy,
                     onClick = { vm.exportJson() }
                 )
@@ -205,7 +205,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "只影响下面的饮食 CSV；记录类 JSON 始终导出全部记录，不受这里筛选影响。",
+                    text = "只影响下面的饮食 CSV；备份包始终导出全部记录，不受这里筛选影响。",
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -277,7 +277,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 color = TextSecondary
                             )
                             Text(
-                                text = "未包含：68 个设置项、食物搜索历史、照片文件本身、AI Key",
+                                text = "未包含：68 个设置项、食物搜索历史、AI 聊天附件图片、AI Key",
                                 fontSize = 10.sp,
                                 color = TextSecondary
                             )
@@ -366,10 +366,10 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(8.dp))
                 listOf(
-                    "JSON 只导记录类数据 —— 68 个设置项、食物搜索历史、照片文件本身、AI Key 都不包含，换机后需要重新设置 / 重新配置。"
+                    "备份包包含记录与饮食/日记/进度照片 —— 68 个设置项、食物搜索历史、AI 聊天附件图片、AI Key 不包含，换机后需要重新设置 / 重新配置。"
                         + "（v9 起 AI 管家的对话与长期记忆会一起备份，它们也是记录。）",
                     "API Key 不在备份里 —— Key 单独加密存在系统 Keystore，导出时根本读不到，所以新手机要重新填一次。",
-                    "照片不跟着 JSON 走 —— 照片是文件路径，需要单独拷贝 files/images 和 files/progress 目录。",
+                    "饮食/日记/进度照片随备份包走；AI 聊天附件图片不打包，恢复后聊天里不显示图片。",
                     "CSV 只导饮食记录 —— 可以按月份、按餐次筛选，方便在 Excel 里做分析，但它不是备份，不能用来恢复。",
                     "卸载 App 会清掉私有目录 —— 导出后请务必用「分享出去」把文件发到别的地方。"
                 ).forEach { line ->

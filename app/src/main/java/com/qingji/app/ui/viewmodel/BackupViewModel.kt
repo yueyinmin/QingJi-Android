@@ -86,7 +86,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         if (_busy.value) return
         _busy.value = true
         viewModelScope.launch {
-            manager.exportJson()
+            archive.exportV2()
                 .onSuccess { file ->
                     _lastFile.value = file
                     _message.value = UiMessage("已导出：${file.name}")
