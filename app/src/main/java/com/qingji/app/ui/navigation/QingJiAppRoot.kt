@@ -476,6 +476,11 @@ fun QingJiAppRoot(
                         HomeScreen(
                             onAddRecord = { showAddSheet = true },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("首页")) },
+                            onOpenDailyReview = { date ->
+                                navController.navigate(
+                                    QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(date))
+                                )
+                            },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenMealDetail = { date, meal ->

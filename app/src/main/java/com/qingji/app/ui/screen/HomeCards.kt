@@ -629,8 +629,9 @@ internal fun MealCard(
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
             }
-            // 右侧：有菜时才显示「查看明细」；空餐次不出现明细入口。
+            // 右侧：查看明细与+添加同一行，小计在行尾。
             Column(horizontalAlignment = Alignment.End) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 if (items.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -656,6 +657,7 @@ internal fun MealCard(
                     maxLines = 1,
                     modifier = Modifier.pressable { onAdd() }.padding(vertical = 2.dp)
                 )
+                }
                 Text(
                     text = "小计 $subtitle 千卡",
                     fontSize = 11.sp,
@@ -817,7 +819,7 @@ internal fun MealCard(
                                 append(" · 脂肪 ${log.fatG.toInt()}g")
                             }
                         }
-                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary)
+                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     Text(
                         text = "${log.kcal.toInt()} 千卡",
@@ -913,14 +915,6 @@ internal fun MealCard(
                             .background(MacroFat)
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "蛋白 ${items.sumOf { it.proteinG }.toInt()}g · " +
-                        "碳水 ${items.sumOf { it.carbG }.toInt()}g · " +
-                        "脂肪 ${items.sumOf { it.fatG }.toInt()}g",
-                    fontSize = 10.sp,
-                    color = TextSecondary
-                )
             }
         }
         }   // Column：悬浮按钮安全区结束
