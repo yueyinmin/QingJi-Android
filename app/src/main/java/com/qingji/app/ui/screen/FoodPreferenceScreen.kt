@@ -42,6 +42,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SettingsViewModel
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -88,9 +89,9 @@ fun FoodPreferenceScreen(
             .background(PageBackground)
     ) {
         PageTopBar(
-            title = "饮食偏好与忌口",
+            title = s("饮食偏好与忌口"),
             onBack = onBack,
-            actionText = "保存",
+            actionText = s("保存"),
             onAction = { save() }
         )
 
@@ -103,8 +104,8 @@ fun FoodPreferenceScreen(
             Spacer(Modifier.height(Dimens.Gap))
 
             HintBox(
-                text = "这些设置只影响 AI 识别和推荐：命中过敏原或忌口的食物会被标出来，" +
-                    "含过敏原的推荐会被直接过滤。"
+                text = s("这些设置只影响 AI 识别和推荐：命中过敏原或忌口的食物会被标出来，") +
+                    s("含过敏原的推荐会被直接过滤。")
             )
 
             Spacer(Modifier.height(Dimens.Gap))
@@ -112,14 +113,14 @@ fun FoodPreferenceScreen(
             // ---------- 过敏原 ----------
             SectionCard {
                 Text(
-                    text = "过敏原",
+                    text = s("过敏原"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "选中的过敏原，含它的食物会打警告，推荐里不出现",
+                    text = s("选中的过敏原，含它的食物会打警告，推荐里不出现"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -151,21 +152,21 @@ fun FoodPreferenceScreen(
             // ---------- 忌口食物 ----------
             SectionCard {
                 Text(
-                    text = "忌口食物",
+                    text = s("忌口食物"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "不喜欢吃的东西，比如香菜、内脏、苦瓜",
+                    text = s("不喜欢吃的东西，比如香菜、内脏、苦瓜"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
 
                 if (avoidFoods.isEmpty()) {
-                    Text(text = "还没有添加忌口食物", fontSize = 12.sp, color = TextSecondary)
+                    Text(text = s("还没有添加忌口食物"), fontSize = 12.sp, color = TextSecondary)
                 } else {
                     avoidFoods.chunked(3).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,16 +197,16 @@ fun FoodPreferenceScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.weight(1f)) {
                         LabeledTextField(
-                            label = "添加一个",
+                            label = s("添加一个"),
                             value = newAvoid,
                             onValueChange = { newAvoid = it },
-                            hint = "例如 香菜"
+                            hint = s("例如 香菜")
                         )
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "+ 添加忌口食物",
+                    text = s("+ 添加忌口食物"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
                     modifier = Modifier
@@ -227,19 +228,19 @@ fun FoodPreferenceScreen(
             // ---------- 最长烹饪时长 ----------
             SectionCard {
                 Text(
-                    text = "最长烹饪时长",
+                    text = s("最长烹饪时长"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "超过这个时长的做法不推荐，适合工作日只想快手做饭",
+                    text = s("超过这个时长的做法不推荐，适合工作日只想快手做饭"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
-                val options = listOf(0 to "不限", 15 to "15 分钟内", 30 to "30 分钟内", 45 to "45 分钟内", 60 to "60 分钟内")
+                val options = listOf(0 to s("不限"), 15 to s("15 分钟内"), 30 to s("30 分钟内"), 45 to s("45 分钟内"), 60 to s("60 分钟内"))
                 options.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (minutes, label) ->
@@ -265,19 +266,19 @@ fun FoodPreferenceScreen(
             // ---------- 偏好菜系 ----------
             SectionCard {
                 Text(
-                    text = "偏好菜系",
+                    text = s("偏好菜系"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "选中的菜系在推荐里会靠前",
+                    text = s("选中的菜系在推荐里会靠前"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
-                val options = listOf("家常菜", "川味", "粤味", "清淡", "北方菜", "汤羹")
+                val options = listOf(s("家常菜"), s("川味"), s("粤味"), s("清淡"), s("北方菜"), s("汤羹"))
                 options.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { item ->

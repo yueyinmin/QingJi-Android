@@ -62,6 +62,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.FoodLibrarySearchViewModel
+import com.qingji.app.ui.i18n.s
 
 /**
  * v1.5 阶段四：食物库独立全局搜索页。
@@ -121,12 +122,12 @@ fun FoodLibrarySearchScreen(
                 value = keyword,
                 onValueChange = vm::setKeyword,
                 singleLine = true,
-                placeholder = { Text("搜食物、品牌、菜品…", fontSize = 13.sp, color = TextSecondary) },
+                placeholder = { Text(s("搜食物、品牌、菜品…"), fontSize = 13.sp, color = TextSecondary) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = QingJiGreen, modifier = Modifier.size(18.dp)) },
                 trailingIcon = {
                     if (keyword.isNotEmpty()) {
                         Icon(
-                            Icons.Filled.Close, "清空",
+                            Icons.Filled.Close, s("清空"),
                             modifier = Modifier.size(18.dp).pressable { vm.clearKeyword() },
                             tint = TextSecondary
                         )
@@ -139,7 +140,7 @@ fun FoodLibrarySearchScreen(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "取消", fontSize = 14.sp, color = QingJiGreen,
+                s("取消"), fontSize = 14.sp, color = QingJiGreen,
                 modifier = Modifier.clickable { keyboard?.hide(); onBack() }
             )
         }
@@ -177,10 +178,10 @@ fun FoodLibrarySearchScreen(
                         .padding(horizontal = Dimens.ScreenPadding)
                 ) {
                     Spacer(Modifier.height(16.dp))
-                    Text("最近搜索", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Text(s("最近搜索"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     if (history.isEmpty()) {
-                        HintBox(text = "输入食物名、品牌名或菜品名开始搜索")
+                        HintBox(text = s("输入食物名、品牌名或菜品名开始搜索"))
                     } else {
                         HistoryChips(history = history, onUse = vm::useHistory)
                     }
@@ -194,14 +195,14 @@ fun FoodLibrarySearchScreen(
                 ) {
                     Text("🔍", fontSize = 40.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text("没有找到相关食物", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    Text(s("没有找到相关食物"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
-                    Text("换个词试试，或者自己建一个", fontSize = 13.sp, color = TextSecondary)
+                    Text(s("换个词试试，或者自己建一个"), fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.height(24.dp))
-                    PrimaryButton(text = "创建自定义食物", onClick = onAddCustomFood)
+                    PrimaryButton(text = s("创建自定义食物"), onClick = onAddCustomFood)
                     Spacer(Modifier.height(10.dp))
                     // QJ-FOOD-UI-003：删除「创建外卖品牌」入口；已有品牌仍可从食物库正常浏览。
-                    Text("重新搜索", fontSize = 13.sp, color = QingJiGreen,
+                    Text(s("重新搜索"), fontSize = 13.sp, color = QingJiGreen,
                         modifier = Modifier.clickable { vm.clearKeyword() })
                 }
             }
@@ -338,11 +339,11 @@ private fun SearchFoodRow(food: Food, onClick: () -> Unit, onDetail: () -> Unit)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(food.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcal = if (food.kcalPer100g > 0) "${food.kcalPer100g.toInt()} 千卡 · ${FoodNutritionCalculator.basisLabel(food.nutritionBasis)}" else "暂无营养数据"
+            val kcal = if (food.kcalPer100g > 0) food.kcalPer100g.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(food.nutritionBasis)) else s("暂无营养数据")
             Text(kcal, fontSize = 12.sp, color = TextSecondary)
-            Text(FoodDataSource.label(food.source), fontSize = 11.sp, color = TextSecondary)
+            Text(s(FoodDataSource.label(food.source)), fontSize = 11.sp, color = TextSecondary)
         }
-        Text("详情", fontSize = 12.sp, color = QingJiGreen, modifier = Modifier.clickable(onClick = onDetail))
+        Text(s("详情"), fontSize = 12.sp, color = QingJiGreen, modifier = Modifier.clickable(onClick = onDetail))
     }
 }
 
@@ -358,7 +359,7 @@ private fun SearchBrandRow(name: String, icon: String, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            Text("外卖品牌", fontSize = 12.sp, color = TextSecondary)
+            Text(s("外卖品牌"), fontSize = 12.sp, color = TextSecondary)
         }
     }
 }
@@ -375,7 +376,7 @@ private fun SearchDishRow(dish: UserBrandDish, brandName: String, onClick: () ->
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(dish.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcal = if (dish.kcal > 0) "${dish.kcal.toInt()} 千卡 · ${FoodNutritionCalculator.basisLabel(dish.nutritionBasis)}" else "暂无营养数据"
+            val kcal = if (dish.kcal > 0) dish.kcal.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
             Text(kcal, fontSize = 12.sp, color = TextSecondary)
             Text("${brandName} · ${FoodDataSource.label(dish.source)}", fontSize = 11.sp, color = TextSecondary)
         }

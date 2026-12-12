@@ -59,6 +59,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.UserBrandViewModel
+import com.qingji.app.ui.i18n.s
 
 /**
  * v1.5 阶段四：用户自建外卖品牌管理页。
@@ -97,7 +98,7 @@ fun UserBrandManageScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = "我的外卖品牌",
+            title = s("我的外卖品牌"),
             onBack = onBack
             // QJ-FOOD-UI-003：删除右上角「+ 新增品牌」入口；已有品牌仍可查看/编辑。
         )
@@ -107,7 +108,7 @@ fun UserBrandManageScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
                     Text("🏪", fontSize = 48.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text("暂无自建品牌", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    Text(s("暂无自建品牌"), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
                     // QJ-FOOD-UI-003：删除空态「+ 新增品牌」按钮；
                     // 新增品牌入口已全面收起，已有品牌数据、菜品、溯源关联完整保留。
@@ -156,12 +157,12 @@ fun UserBrandManageScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("${currentBrand.name} · ${dishes.size} 道菜", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-                        Text(FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" }), fontSize = 11.sp, color = TextSecondary)
+                        Text(currentBrand.name + " · " + dishes.size + s(" 道菜"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                        Text(s(FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" })), fontSize = 11.sp, color = TextSecondary)
                     }
-                    IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, "品牌说明", tint = TextSecondary) }
-                    IconButton(onClick = { editingBrand = currentBrand; showBrandSheet = true }) { Icon(Icons.Filled.Edit, "编辑品牌", tint = TextSecondary) }
-                    IconButton(onClick = { deleteBrand = currentBrand }) { Icon(Icons.Filled.Delete, "删除品牌", tint = DangerRed) }
+                    IconButton(onClick = { showInfo = true }) { Icon(Icons.Filled.Info, s("品牌说明"), tint = TextSecondary) }
+                    IconButton(onClick = { editingBrand = currentBrand; showBrandSheet = true }) { Icon(Icons.Filled.Edit, s("编辑品牌"), tint = TextSecondary) }
+                    IconButton(onClick = { deleteBrand = currentBrand }) { Icon(Icons.Filled.Delete, s("删除品牌"), tint = DangerRed) }
                 }
             }
 
@@ -170,13 +171,13 @@ fun UserBrandManageScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PrimaryButton(text = "+ 新增菜品", onClick = { editingDish = null; addingDish = true; showDishSheet = true }, modifier = Modifier.weight(1f))
+                PrimaryButton(text = s("+ 新增菜品"), onClick = { editingDish = null; addingDish = true; showDishSheet = true }, modifier = Modifier.weight(1f))
             }
 
             Spacer(Modifier.height(8.dp))
             if (dishes.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    HintBox(text = "这个品牌还没有菜品，点上方「新增菜品」添加")
+                    HintBox(text = s("这个品牌还没有菜品，点上方「新增菜品」添加"))
                 }
             } else {
                 LazyColumn(
@@ -236,15 +237,15 @@ fun UserBrandManageScreen(
 
     // 品牌说明
     if (showInfo && currentBrand != null) {
-        AppDialog(title = "${currentBrand.name} · 数据来源", onDismiss = { showInfo = false }) {
-            Text("数据来源：${FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" })}", fontSize = 14.sp, color = TextPrimary)
+        AppDialog(title = currentBrand.name + s(" · 数据来源"), onDismiss = { showInfo = false }) {
+            Text(s("数据来源：") + s(FoodDataSource.label(currentBrand.sourceLabel.ifBlank { "USER_BRAND" })), fontSize = 14.sp, color = TextPrimary)
             Spacer(Modifier.height(8.dp))
-            Text("适用范围：本品牌下 ${dishes.size} 道自建菜品", fontSize = 13.sp, color = TextSecondary)
+            Text(s("适用范围：本品牌下 ") + dishes.size + s(" 道自建菜品"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
-            Text("这些营养数据由你手动录入，未收录的项目显示「暂无营养数据」，不代表官方数值。", fontSize = 13.sp, color = TextSecondary)
+            Text(s("这些营养数据由你手动录入，未收录的项目显示「暂无营养数据」，不代表官方数值。"), fontSize = 13.sp, color = TextSecondary)
             if (currentBrand.note.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text("备注：${currentBrand.note}", fontSize = 13.sp, color = TextSecondary)
+                Text(s("备注：") + currentBrand.note, fontSize = 13.sp, color = TextSecondary)
             }
         }
     }
@@ -252,26 +253,26 @@ fun UserBrandManageScreen(
     // 删除品牌确认
     deleteBrand?.let { b ->
         AppDialog(
-            title = "删除品牌「${b.name}」？",
+            title = s("删除品牌「") + b.name + "」？",
             onDismiss = { deleteBrand = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = { vm.deleteBrand(b.id); deleteBrand = null }
         ) {
-            Text("这个品牌下的 ${dishes.size} 道菜品会一起删除。已经记过的饮食记录不受影响。", fontSize = 13.sp, color = TextSecondary)
+            Text(s("这个品牌下的 ") + dishes.size + s(" 道菜品会一起删除。已经记过的饮食记录不受影响。"), fontSize = 13.sp, color = TextSecondary)
         }
     }
 
     // 删除菜品确认
     deleteDish?.let { d ->
         AppDialog(
-            title = "删除菜品「${d.name}」？",
+            title = s("删除菜品「") + d.name + "」？",
             onDismiss = { deleteDish = null },
-            confirmText = "删除",
+            confirmText = s("删除"),
             danger = true,
             onConfirm = { vm.deleteDish(d.id); deleteDish = null }
         ) {
-            Text("已经记过的饮食记录不受影响。", fontSize = 13.sp, color = TextSecondary)
+            Text(s("已经记过的饮食记录不受影响。"), fontSize = 13.sp, color = TextSecondary)
         }
     }
 }
@@ -299,12 +300,12 @@ private fun BrandDishManageRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(dish.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-            val kcalText = if (dish.kcal > 0) "${ dish.kcal.toInt() } 千卡 · ${FoodNutritionCalculator.basisLabel(dish.nutritionBasis)}" else "暂无营养数据"
+            val kcalText = if (dish.kcal > 0) dish.kcal.toInt() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) else s("暂无营养数据")
             Text(kcalText, fontSize = 12.sp, color = TextSecondary)
-            Text(FoodDataSource.label(dish.source), fontSize = 11.sp, color = TextSecondary)
+            Text(s(FoodDataSource.label(dish.source)), fontSize = 11.sp, color = TextSecondary)
         }
-        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "编辑", tint = TextSecondary, modifier = Modifier.size(20.dp)) }
-        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "删除", tint = DangerRed, modifier = Modifier.size(20.dp)) }
+        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, s("编辑"), tint = TextSecondary, modifier = Modifier.size(20.dp)) }
+        IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, s("删除"), tint = DangerRed, modifier = Modifier.size(20.dp)) }
     }
 }
 
@@ -319,21 +320,21 @@ private fun BrandFormSheet(
     var note by remember { mutableStateOf(brand?.note ?: "") }
     var source by remember { mutableStateOf(brand?.sourceLabel ?: "") }
     AppBottomSheet(
-        title = if (brand == null) "新增品牌" else "编辑品牌",
-        confirmText = "保存",
+        title = if (brand == null) s("新增品牌") else s("编辑品牌"),
+        confirmText = s("保存"),
         onConfirm = { if (name.isNotBlank()) onSave(name, icon, note, source) },
         confirmEnabled = name.isNotBlank(),
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            LabeledTextField(label = "品牌名称 *", value = name, onValueChange = { name = it }, hint = "例如：老乡鸡、肯德基")
+            LabeledTextField(label = s("品牌名称 *"), value = name, onValueChange = { name = it }, hint = s("例如：老乡鸡、肯德基"))
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "品牌标识（emoji）", value = icon, onValueChange = { icon = it }, hint = "例如：🏪 🍗 🍜")
+            LabeledTextField(label = s("品牌标识（emoji）"), value = icon, onValueChange = { icon = it }, hint = s("例如：🏪 🍗 🍜"))
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "数据来源说明（选填）", value = source, onValueChange = { source = it }, hint = "例如：菜单公开数据、自己估算")
+            LabeledTextField(label = s("数据来源说明（选填）"), value = source, onValueChange = { source = it }, hint = s("例如：菜单公开数据、自己估算"))
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "品牌备注（选填）", value = note, onValueChange = { note = it }, hint = "记录这个品牌的来源、备注", singleLine = false, minLines = 2)
+            LabeledTextField(label = s("品牌备注（选填）"), value = note, onValueChange = { note = it }, hint = s("记录这个品牌的来源、备注"), singleLine = false, minLines = 2)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -358,20 +359,20 @@ private fun DishFormSheet(
     var note by remember { mutableStateOf(dish?.note ?: "") }
 
     val basisItems = listOf(
-        FoodNutritionCalculator.PER_100G to "每100克",
-        FoodNutritionCalculator.PER_100ML to "每100毫升",
-        FoodNutritionCalculator.PER_SERVING to "每份"
+        FoodNutritionCalculator.PER_100G to s("每100克"),
+        FoodNutritionCalculator.PER_100ML to s("每100毫升"),
+        FoodNutritionCalculator.PER_SERVING to s("每份")
     )
     val sourceItems = listOf(
-        FoodDataSource.OFFICIAL to "官方数据",
-        FoodDataSource.PUBLIC to "公开数据",
-        FoodDataSource.USER_BRAND to "自建品牌数据",
-        FoodDataSource.MANUAL to "用户手动录入"
+        FoodDataSource.OFFICIAL to s("官方数据"),
+        FoodDataSource.PUBLIC to s("公开数据"),
+        FoodDataSource.USER_BRAND to s("自建品牌数据"),
+        FoodDataSource.MANUAL to s("用户手动录入")
     )
 
     AppBottomSheet(
-        title = if (dish == null) "新增菜品" else "编辑菜品",
-        confirmText = "保存",
+        title = if (dish == null) s("新增菜品") else s("编辑菜品"),
+        confirmText = s("保存"),
         onConfirm = {
             if (name.isNotBlank()) {
                 onSave(
@@ -396,11 +397,11 @@ private fun DishFormSheet(
         onDismiss = onDismiss
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            LabeledTextField(label = "菜品名称 *", value = name, onValueChange = { name = it }, hint = "例如：肥西老母鸡汤")
+            LabeledTextField(label = s("菜品名称 *"), value = name, onValueChange = { name = it }, hint = s("例如：肥西老母鸡汤"))
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "菜品分类", value = category, onValueChange = { category = it }, hint = "例如：主食 / 凉拌 / 饮品")
+            LabeledTextField(label = s("菜品分类"), value = category, onValueChange = { category = it }, hint = s("例如：主食 / 凉拌 / 饮品"))
             Spacer(Modifier.height(14.dp))
-            Text("计量基准", fontSize = 13.sp, color = TextSecondary)
+            Text(s("计量基准"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 basisItems.forEach { (value, label) ->
@@ -417,21 +418,21 @@ private fun DishFormSheet(
             }
             if (basis == FoodNutritionCalculator.PER_SERVING) {
                 Spacer(Modifier.height(10.dp))
-                LabeledTextField(label = "每份重量（克）", value = serving, onValueChange = { serving = it }, decimalOnly = true)
+                LabeledTextField(label = s("每份重量（克）"), value = serving, onValueChange = { serving = it }, decimalOnly = true)
             }
             Spacer(Modifier.height(14.dp))
-            Text("营养数据 · ${FoodNutritionCalculator.basisLabel(basis)}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = QingJiGreen)
+            Text(s("营养数据 · ") + s(FoodNutritionCalculator.basisLabel(basis)), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = QingJiGreen)
             Spacer(Modifier.height(8.dp))
-            LabeledTextField(label = "热量（千卡）", value = kcal, onValueChange = { kcal = it }, decimalOnly = true)
+            LabeledTextField(label = s("热量（千卡）"), value = kcal, onValueChange = { kcal = it }, decimalOnly = true)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { LabeledTextField(label = "蛋白质（克）", value = protein, onValueChange = { protein = it }, decimalOnly = true) }
-                Box(Modifier.weight(1f)) { LabeledTextField(label = "脂肪（克）", value = fat, onValueChange = { fat = it }, decimalOnly = true) }
+                Box(Modifier.weight(1f)) { LabeledTextField(label = s("蛋白质（克）"), value = protein, onValueChange = { protein = it }, decimalOnly = true) }
+                Box(Modifier.weight(1f)) { LabeledTextField(label = s("脂肪（克）"), value = fat, onValueChange = { fat = it }, decimalOnly = true) }
             }
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "碳水（克）", value = carb, onValueChange = { carb = it }, decimalOnly = true)
+            LabeledTextField(label = s("碳水（克）"), value = carb, onValueChange = { carb = it }, decimalOnly = true)
             Spacer(Modifier.height(14.dp))
-            Text("数据来源", fontSize = 13.sp, color = TextSecondary)
+            Text(s("数据来源"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 sourceItems.forEach { (value, label) ->
@@ -446,7 +447,7 @@ private fun DishFormSheet(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            LabeledTextField(label = "备注（选填）", value = note, onValueChange = { note = it }, hint = "没有可靠数据时留空，界面显示「暂无营养数据」")
+            LabeledTextField(label = s("备注（选填）"), value = note, onValueChange = { note = it }, hint = s("没有可靠数据时留空，界面显示「暂无营养数据」"))
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -461,23 +462,23 @@ private fun BrandDishAddToMealSheet(
     var grams by remember { mutableStateOf(if (dish.nutritionBasis == FoodNutritionCalculator.PER_SERVING) dish.servingGrams.toString() else "100") }
     var meal by remember { mutableStateOf("lunch") }
     var offset by remember { mutableStateOf(0) }
-    val meals = listOf("breakfast" to "早餐", "lunch" to "午餐", "dinner" to "晚餐", "snack" to "加餐")
+    val meals = listOf("breakfast" to s("早餐"), "lunch" to s("午餐"), "dinner" to s("晚餐"), "snack" to s("加餐"))
     val g = grams.toDoubleOrNull() ?: 0.0
     AppBottomSheet(
-        title = "加入饮食记录",
+        title = s("加入饮食记录"),
         subtitle = dish.name,
-        confirmText = "加入",
+        confirmText = s("加入"),
         onConfirm = { if (g > 0) onAdd(g, meal, offset) },
         confirmEnabled = g > 0,
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("吃了多少（${FoodNutritionCalculator.basisLabel(dish.nutritionBasis)}）", fontSize = 13.sp, color = TextSecondary)
+            Text(s("吃了多少（") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) + "）", fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
-            LabeledTextField(label = "克数 / 毫升 / 份数重量", value = grams, onValueChange = { grams = it }, decimalOnly = true)
+            LabeledTextField(label = s("克数 / 毫升 / 份数重量"), value = grams, onValueChange = { grams = it }, decimalOnly = true)
             Spacer(Modifier.height(14.dp))
-            Text("哪一餐", fontSize = 13.sp, color = TextSecondary)
+            Text(s("哪一餐"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 meals.forEach { (value, label) ->
@@ -491,10 +492,10 @@ private fun BrandDishAddToMealSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text("日期", fontSize = 13.sp, color = TextSecondary)
+            Text(s("日期"), fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0 to "今天", 1 to "昨天").forEach { (value, label) ->
+                listOf(0 to s("今天"), 1 to s("昨天")).forEach { (value, label) ->
                     val active = value == offset
                     Box(
                         Modifier.weight(1f).clip(RoundedCornerShape(10.dp))

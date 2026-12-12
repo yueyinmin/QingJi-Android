@@ -44,6 +44,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.CustomFoodEditViewModel
+import com.qingji.app.ui.i18n.s
 
 /**
  * v1.5 阶段二：新增 / 编辑自定义食物表单。
@@ -90,13 +91,13 @@ fun CustomFoodEditScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = if (editId > 0) "编辑食物" else "新增自定义食物",
+            title = if (editId > 0) s("编辑食物") else s("新增自定义食物"),
             onBack = onBack
         )
 
         if (!loaded) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("加载中…", color = TextSecondary, fontSize = 14.sp)
+                Text(s("加载中…"), color = TextSecondary, fontSize = 14.sp)
             }
             return@Column
         }
@@ -110,44 +111,44 @@ fun CustomFoodEditScreen(
             Spacer(Modifier.height(8.dp))
 
             // ---- 基本信息 ----
-            SectionTitle("基本信息")
+            SectionTitle(s("基本信息"))
             LabeledTextField(
-                label = "食物名称 *",
+                label = s("食物名称 *"),
                 value = name,
                 onValueChange = vm::setName,
-                hint = "例如：乳清蛋白粉"
+                hint = s("例如：乳清蛋白粉")
             )
             if (attempted && vm.nameError != null) {
                 FieldError(vm.nameError!!)
             }
             Spacer(Modifier.height(10.dp))
             LabeledTextField(
-                label = "品牌名称（选填）",
+                label = s("品牌名称（选填）"),
                 value = brand,
                 onValueChange = vm::setBrand,
-                hint = "例如：Optimum Nutrition"
+                hint = s("例如：Optimum Nutrition")
             )
             Spacer(Modifier.height(10.dp))
             CategoryPicker(selected = category, onSelect = vm::setCategory)
             Spacer(Modifier.height(10.dp))
             LabeledTextField(
-                label = "商品条码（选填）",
+                label = s("商品条码（选填）"),
                 value = barcode,
                 onValueChange = vm::setBarcode,
-                hint = "填了之后扫码会优先命中这个食物"
+                hint = s("填了之后扫码会优先命中这个食物")
             )
 
             Spacer(Modifier.height(18.dp))
 
             // ---- 计量基准 ----
-            SectionTitle("营养数据按什么计量")
-            HintBox(text = "先选计量基准，再填下面的营养数值。蛋白粉等按包装上的每100g填写即可。")
+            SectionTitle(s("营养数据按什么计量"))
+            HintBox(text = s("先选计量基准，再填下面的营养数值。蛋白粉等按包装上的每100g填写即可。"))
             Spacer(Modifier.height(8.dp))
             BasisPicker(selected = basis, onSelect = vm::setBasis)
             if (basis == FoodNutritionCalculator.PER_SERVING) {
                 Spacer(Modifier.height(10.dp))
                 LabeledTextField(
-                    label = "每份重量（克）",
+                    label = s("每份重量（克）"),
                     value = servingGrams,
                     onValueChange = vm::setServingGrams,
                     decimalOnly = true
@@ -160,12 +161,12 @@ fun CustomFoodEditScreen(
             Spacer(Modifier.height(18.dp))
 
             // ---- 营养数据 ----
-            SectionTitle("营养数据 · ${FoodNutritionCalculator.basisLabel(basis)}")
+            SectionTitle(s("营养数据 · ") + s(FoodNutritionCalculator.basisLabel(basis)))
             LabeledTextField(
-                label = "热量（千卡）*",
+                label = s("热量（千卡）*"),
                 value = kcal,
                 onValueChange = vm::setKcal,
-                hint = "每${FoodNutritionCalculator.basisLabel(basis).removePrefix("每")}的热量",
+                hint = s("热量（") + s(FoodNutritionCalculator.basisLabel(basis)) + "）",
                 decimalOnly = true
             )
             if (attempted && vm.numberError("kcal") != null) FieldError(vm.numberError("kcal")!!)
@@ -174,14 +175,14 @@ fun CustomFoodEditScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) {
                     LabeledTextField(
-                        label = "蛋白质（克）", value = protein, onValueChange = vm::setProtein,
-                        hint = "选填", decimalOnly = true
+                        label = s("蛋白质（克）"), value = protein, onValueChange = vm::setProtein,
+                        hint = s("选填"), decimalOnly = true
                     )
                 }
                 Box(Modifier.weight(1f)) {
                     LabeledTextField(
-                        label = "脂肪（克）", value = fat, onValueChange = vm::setFat,
-                        hint = "选填", decimalOnly = true
+                        label = s("脂肪（克）"), value = fat, onValueChange = vm::setFat,
+                        hint = s("选填"), decimalOnly = true
                     )
                 }
             }
@@ -193,14 +194,14 @@ fun CustomFoodEditScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.weight(1f)) {
                     LabeledTextField(
-                        label = "碳水（克）", value = carb, onValueChange = vm::setCarb,
-                        hint = "选填", decimalOnly = true
+                        label = s("碳水（克）"), value = carb, onValueChange = vm::setCarb,
+                        hint = s("选填"), decimalOnly = true
                     )
                 }
                 Box(Modifier.weight(1f)) {
                     LabeledTextField(
-                        label = "膳食纤维（克）", value = fiber, onValueChange = vm::setFiber,
-                        hint = "选填", decimalOnly = true
+                        label = s("膳食纤维（克）"), value = fiber, onValueChange = vm::setFiber,
+                        hint = s("选填"), decimalOnly = true
                     )
                 }
             }
@@ -210,10 +211,10 @@ fun CustomFoodEditScreen(
 
             Spacer(Modifier.height(10.dp))
             LabeledTextField(
-                label = "钠（毫克）",
+                label = s("钠（毫克）"),
                 value = sodium,
                 onValueChange = vm::setSodium,
-                hint = "选填，包装上若以克计请 ×1000",
+                hint = s("选填，包装上若以克计请 ×1000"),
                 decimalOnly = true
             )
             if (attempted && vm.numberError("sodium") != null) FieldError(vm.numberError("sodium")!!)
@@ -225,19 +226,19 @@ fun CustomFoodEditScreen(
             }
 
             Spacer(Modifier.height(18.dp))
-            SectionTitle("备注（选填）")
+            SectionTitle(s("备注（选填）"))
             LabeledTextField(
                 label = "",
                 value = note,
                 onValueChange = vm::setNote,
-                hint = "记录来源、口味、包装信息等",
+                hint = s("记录来源、口味、包装信息等"),
                 singleLine = false,
                 minLines = 3
             )
 
             Spacer(Modifier.height(24.dp))
             PrimaryButton(
-                text = if (editId > 0) "保存修改" else "保存到我的食物库",
+                text = if (editId > 0) s("保存修改") else s("保存到我的食物库"),
                 onClick = {
                     attempted = true
                     if (vm.nameError == null &&
@@ -273,9 +274,9 @@ private fun FieldError(text: String) {
 @Composable
 private fun BasisPicker(selected: String, onSelect: (String) -> Unit) {
     val items = listOf(
-        FoodNutritionCalculator.PER_100G to "每100克",
-        FoodNutritionCalculator.PER_100ML to "每100毫升",
-        FoodNutritionCalculator.PER_SERVING to "每份"
+        FoodNutritionCalculator.PER_100G to s("每100克"),
+        FoodNutritionCalculator.PER_100ML to s("每100毫升"),
+        FoodNutritionCalculator.PER_SERVING to s("每份")
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (value, label) ->
@@ -302,7 +303,7 @@ private fun BasisPicker(selected: String, onSelect: (String) -> Unit) {
 
 @Composable
 private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
-    Text("食物分类", fontSize = 13.sp, color = TextSecondary)
+    Text(s("食物分类"), fontSize = 13.sp, color = TextSecondary)
     Spacer(Modifier.height(6.dp))
     val rows = FoodCategory.ALL.chunked(4)
     Column {
@@ -320,7 +321,7 @@ private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = cat,
+                            text = s(cat),
                             fontSize = 12.sp,
                             color = if (active) androidx.compose.ui.graphics.Color.White else TextPrimary
                         )

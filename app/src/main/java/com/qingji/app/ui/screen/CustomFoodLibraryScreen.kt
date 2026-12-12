@@ -203,7 +203,7 @@ fun CustomFoodLibraryScreen(
                 // QJ-FOOD-UI-003：空态改为简洁提示，入口指向标题栏右上角 +
                 HintBox(text = s("点击右上角 + 添加自定义食物"))
             } else if (matched.isEmpty()) {
-                HintBox(text = "没有匹配「$query」的自定义食物")
+                HintBox(text = s("没有匹配「") + query + s("」的自定义食物"))
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                     items(matched, key = { it.id }) { food ->
@@ -249,7 +249,7 @@ fun CustomFoodLibraryScreen(
                     )
                     // QJ-FOOD-UI-003：大按钮删除后，食物组的轻量新建入口（功能保留）
                     Text(
-                        text = "+ 新建组",
+                        text = s("+ 新建组"),
                         fontSize = 12.sp, color = QingJiGreen,
                         modifier = Modifier
                             .clickable { pendingCoverUri = ""; showCreateGroup = true }
@@ -259,7 +259,7 @@ fun CustomFoodLibraryScreen(
                 if (groups.isEmpty()) {
                     HintBox(text = s("还没有食物组，点上方「+ 新建组」把常一起吃的食物归到一组"))
                 } else if (matchedGroups.isEmpty()) {
-                    HintBox(text = "没有匹配「$query」的食物组")
+                    HintBox(text = s("没有匹配「") + query + s("」的食物组"))
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                         items(matchedGroups, key = { it.id }) { g ->
@@ -355,14 +355,14 @@ private fun CustomFoodRow(
                     Text(food.name, fontSize = 14.sp, color = TextPrimary)
                     if (risky) {
                         Spacer(Modifier.width(5.dp))
-                        Text("含过敏原", fontSize = 9.sp, color = Color.White,
+                        Text(s("含过敏原"), fontSize = 9.sp, color = Color.White,
                             modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(androidx.compose.ui.graphics.Color(0xFFE53935)).padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${food.kcalPer100g.toInt()} 千卡/100g" +
-                        if (groupCount > 0) " · 已归入 $groupCount 组" else "",
+                    text = food.kcalPer100g.toInt() + s(" 千卡/100g") +
+                        if (groupCount > 0) s(" · 已归入 ") + groupCount + s(" 组") else "",
                     fontSize = 11.sp, color = TextSecondary
                 )
             }
@@ -410,7 +410,7 @@ private fun FoodGroupRow(
         Column(Modifier.weight(1f)) {
             Text(group.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
-            Text("$count 个食物", fontSize = 11.sp, color = TextSecondary)
+            Text(count + s(" 个食物"), fontSize = 11.sp, color = TextSecondary)
         }
         Icon(Icons.Filled.Edit, contentDescription = s("编辑"), tint = TextSecondary,
             modifier = Modifier.size(20.dp).pressable { onEdit() })
@@ -453,7 +453,7 @@ private fun GroupDetailView(
             }
         }
         if (members.isEmpty()) {
-            HintBox(text = "这个组还是空的。点上面按钮把自定义食物加进来。")
+            HintBox(text = s("这个组还是空的。点上面按钮把自定义食物加进来。"))
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                 items(members, key = { it.id }) { food ->
@@ -467,7 +467,7 @@ private fun GroupDetailView(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(food.name, fontSize = 14.sp, color = TextPrimary)
-                            Text("${food.kcalPer100g.toInt()} 千卡/100g", fontSize = 11.sp, color = TextSecondary)
+                            Text(food.kcalPer100g.toInt() + s(" 千卡/100g"), fontSize = 11.sp, color = TextSecondary)
                         }
                         Icon(Icons.Filled.Delete, contentDescription = s("移出组"),
                             tint = Color(0xFFE53935), modifier = Modifier.size(20.dp).clickable { onRemove(food.id) })
@@ -536,7 +536,7 @@ private fun AddToGroupsSheet(
     }
     AppBottomSheet(title = s("加入食物组"), subtitle = food.name, confirmText = s("完成"), onConfirm = onDismiss, onDismiss = onDismiss) {
         if (groups.isEmpty()) {
-            HintBox(text = "还没有食物组，先去「食物组」页签新建一个。")
+            HintBox(text = s("还没有食物组，先去「食物组」页签新建一个。"))
         } else {
             LazyColumn {
                 items(groups, key = { it.id }) { g ->
@@ -579,7 +579,7 @@ private fun AddMembersSheet(
     }
     AppBottomSheet(title = s("添加食物到「${group.name}」"), confirmText = s("完成"), onConfirm = onDismiss, onDismiss = onDismiss) {
         if (allFoods.isEmpty()) {
-            HintBox(text = "还没有自定义食物可加。")
+            HintBox(text = s("还没有自定义食物可加。"))
         } else {
             LazyColumn {
                 items(allFoods, key = { it.id }) { food ->

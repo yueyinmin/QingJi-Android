@@ -48,6 +48,7 @@ import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
@@ -272,7 +273,7 @@ fun FoodLibraryScreen(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         categories = listOf(ALL_CATEGORY) + available,
                         selected = category,
-                        labelOf = { cat -> if (cat == ALL_CATEGORY) twoPaneAllLabel else catEmoji(cat) + " " + cat },
+                        labelOf = { cat -> if (cat == ALL_CATEGORY) twoPaneAllLabel else catEmoji(cat) + " " + sNow(cat) },
                         onSelect = { cat -> category = cat; subCategory = "" }
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
@@ -358,7 +359,7 @@ fun FoodLibraryScreen(
                                 ) { i ->
                                     val food = filtered[i]
                                     LibraryFoodRow(
-                                        name = if (searching) food.name + "（" + food.category + "）" else food.name,
+                                        name = if (searching) food.name + " (" + s(food.category) + ")" else food.name,
                                         kcalPer100g = food.kcalPer100g,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
@@ -383,7 +384,7 @@ fun FoodLibraryScreen(
                                 ) { i ->
                                     val food = related[i]
                                     LibraryFoodRow(
-                                        name = food.name + "（" + food.category + "）",
+                                        name = food.name + " (" + s(food.category) + ")",
                                         kcalPer100g = food.kcalPer100g,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
@@ -430,7 +431,7 @@ fun FoodLibraryScreen(
             ) {
                 Spacer(Modifier.height(4.dp))
                 if (eatenFoods.isEmpty()) {
-                    HintBox(text = "记几笔之后，常吃的东西会自动出现在这里")
+                    HintBox(text = s("记几笔之后，常吃的东西会自动出现在这里"))
                 } else {
                     eatenFoods.filter { matches(it.name) }.forEach { item ->
                         EatenRow(item = item, onClick = {
@@ -458,7 +459,7 @@ fun FoodLibraryScreen(
                     .filter { it.favorite && matchesFood(it) }
                     .distinctBy { it.name }
                 if (favorites.isEmpty()) {
-                    HintBox(text = "点列表右边的 ♡ 收藏；右下角的心形可以只看收藏")
+                    HintBox(text = s("点列表右边的 ♡ 收藏；右下角的心形可以只看收藏"))
                 } else {
                     favorites.forEach { food ->
                         LibraryFoodRow(
@@ -616,7 +617,7 @@ private fun LibraryFoodRow(
                 if (risky) {
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = "含过敏原",
+                        text = s("含过敏原"),
                         fontSize = 9.sp,
                         color = Color.White,
                         modifier = Modifier
@@ -628,7 +629,7 @@ private fun LibraryFoodRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "${kcalPer100g.toInt()} 千卡/100g",
+                text = kcalPer100g.toInt() + s(" 千卡/100g"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
@@ -675,8 +676,8 @@ private fun EatenRow(item: EatenFood, onClick: () -> Unit) {
             Text(text = item.name, fontSize = 14.sp, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "最近 ${item.lastDate} · 吃过 ${item.count} 次 · " +
-                    "${item.kcalPer100g.toInt()} 千卡/100g",
+                text = s("最近 ") + item.lastDate + s(" · 吃过 ") + item.count + s(" 次 · ") +
+                    item.kcalPer100g.toInt() + s(" 千卡/100g"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )

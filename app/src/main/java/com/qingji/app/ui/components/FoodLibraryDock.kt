@@ -46,6 +46,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -170,7 +171,7 @@ fun FoodLibraryDock(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Favorite,
-                    contentDescription = "只看收藏",
+                    contentDescription = s("只看收藏"),
                     tint = if (favoriteActive) CardWhite else softFg,
                     modifier = Modifier.size(22.dp)
                 )

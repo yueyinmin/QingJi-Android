@@ -145,7 +145,7 @@ fun BrandMenuScreen(
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = cat,
+                                text = s(cat),
                                 fontSize = 12.sp,
                                 color = if (selected) CardWhite else QingJiGreenDark,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -220,7 +220,7 @@ private fun BrandDishRow(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = if (food.kcalPer100g > 0.0) {
-                    "${food.kcalPer100g.toInt()} ${s("千卡")}/100g"
+                    food.kcalPer100g.toInt() + " " + s("千卡") + "/100g"
                 } else {
                     s("暂无热量数据")
                 },
