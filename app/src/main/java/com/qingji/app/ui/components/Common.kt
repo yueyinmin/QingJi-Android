@@ -132,7 +132,7 @@ fun ChoiceRow(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = label,
+                    text = s(label),
                     fontSize = 13.sp,
                     color = if (isSelected) TextOnPrimary else TextSecondary
                 )

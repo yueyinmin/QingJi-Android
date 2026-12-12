@@ -2,6 +2,7 @@ package com.qingji.app.domain
 
 import java.time.LocalDate
 import java.time.Period
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -72,13 +73,13 @@ object ProfileInputRules {
     // ---------- 校验：返回 null 表示通过，否则是给用户看的一句话 ----------
 
     fun ageError(text: String): String? =
-        if (parseAge(text) == null) "年龄请填 ${AGE_RANGE.first}~${AGE_RANGE.last} 之间的整数" else null
+        if (parseAge(text) == null) sNow("年龄请填 ") + (AGE_RANGE.first) + "~" + (AGE_RANGE.last) + sNow(" 之间的整数") else null
 
     fun heightError(text: String): String? =
-        if (parseHeight(text) == null) "身高请填 ${whole(HEIGHT_RANGE_CM.start)}~${whole(HEIGHT_RANGE_CM.endInclusive)} 之间的数字" else null
+        if (parseHeight(text) == null) sNow("身高请填 ") + (whole(HEIGHT_RANGE_CM.start)) + "~" + (whole(HEIGHT_RANGE_CM.endInclusive)) + sNow(" 之间的数字") else null
 
     fun weightError(text: String): String? =
-        if (parseWeight(text) == null) "体重请填 ${whole(WEIGHT_RANGE_KG.start)}~${whole(WEIGHT_RANGE_KG.endInclusive)} 之间的数字" else null
+        if (parseWeight(text) == null) sNow("体重请填 ") + (whole(WEIGHT_RANGE_KG.start)) + "~" + (whole(WEIGHT_RANGE_KG.endInclusive)) + sNow(" 之间的数字") else null
 
     /**
      * 目标体重校验：先看数字本身，再看和当前体重的关系。
@@ -89,16 +90,16 @@ object ProfileInputRules {
         if (target == null) {
             // 维持模式留空是允许的，但当前体重必须有值才能顶上去
             if (text.trim().isEmpty() && normalizeMode(mode) == NutritionCalculator.MODE_KEEP) {
-                return if (currentWeightKg == null) "先把当前体重填上" else null
+                return if (currentWeightKg == null) sNow("先把当前体重填上") else null
             }
-            return "目标体重请填 ${whole(WEIGHT_RANGE_KG.start)}~${whole(WEIGHT_RANGE_KG.endInclusive)} 之间的数字"
+            return sNow("目标体重请填 ") + (whole(WEIGHT_RANGE_KG.start)) + "~" + (whole(WEIGHT_RANGE_KG.endInclusive)) + sNow(" 之间的数字")
         }
         if (currentWeightKg == null) return null
         return when (normalizeMode(mode)) {
             NutritionCalculator.MODE_LOSE ->
-                if (target >= currentWeightKg) "减脂模式下，目标体重要比现在轻一点" else null
+                if (target >= currentWeightKg) sNow("减脂模式下，目标体重要比现在轻一点") else null
             NutritionCalculator.MODE_GAIN ->
-                if (target <= currentWeightKg) "增肌模式下，目标体重要比现在重一点" else null
+                if (target <= currentWeightKg) sNow("增肌模式下，目标体重要比现在重一点") else null
             else -> null
         }
     }

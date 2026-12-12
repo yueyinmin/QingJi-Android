@@ -98,6 +98,7 @@ import java.io.File
 import java.time.LocalDate
 import java.time.Period
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -173,7 +174,7 @@ fun MineScreen(
             )
             Icon(
                 imageVector = Icons.Filled.Settings,
-                contentDescription = "设置",
+                contentDescription = s("设置"),
                 tint = TextPrimary,
                 modifier = Modifier
                     .size(22.dp)
@@ -196,9 +197,9 @@ fun MineScreen(
         GroupHeader(s("数据"))
         DataGroup(
             goalLabel = when (settings.goalMode) {
-                "gain" -> "增肌计划"
-                "keep" -> "保持计划"
-                else -> "减脂计划"
+                "gain" -> s("增肌计划")
+                "keep" -> s("保持计划")
+                else -> s("减脂计划")
             },
             onOpenGoal = { showGoalDialog = true },
             onOpenAchievements = { showAchievementDialog = true },
@@ -209,18 +210,18 @@ fun MineScreen(
         GroupHeader(s("自律管理"))
         GroupCard {
             SettingsRow(
-                title = "目标与打卡",
+                title = s("目标与打卡"),
                 icon = Icons.Outlined.CheckCircle,
                 tone = IconTones.Green,
-                trailing = "计时 / 历史",
+                trailing = s("计时 / 历史"),
                 onClick = onOpenSelfDiscipline
             )
             GroupDivider()
             SettingsRow(
-                title = "模块设置",
+                title = s("模块设置"),
                 icon = Icons.Outlined.Tune,
                 tone = IconTones.Gray,
-                trailing = "隐私 / 提醒",
+                trailing = s("隐私 / 提醒"),
                 onClick = onOpenSelfDisciplineSettings
             )
         }
@@ -240,10 +241,10 @@ fun MineScreen(
         GroupHeader(s("工具"))
         GroupCard {
             SettingsRow(
-                title = "工具",
+                title = s("工具"),
                 icon = Icons.Outlined.Calculate,
                 tone = IconTones.Gray,
-                trailing = "卡路里换算",
+                trailing = s("卡路里换算"),
                 onClick = onOpenTools
             )
         }
@@ -290,7 +291,7 @@ private fun ProfileHeaderCard(
     totals: Map<String, Int>,
     onOpenProfile: () -> Unit
 ) {
-    val genderText = if (profile?.gender == "female") "女" else "男"
+    val genderText = if (profile?.gender == "female") s("女") else s("男")
     val age = profile?.birthday?.let { Period.between(it, AppClock.today()).years } ?: 0
     val height = profile?.heightCm?.toInt() ?: 0
     val joinedDays = profile?.let {
@@ -318,7 +319,7 @@ private fun ProfileHeaderCard(
                 if (settings.avatarPath.isNotBlank() && File(settings.avatarPath).exists()) {
                     AsyncImage(
                         model = File(settings.avatarPath),
-                        contentDescription = "头像",
+                        contentDescription = s("头像"),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(58.dp)
@@ -354,7 +355,7 @@ private fun ProfileHeaderCard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "加入轻记 $joinedDays 天",
+                    text = s("加入轻记 ") + (joinedDays) + s(" 天"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -462,7 +463,7 @@ private fun UsageCard(totalAi: Int, monthAi: Int) {
             title = s("累计 AI 调用"),
             icon = Icons.Outlined.AutoAwesome,
             tone = IconTones.Teal,
-            trailing = "$totalAi 次",
+            trailing = "" + (totalAi) + s(" 次"),
             showArrow = false,
             onClick = {}
         )
@@ -498,7 +499,7 @@ private fun DataGroup(
 ) {
     GroupCard {
         SettingsRow(
-            title = "我的目标",
+            title = s("我的目标"),
             icon = Icons.Outlined.Flag,
             tone = IconTones.Orange,
             trailing = goalLabel,
@@ -506,7 +507,7 @@ private fun DataGroup(
         )
         GroupDivider()
         SettingsRow(
-            title = "我的成就",
+            title = s("我的成就"),
             icon = Icons.Outlined.EmojiEvents,
             tone = IconTones.Purple,
             trailing = if (totalCount > 0) "$unlockedCount/$totalCount" else "",
@@ -528,21 +529,21 @@ private fun TrainingGroup(
     onOpenPersonalBest: () -> Unit
 ) {
     GroupCard {
-        SettingsRow("训练记录", Icons.Outlined.History, IconTones.Blue, onClick = onOpenTrainingHistory)
+        SettingsRow(s("训练记录"), Icons.Outlined.History, IconTones.Blue, onClick = onOpenTrainingHistory)
         GroupDivider()
-        SettingsRow("开始训练", Icons.Outlined.FitnessCenter, IconTones.Orange, onClick = onStartTraining)
+        SettingsRow(s("开始训练"), Icons.Outlined.FitnessCenter, IconTones.Orange, onClick = onStartTraining)
         GroupDivider()
-        SettingsRow("我的训练计划", Icons.Outlined.EventNote, IconTones.Purple, onClick = onOpenTrainingPlan)
+        SettingsRow(s("我的训练计划"), Icons.Outlined.EventNote, IconTones.Purple, onClick = onOpenTrainingPlan)
         GroupDivider()
-        SettingsRow("力训动作库", Icons.Outlined.LibraryBooks, IconTones.Teal, onClick = onOpenExerciseLibrary)
+        SettingsRow(s("力训动作库"), Icons.Outlined.LibraryBooks, IconTones.Teal, onClick = onOpenExerciseLibrary)
         GroupDivider()
-        SettingsRow("有氧动作库", Icons.Outlined.DirectionsRun, IconTones.Blue, onClick = onOpenAerobicLibrary)
+        SettingsRow(s("有氧动作库"), Icons.Outlined.DirectionsRun, IconTones.Blue, onClick = onOpenAerobicLibrary)
         GroupDivider()
-        SettingsRow("我的动作收藏", Icons.Filled.Favorite, IconTones.Pink, onClick = onOpenFavorites)
+        SettingsRow(s("我的动作收藏"), Icons.Filled.Favorite, IconTones.Pink, onClick = onOpenFavorites)
         GroupDivider()
-        SettingsRow("我的自定义动作", Icons.Outlined.LibraryBooks, IconTones.Orange, onClick = onOpenCustomExerciseManage)
+        SettingsRow(s("我的自定义动作"), Icons.Outlined.LibraryBooks, IconTones.Orange, onClick = onOpenCustomExerciseManage)
         GroupDivider()
-        SettingsRow("个人最佳", Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
+        SettingsRow(s("个人最佳"), Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
     }
 }
 
@@ -576,16 +577,16 @@ private fun GoalDialog(
     }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "我的目标",
-        confirmText = "保存并重算",
+        title = s("我的目标"),
+        confirmText = s("保存并重算"),
         closeOnConfirm = false,
         onConfirm = {
             val kg = WeightUnit.parseToKg(targetText, unit)
             when {
-                kg == null -> error = "目标体重填得不太对，检查一下数字"
+                kg == null -> error = sNow("目标体重填得不太对，检查一下数字")
                 // 和引导、个人资料页共用同一段合理范围（20~350kg）
                 kg !in com.qingji.app.domain.ProfileInputRules.WEIGHT_RANGE_KG ->
-                    error = "目标体重超出合理范围了，检查一下数字"
+                    error = sNow("目标体重超出合理范围了，检查一下数字")
                 else -> onSave(kg, activity, mode)
             }
         },
@@ -593,7 +594,7 @@ private fun GoalDialog(
     ) {
         Column {
                 Text(
-                    text = "目标体重（${WeightUnit.symbol(unit)}）",
+                    text = s("目标体重（") + (WeightUnit.symbol(unit)) + "）",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -607,14 +608,14 @@ private fun GoalDialog(
                 )
 
                 Spacer(Modifier.height(14.dp))
-                Text("目标模式", fontSize = 12.sp, color = TextSecondary)
+                Text(s("目标模式"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 ChoiceRow(
                     // 语义统一成「显示文字 to 取值」，与「资料」页同一套
                     options = listOf(
-                        "减脂" to NutritionCalculator.MODE_LOSE,
-                        "保持" to NutritionCalculator.MODE_KEEP,
-                        "增肌" to NutritionCalculator.MODE_GAIN
+                        s("减脂") to NutritionCalculator.MODE_LOSE,
+                        s("保持") to NutritionCalculator.MODE_KEEP,
+                        s("增肌") to NutritionCalculator.MODE_GAIN
                     ),
                     selected = mode,
                     onSelect = { mode = it },
@@ -625,7 +626,7 @@ private fun GoalDialog(
                 )
 
                 Spacer(Modifier.height(14.dp))
-                Text("活动量", fontSize = 12.sp, color = TextSecondary)
+                Text(s("活动量"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 (1..4).forEach { level ->
                     val selected = level == activity
@@ -676,12 +677,12 @@ private fun AchievementDialog(
     val unlocked = achievements.count { it.unlocked }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = "我的成就（$unlocked/${achievements.size}）",
+        title = s("我的成就（") + (unlocked) + "/" + (achievements.size) + "）",
         onDismiss = onDismiss
     ) {
         Column {
                 if (achievements.isEmpty()) {
-                    Text("还在算…记一笔就会有了", fontSize = 13.sp, color = TextSecondary)
+                    Text(s("还在算…记一笔就会有了"), fontSize = 13.sp, color = TextSecondary)
                 }
                 achievements.forEach { item ->
                     Column(

@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.qingji.app.ui.i18n.sNow
 
 /** 一个数据项的展示状态。值只来自真实读取结果，不编造。 */
 data class HealthMetricItem(
@@ -120,49 +121,49 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         val granted = _grantedTypes.value
         fun item(type: String, label: String, value: String, source: String = "") = HealthMetricItem(
             label = label,
-            value = if (type in granted) value else "已关闭读取",
+            value = if (type in granted) value else sNow("已关闭读取"),
             source = if (type in granted) source else "",
             granted = type in granted
         )
         return listOf(
-            item(HealthConnectDataTypes.STEPS, "步数", "${agg?.steps ?: 0} 步", agg?.stepsSource.orEmpty()),
+            item(HealthConnectDataTypes.STEPS, sNow("步数"), "" + (agg?.steps ?: 0) + sNow(" 步"), agg?.stepsSource.orEmpty()),
             item(
-                HealthConnectDataTypes.DISTANCE, "距离",
-                String.format("%.1f 公里", (agg?.distanceMeters ?: 0.0) / 1000.0),
+                HealthConnectDataTypes.DISTANCE, sNow("距离"),
+                String.format(sNow("%.1f 公里"), (agg?.distanceMeters ?: 0.0) / 1000.0),
                 agg?.distanceSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.ACTIVE_CALORIES, "活动消耗",
-                "${(agg?.activeKcal ?: 0.0).toInt()} 千卡", agg?.activeSource.orEmpty()
+                HealthConnectDataTypes.ACTIVE_CALORIES, sNow("活动消耗"),
+                "" + ((agg?.activeKcal ?: 0.0).toInt()) + sNow(" 千卡"), agg?.activeSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.EXERCISE, "运动",
-                "${(agg?.exerciseMinutes ?: 0.0).toInt()} 分钟 / ${agg?.exerciseSessions ?: 0} 次",
+                HealthConnectDataTypes.EXERCISE, sNow("运动"),
+                "" + ((agg?.exerciseMinutes ?: 0.0).toInt()) + sNow(" 分钟 / ") + (agg?.exerciseSessions ?: 0) + sNow(" 次"),
                 agg?.exerciseSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.SLEEP, "睡眠",
-                if ((agg?.sleepMinutes ?: 0.0) > 0) String.format("%.1f 小时", (agg?.sleepMinutes ?: 0.0) / 60.0)
-                else "暂无",
+                HealthConnectDataTypes.SLEEP, sNow("睡眠"),
+                if ((agg?.sleepMinutes ?: 0.0) > 0) String.format(sNow("%.1f 小时"), (agg?.sleepMinutes ?: 0.0) / 60.0)
+                else sNow("暂无"),
                 agg?.sleepSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.WEIGHT, "体重",
-                agg?.weightKg?.let { String.format("%.1f kg", it) } ?: "暂无",
+                HealthConnectDataTypes.WEIGHT, sNow("体重"),
+                agg?.weightKg?.let { String.format("%.1f kg", it) } ?: sNow("暂无"),
                 agg?.weightSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.HEART_RATE, "平均心率",
-                agg?.avgHeartRate?.let { "${it.toInt()} bpm" } ?: "暂无", ""
+                HealthConnectDataTypes.HEART_RATE, sNow("平均心率"),
+                agg?.avgHeartRate?.let { "${it.toInt()} bpm" } ?: sNow("暂无"), ""
             ),
             item(
-                HealthConnectDataTypes.NUTRITION, "外部饮食",
-                if ((agg?.nutritionKcal ?: 0.0) > 0) "${(agg?.nutritionKcal ?: 0.0).toInt()} 千卡" else "暂无",
+                HealthConnectDataTypes.NUTRITION, sNow("外部饮食"),
+                if ((agg?.nutritionKcal ?: 0.0) > 0) "" + ((agg?.nutritionKcal ?: 0.0).toInt()) + sNow(" 千卡") else sNow("暂无"),
                 agg?.nutritionSource.orEmpty()
             ),
             item(
-                HealthConnectDataTypes.HYDRATION, "外部饮水",
-                if ((agg?.hydrationMl ?: 0.0) > 0) "${(agg?.hydrationMl ?: 0.0).toInt()} 毫升" else "暂无",
+                HealthConnectDataTypes.HYDRATION, sNow("外部饮水"),
+                if ((agg?.hydrationMl ?: 0.0) > 0) "" + ((agg?.hydrationMl ?: 0.0).toInt()) + sNow(" 毫升") else sNow("暂无"),
                 agg?.hydrationSource.orEmpty()
             )
         )
@@ -183,7 +184,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     fun syncNow() {
         if (_syncState.value == HealthSyncState.SYNCING) return
         _syncState.value = HealthSyncState.SYNCING
-        _message.value = "正在读取 Health Connect…"
+        _message.value = sNow("正在读取 Health Connect…")
         viewModelScope.launch {
             val result = HealthConnectSyncEngine(getApplication())
                 .syncAll(days = 7, includeHistory = true, today = AppClock.today())
@@ -195,13 +196,13 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     fun backfill() {
         if (_syncState.value == HealthSyncState.SYNCING) return
         _syncState.value = HealthSyncState.SYNCING
-        _message.value = "正在回填最近 ${_backfillDays.value} 天…"
+        _message.value = sNow("正在回填最近 ") + (_backfillDays.value) + sNow(" 天…")
         viewModelScope.launch {
             val engine = HealthConnectSyncEngine(getApplication())
             val granted = repo.grantedTypes()
             if (granted.isEmpty()) {
                 _syncState.value = HealthSyncState.NO_PERMISSION
-                _message.value = "还没有授权任何健康数据"
+                _message.value = sNow("还没有授权任何健康数据")
                 return@launch
             }
             val history = HealthConnectHistoryImporter(getApplication()).import(
@@ -209,7 +210,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
                 days = _backfillDays.value
             ) { progress ->
                 _historyProgress.value =
-                    "已回填 ${progress.doneChunks}/${progress.totalChunks}（${progress.percent}%）"
+                    sNow("已回填 ") + (progress.doneChunks) + "/" + (progress.totalChunks) + "（" + (progress.percent) + "%）"
             }
             val result = engine.syncAll(
                 days = _backfillDays.value,
@@ -238,17 +239,17 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = buildString {
             when (_syncState.value) {
                 HealthSyncState.SUCCESS ->
-                    append("同步完成：新增 ${result.inserted}，更新 ${result.updated}，删除 ${result.deleted}")
+                    append(sNow("同步完成：新增 ") + (result.inserted) + sNow("，更新 ") + (result.updated) + sNow("，删除 ") + (result.deleted))
                 HealthSyncState.PARTIAL ->
-                    append("部分权限已授权，已同步有权限的部分（新增 ${result.inserted}）")
-                HealthSyncState.NO_PERMISSION -> append("还没有授权任何健康数据")
-                HealthSyncState.UNAVAILABLE -> append("这台设备没有可用的 Health Connect")
-                HealthSyncState.FAILED -> append("同步失败：${result.errors.firstOrNull()?.uiLabel ?: "未知原因"}，稍后再试")
+                    append(sNow("部分权限已授权，已同步有权限的部分（新增 ") + (result.inserted) + "）")
+                HealthSyncState.NO_PERMISSION -> append(sNow("还没有授权任何健康数据"))
+                HealthSyncState.UNAVAILABLE -> append(sNow("这台设备没有可用的 Health Connect"))
+                HealthSyncState.FAILED -> append(sNow("同步失败：") + sNow(result.errors.firstOrNull()?.uiLabel ?: sNow("未知原因")) + sNow("，稍后再试"))
                 else -> Unit
             }
-            if (result.importedSessions > 0) append("；导入运动 ${result.importedSessions} 条")
-            if (result.importedSleeps > 0) append("；导入睡眠 ${result.importedSleeps} 条")
-            if (result.backfilledDays > 0) append("；回填 ${result.backfilledDays} 个时间块")
+            if (result.importedSessions > 0) append(sNow("；导入运动 ") + (result.importedSessions) + sNow(" 条"))
+            if (result.importedSleeps > 0) append(sNow("；导入睡眠 ") + (result.importedSleeps) + sNow(" 条"))
+            if (result.backfilledDays > 0) append(sNow("；回填 ") + (result.backfilledDays) + sNow(" 个时间块"))
         }
     }
 
@@ -264,11 +265,11 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     fun requestContract() = repo.requestContract()
 
     fun statusText(): String = when (_availability.value) {
-        HealthConnectAvailability.AVAILABLE -> "Health Connect 可用"
-        HealthConnectAvailability.PROVIDER_UPDATE_REQUIRED -> "需要更新 Health Connect"
-        HealthConnectAvailability.NOT_INSTALLED -> "未安装 Health Connect"
-        HealthConnectAvailability.SDK_UNAVAILABLE -> "当前系统不支持"
-        HealthConnectAvailability.UNSUPPORTED -> "Android 版本过低"
+        HealthConnectAvailability.AVAILABLE -> sNow("Health Connect 可用")
+        HealthConnectAvailability.PROVIDER_UPDATE_REQUIRED -> sNow("需要更新 Health Connect")
+        HealthConnectAvailability.NOT_INSTALLED -> sNow("未安装 Health Connect")
+        HealthConnectAvailability.SDK_UNAVAILABLE -> sNow("当前系统不支持")
+        HealthConnectAvailability.UNSUPPORTED -> sNow("Android 版本过低")
     }
 
     /** 跳系统 Health Connect 设置（管理权限、卸载更新都从这里走）。 */
@@ -279,10 +280,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         } else null
 
     val writeItems = listOf(
-        HealthWriteItem("饮食", HealthConnectWriteBack.FOOD, "把轻记的饮食写成营养记录"),
-        HealthWriteItem("饮水", HealthConnectWriteBack.WATER, "把轻记的饮水写成饮水记录"),
-        HealthWriteItem("体重与体脂", HealthConnectWriteBack.WEIGHT, "把轻记的体重写成身体指标"),
-        HealthWriteItem("运动", HealthConnectWriteBack.EXERCISE, "把轻记的训练写成运动记录")
+        HealthWriteItem(sNow("饮食"), HealthConnectWriteBack.FOOD, sNow("把轻记的饮食写成营养记录")),
+        HealthWriteItem(sNow("饮水"), HealthConnectWriteBack.WATER, sNow("把轻记的饮水写成饮水记录")),
+        HealthWriteItem(sNow("体重与体脂"), HealthConnectWriteBack.WEIGHT, sNow("把轻记的体重写成身体指标")),
+        HealthWriteItem(sNow("运动"), HealthConnectWriteBack.EXERCISE, sNow("把轻记的训练写成运动记录"))
     )
 
     fun weekLabel(agg: ExternalHealthAggregator.DayAggregate): String =
@@ -290,15 +291,15 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 来源类型码翻成人话；未登记的类型原样显示，不假装认识。 */
     fun typeLabel(raw: String): String = when (raw) {
-        HealthConnectDataTypes.STEPS -> "步数"
-        HealthConnectDataTypes.DISTANCE -> "距离"
-        HealthConnectDataTypes.ACTIVE_CALORIES -> "活动消耗"
-        HealthConnectDataTypes.EXERCISE -> "运动"
-        HealthConnectDataTypes.SLEEP -> "睡眠"
-        HealthConnectDataTypes.WEIGHT -> "体重"
-        HealthConnectDataTypes.HEART_RATE -> "心率"
-        HealthConnectDataTypes.NUTRITION -> "饮食"
-        HealthConnectDataTypes.HYDRATION -> "饮水"
+        HealthConnectDataTypes.STEPS -> sNow("步数")
+        HealthConnectDataTypes.DISTANCE -> sNow("距离")
+        HealthConnectDataTypes.ACTIVE_CALORIES -> sNow("活动消耗")
+        HealthConnectDataTypes.EXERCISE -> sNow("运动")
+        HealthConnectDataTypes.SLEEP -> sNow("睡眠")
+        HealthConnectDataTypes.WEIGHT -> sNow("体重")
+        HealthConnectDataTypes.HEART_RATE -> sNow("心率")
+        HealthConnectDataTypes.NUTRITION -> sNow("饮食")
+        HealthConnectDataTypes.HYDRATION -> sNow("饮水")
         else -> raw
     }
 

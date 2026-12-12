@@ -33,6 +33,7 @@ import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiThemeState
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /**
  * ============================================================
@@ -117,7 +118,7 @@ fun GroupCard(
 @Composable
 fun GroupHeader(text: String, modifier: Modifier = Modifier) {
     Text(
-        text = text,
+        text = s(text),
         fontSize = 13.sp,
         color = TextSecondary,
         modifier = modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
@@ -156,19 +157,19 @@ fun SettingsRow(
                 .padding(start = 12.dp)
         ) {
             Text(
-                text = title,
+                text = s(title),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (enabled) TextPrimary else TextSecondary
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text(text = subtitle, fontSize = 11.sp, color = TextSecondary)
+                Text(text = s(subtitle), fontSize = 11.sp, color = TextSecondary)
             }
         }
         if (trailing.isNotBlank()) {
             Text(
-                text = trailing,
+                text = s(trailing),
                 fontSize = 12.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(start = 8.dp)

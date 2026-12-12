@@ -65,6 +65,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.OnboardingAnswers
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 
 /**
@@ -158,13 +160,13 @@ fun OnboardingScreen(
     /** 最后一步：把答案交出去，交给 OnboardingViewModel 按顺序落库 */
     fun submit() {
         if (gender.isBlank()) {
-            localError = "先选一下性别"
+            localError = sNow("先选一下性别")
             step = STEP_BODY
             return
         }
         val values = ProfileInputRules.parseBody(mode, bodyInput)
         if (values == null) {
-            localError = ProfileInputRules.bodyError(mode, bodyInput) ?: "有些数字还不对，回去检查一下"
+            localError = ProfileInputRules.bodyError(mode, bodyInput) ?: sNow("有些数字还不对，回去检查一下")
             step = STEP_BODY
             return
         }
@@ -188,7 +190,7 @@ fun OnboardingScreen(
         localError = ""
         if (step == STEP_BODY) {
             if (gender.isBlank()) {
-                localError = "先选一下性别"
+                localError = sNow("先选一下性别")
                 return
             }
             val err = ProfileInputRules.bodyError(mode, bodyInput)
@@ -306,7 +308,7 @@ fun OnboardingScreen(
                         .padding(vertical = 15.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "上一步", fontSize = 15.sp, color = QingJiGreenDark)
+                    Text(text = s("上一步"), fontSize = 15.sp, color = QingJiGreenDark)
                 }
                 Spacer(Modifier.width(12.dp))
             }
@@ -321,9 +323,9 @@ fun OnboardingScreen(
             ) {
                 Text(
                     text = when {
-                        saving -> "保存中…"
-                        step == STEP_PREVIEW -> "完成，开始用"
-                        else -> "下一步"
+                        saving -> s("保存中…")
+                        step == STEP_PREVIEW -> s("完成，开始用")
+                        else -> s("下一步")
                     },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -347,10 +349,10 @@ private fun WelcomePage() {
     Column(modifier = Modifier.fillMaxWidth()) {
 
         // ---------- 1. 品牌标题 ----------
-        Text(text = "欢迎使用轻记", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(text = s("欢迎使用轻记"), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "让每一次记录，都离健康更近一步。",
+            text = s("让每一次记录，都离健康更近一步。"),
             fontSize = 15.sp,
             // 比辅助文案稍深一档：两行都次级色会糊成一片，层级靠字号 + 明度一起拉开
             color = TextPrimary.copy(alpha = 0.72f),
@@ -358,7 +360,7 @@ private fun WelcomePage() {
         )
         Spacer(Modifier.height(5.dp))
         Text(
-            text = "饮食、运动、体重，轻松记录你的每一点改变。",
+            text = s("饮食、运动、体重，轻松记录你的每一点改变。"),
             fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 20.sp
@@ -372,12 +374,12 @@ private fun WelcomePage() {
         Spacer(Modifier.height(20.dp))
 
         // ---------- 3. 三步引导 ----------
-        Text(text = "接下来，只需要三步", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Text(text = s("接下来，只需要三步"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
         val steps = listOf(
-            Triple(Icons.Filled.Flag, "确定你的目标", "选择减脂、增肌或保持。"),
-            Triple(Icons.Filled.Person, "完善身体资料", "填写身高、体重、年龄等基本信息。"),
-            Triple(Icons.Filled.Bolt, "设置日常活动量", "根据生活习惯计算每日热量与营养目标。")
+            Triple(Icons.Filled.Flag, s("确定你的目标"), s("选择减脂、增肌或保持。")),
+            Triple(Icons.Filled.Person, s("完善身体资料"), s("填写身高、体重、年龄等基本信息。")),
+            Triple(Icons.Filled.Bolt, s("设置日常活动量"), s("根据生活习惯计算每日热量与营养目标。"))
         )
         steps.forEachIndexed { i, (icon, title, desc) ->
             Row(
@@ -404,7 +406,7 @@ private fun WelcomePage() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(text = "0${i + 1}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreen)
                         Spacer(Modifier.width(6.dp))
-                        Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Text(text = s(title), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
                     Spacer(Modifier.height(3.dp))
                     Text(text = desc, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
@@ -458,16 +460,16 @@ private fun PreviewShowcase() {
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(5.dp))
-                Text(text = "今日剩余", fontSize = 12.sp, color = TextSecondary)
+                Text(text = s("今日剩余"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.weight(1f))
-                Text(text = "减脂", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
+                Text(text = s("减脂"), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
             }
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(text = "1813", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = QingJiGreenDark)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = "千卡",
+                    text = s("千卡"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(bottom = 4.dp)
@@ -492,7 +494,7 @@ private fun PreviewShowcase() {
             Spacer(Modifier.height(11.dp))
             // 三大营养素
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("蛋白质" to "132 g", "碳水" to "228 g", "脂肪" to "50 g").forEach { (name, value) ->
+                listOf(s("蛋白质") to "132 g", s("碳水") to "228 g", s("脂肪") to "50 g").forEach { (name, value) ->
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -503,7 +505,7 @@ private fun PreviewShowcase() {
                     ) {
                         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
                         Spacer(Modifier.height(1.dp))
-                        Text(text = name, fontSize = 10.sp, color = TextSecondary)
+                        Text(text = s(name), fontSize = 10.sp, color = TextSecondary)
                     }
                 }
             }
@@ -512,9 +514,9 @@ private fun PreviewShowcase() {
         // 饮食 / 运动 / 体重 三个功能符号
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
-                Icons.Filled.Restaurant to "饮食",
-                Icons.Filled.DirectionsRun to "运动",
-                Icons.Filled.Scale to "体重"
+                Icons.Filled.Restaurant to s("饮食"),
+                Icons.Filled.DirectionsRun to s("运动"),
+                Icons.Filled.Scale to s("体重")
             ).forEach { (icon, label) ->
                 Row(
                     modifier = Modifier
@@ -532,7 +534,7 @@ private fun PreviewShowcase() {
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(5.dp))
-                    Text(text = label, fontSize = 12.sp, color = TextPrimary)
+                    Text(text = s(label), fontSize = 12.sp, color = TextPrimary)
                 }
             }
         }
@@ -562,11 +564,11 @@ private fun PreviewShowcase() {
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "早餐", fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("早餐"), fontSize = 11.sp, color = TextSecondary)
                 Spacer(Modifier.height(1.dp))
-                Text(text = "燕麦牛奶 · 水煮蛋", fontSize = 13.sp, color = TextPrimary)
+                Text(text = s("燕麦牛奶 · 水煮蛋"), fontSize = 13.sp, color = TextPrimary)
             }
-            Text(text = "320 千卡", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
+            Text(text = s("320 千卡"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
         }
     }
 }
@@ -574,13 +576,13 @@ private fun PreviewShowcase() {
 @Composable
 private fun GoalPage(mode: String, onPick: (String) -> Unit) {
     QuestionPage(
-        title = "这次的目标是？"
+        title = s("这次的目标是？")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
-                Triple(NutritionCalculator.MODE_LOSE, "减脂", "甩掉多余的体重和脂肪"),
-                Triple(NutritionCalculator.MODE_GAIN, "增肌", "涨体重涨肌肉，线条更明显"),
-                Triple(NutritionCalculator.MODE_KEEP, "保持", "现在挺好的，稳住就行")
+                Triple(NutritionCalculator.MODE_LOSE, s("减脂"), s("甩掉多余的体重和脂肪")),
+                Triple(NutritionCalculator.MODE_GAIN, s("增肌"), s("涨体重涨肌肉，线条更明显")),
+                Triple(NutritionCalculator.MODE_KEEP, s("保持"), s("现在挺好的，稳住就行"))
             ).forEach { (key, label, desc) ->
                 val selected = mode == key
                 Box(
@@ -628,12 +630,12 @@ private fun BodyPage(
     onTarget: (String) -> Unit
 ) {
     QuestionPage(
-        title = "身体数据"
+        title = s("身体数据")
     ) {
-        Text(text = "性别", fontSize = 13.sp, color = TextSecondary)
+        Text(text = s("性别"), fontSize = 13.sp, color = TextSecondary)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("male" to "男生", "female" to "女生").forEach { (key, label) ->
+            listOf("male" to s("男生"), "female" to s("女生")).forEach { (key, label) ->
                 val selected = gender == key
                 Box(
                     modifier = Modifier
@@ -658,36 +660,36 @@ private fun BodyPage(
         Spacer(Modifier.height(14.dp))
         SectionCard {
             Field(
-                label = "年龄",
+                label = s("年龄"),
                 value = ageText,
                 onChange = onAge,
-                hint = "比如 25",
+                hint = s("比如 25"),
                 keyboardType = KeyboardType.Number
             )
             Spacer(Modifier.height(10.dp))
             Field(
-                label = "身高（cm）",
+                label = s("身高（cm）"),
                 value = heightText,
                 onChange = onHeight,
-                hint = "比如 175"
+                hint = s("比如 175")
             )
             Spacer(Modifier.height(10.dp))
             Field(
-                label = "当前体重（kg）",
+                label = s("当前体重（kg）"),
                 value = weightText,
                 onChange = onWeight,
-                hint = "比如 70"
+                hint = s("比如 70")
             )
             Spacer(Modifier.height(10.dp))
             Field(
                 label = if (mode == NutritionCalculator.MODE_KEEP) {
-                    "目标体重（kg）· 可不填"
+                    s("目标体重（kg）· 可不填")
                 } else {
-                    "目标体重（kg）"
+                    s("目标体重（kg）")
                 },
                 value = targetText,
                 onChange = onTarget,
-                hint = if (mode == NutritionCalculator.MODE_KEEP) "不填就按当前体重算" else "比如 65"
+                hint = if (mode == NutritionCalculator.MODE_KEEP) s("不填就按当前体重算") else s("比如 65")
             )
         }
     }
@@ -696,7 +698,7 @@ private fun BodyPage(
 @Composable
 private fun ActivityPage(activity: Int, onPick: (Int) -> Unit) {
     QuestionPage(
-        title = "平时活动量大吗？"
+        title = s("平时活动量大吗？")
     ) {
         SectionCard {
             (1..4).forEach { level ->
@@ -712,7 +714,7 @@ private fun ActivityPage(activity: Int, onPick: (Int) -> Unit) {
                 ) {
                     Text(
                         // 用和「个人资料」页同一个标签函数，两处说法一致
-                        text = NutritionCalculator.activityLabel(level),
+                        text = s(NutritionCalculator.activityLabel(level)),
                         fontSize = 15.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (selected) QingJiGreenDark else TextPrimary
@@ -730,21 +732,21 @@ private fun PreviewPage(
     onBackToBody: () -> Unit
 ) {
     val modeLabel = when (mode) {
-        NutritionCalculator.MODE_GAIN -> "增肌"
-        NutritionCalculator.MODE_KEEP -> "保持"
-        else -> "减脂"
+        NutritionCalculator.MODE_GAIN -> s("增肌")
+        NutritionCalculator.MODE_KEEP -> s("保持")
+        else -> s("减脂")
     }
 
     QuestionPage(
-        title = "你每天的目标"
+        title = s("你每天的目标")
     ) {
         if (preview == null) {
             // 正常走流程到不了这里（第 2 步已经拦过），万一走到也给出路
             SectionCard {
-                Text(text = "身体数据还不完整，先回去补上", fontSize = 14.sp, color = TextPrimary)
+                Text(text = s("身体数据还不完整，先回去补上"), fontSize = 14.sp, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "点下面的按钮回到上一步",
+                    text = s("点下面的按钮回到上一步"),
                     fontSize = 13.sp,
                     color = QingJiGreenDark,
                     modifier = Modifier.clickable { onBackToBody() }
@@ -756,7 +758,7 @@ private fun PreviewPage(
                     Text(text = modeLabel, fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "每天建议热量",
+                        text = s("每天建议热量"),
                         fontSize = 13.sp,
                         color = TextSecondary
                     )
@@ -771,7 +773,7 @@ private fun PreviewPage(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "千卡",
+                        text = s("千卡"),
                         fontSize = 14.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(bottom = 6.dp)
@@ -779,23 +781,23 @@ private fun PreviewPage(
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MacroSummaryCell("蛋白质", "${preview.proteinG}", Modifier.weight(1f))
-                    MacroSummaryCell("碳水", "${preview.carbG}", Modifier.weight(1f))
-                    MacroSummaryCell("脂肪", "${preview.fatG}", Modifier.weight(1f))
+                    MacroSummaryCell(s("蛋白质"), "${preview.proteinG}", Modifier.weight(1f))
+                    MacroSummaryCell(s("碳水"), "${preview.carbG}", Modifier.weight(1f))
+                    MacroSummaryCell(s("脂肪"), "${preview.fatG}", Modifier.weight(1f))
                 }
             }
 
             Spacer(Modifier.height(12.dp))
             SectionCard {
                 Text(
-                    text = "基础代谢 ${preview.bmr} 千卡 · 每日总消耗 ${preview.tdee} 千卡",
+                    text = s("基础代谢 ") + (preview.bmr) + s(" 千卡 · 每日总消耗 ") + (preview.tdee) + s(" 千卡"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 19.sp
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "这些都是估算值，给自己做参考用，不是医疗建议。",
+                    text = s("这些都是估算值，给自己做参考用，不是医疗建议。"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -829,7 +831,7 @@ private fun QuestionPage(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Text(text = title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+    Text(text = s(title), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
     Spacer(Modifier.height(24.dp))
     content()
 }
@@ -844,7 +846,7 @@ private fun Field(
     keyboardType: KeyboardType = KeyboardType.Decimal
 ) {
     Column {
-        Text(text = label, fontSize = 13.sp, color = TextSecondary)
+        Text(text = s(label), fontSize = 13.sp, color = TextSecondary)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,

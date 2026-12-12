@@ -225,7 +225,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(8.dp))
     AboutMenuCard(
         listOf(
-            AboutMenuItem(s("版本信息"), "版本号、构建号、技术信息", onClick = { onOpen(AboutPage.VERSION) }),
+            AboutMenuItem(s("版本信息"), s("版本号、构建号、技术信息"), onClick = { onOpen(AboutPage.VERSION) }),
             AboutMenuItem(s("更新记录"), onClick = { onOpen(AboutPage.CHANGELOG) })
         )
     )
@@ -237,7 +237,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(8.dp))
     AboutMenuCard(
         listOf(
-            AboutMenuItem(s("隐私与安全"), "隐私说明、清除记录、恢复出厂", onClick = onOpenPrivacy)
+            AboutMenuItem(s("隐私与安全"), s("隐私说明、清除记录、恢复出厂"), onClick = onOpenPrivacy)
         )
     )
 
@@ -264,15 +264,15 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "本应用的 AI 食物识别能力由用户配置的 AI 服务商提供。" +
-                "拍摄的图片直接发送给用户选择的服务商，轻记不经手、不留存副本。",
+            text = s("本应用的 AI 食物识别能力由用户配置的 AI 服务商提供。") +
+                s("拍摄的图片直接发送给用户选择的服务商，轻记不经手、不留存副本。"),
             fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 20.sp
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "不配置 AI 服务也可以使用食物库和手动记录功能。",
+            text = s("不配置 AI 服务也可以使用食物库和手动记录功能。"),
             fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 20.sp
@@ -413,16 +413,16 @@ private fun GroupLabel(text: String) {
 private fun VersionContent() {
     Spacer(Modifier.height(12.dp))
     SectionCard {
-        CaliberRow(title = "版本号", body = "v${BuildConfig.VERSION_NAME}（versionCode ${BuildConfig.VERSION_CODE}）")
-        CaliberRow(title = "系统要求", body = "最低支持 Android 8.0，目标 Android 15")
-        CaliberRow(title = "本地存储", body = "Room 本地数据库 + DataStore 偏好设置，数据只存在你的手机里")
-        CaliberRow(title = "AI 能力", body = "OpenAI 兼容协议，由你配置的 Key 直连服务商，轻记不经手不留存")
-        CaliberRow(title = "桌面小组件", body = "Jetpack Glance 1.1.1")
+        CaliberRow(title = s("版本号"), body = "v${BuildConfig.VERSION_NAME}（versionCode ${BuildConfig.VERSION_CODE}）")
+        CaliberRow(title = s("系统要求"), body = s("最低支持 Android 8.0，目标 Android 15"))
+        CaliberRow(title = s("本地存储"), body = s("Room 本地数据库 + DataStore 偏好设置，数据只存在你的手机里"))
+        CaliberRow(title = s("AI 能力"), body = s("OpenAI 兼容协议，由你配置的 Key 直连服务商，轻记不经手不留存"))
+        CaliberRow(title = s("桌面小组件"), body = "Jetpack Glance 1.1.1")
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        text = "轻记没有服务器、没有账号，也不做云端更新检查。" +
-            "如需更新，请到项目的 GitHub 发布页查看；App 内不会显示未经检查的「已是最新」提示。",
+        text = s("轻记没有服务器、没有账号，也不做云端更新检查。") +
+            s("如需更新，请到项目的 GitHub 发布页查看；App 内不会显示未经检查的「已是最新」提示。"),
         fontSize = 11.sp,
         color = TextSecondary,
         lineHeight = 17.sp,
@@ -472,27 +472,27 @@ private fun CaliberContent() {
     Spacer(Modifier.height(12.dp))
     SectionCard {
         CaliberRow(
-            title = "热量预算",
-            body = "Mifflin-St Jeor 基础代谢 × 活动系数，再按减脂 / 增肌 / 保持调整。"
+            title = s("热量预算"),
+            body = s("Mifflin-St Jeor 基础代谢 × 活动系数，再按减脂 / 增肌 / 保持调整。")
         )
         CaliberRow(
-            title = "AI 识别校验",
-            body = "识别结果按 4-9-4（蛋白 / 碳水 4 千卡、脂肪 9 千卡）与营养素总重规则复核，" +
-                "数值不自洽时不能保存；每次手动编辑都会重新校验。"
+            title = s("AI 识别校验"),
+            body = s("识别结果按 4-9-4（蛋白 / 碳水 4 千卡、脂肪 9 千卡）与营养素总重规则复核，") +
+                s("数值不自洽时不能保存；每次手动编辑都会重新校验。")
         )
         CaliberRow(
-            title = "运动补偿",
-            body = "运动消耗默认按 50% 加回饮食额度（0-100% 可调）。" +
-                "设备和算法普遍高估消耗，全额加回容易越练越多吃。"
+            title = s("运动补偿"),
+            body = s("运动消耗默认按 50% 加回饮食额度（0-100% 可调）。") +
+                s("设备和算法普遍高估消耗，全额加回容易越练越多吃。")
         )
         CaliberRow(
-            title = "食物库",
-            body = "654 条常见食物随包内置，每条带来源与「未审核」标记；" +
-                "纤维 / 钠 / 糖 / 钙未收录就不显示，不编造数值。"
+            title = s("食物库"),
+            body = s("654 条常见食物随包内置，每条带来源与「未审核」标记；") +
+                s("纤维 / 钠 / 糖 / 钙未收录就不显示，不编造数值。")
         )
         CaliberRow(
-            title = "免责",
-            body = "全部为估算值，供自我参考，不构成营养或医学建议。"
+            title = s("免责"),
+            body = s("全部为估算值，供自我参考，不构成营养或医学建议。")
         )
     }
     Spacer(Modifier.height(20.dp))
@@ -505,9 +505,9 @@ private fun CaliberRow(title: String, body: String) {
             .fillMaxWidth()
             .padding(vertical = 8.dp)
     ) {
-        Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
+        Text(text = s(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = QingJiGreenDark)
         Spacer(Modifier.height(4.dp))
-        Text(text = body, fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
+        Text(text = s(body), fontSize = 13.sp, color = TextSecondary, lineHeight = 19.sp)
     }
 }
 
@@ -588,16 +588,16 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     Spacer(Modifier.height(12.dp))
     SectionCard {
         Text(
-            text = "关于轻记自身源码",
+            text = s("关于轻记自身源码"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = QingJiGreenDark
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "轻记项目源码目前暂未单独声明开源许可证。" +
-                "公开仓库不等于自动授予复制、修改或再分发权限。" +
-                "第三方依赖和动作插画按照各自许可证使用。",
+            text = s("轻记项目源码目前暂未单独声明开源许可证。") +
+                s("公开仓库不等于自动授予复制、修改或再分发权限。") +
+                s("第三方依赖和动作插画按照各自许可证使用。"),
             fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 20.sp
@@ -682,7 +682,7 @@ private fun LicenseRow(
         }
         if (expanded) {
             Spacer(Modifier.height(10.dp))
-            Text("作者 / 维护组织：${item.author}", fontSize = 12.sp, color = TextSecondary)
+            Text(s("作者 / 维护组织：") + (item.author), fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             Text(item.note, fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp)
             Spacer(Modifier.height(8.dp))

@@ -58,6 +58,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Period
 import com.qingji.app.ui.components.ChoiceRow
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -147,7 +149,7 @@ fun ProfileScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "个人资料", onBack = onBack)
+        PageTopBar(title = s("个人资料"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -160,8 +162,8 @@ fun ProfileScreen(
             // v1.0.7：头像 / 昵称并入个人资料，放在整页最上面两项
             SectionCard {
                 ProfileMenuRow(
-                    title = "更换头像",
-                    value = if (settings.avatarPath.isNotBlank()) "已设置" else "未设置",
+                    title = s("更换头像"),
+                    value = if (settings.avatarPath.isNotBlank()) s("已设置") else s("未设置"),
                     onClick = { pickAvatar.launch("image/*") }
                 )
                 Box(
@@ -171,7 +173,7 @@ fun ProfileScreen(
                         .background(Color(0xFFEEF0F2))
                 )
                 ProfileMenuRow(
-                    title = "昵称",
+                    title = s("昵称"),
                     value = settings.nickname,
                     onClick = { showNicknameSheet = true }
                 )
@@ -180,27 +182,27 @@ fun ProfileScreen(
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "基本信息", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("基本信息"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(12.dp))
 
-                Text(text = "性别", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("性别"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 ChoiceRow(
-                    options = listOf("男" to "male", "女" to "female"),
+                    options = listOf(s("男") to "male", s("女") to "female"),
                     selected = gender,
                     onSelect = { gender = it }
                 )
 
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "生日（yyyy-MM-dd）",
+                    label = s("生日（yyyy-MM-dd）"),
                     value = birthday,
                     onValueChange = { birthday = it },
                     hint = "2000-01-01"
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "身高（cm）",
+                    label = s("身高（cm）"),
                     value = height,
                     onValueChange = { height = it },
                     hint = "175",
@@ -211,38 +213,38 @@ fun ProfileScreen(
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "目标", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("目标"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "起始体重（kg）",
+                    label = s("起始体重（kg）"),
                     value = startWeight,
                     onValueChange = { startWeight = it },
                     decimalOnly = true
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "目标体重（kg）",
+                    label = s("目标体重（kg）"),
                     value = targetWeight,
                     onValueChange = { targetWeight = it },
                     decimalOnly = true
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(text = "目标模式", fontSize = 13.sp, color = TextSecondary)
+                Text(text = s("目标模式"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 ChoiceRow(
                     options = listOf(
                         // 三处入口（引导 / 这里 / 我的目标弹窗）跟首页顶栏用同一套叫法：
                         // 减脂 / 保持 / 增肌。以前这里写减重、维持、增重，同一个状态三种说法。
-                        "减脂" to NutritionCalculator.MODE_LOSE,
-                        "保持" to NutritionCalculator.MODE_KEEP,
-                        "增肌" to NutritionCalculator.MODE_GAIN
+                        s("减脂") to NutritionCalculator.MODE_LOSE,
+                        s("保持") to NutritionCalculator.MODE_KEEP,
+                        s("增肌") to NutritionCalculator.MODE_GAIN
                     ),
                     selected = mode,
                     onSelect = { mode = it }
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = "每日饮水目标（ml）",
+                    label = s("每日饮水目标（ml）"),
                     value = waterGoal,
                     onValueChange = { waterGoal = it },
                     numberOnly = true
@@ -252,7 +254,7 @@ fun ProfileScreen(
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "活动量", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("活动量"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 (1..4).forEach { level ->
                     val selected = level == activityLevel
@@ -266,7 +268,7 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = NutritionCalculator.activityLabel(level),
+                            text = s(NutritionCalculator.activityLabel(level)),
                             fontSize = 13.sp,
                             color = if (selected) com.qingji.app.ui.theme.QingJiGreenDark else TextSecondary
                         )
@@ -278,15 +280,15 @@ fun ProfileScreen(
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
-                Text(text = "按公式自动算出的每日目标", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = s("按公式自动算出的每日目标"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
-                PreviewRow("基础代谢 BMR", "${preview.bmr} 千卡")
-                PreviewRow("每日总消耗 TDEE", "${preview.tdee} 千卡")
-                PreviewRow("热量预算", "${preview.kcal} 千卡")
-                PreviewRow("蛋白 / 碳水 / 脂肪", "${preview.proteinG} / ${preview.carbG} / ${preview.fatG} g")
+                PreviewRow(s("基础代谢 BMR"), "" + (preview.bmr) + s(" 千卡"))
+                PreviewRow(s("每日总消耗 TDEE"), "" + (preview.tdee) + s(" 千卡"))
+                PreviewRow(s("热量预算"), "" + (preview.kcal) + s(" 千卡"))
+                PreviewRow(s("蛋白 / 碳水 / 脂肪"), "${preview.proteinG} / ${preview.carbG} / ${preview.fatG} g")
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "自用估算，不是医疗建议；身体不适请找医生。",
+                    text = s("自用估算，不是医疗建议；身体不适请找医生。"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -300,7 +302,7 @@ fun ProfileScreen(
             Spacer(Modifier.height(14.dp))
 
             PrimaryButton(
-                text = "保存并把目标应用到首页",
+                text = s("保存并把目标应用到首页"),
                 onClick = {
                     val parsedBirthday = parseBirthday(birthday)
                     // 校验统一走 ProfileInputRules：和首次引导同一套范围、同一套文案。
@@ -310,14 +312,14 @@ fun ProfileScreen(
                     val tw = ProfileInputRules.parseTargetWeight(mode, sw, targetWeight)
                     when {
                         birthday.isNotBlank() && parsedBirthday == null ->
-                            errorText = "生日格式不对，要写成 2000-01-01"
+                            errorText = sNow("生日格式不对，要写成 2000-01-01")
                         h == null ->
-                            errorText = ProfileInputRules.heightError(height) ?: "身高不对"
+                            errorText = ProfileInputRules.heightError(height) ?: sNow("身高不对")
                         sw == null ->
-                            errorText = ProfileInputRules.weightError(startWeight) ?: "体重不对"
+                            errorText = ProfileInputRules.weightError(startWeight) ?: sNow("体重不对")
                         tw == null ->
                             errorText = ProfileInputRules.targetWeightError(mode, sw, targetWeight)
-                                ?: "目标体重不对"
+                                ?: s("目标体重不对")
                         else -> {
                             errorText = ""
                             scope.launch {
@@ -341,7 +343,7 @@ fun ProfileScreen(
                                     ),
                                     mode = mode
                                 )
-                                Toast.makeText(context, "已保存，首页目标已更新", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, s("已保存，首页目标已更新"), Toast.LENGTH_SHORT).show()
                                 onBack()
                             }
                         }
@@ -357,9 +359,9 @@ fun ProfileScreen(
     if (showNicknameSheet) {
         var nameInput by remember { mutableStateOf(settings.nickname) }
         com.qingji.app.ui.components.AppBottomSheet(
-            title = "改个称呼",
-            subtitle = "留空就随机给你一个",
-            confirmText = "保存",
+            title = s("改个称呼"),
+            subtitle = s("留空就随机给你一个"),
+            confirmText = s("保存"),
             onConfirm = {
                 val finalName = nameInput.trim().ifBlank { "轻er~" + (100..999).random() }
                 scope.launch {
@@ -391,12 +393,12 @@ private fun ProfileMenuRow(title: String, value: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = title,
+            text = s(title),
             fontSize = 14.sp,
             color = TextPrimary,
             modifier = Modifier.weight(1f)
         )
-        Text(text = value, fontSize = 12.sp, color = QingJiGreen)
+        Text(text = s(value), fontSize = 12.sp, color = QingJiGreen)
         Text(text = "›", fontSize = 18.sp, color = TextSecondary)
     }
 }
@@ -418,7 +420,7 @@ private fun PreviewRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = TextSecondary)
+        Text(text = s(label), fontSize = 13.sp, color = TextSecondary)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
     }
 }
