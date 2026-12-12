@@ -157,37 +157,36 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
         }
         Spacer(Modifier.height(12.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
             kcalByDay.forEach { (date, kcal) ->
-                val dayLogs = byDate[date].orEmpty()
-                val pK = dayLogs.sumOf { it.proteinG } * 4.0
-                val cK = dayLogs.sumOf { it.carbG } * 4.0
-                val fK = dayLogs.sumOf { it.fatG } * 9.0
-                val sum = (pK + cK + fK).coerceAtLeast(1.0)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                val ratio = (kcal / peak).coerceIn(0.0, 1.0).toFloat()
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "${date.monthValue}/${date.dayOfMonth}",
-                        fontSize = 11.sp, color = TextSecondary,
-                        modifier = Modifier.width(36.dp)
-                    )
-                    Row(
-                        modifier = Modifier.weight(1f).height(10.dp)
-                            .clip(RoundedCornerShape(5.dp)).background(PageBackground)
+                    Box(
+                        modifier = Modifier
+                            .width(14.dp)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(PageBackground),
+                        contentAlignment = Alignment.BottomCenter
                     ) {
-                        if (kcal > 0) {
-                            Box(Modifier.weight((pK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroProtein))
-                            Box(Modifier.weight((cK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroCarb))
-                            Box(Modifier.weight((fK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroFat))
+                        if (ratio > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(ratio)
+                                    .background(QingJiGreen)
+                            )
                         }
                     }
-                    Text(
-                        text = "${kcal.toInt()} 千卡",
-                        fontSize = 11.sp, color = TextSecondary,
-                        modifier = Modifier.width(64.dp).padding(start = 8.dp)
-                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(text = "${date.dayOfMonth}", fontSize = 10.sp, color = TextSecondary)
                 }
             }
         }
@@ -255,10 +254,13 @@ fun ExerciseWeekCard(
     ledger: List<ExerciseSessionCalorieEntity> = emptyList(),
     /** 训练场次，供账本行映射回「改/删」 */
     sessions: List<WorkoutSession> = emptyList(),
+    workoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise> = emptyList(),
     onEditSession: (String) -> Unit = {},
     onDeleteSession: (String) -> Unit = {}
 ) {
     var range by remember { mutableStateOf(ExerciseRangeCalculator.RANGE_WEEK) }
+    var expandedAll by remember { mutableStateOf(false) }
+    var expandedSession by remember { mutableStateOf<String?>(null) }
     val today = AppClock.today()
     // 统计：账本有数据就用账本（力量+有氧全含），没有才退回原来的有氧表口径
     val useLedger = ledger.isNotEmpty()
@@ -308,14 +310,16 @@ fun ExerciseWeekCard(
                     ExerciseLedgerDetailRow(
                         date = row.date,
                         title = session?.note?.takeIf { it.isNotBlank() }?.let { "$kindTitle · $it" } ?: kindTitle,
-                        detail = "${row.durationSeconds / 60} 分钟 · 训练场次",
+                        detail = "${row.durationSeconds / 60} 分钟 · 训练场次" + if (session != null && !WorkoutSession.isManual(session.source)) " · 手表同步" else "",
                         kcal = row.caloriesGross,
                         sessionUuid = row.sourceId
                     )
                 }
             }
-        }.takeLast(3).reversed()
+        }.reversed()
     }
+
+    val shownDetails = if (expandedAll) visibleDetails else visibleDetails.take(3)
 
     // 360dp 窄屏走查：右侧 QuickActionColumn 是 4 颗 52dp 圆按钮、右留 16dp，
     // 浮在内容之上，占住屏幕右侧 (W-68dp) ~ (W-16dp) 这一条。
@@ -398,58 +402,110 @@ fun ExerciseWeekCard(
             }
         }
 
-        if (visibleDetails.isNotEmpty()) {
+        if (shownDetails.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            visibleDetails.forEach { row ->
+            var lastDate: java.time.LocalDate? = null
+            shownDetails.forEach { row ->
+                if (expandedAll && row.date != lastDate) {
+                    lastDate = row.date
+                    Text(
+                        text = "${row.date.monthValue}月${row.date.dayOfMonth}日",
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 5.dp)
-                        .padding(end = fabSafeEnd),
+                        .padding(end = fabSafeEnd)
+                        .clickable {
+                            if (row.sessionUuid != null) {
+                                expandedSession =
+                                    if (expandedSession == row.sessionUuid) null else row.sessionUuid
+                            }
+                        },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = "🏃", fontSize = 14.sp)
+                    val asset = com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
+                        .firstOrNull { row.title.contains(it.key.substringBefore(" (")) }?.value
+                    if (asset != null) {
+                        coil.compose.AsyncImage(
+                            model = coil.request.ImageRequest.Builder(
+                                androidx.compose.ui.platform.LocalContext.current
+                            ).data("file:///android_asset/$asset")
+                                .apply {
+                                    if (asset.endsWith(".svg")) {
+                                        decoderFactory(coil.decode.SvgDecoder.Factory())
+                                    }
+                                }.build(),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    } else {
+                        Text(text = if (row.sessionUuid != null) "🏋️" else "🏃", fontSize = 14.sp)
+                    }
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${row.date.monthValue}/${row.date.dayOfMonth} ${row.title}",
-                            fontSize = 12.sp,
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = 12.sp, color = TextPrimary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = row.detail,
-                            fontSize = 11.sp,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = row.detail, fontSize = 11.sp, color = TextSecondary,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(text = "${row.kcal.toInt()} 千卡", fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.size(6.dp))
                     Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable {
-                                row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
-                            },
+                        modifier = Modifier.size(36.dp).clickable {
+                            row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
+                        },
                         contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark)
-                    }
+                    ) { Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark) }
                     Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clickable {
-                                row.log?.let { onDelete(it.id) }
-                                    ?: row.sessionUuid?.let(onDeleteSession)
-                            },
+                        modifier = Modifier.size(36.dp).clickable {
+                            row.log?.let { onDelete(it.id) } ?: row.sessionUuid?.let(onDeleteSession)
+                        },
                         contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "×", fontSize = 14.sp, color = TextSecondary)
+                    ) { Text(text = "×", fontSize = 14.sp, color = TextSecondary) }
+                }
+                if (row.sessionUuid != null && expandedSession == row.sessionUuid) {
+                    val items = workoutExercises.filter { it.sessionUuid == row.sessionUuid }
+                        .sortedBy { it.orderInSession }
+                    Column(modifier = Modifier.padding(start = 36.dp, bottom = 6.dp)) {
+                        if (items.isEmpty()) {
+                            Text("暂无动作明细", fontSize = 11.sp, color = TextSecondary)
+                        }
+                        items.forEach { item ->
+                            val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)
+                            val setText = if (sets.isEmpty()) "" else sets.joinToString(" · ") { set ->
+                                buildString {
+                                    if (set.weightKg > 0) append("${set.weightKg}kg×")
+                                    append("${set.reps}次")
+                                    set.durationSec?.let { append(" ${it}秒") }
+                                }
+                            }
+                            Text(
+                                text = "· ${item.exerciseNameSnapshot}" +
+                                    if (setText.isNotBlank()) "  $setText" else "",
+                                fontSize = 11.sp, color = TextSecondary
+                            )
+                        }
                     }
                 }
+            }
+            if (visibleDetails.size > 3) {
+                Text(
+                    text = if (expandedAll) "收起" else "展开全部（${visibleDetails.size} 条）",
+                    fontSize = 12.sp, color = QingJiGreenDark,
+                    modifier = Modifier.fillMaxWidth()
+                        .pressable { expandedAll = !expandedAll }
+                        .padding(vertical = 6.dp)
+                )
             }
         }
     }
@@ -466,7 +522,10 @@ fun ExerciseWeekCard(
 internal fun exerciseDetail(log: com.qingji.app.data.local.entity.ExerciseLog): String {
     val parts = mutableListOf("${log.minutes} 分钟")
     if (log.steps > 0) parts.add("${log.steps} 步")
-    if (log.distanceKm > 0) parts.add(kmText(log.distanceKm))
+    if (log.distanceKm > 0) {
+        parts.add(kmText(log.distanceKm))
+        if (log.minutes > 0) parts.add("配速 ${"%.1f".format(log.minutes / log.distanceKm)} 分/公里")
+    }
     return parts.joinToString(" · ")
 }
 
