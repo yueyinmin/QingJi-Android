@@ -418,7 +418,7 @@ object HealthIntentResolver {
                 HealthDomain.WEIGHT -> actions += ProposedAction.WEIGHT_LOG_ADD
                 HealthDomain.TRAINING -> actions += ProposedAction.TRAINING_RECORD_ADD
                 HealthDomain.TRAINING_PLAN ->
-                    if (isUpdate || q.contains("调整") || q.contains("改")) {
+                    if (isUpdate) {
                         actions += ProposedAction.TRAINING_PLAN_UPDATE
                     } else {
                         actions += ProposedAction.TRAINING_RECORD_ADD

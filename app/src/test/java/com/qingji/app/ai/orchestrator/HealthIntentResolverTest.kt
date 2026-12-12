@@ -101,6 +101,18 @@ class HealthIntentResolverTest {
     }
 
     @Test
+    fun `改善饮食结构不生成写入提案`() {
+        val intent = HealthIntentResolver.resolve("我想改善饮食结构")
+        assertFalse(intent.requiresProposal)
+    }
+
+    @Test
+    fun `改善不误触发训练计划修改`() {
+        val intent = HealthIntentResolver.resolve("记录今天训练，顺便看看训练计划还有哪些改善空间")
+        assertFalse(intent.proposedActions.contains(ProposedAction.TRAINING_PLAN_UPDATE))
+    }
+
+    @Test
     fun `证据词可追溯`() {
         val intent = HealthIntentResolver.resolve("今天蛋白吃够了吗")
         assertTrue(intent.evidence.isNotEmpty())
