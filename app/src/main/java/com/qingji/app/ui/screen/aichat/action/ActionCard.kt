@@ -21,6 +21,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /** V3.1：统一操作卡片。只发起用户确认，不直接写业务库。 */
 @Composable
@@ -38,19 +39,19 @@ fun ActionCard(
     val draft = remember(afterJson) { mutableStateOf(afterJson) }
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
         Column {
-            Text(payload.title.ifBlank { "待确认操作" }, fontSize = 15.sp,
+            Text(payload.title.ifBlank { s("待确认操作") }, fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
             Text(payload.summary, fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
-            Text("状态：${payload.status}", fontSize = 11.sp, color = TextSecondary)
+            Text(s("状态：") + (payload.status), fontSize = 11.sp, color = TextSecondary)
             if (canConfirm) {
                 Spacer(Modifier.height(10.dp))
-                PrimaryButton(text = "确认添加", enabled = !busy, onClick = onConfirm)
+                PrimaryButton(text = s("确认添加"), enabled = !busy, onClick = onConfirm)
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = "编辑数据", enabled = !busy, onClick = { editing.value = true })
+                SecondaryButton(text = s("编辑数据"), enabled = !busy, onClick = { editing.value = true })
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = "忽略", enabled = !busy, onClick = onIgnore)
+                SecondaryButton(text = s("忽略"), enabled = !busy, onClick = onIgnore)
             }
         }
     }
@@ -58,12 +59,12 @@ fun ActionCard(
     if (editing.value) {
         AlertDialog(
             onDismissRequest = { editing.value = false },
-            title = { Text("编辑候选数据") },
+            title = { Text(s("编辑候选数据")) },
             text = {
                 OutlinedTextField(
                     value = draft.value,
                     onValueChange = { draft.value = it },
-                    label = { Text("业务数据 JSON") },
+                    label = { Text(s("业务数据 JSON")) },
                     minLines = 6
                 )
             },
@@ -71,9 +72,9 @@ fun ActionCard(
                 TextButton(onClick = {
                     onEdit(draft.value)
                     editing.value = false
-                }) { Text("保存") }
+                }) { Text(s("保存")) }
             },
-            dismissButton = { TextButton(onClick = { editing.value = false }) { Text("取消") } }
+            dismissButton = { TextButton(onClick = { editing.value = false }) { Text(s("取消")) } }
         )
     }
 }

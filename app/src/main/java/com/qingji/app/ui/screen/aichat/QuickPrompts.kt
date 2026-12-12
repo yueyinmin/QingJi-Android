@@ -54,7 +54,7 @@ fun QuickPrompts(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = question,
+                    text = s(question),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
                     maxLines = 1

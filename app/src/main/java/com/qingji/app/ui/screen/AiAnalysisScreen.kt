@@ -46,6 +46,8 @@ import com.qingji.app.domain.AppClock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * QJ-AI-HISTORY-DATE-V1：目标日期的展示文案（与生成时用的日期是同一个值）。
@@ -53,9 +55,9 @@ import kotlinx.coroutines.launch
  */
 internal fun aiAnalysisDateLabel(target: LocalDate, today: LocalDate = AppClock.today()): String =
     when (target) {
-        today -> "今日复盘"
-        today.minusDays(1) -> "昨日复盘"
-        else -> "${target.format(DateTimeFormatter.ofPattern("yyyy年M月d日"))}复盘"
+        today -> sNow("今日复盘")
+        today.minusDays(1) -> sNow("昨日复盘")
+        else -> target.format(DateTimeFormatter.ofPattern(if (com.qingji.app.ui.i18n.UiLang.current == "en") "MMM d, yyyy" else "yyyy年M月d日", if (com.qingji.app.ui.i18n.UiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINA)) + sNow("复盘")
     }
 
 /**
@@ -92,7 +94,7 @@ fun AiAnalysisScreen(
             val outcome = if (isWeekly) vm.weekly() else vm.daily(targetDate)
             outcome.fold(
                 onSuccess = { resultText = it },
-                onFailure = { errorText = it.message ?: "分析失败" }
+                onFailure = { errorText = it.message ?: sNow("分析失败") }
             )
             isLoading = false
         }
@@ -103,7 +105,7 @@ fun AiAnalysisScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "AI 分析", onBack = onBack)
+        PageTopBar(title = s("AI 分析"), onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -121,7 +123,7 @@ fun AiAnalysisScreen(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                listOf(dayLabel to false, "本周周报" to true).forEach { (label, weekly) ->
+                listOf(dayLabel to false, s("本周周报") to true).forEach { (label, weekly) ->
                     val selected = isWeekly == weekly
                     Text(
                         text = label,
@@ -140,7 +142,7 @@ fun AiAnalysisScreen(
             // QJ-AI-HISTORY-DATE-V1：明确显示本次分析的目标日期（周报仍按本周口径）
             Spacer(Modifier.height(10.dp))
             Text(
-                text = if (isWeekly) "统计范围：最近 7 天" else "分析日期：${targetDate.format(DateTimeFormatter.ISO_LOCAL_DATE)}",
+                text = if (isWeekly) s("统计范围：最近 7 天") else s("分析日期：") + (targetDate.format(DateTimeFormatter.ISO_LOCAL_DATE)),
                 fontSize = 12.sp,
                 color = QingJiGreenDark
             )
@@ -148,17 +150,17 @@ fun AiAnalysisScreen(
             Spacer(Modifier.height(12.dp))
             HintBox(
                 text = if (isWeekly) {
-                    "周报会统计近 7 天的平均摄入、体重变化和最常吃的食物，给下周一条建议。"
+                    s("周报会统计近 7 天的平均摄入、体重变化和最常吃的食物，给下周一条建议。")
                 } else if (isToday) {
-                    "复盘会对照今天的热量预算和三大营养素目标，给 1-2 条具体建议。"
+                    s("复盘会对照今天的热量预算和三大营养素目标，给 1-2 条具体建议。")
                 } else {
-                    "复盘会对照 $dayLabel 的历史饮食、营养素与饮水记录，给 1-2 条具体建议。"
+                    s("复盘会对照 ") + (dayLabel) + s(" 的历史饮食、营养素与饮水记录，给 1-2 条具体建议。")
                 }
             )
 
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
-                text = if (isLoading) "生成中…" else "生成分析",
+                text = if (isLoading) s("生成中…") else s("生成分析"),
                 enabled = !isLoading,
                 onClick = { generate() }
             )
@@ -168,7 +170,7 @@ fun AiAnalysisScreen(
                 HintBox(text = errorText, isError = true)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "去设置 AI 服务 →",
+                    text = s("去设置 AI 服务 →"),
                     fontSize = 13.sp,
                     color = QingJiGreen,
                     modifier = Modifier.clickable { onOpenAiConfig() }.padding(4.dp)
@@ -179,7 +181,7 @@ fun AiAnalysisScreen(
                 Spacer(Modifier.height(14.dp))
                 SectionCard {
                     Text(
-                        text = if (isWeekly) "本周周报" else dayLabel,
+                        text = if (isWeekly) s("本周周报") else dayLabel,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -188,7 +190,7 @@ fun AiAnalysisScreen(
                     Text(text = resultText, fontSize = 14.sp, color = TextPrimary, lineHeight = 22.sp)
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "以上仅为饮食记录的描述与建议，不构成任何医疗意见",
+                        text = s("以上仅为饮食记录的描述与建议，不构成任何医疗意见"),
                         fontSize = 11.sp,
                         color = TextSecondary
                     )
@@ -204,7 +206,7 @@ fun AiAnalysisScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "点上面按钮生成，没配 AI 也能看首页的数字",
+                        text = s("点上面按钮生成，没配 AI 也能看首页的数字"),
                         fontSize = 13.sp,
                         color = TextSecondary
                     )

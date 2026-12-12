@@ -54,8 +54,8 @@ class ProposalCardUiTest {
     @Test
     fun `健康目标卡展示修改前后并给出保持不变字段`() {
         assertTrue(goalCard.contains("操作前") || goalCard.contains("→"))
-        assertTrue(goalCard.contains("InfoLine(\"保持不变\""))
-        assertTrue(goalCard.contains("InfoLine(\"依据\", proposal.reason)"))
+        assertTrue(goalCard.contains("InfoLine(s(\"保持不变\")"))
+        assertTrue(goalCard.contains("InfoLine(s(\"依据\"), proposal.reason)"))
         assertTrue(goalCard.contains("\"确认修改\""))
         assertTrue(goalCard.contains("ProposalUiRules.canDecide(proposal.status)"))
         // 不越权：卡片自己不写库、不看目标表

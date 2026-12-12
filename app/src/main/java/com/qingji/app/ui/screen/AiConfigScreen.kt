@@ -53,6 +53,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.AiConfigViewModel
 import kotlinx.coroutines.launch
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * ============================================================
@@ -167,30 +168,30 @@ fun AiConfigScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = "AI 服务配置", onBack = onBack)
+        PageTopBar(title = sNow("AI 服务配置"), onBack = onBack)
 
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
             HintBox(
-                text = "可保存多个服务（如公益站 A/B）。切换只改当前使用的服务，" +
-                    "每个服务各自记住地址、模型和加密 Key；Key 不进数据库和备份。"
+                text = sNow("可保存多个服务（如公益站 A/B）。切换只改当前使用的服务，") +
+                    sNow("每个服务各自记住地址、模型和加密 Key；Key 不进数据库和备份。")
             )
             Spacer(Modifier.height(12.dp))
 
             // ---------- 当前使用服务 ----------
             if (active != null) {
                 SectionCard {
-                    Text("当前使用", fontSize = 12.sp, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
+                    Text(sNow("当前使用"), fontSize = 12.sp, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(6.dp))
                     Text(active!!.displayName.ifBlank { providerName(active!!.provider) },
                         fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(4.dp))
-                    Text("服务商 ${providerName(active!!.provider)} · 文本 ${active!!.textModel}",
+                    Text(sNow("服务商 ") + (providerName(active!!.provider)) + sNow(" · 文本 ") + (active!!.textModel),
                         fontSize = 12.sp, color = TextSecondary)
                     Text(
-                        "识图模型 ${active!!.effectiveVisionModel().ifBlank { "未配置" }} · " +
+                        s("识图模型 ") + active!!.effectiveVisionModel().ifBlank { s("未配置") } + " · " +
                             "Key ${if (keyStatus[active!!.id] == true) "已保存" else "未保存"} · " +
                             "${if (active!!.enabled) "已启用" else "未启用"}",
                         fontSize = 12.sp, color = TextSecondary
@@ -201,11 +202,11 @@ fun AiConfigScreen(
 
             // ---------- 已保存服务列表 ----------
             SectionCard {
-                Text("已保存服务（${configs.size}）", fontSize = 14.sp,
+                Text(sNow("已保存服务（") + (configs.size) + "）", fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 if (configs.isEmpty()) {
-                    Text("还没有保存任何服务，点下面的「添加 AI 服务」开始。",
+                    Text(sNow("还没有保存任何服务，点下面的「添加 AI 服务」开始。"),
                         fontSize = 12.sp, color = TextSecondary)
                 } else {
                     configs.forEach { c ->
@@ -226,7 +227,7 @@ fun AiConfigScreen(
                                         color = TextPrimary, modifier = Modifier.weight(1f)
                                     )
                                     if (isCurrent) {
-                                        Text("当前使用", fontSize = 11.sp, color = QingJiGreen,
+                                        Text(sNow("当前使用"), fontSize = 11.sp, color = QingJiGreen,
                                             modifier = Modifier.clip(RoundedCornerShape(999.dp))
                                                 .background(QingJiGreen.copy(alpha = 0.14f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp))
@@ -243,7 +244,7 @@ fun AiConfigScreen(
                                         .atZone(java.time.ZoneId.systemDefault())
                                         .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
                                     Text(
-                                        "最近测试（$time）：${test.label}${if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else ""}",
+                                        s("最近测试（") + time + s("）：") + test.label + if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "",
                                         fontSize = 11.sp,
                                         color = if (test.ok) QingJiGreen else TextSecondary
                                     )
@@ -251,12 +252,12 @@ fun AiConfigScreen(
                                 Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     if (!isCurrent) {
-                                        Text("切换", fontSize = 12.sp, color = QingJiGreen,
+                                        Text(sNow("切换"), fontSize = 12.sp, color = QingJiGreen,
                                             modifier = Modifier.clickable { vm.switchTo(c) })
                                     }
-                                    Text("编辑", fontSize = 12.sp, color = QingJiGreenDark,
+                                    Text(sNow("编辑"), fontSize = 12.sp, color = QingJiGreenDark,
                                         modifier = Modifier.clickable { openEditor(c, false) })
-                                    Text("删除", fontSize = 12.sp, color = TextSecondary,
+                                    Text(sNow("删除"), fontSize = 12.sp, color = TextSecondary,
                                         modifier = Modifier.clickable { pendingDelete = c })
                                 }
                             }
@@ -268,23 +269,23 @@ fun AiConfigScreen(
             Spacer(Modifier.height(12.dp))
 
             // ---------- 添加按钮 ----------
-            PrimaryButton(text = "＋ 添加 AI 服务", onClick = { openEditor(null, true) })
+            PrimaryButton(text = sNow("＋ 添加 AI 服务"), onClick = { openEditor(null, true) })
             Spacer(Modifier.height(12.dp))
 
             // ---------- 编辑表单 ----------
             // 新建时 editing=null、isNew=true；只看 editing 会让「添加 AI 服务」点了没反应。
             if (editing != null || isNew) {
                 SectionCard {
-                    Text(if (isNew) "新增服务" else "编辑服务", fontSize = 15.sp,
+                    Text(if (isNew) sNow("新增服务") else sNow("编辑服务"), fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
-                        label = "服务名称（如：公益站 A / DeepSeek 官方）",
+                        label = sNow("服务名称（如：公益站 A / DeepSeek 官方）"),
                         value = displayName, onValueChange = { displayName = it },
-                        hint = "给自己看的备注名"
+                        hint = sNow("给自己看的备注名")
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("选个服务商（自动填地址和模型名，可再手改）", fontSize = 13.sp, color = TextPrimary)
+                    Text(sNow("选个服务商（自动填地址和模型名，可再手改）"), fontSize = 13.sp, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
                     presets.chunked(4).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -300,7 +301,7 @@ fun AiConfigScreen(
                                         }.padding(vertical = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(p.name, fontSize = 12.sp,
+                                    Text(s(p.name), fontSize = 12.sp,
                                         color = if (selected) Color.White else TextSecondary)
                                 }
                             }
@@ -308,32 +309,32 @@ fun AiConfigScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                     }
-                    if (presetHint.isNotBlank()) { Spacer(Modifier.height(6.dp)); HintBox(text = presetHint) }
+                    if (presetHint.isNotBlank()) { Spacer(Modifier.height(6.dp)); HintBox(text = s(presetHint)) }
                     Spacer(Modifier.height(10.dp))
-                    LabeledTextField(label = "Base URL（接口地址）", value = baseUrl,
+                    LabeledTextField(label = sNow("Base URL（接口地址）"), value = baseUrl,
                         onValueChange = { baseUrl = it }, hint = "https://api.deepseek.com/v1")
                     Spacer(Modifier.height(10.dp))
-                    LabeledTextField(label = "文本模型名", value = textModel,
+                    LabeledTextField(label = sNow("文本模型名"), value = textModel,
                         onValueChange = { textModel = it }, hint = "deepseek-chat")
                     Spacer(Modifier.height(10.dp))
-                    LabeledTextField(label = "视觉模型名（拍照识别用，可留空）", value = visionModel,
+                    LabeledTextField(label = sNow("视觉模型名（拍照识别用，可留空）"), value = visionModel,
                         onValueChange = { visionModel = it },
-                        hint = "留空则用文本模型识图（需原生多模态，如 glm-5.3-flash）；也可填 glm-4v-flash")
+                        hint = sNow("留空则用文本模型识图（需原生多模态，如 glm-5.3-flash）；也可填 glm-4v-flash"))
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
-                        label = if (hasKeyInForm) "API Key（已保存，留空表示不改）" else "API Key",
+                        label = if (hasKeyInForm) sNow("API Key（已保存，留空表示不改）") else "API Key",
                         value = keyInput, onValueChange = { keyInput = it },
                         hint = if (hasKeyInForm) "••••••••••••••••" else "sk-...",
                         isPassword = true
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text("Key 加密后单独存放，不进数据库和备份，也不会明文回显。",
+                    Text(sNow("Key 加密后单独存放，不进数据库和备份，也不会明文回显。"),
                         fontSize = 11.sp, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("启用此服务", fontSize = 14.sp, color = TextPrimary)
-                            Text("关掉后不会用它识别", fontSize = 11.sp, color = TextSecondary)
+                            Text(sNow("启用此服务"), fontSize = 14.sp, color = TextPrimary)
+                            Text(sNow("关掉后不会用它识别"), fontSize = 11.sp, color = TextSecondary)
                         }
                         Switch(checked = enabled, onCheckedChange = { enabled = it })
                     }
@@ -354,7 +355,7 @@ fun AiConfigScreen(
                             isTesting = false
                             result.fold(
                                 onSuccess = { message = "✅ $it"; isError = false },
-                                onFailure = { message = "图片测试失败：${it.message}"; isError = true }
+                                onFailure = { message = sNow("图片测试失败：") + (it.message); isError = true }
                             )
                         }
                     }
@@ -365,16 +366,16 @@ fun AiConfigScreen(
                                 visionLauncher.launch("image/*")
                             }, contentAlignment = Alignment.Center
                     ) {
-                        Text(if (isTesting) "测试中…" else "测试图片识别（真实图片）", fontSize = 13.sp, color = QingJiGreenDark)
+                        Text(if (isTesting) sNow("测试中…") else sNow("测试图片识别（真实图片）"), fontSize = 13.sp, color = QingJiGreenDark)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(modifier = Modifier.weight(1f)) {
-                            LabeledTextField(label = "超时（秒）", value = timeout,
+                            LabeledTextField(label = sNow("超时（秒）"), value = timeout,
                                 onValueChange = { timeout = it }, numberOnly = true)
                         }
                         Box(modifier = Modifier.weight(1f)) {
-                            LabeledTextField(label = "单日上限", value = dailyLimit,
+                            LabeledTextField(label = sNow("单日上限"), value = dailyLimit,
                                 onValueChange = { dailyLimit = it }, numberOnly = true)
                         }
                     }
@@ -389,35 +390,35 @@ fun AiConfigScreen(
                                         isTesting = false
                                         result.fold(
                                             onSuccess = { message = "✅ $it"; isError = false },
-                                            onFailure = { message = "测试失败：${it.message}"; isError = true }
+                                            onFailure = { message = sNow("测试失败：") + (it.message); isError = true }
                                         )
                                     }
                                 }, contentAlignment = Alignment.Center
                         ) {
-                            Text(if (isTesting) "测试中…" else "测试连接", fontSize = 13.sp, color = QingJiGreenDark)
+                            Text(if (isTesting) sNow("测试中…") else sNow("测试连接"), fontSize = 13.sp, color = QingJiGreenDark)
                         }
                         Box(
                             modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp))
                                 .background(QingJiGreen).clickable {
                                     if (baseUrl.isBlank() || textModel.isBlank()) {
-                                        message = "Base URL 和模型名不能为空"; isError = true
+                                        message = sNow("Base URL 和模型名不能为空"); isError = true
                                     } else if (!hasKeyInForm && keyInput.isBlank()) {
-                                        message = "还没填 API Key"; isError = true
+                                        message = sNow("还没填 API Key"); isError = true
                                     } else {
                                         scope.launch {
                                             vm.save(buildConfig(), keyInput)
-                                            Toast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, sNow("已保存"), Toast.LENGTH_SHORT).show()
                                             closeEditor()
                                         }
                                     }
                                 }, contentAlignment = Alignment.Center
                         ) {
-                            Text("保存", fontSize = 13.sp, color = Color.White)
+                            Text(sNow("保存"), fontSize = 13.sp, color = Color.White)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "取消", fontSize = 13.sp, color = TextSecondary,
+                        sNow("取消"), fontSize = 13.sp, color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { closeEditor() }
@@ -438,8 +439,8 @@ fun AiConfigScreen(
 
     pendingDelete?.let { target ->
         AppDialog(
-            title = "删除服务",
-            confirmText = "删除",
+            title = sNow("删除服务"),
+            confirmText = sNow("删除"),
             danger = true,
             onConfirm = {
                 scope.launch { vm.delete(target.id) }
@@ -448,8 +449,8 @@ fun AiConfigScreen(
             onDismiss = { pendingDelete = null }
         ) {
             Text(
-                "确定删除「${target.displayName.ifBlank { providerName(target.provider) }}」？" +
-                    "只删这个服务，其它配置和 Key 不受影响。",
+                s("确定删除「") + target.displayName.ifBlank { providerName(target.provider) } + s("」？") +
+                    sNow("只删这个服务，其它配置和 Key 不受影响。"),
                 fontSize = 13.sp, color = TextSecondary
             )
         }
@@ -459,13 +460,13 @@ fun AiConfigScreen(
 /** 服务商英文代号 → 中文显示名。 */
 private fun providerName(provider: String): String = when (provider) {
     "deepseek" -> "DeepSeek"
-    "qwen" -> "通义千问"
+    "qwen" -> sNow("通义千问")
     "kimi" -> "Kimi"
-    "glm" -> "智谱"
-    "siliconflow" -> "硅基流动"
-    "doubao" -> "豆包"
+    "glm" -> sNow("智谱")
+    "siliconflow" -> sNow("硅基流动")
+    "doubao" -> sNow("豆包")
     "openai" -> "OpenAI"
-    else -> "自定义"
+    else -> sNow("自定义")
 }
 
 private fun Preset.key(): String = when (name) {

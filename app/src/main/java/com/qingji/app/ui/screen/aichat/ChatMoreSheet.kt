@@ -32,6 +32,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /**
  * 顶栏「更多」面板（工单 3.2）。
@@ -53,7 +54,7 @@ fun ChatMoreSheet(
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
-        title = "更多",
+        title = s("更多"),
         onDismiss = onDismiss
     ) {
         Column(
@@ -62,36 +63,36 @@ fun ChatMoreSheet(
         ) {
             MoreRow(
                 icon = Icons.Outlined.History,
-                title = "历史会话",
-                subtitle = "切换、改名或删除以前的对话",
+                title = s("历史会话"),
+                subtitle = s("切换、改名或删除以前的对话"),
                 enabled = historyEnabled,
                 onClick = onOpenHistory
             )
             MoreRow(
                 icon = Icons.Outlined.Psychology,
-                title = "长期记忆",
-                subtitle = "管家记住的内容，可纠正或删除",
+                title = s("长期记忆"),
+                subtitle = s("管家记住的内容，可纠正或删除"),
                 enabled = true,
                 onClick = onOpenMemory
             )
             MoreRow(
                 icon = Icons.Outlined.Notifications,
-                title = "管家提醒",
-                subtitle = "开关、静默时段与提醒历史",
+                title = s("管家提醒"),
+                subtitle = s("开关、静默时段与提醒历史"),
                 enabled = true,
                 onClick = onOpenNudge
             )
             MoreRow(
                 icon = Icons.Outlined.EditNote,
                 title = "去记一笔",
-                subtitle = "把描述带去文字记录页，确认后才正式保存",
+                subtitle = s("把描述带去文字记录页，确认后才正式保存"),
                 enabled = true,
                 onClick = onOpenRecord
             )
             MoreRow(
                 icon = Icons.Outlined.DeleteSweep,
-                title = "清理任务记录",
-                subtitle = "AI 执行过的任务与提案关联，可一键清空",
+                title = s("清理任务记录"),
+                subtitle = s("AI 执行过的任务与提案关联，可一键清空"),
                 enabled = true,
                 onClick = onClearTasks
             )

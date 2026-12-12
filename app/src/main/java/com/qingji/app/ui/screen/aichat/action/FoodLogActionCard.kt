@@ -41,6 +41,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import org.json.JSONObject
 import kotlin.math.max
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * V4.0：FOOD_LOG_ADD 专用候选卡。
@@ -64,7 +66,7 @@ fun FoodLogActionCard(
     val baseCarb = initial.optDouble("carbG", 0.0)
     val baseFat = initial.optDouble("fatG", 0.0)
 
-    var name by remember(cardKey) { mutableStateOf(initial.optString("foodName").ifBlank { "未命名食物" }) }
+    var name by remember(cardKey) { mutableStateOf(initial.optString("foodName").ifBlank { s("未命名食物") }) }
     var gramsText by remember(cardKey) {
         mutableStateOf(if (baseGrams % 1.0 == 0.0) baseGrams.toInt().toString() else baseGrams.toString())
     }
@@ -87,9 +89,9 @@ fun FoodLogActionCard(
         val json = buildFoodLogAfterJson(initial, name, grams, mealType)
         if (json == null) {
             error = when {
-                name.isBlank() -> "食物名称不能为空"
-                !MealRules.isValid(mealType) -> "餐次不正确"
-                else -> "份量必须大于 0"
+                name.isBlank() -> sNow("食物名称不能为空")
+                !MealRules.isValid(mealType) -> sNow("餐次不正确")
+                else -> sNow("份量必须大于 0")
             }
         }
         return json
@@ -100,7 +102,7 @@ fun FoodLogActionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 com.qingji.app.ui.components.LeafVeinMark(modifier = Modifier.width(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (executed) "已入账" else "待入账凭证", fontSize = 11.sp, color = QingJiGreenDark,
+                Text(if (executed) s("已入账") else s("待入账凭证"), fontSize = 11.sp, color = QingJiGreenDark,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(QingJiGreenLight).padding(horizontal = 8.dp, vertical = 2.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
@@ -111,55 +113,55 @@ fun FoodLogActionCard(
                 if (cardImage != null) {
                     coil.compose.AsyncImage(
                         model = java.io.File(cardImage),
-                        contentDescription = "识别照片",
+                        contentDescription = s("识别照片"),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.width(56.dp).height(56.dp).clip(RoundedCornerShape(12.dp))
                     )
                     Spacer(Modifier.width(10.dp))
                 }
-                Text(payload.title.ifBlank { "饮食记录候选" }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, modifier = Modifier.weight(1f))
+                Text(payload.title.ifBlank { s("饮食记录候选") }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             com.qingji.app.ui.components.LedgerDashedDivider()
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("食物名称") }, singleLine = true,
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s("食物名称")) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(), enabled = !busy)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text("份量（g）") }, singleLine = true,
+                OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text(s("份量（g）")) }, singleLine = true,
                     modifier = Modifier.weight(1f), enabled = !busy)
                 Spacer(Modifier.width(8.dp))
-                Text(initial.optString("date").ifBlank { "日期待确认" },
+                Text(initial.optString("date").ifBlank { s("日期待确认") },
                     fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(8.dp))
             // P1-6：餐次确认前可改（克数此前已可改）；只写回 afterJson 既有字段
             if (executed) {
-                Text("餐次：${MealRules.label(mealType)}", fontSize = 12.sp, color = TextSecondary)
+                Text(s("餐次：") + s(MealRules.label(mealType)), fontSize = 12.sp, color = TextSecondary)
             } else {
                 MealSelector(selected = mealType, onSelect = { mealType = it })
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
-                MacroValue("热量", kcal.toInt().toString(), "kcal", TextPrimary, Modifier.weight(1f))
-                MacroValue("蛋白", protein.toInt().toString(), "g", MacroProtein, Modifier.weight(1f))
-                MacroValue("碳水", carb.toInt().toString(), "g", MacroCarb, Modifier.weight(1f))
-                MacroValue("脂肪", fat.toInt().toString(), "g", MacroFat, Modifier.weight(1f))
+                MacroValue(s("热量"), kcal.toInt().toString(), "kcal", TextPrimary, Modifier.weight(1f))
+                MacroValue(s("蛋白"), protein.toInt().toString(), "g", MacroProtein, Modifier.weight(1f))
+                MacroValue(s("碳水"), carb.toInt().toString(), "g", MacroCarb, Modifier.weight(1f))
+                MacroValue(s("脂肪"), fat.toInt().toString(), "g", MacroFat, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
-            Text(if (source.equals("catalog", true)) "本地食物库数据" else "AI 估算 · 可在确认前修改份量", fontSize = 11.sp, color = TextSecondary)
+            Text(if (source.equals("catalog", true)) s("本地食物库数据") else s("AI 估算 · 可在确认前修改份量"), fontSize = 11.sp, color = TextSecondary)
             error?.let { Text(it, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545)) }
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text("✓ 已记录到${MealRules.label(mealType)}，可在首页查看", fontSize = 12.sp, color = QingJiGreenDark)
+                Text(s("✓ 已记录到") + s(MealRules.label(mealType)) + s("，可在首页查看"), fontSize = 12.sp, color = QingJiGreenDark)
             } else {
-                PrimaryButton(text = if (confirming) "正在保存…" else "确认记录", enabled = !busy && !confirming, onClick = {
+                PrimaryButton(text = if (confirming) s("正在保存…") else s("确认记录"), enabled = !busy && !confirming, onClick = {
                     val json = buildAfterJson() ?: return@PrimaryButton
                     confirming = true
                     onEditAndConfirm(json)
                 })
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = "忽略", enabled = !busy && !confirming, onClick = onIgnore)
+                SecondaryButton(text = s("忽略"), enabled = !busy && !confirming, onClick = onIgnore)
             }
         }
     }

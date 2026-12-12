@@ -59,6 +59,8 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.AiChatViewModel
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 统一 AI 管家对话页（工单 QJ-AI-CHAT-UI-V2 重构后）。
@@ -118,7 +120,7 @@ fun AiChatScreen(
             }.getOrNull()
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (bytes == null) {
-                    vm.onInputChange("图片读取失败，请换一张")
+                    vm.onInputChange(s("图片读取失败，请换一张"))
                 } else {
                     val mime = appContext.contentResolver.getType(uri) ?: "image/jpeg"
                     vm.attachImage(Base64.encodeToString(bytes, Base64.NO_WRAP), mime)
@@ -147,13 +149,13 @@ fun AiChatScreen(
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "说出你想问的，识别后可修改")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说出你想问的，识别后可修改"))
         }
-        voiceHint = "正在打开语音识别…"
+        voiceHint = sNow("正在打开语音识别…")
         runCatching { voiceLauncher.launch(intent) }
             .onFailure {
                 voiceHint = null
-                vm.onInputChange("这台设备没有语音识别，请手动输入")
+                vm.onInputChange(sNow("这台设备没有语音识别，请手动输入"))
             }
     }
 
@@ -225,7 +227,7 @@ fun AiChatScreen(
             .background(PageBackground)
     ) {
         AiChatTopBar(
-            title = "轻记 AI 管家",
+            title = s("轻记 AI 管家"),
             onBack = onBack,
             onNewConversation = { vm.newConversation() },
             newEnabled = !state.isRunning,
@@ -279,13 +281,13 @@ fun AiChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "已记住：$content",
+                        text = s("已记住：") + (content),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        text = "管理",
+                        text = s("管理"),
                         fontSize = 11.sp,
                         color = QingJiGreenDark,
                         modifier = Modifier
@@ -331,7 +333,7 @@ fun AiChatScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "⏱ ${state.pendingReviewLabel ?: "生成总结"} · 点击发送",
+                        text = "⏱ " + s(state.pendingReviewLabel ?: "生成总结") + s(" · 点击发送"),
                         fontSize = 12.sp,
                         color = QingJiGreenDark
                     )
@@ -394,21 +396,21 @@ fun AiChatScreen(
     if (showClearTasks) {
         AlertDialog(
             onDismissRequest = { showClearTasks = false },
-            title = { Text("清理 AI 任务记录？") },
+            title = { Text(s("清理 AI 任务记录？")) },
             text = {
                 Text(
-                    "会清空「谁在什么时候问了什么、执行到哪一步」的运行记录。" +
-                        "聊天内容、健康数据和已经写入的记录都不受影响。"
+                    s("会清空「谁在什么时候问了什么、执行到哪一步」的运行记录。") +
+                        s("聊天内容、健康数据和已经写入的记录都不受影响。")
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clearAgentTasks()
                     showClearTasks = false
-                }) { Text("清理") }
+                }) { Text(s("清理")) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearTasks = false }) { Text("取消") }
+                TextButton(onClick = { showClearTasks = false }) { Text(s("取消")) }
             }
         )
     }
@@ -439,23 +441,23 @@ fun AiChatScreen(
     if (targetRenameId != null) {
         AlertDialog(
             onDismissRequest = { renameTargetId = null },
-            title = { Text("修改会话名称") },
+            title = { Text(s("修改会话名称")) },
             text = {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    placeholder = { Text("给这段对话起个名字") }
+                    placeholder = { Text(s("给这段对话起个名字")) }
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.renameConversation(targetRenameId, renameText)
                     renameTargetId = null
-                }) { Text("保存") }
+                }) { Text(s("保存")) }
             },
             dismissButton = {
-                TextButton(onClick = { renameTargetId = null }) { Text("取消") }
+                TextButton(onClick = { renameTargetId = null }) { Text(s("取消")) }
             }
         )
     }
@@ -469,10 +471,10 @@ fun AiChatScreen(
     if (targetDeleteId != null) {
         AlertDialog(
             onDismissRequest = { deleteTargetId = null },
-            title = { Text("删除这个会话？") },
+            title = { Text(s("删除这个会话？")) },
             text = {
                 Column {
-                    Text("会话里的消息、工具调用记录会从本机删掉，不能恢复。")
+                    Text(s("会话里的消息、工具调用记录会从本机删掉，不能恢复。"))
                     Spacer(Modifier.height(8.dp))
                     if (deleteTargetMemoryCount > 0) {
                         Row(
@@ -488,16 +490,16 @@ fun AiChatScreen(
                                 onCheckedChange = { deleteTargetDropMemories = it }
                             )
                             Text(
-                                "同时删除这段对话记住的内容（$deleteTargetMemoryCount 条）",
+                                s("同时删除这段对话记住的内容（") + (deleteTargetMemoryCount) + s(" 条）"),
                                 fontSize = 13.sp,
                                 color = TextPrimary
                             )
                         }
                         Text(
                             if (deleteTargetDropMemories) {
-                                "这 $deleteTargetMemoryCount 条长期记忆会一起删掉。"
+                                s("这 ") + (deleteTargetMemoryCount) + s(" 条长期记忆会一起删掉。")
                             } else {
-                                "不勾选也行：记忆会留着，但标成「来源已失效」，不再参与回答。"
+                                s("不勾选也行：记忆会留着，但标成「来源已失效」，不再参与回答。")
                             },
                             fontSize = 11.sp,
                             color = TextSecondary,
@@ -505,7 +507,7 @@ fun AiChatScreen(
                         )
                     } else {
                         Text(
-                            "这段对话没有产生长期记忆，不影响「记忆」里的内容。",
+                            s("这段对话没有产生长期记忆，不影响「记忆」里的内容。"),
                             fontSize = 11.sp,
                             color = TextSecondary
                         )
@@ -516,10 +518,10 @@ fun AiChatScreen(
                 TextButton(onClick = {
                     vm.deleteConversation(targetDeleteId, deleteTargetDropMemories)
                     deleteTargetId = null
-                }) { Text("删除") }
+                }) { Text(s("删除")) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTargetId = null }) { Text("取消") }
+                TextButton(onClick = { deleteTargetId = null }) { Text(s("取消")) }
             }
         )
     }

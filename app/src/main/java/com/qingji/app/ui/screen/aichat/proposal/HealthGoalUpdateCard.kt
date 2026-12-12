@@ -26,6 +26,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import org.json.JSONObject
+import com.qingji.app.ui.i18n.s
 
 /**
  * QJ-HEALTH-AGENT-V6.1 · 健康目标修改卡片。
@@ -59,7 +60,7 @@ fun HealthGoalUpdateCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "健康目标",
+                text = s("健康目标"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = QingJiGreenDark,
@@ -74,7 +75,7 @@ fun HealthGoalUpdateCard(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = proposal.title.ifBlank { "调整健康目标" },
+            text = proposal.title.ifBlank { s("调整健康目标") },
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
@@ -82,7 +83,7 @@ fun HealthGoalUpdateCard(
 
         if (rows.isEmpty()) {
             Spacer(Modifier.height(6.dp))
-            Text("提案里没有可执行的字段，确认不会改动任何数据。", fontSize = 12.sp, color = TextSecondary)
+            Text(s("提案里没有可执行的字段，确认不会改动任何数据。"), fontSize = 12.sp, color = TextSecondary)
         } else {
             Spacer(Modifier.height(8.dp))
             rows.forEach { row -> DiffRow(row.first, row.second, row.third) }
@@ -90,19 +91,19 @@ fun HealthGoalUpdateCard(
 
         if (proposal.reason.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            InfoLine("依据", proposal.reason)
+            InfoLine(s("依据"), proposal.reason)
         }
         if (before != null && after != null) {
             val keep = keptFields(before, after)
-            if (keep.isNotEmpty()) InfoLine("保持不变", keep.joinToString("、"))
+            if (keep.isNotEmpty()) InfoLine(s("保持不变"), keep.joinToString("、"))
         }
-        InfoLine("生效", "确认后写入个人目标并升版本；目标期间被改过则本提案自动失效。")
+        InfoLine(s("生效"), s("确认后写入个人目标并升版本；目标期间被改过则本提案自动失效。"))
 
         if (decidable) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "忽略",
+                    text = s("忽略"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -113,7 +114,7 @@ fun HealthGoalUpdateCard(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = if (busy) "处理中…" else "确认修改",
+                    text = if (busy) s("处理中…") else s("确认修改"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreenDark,
@@ -128,9 +129,9 @@ fun HealthGoalUpdateCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (proposal.status == ProposalStatus.STALE) {
-                    "目标已在你确认前发生变化，提案不再执行；请重新提出需求。"
+                    s("目标已在你确认前发生变化，提案不再执行；请重新提出需求。")
                 } else {
-                    "提案已过期，不再执行。"
+                    s("提案已过期，不再执行。")
                 },
                 fontSize = 11.sp,
                 color = TextSecondary
@@ -142,7 +143,7 @@ fun HealthGoalUpdateCard(
 @Composable
 private fun DiffRow(label: String, from: String, to: String) {
     Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(text = "$label：", fontSize = 12.sp, color = TextSecondary)
+        Text(text = s(label) + s("："), fontSize = 12.sp, color = TextSecondary)
         Text(text = from, fontSize = 12.sp, color = TextSecondary)
         Text(text = " → ", fontSize = 12.sp, color = TextSecondary)
         Text(
@@ -159,7 +160,7 @@ private fun DiffRow(label: String, from: String, to: String) {
 private fun InfoLine(label: String, value: String) {
     if (value.isBlank()) return
     Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(text = "$label：", fontSize = 12.sp, color = TextSecondary)
+        Text(text = s(label) + s("："), fontSize = 12.sp, color = TextSecondary)
         Text(text = value, fontSize = 12.sp, color = TextPrimary, modifier = Modifier.weight(1f))
     }
 }

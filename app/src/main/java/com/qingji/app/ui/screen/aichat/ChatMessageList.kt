@@ -23,6 +23,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ChatMessageUi
+import com.qingji.app.ui.i18n.s
 
 /**
  * 消息列表（工单 4.1~4.4）。
@@ -75,7 +76,7 @@ fun ChatMessageList(
             // 来源标签：从「单独占一行的大胶囊」压成一行小字，保留信息但不割裂（工单 4.3）
             item(key = "context") {
                 Text(
-                    text = "来源 · $context",
+                    text = s("来源 · ") + (context),
                     fontSize = 11.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
@@ -116,7 +117,7 @@ fun ChatMessageList(
 @Composable
 private fun OlderMessagesRow(enabled: Boolean, onLoadOlder: () -> Unit) {
     Text(
-        text = "加载更早的消息",
+        text = s("加载更早的消息"),
         fontSize = 12.sp,
         color = QingJiGreenDark,
         textAlign = TextAlign.Center,

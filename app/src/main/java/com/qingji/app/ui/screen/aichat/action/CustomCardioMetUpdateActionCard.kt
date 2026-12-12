@@ -28,6 +28,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import org.json.JSONObject
+import com.qingji.app.ui.i18n.sNow
 
 /** 生命周期 V2：修改/清除已有自定义有氧动作 MET 的 AI 候选卡。 */
 @Composable
@@ -61,16 +62,16 @@ fun CustomCardioMetUpdateActionCard(
             Spacer(Modifier.height(4.dp))
             Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
-            Text("目标动作：${initial.optString("name")}", fontSize = 12.sp, color = TextPrimary)
+            Text(s("目标动作：") + initial.optString("name"), fontSize = 12.sp, color = TextPrimary)
             Text("UUID：${proposal.targetRecordId}", fontSize = 10.sp, color = TextSecondary)
             if (before != null && before != JSONObject.NULL) {
-                Text("当前动作级 MET：$before", fontSize = 11.sp, color = TextSecondary)
+                Text(sNow("当前动作级 MET：") + (before), fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = met,
                 onValueChange = { met = it; clear = false },
-                label = { Text("修改后 MET（0.5–20.0）") },
+                label = { Text(sNow("修改后 MET（0.5–20.0）")) },
                 singleLine = true,
                 enabled = !clear,
                 modifier = Modifier.fillMaxWidth()
@@ -78,27 +79,27 @@ fun CustomCardioMetUpdateActionCard(
             Spacer(Modifier.height(4.dp))
             Row {
                 Text(
-                    if (clear) "✓ 已选择清除动作级 MET" else "清除动作级 MET",
+                    if (clear) sNow("✓ 已选择清除动作级 MET") else sNow("清除动作级 MET"),
                     fontSize = 12.sp,
                     color = if (clear) QingJiGreenDark else TextSecondary,
                     modifier = Modifier.clickable { clear = !clear }
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text("估算值；只影响未来训练消耗，不修改历史训练热量快照。", fontSize = 10.sp, color = TextSecondary)
+            Text(sNow("估算值；只影响未来训练消耗，不修改历史训练热量快照。"), fontSize = 10.sp, color = TextSecondary)
             if (!valid) {
                 Spacer(Modifier.height(6.dp))
                 Text(metCheck.error ?: "", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545))
             }
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text("✓ MET 已更新，后续训练采用新参数", fontSize = 12.sp, color = QingJiGreenDark)
+                Text(sNow("✓ MET 已更新，后续训练采用新参数"), fontSize = 12.sp, color = QingJiGreenDark)
             } else {
-                PrimaryButton(text = "保存修改", enabled = !busy && valid, onClick = { onEdit(buildJson()) })
+                PrimaryButton(text = sNow("保存修改"), enabled = !busy && valid, onClick = { onEdit(buildJson()) })
                 Spacer(Modifier.height(6.dp))
-                PrimaryButton(text = "保存并确认", enabled = !busy && valid, onClick = { onEditAndConfirm(buildJson()) })
+                PrimaryButton(text = sNow("保存并确认"), enabled = !busy && valid, onClick = { onEditAndConfirm(buildJson()) })
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = "忽略", enabled = !busy, onClick = onIgnore)
+                SecondaryButton(text = sNow("忽略"), enabled = !busy, onClick = onIgnore)
             }
         }
     }

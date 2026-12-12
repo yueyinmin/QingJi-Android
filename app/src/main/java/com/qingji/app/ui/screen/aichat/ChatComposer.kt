@@ -45,6 +45,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /**
  * 统一输入容器（工单 5.1~5.5）。
@@ -94,7 +95,7 @@ fun ChatComposer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "已附图片",
+                    text = s("已附图片"),
                     fontSize = 11.sp,
                     color = QingJiGreenDark,
                     modifier = Modifier
@@ -104,7 +105,7 @@ fun ChatComposer(
                 )
                 Spacer(Modifier.size(6.dp))
                 Text(
-                    text = "移除",
+                    text = s("移除"),
                     fontSize = 11.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -135,7 +136,7 @@ fun ChatComposer(
                 Box {
                     if (input.isEmpty()) {
                         Text(
-                            text = "问一句今天的饮食、训练或计划…",
+                            text = s("问一句今天的饮食、训练或计划…"),
                             fontSize = 15.sp,
                             lineHeight = 22.sp,
                             color = TextSecondary
@@ -155,13 +156,13 @@ fun ChatComposer(
         ) {
             ComposerIconButton(
                 icon = Icons.Outlined.Image,
-                description = "选择图片",
+                description = s("选择图片"),
                 enabled = !isRunning,
                 onClick = onPickImage
             )
             ComposerIconButton(
                 icon = Icons.Outlined.Mic,
-                description = "语音输入",
+                description = s("语音输入"),
                 enabled = !isRunning,
                 onClick = onStartVoice
             )
@@ -226,7 +227,7 @@ private fun SendButton(
     ) {
         Icon(
             imageVector = if (isRunning) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-            contentDescription = if (isRunning) "停止生成" else "发送",
+            contentDescription = if (isRunning) s("停止生成") else s("发送"),
             tint = if (active) androidx.compose.ui.graphics.Color.White else TextSecondary,
             modifier = Modifier.size(ChatDimens.SendIcon)
         )

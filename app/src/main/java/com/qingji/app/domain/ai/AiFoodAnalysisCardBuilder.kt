@@ -13,6 +13,7 @@ import com.qingji.app.domain.FoodDayGrouping
 import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.NutritionBalanceAdvisor
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * AI 管家饮食分析卡的数据装配：数字全部来自 FoodLog / UserProfile 本地事实。
@@ -70,7 +71,7 @@ object AiFoodAnalysisCardBuilder {
         }
 
         return AiFoodAnalysisPayload(
-            title = if (totals.itemCount == 0) "${date} 暂无饮食记录" else "${date} 饮食复盘",
+            title = if (totals.itemCount == 0) "" + (date) + sNow(" 暂无饮食记录") else "" + (date) + sNow(" 饮食复盘"),
             summary = summaryOf(snapshot, goals),
             dataDate = date.toString(),
             totals = snapshot,
@@ -99,7 +100,7 @@ object AiFoodAnalysisCardBuilder {
         if (!advice.visible || advice.recommended.isEmpty()) return null
         val ratio = 1.0 / 100.0
         return AiFoodRecommendationPayload(
-            title = "按今天缺口推荐",
+            title = sNow("按今天缺口推荐"),
             dataDate = date.toString(),
             reason = advice.detail,
             items = advice.recommended.take(4).map { food ->
@@ -137,12 +138,12 @@ object AiFoodAnalysisCardBuilder {
     }
 
     private fun summaryOf(totals: AiFoodTotalsSnapshot, goals: AiFoodGoalSnapshot?): String {
-        if (totals.itemCount == 0) return "这一天还没有记录饮食，先去记一笔再看分析。"
-        val base = "共 ${totals.itemCount} 道菜，合计 ${fmt(totals.kcal)} 千卡"
+        if (totals.itemCount == 0) return sNow("这一天还没有记录饮食，先去记一笔再看分析。")
+        val base = sNow("共 ") + (totals.itemCount) + sNow(" 道菜，合计 ") + (fmt(totals.kcal)) + sNow(" 千卡")
         val goal = goals?.kcal ?: return "$base。"
         if (goal <= 0.0) return "$base。"
         val percent = (totals.kcal / goal * 100).toInt()
-        return "$base，达到热量目标的 $percent%。"
+        return "" + (base) + sNow("，达到热量目标的 ") + (percent) + "%。"
     }
 
     private fun fmt(value: Double): String = if (value % 1.0 == 0.0) {

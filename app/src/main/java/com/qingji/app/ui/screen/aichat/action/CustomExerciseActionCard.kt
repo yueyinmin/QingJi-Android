@@ -32,6 +32,8 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import org.json.JSONObject
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /** V2：AI 新增自定义动作候选卡。字段不完整时不能确认；补充后复用同一 Validator。 */
 @Composable
@@ -83,21 +85,21 @@ fun CustomExerciseActionCard(
 
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Text(if (isStrength) "新增自定义力量动作" else "新增自定义有氧运动", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text(if (isStrength) sNow("新增自定义力量动作") else sNow("新增自定义有氧运动"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
             Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
-            Text("添加目标：我的自定义动作库", fontSize = 11.sp, color = TextSecondary)
+            Text(sNow("添加目标：我的自定义动作库"), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
 
-            Field("动作名称", name) { name = it }
+            Field(sNow("动作名称"), name) { name = it }
             if (isStrength) {
-                Field("动作分类（chest/back/shoulders/arms/legs/core/mobility）", category) { category = it }
-                Field("主要肌群", muscles) { muscles = it }
-                Field("使用器械", equipment) { equipment = it }
-                Field("动作步骤（每行一步）", steps) { steps = it }
+                Field(sNow("动作分类（chest/back/shoulders/arms/legs/core/mobility）"), category) { category = it }
+                Field(sNow("主要肌群"), muscles) { muscles = it }
+                Field(sNow("使用器械"), equipment) { equipment = it }
+                Field(sNow("动作步骤（每行一步）"), steps) { steps = it }
             } else {
-                Text("记录方式：${CardioInputMode.modes().first { it.first == mode }.second}", fontSize = 12.sp, color = TextPrimary)
+                Text(s("记录方式：") + s(CardioInputMode.modes().first { it.first == mode }.second), fontSize = 12.sp, color = TextPrimary)
                 Spacer(Modifier.height(4.dp))
                 Row {
                     CardioInputMode.modes().forEach { (key, label) ->
@@ -106,26 +108,26 @@ fun CustomExerciseActionCard(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                Field("MET（可选，估算值需确认）", met) { met = it }
+                Field(sNow("MET（可选，估算值需确认）"), met) { met = it }
                 if (metIsSuggestion && met.isNotBlank()) {
-                    Text("当前 MET 为 AI 建议值，非数据库权威数据，可修改或删除。", fontSize = 10.sp, color = QingJiGreenDark)
+                    Text(sNow("当前 MET 为 AI 建议值，非数据库权威数据，可修改或删除。"), fontSize = 10.sp, color = QingJiGreenDark)
                 }
             }
 
             if (!validation.isValid) {
                 Spacer(Modifier.height(8.dp))
-                Text("还需要补充：${(validation.missingFields + validation.errors).joinToString("、")}", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545))
+                Text(s("还需要补充：") + (validation.missingFields + validation.errors).joinToString("、"), fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545))
             }
 
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text("✓ 已成功添加到我的自定义${if (isStrength) "力量动作" else "有氧动作"}库", fontSize = 12.sp, color = QingJiGreenDark)
+                Text(s("✓ 已成功添加到我的自定义") + s(if (isStrength) "力量动作" else "有氧动作") + s("库"), fontSize = 12.sp, color = QingJiGreenDark)
             } else {
-                PrimaryButton(text = "保存修改", enabled = !busy && validation.isValid, onClick = { onEdit(buildJson()) })
+                PrimaryButton(text = sNow("保存修改"), enabled = !busy && validation.isValid, onClick = { onEdit(buildJson()) })
                 Spacer(Modifier.height(6.dp))
-                PrimaryButton(text = "确认添加", enabled = !busy && validation.isValid, onClick = { onEditAndConfirm(buildJson()) })
+                PrimaryButton(text = sNow("确认添加"), enabled = !busy && validation.isValid, onClick = { onEditAndConfirm(buildJson()) })
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = "忽略", enabled = !busy, onClick = onIgnore)
+                SecondaryButton(text = sNow("忽略"), enabled = !busy, onClick = onIgnore)
             }
         }
     }

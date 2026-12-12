@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /**
  * AI 管家专用顶栏（工单 QJ-AI-CHAT-UI-V2 · 3.1）。
@@ -56,7 +57,7 @@ fun AiChatTopBar(
     ) {
         ChatBarIcon(
             icon = Icons.AutoMirrored.Filled.ArrowBack,
-            description = "返回",
+            description = s("返回"),
             enabled = true,
             onClick = onBack
         )
@@ -73,13 +74,13 @@ fun AiChatTopBar(
         )
         ChatBarIcon(
             icon = Icons.Outlined.Add,
-            description = "新建会话",
+            description = s("新建会话"),
             enabled = newEnabled,
             onClick = onNewConversation
         )
         ChatBarIcon(
             icon = Icons.Outlined.MoreVert,
-            description = "更多",
+            description = s("更多"),
             enabled = true,
             onClick = onOpenMore
         )

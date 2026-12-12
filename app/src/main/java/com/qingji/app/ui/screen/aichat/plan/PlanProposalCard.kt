@@ -29,6 +29,8 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 阶段 D：计划提案卡。
@@ -58,7 +60,7 @@ fun PlanProposalCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "计划提案",
+                text = s("计划提案"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = QingJiGreenDark,
@@ -73,25 +75,25 @@ fun PlanProposalCard(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = proposal.title.ifBlank { "调整训练计划" },
+            text = proposal.title.ifBlank { s("调整训练计划") },
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
         )
 
         Spacer(Modifier.height(8.dp))
-        InfoLine("修改目标", targetLabel(proposal))
-        InfoLine("修改前", before)
-        InfoLine("修改后", after)
-        InfoLine("影响", proposal.reason.ifBlank { "按提案差异调整训练计划" })
-        InfoLine("风险", riskOf(proposal))
-        InfoLine("时间", timeLabel(proposal))
+        InfoLine(s("修改目标"), targetLabel(proposal))
+        InfoLine(s("修改前"), before)
+        InfoLine(s("修改后"), after)
+        InfoLine(s("影响"), proposal.reason.ifBlank { s("按提案差异调整训练计划") })
+        InfoLine(s("风险"), riskOf(proposal))
+        InfoLine(s("时间"), timeLabel(proposal))
 
         if (decidable) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "忽略",
+                    text = s("忽略"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -102,7 +104,7 @@ fun PlanProposalCard(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = if (busy) "处理中…" else "确认执行",
+                    text = if (busy) s("处理中…") else s("确认执行"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreenDark,
@@ -117,9 +119,9 @@ fun PlanProposalCard(
             Spacer(Modifier.height(8.dp))
             Text(
                 text = if (proposal.status == ProposalStatus.STALE) {
-                    "数据已变化，提案不再执行；请重新分析后再确认。"
+                    s("数据已变化，提案不再执行；请重新分析后再确认。")
                 } else {
-                    "提案已过期，不再执行。"
+                    s("提案已过期，不再执行。")
                 },
                 fontSize = 11.sp,
                 color = TextSecondary
@@ -132,7 +134,7 @@ fun PlanProposalCard(
 private fun InfoLine(label: String, value: String) {
     if (value.isBlank()) return
     Row(modifier = Modifier.padding(vertical = 2.dp)) {
-        Text(text = "$label：", fontSize = 12.sp, color = TextSecondary)
+        Text(text = s(label) + s("："), fontSize = 12.sp, color = TextSecondary)
         Text(
             text = value,
             fontSize = 12.sp,
@@ -154,22 +156,22 @@ private fun planFields(json: String): String {
     val active = obj.optBoolean("isActive")
     val version = obj.optInt("version")
     return buildString {
-        if (name.isNotBlank()) append("名称=").append(name)
-        append(if (active) "启用" else "停用")
-        append("，版本=").append(version)
+        if (name.isNotBlank()) append(sNow("名称=")).append(name)
+        append(if (active) sNow("启用") else sNow("停用"))
+        append(sNow("，版本=")).append(version)
     }
 }
 
 private fun riskOf(proposal: AiProposalEntity): String = when (proposal.proposalType) {
-    "PLAN_DEACTIVATE" -> "暂停期间该计划不再出现在今日安排；版本变化后提案自动失效。"
-    "PLAN_ACTIVATE" -> "启用后该计划进入今日安排；版本变化后提案自动失效。"
-    "PLAN_DELETE" -> "删除不可恢复；确认前请确认目标版本未变化。"
-    else -> "确认后按提案差异修改计划；版本变化后提案自动失效。"
+    "PLAN_DEACTIVATE" -> sNow("暂停期间该计划不再出现在今日安排；版本变化后提案自动失效。")
+    "PLAN_ACTIVATE" -> sNow("启用后该计划进入今日安排；版本变化后提案自动失效。")
+    "PLAN_DELETE" -> sNow("删除不可恢复；确认前请确认目标版本未变化。")
+    else -> sNow("确认后按提案差异修改计划；版本变化后提案自动失效。")
 }
 
 private fun timeLabel(proposal: AiProposalEntity): String {
     val created = format(proposal.createdAt)
-    val expires = if (proposal.expiresAt > 0) "，有效至 ${format(proposal.expiresAt)}" else ""
+    val expires = if (proposal.expiresAt > 0) sNow("，有效至 ") + (format(proposal.expiresAt)) else ""
     return "$created$expires"
 }
 

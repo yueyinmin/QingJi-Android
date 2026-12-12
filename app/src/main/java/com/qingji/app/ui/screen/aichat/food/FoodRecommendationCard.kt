@@ -26,6 +26,7 @@ import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.i18n.s
 
 /** AI 管家里的结构化食物推荐卡：只展示真实候选数据，点击后走正式确认保存链路。 */
 @Composable
@@ -44,7 +45,7 @@ fun FoodRecommendationCard(
             .background(CardWhite)
             .padding(14.dp)
     ) {
-        Text(payload.title.ifBlank { "按今天缺口推荐" }, fontSize = 15.sp,
+        Text(payload.title.ifBlank { s("按今天缺口推荐") }, fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold, color = TextPrimary)
         if (payload.reason.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
@@ -55,21 +56,21 @@ fun FoodRecommendationCard(
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Row(Modifier.fillMaxWidth()) {
                     Text(item.name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                    Text("${item.kcal.toInt()} 千卡", fontSize = 12.sp, color = TextSecondary)
+                    Text("" + (item.kcal.toInt()) + s(" 千卡"), fontSize = 12.sp, color = TextSecondary)
                 }
-                Text("${item.grams.toInt()}g · 蛋白 ${item.proteinG.toInt()}g · 碳水 ${item.carbG.toInt()}g · 脂肪 ${item.fatG.toInt()}g",
+                Text("" + (item.grams.toInt()) + s("g · 蛋白 ") + (item.proteinG.toInt()) + s("g · 碳水 ") + (item.carbG.toInt()) + s("g · 脂肪 ") + (item.fatG.toInt()) + "g",
                     fontSize = 11.sp, color = TextSecondary)
                 if (item.reason.isNotBlank()) Text(item.reason, fontSize = 11.sp, color = TextSecondary)
-                if (item.estimated) Text("估算值，请在确认页核对", fontSize = 10.sp, color = TextSecondary)
+                if (item.estimated) Text(s("估算值，请在确认页核对"), fontSize = 10.sp, color = TextSecondary)
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text("记录到", fontSize = 12.sp, color = TextSecondary)
+        Text(s("记录到"), fontSize = 12.sp, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         MealSelector(selected = mealType, onSelect = { mealType = it })
         Spacer(Modifier.height(8.dp))
         PrimaryButton(
-            text = "加入这一餐",
+            text = s("加入这一餐"),
             enabled = payload.items.isNotEmpty(),
             onClick = { onRecord(payload.dataDate, mealType, payload.items) }
         )

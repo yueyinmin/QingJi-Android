@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
+import com.qingji.app.ui.i18n.sNow
 
 enum class ChatRole { USER, ASSISTANT }
 
@@ -143,7 +144,7 @@ data class AiChatUiState(
         val WELCOME = ChatMessageUi(
             id = "welcome",
             role = ChatRole.ASSISTANT,
-            text = "你好，我是轻记 AI 管家。可以直接说「中午吃了牛肉面」「喝了 300ml 水」「今天体重 60kg」，我会生成候选卡，你确认后才记下；也可以问我今天的饮食、训练或计划。"
+            text = sNow("你好，我是轻记 AI 管家。可以直接说「中午吃了牛肉面」「喝了 300ml 水」「今天体重 60kg」，我会生成候选卡，你确认后才记下；也可以问我今天的饮食、训练或计划。")
         )
     }
 }
@@ -386,7 +387,7 @@ class AiChatViewModel private constructor(
     fun attachImage(base64: String, mime: String = "image/jpeg") {
         if (base64.isBlank()) return
         if (base64.length > MAX_IMAGE_BASE64_CHARS) {
-            _uiState.update { it.copy(error = "图片太大，请换一张小一些的") }
+            _uiState.update { it.copy(error = sNow("图片太大，请换一张小一些的")) }
             return
         }
         val path = runCatching {
@@ -741,11 +742,11 @@ class AiChatViewModel private constructor(
                     conversationId,
                     result.copy(
                         answer = if (generatedList.size > 1 && index == 0) {
-                            "已生成 ${generatedList.size} 张候选卡片（一菜一卡），请逐张确认后再写入。"
+                            sNow("已生成 ") + (generatedList.size) + sNow(" 张候选卡片（一菜一卡），请逐张确认后再写入。")
                         } else if (generatedList.size > 1) {
                             generated.payload.title
                         } else {
-                            "已生成候选卡片，请确认后再写入。"
+                            sNow("已生成候选卡片，请确认后再写入。")
                         },
                         conclusions = emptyList(),
                         warnings = emptyList(),
@@ -767,7 +768,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val result = runCatching { manager.updatePending(proposalId, title, afterJson) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "修改失败") }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
             refreshProposals()
             _uiState.update { state ->
                 state.copy(
@@ -786,14 +787,14 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "修改失败") }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
             if (edited is ProposalResult.Error) {
                 refreshProposals()
                 _uiState.update { it.copy(proposalBusyId = null, error = edited.reason) }
                 return@launch
             }
             val result = runCatching { manager.confirm(proposalId) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
             // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
             taskManager?.let { tm ->
                 val finalStatus = when (result) {
@@ -818,7 +819,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val result = runCatching { manager.confirm(proposalId) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: "确认失败") }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
             // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
             taskManager?.let { tm ->
                 val finalStatus = when (result) {
@@ -834,7 +835,7 @@ class AiChatViewModel private constructor(
                     error = when (result) {
                         is ProposalResult.Error -> result.reason
                         is ProposalResult.Done -> if (result.status == ProposalStatus.STALE) {
-                            "提案已失效：数据已变化，请重新分析后再确认"
+                            sNow("提案已失效：数据已变化，请重新分析后再确认")
                         } else null
                     }
                 )
@@ -861,8 +862,8 @@ class AiChatViewModel private constructor(
         if (context.isBlank()) return
         val reviewQuestion = com.qingji.app.domain.ai.AiAnalysisLauncher.questionFor(context, clock())
         val reviewLabel = when {
-            com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) -> "复盘本周"
-            com.qingji.app.domain.ai.AiAnalysisLauncher.isMeal(context) -> "分析这一餐"
+            com.qingji.app.domain.ai.AiAnalysisLauncher.isWeekly(context) -> sNow("复盘本周")
+            com.qingji.app.domain.ai.AiAnalysisLauncher.isMeal(context) -> sNow("分析这一餐")
             reviewQuestion != null -> "复盘今日"
             else -> null
         }
@@ -993,7 +994,7 @@ class AiChatViewModel private constructor(
         if (_uiState.value.isRunning) return
         val question = (overrideQuestion ?: _uiState.value.input).trim()
         if (question.isBlank()) {
-            _uiState.update { it.copy(error = "先说想问什么") }
+            _uiState.update { it.copy(error = sNow("先说想问什么")) }
             return
         }
 
@@ -1018,11 +1019,11 @@ class AiChatViewModel private constructor(
                 error = null,
                 justRemembered = null,
                 isRunning = true,
-                stageLabel = "已收到，正在理解需求",
+                stageLabel = sNow("已收到，正在理解需求"),
                 attachedImageBase64 = null,
                 attachedImageMime = "image/jpeg",
                 attachedImagePath = "",
-                pendingMessage = ChatMessageUi(pendingId, ChatRole.ASSISTANT, "正在查询本地记录…", pending = true)
+                pendingMessage = ChatMessageUi(pendingId, ChatRole.ASSISTANT, sNow("正在查询本地记录…"), pending = true)
             )
         }
 
@@ -1112,7 +1113,7 @@ class AiChatViewModel private constructor(
                             it is java.io.IOException
                         }
                         if (!net) throw e
-                        _uiState.update { it.copy(stageLabel = "连接中断，正在自动重试…") }
+                        _uiState.update { it.copy(stageLabel = sNow("连接中断，正在自动重试…")) }
                         kotlinx.coroutines.delay(1500)
                         streamStarted = false
                         runner(
@@ -1196,7 +1197,7 @@ class AiChatViewModel private constructor(
                             java.util.UUID.randomUUID().toString(),
                             conversationId,
                             finalResult.copy(
-                                answer = "已按今天缺口整理出可记录的推荐食物。",
+                                answer = sNow("已按今天缺口整理出可记录的推荐食物。"),
                                 conclusions = emptyList(),
                                 warnings = emptyList(),
                                 toolExecutions = emptyList(),
@@ -1219,7 +1220,7 @@ class AiChatViewModel private constructor(
                 if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId)
             } catch (e: CancellationException) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.CANCELLED, "USER_CANCELLED") }
-                store.appendErrorMessage(pendingId, conversationId, "已取消")
+                store.appendErrorMessage(pendingId, conversationId, sNow("已取消"))
             } catch (e: Throwable) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
                 store.appendErrorMessage(pendingId, conversationId, readableError(e))
@@ -1260,8 +1261,8 @@ class AiChatViewModel private constructor(
             it.copy(
                 isRunning = false,
                 pendingMessage = null,
-                stageLabel = "已取消",
-                error = "已取消"
+                stageLabel = sNow("已取消"),
+                error = sNow("已取消")
             )
         }
     }
@@ -1271,7 +1272,7 @@ class AiChatViewModel private constructor(
         val state = _uiState.value
         val lastUser = state.persistedMessages.lastOrNull { it.role == ChatRole.USER }
         if (lastUser == null) {
-            _uiState.update { it.copy(error = "没有可重试的问题") }
+            _uiState.update { it.copy(error = sNow("没有可重试的问题")) }
             return
         }
         state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
@@ -1349,7 +1350,7 @@ class AiChatViewModel private constructor(
      */
     private suspend fun routePlan(date: LocalDate): RoutePlan {
         val configs = repo.getAiConfigs().filter { it.id > 0 }
-        if (configs.isEmpty()) throw AiError.Configuration("还没有配置任何 AI 服务，去 设置 → AI 服务配置")
+        if (configs.isEmpty()) throw AiError.Configuration(sNow("还没有配置任何 AI 服务，去 设置 → AI 服务配置"))
         val keys = configs.associate { it.id to repo.getApiKeyFor(it.id) }
         val hasKey: (Int) -> Boolean = { !keys[it].isNullOrBlank() }
 
@@ -1404,7 +1405,7 @@ class AiChatViewModel private constructor(
                 if (!isRetryableOnAnotherEndpoint(e)) throw e
             }
         }
-        throw lastError ?: AiError.Configuration("没有可用模型")
+        throw lastError ?: AiError.Configuration(sNow("没有可用模型"))
     }
 
     private suspend fun runDefaultStreaming(
@@ -1437,7 +1438,7 @@ class AiChatViewModel private constructor(
                 if (emitted || !isRetryableOnAnotherEndpoint(e)) throw e
             }
         }
-        throw lastError ?: AiError.Configuration("没有可用模型")
+        throw lastError ?: AiError.Configuration(sNow("没有可用模型"))
     }
 
     private suspend fun agentRequest(
@@ -1597,11 +1598,11 @@ class AiChatViewModel private constructor(
     private fun readableError(e: Throwable): String {
         val raw = when (e) {
             is AiError -> e.message ?: e.code
-            is com.qingji.app.data.remote.AiException -> e.message ?: "AI 服务异常"
-            else -> e.message ?: "AI 服务异常，请稍后重试"
+            is com.qingji.app.data.remote.AiException -> e.message ?: sNow("AI 服务异常")
+            else -> e.message ?: sNow("AI 服务异常，请稍后重试")
         }
         return com.qingji.app.domain.privacy.SecretRedactor.redact(raw, 120)
-            .ifBlank { "AI 服务异常，请稍后重试" }
+            .ifBlank { sNow("AI 服务异常，请稍后重试") }
     }
 }
 

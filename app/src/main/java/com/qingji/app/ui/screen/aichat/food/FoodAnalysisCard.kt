@@ -27,6 +27,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.WarnOrange
 import kotlin.math.roundToInt
+import com.qingji.app.ui.i18n.s
 
 /**
  * AI 管家里的饮食分析卡。
@@ -48,7 +49,7 @@ fun FoodAnalysisCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "饮食分析",
+                text = s("饮食分析"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = QingJiGreenDark,
@@ -59,7 +60,7 @@ fun FoodAnalysisCard(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = payload.dataDate.ifBlank { "本地数据" },
+                text = payload.dataDate.ifBlank { s("本地数据") },
                 fontSize = 11.sp,
                 color = TextSecondary
             )
@@ -67,7 +68,7 @@ fun FoodAnalysisCard(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = payload.title.ifBlank { "饮食复盘" },
+            text = payload.title.ifBlank { s("饮食复盘") },
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
@@ -86,7 +87,7 @@ fun FoodAnalysisCard(
         } else {
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "暂无可分析的饮食记录",
+                text = s("暂无可分析的饮食记录"),
                 fontSize = 12.sp,
                 color = TextSecondary
             )
@@ -98,7 +99,7 @@ fun FoodAnalysisCard(
         if (payload.localAdviceTitle.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "本地建议 · ${payload.localAdviceTitle}",
+                text = s("本地建议 · ") + (payload.localAdviceTitle),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = QingJiGreenDark
@@ -110,7 +111,7 @@ fun FoodAnalysisCard(
             if (payload.recommendedFoods.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "可选：${payload.recommendedFoods.joinToString("、")}",
+                    text = s("可选：") + payload.recommendedFoods.joinToString("、"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -120,7 +121,7 @@ fun FoodAnalysisCard(
         if (payload.aiExplanation.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "AI 解读（仅供参考，不作为数字来源）",
+                text = s("AI 解读（仅供参考，不作为数字来源）"),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = QingJiGreenDark
@@ -131,7 +132,7 @@ fun FoodAnalysisCard(
 
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "热量与营养数字均来自本地饮食记录；目标未设置时不做推断。",
+            text = s("热量与营养数字均来自本地饮食记录；目标未设置时不做推断。"),
             fontSize = 10.sp,
             color = TextSecondary
         )
@@ -141,10 +142,10 @@ fun FoodAnalysisCard(
 @Composable
 private fun TotalRow(totals: AiFoodTotalsSnapshot) {
     Row(modifier = Modifier.fillMaxWidth()) {
-        TotalCell("热量", fmt(totals.kcal), "千卡", Modifier.weight(1f))
-        TotalCell("蛋白", fmt(totals.proteinG), "g", Modifier.weight(1f))
-        TotalCell("碳水", fmt(totals.carbG), "g", Modifier.weight(1f))
-        TotalCell("脂肪", fmt(totals.fatG), "g", Modifier.weight(1f))
+        TotalCell(s("热量"), fmt(totals.kcal), s("千卡"), Modifier.weight(1f))
+        TotalCell(s("蛋白"), fmt(totals.proteinG), "g", Modifier.weight(1f))
+        TotalCell(s("碳水"), fmt(totals.carbG), "g", Modifier.weight(1f))
+        TotalCell(s("脂肪"), fmt(totals.fatG), "g", Modifier.weight(1f))
     }
 }
 
@@ -166,21 +167,21 @@ private fun TotalCell(label: String, value: String, unit: String, modifier: Modi
 @Composable
 private fun GoalRows(totals: AiFoodTotalsSnapshot, goals: AiFoodGoalSnapshot?) {
     if (goals == null || (goals.kcal == null && goals.proteinG == null && goals.carbG == null && goals.fatG == null)) {
-        Text(text = "未设置营养目标，仅展示实际摄入", fontSize = 11.sp, color = TextSecondary)
+        Text(text = s("未设置营养目标，仅展示实际摄入"), fontSize = 11.sp, color = TextSecondary)
         return
     }
     Column {
-        GoalBar("热量", totals.kcal, goals.kcal, "千卡")
-        GoalBar("蛋白", totals.proteinG, goals.proteinG, "g")
-        GoalBar("碳水", totals.carbG, goals.carbG, "g")
-        GoalBar("脂肪", totals.fatG, goals.fatG, "g")
+        GoalBar(s("热量"), totals.kcal, goals.kcal, s("千卡"))
+        GoalBar(s("蛋白"), totals.proteinG, goals.proteinG, "g")
+        GoalBar(s("碳水"), totals.carbG, goals.carbG, "g")
+        GoalBar(s("脂肪"), totals.fatG, goals.fatG, "g")
     }
 }
 
 @Composable
 private fun GoalBar(label: String, actual: Double, goal: Double?, unit: String) {
     if (goal == null || goal <= 0.0) {
-        Text(text = "$label：未设置目标", fontSize = 11.sp, color = TextSecondary)
+        Text(text = "" + (label) + s("：未设置目标"), fontSize = 11.sp, color = TextSecondary)
         return
     }
     val progress = (actual / goal).coerceIn(0.0, 1.0).toFloat()
@@ -208,7 +209,7 @@ private fun GoalBar(label: String, actual: Double, goal: Double?, unit: String) 
 @Composable
 private fun MealSection(payload: AiFoodAnalysisPayload) {
     Text(
-        text = "餐次明细",
+        text = s("餐次明细"),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = TextPrimary
@@ -216,27 +217,27 @@ private fun MealSection(payload: AiFoodAnalysisPayload) {
     val filled = payload.meals.filter { it.itemCount > 0 }
     if (filled.isEmpty()) {
         Spacer(Modifier.height(4.dp))
-        Text(text = "暂无记录", fontSize = 11.sp, color = TextSecondary)
+        Text(text = s("暂无记录"), fontSize = 11.sp, color = TextSecondary)
         return
     }
     filled.forEach { meal ->
         Spacer(Modifier.height(7.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = meal.label.ifBlank { "其他" },
+                text = meal.label.ifBlank { s("其他") },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "${fmt(meal.kcal)} 千卡 · ${meal.itemCount} 道",
+                text = "" + (fmt(meal.kcal)) + s(" 千卡 · ") + (meal.itemCount) + s(" 道"),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
         }
         val foodLine = meal.foods.joinToString("、") { food ->
-            val flag = if (food.lowConfidence) "（待核对）" else ""
+            val flag = if (food.lowConfidence) s("（待核对）") else ""
             "${food.name} ${fmt(food.grams)}g${flag}"
         }
         if (foodLine.isNotBlank()) {

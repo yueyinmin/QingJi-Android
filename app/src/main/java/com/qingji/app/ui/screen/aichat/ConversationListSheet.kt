@@ -42,6 +42,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.qingji.app.ui.i18n.s
 
 /**
  * 历史会话列表（工单 3.2）。
@@ -65,8 +66,8 @@ fun ConversationListSheet(
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
-        title = "历史会话",
-        subtitle = "点一条切过去；右边的「⋮」可改名或删除",
+        title = s("历史会话"),
+        subtitle = s("点一条切过去；右边的「⋮」可改名或删除"),
         onDismiss = onDismiss
     ) {
         Column(
@@ -139,14 +140,14 @@ private fun ConversationRow(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = "会话操作",
+                    contentDescription = s("会话操作"),
                     tint = TextSecondary,
                     modifier = Modifier.size(18.dp)
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(
-                    text = { Text("改名", fontSize = 14.sp) },
+                    text = { Text(s("改名"), fontSize = 14.sp) },
                     onClick = {
                         menuOpen = false
                         onRename()
@@ -155,7 +156,7 @@ private fun ConversationRow(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            "删除",
+                            s("删除"),
                             fontSize = 14.sp,
                             color = if (canDelete) DangerRed else TextSecondary.copy(alpha = 0.5f)
                         )

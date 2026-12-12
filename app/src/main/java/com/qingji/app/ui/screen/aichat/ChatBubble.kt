@@ -34,6 +34,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ChatMessageUi
 import com.qingji.app.ui.viewmodel.ChatRole
+import com.qingji.app.ui.i18n.s
 
 /**
  * 单条消息气泡（工单 4.1）。
@@ -71,7 +72,7 @@ fun ChatBubble(
                 Spacer(Modifier.height(6.dp))
                 AsyncImage(
                     model = File(message.imagePath),
-                    contentDescription = "已发送的图片",
+                    contentDescription = s("已发送的图片"),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
@@ -123,7 +124,7 @@ private fun RetryAction(enabled: Boolean, onRetry: () -> Unit) {
         horizontalArrangement = Arrangement.End
     ) {
         Text(
-            text = "重试",
+            text = s("重试"),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = if (enabled) QingJiGreenDark else TextSecondary.copy(alpha = 0.5f),

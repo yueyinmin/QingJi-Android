@@ -52,6 +52,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.MemoryViewModel
 import java.time.Instant
 import java.time.ZoneId
+import com.qingji.app.ui.i18n.s
 
 /**
  * AI 长期记忆管理页（阶段 I）。
@@ -76,7 +77,7 @@ fun MemoryScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "AI 长期记忆", onBack = onBack)
+        PageTopBar(title = s("AI 长期记忆"), onBack = onBack)
 
         LazyColumn(
             modifier = Modifier
@@ -86,8 +87,8 @@ fun MemoryScreen(
         ) {
             item {
                 HintBox(
-                    text = "只有你明确说「记住…」才会保存；删除会话不会删除记忆；" +
-                        "AI 推断必须你确认才算事实。恢复出厂才会整表清空。"
+                    text = s("只有你明确说「记住…」才会保存；删除会话不会删除记忆；") +
+                        s("AI 推断必须你确认才算事实。恢复出厂才会整表清空。")
                 )
             }
 
@@ -107,13 +108,13 @@ fun MemoryScreen(
                         .padding(14.dp)
                 ) {
                     Text(
-                        text = "不再记住这类内容",
+                        text = s("不再记住这类内容"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "关掉只影响以后的新记忆，已经记下的仍在这里，可以单独删。",
+                        text = s("关掉只影响以后的新记忆，已经记下的仍在这里，可以单独删。"),
                         fontSize = 11.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
@@ -132,7 +133,7 @@ fun MemoryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${category.label}类",
+                                text = s(category.label) + s("类"),
                                 fontSize = 13.sp,
                                 color = TextPrimary,
                                 modifier = Modifier.weight(1f)
@@ -148,7 +149,7 @@ fun MemoryScreen(
 
             item {
                 Text(
-                    text = "共 ${state.memories.size} 条 · 生效中 ${state.activeCount} 条",
+                    text = s("共 ") + (state.memories.size) + s(" 条 · 生效中 ") + (state.activeCount) + s(" 条"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(top = 4.dp)
@@ -158,7 +159,7 @@ fun MemoryScreen(
             if (state.visible.isEmpty()) {
                 item {
                     Text(
-                        text = "还没有这类记忆。在对话里说「记住我不吃香菜」这样的一句话就会存下来。",
+                        text = s("还没有这类记忆。在对话里说「记住我不吃香菜」这样的一句话就会存下来。"),
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(vertical = 20.dp)
@@ -187,9 +188,9 @@ fun MemoryScreen(
         AlertDialog(
             onDismissRequest = vm::dismissMessage,
             confirmButton = {
-                TextButton(onClick = vm::dismissMessage) { Text("知道了") }
+                TextButton(onClick = vm::dismissMessage) { Text(s("知道了")) }
             },
-            title = { Text("记忆") },
+            title = { Text(s("记忆")) },
             text = { Text(message) }
         )
     }
@@ -201,16 +202,16 @@ fun MemoryScreen(
                 TextButton(onClick = {
                     vm.correct(record, editText)
                     editTarget = null
-                }) { Text("保存") }
+                }) { Text(s("保存")) }
             },
             dismissButton = {
-                TextButton(onClick = { editTarget = null }) { Text("取消") }
+                TextButton(onClick = { editTarget = null }) { Text(s("取消")) }
             },
-            title = { Text("纠正这条记忆") },
+            title = { Text(s("纠正这条记忆")) },
             text = {
                 Column {
                     Text(
-                        text = "改完会变成「用户事实」，并且重新归类。",
+                        text = s("改完会变成「用户事实」，并且重新归类。"),
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
@@ -234,16 +235,16 @@ fun MemoryScreen(
                 TextButton(onClick = {
                     vm.delete(record)
                     deleteTarget = null
-                }) { Text("删除", color = DangerRed) }
+                }) { Text(s("删除"), color = DangerRed) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                TextButton(onClick = { deleteTarget = null }) { Text(s("取消")) }
             },
-            title = { Text("删除这条记忆？") },
+            title = { Text(s("删除这条记忆？")) },
             text = {
                 Text(
-                    "只会删掉这条记忆：${record.content}\n\n" +
-                        "你的饮食、体重、训练记录都不会受影响。"
+                    s("只会删掉这条记忆：") + (record.content) + "\\n\\n" +
+                        s("你的饮食、体重、训练记录都不会受影响。")
                 )
             }
         )
@@ -258,10 +259,10 @@ private fun FilterRow(selected: MemoryCategory?, onSelect: (MemoryCategory?) -> 
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        listOf(null to "全部").plus(MemoryCategory.entries.map { it to it.label }).forEach { (category, label) ->
+        listOf(null to s("全部")).plus(MemoryCategory.entries.map { it to it.label }).forEach { (category, label) ->
             val isSelected = category == selected
             Text(
-                text = label,
+                text = s(label),
                 fontSize = 12.sp,
                 color = if (isSelected) Color.White else QingJiGreenDark,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
@@ -323,8 +324,8 @@ private fun MemoryCard(
         )
 
         Text(
-            text = "更新于 ${formatDate(record.updatedAt)}" +
-                if (record.sourceRef.isBlank()) "" else " · 来源：对话 ${record.sourceRef.take(8)}",
+            text = s("更新于 ") + (formatDate(record.updatedAt)) +
+                if (record.sourceRef.isBlank()) "" else s(" · 来源：对话 ") + (record.sourceRef.take(8)),
             fontSize = 11.sp,
             color = TextSecondary,
             modifier = Modifier.padding(top = 4.dp)
@@ -337,13 +338,13 @@ private fun MemoryCard(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             if (record.truthType == MemoryTruth.INFERRED && record.status == MemoryStatus.ACTIVE) {
-                ActionText(text = "确认是事实", color = QingJiGreen, onClick = onConfirm)
+                ActionText(text = s("确认是事实"), color = QingJiGreen, onClick = onConfirm)
             }
             if (record.status == MemoryStatus.ACTIVE) {
-                ActionText(text = "纠正", color = QingJiGreenDark, onClick = onCorrect)
-                ActionText(text = "失效", color = TextSecondary, onClick = onInvalidate)
+                ActionText(text = s("纠正"), color = QingJiGreenDark, onClick = onCorrect)
+                ActionText(text = s("失效"), color = TextSecondary, onClick = onInvalidate)
             }
-            ActionText(text = "删除", color = DangerRed, onClick = onDelete)
+            ActionText(text = s("删除"), color = DangerRed, onClick = onDelete)
         }
     }
 }
@@ -351,7 +352,7 @@ private fun MemoryCard(
 @Composable
 private fun Badge(text: String, color: Color, background: Color) {
     Text(
-        text = text,
+        text = s(text),
         fontSize = 10.sp,
         color = color,
         modifier = Modifier
@@ -364,7 +365,7 @@ private fun Badge(text: String, color: Color, background: Color) {
 @Composable
 private fun ActionText(text: String, color: Color, onClick: () -> Unit) {
     Text(
-        text = text,
+        text = s(text),
         fontSize = 12.sp,
         color = color,
         modifier = Modifier

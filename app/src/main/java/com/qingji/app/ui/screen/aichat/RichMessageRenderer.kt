@@ -43,6 +43,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ChatMessageUi
+import com.qingji.app.ui.i18n.s
 
 /**
  * 阶段 C：按 messageType 分发的唯一入口。
@@ -161,7 +162,7 @@ fun RichMessageRenderer(
                     PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
                 } else {
                     RichPlaceholderCard(
-                        label = "计划建议", title = payload.title, summary = payload.summary, modifier = modifier
+                        label = s("计划建议"), title = payload.title, summary = payload.summary, modifier = modifier
                     )
                 }
             }
@@ -275,7 +276,7 @@ private fun RichPlaceholderCard(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = title.ifBlank { "AI 分析结果" },
+            text = title.ifBlank { s("AI 分析结果") },
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary

@@ -42,6 +42,8 @@ import com.qingji.app.ui.viewmodel.NudgeViewModel
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /** 静默时段三档：宽一点的是默认，关掉就是全天都可能提醒。 */
 private val SILENT_PRESETS = listOf(
@@ -71,7 +73,7 @@ fun NudgeScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = "管家提醒", onBack = onBack)
+        PageTopBar(title = s("管家提醒"), onBack = onBack)
 
         LazyColumn(
             modifier = Modifier
@@ -81,8 +83,8 @@ fun NudgeScreen(
         ) {
             item {
                 HintBox(
-                    text = "提醒全部由本地规则判断，不联网、不弹通知；只有你点「让管家看看」，" +
-                        "才会把这条提醒里的几个数字发给 AI。一天最多一条，同类提醒有冷却。"
+                    text = s("提醒全部由本地规则判断，不联网、不弹通知；只有你点「让管家看看」，") +
+                        s("才会把这条提醒里的几个数字发给 AI。一天最多一条，同类提醒有冷却。")
                 )
             }
 
@@ -97,13 +99,13 @@ fun NudgeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "主动提醒",
+                                text = s("主动提醒"),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = TextPrimary
                             )
                             Text(
-                                text = if (state.policy.enabled) "开着，进管家页时才判断" else "已关闭",
+                                text = if (state.policy.enabled) s("开着，进管家页时才判断") else s("已关闭"),
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -115,7 +117,7 @@ fun NudgeScreen(
                     }
 
                     Text(
-                        text = "每天最多几条",
+                        text = s("每天最多几条"),
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
@@ -123,7 +125,7 @@ fun NudgeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(1, 2).forEach { limit ->
                             Chip(
-                                text = "$limit 条",
+                                text = "" + (limit) + s(" 条"),
                                 selected = state.policy.dailyLimit == limit,
                                 enabled = state.policy.enabled,
                                 onClick = { vm.setDailyLimit(limit) }
@@ -132,7 +134,7 @@ fun NudgeScreen(
                     }
 
                     Text(
-                        text = "不打扰时段",
+                        text = s("不打扰时段"),
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 12.dp, bottom = 6.dp)
@@ -160,13 +162,13 @@ fun NudgeScreen(
                         .padding(14.dp)
                 ) {
                     Text(
-                        text = "哪几类可以提醒我",
+                        text = s("哪几类可以提醒我"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "关掉某一类只影响它自己，其它类不受影响。",
+                        text = s("关掉某一类只影响它自己，其它类不受影响。"),
                         fontSize = 11.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
@@ -206,7 +208,7 @@ fun NudgeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "最近的提醒",
+                        text = s("最近的提醒"),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
@@ -214,7 +216,7 @@ fun NudgeScreen(
                     )
                     if (state.history.isNotEmpty()) {
                         Text(
-                            text = "清空",
+                            text = s("清空"),
                             fontSize = 12.sp,
                             color = QingJiGreenDark,
                             modifier = Modifier
@@ -230,7 +232,7 @@ fun NudgeScreen(
             if (state.history.isEmpty()) {
                 item {
                     Text(
-                        text = "还没有发过提醒。晚上进管家页，如果今天确实缺记录或没练，才会出现。",
+                        text = s("还没有发过提醒。晚上进管家页，如果今天确实缺记录或没练，才会出现。"),
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(vertical = 6.dp)
@@ -252,28 +254,28 @@ fun NudgeScreen(
     deleteTarget?.let { record ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除这条记录？") },
-            text = { Text("只删历史，不影响提醒设置，也不影响你的饮食/训练数据。") },
+            title = { Text(s("删除这条记录？")) },
+            text = { Text(s("只删历史，不影响提醒设置，也不影响你的饮食/训练数据。")) },
             confirmButton = {
                 androidx.compose.material3.TextButton(
                     onClick = {
                         vm.deleteRecord(record)
                         deleteTarget = null
                     }
-                ) { Text("删除") }
+                ) { Text(s("删除")) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                androidx.compose.material3.TextButton(onClick = { deleteTarget = null }) { Text(s("取消")) }
             }
         )
     }
 }
 
 private fun kindHint(kind: NudgeKind): String = when (kind) {
-    NudgeKind.WEIGHT_DEVIATION -> "体重往目标反方向走，或两周没动（记录够多才判断）"
-    NudgeKind.PLAN_NOT_DONE -> "今天计划里有训练，但还没记训练"
-    NudgeKind.PROTEIN_LOW -> "吃了两餐以上，蛋白还差目标一大截"
-    NudgeKind.RECORD_INCOMPLETE -> "晚上八点后，今天几乎没记饮食"
+    NudgeKind.WEIGHT_DEVIATION -> sNow("体重往目标反方向走，或两周没动（记录够多才判断）")
+    NudgeKind.PLAN_NOT_DONE -> sNow("今天计划里有训练，但还没记训练")
+    NudgeKind.PROTEIN_LOW -> sNow("吃了两餐以上，蛋白还差目标一大截")
+    NudgeKind.RECORD_INCOMPLETE -> sNow("晚上八点后，今天几乎没记饮食")
 }
 
 @Composable
@@ -334,13 +336,13 @@ private fun HistoryRow(record: NudgeRecord, onDelete: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {}
             if (record.outcome != NudgeOutcome.SHOWN) {
                 Text(
-                    text = if (record.outcome == NudgeOutcome.ACTED) "已去看" else "已忽略",
+                    text = if (record.outcome == NudgeOutcome.ACTED) s("已去看") else s("已忽略"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
             }
             Text(
-                text = "删除",
+                text = s("删除"),
                 fontSize = 11.sp,
                 color = TextSecondary,
                 modifier = Modifier
