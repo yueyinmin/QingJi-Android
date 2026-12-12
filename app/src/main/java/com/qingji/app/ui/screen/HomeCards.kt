@@ -783,7 +783,7 @@ internal fun MealCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标
-                    val thumbPath = log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                    val thumbPath = androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
                     if (thumbPath != null) {
                         coil.compose.AsyncImage(
                             model = java.io.File(thumbPath),

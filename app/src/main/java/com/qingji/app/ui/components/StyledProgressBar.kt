@@ -86,17 +86,14 @@ fun StyledProgressBar(
     val animatedStyles = style != ProgressBarStyle.SIMPLE
     val needLoop = animationEnabled && resumed && animatedStyles && safe > 0f
     val phaseAnim = remember { Animatable(0f) }
-    var phase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(style, needLoop) {
         phaseAnim.stop()
         phaseAnim.snapTo(0f)
-        phase = 0f
         if (needLoop) {
             while (isActive) {
-                phaseAnim.animateTo(1f, tween(2800, easing = LinearEasing)) { phase = value }
+                phaseAnim.animateTo(1f, tween(2800, easing = LinearEasing))
                 phaseAnim.snapTo(0f)
-                phase = 0f
-            }
+                    }
         }
     }
 
@@ -147,12 +144,12 @@ fun StyledProgressBar(
 
         when (style) {
             ProgressBarStyle.SIMPLE -> drawPath(fillPath, color)
-            ProgressBarStyle.COMET -> drawComet(fw, h, phase, reusablePath, color)
-            ProgressBarStyle.SHIMMER -> drawShimmer(fillPath, fw, h, phase, color)
-            ProgressBarStyle.LIQUID -> drawLiquid(fw, h, phase, bubbles, color, reusablePath)
-            ProgressBarStyle.STRIPE -> drawStripe(fillPath, fw, h, phase, color, stripePath)
-            ProgressBarStyle.AURORA -> drawAurora(fillPath, fw, h, phase, color)
-            ProgressBarStyle.PULSE -> drawPulse(fw, h, phase, color, wavePath)
+            ProgressBarStyle.COMET -> drawComet(fw, h, phaseAnim.value, reusablePath, color)
+            ProgressBarStyle.SHIMMER -> drawShimmer(fillPath, fw, h, phaseAnim.value, color)
+            ProgressBarStyle.LIQUID -> drawLiquid(fw, h, phaseAnim.value, bubbles, color, reusablePath)
+            ProgressBarStyle.STRIPE -> drawStripe(fillPath, fw, h, phaseAnim.value, color, stripePath)
+            ProgressBarStyle.AURORA -> drawAurora(fillPath, fw, h, phaseAnim.value, color)
+            ProgressBarStyle.PULSE -> drawPulse(fw, h, phaseAnim.value, color, wavePath)
         }
     }
 }

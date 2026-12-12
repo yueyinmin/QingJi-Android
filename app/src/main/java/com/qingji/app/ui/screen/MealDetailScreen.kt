@@ -165,7 +165,7 @@ fun MealDetailScreen(
 
             // A1：顶部大图（本餐第一张存在的识别照片）
             val heroPath = state.logs.firstNotNullOfOrNull { log ->
-                log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() }
+                androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
             }
             if (heroPath != null) {
                 coil.compose.AsyncImage(
