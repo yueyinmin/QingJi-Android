@@ -1847,7 +1847,7 @@ class QingJiRepository(
         fun missingDates(has: (LocalDate) -> Boolean): String =
             days.filterNot(has).joinToString("、") { it.toString() }.ifBlank { "无" }
         return buildString {
-            append("【本周复盘】$from 到 $today（近7天）。")
+            append("【周报】本周复盘 $from 到 $today（近7天）。")
             append(profileFacts(profile, latestWeight?.weightKg, today))
             append(weightTrendFacts(weights, "本周"))
             append("【逐日数据】")

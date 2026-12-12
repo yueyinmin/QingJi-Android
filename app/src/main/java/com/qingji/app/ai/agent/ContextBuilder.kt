@@ -56,6 +56,7 @@ class ContextBuilder(
         val system = buildString {
             append(com.qingji.app.domain.ai.AiPromptLayers.CORE_SYSTEM).append("\n\n")
             append(com.qingji.app.domain.ai.AiPromptLayers.intent(intent?.type ?: request.taskType)).append("\n\n")
+            if (request.reviewMode) append(com.qingji.app.domain.ai.AiPromptLayers.REVIEW_RULE).append("\n\n")
             val domainPrompt = com.qingji.app.domain.ai.AiPromptLayers.domain(intent?.domains ?: emptySet())
             if (domainPrompt.isNotBlank()) append(domainPrompt).append("\n\n")
             append("当前日期：").append(request.date).append('\n')
