@@ -18,6 +18,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -1109,6 +1114,24 @@ fun QingJiAppRoot(
                 }
             }
         }
+
+        // 顶部渐变：内容上滑时在状态栏区域渐隐，不被状态栏硬切。
+        // 背景色渐变覆盖层，零离屏图层代价；不拦截触摸。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusBarTopDp + 48.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            PageBackground,
+                            PageBackground.copy(alpha = 0.85f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
 
         // barfx v4：悬浮底栏是 Overlay——盖在内容上层，不占布局槽。
         // 之前放在 bottomBar 槽里，Scaffold 给它让出一整块背景，Dock 两侧/下方
