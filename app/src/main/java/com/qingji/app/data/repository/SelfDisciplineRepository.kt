@@ -29,7 +29,7 @@ data class SelfDisciplineStats(
     val onTargetDays: Int,
     val deviationCount: Int,
     val streak: Int,
-    val urgeCount: Int,
+    val regretCount: Int,
     val totalCheckins: Int
 )
 
@@ -140,11 +140,64 @@ class SelfDisciplineRepository(
 
     suspend fun deleteCheckin(id: Long) = checkinDao.deleteById(id)
 
-    // ---------------- 冲动记录（SD-006） ----------------
+    // ---------------- 后悔药：冲动 / 破戒 / 补救 ----------------
 
     suspend fun addUrge(urge: SelfDisciplineUrgeEntity) = urgeDao.insert(urge)
     fun observeUrges(goalId: Long) = urgeDao.observeByGoal(goalId)
     suspend fun deleteUrge(id: Long) = urgeDao.deleteById(id)
+
+    suspend fun addRemedy(remedy: com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity) =
+        interventionDao.insert(remedy)
+    fun observeRemedies(goalId: Long) = interventionDao.observeByGoal(goalId)
+    suspend fun deleteRemedy(id: Long) = interventionDao.deleteById(id)
+
+    /**
+     * 后悔药·破戒（温柔容错，不归零）：只记一条破戒 + 当天偏离打卡，
+     * 不结束当前周期，累计天数与里程碑不清零。老版本 recordDeviation
+     * 结束周期的历史数据仍按周期原因统计，不受影响。
+     */
+    suspend fun recordLapse(
+        goalId: Long,
+        date: LocalDate,
+        triggers: String,
+        mood: String,
+        note: String
+    ): Long = db.withTransaction {
+        val safeDate = if (date.isAfter(LocalDate.now())) LocalDate.now() else date
+        val detail = buildString {
+            if (triggers.isNotBlank()) append("诱因：" + triggers.replace(",", "、"))
+            if (mood.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append("情绪：" + mood)
+            }
+            if (note.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(note)
+            }
+        }
+        val id = interventionDao.insert(
+            com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity(
+                goalId = goalId,
+                type = SelfDisciplineContracts.INTERVENTION_LAPSE,
+                occurredAt = safeDate.atTime(12, 0)
+                    .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                note = detail
+            )
+        )
+        if (checkinDao.getByDate(goalId, safeDate) == null) {
+            checkinDao.upsert(
+                SelfDisciplineCheckinEntity(
+                    goalId = goalId,
+                    localDate = safeDate,
+                    status = SelfDisciplineContracts.STATUS_OFF_TARGET,
+                    mood = mood,
+                    triggers = triggers,
+                    note = note
+                )
+            )
+        }
+        id
+    }
 
     // ---------------- 目标偏离（SD-007） ----------------
 
@@ -207,6 +260,7 @@ class SelfDisciplineRepository(
         val periods = periodDao.findAllByGoal(goalId)
         val checkins = checkinDao.findAll().filter { it.goalId == goalId }
         val urges = urgeDao.findAllByGoal(goalId)
+        val remedies = interventionDao.findAllByGoal(goalId)
         val active = periods.firstOrNull { it.status == SelfDisciplineContracts.PERIOD_ACTIVE }
         val recordedDates = checkins
             .filter { it.status != SelfDisciplineContracts.STATUS_SKIP }
@@ -220,9 +274,12 @@ class SelfDisciplineRepository(
             onTargetDays = SelfDisciplineEngine.onTargetDays(checkins.map { it.status }),
             // 偏离次数按「周期结束原因」算，而不是数 off_target 打卡：
             // 当天已有正常打卡时我们不会覆盖它，数打卡会漏掉这次偏离。
-            deviationCount = periods.count { it.endReason == SelfDisciplineContracts.REASON_DEVIATION },
+            deviationCount = periods.count { it.endReason == SelfDisciplineContracts.REASON_DEVIATION } +
+                remedies.count { it.type == SelfDisciplineContracts.INTERVENTION_LAPSE },
             streak = SelfDisciplineEngine.currentStreak(recordedDates),
-            urgeCount = urges.size,
+            // 后悔药次数 = 冲动 + 补救 + 破戒（偏离周期），三类统一口径
+            regretCount = urges.size + remedies.size +
+                periods.count { it.endReason == SelfDisciplineContracts.REASON_DEVIATION },
             totalCheckins = checkins.size
         )
     }

@@ -61,7 +61,7 @@ fun SelfDisciplineCheckinScreen(
     val goals by vm.goals.collectAsState(initial = emptyList())
     val goal = goals.firstOrNull { it.id == goalId }
     // 习惯养成/自定义：正向打卡，不套冲动管理表单
-    val habit = goal != null && !SelfDisciplineContracts.showsUrgeEntry(goal.goalType)
+    val habit = goal != null && !SelfDisciplineContracts.showsRegretEntry(goal.goalType)
 
     var date by remember { mutableStateOf(LocalDate.now()) }
     var status by remember { mutableStateOf(SelfDisciplineContracts.STATUS_ON_TARGET) }

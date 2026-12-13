@@ -154,12 +154,9 @@ object QingJiRoutes {
     /** 每日打卡。 */
     const val SelfDisciplineCheckin = "self_discipline_checkin/{goalId}"
     fun selfDisciplineCheckin(goalId: Long) = "self_discipline_checkin/$goalId"
-    /** 冲动记录。 */
-    const val SelfDisciplineUrge = "self_discipline_urge/{goalId}"
-    fun selfDisciplineUrge(goalId: Long) = "self_discipline_urge/$goalId"
-    /** 目标偏离。 */
-    const val SelfDisciplineDeviation = "self_discipline_deviation/{goalId}"
-    fun selfDisciplineDeviation(goalId: Long) = "self_discipline_deviation/$goalId"
+    /** 后悔药（冲动 / 破戒 / 补救）。 */
+    const val SelfDisciplineRegret = "self_discipline_regret/{goalId}"
+    fun selfDisciplineRegret(goalId: Long) = "self_discipline_regret/$goalId"
     /** 历史日历。 */
     const val SelfDisciplineHistory = "self_discipline_history/{goalId}"
     fun selfDisciplineHistory(goalId: Long) = "self_discipline_history/$goalId"
@@ -177,7 +174,7 @@ object QingJiRoutes {
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,
         Sleep,
         SelfDiscipline, SelfDisciplineGoals, SelfDisciplineGoalEdit, SelfDisciplineCheckin,
-        SelfDisciplineUrge, SelfDisciplineDeviation, SelfDisciplineHistory, SelfDisciplineSettings
+        SelfDisciplineRegret, SelfDisciplineHistory, SelfDisciplineSettings
     )
 
     /**

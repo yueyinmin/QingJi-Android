@@ -69,6 +69,7 @@ fun SelfDisciplineHistoryScreen(
     }
     val monthCheckins by checkinsFlow.collectAsState(initial = emptyList())
     val urges by remember(goalId) { vm.observeUrges(goalId) }.collectAsState(initial = emptyList())
+    val remedies by remember(goalId) { vm.observeRemedies(goalId) }.collectAsState(initial = emptyList())
     val periods by remember(goalId) { vm.observePeriods(goalId) }.collectAsState(initial = emptyList())
 
     // 偏离日期从「周期结束原因」取：当天即使有自己的打卡，也要显示成偏离色
@@ -76,12 +77,25 @@ fun SelfDisciplineHistoryScreen(
         it.endReason == SelfDisciplineContracts.REASON_DEVIATION && it.endAt != null
     }
 
+    // 月历热力：复用现有月历格子，颜色深浅随当天打卡次数（1 次浅、3 次以上最深）
     val dateColors: Map<LocalDate, Color> = buildMap {
         monthCheckins
             .filter { it.status != SelfDisciplineContracts.STATUS_SKIP }
-            .forEach { put(it.localDate, statusColorOf(it.status)) }
+            .forEach {
+                val alpha = when {
+                    it.count >= 3 -> 1f
+                    it.count == 2 -> 0.7f
+                    else -> 0.45f
+                }
+                put(it.localDate, statusColorOf(it.status).copy(alpha = alpha))
+            }
         deviationPeriods
             .mapNotNull { it.endAt }
+            .filter { YearMonth.from(it) == month }
+            .forEach { put(it, DangerRed) }
+        remedies
+            .filter { it.type == SelfDisciplineContracts.INTERVENTION_LAPSE }
+            .map { Instant.ofEpochMilli(it.occurredAt).atZone(ZoneId.systemDefault()).toLocalDate() }
             .filter { YearMonth.from(it) == month }
             .forEach { put(it, DangerRed) }
     }
@@ -130,7 +144,7 @@ fun SelfDisciplineHistoryScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    s("点日历上的任意一天，可以看当天的打卡和冲动记录。"),
+                    s("颜色越深当天打卡次数越多。点任意一天看打卡和后悔药记录。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary
                 )
@@ -145,6 +159,9 @@ fun SelfDisciplineHistoryScreen(
             date = day,
             checkin = monthCheckins.firstOrNull { it.localDate == day },
             urgesOfDay = urges.filter { it.localDate() == day },
+            remediesOfDay = remedies.filter {
+                Instant.ofEpochMilli(it.occurredAt).atZone(ZoneId.systemDefault()).toLocalDate() == day
+            },
             deviationPeriods = deviationPeriods.filter { it.endAt == day },
             isBeforeGoal = goalStart != null && day.isBefore(goalStart),
             onDismiss = { selectedDate = null }
@@ -169,6 +186,7 @@ private fun DayDetailSheet(
     date: LocalDate,
     checkin: SelfDisciplineCheckinEntity?,
     urgesOfDay: List<SelfDisciplineUrgeEntity>,
+    remediesOfDay: List<com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity> = emptyList(),
     deviationPeriods: List<com.qingji.app.data.local.entity.SelfDisciplinePeriodEntity>,
     isBeforeGoal: Boolean,
     onDismiss: () -> Unit
@@ -185,9 +203,9 @@ private fun DayDetailSheet(
         onConfirm = {},
         onDismiss = onDismiss
     ) {
-        if (checkin == null && urgesOfDay.isEmpty() && deviationPeriods.isEmpty()) {
+        if (checkin == null && urgesOfDay.isEmpty() && remediesOfDay.isEmpty() && deviationPeriods.isEmpty()) {
             Text(
-                if (isBeforeGoal) s("目标还没开始，这天不参与统计。") else s("这天没有打卡，也没有冲动记录。"),
+                if (isBeforeGoal) s("目标还没开始，这天不参与统计。") else s("这天没有打卡，也没有后悔药记录。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -231,6 +249,27 @@ private fun DayDetailSheet(
             if (checkin.note.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(s("备注：") + (checkin.note), fontSize = TextSizes.Body, color = TextSecondary)
+            }
+        }
+
+        if (remediesOfDay.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                s("这天的后悔药（") + (remediesOfDay.size) + s(" 次）"),
+                fontSize = TextSizes.Body,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            )
+            remediesOfDay.forEach { r ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (r.type == SelfDisciplineContracts.INTERVENTION_LAPSE)
+                        s("已经破戒") + if (r.note.isNotBlank()) " · " + r.note else ""
+                    else s("补救：") + s(r.type) +
+                        if (r.effective == true) s(" · 有效") else "",
+                    fontSize = TextSizes.Caption,
+                    color = TextSecondary
+                )
             }
         }
 

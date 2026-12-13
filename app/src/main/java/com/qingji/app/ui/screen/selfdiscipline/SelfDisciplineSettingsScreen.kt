@@ -209,7 +209,7 @@ fun SelfDisciplineSettingsScreen(
                             color = DangerRed
                         )
                         Text(
-                            s("删除全部目标、周期、打卡、冲动、设置、里程碑与应对记录"),
+                            s("删除全部目标、周期、打卡、后悔药、设置与里程碑记录"),
                             fontSize = TextSizes.Tiny,
                             color = TextSecondary
                         )
@@ -239,7 +239,7 @@ fun SelfDisciplineSettingsScreen(
             }
         ) {
             Text(
-                s("所有目标、周期、打卡、冲动、设置、里程碑与应对记录都会被删除，无法恢复。这个操作只影响自律管理模块，其他数据不受影响。"),
+                s("所有目标、周期、打卡、后悔药、设置与里程碑记录都会被删除，无法恢复。这个操作只影响自律管理模块，其他数据不受影响。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )

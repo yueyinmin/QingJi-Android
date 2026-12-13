@@ -101,8 +101,7 @@ import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineDashboardScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineGoalsScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineGoalEditScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineCheckinScreen
-import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineUrgeScreen
-import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineDeviationScreen
+import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineRegretScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineHistoryScreen
 import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineSettingsScreen
 import androidx.compose.foundation.background
@@ -1058,8 +1057,7 @@ fun QingJiAppRoot(
                             vm = selfDisciplineVm,
                             onOpenGoals = { navController.navigate(QingJiRoutes.SelfDisciplineGoals) },
                             onOpenCheckin = { id -> navController.navigate(QingJiRoutes.selfDisciplineCheckin(id)) },
-                            onOpenUrge = { id -> navController.navigate(QingJiRoutes.selfDisciplineUrge(id)) },
-                            onOpenDeviation = { id -> navController.navigate(QingJiRoutes.selfDisciplineDeviation(id)) },
+                            onOpenUrge = { id -> navController.navigate(QingJiRoutes.selfDisciplineRegret(id)) },
                             onOpenHistory = { id -> navController.navigate(QingJiRoutes.selfDisciplineHistory(id)) },
                             onOpenSettings = { navController.navigate(QingJiRoutes.SelfDisciplineSettings) }
                         )
@@ -1070,7 +1068,9 @@ fun QingJiAppRoot(
                             vm = selfDisciplineVm,
                             onCreate = { navController.navigate(QingJiRoutes.selfDisciplineGoalEdit(0L)) },
                             onEdit = { id -> navController.navigate(QingJiRoutes.selfDisciplineGoalEdit(id)) },
-                            onOpenCheckin = { id -> navController.navigate(QingJiRoutes.selfDisciplineCheckin(id)) }
+                            onOpenCheckin = { id -> navController.navigate(QingJiRoutes.selfDisciplineCheckin(id)) },
+                            onOpenRegret = { id -> navController.navigate(QingJiRoutes.selfDisciplineRegret(id)) },
+                            onOpenHistory = { id -> navController.navigate(QingJiRoutes.selfDisciplineHistory(id)) }
                         )
                     }
                     composable(
@@ -1099,20 +1099,10 @@ fun QingJiAppRoot(
                         )
                     }
                     composable(
-                        route = QingJiRoutes.SelfDisciplineUrge,
+                        route = QingJiRoutes.SelfDisciplineRegret,
                         arguments = listOf(navArgument("goalId") { type = NavType.LongType })
                     ) { entry ->
-                        SelfDisciplineUrgeScreen(
-                            goalId = entry.arguments?.getLong("goalId") ?: 0L,
-                            vm = selfDisciplineVm,
-                            onBack = { navController.popBackStack() }
-                        )
-                    }
-                    composable(
-                        route = QingJiRoutes.SelfDisciplineDeviation,
-                        arguments = listOf(navArgument("goalId") { type = NavType.LongType })
-                    ) { entry ->
-                        SelfDisciplineDeviationScreen(
+                        SelfDisciplineRegretScreen(
                             goalId = entry.arguments?.getLong("goalId") ?: 0L,
                             vm = selfDisciplineVm,
                             onBack = { navController.popBackStack() }

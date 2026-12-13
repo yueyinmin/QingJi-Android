@@ -1,5 +1,6 @@
 package com.qingji.app.ui
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -49,5 +50,19 @@ class SelfDisciplineHomeEntryTest {
         )
         assertTrue("目标列表应可暂停/恢复", goals.contains("vm.setGoalEnabled"))
         assertTrue("目标列表应可删除", goals.contains("vm.deleteGoal"))
+    }
+
+    @Test
+    fun regretKitUnifiedAndNoShortcutGrid() {
+        val dashboard = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/selfdiscipline/SelfDisciplineDashboardScreen.kt"
+        )
+        assertFalse("详情页不应再堆快捷功能格", dashboard.contains("快捷功能"))
+        assertTrue("详情页应有后悔药入口", dashboard.contains("后悔药"))
+        val goals = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/selfdiscipline/SelfDisciplineGoalsScreen.kt"
+        )
+        assertTrue("每个目标应可单独进后悔药", goals.contains("onRegret"))
+        assertTrue("每个目标应可单独打卡", goals.contains("onCheckin"))
     }
 }

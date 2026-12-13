@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity
 import com.qingji.app.data.local.entity.SelfDisciplineUrgeEntity
 import com.qingji.app.domain.SelfDisciplineContracts
 import com.qingji.app.ui.components.AppBottomSheet
@@ -50,30 +51,86 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.qingji.app.ui.i18n.s
 
 /**
- * 冲动记录（SD-006）。
- * 一天可以记多次；冲动 ≠ 目标偏离，记了不影响计时器，只是给统计和复盘留证据。
+ * 后悔药：冲动 / 破戒 / 补救统一入口（原「记一次冲动」+「目标偏离」合并）。
+ * 数据不新增表：冲动走 urge_logs、补救走 interventions、破戒走周期偏离。
+ * 冲动与补救不重置计时；只有破戒结束当前周期。
  */
+private sealed interface RegretItem {
+    val occurredAt: Long
+    val kind: String
+    data class Urge(val entity: SelfDisciplineUrgeEntity) : RegretItem {
+        override val occurredAt get() = entity.occurredAt
+        override val kind get() = SelfDisciplineContracts.REGRET_URGE
+    }
+    data class Remedy(val entity: SelfDisciplineInterventionEntity) : RegretItem {
+        override val occurredAt get() = entity.occurredAt
+        override val kind get() = SelfDisciplineContracts.REGRET_REMEDY
+    }
+    /** 破戒：新记录在 interventions（type=lapse），老记录是偏离结束的周期。 */
+    data class Lapse(
+        override val occurredAt: Long,
+        val detail: String,
+        val interventionId: Long? = null
+    ) : RegretItem {
+        override val kind get() = SelfDisciplineContracts.REGRET_LAPSE
+    }
+}
 @Composable
-fun SelfDisciplineUrgeScreen(
+fun SelfDisciplineRegretScreen(
     goalId: Long,
     vm: SelfDisciplineViewModel,
     onBack: () -> Unit
 ) {
     val urges by remember(goalId) { vm.observeUrges(goalId) }.collectAsState(initial = emptyList())
+    val remedies by remember(goalId) { vm.observeRemedies(goalId) }.collectAsState(initial = emptyList())
+    val periods by remember(goalId) { vm.observePeriods(goalId) }.collectAsState(initial = emptyList())
+    val checkins by remember(goalId) { vm.observeCheckins(goalId) }.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showSheet by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<SelfDisciplineUrgeEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<RegretItem?>(null) }
 
-    val sorted = urges.sortedByDescending { it.occurredAt }
+    val sorted = remember(urges, remedies, periods, checkins) {
+        val lapses = periods
+            .filter { it.endReason == SelfDisciplineContracts.REASON_DEVIATION && it.endAt != null }
+            .map { period ->
+                val day = checkins.firstOrNull { it.localDate == period.endAt }
+                val detail = buildString {
+                    val triggers = SelfDisciplineContracts.splitCsv(day?.triggers.orEmpty())
+                    if (triggers.isNotEmpty()) append(s("诱因：") + triggers.joinToString("、"))
+                    if (!day?.mood.isNullOrBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(s("情绪：") + day!!.mood)
+                    }
+                    if (!day?.note.isNullOrBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(day!!.note)
+                    }
+                }
+                RegretItem.Lapse(
+                    occurredAt = period.endAt!!.atStartOfDay(ZoneId.systemDefault())
+                        .toInstant().toEpochMilli(),
+                    detail = detail
+                )
+            }
+        val newLapses = remedies
+            .filter { it.type == SelfDisciplineContracts.INTERVENTION_LAPSE }
+            .map { RegretItem.Lapse(it.occurredAt, it.note, it.id) }
+        val remedyItems = remedies
+            .filter { it.type != SelfDisciplineContracts.INTERVENTION_LAPSE }
+            .map { RegretItem.Remedy(it) }
+        (urges.map { RegretItem.Urge(it) } + remedyItems + lapses + newLapses)
+            .sortedByDescending { it.occurredAt }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = s("冲动记录"),
+            title = s("后悔药"),
             onBack = onBack,
             actionText = s("记一次"),
             onAction = { showSheet = true }
@@ -85,18 +142,25 @@ fun SelfDisciplineUrgeScreen(
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
+            Text(
+                s("冲动来了记诱因和应对，已经破戒就记下来重新开始，补救了就记什么办法有效。"),
+                fontSize = TextSizes.Caption,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+            Spacer(Modifier.height(10.dp))
 
             if (sorted.isEmpty()) {
                 SectionCard {
                     Text(
-                        s("还没有冲动记录"),
+                        s("还没有后悔药记录"),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        s("冲动来的时候记一笔，写下诱因和用了什么办法，时间长了就能看出什么方式对你最有效。"),
+                        s("冲动、破戒、补救都记在这里。记下来不是认输，是给下一次留证据。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
@@ -110,16 +174,16 @@ fun SelfDisciplineUrgeScreen(
                             .padding(vertical = 12.dp),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Text(s("记下第一次冲动"), fontSize = TextSizes.Body, color = CardWhite)
+                        Text(s("记第一次"), fontSize = TextSizes.Body, color = CardWhite)
                     }
                 }
             } else {
-                sorted.forEach { urge ->
-                    UrgeCard(urge = urge, onDelete = { pendingDelete = urge })
+                sorted.forEach { item ->
+                    RegretCard(item = item, onDelete = { pendingDelete = item })
                     Spacer(Modifier.height(10.dp))
                 }
                 Text(
-                    s("共 ") + (sorted.size) + s(" 次。冲动记录不会重置计时，也不会被算作目标偏离。"),
+                    s("共 ") + (sorted.size) + s(" 次。破戒不归零：累计天数和里程碑都保留，记下来继续走。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -130,34 +194,28 @@ fun SelfDisciplineUrgeScreen(
     }
 
     if (showSheet) {
-        AddUrgeSheet(
+        AddRegretSheet(
+            goalId = goalId,
             vm = vm,
             onDismiss = { showSheet = false },
-            onSave = { intensity, trigger, coping, after, resolved, note ->
-                scope.launch {
-                    vm.addUrge(
-                        goalId = goalId,
-                        intensity = intensity,
-                        trigger = trigger,
-                        copingMethod = coping,
-                        intensityAfter = after,
-                        resolved = resolved,
-                        note = note
-                    )
-                    showSheet = false
-                }
-            }
+            onSaved = { showSheet = false }
         )
     }
 
-    pendingDelete?.let { urge ->
+    pendingDelete?.let { item ->
         AppDialog(
             title = s("删除这条记录？"),
             onDismiss = { pendingDelete = null },
             confirmText = s("删除"),
             danger = true,
             onConfirm = {
-                scope.launch { vm.deleteUrge(urge.id) }
+                scope.launch {
+                    when (item) {
+                        is RegretItem.Urge -> vm.deleteUrge(item.entity.id)
+                        is RegretItem.Remedy -> vm.deleteRemedy(item.entity.id)
+                        is RegretItem.Lapse -> item.interventionId?.let { vm.deleteRemedy(it) }
+                    }
+                }
                 pendingDelete = null
             }
         ) {
@@ -171,157 +229,293 @@ fun SelfDisciplineUrgeScreen(
 }
 
 @Composable
-private fun UrgeCard(urge: SelfDisciplineUrgeEntity, onDelete: () -> Unit) {
-    val time = remember(urge.occurredAt) {
-        Instant.ofEpochMilli(urge.occurredAt)
+private fun RegretCard(item: RegretItem, onDelete: () -> Unit) {
+    val time = remember(item.occurredAt) {
+        Instant.ofEpochMilli(item.occurredAt)
             .atZone(ZoneId.systemDefault())
             .toLocalDateTime()
             .format(DateTimeFormatter.ofPattern(if (com.qingji.app.ui.i18n.UiLang.current == "en") "MMM d HH:mm" else "M月d日 HH:mm", if (com.qingji.app.ui.i18n.UiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINA))
     }
+    val intensity = when (item) {
+        is RegretItem.Urge -> item.entity.intensity
+        is RegretItem.Remedy -> item.entity.beforeIntensity
+        is RegretItem.Lapse -> 0
+    }
+    val detail = when (item) {
+        is RegretItem.Urge -> buildString {
+            val u = item.entity
+            if (u.trigger.isNotBlank()) append(s("诱因：") + s(u.trigger))
+            if (u.copingMethod.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(s("应对：") + s(u.copingMethod))
+            }
+            if (u.intensityAfter > 0) {
+                if (isNotEmpty()) append(" · ")
+                append(s("之后：") + u.intensityAfter + s(" 级"))
+            }
+            if (u.resolved) {
+                if (isNotEmpty()) append(" · ")
+                append(s("已缓解"))
+            }
+        }
+        is RegretItem.Remedy -> buildString {
+            val r = item.entity
+            if (r.type.isNotBlank()) append(s("补救：") + s(r.type))
+            if (r.afterIntensity > 0) {
+                if (isNotEmpty()) append(" · ")
+                append(s("之后：") + r.afterIntensity + s(" 级"))
+            }
+            if (r.effective == true) {
+                if (isNotEmpty()) append(" · ")
+                append(s("有效"))
+            } else if (r.effective == false) {
+                if (isNotEmpty()) append(" · ")
+                append(s("没什么用"))
+            }
+        }
+        is RegretItem.Lapse -> item.detail.ifBlank { s("破戒不归零，累计保留，继续走。") }
+    }
+    val note = when (item) {
+        is RegretItem.Urge -> item.entity.note
+        is RegretItem.Remedy -> item.entity.note
+        is RegretItem.Lapse -> ""
+    }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                time,
-                fontSize = TextSizes.Body,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
+                s(SelfDisciplineContracts.REGRET_KIND_LABELS[item.kind] ?: item.kind),
+                fontSize = TextSizes.Tiny,
+                fontWeight = FontWeight.SemiBold,
+                color = if (item is RegretItem.Lapse) DangerRed else QingJiGreen,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Dimens.PillCorner))
+                    .background(if (item is RegretItem.Lapse) PageBackground else com.qingji.app.ui.theme.QingJiGreenLight)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             )
-            // 强度用 5 个小点表示，比数字直观
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                (1..SelfDisciplineContracts.URGE_MAX).forEach { n ->
-                    Box(
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (n <= urge.intensity) QingJiGreen else TextSecondary.copy(alpha = 0.25f))
-                    )
+            Spacer(Modifier.size(8.dp))
+            Text(time, fontSize = TextSizes.Body, fontWeight = FontWeight.Medium,
+                color = TextPrimary, modifier = Modifier.weight(1f))
+            if (intensity > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    (1..SelfDisciplineContracts.URGE_MAX).forEach { n ->
+                        Box(
+                            Modifier.size(7.dp).clip(CircleShape)
+                                .background(if (n <= intensity) QingJiGreen else TextSecondary.copy(alpha = 0.25f))
+                        )
+                    }
                 }
-            }
-        }
-        val detail = buildString {
-            if (urge.trigger.isNotBlank()) append(s("诱因：") + (urge.trigger))
-            if (urge.copingMethod.isNotBlank()) {
-                if (isNotEmpty()) append(" · ")
-                append(s("应对：") + (urge.copingMethod))
-            }
-            if (urge.intensityAfter > 0) {
-                if (isNotEmpty()) append(" · ")
-                append(s("之后：") + (urge.intensityAfter) + s(" 级"))
-            }
-            if (urge.resolved) {
-                if (isNotEmpty()) append(" · ")
-                append(s("已缓解"))
             }
         }
         if (detail.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(detail, fontSize = TextSizes.Caption, color = TextSecondary)
         }
-        if (urge.note.isNotBlank()) {
+        if (note.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            Text(urge.note, fontSize = TextSizes.Caption, color = TextSecondary)
+            Text(note, fontSize = TextSizes.Caption, color = TextSecondary)
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            s("删除"),
-            fontSize = TextSizes.Tiny,
-            color = DangerRed,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onDelete() }
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-        )
+        if (item !is RegretItem.Lapse || item.interventionId != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                s("删除"), fontSize = TextSizes.Tiny, color = DangerRed,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onDelete() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
 @Composable
-private fun AddUrgeSheet(
+private fun AddRegretSheet(
+    goalId: Long,
     vm: SelfDisciplineViewModel,
     onDismiss: () -> Unit,
-    onSave: (Int, String, String, Int, Boolean, String) -> Unit
+    onSaved: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    var kind by remember { mutableStateOf(SelfDisciplineContracts.REGRET_URGE) }
     var intensity by remember { mutableStateOf(3) }
     var trigger by remember { mutableStateOf("") }
+    var triggers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var coping by remember { mutableStateOf("") }
     var after by remember { mutableStateOf(0) }
     var resolved by remember { mutableStateOf(false) }
+    var mood by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf(LocalDate.now()) }
+    var showDateSheet by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val lapse = kind == SelfDisciplineContracts.REGRET_LAPSE
+    val remedy = kind == SelfDisciplineContracts.REGRET_REMEDY
 
     AppBottomSheet(
-        title = s("记一次冲动"),
-        subtitle = s("写下当下的情况，方便以后复盘"),
-        confirmText = s("保存"),
-        // 内容比半屏高，直接展开到内容高度，避免「保存」被裁到屏幕外
+        title = s("后悔药"),
+        subtitle = s("先选发生了什么，再记细节"),
+        confirmText = if (lapse) s("确认破戒") else s("保存"),
+        confirmEnabled = !saving,
         skipPartiallyExpanded = true,
-        onConfirm = { onSave(intensity, trigger, coping, after, resolved, note) },
+        onConfirm = {
+            if (!saving) {
+                saving = true
+                scope.launch {
+                    when (kind) {
+                        SelfDisciplineContracts.REGRET_LAPSE -> vm.recordLapse(
+                            goalId, date, triggers.toList(), mood, note
+                        )
+                        SelfDisciplineContracts.REGRET_REMEDY -> vm.addRemedy(
+                            goalId, coping, intensity, after, resolved, note
+                        )
+                        else -> vm.addUrge(
+                            goalId = goalId, intensity = intensity, trigger = trigger,
+                            copingMethod = coping, intensityAfter = after,
+                            resolved = resolved, note = note
+                        )
+                    }
+                    saving = false
+                    onSaved()
+                }
+            }
+        },
         onDismiss = onDismiss
     ) {
-        // 内容比一屏高时，按钮会被挤出屏幕；这里限高 + 可滚动，
-        // 保证「保存」永远在弹层底部看得见。
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 460.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-        Text(s("冲动程度"), fontSize = TextSizes.Body, color = TextPrimary)
-        Spacer(Modifier.height(8.dp))
-        LevelPicker(level = intensity, onSelect = { intensity = it })
-        Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelfDisciplineContracts.REGRET_KIND_LABELS.forEach { (value, label) ->
+                    val on = kind == value
+                    Text(
+                        s(label), fontSize = TextSizes.Body,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (on) CardWhite else TextPrimary,
+                        modifier = Modifier.weight(1f)
+                            .clip(RoundedCornerShape(Dimens.ItemCorner))
+                            .background(if (on) QingJiGreen else PageBackground)
+                            .clickable { kind = value }
+                            .padding(vertical = 10.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
 
-        Text(s("主要诱因"), fontSize = TextSizes.Body, color = TextPrimary)
-        Spacer(Modifier.height(8.dp))
-        EditableChips(
-            options = SelfDisciplineContracts.TRIGGERS,
-            selected = if (trigger.isBlank()) emptySet() else setOf(trigger),
-            onSelectedChange = { trigger = it.firstOrNull().orEmpty() },
-            customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
-            vm = vm,
-            single = true,
-            addLabel = s("新增诱因")
-        )
-        Spacer(Modifier.height(14.dp))
-
-        Text(s("采取的应对方式"), fontSize = TextSizes.Body, color = TextPrimary)
-        Spacer(Modifier.height(8.dp))
-        EditableChips(
-            options = SelfDisciplineContracts.COPING_METHODS,
-            selected = if (coping.isBlank()) emptySet() else setOf(coping),
-            onSelectedChange = { coping = it.firstOrNull().orEmpty() },
-            customKey = SelfDisciplineContracts.SETTING_CUSTOM_COPING,
-            vm = vm,
-            single = true,
-            addLabel = s("新增应对方式")
-        )
-        Spacer(Modifier.height(14.dp))
-
-        Text(s("应对后的冲动程度（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
-        Spacer(Modifier.height(8.dp))
-        LevelPicker(level = after, onSelect = { after = it }, allowClear = true)
-        Spacer(Modifier.height(14.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(s("是否缓解"), fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.weight(1f))
-            Switch(
-                checked = resolved,
-                onCheckedChange = { resolved = it },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = CardWhite,
-                    checkedTrackColor = QingJiGreen
+            if (lapse) {
+                Text(
+                    s("这不是失败，只是一次记录。破戒不归零：累计天数和里程碑都保留，记下来继续走。"),
+                    fontSize = TextSizes.Caption, color = TextSecondary
                 )
+                Spacer(Modifier.height(12.dp))
+                Text(s("发生日期"), fontSize = TextSizes.Body, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        .background(PageBackground)
+                        .clickable { showDateSheet = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(date.displayCn(includeYear = true), fontSize = TextSizes.Body,
+                        color = TextPrimary, modifier = Modifier.weight(1f))
+                    Text(s("修改"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(s("诱因（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                EditableChips(
+                    options = SelfDisciplineContracts.TRIGGERS,
+                    selected = triggers,
+                    onSelectedChange = { triggers = it },
+                    customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
+                    vm = vm, addLabel = s("新增诱因")
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(s("当时的情绪（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
+                Spacer(Modifier.height(8.dp))
+                EditableChips(
+                    options = SelfDisciplineContracts.MOODS,
+                    selected = if (mood.isBlank()) emptySet() else setOf(mood),
+                    onSelectedChange = { mood = it.firstOrNull().orEmpty() },
+                    customKey = SelfDisciplineContracts.SETTING_CUSTOM_MOODS,
+                    vm = vm, single = true, addLabel = s("新增情绪")
+                )
+            } else {
+                Text(
+                    if (remedy) s("补救前冲动程度") else s("冲动程度"),
+                    fontSize = TextSizes.Body, color = TextPrimary
+                )
+                Spacer(Modifier.height(8.dp))
+                LevelPicker(level = intensity, onSelect = { intensity = it })
+                Spacer(Modifier.height(14.dp))
+                if (!remedy) {
+                    Text(s("主要诱因"), fontSize = TextSizes.Body, color = TextPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    EditableChips(
+                        options = SelfDisciplineContracts.TRIGGERS,
+                        selected = if (trigger.isBlank()) emptySet() else setOf(trigger),
+                        onSelectedChange = { trigger = it.firstOrNull().orEmpty() },
+                        customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
+                        vm = vm, single = true, addLabel = s("新增诱因")
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
+                Text(
+                    if (remedy) s("用了什么补救办法") else s("采取的应对方式"),
+                    fontSize = TextSizes.Body, color = TextPrimary
+                )
+                Spacer(Modifier.height(8.dp))
+                EditableChips(
+                    options = SelfDisciplineContracts.COPING_METHODS,
+                    selected = if (coping.isBlank()) emptySet() else setOf(coping),
+                    onSelectedChange = { coping = it.firstOrNull().orEmpty() },
+                    customKey = SelfDisciplineContracts.SETTING_CUSTOM_COPING,
+                    vm = vm, single = true, addLabel = s("新增应对方式")
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (remedy) s("补救后冲动程度（可选）") else s("应对后的冲动程度（可选）"),
+                    fontSize = TextSizes.Body, color = TextPrimary
+                )
+                Spacer(Modifier.height(8.dp))
+                LevelPicker(level = after, onSelect = { after = it }, allowClear = true)
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (remedy) s("这个办法有效") else s("是否缓解"),
+                        fontSize = TextSizes.Body, color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = resolved,
+                        onCheckedChange = { resolved = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = CardWhite, checkedTrackColor = QingJiGreen
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            LabeledTextField(
+                label = s("备注（可选）"),
+                value = note,
+                onValueChange = { note = it },
+                hint = when {
+                    lapse -> s("发生了什么、下次可以怎么做")
+                    remedy -> s("补救之后感觉怎么样")
+                    else -> s("当时在做什么、怎么走出来的")
+                },
+                singleLine = false,
+                minLines = 2
             )
         }
-        Spacer(Modifier.height(14.dp))
+    }
 
-        LabeledTextField(
-            label = s("备注（可选）"),
-            value = note,
-            onValueChange = { note = it },
-            hint = s("当时在做什么、怎么走出来的"),
-            singleLine = false,
-            minLines = 2
+    if (showDateSheet) {
+        DatePickerSheet(
+            initial = date,
+            onPick = { date = it; showDateSheet = false },
+            onDismiss = { showDateSheet = false }
         )
-        }
     }
 }

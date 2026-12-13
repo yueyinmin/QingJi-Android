@@ -136,7 +136,7 @@ interface SelfDisciplineCheckinDao {
     suspend fun clearAll()
 }
 
-/** 自律管理：冲动记录 DAO。 */
+/** 自律管理：后悔药·冲动记录 DAO。 */
 @Dao
 interface SelfDisciplineUrgeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -208,14 +208,20 @@ interface SelfDisciplineMilestoneDao {
     suspend fun clearAll()
 }
 
-/** 自律管理：应对工具记录 DAO（P1 预留表，先建好）。 */
+/** 自律管理：后悔药·补救记录 DAO（复用应对工具表，不新增迁移）。 */
 @Dao
 interface SelfDisciplineInterventionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(intervention: SelfDisciplineInterventionEntity): Long
 
-    @Query("SELECT * FROM self_discipline_interventions WHERE goalId = :goalId")
+    @Query("SELECT * FROM self_discipline_interventions WHERE goalId = :goalId ORDER BY occurredAt DESC")
     fun observeByGoal(goalId: Long): Flow<List<SelfDisciplineInterventionEntity>>
+
+    @Query("SELECT * FROM self_discipline_interventions WHERE goalId = :goalId")
+    suspend fun findAllByGoal(goalId: Long): List<SelfDisciplineInterventionEntity>
+
+    @Query("DELETE FROM self_discipline_interventions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM self_discipline_interventions WHERE goalId = :goalId")
     suspend fun deleteByGoal(goalId: Long)

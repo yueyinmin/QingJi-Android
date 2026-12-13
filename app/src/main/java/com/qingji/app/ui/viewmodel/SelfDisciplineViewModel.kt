@@ -112,7 +112,7 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
         refreshPrimary()
     }
 
-    // ---------------- 打卡 / 冲动 / 偏离（SD-005/006/007） ----------------
+    // ---------------- 打卡 / 后悔药 ----------------
 
     /** 保存（同天覆盖）一条打卡。 */
     suspend fun saveCheckin(
@@ -190,7 +190,52 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
         refreshPrimary()
     }
 
-    /** 记录目标偏离，返回被结束的周期 id（用于撤销）。 */
+    fun observeRemedies(goalId: Long) = repo.observeRemedies(goalId)
+
+    /** 后悔药·补救：记一次补救动作（运动/散步/呼吸等）与效果。 */
+    suspend fun addRemedy(
+        goalId: Long,
+        method: String,
+        beforeIntensity: Int = 0,
+        afterIntensity: Int = 0,
+        effective: Boolean? = null,
+        note: String = ""
+    ) {
+        repo.addRemedy(
+            com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity(
+                goalId = goalId,
+                type = method,
+                occurredAt = System.currentTimeMillis(),
+                beforeIntensity = beforeIntensity,
+                afterIntensity = afterIntensity,
+                effective = effective,
+                note = note
+            )
+        )
+        refreshPrimary()
+    }
+
+    suspend fun deleteRemedy(id: Long) {
+        repo.deleteRemedy(id)
+        refreshPrimary()
+    }
+
+    /** 后悔药·破戒：不归零，周期继续。 */
+    suspend fun recordLapse(
+        goalId: Long,
+        date: LocalDate,
+        triggers: List<String> = emptyList(),
+        mood: String = "",
+        note: String = ""
+    ): Long {
+        val id = repo.recordLapse(
+            goalId, date, SelfDisciplineContracts.joinCsv(triggers), mood, note
+        )
+        refreshPrimary()
+        return id
+    }
+
+    /** 记录目标偏离（老路径，结束周期），返回被结束的周期 id（用于撤销）。 */
     suspend fun recordDeviation(
         goalId: Long,
         date: LocalDate,

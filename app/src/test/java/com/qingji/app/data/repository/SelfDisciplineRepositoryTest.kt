@@ -183,7 +183,7 @@ class SelfDisciplineRepositoryTest {
         val stats = repo.computeStats(id)
         assertEquals(0, stats.onTargetDays)
         assertEquals(0, stats.deviationCount)
-        assertEquals(0, stats.urgeCount)
+        assertEquals(0, stats.regretCount)
         assertEquals(0, stats.streak)
         assertEquals(1, stats.currentDays)
     }
@@ -286,5 +286,25 @@ class SelfDisciplineRepositoryTest {
         assertTrue(db.selfDisciplineInterventionDao().findAll().isEmpty())
         // 设置表确实被清（不是靠 deleteGoal 级联）
         assertNull(repo.getSetting(SelfDisciplineContracts.SETTING_DEFAULT_GOAL))
+    }
+
+    @Test
+    fun `后悔药破戒不归零周期继续且统计统一`() = runBlocking {
+        val id = repo.createGoal(goal(start = LocalDate.now().minusDays(9)))
+        repo.recordLapse(id, LocalDate.now(), "压力", "低落", "下次先散步")
+        repo.addRemedy(
+            com.qingji.app.data.local.entity.SelfDisciplineInterventionEntity(
+                goalId = id, type = "散步", occurredAt = System.currentTimeMillis(),
+                beforeIntensity = 4, afterIntensity = 2, effective = true
+            )
+        )
+        val stats = repo.computeStats(id)
+        // 破戒不结束周期：累计 10 天不清零
+        assertEquals(10, stats.currentDays)
+        assertEquals(1, stats.deviationCount)
+        // 后悔药 = 破戒 1 + 补救 1
+        assertEquals(2, stats.regretCount)
+        assertEquals(1, repo.observePeriods(id).first()
+            .count { it.status == SelfDisciplineContracts.PERIOD_ACTIVE })
     }
 }

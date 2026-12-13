@@ -50,7 +50,7 @@ import com.qingji.app.ui.i18n.s
 
 /**
  * 自律管理首页 Dashboard（SD-002）。
- * 顶栏「自律管理」+ 目标入口；无目标时引导设定；有目标时展示计时 / 今日 / 快捷 / 成长。
+ * 顶栏「自律管理」+ 目标入口；无目标时引导设定；有目标时展示计时 / 今日 / 成长。
  * 按工单要求保持紧凑：默认只放计时、今日状态和入口，不堆说明小字。
  */
 @Composable
@@ -60,7 +60,6 @@ fun SelfDisciplineDashboardScreen(
     onOpenGoals: () -> Unit,
     onOpenCheckin: (Long) -> Unit,
     onOpenUrge: (Long) -> Unit,
-    onOpenDeviation: (Long) -> Unit,
     onOpenHistory: (Long) -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -111,7 +110,7 @@ fun SelfDisciplineDashboardScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        s("设定一个想管理的行为目标，每天记录、冲动时干预，慢慢建立更好的习惯。"),
+                        s("设定一个想管理的行为目标，每天打卡，冲动或破戒时用后悔药补救，慢慢建立更好的习惯。"),
                         fontSize = TextSizes.Body,
                         color = TextSecondary
                     )
@@ -146,6 +145,11 @@ fun SelfDisciplineDashboardScreen(
                         )
                     }
                     Spacer(Modifier.height(10.dp))
+                    Text(
+                        s("里程碑（破戒不归零，累计不清零）"),
+                        fontSize = TextSizes.Tiny, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
                     MilestoneTimeline(currentDays = stats.currentDays)
                 }
                 Spacer(Modifier.height(12.dp))
@@ -246,9 +250,9 @@ fun SelfDisciplineDashboardScreen(
                             verticalPadding = 10.dp,
                             onClick = { onOpenCheckin(goal.id) }
                         )
-                        if (com.qingji.app.domain.SelfDisciplineContracts.showsUrgeEntry(goal.goalType)) {
+                        if (com.qingji.app.domain.SelfDisciplineContracts.showsRegretEntry(goal.goalType)) {
                             QuickTile(
-                                label = s("记冲动"),
+                                label = s("后悔药"),
                                 modifier = Modifier.weight(1f),
                                 verticalPadding = 10.dp,
                                 onClick = { onOpenUrge(goal.id) }
@@ -258,36 +262,7 @@ fun SelfDisciplineDashboardScreen(
                 }
                 Spacer(Modifier.height(12.dp))
 
-                // C. 快捷功能
-                SectionCard {
-                    Text(
-                        s("快捷功能"),
-                        fontSize = TextSizes.CardTitle,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    val showsUrge = com.qingji.app.domain.SelfDisciplineContracts
-                        .showsUrgeEntry(goal.goalType)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile(s("每日打卡"), Modifier.weight(1f)) { onOpenCheckin(goal.id) }
-                        if (showsUrge) {
-                            QuickTile(s("冲动记录"), Modifier.weight(1f)) { onOpenUrge(goal.id) }
-                        } else {
-                            QuickTile(s("历史记录"), Modifier.weight(1f)) { onOpenHistory(goal.id) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuickTile(s("目标偏离"), Modifier.weight(1f)) { onOpenDeviation(goal.id) }
-                        if (showsUrge) {
-                            QuickTile(s("历史记录"), Modifier.weight(1f)) { onOpenHistory(goal.id) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // D. 成长统计 + 最近 7 天
+                // C. 成长统计 + 最近 7 天（历史入口收进卡内，不再堆快捷格）
                 SectionCard {
                     Text(
                         s("成长统计"),
@@ -306,9 +281,19 @@ fun SelfDisciplineDashboardScreen(
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         GrowthItem("${stats.deviationCount}", s("偏离次数"), Modifier.weight(1f))
-                        GrowthItem("${stats.urgeCount}", s("冲动次数"), Modifier.weight(1f))
+                        GrowthItem("${stats.regretCount}", s("后悔药"), Modifier.weight(1f))
                         GrowthItem("${stats.streak}", s("连续记录"), Modifier.weight(1f))
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        s("历史记录 ›"),
+                        fontSize = TextSizes.Caption,
+                        color = QingJiGreen,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenHistory(goal.id) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -349,7 +334,16 @@ private fun RecentSevenDays(
                             .size(16.dp)
                             .clip(CircleShape)
                             // 未记录画浅灰实心点，和「暂不记录」的深灰也能区分
-                            .background(if (status == null) DividerColor.copy(alpha = 0.35f) else statusColorOf(status))
+                            .background(
+                                if (status == null) DividerColor.copy(alpha = 0.35f)
+                                else statusColorOf(status).copy(
+                                    alpha = when {
+                                        (byDate[d]?.count ?: 1) >= 3 -> 1f
+                                        (byDate[d]?.count ?: 1) == 2 -> 0.7f
+                                        else -> 0.45f
+                                    }
+                                )
+                            )
                     )
                     Spacer(Modifier.height(4.dp))
                     Text("${d.dayOfMonth}", fontSize = TextSizes.Tiny, color = TextSecondary)
@@ -359,7 +353,7 @@ private fun RecentSevenDays(
     }
 }
 
-/** 浅绿底的整块按钮。快捷功能用 14dp 内边距，行内并列的操作按钮用 10dp 更扁。 */
+/** 浅绿底的整块按钮，今日记录行内并列用。 */
 @Composable
 private fun QuickTile(
     label: String,

@@ -57,7 +57,9 @@ fun SelfDisciplineGoalsScreen(
     vm: SelfDisciplineViewModel,
     onCreate: () -> Unit,
     onEdit: (Long) -> Unit,
-    onOpenCheckin: (Long) -> Unit
+    onOpenCheckin: (Long) -> Unit,
+    onOpenRegret: (Long) -> Unit,
+    onOpenHistory: (Long) -> Unit
 ) {
     val goals by vm.goals.collectAsState(initial = emptyList())
     val primary by vm.primaryGoal.collectAsState()
@@ -103,6 +105,8 @@ fun SelfDisciplineGoalsScreen(
                         goal = goal,
                         isPrimary = primary?.id == goal.id,
                         onCheckin = { onOpenCheckin(goal.id) },
+                        onRegret = { onOpenRegret(goal.id) },
+                        onHistory = { onOpenHistory(goal.id) },
                         onSetPrimary = { scope.launch { vm.setPrimaryGoal(goal.id) } },
                         onToggleEnabled = { scope.launch { vm.setGoalEnabled(goal.id, !goal.isEnabled) } },
                         onEdit = { onEdit(goal.id) },
@@ -133,7 +137,7 @@ fun SelfDisciplineGoalsScreen(
             }
         ) {
             Text(
-                s("这个目标名下的所有周期、打卡、冲动记录都会一起删除，无法恢复。"),
+                s("这个目标名下的所有周期、打卡、后悔药记录都会一起删除，无法恢复。"),
                 fontSize = TextSizes.Body,
                 color = TextSecondary
             )
@@ -147,6 +151,8 @@ private fun GoalCard(
     goal: SelfDisciplineGoalEntity,
     isPrimary: Boolean,
     onCheckin: () -> Unit,
+    onRegret: () -> Unit,
+    onHistory: () -> Unit,
     onSetPrimary: () -> Unit,
     onToggleEnabled: () -> Unit,
     onEdit: () -> Unit,
@@ -212,8 +218,16 @@ private fun GoalCard(
             Text(s("首页突出显示"), fontSize = TextSizes.Tiny, color = QingJiGreen)
         }
         Spacer(Modifier.height(10.dp))
+        // 第一行：每个目标自己的日常入口（单独打卡 / 后悔药 / 历史）
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GoalAction(s("去打卡"), QingJiGreen, onCheckin)
+            GoalAction(s("打卡"), QingJiGreen, onCheckin)
+            if (SelfDisciplineContracts.showsRegretEntry(goal.goalType)) {
+                GoalAction(s("后悔药"), QingJiGreen, onRegret)
+            }
+            GoalAction(s("历史记录"), QingJiGreen, onHistory)
+        }
+        // 第二行：管理动作，与日常入口分开，不挤在一行
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (goal.isEnabled && !isPrimary) GoalAction(s("设为首页"), QingJiGreen, onSetPrimary)
             GoalAction(if (goal.isEnabled) s("暂停") else s("恢复"), QingJiGreen, onToggleEnabled)
             GoalAction(s("编辑"), QingJiGreen, onEdit)

@@ -52,6 +52,20 @@ object SelfDisciplineContracts {
     /** 应对方式（多选）。 */
     val COPING_METHODS = listOf("运动", "散步", "休息", "呼吸练习", "转移注意力", "其他")
 
+    // ---------- 后悔药（冲动 / 破戒 / 补救统一入口） ----------
+    const val REGRET_URGE = "urge"     // 冲动来了：记诱因与应对，不重置周期
+    const val REGRET_LAPSE = "lapse"   // 已经破戒：结束当前周期（原目标偏离）
+    const val REGRET_REMEDY = "remedy" // 补救一下：记补救动作与效果
+
+    /** 破戒记录在 interventions 表的 type（复用现表，不新增迁移）。 */
+    const val INTERVENTION_LAPSE = "lapse"
+
+    val REGRET_KIND_LABELS = mapOf(
+        REGRET_URGE to "冲动来了",
+        REGRET_LAPSE to "已经破戒",
+        REGRET_REMEDY to "补救一下"
+    )
+
     /** 冲动程度范围。 */
     const val URGE_MIN = 1
     const val URGE_MAX = 5
@@ -66,11 +80,11 @@ object SelfDisciplineContracts {
     const val SETTING_CUSTOM_MOODS = "custom_moods"
 
     /**
-     * 冲动记录只属于戒除类目标（减少色情内容 / 管理个人行为）。
-     * 习惯养成与自定义目标（如八部金刚功）不显示「记一次冲动」入口，
+     * 后悔药只属于戒除类目标（减少色情内容 / 管理个人行为）。
+     * 习惯养成与自定义目标（如八部金刚功）不显示后悔药入口，
      * 避免正向习惯被冲动管理框架绑住（酷安用户反馈）。
      */
-    fun showsUrgeEntry(goalType: String): Boolean =
+    fun showsRegretEntry(goalType: String): Boolean =
         goalType == GOAL_PORN || goalType == GOAL_BEHAVIOR
 
     /** 把逗号分隔的多选字符串拆成列表。 */
