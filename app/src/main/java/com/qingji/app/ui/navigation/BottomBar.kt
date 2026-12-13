@@ -139,7 +139,18 @@ private const val NormalTabWeight = 1f
 // 窄屏保底：选中槽位目标宽（胶囊 76dp + 2dp 呼吸位 + 1dp 抗锯齿余量）与其权重上限（v12.2）。
 // 78 实测会掉到 75.8dp（差 1 像素），抬到 79 后稳定落在 76.6dp。
 private const val PillTargetSlot = 79f
+
+/**
+ * 英文标签比两个汉字宽得多（Progress 13sp 约 58dp，图标+间距+文字约 85dp），
+ * 仍按中文 79dp 槽位算就会截成「Progre」。英文选中槽位目标放宽到 96dp，
+ * 胶囊封顶同步放宽；窄屏权重封顶时再靠字号自适应兜底（见 labelFontSize）。
+ */
+private const val PillTargetSlotEn = 96f
+private val PillMaxWidthEn = 96.dp
 private const val MaxSelectedTabWeight = 2.8f
+
+internal fun dockPillTargetSlot(isEnglish: Boolean): Float =
+    if (isEnglish) PillTargetSlotEn else PillTargetSlot
 
 /** 选中态展开动画统一 200ms（工单要求保留原节奏）。 */
 private const val SelectMotionMs = 200
@@ -342,19 +353,23 @@ private fun FloatingBarSlots(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(DockHeight)) {
         // 窄屏（<360dp）先收留白与间距，再压按钮宽度；图标和文字一律不缩。
         val narrow = maxWidth < 360.dp
+        val isEnglish = com.qingji.app.ui.i18n.LocalUiLang.current == "en"
         val hPad = if (narrow) DockHorizontalPaddingNarrow else DockHorizontalPadding
-        val addWidth = (if (narrow) AddButtonWidthNarrow else AddButtonWidth) +
-            if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") 14.dp else 0.dp
+        // 英文「Quick add」在原按钮宽内放得下，不再额外加宽——
+        // 多出来的宽度要留给更长的英文导航标签（Progress），否则选中项被截断。
+        val addWidth = if (narrow) AddButtonWidthNarrow else AddButtonWidth
         val gap = if (narrow) AddButtonGapNarrow else AddButtonGap
 
         // 四个槽位能分到的总宽（按钮和间距已经扣掉）。
         val tabArea = maxWidth - hPad * 2 - addWidth - gap
-        val selWeight = selectedTabWeightFor(tabArea, tabs.size - 1)
+        val selWeight = selectedTabWeightFor(tabArea, tabs.size - 1, dockPillTargetSlot(isEnglish))
         // 每个槽位「被选中时」的宽度都是同一个值，所以胶囊宽度是常量 —— 不需要宽度动画。
         // 宽度一变就要重新测量，那正是旧版每帧卡顿的来源之一。
         val slotW = tabArea * selWeight / (selWeight + (tabs.size - 1))
-        val pillW = minOf(PillMaxWidth, slotW - 2.dp)
+        val pillW = minOf(if (isEnglish) PillMaxWidthEn else PillMaxWidth, slotW - 2.dp)
             .coerceAtLeast(minOf(PillContentWidth, slotW))
+        // 极窄屏权重封顶后槽位仍不够宽时，英文标签字号自适应缩小，保证整词可见不截断。
+        val labelFontSize = if (isEnglish && slotW < 92.dp) 11.sp else 13.sp
 
         val tabAreaPx = with(density) { tabArea.toPx() }
         val pillWPx = with(density) { pillW.toPx() }
@@ -471,6 +486,7 @@ private fun FloatingBarSlots(
                         // 由同一帧的同一组状态驱动 —— 不会再出现「图标已选中、背景还是灰色」。
                         pressed = pressedIndex == i && !dragging,
                         preview = dragging && previewIndex == i && i != activeIndex,
+                        labelFontSize = labelFontSize,
                         pillContent = pillContent,
                         onClick = {
                             if (suppressClick) suppressClick = false else onTabSelected(tab)
@@ -677,10 +693,14 @@ private suspend fun AwaitPointerEventScope.awaitDockLongPress(
  * 「选中槽位刚好 78dp（76 + 2dp 呼吸位）」反推权重，上限 2.8，其余槽位仍是 1。
  * 412dp 及以上算出来的权重本来就 ≤1.5，等于原样保持工单值，宽屏行为零变化。
  */
-private fun selectedTabWeightFor(tabArea: Dp, normalCount: Int): Float {
+internal fun selectedTabWeightFor(
+    tabArea: Dp,
+    normalCount: Int,
+    targetSlot: Float = PillTargetSlot
+): Float {
     if (normalCount <= 0) return SelectedTabWeight
-    if (tabArea.value <= PillTargetSlot) return MaxSelectedTabWeight
-    val need = normalCount * PillTargetSlot / (tabArea.value - PillTargetSlot)
+    if (tabArea.value <= targetSlot) return MaxSelectedTabWeight
+    val need = normalCount * targetSlot / (tabArea.value - targetSlot)
     return need.coerceIn(SelectedTabWeight, MaxSelectedTabWeight)
 }
 
@@ -707,6 +727,7 @@ private fun FloatingTabItem(
     pressed: Boolean,
     /** 拖动中经过且不是当前页：明确的预选反馈，刻意区别于最终选中的宽胶囊。 */
     preview: Boolean,
+    labelFontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     pillContent: Color,
     onClick: () -> Unit
 ) {
@@ -775,11 +796,12 @@ private fun FloatingTabItem(
                     Spacer(Modifier.width(PillIconTextGap))
                     Text(
                         text = com.qingji.app.ui.i18n.s(tab.label),
-                        fontSize = 13.sp,
+                        fontSize = labelFontSize,
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = tint,
                         maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.graphicsLayer { alpha = labelAlpha.value }
                     )
                 }
@@ -945,6 +967,8 @@ private fun BarTabItem(
             lineHeight = 16.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = tint,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(top = 2.dp)
         )
     }
