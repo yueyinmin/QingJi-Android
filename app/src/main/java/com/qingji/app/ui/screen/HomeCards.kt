@@ -786,24 +786,24 @@ internal fun MealCard(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标
+                    // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标；两者同为 44dp/12dp 圆角，行高与左边缘对齐
                     val thumbPath = androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
                     if (thumbPath != null) {
                         coil.compose.AsyncImage(
                             model = java.io.File(thumbPath),
                             contentDescription = s("食物照片"),
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(PageBackground),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { s("未命名食物") }), fontSize = 15.sp)
+                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { s("未命名食物") }), fontSize = 22.sp)
                         }
                     }
                     Spacer(Modifier.size(8.dp))
