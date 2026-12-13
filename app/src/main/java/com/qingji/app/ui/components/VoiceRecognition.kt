@@ -95,10 +95,8 @@ fun recognitionServiceCandidates(context: Context): List<ComponentName?> {
         }
     }.getOrDefault(emptyList())
     val default = runCatching {
-        Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.VOICE_RECOGNITION_SERVICE
-        )
+        // Settings.Secure.VOICE_RECOGNITION_SERVICE 是隐藏常量，用字面键名读
+        Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
     }.getOrNull()
     return VoiceRecognitionRules.orderCandidates(default, registered)
         .map { it?.let(ComponentName::unflattenFromString) }
