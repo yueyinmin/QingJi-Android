@@ -109,8 +109,10 @@ internal object MigrationSchemaHarness {
 
         val actualTables = mutableSetOf<String>()
         db.query(
+            // android_metadata 是 Android SQLiteOpenHelper 自建的框架表，Room 校验同样忽略
             "SELECT name FROM sqlite_master WHERE type='table' " +
-                "AND name NOT LIKE 'sqlite_%' AND name <> 'room_master_table'"
+                "AND name NOT LIKE 'sqlite_%' AND name <> 'room_master_table' " +
+                "AND name <> 'android_metadata'"
         ).use { cursor ->
             while (cursor.moveToNext()) actualTables.add(cursor.getString(0))
         }
