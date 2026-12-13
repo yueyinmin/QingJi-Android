@@ -34,6 +34,7 @@ import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfacePrimary
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -91,7 +92,7 @@ internal fun ProgressPhotoCard(
                         color = QingJiGreenDark,
                         modifier = Modifier
                             .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .background(Color.White)
+                            .background(SurfacePrimary)
                             .border(1.dp, QingJiGreenDark, RoundedCornerShape(Dimens.TinyCorner))
                             .pressable { onViewAll() }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
