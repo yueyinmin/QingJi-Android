@@ -203,30 +203,30 @@ fun HealthDataCenterScreen(
                     Text(s("共 ") + (recordCount) + s(" 条记录"), fontSize = 11.sp, color = TextSecondary)
                 }
                 Spacer(Modifier.height(8.dp))
-                if (metrics.isEmpty() || today?.hasAny != true) {
-                    Text(s("今日暂无数据，同步到新数据后这里会显示步数、距离等。"), fontSize = 12.sp, color = TextSecondary)
-                } else {
-                    metrics.chunked(2).forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowItems.forEach { item ->
-                                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                                    Text(s(item.label), fontSize = 12.sp, color = TextSecondary)
-                                    Text(
-                                        item.value,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (item.granted) TextPrimary else TextSecondary
-                                    )
-                                    if (item.source.isNotBlank()) {
-                                        Text(
-                                            shortSource(item.source),
-                                            fontSize = 9.sp, color = TextSecondary
-                                        )
-                                    }
+                if (today?.hasAny != true) {
+                    Text(s("今日暂无数据，同步到新数据后这里会显示步数、距离等。"), fontSize = 11.sp, color = TextSecondary)
+                    Spacer(Modifier.height(4.dp))
+                }
+                // 暂无项保留展示（告诉用户这项没数据），三列紧凑排版不占满屏
+                metrics.chunked(3).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowItems.forEach { item ->
+                            val empty = item.value == s("暂无") || !item.granted
+                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Text(s(item.label), fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+                                Text(
+                                    item.value,
+                                    fontSize = if (empty) 12.sp else 15.sp,
+                                    fontWeight = if (empty) FontWeight.Normal else FontWeight.SemiBold,
+                                    color = if (empty) TextSecondary else TextPrimary,
+                                    maxLines = 1
+                                )
+                                if (item.source.isNotBlank()) {
+                                    Text(shortSource(item.source), fontSize = 9.sp, color = TextSecondary, maxLines = 1)
                                 }
                             }
-                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
                         }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -239,7 +239,7 @@ fun HealthDataCenterScreen(
                     Spacer(Modifier.height(10.dp))
                     val maxSteps = (week.maxOfOrNull { it.steps } ?: 1L).coerceAtLeast(1L)
                     Row(
-                        Modifier.fillMaxWidth().height(110.dp),
+                        Modifier.fillMaxWidth().height(126.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -251,19 +251,19 @@ fun HealthDataCenterScreen(
                             ) {
                                 Text(
                                     if (agg.steps > 0) "%,d".format(agg.steps) else "0",
-                                    fontSize = 10.sp, color = TextPrimary,
+                                    fontSize = 9.sp, color = TextPrimary,
                                     fontWeight = FontWeight.SemiBold, maxLines = 1
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Box(
                                     Modifier
                                         .fillMaxWidth()
-                                        .height((4 + (agg.steps.toFloat() / maxSteps) * 64).dp)
+                                        .height((4 + (agg.steps.toFloat() / maxSteps) * 56).dp)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(QingJiGreenDark)
                                 )
                                 Spacer(Modifier.height(4.dp))
-                                Text(vm.weekLabel(agg).takeLast(5), fontSize = 10.sp, color = TextSecondary)
+                                Text(vm.weekLabel(agg).takeLast(5), fontSize = 9.sp, color = TextSecondary, maxLines = 1)
                             }
                         }
                     }
