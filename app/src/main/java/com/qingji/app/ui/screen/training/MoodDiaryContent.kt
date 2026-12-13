@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -114,14 +115,18 @@ fun MoodDiaryContent(
     var queryDate by remember { mutableStateOf(com.qingji.app.domain.AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // 一天可能写多篇，取当天最高的那次评分（和原来近 30 天格子同一套规则）
+    // 一天可能写多篇，取当天最高的那次评分；未评分（0）不算心情记录，
+    // 否则月历着色、本月篇数/平均/连续天数会被没评的心情日记污染。
     val ratingByDate = remember(diaries) {
-        diaries.groupBy { it.date }.mapValues { (_, list) -> list.maxOf { it.rating } }
+        diaries.filter { it.rating in 1..5 }
+            .groupBy { it.date }.mapValues { (_, list) -> list.maxOf { it.rating } }
     }
-    val monthDiaries = diaries.filter { YearMonth.from(it.date) == month }
-    val avgRating = if (monthDiaries.isEmpty()) 0.0
-    else monthDiaries.map { it.rating }.average()
-    val streak = remember(diaries) { currentStreak(ratingByDate.keys) }
+    val moodStats = remember(diaries, month) {
+        DiaryRules.moodStats(
+            diaries.map { it.date to it.rating }, month,
+            com.qingji.app.domain.AppClock.today()
+        )
+    }
 
     // 主人 2026-11-13 要求：日历里的灰色块去掉。没写日记的日子不再铺灰色底，
     // 只给当天真的有记录的日子着色；没记录的日子就是透明底 + 普通数字。
@@ -157,14 +162,24 @@ fun MoodDiaryContent(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (selected) QingJiGreenLight else PageBackground)
-                                .clickable { picked = rating }
+                                // 五档柔和分色底（红→橙→黄→浅绿→绿，与像素月历同色系），
+                                // 不再五块灰底配黄脸；选中加深底色 + 同色描边，一眼分清。
+                                .background(moodTileColor(rating, selected))
+                                .then(
+                                    if (selected) Modifier.border(
+                                        1.5.dp, moodPixelColor(rating), RoundedCornerShape(12.dp)
+                                    ) else Modifier
+                                )
+                                // 点脸即存：旧版只改本地预选、还要再点「记下心情」，
+                                // 选中态看起来像已记录，本月统计却还是 0。
+                                .clickable { picked = rating; onQuickMood(rating) }
                                 .padding(vertical = 8.dp)
                         ) {
                             Text(faces[rating - 1], fontSize = 22.sp)
                             Text(s(DiaryRules.moodLabelKey(rating)),
                                 fontSize = TextSizes.Tiny,
-                                color = if (selected) QingJiGreen else TextSecondary)
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) moodPixelColor(rating) else TextSecondary)
                         }
                     }
                 }
@@ -175,7 +190,11 @@ fun MoodDiaryContent(
                 }
                 Spacer(Modifier.height(10.dp))
                 DiaryPrimaryButton(
-                    if (todayRating > 0) s("更新今天心情") else s("记下心情")
+                    when {
+                        todayRating > 0 && picked == todayRating -> s("已记下今天心情")
+                        todayRating > 0 -> s("更新今天心情")
+                        else -> s("记下心情")
+                    }
                 ) { if (picked in 1..5) onQuickMood(picked) }
             }
             Spacer(Modifier.height(12.dp))
@@ -207,14 +226,13 @@ fun MoodDiaryContent(
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    DiarySummaryItem("${monthDiaries.size} ${s("篇")}", s("篇数"), Modifier.weight(1f))
+                    DiarySummaryItem("${moodStats.monthCount} ${s("篇")}", s("篇数"), Modifier.weight(1f))
                     DiarySummaryItem(
-                        // 当月平均：只对「这个月真的写了的日记」求平均，不是按 30 天摊
-                        //（例如当月写了 10 篇，就是这 10 篇评分的平均；没写日记的天数不参与计算）
-                        if (monthDiaries.isEmpty()) "--" else "%.1f / 5".format(avgRating),
+                        // 当月平均：只对已评分记录求平均，未评分日记不参与（不按 0 分摊）
+                        moodStats.monthAvg?.let { "%.1f / 5".format(it) } ?: "--",
                         s("平均评分"), Modifier.weight(1f)
                     )
-                    DiarySummaryItem("$streak ${s("天")}", s("连续记录"), Modifier.weight(1f))
+                    DiarySummaryItem("${moodStats.streak} ${s("天")}", s("连续记录"), Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -372,6 +390,15 @@ private fun moodPixelColor(rating: Int): Color = when (rating) {
 @Composable
 private fun moodLabel(rating: Int): String = s(DiaryRules.moodLabelKey(rating))
 
+/** 五档柔和分色底：未选中淡一档，选中加深；色相与像素月历 moodPixelColor 一致。 */
+private fun moodTileColor(rating: Int, selected: Boolean): Color = when (rating) {
+    1 -> if (selected) Color(0xFFFADDDD) else Color(0xFFFDF0F0)
+    2 -> if (selected) Color(0xFFFBE3C8) else Color(0xFFFDF4E7)
+    3 -> if (selected) Color(0xFFF7EBC0) else Color(0xFFFBF6E0)
+    4 -> if (selected) Color(0xFFD9EEDD) else Color(0xFFEFF7F0)
+    else -> if (selected) QingJiGreenLight else Color(0xFFF2F8F2)
+}
+
 /** 自动活动标签行：复用现有淡底芯片样式，饮食/训练/睡眠有记录才显示。 */
 @Composable
 private fun ActivityTagRow(activity: DiaryRules.DayActivity?) {
@@ -398,14 +425,3 @@ private fun ActivityTagRow(activity: DiaryRules.DayActivity?) {
     }
 }
 
-/** 从今天往回数，连续有记录的天数；今天没写就从昨天算起。 */
-private fun currentStreak(dates: Set<LocalDate>): Int {
-    var day = LocalDate.now()
-    if (day !in dates) day = day.minusDays(1)
-    var count = 0
-    while (day in dates) {
-        count++
-        day = day.minusDays(1)
-    }
-    return count
-}

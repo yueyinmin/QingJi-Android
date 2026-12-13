@@ -96,4 +96,27 @@ class DiaryRulesTest {
         )
         assertEquals(null, DiaryRules.moodAdviceKey(5, DiaryRules.DayActivity(sleepMinutes = 480)))
     }
+
+    @Test
+    fun `本月心情统计只算已评分且点选即计入`() {
+        val month = java.time.YearMonth.from(today)
+        // 今天刚记的 5 分必须计入：篇数 1、平均 5、连续 1（真机曾选中很好却全是 0）
+        val only = DiaryRules.moodStats(listOf(today to 5), month, today)
+        assertEquals(1, only.monthCount)
+        assertEquals(5.0, only.monthAvg!!, 0.001)
+        assertEquals(1, only.streak)
+        // 未评分（0）日记不进篇数/平均/连续，也不把平均摊低
+        val mixed = DiaryRules.moodStats(
+            listOf(today to 5, today.minusDays(1) to 0, today.minusDays(2) to 3),
+            month, today
+        )
+        assertEquals(2, mixed.monthCount)
+        assertEquals(4.0, mixed.monthAvg!!, 0.001)
+        assertEquals(1, mixed.streak)
+        // 无已评分记录：平均为空（界面显示 --），不伪造 0 分
+        val none = DiaryRules.moodStats(listOf(today to 0), month, today)
+        assertEquals(0, none.monthCount)
+        assertEquals(null, none.monthAvg)
+        assertEquals(0, none.streak)
+    }
 }

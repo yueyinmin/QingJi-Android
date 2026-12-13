@@ -1,6 +1,7 @@
 package com.qingji.app.domain
 
 import java.time.LocalDate
+import java.time.YearMonth
 
 /**
  * ============================================================
@@ -73,6 +74,23 @@ object DiaryRules {
 
     fun moodLabelKey(rating: Int): String =
         if (rating in 1..5) MOOD_LABEL_KEYS[rating - 1] else "未评分"
+
+    /** 本月心情统计：只算已评分（1-5）的记录，未评分日记不进篇数/平均/连续天数。 */
+    data class MoodStats(val monthCount: Int, val monthAvg: Double?, val streak: Int)
+
+    fun moodStats(entries: List<Pair<LocalDate, Int>>, month: YearMonth, today: LocalDate): MoodStats {
+        val rated = entries.filter { it.second in 1..5 }
+        val inMonth = rated.filter { YearMonth.from(it.first) == month }
+        val dates = rated.map { it.first }.toSet()
+        var day = if (today in dates) today else today.minusDays(1)
+        var streak = 0
+        while (day in dates) { streak++; day = day.minusDays(1) }
+        return MoodStats(
+            monthCount = inMonth.size,
+            monthAvg = if (inMonth.isEmpty()) null else inMonth.map { it.second }.average(),
+            streak = streak
+        )
+    }
 
     /** 当天自动活动汇总：由饮食/训练/睡眠记录生成标签，用户不用手选。null = 无记录，不等于没做。 */
     data class DayActivity(
