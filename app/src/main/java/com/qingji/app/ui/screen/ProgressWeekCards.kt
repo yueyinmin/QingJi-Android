@@ -1,7 +1,6 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +52,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.pressable
+import com.qingji.app.ui.theme.softRowClickable
 import java.time.LocalDate
 
 
@@ -451,17 +451,21 @@ fun ExerciseWeekCard(
                         modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                     )
                 }
+                val rowExpanded = row.sessionUuid != null &&
+                    expandedSession == row.sessionUuid
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 5.dp)
                         .padding(end = fabSafeEnd)
-                        .clickable {
-                            if (row.sessionUuid != null) {
-                                expandedSession =
-                                    if (expandedSession == row.sessionUuid) null else row.sessionUuid
-                            }
-                        },
+                        .background(
+                            if (rowExpanded) QingJiGreenLight else Color.Transparent,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .softRowClickable(enabled = row.sessionUuid != null) {
+                            expandedSession =
+                                if (expandedSession == row.sessionUuid) null else row.sessionUuid
+                        }
+                        .padding(vertical = 5.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val asset = com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
@@ -497,15 +501,18 @@ fun ExerciseWeekCard(
                     Text(text = "${row.kcal.toInt()} ${s("千卡")}", fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.size(6.dp))
                     Box(
-                        modifier = Modifier.size(36.dp).clickable {
-                            row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
-                        },
+                        modifier = Modifier.size(36.dp)
+                            .softRowClickable(androidx.compose.foundation.shape.CircleShape) {
+                                row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
+                            },
                         contentAlignment = Alignment.Center
                     ) { Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark) }
                     Box(
-                        modifier = Modifier.size(36.dp).clickable {
-                            row.log?.let { onDelete(it.id) } ?: row.sessionUuid?.let(onDeleteSession)
-                        },
+                        modifier = Modifier.size(36.dp)
+                            .softRowClickable(androidx.compose.foundation.shape.CircleShape) {
+                                row.log?.let { onDelete(it.id) }
+                                    ?: row.sessionUuid?.let(onDeleteSession)
+                            },
                         contentAlignment = Alignment.Center
                     ) { Text(text = "×", fontSize = 14.sp, color = TextSecondary) }
                 }

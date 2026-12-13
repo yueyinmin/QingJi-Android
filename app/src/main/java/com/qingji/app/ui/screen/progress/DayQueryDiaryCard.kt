@@ -88,6 +88,7 @@ fun <T> DayQueryDiaryCard(
             Text(
                 text = "‹", fontSize = 22.sp, color = TextSecondary,
                 modifier = Modifier
+                    .clip(CircleShape)
                     .clickable { onShiftDate(-1) }
                     .padding(horizontal = 10.dp, vertical = 2.dp)
             )
@@ -106,6 +107,7 @@ fun <T> DayQueryDiaryCard(
                 text = "›", fontSize = 22.sp,
                 color = if (isToday) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
                 modifier = Modifier
+                    .clip(CircleShape)
                     .clickable(enabled = !isToday) { onShiftDate(1) }
                     .padding(horizontal = 10.dp, vertical = 2.dp)
             )
@@ -122,7 +124,9 @@ fun <T> DayQueryDiaryCard(
             Text(
                 text = s("回到今天"),
                 fontSize = TextSizes.Tiny, color = QingJiGreen,
-                modifier = Modifier.clickable { onBackToToday() }.padding(vertical = 2.dp)
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable { onBackToToday() }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             )
         }
         Spacer(Modifier.height(8.dp))

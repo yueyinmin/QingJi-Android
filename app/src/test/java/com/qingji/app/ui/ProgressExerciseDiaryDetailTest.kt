@@ -31,7 +31,12 @@ class ProgressExerciseDiaryDetailTest {
                 renderer.contains("workoutExercises = data.workoutExercises") &&
                 renderer.contains("workoutCardio = data.workoutCardio")
         )
-        assertTrue("场次行应有动作明细入口文案", renderer.contains("动作明细"))
+        // 整行点击展开，不再放「动作明细」按钮字样；展开态主题淡底 + 箭头
+        assertTrue("场次行应整行点击展开", renderer.contains("softRowClickable"))
+        assertTrue(
+            "不应再有动作明细按钮字样",
+            !renderer.contains("s(\"动作明细\")")
+        )
     }
 
     @Test

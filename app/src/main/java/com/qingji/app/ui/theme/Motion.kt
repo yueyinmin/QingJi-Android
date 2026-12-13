@@ -21,6 +21,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 
 /**
  * ============================================================
@@ -172,3 +176,17 @@ fun Modifier.clickableNoRipple(enabled: Boolean = true, onClick: () -> Unit): Mo
         onClick = onClick
     )
 }
+
+/**
+ * 柔和行点击：圆角裁剪 + 主题淡涟漪（LocalIndication 全局已换成极淡主题色）。
+ *
+ * 整行裸 clickable 的涟漪是无圆角的矩形，压在白卡上像一块「灰色选中卡片」，
+ * 这是用户多次反馈的来源。Material 3 的成熟做法是 bounded ripple + 形状裁剪：
+ * 涟漪只在圆角范围内扩散；选中/展开态再叠主题淡底（QingJiGreenLight）表达，
+ * 不靠灰块。列表行、场次行这类整行可点的地方统一用这个，不要再裸 clickable。
+ */
+fun Modifier.softRowClickable(
+    shape: Shape = RoundedCornerShape(12.dp),
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier = this.clip(shape).clickable(enabled = enabled, onClick = onClick)

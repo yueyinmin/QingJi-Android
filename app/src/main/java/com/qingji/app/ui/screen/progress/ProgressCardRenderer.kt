@@ -1,13 +1,19 @@
 package com.qingji.app.ui.screen.progress
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.local.entity.BodyMeasure
@@ -36,7 +44,9 @@ import com.qingji.app.ui.components.WeightForecastCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
+import com.qingji.app.ui.theme.softRowClickable
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.screen.BodyMeasureCard
@@ -223,7 +233,8 @@ fun ProgressCardRenderer(
             Column {
                 Row(
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
+                    modifier = Modifier.fillMaxWidth()
+                        .softRowClickable { expanded = !expanded }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                 ) {
                     Text(s("饮食 · 近 30 天"), fontSize = TextSizes.CardTitle,
@@ -403,40 +414,68 @@ private fun ExerciseDiaryCard(
         val session = row.session
         val expanded = session != null && expandedSession == session.uuid
         Column(modifier = Modifier.weight(1f)) {
+            // 整行点击展开，不再放「动作明细」按钮字样；展开态用主题淡底 + 箭头旋转表达，
+            // 按压是圆角裁剪的主题淡涟漪，不再是整行灰色矩形块。
+            val arrowRotation by animateFloatAsState(
+                targetValue = if (expanded) 180f else 0f,
+                label = "exerciseDiaryArrow"
+            )
             Row(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 modifier = if (session != null) {
-                    Modifier.fillMaxWidth().clickable {
-                        expandedSession = if (expanded) null else session.uuid
-                    }
-                } else Modifier.fillMaxWidth()
+                    Modifier.fillMaxWidth()
+                        .background(
+                            if (expanded) QingJiGreenLight else Color.Transparent,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .softRowClickable {
+                            expandedSession = if (expanded) null else session.uuid
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                } else Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 Text("🏃 ${row.title}",
                     fontSize = TextSizes.Caption, color = TextPrimary,
                     modifier = Modifier.weight(1f))
-                if (session != null) {
-                    Text(if (expanded) s("收起") else s("动作明细"),
-                        fontSize = TextSizes.Tiny, color = QingJiGreen,
-                        modifier = Modifier.padding(end = 6.dp))
-                }
                 Text("${row.kcal} ${s("千卡")}",
                     fontSize = TextSizes.Caption, color = QingJiGreen,
                     fontWeight = FontWeight.SemiBold)
+                if (session != null) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                            .graphicsLayer { rotationZ = arrowRotation }
+                    )
+                }
                 val log = row.log
                 if (log != null) {
                     Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
-                        modifier = Modifier.clickable { actions.onEditExercise(log) }
-                            .padding(start = 6.dp))
+                        modifier = Modifier
+                            .softRowClickable(RoundedCornerShape(8.dp)) {
+                                actions.onEditExercise(log)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp))
                     Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
-                        modifier = Modifier.clickable { actions.onDeleteExercise(log.id) }
-                            .padding(start = 4.dp))
+                        modifier = Modifier
+                            .softRowClickable(RoundedCornerShape(8.dp)) {
+                                actions.onDeleteExercise(log.id)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp))
                 } else if (session != null) {
                     Text(s("改"), fontSize = TextSizes.Tiny, color = QingJiGreen,
-                        modifier = Modifier.clickable { actions.onEditExerciseSession(session) }
-                            .padding(start = 6.dp))
+                        modifier = Modifier
+                            .softRowClickable(RoundedCornerShape(8.dp)) {
+                                actions.onEditExerciseSession(session)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp))
                     Text(s("删"), fontSize = TextSizes.Tiny, color = TextSecondary,
-                        modifier = Modifier.clickable { actions.onDeleteExerciseSession(session.uuid) }
-                            .padding(start = 4.dp))
+                        modifier = Modifier
+                            .softRowClickable(RoundedCornerShape(8.dp)) {
+                                actions.onDeleteExerciseSession(session.uuid)
+                            }
+                            .padding(horizontal = 4.dp, vertical = 2.dp))
                 }
             }
             if (expanded && session != null) {
