@@ -186,16 +186,15 @@ private fun BodyFatSummary(display: com.qingji.app.domain.BodyMetricsCalculator.
     }
 }
 
-/** 右栏：BMI 极简渐变轮盘（约 240° 包裹数字），中心只留大数字，分级标签在右上角 */
+/** 右栏：BMI 极简渐变轮盘（约 240° 包裹数字），BMI 三字在弧圈内数字上方，分级标签在右上角 */
 @Composable
 private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, profileReady: Boolean) {
     val hasData = profileReady && bmi > 0
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
         if (hasData && category.isNotEmpty()) {
             Text(
                 text = s(category),
@@ -208,6 +207,8 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
         }
     }
     if (!hasData) {
+        // 无数据时没有弧圈，BMI 三字仍保留在数字上方
+        Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
         Text(text = "--", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(text = s("补全身高体重后显示"), fontSize = 10.sp, color = TextSecondary)
@@ -340,13 +341,19 @@ internal fun MiniBmiGauge(
             }
         }
         if (showLabels) {
-            Text(
-                text = if (hasData) String.format("%.1f", bmi) else "--",
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(top = 24.dp)
-            )
+            // BMI 三字在弧圈内数字上方，整列下移使数字仍落在弧的圆心附近
+            Column(
+                modifier = Modifier.padding(top = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
+                Text(
+                    text = if (hasData) String.format("%.1f", bmi) else "--",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+            }
         }
     }
 }

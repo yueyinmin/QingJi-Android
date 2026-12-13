@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * 进展页 BMI 轮盘：约 240° 渐变弧包裹中心数字（不是半圆），
- * 白色圆点加大并保留彩色描边层，分级标签在右上角，健康范围行保留。
+ * 白色圆点加大并保留彩色描边层，BMI 三字在弧圈内数字上方，分级标签在右上角，健康范围行保留。
  */
 class ProgressBmiGaugeTest {
 
@@ -32,5 +32,6 @@ class ProgressBmiGaugeTest {
                 cards.contains("drawCircle(color = CardWhite, radius = 7.5.dp.toPx()")
         )
         assertTrue("健康范围行保留", cards.contains("18.5–24"))
+        assertTrue("BMI 三字在弧圈内数字上方", cards.contains("BMI 三字在弧圈内数字上方"))
     }
 }
