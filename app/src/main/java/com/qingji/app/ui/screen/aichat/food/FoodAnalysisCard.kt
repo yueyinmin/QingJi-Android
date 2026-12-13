@@ -76,7 +76,7 @@ fun FoodAnalysisCard(
         )
         if (payload.summary.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
-            Text(text = payload.summary, fontSize = 12.sp, color = TextSecondary)
+            Text(text = payload.summary, fontSize = 12.sp, lineHeight = 17.sp, color = TextSecondary)
         }
 
         val totals = payload.totals
@@ -107,7 +107,7 @@ fun FoodAnalysisCard(
             )
             if (payload.localAdviceDetail.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(text = payload.localAdviceDetail, fontSize = 12.sp, color = TextSecondary)
+                Text(text = payload.localAdviceDetail, fontSize = 12.sp, lineHeight = 17.sp, color = TextSecondary)
             }
             if (payload.recommendedFoods.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -117,18 +117,6 @@ fun FoodAnalysisCard(
                     color = TextSecondary
                 )
             }
-        }
-
-        if (payload.aiExplanation.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = s("AI 解读（仅供参考，不作为数字来源）"),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                color = QingJiGreenDark
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(text = payload.aiExplanation, fontSize = 12.sp, color = TextPrimary)
         }
 
         Spacer(Modifier.height(10.dp))
@@ -242,7 +230,7 @@ private fun MealSection(payload: AiFoodAnalysisPayload) {
             "${food.name} ${fmt(food.grams)}g${flag}"
         }
         if (foodLine.isNotBlank()) {
-            Text(text = foodLine, fontSize = 11.sp, color = TextSecondary)
+            Text(text = foodLine, fontSize = 11.sp, lineHeight = 16.sp, color = TextSecondary)
         }
     }
 }

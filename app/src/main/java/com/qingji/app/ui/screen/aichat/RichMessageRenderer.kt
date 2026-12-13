@@ -171,7 +171,35 @@ fun RichMessageRenderer(
         rich?.messageType == AiRichMessageType.FOOD_ANALYSIS -> {
             val payload = rich.payload as? AiFoodAnalysisPayload
             if (payload == null) PlainTextMessage(message, maxBubbleWidth, canRetry, retryEnabled, onRetry, modifier)
-            else FoodAnalysisCard(payload = payload, modifier = modifier)
+            else Column(modifier) {
+                // 数据卡与 AI 解读分开排版：卡只放本地数字，解读是独立气泡，
+                // 长解读在消息列表里自然滚动，不与卡内文字重叠截断。
+                FoodAnalysisCard(payload = payload, modifier = Modifier.fillMaxWidth())
+                if (payload.aiExplanation.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp))
+                            .background(ChatAiBubble)
+                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                    ) {
+                        Text(
+                            text = s("AI 解读（仅供参考，不作为数字来源）"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = QingJiGreenDark
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = payload.aiExplanation,
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
         }
 
         rich?.messageType == AiRichMessageType.FOOD_RECOMMENDATION -> {
