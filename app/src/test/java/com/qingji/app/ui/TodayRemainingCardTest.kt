@@ -32,7 +32,7 @@ class TodayRemainingCardTest {
         assertTrue(column.contains("text = current.toString()"))
         assertFalse(column.contains("if (goal > 0) goal else current"))
         // 小字原式 163/132，吃超标红；不再写「目标 · 超」窄列截断
-        assertTrue(column.contains("\"$current/$goal\""))
+        assertTrue(column.contains("\"\$current/\$goal\""))
         assertFalse(column.contains("· 超"))
         assertTrue(column.contains("s(\"暂无目标\")"))
     }
