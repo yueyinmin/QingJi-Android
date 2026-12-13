@@ -171,7 +171,7 @@ internal fun TodaySummaryCard(
 
     // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
     // 右侧水杯保留（主人明确别去掉）；2026-12-13 压低水杯并收紧左侧间距，整卡变矮。
-    // 左侧顺序：标题行 → 大数字 → 运动消耗橙字 → 进度条 → 已吃/缺口 → 营养素。
+    // 左侧顺序：标题行 → 大数字 → 运动消耗小字 → 进度条 → 已吃/缺口 → 营养素。
     // V2：只在最外层挂一个点击，内部内容与交互完全保持原样。
     SectionCard(modifier = Modifier.clickable { onOpenTodayData() }) {
         Row(
@@ -228,21 +228,20 @@ internal fun TodaySummaryCard(
             suffix = s(" 千卡")
         )
 
-        // 运动消耗橙色小字：有运动记录才出现。写清比例与加回的额度，
-        // 不再只写「补偿 +N」让人猜 N 是什么；没加回就直说未加回。
+        // 运动消耗一行灰色小字：只留消耗与加回额度两个数字，
+        // 比例解释在设置里看，首页不再写一长句橙字。
         if (state.exerciseKcal > 0.0) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (exerciseBonus > 0) {
                     s("运动消耗 ") + "${state.exerciseKcal.toInt()}" +
-                        s(" · 按 ") + exerciseCompensationPct + s("% 加回额度 +") +
-                        exerciseBonus + s(" 千卡")
+                        s(" 千卡 · 额度 +") + exerciseBonus
                 } else {
-                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" 千卡 · 未加回额度")
+                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" 千卡")
                 },
                 fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = WarnOrange
+                color = TextSecondary,
+                maxLines = 1
             )
         }
 
@@ -260,7 +259,7 @@ internal fun TodaySummaryCard(
         )
         Spacer(Modifier.height(6.dp))
         // 只写已吃与目标：还剩/超出多少主数字已经说了，
-        // 不再在右边重复「反超/预期缺口」；补偿加回额度见上方橙字。
+        // 不再在右边重复「反超/预期缺口」；加回额度见上方小字。
         Text(
             text = s("已吃 ") + eatenKcal + s(" / 目标 ") + goalKcal + s(" 千卡"),
             fontSize = 12.sp,

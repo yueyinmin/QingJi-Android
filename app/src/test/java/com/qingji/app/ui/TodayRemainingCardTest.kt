@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * 今日剩余卡层级回归：已吃大字、目标小字，超出只在主数字说一次，
- * 补偿写清比例与加回额度。沿用项目静态源码断言惯例。
+ * 运动消耗只留一行小字。沿用项目静态源码断言惯例。
  */
 class TodayRemainingCardTest {
 
@@ -45,10 +45,9 @@ class TodayRemainingCardTest {
     }
 
     @Test
-    fun `补偿写清比例与加回额度`() {
-        assertTrue(cards.contains("s(\"% 加回额度 +\")"))
-        assertTrue(cards.contains("exerciseCompensationPct"))
-        assertTrue(cards.contains("s(\" 千卡 · 未加回额度\")"))
-        assertFalse(cards.contains("s(\" · 未计补偿\")"))
+    fun `运动消耗只留一行小字 不写比例解释`() {
+        assertTrue(cards.contains("s(\" 千卡 · 额度 +\") + exerciseBonus"))
+        assertFalse(cards.contains("s(\"% 加回额度 +\")"))
+        assertFalse(cards.contains("s(\" 千卡 · 未加回额度\")"))
     }
 }
