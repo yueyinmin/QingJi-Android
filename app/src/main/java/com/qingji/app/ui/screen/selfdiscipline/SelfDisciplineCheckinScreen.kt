@@ -48,7 +48,7 @@ import com.qingji.app.ui.i18n.s
 /**
  * 每日打卡（SD-005）。
  * 同一目标同一天只保留一条：再进来就是编辑原记录，不会产生重复。
- * 顶部留一个「一键符合目标」的快路径，下面才是完整表单，非必填项都能留空。
+ * 状态/次数/备注一页填完保存，不设与表单重复的一键快捷入口。
  */
 @Composable
 fun SelfDisciplineCheckinScreen(
@@ -146,28 +146,6 @@ fun SelfDisciplineCheckinScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
-
-            // 快路径
-            if (!hasExisting) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.ItemCorner))
-                        .background(QingJiGreenLight)
-                        .clickable { save(SelfDisciplineContracts.STATUS_ON_TARGET) }
-                        .padding(vertical = 13.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (habit) s("一键打卡：今天已完成") else s("一键打卡：今天符合目标"),
-                        fontSize = TextSizes.Body,
-                        fontWeight = FontWeight.Medium,
-                        color = QingJiGreen
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-            }
 
             // 详细打卡
             SectionCard {

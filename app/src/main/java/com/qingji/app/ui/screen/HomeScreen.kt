@@ -114,8 +114,6 @@ fun HomeScreen(
     progressVm: ProgressViewModel = viewModel(),
     /** 今日自律菜单的三个快捷动作（Root 解析当前主要目标） */
     onSelfDisciplineCheckin: (Long) -> Unit = {},
-    onSelfDisciplineUrge: (Long) -> Unit = {},
-    onSelfDisciplineHistory: (Long) -> Unit = {},
     /** 记一次运动（走现有的运动选择页） */
     onOpenExercise: () -> Unit = {},
     /** 「本周运动消耗」卡改一条有氧记录（与进展页同一跳转逻辑，Root 传入） */
@@ -461,9 +459,7 @@ fun HomeScreen(
             SelfDisciplineQuickCard(
                 vm = selfDisciplineVm,
                 onOpen = onOpenSelfDiscipline,
-                onCheckin = onSelfDisciplineCheckin,
-                onUrge = onSelfDisciplineUrge,
-                onHistory = onSelfDisciplineHistory
+                onCheckin = onSelfDisciplineCheckin
             )
         }
         // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，

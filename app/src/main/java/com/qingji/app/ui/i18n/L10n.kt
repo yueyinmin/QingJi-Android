@@ -1266,6 +1266,7 @@ private val EN: Map<String, String> = mapOf(
     "重量(" to "Weight (",
     "次数" to "Reps",
     "打卡次数" to "Check-ins",
+    "打卡" to "Check in",
     "可选" to "Optional",
     "添加一组" to "Add Set",
     "各组热量（估算）：" to "Set calories (est.): ",

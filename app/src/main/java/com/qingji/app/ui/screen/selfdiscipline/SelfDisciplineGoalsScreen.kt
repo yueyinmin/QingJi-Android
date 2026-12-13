@@ -99,6 +99,7 @@ fun SelfDisciplineGoalsScreen(
             } else {
                 goals.forEach { goal ->
                     GoalCard(
+                        vm = vm,
                         goal = goal,
                         isPrimary = primary?.id == goal.id,
                         onCheckin = { onOpenCheckin(goal.id) },
@@ -142,6 +143,7 @@ fun SelfDisciplineGoalsScreen(
 
 @Composable
 private fun GoalCard(
+    vm: SelfDisciplineViewModel,
     goal: SelfDisciplineGoalEntity,
     isPrimary: Boolean,
     onCheckin: () -> Unit,
@@ -192,6 +194,18 @@ private fun GoalCard(
             },
             fontSize = TextSizes.Caption,
             color = TextSecondary
+        )
+        // 今日打卡状态（含次数 ×N），每个目标单独打卡
+        val checkinsFlow = remember(goal.id) { vm.observeCheckins(goal.id) }
+        val checkins by checkinsFlow.collectAsState(initial = emptyList())
+        val todayCheckin = checkins.firstOrNull { it.localDate == java.time.LocalDate.now() }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (todayCheckin == null) s("今天还没记录")
+            else s("今天：") + s(statusLabelOf(todayCheckin.status)) +
+                if (todayCheckin.count > 1) " ×${todayCheckin.count}" else "",
+            fontSize = TextSizes.Caption,
+            color = if (todayCheckin == null) TextSecondary else QingJiGreen
         )
         if (isPrimary) {
             Spacer(Modifier.height(6.dp))
