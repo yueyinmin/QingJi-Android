@@ -121,7 +121,6 @@ private fun DateWheelColumn(
             labels = labels,
             initialIndex = initialIndex,
             modifier = Modifier.fillMaxWidth(),
-            scrollTo = scrollTo,
             onSelected = onSelected
         )
     }
