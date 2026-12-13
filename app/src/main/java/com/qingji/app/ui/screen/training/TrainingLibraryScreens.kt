@@ -1,6 +1,9 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
+import com.qingji.app.ui.i18n.exerciseSecondaryName
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -90,8 +93,7 @@ fun ExerciseLibraryScreen(
     val q = query.trim()
     val shown = source.filter { e ->
         (category == null || e.category == category) &&
-            (q.isBlank() || e.name.contains(q, ignoreCase = true) ||
-                e.englishName.contains(q, ignoreCase = true) ||
+            (exerciseNameMatches(e.name, e.englishName, q) ||
                 e.slug.contains(q, ignoreCase = true) ||
                 e.primaryMuscles.contains(q, ignoreCase = true) ||
                 e.secondaryMuscles.contains(q, ignoreCase = true) ||
@@ -188,7 +190,7 @@ fun ExerciseLibraryScreen(
                             }
                             Spacer(Modifier.size(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(e.name, fontSize = TextSizes.CardTitle,
+                                Text(exerciseDisplayName(e.name, e.englishName), fontSize = TextSizes.CardTitle,
                                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(
                                     listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
@@ -239,7 +241,7 @@ fun ExerciseDetailScreen(
     val e = (all + extra).firstOrNull { it.uuid == uuid }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = e?.name ?: s("动作详情"), onBack = onBack)
+        PageTopBar(title = e?.let { exerciseDisplayName(it.name, it.englishName) } ?: s("动作详情"), onBack = onBack)
         if (e == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(s("这个动作已经不在动作库里了"), color = TextSecondary, fontSize = TextSizes.Body)
@@ -253,8 +255,8 @@ fun ExerciseDetailScreen(
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
-            if (e.englishName.isNotBlank()) {
-                Text(e.englishName, fontSize = TextSizes.Body, color = TextSecondary)
+            exerciseSecondaryName(e.name, e.englishName)?.let { secondary ->
+                Text(secondary, fontSize = TextSizes.Body, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
             }
             // V2：原 130dp 文字占位换成 190dp 动作插画（本地 SVG 首帧）。

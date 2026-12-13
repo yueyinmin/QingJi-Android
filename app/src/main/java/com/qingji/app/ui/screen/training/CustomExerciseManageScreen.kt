@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -115,19 +117,18 @@ fun CustomExerciseManageScreen(
 
             val q = query.trim()
             val shownExercises = exercises.filter {
-                q.isBlank() || it.name.contains(q, ignoreCase = true) ||
-                    it.englishName.contains(q, ignoreCase = true)
+                exerciseNameMatches(it.name, it.englishName, q)
             }
             SectionCard {
-                Text(s("自定义力量动作（") + strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
+                Text(s("自定义力量动作（") + strengthExercises.filter { exerciseNameMatches(it.name, it.englishName, q) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
-                val shownStrength = strengthExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+                val shownStrength = strengthExercises.filter { exerciseNameMatches(it.name, it.englishName, q) }
                 if (shownStrength.isEmpty()) {
                     Text(s("还没有自定义力量动作。点右上角「+ 添加」创建。"), fontSize = 12.sp, color = TextSecondary)
                 }
                 shownStrength.forEach { e ->
                     ManageRow(
-                        name = e.name,
+                        name = exerciseDisplayName(e.name, e.englishName),
                         subtitle = listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
                             .joinToString(" · ").ifBlank { s("力量动作 · 点击查看详情") },
                         onClick = { editingExercise = e },
@@ -137,9 +138,9 @@ fun CustomExerciseManageScreen(
             }
             Spacer(Modifier.height(12.dp))
             SectionCard {
-                Text(s("自定义有氧动作（") + cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
+                Text(s("自定义有氧动作（") + cardioExercises.filter { exerciseNameMatches(it.name, it.englishName, q) }.size + s("）"), fontSize = 15.sp, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
-                val shownCardio = cardioExercises.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+                val shownCardio = cardioExercises.filter { exerciseNameMatches(it.name, it.englishName, q) }
                 if (shownCardio.isEmpty()) {
                     Text(s("还没有自定义有氧动作。点右上角「+ 添加」创建。"), fontSize = 12.sp, color = TextSecondary)
                 }
@@ -147,7 +148,7 @@ fun CustomExerciseManageScreen(
                     val modeLabel = CardioInputMode.modes()
                         .firstOrNull { it.first == e.defaultInputMode }?.second ?: "时长"
                     ManageRow(
-                        name = e.name,
+                        name = exerciseDisplayName(e.name, e.englishName),
                         subtitle = s("有氧 · ") + s(modeLabel) + s(" · 点击查看详情"),
                         onClick = { editingExercise = e },
                         onDelete = { pendingDelete = e }

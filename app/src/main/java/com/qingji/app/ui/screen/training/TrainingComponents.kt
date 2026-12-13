@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -815,8 +817,7 @@ fun ExercisePickerSheet(
     }
     val filtered = typed.filter { o ->
         (category == null || o.category == category) &&
-            (q.isBlank() || o.name.contains(q, ignoreCase = true) ||
-                o.englishName.contains(q, ignoreCase = true) ||
+            (exerciseNameMatches(o.name, o.englishName, q) ||
                 o.primaryMuscles.contains(q, ignoreCase = true))
     }
 
@@ -916,7 +917,7 @@ fun ExercisePickerSheet(
                         }
                         Spacer(Modifier.size(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(o.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(exerciseDisplayName(o.name, o.englishName), fontSize = TextSizes.Body, color = TextPrimary)
                             Text(
                                 // 原名显示，分类只做小标签；自建动作标「我的」，MET 直接可见
                                 listOfNotNull(

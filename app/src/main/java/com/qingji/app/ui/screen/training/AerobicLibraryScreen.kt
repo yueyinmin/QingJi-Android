@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -97,8 +99,7 @@ fun AerobicLibraryScreen(
             val sourceOk = sourceFilter == null ||
                 (sourceFilter == "预设" && fromPreset) ||
                 (sourceFilter == "动作库" && !fromPreset)
-            sourceOk && (q.isBlank() || e.name.contains(q, ignoreCase = true) ||
-                e.englishName.contains(q, ignoreCase = true) ||
+            sourceOk && (exerciseNameMatches(e.name, e.englishName, q) ||
                 e.primaryMuscles.contains(q, ignoreCase = true))
         }
     }
@@ -184,7 +185,7 @@ fun AerobicLibraryScreen(
                             }
                             Spacer(Modifier.size(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(e.name, fontSize = TextSizes.CardTitle,
+                                Text(exerciseDisplayName(e.name, e.englishName), fontSize = TextSizes.CardTitle,
                                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(
                                     when {

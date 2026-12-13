@@ -2,6 +2,8 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -271,7 +273,7 @@ fun ExercisePickerScreen(
             // 阶段 C：力量动作直接快速补记（去分流后统一入口的第一类）
             val strengthItems = strengthActions.filter {
                 it.isStrengthAction && it.recordType == com.qingji.app.domain.ExerciseRecordType.STRENGTH &&
-                    (keyword.isBlank() || it.name.contains(keyword.trim(), ignoreCase = true))
+                    exerciseNameMatches(it.name, it.englishName, keyword)
             }
             // 力量快捷区只在「最近/常用/全部」显示；收藏/自定义/训练记录不显示，
             // 否则收藏 tab 会凭空多出一排力量动作（用户反馈）。
@@ -293,7 +295,7 @@ fun ExercisePickerScreen(
                                     TrainingExerciseThumbnail(exerciseUuid = uuid, fallbackName = a.name, size = 40.dp)
                                     Spacer(Modifier.width(10.dp))
                                 }
-                                Text(a.name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                                Text(exerciseDisplayName(a.name, a.englishName), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                                 Text(s("记组数 ›"), fontSize = 11.sp, color = QingJiGreen)
                             }
                             Spacer(Modifier.height(4.dp))

@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +45,10 @@ fun StrengthQuickRecordScreen(
     val weightKg by vm.weightKg.collectAsState()
     val isSaving by vm.isSaving.collectAsState()
     val options by vm.unifiedOptions.collectAsState()
-    val name = options.firstOrNull { it.exerciseUuid == exerciseUuid }?.name ?: "力量动作"
+    val option = options.firstOrNull { it.exerciseUuid == exerciseUuid }
+    // name 是落库的名称快照，始终中文原名；displayName 只管展示，英文模式切英文名
+    val name = option?.name ?: "力量动作"
+    val displayName = option?.let { exerciseDisplayName(it.name, it.englishName) } ?: s("力量动作")
     val today = remember { AppClock.today() }
 
     var sets by remember {
@@ -54,7 +58,7 @@ fun StrengthQuickRecordScreen(
     var error by remember { mutableStateOf("") }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
-        PageTopBar(title = s("补记 ") + name, onBack = onBack)
+        PageTopBar(title = s("补记 ") + displayName, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -62,7 +66,7 @@ fun StrengthQuickRecordScreen(
         ) {
             item {
                 SectionCard(contentPadding = 14.dp) {
-                    Text("$today · $name", fontSize = 14.sp, color = TextSecondary)
+                    Text("$today · $displayName", fontSize = 14.sp, color = TextSecondary)
                     Spacer(Modifier.height(4.dp))
                     Text(s("直接补记组数，保存后计入运动消耗与今日剩余"), fontSize = 12.sp, color = TextSecondary)
                 }

@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
+import com.qingji.app.ui.i18n.exerciseSecondaryName
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -242,8 +245,7 @@ fun CustomPlanEditor(
             }
             .filter { o ->
                 (exerciseCategory == null || o.category == exerciseCategory) &&
-                    (q.isBlank() || o.name.contains(q, ignoreCase = true) ||
-                        o.englishName.contains(q, ignoreCase = true) ||
+                    (exerciseNameMatches(o.name, o.englishName, q) ||
                         o.primaryMuscles.contains(q, ignoreCase = true))
             }
             .sortedWith(compareBy({ !it.favorite }, { it.recentOrder }, { it.name }))
@@ -276,9 +278,9 @@ fun CustomPlanEditor(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(opt.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(exerciseDisplayName(opt.name, opt.englishName), fontSize = TextSizes.Body, color = TextPrimary)
                             val detail = listOfNotNull(
-                                opt.englishName.takeIf { it.isNotBlank() },
+                                exerciseSecondaryName(opt.name, opt.englishName),
                                 opt.primaryMuscles.takeIf { it.isNotBlank() },
                                 if (opt.favorite) s("收藏") else null
                             ).joinToString(" · ")

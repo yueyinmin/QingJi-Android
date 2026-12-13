@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.exerciseDisplayName
+import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -603,7 +605,7 @@ fun TrainingPlanScreen(
                     Spacer(Modifier.height(8.dp))
                     val filteredLibrary = library.filter { e ->
                         (exerciseCategory == null || e.category == exerciseCategory) &&
-                            (exerciseQuery.isBlank() || e.name.contains(exerciseQuery.trim(), ignoreCase = true) ||
+                            (exerciseNameMatches(e.name, e.englishName, exerciseQuery) ||
                                 e.primaryMuscles.contains(exerciseQuery.trim(), ignoreCase = true))
                     }
                     LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
@@ -643,7 +645,7 @@ fun TrainingPlanScreen(
                                         }
                                     }
                                     Spacer(Modifier.width(10.dp))
-                                    Text(e.name, fontSize = TextSizes.Body,
+                                    Text(exerciseDisplayName(e.name, e.englishName), fontSize = TextSizes.Body,
                                         color = TextPrimary, modifier = Modifier.weight(1f))
                                     Text(if (checked) "✓" else "＋", fontSize = 16.sp,
                                         color = if (checked) QingJiGreen else TextSecondary)
