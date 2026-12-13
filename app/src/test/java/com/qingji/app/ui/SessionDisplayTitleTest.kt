@@ -18,7 +18,7 @@ class SessionDisplayTitleTest {
             sessionDisplayTitle("轻记训练", listOf("八部金刚功"), "有氧训练")
         )
         assertEquals(
-            "深蹲、卧推、硬拉 等5 个动作",
+            "深蹲、卧推、硬拉 等 5 个动作",
             sessionDisplayTitle("", listOf("深蹲", "卧推", "硬拉", "划船", "推举"), "力量训练")
         )
     }
