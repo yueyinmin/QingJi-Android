@@ -1,7 +1,9 @@
 package com.qingji.app.ui.screen
 
 import com.qingji.app.ui.viewmodel.HealthSyncNotice
+import com.qingji.app.ui.viewmodel.canLaunchHealthPermissionRequest
 import com.qingji.app.ui.viewmodel.healthSyncNotice
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,6 +26,19 @@ class HealthSyncGuideTest {
     fun `写回健康全页只有一卡`() {
         val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
         assertEquals(1, src.split("Text(s(\"写回健康\")").size - 1)
+    }
+
+    @Test
+    fun `已全授或HC不可用时不拉起授权页防闪退`() {
+        // 回归：按需申请只剩未授权类型，全部授权后集合为空，
+        // 直接 launch 空集合在真机上点「授权」闪退。
+        assertFalse(canLaunchHealthPermissionRequest(true, emptySet()))
+        assertFalse(canLaunchHealthPermissionRequest(false, setOf("android.permission.health.READ_STEPS")))
+        assertTrue(canLaunchHealthPermissionRequest(true, setOf("android.permission.health.READ_STEPS")))
+        val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
+        assertTrue(src.contains("canLaunchHealthPermissionRequest"))
+        assertTrue(src.contains("onPermissionRequestSkipped"))
+        assertFalse(src.contains("permissionLauncher.launch(vm.permissionsForGroups())"))
     }
 
     @Test

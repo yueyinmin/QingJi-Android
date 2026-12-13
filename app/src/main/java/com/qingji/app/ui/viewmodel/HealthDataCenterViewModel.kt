@@ -58,6 +58,14 @@ fun healthSyncNotice(
     else -> HealthSyncNotice.NO_SOURCE
 }
 
+/**
+ * 是否可以拉起系统授权页。
+ * Health Connect 不可用、或待申请集合为空（已全部授权）时拉起授权合同
+ * 在部分 ROM 上会直接闪退，必须先拦下并给用户说明。
+ */
+fun canLaunchHealthPermissionRequest(available: Boolean, permissions: Set<String>): Boolean =
+    available && permissions.isNotEmpty()
+
 class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { HealthConnectRepository(app) }
     private val externalRepo by lazy { ExternalHealthRepository(app) }
@@ -219,6 +227,21 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it !in _grantedTypes.value }
             .flatMap { HealthConnectDataTypes.permissionsFor(it, includeWrite = false) }
             .toSet()
+
+    /** 没拉起授权页时的说明：已全授和 HC 不可用是两回事，别让用户以为点了没反应。 */
+    fun onPermissionRequestSkipped(permissions: Set<String>) {
+        _message.value = if (permissions.isEmpty()) {
+            sNow("读取权限已全部授权，不用再申请；要撤销请到系统 Health Connect 设置")
+        } else {
+            sNow("Health Connect 当前不可用，无法打开授权页，请先在系统设置里启用或更新")
+        }
+        refresh()
+    }
+
+    /** 拉起授权页抛异常（无可用授权界面等）时兜底说明，不闪退。 */
+    fun onPermissionLaunchFailed() {
+        _message.value = sNow("打开 Health Connect 授权页失败，请到系统设置里授权")
+    }
 
     fun syncNow() {
         if (_syncState.value == HealthSyncState.SYNCING) return

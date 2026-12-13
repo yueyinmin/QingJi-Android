@@ -40,7 +40,9 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.HealthDataCenterViewModel
 import com.qingji.app.ui.viewmodel.HealthSyncNotice
+import com.qingji.app.healthconnect.HealthConnectAvailability
 import com.qingji.app.ui.viewmodel.HealthSyncState
+import com.qingji.app.ui.viewmodel.canLaunchHealthPermissionRequest
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 
@@ -83,7 +85,18 @@ fun HealthDataCenterScreen(
             title = s("健康数据"),
             onBack = onBack,
             actionText = s("授权"),
-            onAction = { permissionLauncher.launch(vm.permissionsForGroups()) }
+            onAction = {
+                val permissions = vm.permissionsForGroups()
+                if (canLaunchHealthPermissionRequest(
+                        availability == HealthConnectAvailability.AVAILABLE, permissions
+                    )
+                ) {
+                    runCatching { permissionLauncher.launch(permissions) }
+                        .onFailure { vm.onPermissionLaunchFailed() }
+                } else {
+                    vm.onPermissionRequestSkipped(permissions)
+                }
+            }
         )
         Column(
             Modifier
@@ -365,7 +378,15 @@ fun HealthDataCenterScreen(
                                 // 写权限按需申请：只在开这个开关时申请这一项的写权限
                                 if (enabling) {
                                     val perms = vm.writePermissionsFor(item.key)
-                                    if (perms.isNotEmpty()) permissionLauncher.launch(perms)
+                                    if (canLaunchHealthPermissionRequest(
+                                            availability == HealthConnectAvailability.AVAILABLE, perms
+                                        )
+                                    ) {
+                                        runCatching { permissionLauncher.launch(perms) }
+                                            .onFailure { vm.onPermissionLaunchFailed() }
+                                    } else if (perms.isNotEmpty()) {
+                                        vm.onPermissionRequestSkipped(perms)
+                                    }
                                 }
                             },
                             colors = SwitchDefaults.colors(
