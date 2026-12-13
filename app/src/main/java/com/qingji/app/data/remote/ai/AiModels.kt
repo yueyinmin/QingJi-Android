@@ -111,13 +111,63 @@ data class AiResponse(
     val contentLength: Int = 0
 )
 
+/**
+ * P1-2：全链路统一的输出 token 预算口径（识别 / 聊天 / refine / analyze 共用）。
+ *
+ * 此前只有识别有预算：思考型模型把 max_tokens 耗在思考上、正文被
+ * finish_reason=length 截断时，聊天侧静默降级成截断 JSON 纯文本、候选卡消失。
+ * 现在所有结构化输出请求都带 [DEFAULT_MAX_TOKENS]（给关不掉思考的
+ * glm-5.3-flash 留思考余量）+ disableThinking（能关的模型由 Provider 按
+ * 模型能力发关闭参数，glm-5.3-flash 思考不可关、Provider 会强制 enabled），
+ * 截断时翻倍重试一次（封顶 [RETRY_MAX_TOKENS]，glm-4v 硬限 1024）。
+ */
+object AiTokenBudget {
+    /** 结构化输出的默认输出上限，与识别侧 4096 同口径。 */
+    const val DEFAULT_MAX_TOKENS = 4096
+
+    /** 截断翻倍重试的封顶。 */
+    const val RETRY_MAX_TOKENS = 8192
+
+    /** glm-4v 系列服务端硬限，超了整请求被拒（code 1210）。 */
+    const val GLM_4V_MAX_TOKENS = 1024
+
+    /**
+     * 重试仍截断时的可行动错误文案。必须含「截断 / Token 上限」，
+     * HistoryCompactor.isTruncationError 靠它匹配、连续两次提醒开新对话。
+     */
+    const val TRUNCATION_ERROR_MESSAGE =
+        "AI 输出被 Token 上限截断（已自动加大上限重试仍截断）。" +
+            "可换非思考模型（如 glm-4-flash），或把输入拆短、分批记录"
+
+    fun truncationError(): AiError.InvalidResponse =
+        AiError.InvalidResponse(TRUNCATION_ERROR_MESSAGE)
+
+    /** 按模型硬限钳制 max_tokens（glm-4v 钳 1024，其余不钳）。 */
+    fun cappedForModel(model: String, requested: Int): Int {
+        val cap = if (model.lowercase().startsWith("glm-4v")) GLM_4V_MAX_TOKENS else Int.MAX_VALUE
+        return requested.coerceIn(1, cap)
+    }
+
+    /** 截断重试预算：翻倍封顶 8192，glm-4v 再钳到 1024 硬限。 */
+    fun truncationRetryMaxTokens(current: Int?, model: String = ""): Int =
+        cappedForModel(model, ((current ?: (DEFAULT_MAX_TOKENS / 2)) * 2).coerceIn(GLM_4V_MAX_TOKENS, RETRY_MAX_TOKENS))
+}
+
 /** 统一流式事件。 */
 sealed interface AiStreamEvent {
     data class TextDelta(val text: String) : AiStreamEvent
     data class ToolCallStarted(val callId: String, val name: String) : AiStreamEvent
     data class ToolArgumentsDelta(val callId: String, val fragment: String) : AiStreamEvent
     data class ToolCallCompleted(val callId: String) : AiStreamEvent
-    data class Completed(val usage: TokenUsage? = null) : AiStreamEvent
+    /**
+     * 流结束。[finishReason] 透传上游 finish_reason（stop / tool_calls / length…），
+     * P1-2 前流式侧把它丢掉、上层只能伪造 stop，截断因此被静默吞掉。
+     * 上游没给时为 null，不伪造。
+     */
+    data class Completed(
+        val usage: TokenUsage? = null,
+        val finishReason: String? = null
+    ) : AiStreamEvent
     data class Failed(val error: AiError) : AiStreamEvent
 }
 

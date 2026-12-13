@@ -92,6 +92,8 @@ class OpenAiCompatibleProvider(
                 .build()
             activeCall = client.newCall(httpRequest)
             var streamUsage: TokenUsage? = null
+            // P1-2：透传上游 finish_reason，length 截断不能在流式侧被丢掉。
+            var streamFinishReason: String? = null
 
             withContext(Dispatchers.IO) {
                 activeCall!!.execute().use { response ->
@@ -165,6 +167,8 @@ class OpenAiCompatibleProvider(
                         }
 
                         val finishReason = choice.optString("finish_reason")
+                            .takeIf { it.isNotBlank() && it != "null" }
+                        if (finishReason != null) streamFinishReason = finishReason
                         if (finishReason == "tool_calls") {
                             completeToolCalls(accumulators) { trySend(it) }
                         }
@@ -175,7 +179,7 @@ class OpenAiCompatibleProvider(
             }
 
             markCapability(request.config, model, request.messages.hasImagePart())
-            trySend(AiStreamEvent.Completed(usage = streamUsage))
+            trySend(AiStreamEvent.Completed(usage = streamUsage, finishReason = streamFinishReason))
             close()
         } catch (e: CancellationException) {
             throw e
@@ -513,7 +517,7 @@ class OpenAiCompatibleProvider(
         val finishReason = root.optJSONArray("choices")
             ?.optJSONObject(0)
             ?.optString("finish_reason")
-            ?.takeIf { it.isNotBlank() }
+            ?.takeIf { it.isNotBlank() && it != "null" }
 
         val actualModel = root.optString("model").takeIf { it.isNotBlank() }
         return ParsedResponse(content, usage, toolCalls, finishReason, actualModel, content.length)
@@ -551,13 +555,8 @@ class OpenAiCompatibleProvider(
      * 按模型上限截断 max_tokens。glm-4v-flash 上限 1024，超了整请求被拒
      * （服务端 code 1210）；识别请求默认 4096、视觉测试 2048 都要截。
      */
-    internal fun cappedMaxTokens(model: String, requested: Int): Int {
-        val cap = when {
-            model.lowercase().startsWith("glm-4v") -> 1024
-            else -> Int.MAX_VALUE
-        }
-        return requested.coerceIn(1, cap)
-    }
+    internal fun cappedMaxTokens(model: String, requested: Int): Int =
+        AiTokenBudget.cappedForModel(model, requested)
 
     private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false) {
         val isGlm53Flash = model.lowercase().startsWith("glm-5.3-flash")
@@ -688,7 +687,7 @@ class OpenAiCompatibleProvider(
     companion object {
         /** 截断重试的预算：翻倍封顶 8192，glm-4v 的 1024 硬限由 cappedMaxTokens 兜底。 */
         internal fun truncationRetryMaxTokens(current: Int?): Int =
-            ((current ?: 2048) * 2).coerceIn(1024, 8192)
+            AiTokenBudget.truncationRetryMaxTokens(current)
 
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 

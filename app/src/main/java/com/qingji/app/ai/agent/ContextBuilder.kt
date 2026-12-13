@@ -103,9 +103,15 @@ class ContextBuilder(
                 } ?: AiMessage.user("用户问题：$question")
             ),
             temperature = 0.2,
+            // P1-2：聊天与识别同预算口径。4096 给关不掉思考的 glm-5.3-flash
+            // 留思考余量；disableThinking 只对已知支持关闭参数的模型生效
+            // （Provider 按模型能力发参，glm-5.3-flash 强制思考开启）。
+            // 没有预算时思考耗尽服务端默认上限 → 截断 JSON 降级纯文本、候选卡消失。
+            maxTokens = com.qingji.app.data.remote.ai.AiTokenBudget.DEFAULT_MAX_TOKENS,
             forceJsonObject = true,
             tools = tools,
-            toolChoice = AiToolChoice.Auto
+            toolChoice = AiToolChoice.Auto,
+            disableThinking = true
         )
     }
 

@@ -32,12 +32,16 @@ import com.qingji.app.data.remote.AiClient
 import com.qingji.app.data.remote.AiException
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.data.remote.OpenFoodFactsClient
+import com.qingji.app.data.local.entity.effectiveVisionModel
+import com.qingji.app.data.remote.ai.AiContentPart
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.AiMessage
 import com.qingji.app.data.remote.ai.AiPrompts
 import com.qingji.app.data.remote.ai.AiProvider
 import com.qingji.app.data.remote.ai.AiRecognitionParser
 import com.qingji.app.data.remote.ai.AiRequest
+import com.qingji.app.data.remote.ai.AiResponse
+import com.qingji.app.data.remote.ai.AiTokenBudget
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.domain.AiResultRules
 import com.qingji.app.domain.FoodRefinePatch
@@ -255,7 +259,8 @@ class QingJiRepository(
         temperature: Double,
         forceJsonObject: Boolean,
         requestId: String = "",
-        maxTokens: Int? = null
+        // P1-2：默认就带预算，调用方漏传（如 refineMeal 曾漏传）也不再无上限。
+        maxTokens: Int? = AiTokenBudget.DEFAULT_MAX_TOKENS
     ): Result<AiRecognitionResult> {
         var lastFailure: Result<AiRecognitionResult>? = null
         var currentMaxTokens = maxTokens
@@ -281,17 +286,19 @@ class QingJiRepository(
                     com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "network", detail)
                 }
                 if (response.finishReason == "length") {
-                    // 截断多半是思考耗尽预算：自动以翻倍上限重试一次再报错。
+                    // 截断多半是思考耗尽预算：自动以翻倍上限重试一次再报错
+                    // （封顶 8192，glm-4v 钳 1024，与聊天/refine/analyze 同口径）。
                     if (attempt == 0) {
+                        val model = if (userMessage.parts.any { it is AiContentPart.ImageBase64 }) {
+                            config.effectiveVisionModel()
+                        } else {
+                            config.textModel
+                        }
                         currentMaxTokens =
-                            com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
-                                .truncationRetryMaxTokens(currentMaxTokens)
+                            AiTokenBudget.truncationRetryMaxTokens(currentMaxTokens, model)
                         continue
                     }
-                    throw AiError.InvalidResponse(
-                        "AI 输出被 Token 上限截断（已自动加大上限重试仍截断）。" +
-                            "可换非思考模型（如 glm-4-flash），或把输入拆短、分批记录"
-                    )
+                    throw AiTokenBudget.truncationError()
                 }
                 val parsed = AiRecognitionParser.parse(response.content)
                 if (requestId.isNotBlank()) {
@@ -318,6 +325,32 @@ class QingJiRepository(
 
     private fun AiError.toLegacy(): AiException =
         AiException(message ?: code)
+
+    /**
+     * P1-2：refine / analyze 与识别、聊天同预算口径——调用方带
+     * maxTokens=4096 + disableThinking，这里识别 finish_reason=length
+     * 并翻倍重试一次（封顶 8192，glm-4v 钳 1024）；重试仍截断抛
+     * [AiTokenBudget.truncationError]，不把截断 JSON/半截分析当成功返回。
+     */
+    private suspend fun generateWithTruncationRetry(request: AiRequest): AiResponse {
+        val first = aiProvider.generate(request)
+        if (first.finishReason != "length") return first
+        val model = if (request.messages.any { message ->
+                message.parts.any { it is AiContentPart.ImageBase64 }
+            }
+        ) {
+            request.config.effectiveVisionModel()
+        } else {
+            request.config.textModel
+        }
+        val retry = aiProvider.generate(
+            request.copy(
+                maxTokens = AiTokenBudget.truncationRetryMaxTokens(request.maxTokens, model)
+            )
+        )
+        if (retry.finishReason == "length") throw AiTokenBudget.truncationError()
+        return retry
+    }
 
     // ---------- 首页当天数据 ----------
     fun observeDailySummary(date: LocalDate): Flow<DailySummary?> = db.foodLogDao().observeDailySummary(date)
@@ -1213,7 +1246,9 @@ class QingJiRepository(
             systemPrompt = rule,
             userMessage = AiMessage.user(userText),
             temperature = 0.1,
-            forceJsonObject = true
+            forceJsonObject = true,
+            // P1-2：此前漏传 maxTokens，重新识别无预算、截断静默降级。
+            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
@@ -1241,18 +1276,24 @@ class QingJiRepository(
             append("当前识别结果：").append(requestJson)
             append("\n\n用户补充修正：").append(correctionText.trim())
         }
-        val response = aiProvider.generate(
+        val response = generateWithTruncationRetry(
             AiRequest(
                 config = config,
                 key = getApiKeyFor(config.id),
                 messages = listOf(AiMessage.system(AiPrompts.REFINE_FOOD_PROMPT), AiMessage.user(userMessage)),
                 temperature = 0.0,
-                forceJsonObject = true
+                // P1-2：与识别同预算，思考耗尽不再截断补丁 JSON。
+                maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
+                forceJsonObject = true,
+                disableThinking = true
             )
         )
         val parsed = FoodRefinePatchParser.parse(response.content)
         if (parsed.isSuccess) db.usageStatDao().increment(date, "ai")
         parsed
+    } catch (e: AiError) {
+        // 截断等可行动错误原样透传（含「截断」文案），不埋进「补充修正失败」前缀里截短。
+        Result.failure(e.toLegacy())
     } catch (e: AiException) {
         Result.failure(e)
     } catch (e: CancellationException) {
@@ -1533,7 +1574,7 @@ class QingJiRepository(
             forceJsonObject = true,
             requestId = requestId,
             // 思考型模型思考也占 max_tokens，800 必然截断；与图片识别同预算。
-            maxTokens = 4096
+            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
@@ -1615,7 +1656,7 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = false,
             requestId = requestId,
-            maxTokens = 4096
+            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
@@ -1676,7 +1717,7 @@ class QingJiRepository(
         val result = if (analyzeExecutor != null) {
             analyzeExecutor(config, getApiKeyFor(config.id), facts)
         } else {
-            val response = aiProvider.generate(
+            val response = generateWithTruncationRetry(
                 AiRequest(
                     config = config,
                     key = getApiKeyFor(config.id),
@@ -1685,7 +1726,10 @@ class QingJiRepository(
                         AiMessage.user(facts)
                     ),
                     temperature = config.temperature,
-                    forceJsonObject = false
+                    // P1-2：与识别同预算，思考耗尽不再把半截分析当成功返回。
+                    maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
+                    forceJsonObject = false,
+                    disableThinking = true
                 )
             )
             val text = response.content.replace("```json", "").replace("```", "").trim()
@@ -1693,6 +1737,9 @@ class QingJiRepository(
         }
         if (result.isSuccess) db.usageStatDao().increment(usageDate, "ai")
         result
+    } catch (e: AiError) {
+        // 截断等可行动错误原样透传，不误报成「连不上 AI 服务」。
+        Result.failure(e.toLegacy())
     } catch (e: AiException) {
         Result.failure(e)
     } catch (e: Exception) {

@@ -326,6 +326,8 @@ class OpenAiCompatibleProviderTest {
         val completed = events.filterIsInstance<AiStreamEvent.Completed>()
         assertEquals(1, completed.size)
         assertEquals(12, completed[0].usage?.totalTokens)
+        // P1-2：finish_reason 透传，不再在流式侧丢掉
+        assertEquals("stop", completed[0].finishReason)
 
         val body = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
         assertTrue(body.getBoolean("stream"))
@@ -519,6 +521,46 @@ class OpenAiCompatibleProviderTest {
         )
         val body = server.takeRequest().body.readUtf8()
         assertFalse(body.contains("thinking"))
+    }
+
+    @Test
+    fun stream_lengthFinishReason_isPassedThrough() = runTest {
+        // P1-2：思考耗尽预算时上游以 finish_reason=length 收尾，
+        // Completed 必须原样透传，上层才能翻倍重试而不是吞掉截断。
+        val sse = """
+            data: {"choices":[{"delta":{"content":"半截"},"finish_reason":null}]}
+
+            data: {"choices":[{"delta":{},"finish_reason":"length"}]}
+
+            data: [DONE]
+
+        """.trimIndent()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(sse)
+        )
+
+        val events = OpenAiCompatibleProvider().stream(
+            simpleRequest().copy(maxTokens = 4096, disableThinking = true)
+        ).toList()
+
+        val completed = events.filterIsInstance<AiStreamEvent.Completed>()
+        assertEquals(1, completed.size)
+        assertEquals("length", completed[0].finishReason)
+
+        val body = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        assertEquals(4096, body.getInt("max_tokens"))
+    }
+
+    @Test
+    fun aiTokenBudget_retryDoublesCapsAndGlm4v() {
+        assertEquals(4096, AiTokenBudget.DEFAULT_MAX_TOKENS)
+        assertEquals(8192, AiTokenBudget.truncationRetryMaxTokens(4096, "glm-5.3-flash"))
+        assertEquals(8192, AiTokenBudget.truncationRetryMaxTokens(8192, "glm-5.3-flash"))
+        assertEquals(1024, AiTokenBudget.truncationRetryMaxTokens(4096, "glm-4v-flash"))
+        assertTrue(AiTokenBudget.TRUNCATION_ERROR_MESSAGE.contains("截断"))
+        assertTrue(AiTokenBudget.TRUNCATION_ERROR_MESSAGE.contains("Token 上限"))
     }
 
     @Test

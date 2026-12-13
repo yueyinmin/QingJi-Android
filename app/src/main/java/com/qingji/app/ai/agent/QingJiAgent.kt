@@ -5,7 +5,10 @@ import com.qingji.app.ai.ToolRegistry
 import com.qingji.app.ai.ToolRequest
 import com.qingji.app.ai.ToolResult
 import com.qingji.app.ai.event.AgentEvent
+import com.qingji.app.data.local.entity.effectiveVisionModel
+import com.qingji.app.data.remote.ai.AiContentPart
 import com.qingji.app.data.remote.ai.AiError
+import com.qingji.app.data.remote.ai.AiTokenBudget
 import com.qingji.app.data.remote.ai.AiMessage
 import com.qingji.app.data.remote.ai.AiProvider
 import com.qingji.app.data.remote.ai.AiRequest
@@ -51,7 +54,7 @@ class QingJiAgent(
     suspend fun run(
         request: AgentRequest,
         onEvent: suspend (AgentEvent) -> Unit = this.onEvent
-    ): AgentResult = runWith(request, onEvent) { provider.generate(it) }
+    ): AgentResult = runWith(request, onEvent) { aiRequest, _ -> provider.generate(aiRequest) }
 
     /**
      * 流式生成。工具调用轮次仍走 generate 语义（由 stream 事件拼装），
@@ -61,7 +64,23 @@ class QingJiAgent(
         request: AgentRequest,
         onEvent: suspend (AgentEvent) -> Unit = this.onEvent,
         onText: suspend (String) -> Unit
-    ): AgentResult = runWith(request, onEvent) { streamOnce(it, onText, onEvent) }
+    ): AgentResult {
+        // P1-2 截断重试：首轮已把半截答案流给 UI 时，重试轮不再往外流，
+        // 否则界面上半截 + 全文拼接；最终结果会整段替换 pending 消息。
+        // 首轮没流出可见文本（如工具参数被截断）时重试照常流式。
+        var visibleEmitted = false
+        val trackingOnText: suspend (String) -> Unit = { delta ->
+            if (delta.isNotEmpty()) visibleEmitted = true
+            onText(delta)
+        }
+        return runWith(request, onEvent) { aiRequest, isTruncationRetry ->
+            if (isTruncationRetry && visibleEmitted) {
+                streamOnce(aiRequest, {}, onEvent)
+            } else {
+                streamOnce(aiRequest, trackingOnText, onEvent)
+            }
+        }
+    }
 
     private suspend fun streamOnce(
         request: AiRequest,
@@ -72,6 +91,7 @@ class QingJiAgent(
         val rawBuffer = StringBuilder()
         val calls = LinkedHashMap<String, AiToolCall>()
         var usage: TokenUsage? = null
+        var finishReason: String? = null
         var streamError: AiError? = null
         var streamingNotified = false
 
@@ -103,7 +123,10 @@ class QingJiAgent(
                     )
                 }
                 is AiStreamEvent.ToolCallCompleted -> Unit
-                is AiStreamEvent.Completed -> usage = event.usage
+                is AiStreamEvent.Completed -> {
+                    usage = event.usage
+                    finishReason = event.finishReason
+                }
                 is AiStreamEvent.Failed -> streamError = event.error
             }
         }
@@ -115,14 +138,16 @@ class QingJiAgent(
             content = raw,
             usage = usage,
             toolCalls = calls.values.toList(),
-            finishReason = if (calls.isEmpty()) "stop" else "tool_calls"
+            // P1-2：透传上游 finish_reason（length = 截断，上层翻倍重试）；
+            // 上游没给才按有无工具调用兜底，不再无条件伪造 stop/tool_calls。
+            finishReason = finishReason ?: if (calls.isEmpty()) "stop" else "tool_calls"
         )
     }
 
     private suspend fun runWith(
         request: AgentRequest,
         emit: suspend (AgentEvent) -> Unit,
-        generate: suspend (AiRequest) -> AiResponse
+        generate: suspend (AiRequest, Boolean) -> AiResponse
     ): AgentResult {
         if (request.question.isBlank()) throw AiError.InvalidResponse("用户问题不能为空")
 
@@ -157,7 +182,10 @@ class QingJiAgent(
         )
 
         for (round in 1..maxRounds) {
-            val response = generate(initial.copy(messages = messages.toList()))
+            val response = generateWithTruncationRetry(
+                initial.copy(messages = messages.toList()),
+                generate
+            )
             val calls = response.toolCalls
             totalUsage = addUsage(totalUsage, response.usage)
 
@@ -245,6 +273,38 @@ class QingJiAgent(
         }
 
         throw AiError.InvalidResponse("Agent 达到最大交互轮数 $maxRounds，未生成最终答案")
+    }
+
+    /**
+     * P1-2：finish_reason=length（思考耗尽预算、正文/工具参数被截断）时
+     * 以翻倍上限重试一次（封顶 8192，glm-4v 钳 1024），与识别侧同口径；
+     * 重试仍截断抛可行动错误（含「截断 / Token 上限」，能触发连续截断提醒），
+     * 不再把截断 JSON 当正常答案降级成纯文本、让候选卡静默消失。
+     * 非流式与流式共用：流式 finishReason 由 Provider 透传、streamOnce 不再伪造。
+     */
+    private suspend fun generateWithTruncationRetry(
+        request: AiRequest,
+        generate: suspend (AiRequest, Boolean) -> AiResponse
+    ): AiResponse {
+        val first = generate(request, false)
+        if (first.finishReason != "length") return first
+        val model = if (request.messages.any { message ->
+                message.parts.any { it is AiContentPart.ImageBase64 }
+            }
+        ) {
+            request.config.effectiveVisionModel()
+        } else {
+            request.config.textModel
+        }
+        val retry = generate(
+            request.copy(
+                maxTokens = AiTokenBudget.truncationRetryMaxTokens(request.maxTokens, model)
+            ),
+            true
+        )
+        if (retry.finishReason == "length") throw AiTokenBudget.truncationError()
+        // 两次尝试的用量都真实花了额度，合并后交给上层逐轮累加。
+        return retry.copy(usage = addUsage(first.usage, retry.usage))
     }
 
     /**

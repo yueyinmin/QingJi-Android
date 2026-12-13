@@ -112,6 +112,9 @@ class QingJiAgentTest {
         assertTrue(system.contains("只输出 JSON"))
         assertEquals("用户问题：我今天吃得怎么样？", textOf(aiRequest.messages[1]))
         assertTrue(aiRequest.forceJsonObject)
+        // P1-2：聊天请求带与识别同口径的预算 + 关思考（Provider 按模型能力发参）
+        assertEquals(4096, aiRequest.maxTokens)
+        assertTrue(aiRequest.disableThinking)
         assertTrue(aiRequest.toolChoice is AiToolChoice.Auto)
         assertSame(toolDef, aiRequest.tools.single())
     }
@@ -423,5 +426,144 @@ class QingJiAgentTest {
         assertTrue(userText.contains("已截断"))
         // 4000 字 + 前缀 + 截断标记，不该接近原文的 5000
         assertTrue(userText.length < 4200)
+    }
+    // ---------- P1-2：聊天 token 预算与截断重试 ----------
+
+    @Test
+    fun agent_lengthFinishReason_retriesWithDoubledBudget() = runTest {
+        val provider = QueueProvider(
+            listOf(
+                AiResponse("{\"answer\":\"半截", finishReason = "length"),
+                AiResponse(finalJson(), finishReason = "stop")
+            )
+        )
+        val agent = QingJiAgent(provider, ToolRegistry(), ToolExecutor(ToolRegistry()))
+
+        val result = agent.run(agentRequest())
+
+        assertEquals("今天热量偏稳。", result.answer)
+        assertEquals(2, provider.requests.size)
+        assertEquals(4096, provider.requests[0].maxTokens)
+        assertTrue(provider.requests[0].disableThinking)
+        // 翻倍重试封顶 8192
+        assertEquals(8192, provider.requests[1].maxTokens)
+    }
+
+    @Test
+    fun agent_lengthTwice_throwsActionableTruncationError() = runTest {
+        val provider = QueueProvider(
+            listOf(
+                AiResponse("{\"answer\":\"半截", finishReason = "length"),
+                AiResponse("{\"answer\":\"还是半截", finishReason = "length")
+            )
+        )
+        val agent = QingJiAgent(provider, ToolRegistry(), ToolExecutor(ToolRegistry()))
+
+        try {
+            agent.run(agentRequest())
+            fail("Expected truncation error")
+        } catch (e: AiError.InvalidResponse) {
+            // 文案必须能被连续截断提醒匹配到
+            assertTrue(e.message?.contains("截断") == true)
+            assertTrue(e.message?.contains("Token 上限") == true)
+            assertTrue(HistoryCompactor.isTruncationError(e.message))
+        }
+        assertEquals(2, provider.requests.size)
+    }
+
+    @Test
+    fun agent_lengthRetry_glm4vCappedAt1024() = runTest {
+        val provider = QueueProvider(
+            listOf(
+                AiResponse("{\"answer\":\"半截", finishReason = "length"),
+                AiResponse(finalJson(), finishReason = "stop")
+            )
+        )
+        val agent = QingJiAgent(provider, ToolRegistry(), ToolExecutor(ToolRegistry()))
+
+        val result = agent.run(
+            agentRequest().copy(config = config.copy(textModel = "glm-4v-flash"))
+        )
+
+        assertEquals("今天热量偏稳。", result.answer)
+        // glm-4v 硬限 1024，重试预算不许冲到 8192 被服务端整请求拒绝
+        assertEquals(1024, provider.requests[1].maxTokens)
+    }
+
+    @Test
+    fun agent_streamingLength_retriesAndDoesNotDuplicateVisibleText() = runTest {
+        val raw = finalJson("今天热量稳定。", trust = "INFERRED")
+        val requests = mutableListOf<AiRequest>()
+        var call = 0
+        val provider = object : AiProvider {
+            override suspend fun generate(request: AiRequest): AiResponse =
+                error("流式测试不应走 generate")
+
+            override fun stream(request: AiRequest) = flow {
+                requests.add(request)
+                call++
+                if (call == 1) {
+                    // 首轮思考耗尽预算：只流出半截答案就 finish_reason=length
+                    emit(AiStreamEvent.TextDelta(raw.substring(0, 24)))
+                    emit(AiStreamEvent.Completed(finishReason = "length"))
+                } else {
+                    emit(AiStreamEvent.TextDelta(raw))
+                    emit(AiStreamEvent.Completed(finishReason = "stop"))
+                }
+            }
+
+            override suspend fun testConnection(
+                config: com.qingji.app.data.local.entity.AiConfig,
+                key: String
+            ): ConnectionResult = ConnectionResult(true, "ok", capabilities(config))
+
+            override fun capabilities(config: com.qingji.app.data.local.entity.AiConfig) =
+                AiProviderCapabilities(chat = true, streaming = true, imageInput = false)
+        }
+        val agent = QingJiAgent(provider, ToolRegistry(), ToolExecutor(ToolRegistry()))
+        val deltas = mutableListOf<String>()
+
+        val result = agent.runStreaming(agentRequest()) { deltas.add(it) }
+
+        // 最终答案来自重试轮的完整 JSON，候选/结论不再因截断消失
+        assertEquals("今天热量稳定。", result.answer)
+        assertEquals(2, requests.size)
+        assertEquals(4096, requests[0].maxTokens)
+        assertEquals(8192, requests[1].maxTokens)
+        // 已流出的半截文本不与重试全文拼接（重试轮不往 UI 流）
+        assertFalse(deltas.joinToString("").contains("今天热量稳定。今天热量稳定。"))
+        assertTrue(deltas.joinToString("").length < "今天热量稳定。".length * 2)
+    }
+
+    @Test
+    fun agent_streamingLengthTwice_throwsTruncationError() = runTest {
+        var call = 0
+        val provider = object : AiProvider {
+            override suspend fun generate(request: AiRequest): AiResponse =
+                error("流式测试不应走 generate")
+
+            override fun stream(request: AiRequest) = flow {
+                call++
+                emit(AiStreamEvent.TextDelta("{\"answer\":\"半截"))
+                emit(AiStreamEvent.Completed(finishReason = "length"))
+            }
+
+            override suspend fun testConnection(
+                config: com.qingji.app.data.local.entity.AiConfig,
+                key: String
+            ): ConnectionResult = ConnectionResult(true, "ok", capabilities(config))
+
+            override fun capabilities(config: com.qingji.app.data.local.entity.AiConfig) =
+                AiProviderCapabilities(chat = true, streaming = true, imageInput = false)
+        }
+        val agent = QingJiAgent(provider, ToolRegistry(), ToolExecutor(ToolRegistry()))
+
+        try {
+            agent.runStreaming(agentRequest()) { }
+            fail("Expected truncation error")
+        } catch (e: AiError.InvalidResponse) {
+            assertTrue(HistoryCompactor.isTruncationError(e.message))
+        }
+        assertEquals(2, call)
     }
 }
