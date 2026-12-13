@@ -127,7 +127,7 @@ object ThemePalettes {
             focusIndicator = Color(spec.darkMain),
             // 恢复标志性主题渐变：用主题浅底色本身，HSL 近灰值与页面底同色等于没渐变
             gradientStart = Color(spec.darkSoft),
-            gradientMiddle = Color(spec.darkSoft).copy(alpha = 0.45f),
+            gradientMiddle = androidx.compose.ui.graphics.lerp(Color(spec.darkSoft), page, 0.55f),
             gradientEnd = page
         )
     }
@@ -166,7 +166,7 @@ object ThemePalettes {
             focusIndicator = Color(spec.lightMain),
             // 恢复标志性主题渐变：原实现即 QingJiGreenLight→45%→页面底
             gradientStart = Color(spec.lightSoft),
-            gradientMiddle = Color(spec.lightSoft).copy(alpha = 0.45f),
+            gradientMiddle = androidx.compose.ui.graphics.lerp(Color(spec.lightSoft), page, 0.55f),
             gradientEnd = page
         )
     }
