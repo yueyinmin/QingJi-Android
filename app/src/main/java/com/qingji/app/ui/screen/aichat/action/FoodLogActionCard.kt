@@ -155,7 +155,7 @@ fun FoodLogActionCard(
             if (!executed && defaultedLabels.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    s("待核对：") + defaultedLabels.joinToString("、") { s(it) } +
+                    s("待核对：") + defaultedLabels.joinToString("、") { sNow(it) } +
                         s("为默认/缺失估算，确认前请核对"),
                     fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFB7791F)
                 )
