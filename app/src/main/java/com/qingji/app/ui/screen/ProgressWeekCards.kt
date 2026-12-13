@@ -621,8 +621,8 @@ internal fun sessionDisplayTitle(
         .distinct()
     val namesTitle = when {
         names.isEmpty() -> null
-        names.size <= 3 -> names.joinToString("、")
-        else -> names.take(3).joinToString("、") + sNow(" 等") + names.size + sNow(" 个动作")
+        names.size <= 3 -> names.joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) }
+        else -> names.take(3).joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) } + sNow(" 等") + " " + names.size + sNow(" 个动作")
     }
     val cleanNote = note.trim().takeIf { it.isNotEmpty() && it != "轻记训练" }
     return when {

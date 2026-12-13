@@ -22,7 +22,7 @@ class HomeMealCardUiTest {
     fun `滑动删除区显示图标和删除文字`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         assertTrue(source.contains("Icons.Filled.Delete"))
-        assertTrue(source.contains("text = \"删除\""))
+        assertTrue(source.contains("text = s(\"删除\")"))
         // V3：删除区在底层（固定），前景平移露出；不再有顶层按钮 Box 覆盖前景。
         assertTrue(source.contains("底层：删除区"))
         assertTrue(source.contains("clickable(enabled = revealed) { onDelete() }"))
