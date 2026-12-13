@@ -25,8 +25,17 @@ object HealthConnectWriteBack {
         prefs(context).edit().putBoolean(key, enabled).apply()
     }
 
+    /** 数据类型 → 写回开关 key（两者命名不同，之前直接拿类型查开关导致写回永远静默失效）。 */
+    private fun switchKeyFor(type: String): String = when (type) {
+        HealthConnectDataTypes.NUTRITION -> FOOD
+        HealthConnectDataTypes.HYDRATION -> WATER
+        HealthConnectDataTypes.WEIGHT, HealthConnectDataTypes.BODY_FAT -> WEIGHT
+        HealthConnectDataTypes.EXERCISE -> EXERCISE
+        else -> type
+    }
+
     private suspend fun canWrite(context: Context, type: String): Boolean {
-        if (!isEnabled(context, type)) return false
+        if (!isEnabled(context, switchKeyFor(type))) return false
         val repo = HealthConnectRepository(context)
         return repo.availability() == HealthConnectAvailability.AVAILABLE &&
             repo.permissions.hasWrite(type)

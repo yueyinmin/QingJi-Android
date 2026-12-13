@@ -301,6 +301,20 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         else HealthConnectSyncScheduler(getApplication()).disablePeriodic()
     }
 
+    /** 开某个写回开关时要申请的写权限（按需，只申请这一项用到的类型）。 */
+    fun writePermissionsFor(key: String): Set<String> {
+        val types = when (key) {
+            HealthConnectWriteBack.FOOD -> listOf(HealthConnectDataTypes.NUTRITION)
+            HealthConnectWriteBack.WATER -> listOf(HealthConnectDataTypes.HYDRATION)
+            HealthConnectWriteBack.WEIGHT -> listOf(
+                HealthConnectDataTypes.WEIGHT, HealthConnectDataTypes.BODY_FAT
+            )
+            HealthConnectWriteBack.EXERCISE -> listOf(HealthConnectDataTypes.EXERCISE)
+            else -> emptyList()
+        }
+        return HealthConnectDataTypes.writePermissionsFor(types)
+    }
+
     fun requestContract() = repo.requestContract()
 
     fun statusText(): String = when (_availability.value) {

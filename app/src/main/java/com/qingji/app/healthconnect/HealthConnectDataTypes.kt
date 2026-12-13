@@ -123,6 +123,12 @@ object HealthConnectDataTypes {
         )
     }.toMap()
 
+    /** 只写权限（开写回开关时按需申请，不连带读权限）。 */
+    fun writePermissionsFor(types: Collection<String>): Set<String> =
+        types.filter { supportsWrite(it) }
+            .mapNotNull { RECORDS[it]?.let { r -> HealthPermission.getWritePermission(r) } }
+            .toSet()
+
     fun allPermissions(types: Collection<String> = ALL, includeWrite: Boolean = true): Set<String> =
         types.flatMap { permissionsFor(it, includeWrite) }.toSet()
 }

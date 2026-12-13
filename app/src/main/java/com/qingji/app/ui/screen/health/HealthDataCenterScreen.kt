@@ -360,7 +360,14 @@ fun HealthDataCenterScreen(
                         }
                         Switch(
                             checked = enabled,
-                            onCheckedChange = { vm.toggleWrite(item.key) },
+                            onCheckedChange = { enabling ->
+                                vm.toggleWrite(item.key)
+                                // 写权限按需申请：只在开这个开关时申请这一项的写权限
+                                if (enabling) {
+                                    val perms = vm.writePermissionsFor(item.key)
+                                    if (perms.isNotEmpty()) permissionLauncher.launch(perms)
+                                }
+                            },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = CardWhite,
                                 checkedTrackColor = QingJiGreenDark,
