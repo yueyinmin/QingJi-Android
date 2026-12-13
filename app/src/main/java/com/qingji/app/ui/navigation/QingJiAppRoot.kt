@@ -1125,19 +1125,24 @@ fun QingJiAppRoot(
             }
         }
 
-        // 顶部渐变：内容上滑时在状态栏区域渐隐，不被状态栏硬切。
-        // 背景色渐变覆盖层，零离屏图层代价；不拦截触摸。
+        // 顶部渐变：只覆盖状态栏高度 + 16dp 淡出尾，标题区不被淡化。
+        // 状态栏内不透明，尾部快速渐隐；背景色覆盖层零离屏代价，不拦截触摸。
+        val fadeStart = if (statusBarTopDp.value > 0f) {
+            statusBarTopDp.value / (statusBarTopDp.value + 16f)
+        } else {
+            0f
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(statusBarTopDp + 48.dp)
+                .height(statusBarTopDp + 16.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            PageBackground,
-                            PageBackground.copy(alpha = 0.85f),
-                            androidx.compose.ui.graphics.Color.Transparent
+                        colorStops = arrayOf(
+                            0f to PageBackground,
+                            fadeStart to PageBackground,
+                            1f to androidx.compose.ui.graphics.Color.Transparent
                         )
                     )
                 )
