@@ -1705,6 +1705,7 @@ private val EN: Map<String, String> = mapOf(
     "记下心情" to "Save mood",
     "更新今天心情" to "Update today's mood",
     "已记下今天心情" to "Today's mood saved",
+    "记录心情点一下就存，不用写正文" to "Tap a face to save your mood, no writing needed",
     "心情低时先散步10分钟、下一餐补足蛋白，别靠饿肚子惩罚自己" to "When mood is low, walk 10 minutes and get enough protein next meal; do not punish yourself by skipping food",
     "昨晚睡眠偏少，今天食欲可能更旺，提前备好高蛋白加餐并尽量早睡" to "Short sleep can raise appetite today; prep a high-protein snack and aim for an early night",
     "心情一般也算数，记下今天一件小事就好" to "A fair mood counts too; just note one small thing from today",

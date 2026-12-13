@@ -145,13 +145,34 @@ fun MoodDiaryContent(
         ) {
             Spacer(Modifier.height(12.dp))
 
-            // ---------- 两点完成：选五档心情 → 点记下，活动标签自动关联 ----------
+            // ---------- 月历（复用训练日历） ----------
+            TrainingCalendarCard(
+                month = month,
+                trainingDates = emptySet(),
+                dateColors = dateColors,
+                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
+                onNextMonth = { onMonthChange(month.plusMonths(1)) },
+                onSelectDate = { detailDate = it }
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                (1..5).forEach { rating ->
+                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            // ---------- 记录心情（月历下方）：点五档即存，活动标签自动关联 ----------
             val today = com.qingji.app.domain.AppClock.today()
             val todayRating = ratingByDate[today] ?: 0
             var picked by remember(todayRating) { mutableStateOf(todayRating) }
             SectionCard {
                 Text(s("今天心情"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(2.dp))
+                // 与「写一篇日记」区分：记录心情点一下就存，不用写正文
+                Text(s("记录心情点一下就存，不用写正文"), fontSize = TextSizes.Caption,
+                    color = TextSecondary)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween) {
@@ -199,27 +220,6 @@ fun MoodDiaryContent(
             }
             Spacer(Modifier.height(12.dp))
 
-            // 与训练日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
-            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 月历（复用训练日历） ----------
-            TrainingCalendarCard(
-                month = month,
-                trainingDates = emptySet(),
-                dateColors = dateColors,
-                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
-                onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { detailDate = it }
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                (1..5).forEach { rating ->
-                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
             // ---------- 本月总结：和训练日记同样三栏 ----------
             SectionCard {
                 Text(s("本月心情"), fontSize = TextSizes.CardTitle,
@@ -235,6 +235,10 @@ fun MoodDiaryContent(
                     DiarySummaryItem("${moodStats.streak} ${s("天")}", s("连续记录"), Modifier.weight(1f))
                 }
             }
+            Spacer(Modifier.height(12.dp))
+
+            // 写日记与记录心情分开：按钮挪到本月心情之后、日记记录之前，与正文列表同区
+            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
             Spacer(Modifier.height(12.dp))
 
             // QJ 日记日期查询：标题行带日期入口 + 前后一天；列表只显示选中日期

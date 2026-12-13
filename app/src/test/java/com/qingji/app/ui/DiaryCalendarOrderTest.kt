@@ -44,8 +44,11 @@ class DiaryCalendarOrderTest {
     fun `心情日记月历与图例在本月总结之前`() {
         val calendar = mood.indexOf("TrainingCalendarCard(")
         assertTrue("心情日记应有月历", calendar >= 0)
-        assertTrue("月历应在写一篇日记主按钮之后",
-            calendar > mood.indexOf("DiaryPrimaryButton(s(\"写一篇日记\"))"))
+        assertTrue("记录心情应在月历下方",
+            mood.indexOf("s(\"今天心情\")") > calendar)
+        assertTrue("写一篇日记应与记录心情分开、在本月心情之后",
+            mood.indexOf("DiaryPrimaryButton(s(\"写一篇日记\"))") >
+                mood.indexOf("s(\"本月心情\")"))
         assertTrue("月历应在本月心情总结之前",
             calendar < mood.indexOf("s(\"本月心情\")"))
         assertTrue("五色图例应随月历一起在总结之前",
