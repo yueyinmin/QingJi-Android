@@ -434,7 +434,7 @@ fun SettingsScreen(
                                     Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
                                     val where = if (item.subCategory.isNotBlank())
                                         "${item.category} · ${item.subCategory}" else item.category
-                                    Text(where, fontSize = 11.sp, color = TextSecondary)
+                                    Text(where, fontSize = 12.sp, color = TextSecondary)
                                 }
                                 Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
                             }
@@ -477,7 +477,7 @@ fun SettingsScreen(
                                                 Text(row.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
                                                 if (row.subtitle.isNotBlank()) {
                                                     Spacer(Modifier.height(2.dp))
-                                                    Text(row.subtitle, fontSize = 11.sp, color = TextSecondary)
+                                                    Text(row.subtitle, fontSize = 12.sp, color = TextSecondary)
                                                 }
                                             }
                                             Text("›", fontSize = 18.sp, color = TextSecondary.copy(alpha = 0.6f))
@@ -552,7 +552,7 @@ fun SettingsScreen(
                                     color = if (selected) QingJiGreenDark else TextPrimary,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 )
-                                Text(s(mode.description), fontSize = 11.sp, color = TextSecondary)
+                                Text(s(mode.description), fontSize = 12.sp, color = TextSecondary)
                             }
                             if (selected) Text("✓", fontSize = 17.sp, color = QingJiGreenDark)
                         }
