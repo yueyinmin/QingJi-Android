@@ -170,7 +170,7 @@ internal fun TodaySummaryCard(
     androidx.compose.runtime.LaunchedEffect(Unit) { kcalAnimReady = true }
 
     // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
-    // 右侧贯穿的高水杯原样保留（主人明确：别去掉水杯，只改今日剩余那块）。
+    // 右侧水杯保留（主人明确别去掉）；2026-12-13 压低水杯并收紧左侧间距，整卡变矮。
     // 左侧顺序：标题行 → 大数字 → 运动消耗橙字 → 进度条 → 已吃/缺口 → 营养素。
     // V2：只在最外层挂一个点击，内部内容与交互完全保持原样。
     SectionCard(modifier = Modifier.clickable { onOpenTodayData() }) {
@@ -215,7 +215,7 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // 数字变化时上下滚动一下：吃完记一笔，能明显看到剩余额度往下掉
         com.qingji.app.ui.components.AnimatedNumber(
@@ -231,7 +231,7 @@ internal fun TodaySummaryCard(
         // 运动消耗橙色小字：有运动记录才出现。写清比例与加回的额度，
         // 不再只写「补偿 +N」让人猜 N 是什么；没加回就直说未加回。
         if (state.exerciseKcal > 0.0) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = if (exerciseBonus > 0) {
                     s("运动消耗 ") + "${state.exerciseKcal.toInt()}" +
@@ -246,7 +246,7 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
 
         // QJ-PROGRESS-V2：主 kcal 进度条使用七种特效。
         // 原先叠在条上的小圆点已移除：它会盖住彗星光核/流光高光，让特效看起来「开了跟没开一样」；
@@ -258,7 +258,7 @@ internal fun TodaySummaryCard(
             // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
             animationEnabled = animateProgress
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         // 只写已吃与目标：还剩/超出多少主数字已经说了，
         // 不再在右边重复「反超/预期缺口」；补偿加回额度见上方橙字。
         Text(
@@ -267,10 +267,10 @@ internal fun TodaySummaryCard(
             color = TextSecondary
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         // 灰线隔开热量区和「营养素」，但不分成两块卡片
         androidx.compose.material3.HorizontalDivider(color = DividerColor)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -285,7 +285,7 @@ internal fun TodaySummaryCard(
             Spacer(Modifier.width(4.dp))
             Text(text = "›", fontSize = 16.sp, color = TextSecondary)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             NutrientColumn(
                 name = s("蛋白质"),
@@ -318,15 +318,16 @@ internal fun TodaySummaryCard(
 
             } // 左栏 Column 结束
 
-            // 右栏：一根贯穿整张卡的高水杯，下面写「已喝/目标」（原样保留）
+            // 右栏：水杯压低（190→168dp）并收窄，下面写「已喝/目标」；
+            // 左侧间距同步收紧，整卡变矮，水杯上下不留大块空白
             if (showWater) {
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(
-                    modifier = Modifier.width(82.dp),
+                    modifier = Modifier.width(76.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.size(width = 78.dp, height = 190.dp),
+                        modifier = Modifier.size(width = 70.dp, height = 168.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
@@ -345,8 +346,8 @@ internal fun TodaySummaryCard(
                             // v1.5：杯内容量数字整个去掉（主人不要杯内计量数字）
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
-                    // 紧凑写法，只写已喝/目标；带百分比会超出 82dp 窄栏被截成「3200ml ·」
+                    Spacer(Modifier.height(4.dp))
+                    // 紧凑写法，只写已喝/目标；带百分比会超出窄栏被截成「3200ml ·」
                     Text(
                         text = "${state.waterMl}/${goalWater}ml",
                         fontSize = 10.sp,
