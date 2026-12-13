@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

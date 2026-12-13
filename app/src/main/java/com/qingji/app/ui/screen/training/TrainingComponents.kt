@@ -242,7 +242,7 @@ fun TodayTrainingContent(
         if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
             Spacer(Modifier.height(3.dp))
             Text(
-                arrangement.exercises.joinToString(if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it.exerciseNameSnapshot) },
+                arrangement.exercises.joinToString(if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it.exerciseNameSnapshot, com.qingji.app.ui.i18n.UiLang.current) },
                 fontSize = TextSizes.Tiny, color = QingJiGreen,
                 maxLines = 2
             )
