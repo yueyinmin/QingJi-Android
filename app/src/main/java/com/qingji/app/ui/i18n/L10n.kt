@@ -3153,6 +3153,13 @@ private val EN: Map<String, String> = mapOf(
     "为默认/缺失估算，确认前请核对" to "Default/missing estimate — please verify before confirming",
     "总时长分钟" to "Minutes",
     "识别进行中，切后台也会继续，完成后生成候选卡" to "Recognizing — it keeps running in the background and will create a candidate card when done",
+    "AI 识别完成" to "AI recognition done",
+    "共 %d 条，点开确认后再保存" to "%d item(s) — tap to review before saving",
+    "AI 识别失败" to "AI recognition failed",
+    "点开回到轻记重试" to "Tap to return to QingJi and retry",
+    "AI 识别结果" to "AI recognition result",
+    "已有识别在后台进行，等它完成再试" to "A recognition is already running in the background — wait for it to finish",
+    "退出本页也会继续识别，完成后通知你" to "Recognition keeps running if you leave; we'll notify you when done",
 )
 
 

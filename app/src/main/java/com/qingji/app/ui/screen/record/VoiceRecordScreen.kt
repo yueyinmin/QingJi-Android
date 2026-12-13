@@ -88,6 +88,11 @@ fun VoiceRecordScreen(
     var isListening by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
+    // 后台识别：退出本页也继续，回来消费结果（见 BackgroundRecognition）
+    val bgState by com.qingji.app.notify.BackgroundRecognition.state.collectAsState()
+    val bgRunning = bgState is com.qingji.app.notify.BackgroundRecognition.State.Running &&
+        (bgState as com.qingji.app.notify.BackgroundRecognition.State.Running).kind ==
+        com.qingji.app.notify.BackgroundRecognition.Kind.VOICE
     var errorText by remember { mutableStateOf("") }
     // AI 专项：以前语音页完全不接 advice，低置信度 / 异常说明在这儿是哑的。
     // 文字页和图片页都有，补齐同一套状态，仍只显示一条、不堆叠。
@@ -98,6 +103,27 @@ fun VoiceRecordScreen(
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(bgState) {
+        when (val done = com.qingji.app.notify.BackgroundRecognition.consume(
+            com.qingji.app.notify.BackgroundRecognition.Kind.VOICE)) {
+            is com.qingji.app.notify.BackgroundRecognition.State.Done -> {
+                isLoading = false
+                vm.endRecognition()
+                items.clear()
+                items.addAll(done.result.toEditableItems())
+                mealType = done.result.mealType
+                advice = done.result.advice
+                needClarify = done.result.needClarify
+            }
+            is com.qingji.app.notify.BackgroundRecognition.State.Failed -> {
+                isLoading = false
+                vm.endRecognition()
+                errorText = done.message
+            }
+            else -> Unit
+        }
+    }
 
     // 有些手机（尤其没装谷歌/厂商语音服务的）根本起不来 SpeechRecognizer。
     // 先问一句能不能用，不能用就走系统识别界面兜底。
@@ -264,40 +290,43 @@ fun VoiceRecordScreen(
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading) s("拆条中…") else s("用 AI 拆成食物条目"),
-                    enabled = !isLoading && !busy && recognizedText.isNotBlank(),
+                    text = if (isLoading || bgRunning) s("拆条中…") else s("用 AI 拆成食物条目"),
+                    enabled = !isLoading && !busy && !bgRunning && recognizedText.isNotBlank(),
                     onClick = {
                         if (!vm.beginRecognition()) return@PrimaryButton
                         val perfId = com.qingji.app.data.remote.RecognitionPerf.start("voice")
-                        val job = scope.launch {
-                            isLoading = true
-                            errorText = ""
-                            advice = ""
-                            com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
-                            vm.recognize(recognizedText.trim(), recordDate, perfId).fold(
-                                onSuccess = { data ->
-                                    items.clear()
-                                    items.addAll(data.toEditableItems())
-                                    mealType = data.mealType
-                                    advice = data.advice
-                                    needClarify = data.needClarify
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)
-                                },
-                                onFailure = { e ->
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
-                                    errorText = e.message ?: sNow("识别失败")
-                                }
-                            )
+                        val text = recognizedText.trim()
+                        val date = recordDate
+                        isLoading = true
+                        errorText = ""
+                        advice = ""
+                        com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
+                        // 挂应用级后台作用域：退出本页/切后台都继续，完成后通知+回来填候选
+                        val started = com.qingji.app.notify.BackgroundRecognition.start(
+                            context, com.qingji.app.notify.BackgroundRecognition.Kind.VOICE
+                        ) {
+                            vm.recognize(text, date, perfId).also { result ->
+                                result.fold(
+                                    onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, it.items.size) },
+                                    onFailure = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
+                                )
+                            }
+                        }
+                        if (!started) {
                             isLoading = false
                             vm.endRecognition()
+                            errorText = sNow("已有识别在后台进行，等它完成再试")
                         }
-                        vm.attachRecognition(job)
                     }
                 )
-                if (busy) {
+                if (busy || bgRunning) {
                     Spacer(Modifier.height(6.dp))
                     Text(s("取消"), fontSize = 12.sp, color = QingJiGreenDark,
-                        modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
+                        modifier = Modifier.clickable {
+                            com.qingji.app.notify.BackgroundRecognition.cancel()
+                            vm.cancelRecognition(); isLoading = false
+                        })
+                    Text(s("退出本页也会继续识别，完成后通知你"), fontSize = 11.sp, color = TextSecondary)
                 }
             }
 

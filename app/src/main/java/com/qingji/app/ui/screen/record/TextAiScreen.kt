@@ -70,6 +70,11 @@ fun TextAiScreen(
     var mealType by remember { mutableStateOf(initialMealType.takeIf { MealRules.isValid(it) } ?: MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
+    // 后台识别：退出本页也继续，回来消费结果（见 BackgroundRecognition）
+    val bgState by com.qingji.app.notify.BackgroundRecognition.state.collectAsState()
+    val bgRunning = bgState is com.qingji.app.notify.BackgroundRecognition.State.Running &&
+        (bgState as com.qingji.app.notify.BackgroundRecognition.State.Running).kind ==
+        com.qingji.app.notify.BackgroundRecognition.Kind.TEXT
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }
@@ -77,6 +82,28 @@ fun TextAiScreen(
     // v3.5.0：记到哪一天可选（默认今天），复用运动模块那套日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(initialDate ?: AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
+
+    // 后台识别完成（可能是在别的界面/后台跑完的）：回来就把候选条目填上
+    androidx.compose.runtime.LaunchedEffect(bgState) {
+        when (val done = com.qingji.app.notify.BackgroundRecognition.consume(
+            com.qingji.app.notify.BackgroundRecognition.Kind.TEXT)) {
+            is com.qingji.app.notify.BackgroundRecognition.State.Done -> {
+                isLoading = false
+                vm.endRecognition()
+                items.clear()
+                items.addAll(done.result.toEditableItems())
+                if (!MealRules.isValid(initialMealType)) mealType = done.result.mealType
+                advice = done.result.advice
+                needClarify = done.result.needClarify
+            }
+            is com.qingji.app.notify.BackgroundRecognition.State.Failed -> {
+                isLoading = false
+                vm.endRecognition()
+                errorText = done.message
+            }
+            else -> Unit
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(prefillToken) {
         if (prefillToken.isBlank()) return@LaunchedEffect
@@ -126,41 +153,42 @@ fun TextAiScreen(
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading) s("识别中…") else s("开始识别"),
-                    enabled = !isLoading && !busy && input.isNotBlank(),
+                    text = if (isLoading || bgRunning) s("识别中…") else s("开始识别"),
+                    enabled = !isLoading && !busy && !bgRunning && input.isNotBlank(),
                     onClick = {
                         if (!vm.beginRecognition()) return@PrimaryButton
                         val perfId = com.qingji.app.data.remote.RecognitionPerf.start("text")
-                        val job = scope.launch {
-                            isLoading = true
-                            errorText = ""
-                            com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
-                            val result = vm.recognize(input.trim(), recordDate, perfId)
+                        val text = input.trim()
+                        val date = recordDate
+                        isLoading = true
+                        errorText = ""
+                        com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
+                        // 挂应用级后台作用域：退出本页/切后台都继续，完成后通知+回来填候选
+                        val started = com.qingji.app.notify.BackgroundRecognition.start(
+                            context, com.qingji.app.notify.BackgroundRecognition.Kind.TEXT
+                        ) {
+                            vm.recognize(text, date, perfId).also { result ->
+                                result.fold(
+                                    onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, it.items.size) },
+                                    onFailure = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
+                                )
+                            }
+                        }
+                        if (!started) {
                             isLoading = false
                             vm.endRecognition()
-                            result.fold(
-                                onSuccess = { data ->
-                                    items.clear()
-                                    items.addAll(data.toEditableItems())
-                                    // P1-4：用户从餐次卡进来时已明确选了餐次，AI 猜测不覆盖
-                                    if (!MealRules.isValid(initialMealType)) mealType = data.mealType
-                                    advice = data.advice
-                                    needClarify = data.needClarify
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, data.items.size)
-                                },
-                                onFailure = { e ->
-                                    com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed")
-                                    errorText = e.message ?: sNow("识别失败，请重试")
-                                }
-                            )
+                            errorText = sNow("已有识别在后台进行，等它完成再试")
                         }
-                        vm.attachRecognition(job)
                     }
                 )
-                if (busy) {
+                if (busy || bgRunning) {
                     Spacer(Modifier.height(6.dp))
                     Text(s("取消"), fontSize = 12.sp, color = com.qingji.app.ui.theme.QingJiGreen,
-                        modifier = Modifier.clickable { vm.cancelRecognition(); isLoading = false })
+                        modifier = Modifier.clickable {
+                            com.qingji.app.notify.BackgroundRecognition.cancel()
+                            vm.cancelRecognition(); isLoading = false
+                        })
+                    Text(s("退出本页也会继续识别，完成后通知你"), fontSize = 11.sp, color = TextSecondary)
                 }
             }
 
