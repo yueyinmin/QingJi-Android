@@ -153,6 +153,8 @@ object SettingsKeys {
      * 首次判定把当时已解锁的全部记为已庆祝、不弹窗，避免老用户升级后被历史成就连环弹。
      */
     val ACHIEVEMENT_CELEBRATED_IDS = stringPreferencesKey("achievement_celebrated_ids")
+    /** QJ-ONBOARDING-3STEP-V1 三步引导状态；键不存在=老用户，不自动弹。 */
+    val GUIDE_3STEP_STATE = stringPreferencesKey("guide_3step_state")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -244,7 +246,9 @@ data class QingJiSettings(
     /** 当前激活的 AI 服务 ID（0 = 未配置/待迁移）。 */
     val aiActiveProviderId: Int = 0,
     /** 已庆祝成就 id 串；null = 还没种子（与空串「种子过、当时一枚没解锁」严格区分）。 */
-    val achievementCelebratedIds: String? = null
+    val achievementCelebratedIds: String? = null,
+    /** 三步引导状态；null=老用户未武装，不自动弹，只可设置重看。 */
+    val guide3StepState: String? = null
 )
 
 object SettingsStore {
@@ -337,7 +341,8 @@ object SettingsStore {
                     fastingOngoingNotification = p[SettingsKeys.FASTING_ONGOING_NOTIFICATION] ?: false,
                     fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L,
                     aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
-                    achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS]
+                    achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
+                    guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE]
                 )
             }
 
@@ -359,6 +364,16 @@ object SettingsStore {
         context.settingsDataStore.edit { p ->
             p[SettingsKeys.GOAL_MODE] = goalMode
             if (nickname.isNotBlank()) p[SettingsKeys.NICKNAME] = nickname
+        }
+    }
+
+    /** 首次设置完成：开闸 + 武装三步引导，单次 edit 原子写入。 */
+    suspend fun completeOnboarding(context: Context) {
+        context.settingsDataStore.edit { p ->
+            p[SettingsKeys.ONBOARDING_DONE] = true
+            if (p[SettingsKeys.GUIDE_3STEP_STATE] == null) {
+                p[SettingsKeys.GUIDE_3STEP_STATE] = com.qingji.app.domain.Guide3StepRules.PENDING
+            }
         }
     }
 

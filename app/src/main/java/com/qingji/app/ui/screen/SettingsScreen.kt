@@ -132,7 +132,7 @@ private enum class DialogKind {
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
     PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
-    UI_LANG, TIMEZONE, UNIT, CACHE, ICON
+    UI_LANG, TIMEZONE, UNIT, CACHE, ICON, GUIDE
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -317,7 +317,9 @@ fun SettingsScreen(
             EntryRow(s("记录时区"), s("决定「今天」从几点开始算"), Icons.Filled.Schedule, SettingsIconCyanSafe,
                 EntryDest.Dlg(DialogKind.TIMEZONE)),
             EntryRow(s("体重单位"), s("公斤 / 斤，只改显示"), Icons.Filled.MonitorWeight, SettingsIconGreen,
-                EntryDest.Dlg(DialogKind.UNIT))
+                EntryDest.Dlg(DialogKind.UNIT)),
+            EntryRow(s("使用指南"), s("记一笔、看进展、AI 管家"), Icons.Filled.Info, SettingsIconPink,
+                EntryDest.Dlg(DialogKind.GUIDE))
         ),
         DialogKind.CAT_DISPLAY to listOf(
             EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
@@ -701,6 +703,24 @@ fun SettingsScreen(
                     Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show() },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
+
+            DialogKind.GUIDE -> {
+                // 设置重看：只展示，不改首次引导状态。
+                var guideStep by remember { mutableStateOf(0) }
+                Column(
+                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                        .padding(horizontal = 16.dp, vertical = 24.dp)
+                ) {
+                    Text(s("三步引导"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Spacer(Modifier.height(16.dp))
+                    com.qingji.app.ui.components.Guide3StepCard(
+                        step = guideStep,
+                        onStepChange = { guideStep = it },
+                        onSkip = { dialog = null },
+                        onFinish = { dialog = null }
+                    )
+                }
+            }
 
             else -> Unit
         }

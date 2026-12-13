@@ -3076,7 +3076,20 @@ private val EN: Map<String, String> = mapOf(
     "填齐围度后自动估算（腰围需大于颈围）" to "Fill in the measurements to estimate (waist must exceed neck)",
     "海军围度法估算，仅供参考，不是医疗测量；围度量法不同结果会有偏差" to "US Navy circumference estimate for reference only, not a medical measurement; tape placement affects the result",
 
-
+,
+    // ---------- 三步引导 QJ-ONBOARDING-3STEP-V1 ----------
+    "看进展" to "Track progress",
+    "拍照或打字记录饮食与运动，AI 先生成候选卡，你确认后才写入。点底部「+ 记一笔」开始。" to
+        "Log meals and workouts by photo or text. AI drafts a candidate card first; nothing is saved until you confirm. Tap + Quick add below to start.",
+    "体重、营养和训练趋势都在「进展」页。没有记录时显示空状态，记了才有趋势。" to
+        "Weight, nutrition and workout trends live on the Progress tab. Empty states stay empty until you log real data.",
+    "AI 管家帮你分析记录、阶段复盘。长期记忆只会先提议，你确认后才保存。" to
+        "The AI assistant reviews your logs and progress. Long-term memories are only proposed first and saved after you confirm.",
+    "跳过引导" to "Skip guide",
+    "完成引导" to "Finish",
+    "使用指南" to "User guide",
+    "三步引导" to "3-step guide",
+    "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant"
 )
 
 

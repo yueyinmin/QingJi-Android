@@ -1365,6 +1365,57 @@ fun QingJiAppRoot(
         )
     }
 
+    // QJ-ONBOARDING-3STEP-V1：首次设置后三步引导，底部浮卡不遮底栏、可跳过。
+    // 老用户 guide3StepState=null 永不自动弹；完成/跳过落终态；设置重看走独立弹层不改状态。
+    var guideStep by remember { mutableIntStateOf(0) }
+    val guideState = settings.guide3StepState
+    LaunchedEffect(guideState) {
+        if (guideState == com.qingji.app.domain.Guide3StepRules.PENDING) {
+            com.qingji.app.data.prefs.SettingsStore.set(
+                context,
+                com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                com.qingji.app.domain.Guide3StepRules.IN_PROGRESS
+            )
+        }
+    }
+    if (com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState) &&
+        (currentRoute == QingJiTab.Home.route || currentRoute == QingJiTab.Progress.route)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            com.qingji.app.ui.components.Guide3StepCard(
+                step = guideStep,
+                onStepChange = { next ->
+                    guideStep = next
+                    val target = if (next == 1) QingJiTab.Progress else QingJiTab.Home
+                    if (currentRoute != target.route) onBarTabSelected(target)
+                },
+                onSkip = {
+                    scope.launch {
+                        com.qingji.app.data.prefs.SettingsStore.set(
+                            context,
+                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                            com.qingji.app.domain.Guide3StepRules.SKIPPED
+                        )
+                    }
+                },
+                onFinish = {
+                    scope.launch {
+                        com.qingji.app.data.prefs.SettingsStore.set(
+                            context,
+                            com.qingji.app.data.prefs.SettingsKeys.GUIDE_3STEP_STATE,
+                            com.qingji.app.domain.Guide3StepRules.COMPLETED
+                        )
+                    }
+                    if (currentRoute != QingJiTab.Home.route) onBarTabSelected(QingJiTab.Home)
+                },
+                modifier = Modifier.padding(bottom = 104.dp)
+            )
+        }
+    }
+
     // 成就奖杯弹窗：队列逐枚弹，点「太棒了 / 下一枚」或点遮罩都进下一枚。
     celebrationQueue.firstOrNull()?.let { achievement ->
         com.qingji.app.ui.components.AchievementCelebrationDialog(

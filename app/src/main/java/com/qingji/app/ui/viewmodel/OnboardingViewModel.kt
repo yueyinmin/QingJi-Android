@@ -183,7 +183,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             // ⑤ 全部成功，最后才开闸
-            SettingsStore.set(context, SettingsKeys.ONBOARDING_DONE, true)
+            SettingsStore.completeOnboarding(context)
             return true
         } catch (e: Exception) {
             _error.value = "保存没成功，再点一次「完成」试试"
