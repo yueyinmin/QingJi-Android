@@ -85,8 +85,10 @@ class HomeMealCardUiTest {
     fun `V3 布局 删除区在底层且宽度圆角符合规范`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        // 删除区宽度 76dp（工单 72~84dp 区间）
-        assertTrue(source.contains("if (softStyle) 76.dp else 112.dp"))
+        // 删除区宽度 84dp（工单 72~84dp 区间取上限，按钮一眼看清）
+        assertTrue(source.contains("if (softStyle) 84.dp else 112.dp"))
+        // 红底画在容器层：左移露出的条带必然实红，不再一片空白
+        assertTrue(source.contains("删除红底直接画在容器上"))
         // 图标上、文字下：Column + verticalArrangement
         assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
         assertTrue(source.contains("verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
