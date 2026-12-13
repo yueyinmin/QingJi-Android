@@ -19,10 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +56,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
@@ -110,6 +113,9 @@ fun MealDetailScreen(
     // 详情内修改单条；verifying=true 时是「待核对」流程，确认后清掉低置信标记
     var editingLog by remember { mutableStateOf<FoodLog?>(null) }
     var verifying by remember { mutableStateOf(false) }
+    // 左滑删除（复用首页 SwipeToRevealDelete）：全局唯一展开项 + 二次确认
+    var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
 
     // 系统语音识别：长按「说话」时调起，把识别到的文字塞进重新识别的输入框
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -296,15 +302,24 @@ fun MealDetailScreen(
                                     .background(DividerColor)
                             )
                         }
-                        FoodLogRow(
-                            log = log,
-                            onDelete = { vm.deleteLog(log.id) },
-                            onEdit = { editingLog = log; verifying = false },
-                            onVerify = { verifyLog ->
-                                editingLog = verifyLog
-                                verifying = true
-                            }
-                        )
+                        com.qingji.app.ui.components.SwipeToRevealDelete(
+                            onDelete = { pendingDeleteLog = log },
+                            isRevealed = expandedFoodLogId == log.id,
+                            onRevealChanged = { reveal ->
+                                expandedFoodLogId = if (reveal) log.id else null
+                            },
+                            softStyle = true,
+                            cornerRadius = Dimens.ItemCorner
+                        ) {
+                            FoodLogRow(
+                                log = log,
+                                onEdit = { editingLog = log; verifying = false },
+                                onVerify = { verifyLog ->
+                                    editingLog = verifyLog
+                                    verifying = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -312,6 +327,26 @@ fun MealDetailScreen(
             Spacer(Modifier.height(Dimens.Gap))
 
             Spacer(Modifier.height(Dimens.FabSpace))
+
+            pendingDeleteLog?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { pendingDeleteLog = null },
+                    containerColor = SurfaceElevated,
+                    shape = RoundedCornerShape(18.dp),
+                    title = { Text(s("删除这条食物记录？")) },
+                    text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删除后不可恢复。")) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            vm.deleteLog(target.id)
+                            pendingDeleteLog = null
+                            if (expandedFoodLogId == target.id) expandedFoodLogId = null
+                        }) { Text(s("删除"), color = Color(0xFFD64545)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { pendingDeleteLog = null }) { Text(s("取消")) }
+                    }
+                )
+            }
         }
 
         // ---------- 底部：长按说话 / 文字修改 ----------
@@ -528,11 +563,10 @@ private fun NutrientRow(name: String, grams: Double, ratio: Double, color: Color
     }
 }
 
-/** 一条食物：图标 + 名字 + 克数/蛋白 + 热量 + 删除。 */
+/** 一条食物：图标 + 名字 + 克数/三大营养素单行 + 热量；删除走左滑（复用首页）。 */
 @Composable
 private fun FoodLogRow(
     log: FoodLog,
-    onDelete: () -> Unit,
     onEdit: () -> Unit,
     onVerify: (FoodLog) -> Unit
 ) {
@@ -554,7 +588,7 @@ private fun FoodLogRow(
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = log.foodName, fontSize = 14.sp, color = TextPrimary)
+                Text(text = log.foodName, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (log.source == "text" || log.source == "image" || log.source == "voice") {
                     Spacer(Modifier.size(5.dp))
                     Text(
@@ -577,9 +611,12 @@ private fun FoodLogRow(
             Text(
                 text = (log.grams.toInt()).toString() + s(" g · 蛋白 ") + (log.proteinG.toInt()).toString() + s("g · 碳水 ") + (log.carbG.toInt()).toString() + s("g · 脂肪 ") + (log.fatG.toInt()).toString() + "g",
                 fontSize = 11.sp,
-                color = TextSecondary
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.size(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
                 text = (log.kcal.toInt()).toString() + s(" 千卡"),
@@ -594,17 +631,6 @@ private fun FoodLogRow(
                     .clickable { onEdit() }
                     .padding(vertical = 2.dp)
             )
-        }
-        Spacer(Modifier.size(8.dp))
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(PageBackground)
-                .clickable { onDelete() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = "×", fontSize = 16.sp, color = TextSecondary)
         }
     }
 }
