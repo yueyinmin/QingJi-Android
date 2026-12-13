@@ -145,6 +145,11 @@ fun MoodDiaryContent(
         ) {
             Spacer(Modifier.height(12.dp))
 
+            // 写一篇日记放最上方：进心情日记先够得着写正文入口，
+            // 与下方「记录心情」点选即存仍是两件事，不混在一个卡里。
+            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
+            Spacer(Modifier.height(12.dp))
+
             // ---------- 月历（复用训练日历） ----------
             TrainingCalendarCard(
                 month = month,
@@ -235,10 +240,6 @@ fun MoodDiaryContent(
                     DiarySummaryItem("${moodStats.streak} ${s("天")}", s("连续记录"), Modifier.weight(1f))
                 }
             }
-            Spacer(Modifier.height(12.dp))
-
-            // 写日记与记录心情分开：按钮挪到本月心情之后、日记记录之前，与正文列表同区
-            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
             Spacer(Modifier.height(12.dp))
 
             // QJ 日记日期查询：标题行带日期入口 + 前后一天；列表只显示选中日期

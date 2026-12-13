@@ -28,9 +28,6 @@ class HomeDualModeTest {
     private val cards by lazy { sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt") }
     private val sheet by lazy { sourceOf("app/src/main/java/com/qingji/app/ui/screen/home/HomeTodayDataSheet.kt") }
     private val settings by lazy { sourceOf("app/src/main/java/com/qingji/app/data/prefs/SettingsStore.kt") }
-    private val trainingComponents by lazy {
-        sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt")
-    }
     private val progressWeekCards by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressWeekCards.kt")
     }
@@ -106,43 +103,40 @@ class HomeDualModeTest {
         assertTrue(home.indexOf("settings.showAiAnalysis") < modeIndex)
         assertTrue(home.indexOf("QuickActionColumn(") > modeIndex) // 悬浮按钮在分支之后，仍无条件渲染
         // 收纳的组件只在 FULL 分支内
-        assertTrue(home.indexOf("TodayTrainingContent(") > modeIndex)
+        assertTrue(home.indexOf("ExerciseWeekCard(") > modeIndex)
         assertTrue(home.indexOf("SleepSummaryCard(") > modeIndex)
         assertTrue(home.indexOf("SelfDisciplineQuickCard(") > modeIndex)
     }
 
     @Test
-    fun `完整模式今日训练与运动消耗合并一张卡 简洁模式不渲染`() {
+    fun `完整模式恢复合并前近7天运动消耗卡 简洁模式不渲染`() {
         val modeIndex = home.indexOf("if (displayMode ==")
         val fullEnd = home.indexOf("\n        }", modeIndex)
-        val todayIndex = home.indexOf("TodayTrainingContent(")
-        val cardIndex = home.indexOf("ExerciseWeekContent(")
-        // 合并卡只在 FULL 分支内：一张 SectionCard，上半今日汇总、下半消耗切换
-        assertTrue(todayIndex > modeIndex)
-        assertTrue(cardIndex > todayIndex)
+        val cardIndex = home.indexOf("ExerciseWeekCard(")
+        // 独立运动消耗卡只在 FULL 分支内，默认近7天（非嵌入态）
+        assertTrue(cardIndex > modeIndex)
         assertTrue(cardIndex < fullEnd)
-        assertTrue(home.contains("embedded = true"))
-        // 首页不再单独渲染两张旧卡
-        assertFalse(home.contains("ExerciseWeekCard("))
+        assertFalse(home.contains("embedded = true"))
+        // 今日训练合并卡已去掉，首页不再渲染它
+        assertFalse(home.contains("TodayTrainingContent("))
         assertFalse(home.contains("TodayTrainingCard("))
         assertTrue(home.contains("list = exerciseMonth"))
         assertTrue(home.contains("ledger = exerciseLedger"))
-        // SIMPLE 分支（模式判断之后、底部留白之前）没有合并卡
+        // SIMPLE 分支（模式判断之后、底部留白之前）没有运动消耗卡
         val simpleBody = home.substring(fullEnd, home.indexOf("底部留白"))
-        assertFalse(simpleBody.contains("ExerciseWeekContent("))
+        assertFalse(simpleBody.contains("ExerciseWeekCard("))
         assertFalse(simpleBody.contains("TodayTrainingContent("))
     }
 
     @Test
-    fun `今日训练单卡单入口 汇总不重复`() {
-        // 头部不再复述「今天已练 N 次 · M 分钟」，也不再折叠藏安排
-        assertFalse(trainingComponents.contains("今天已练"))
-        assertFalse(trainingComponents.contains("training_expand_arrow"))
-        // 嵌入态不再给第二个「+ 记一次」入口，且默认落在今日与卡题一致
-        assertTrue(progressWeekCards.contains("if (!embedded)"))
-        assertTrue(progressWeekCards.contains("if (embedded) ExerciseRangeCalculator.RANGE_DAY"))
-        // 首页卡内不再用分隔线把上下两半切成两个区块
-        assertFalse(home.contains("background(DividerColor)"))
+    fun `运动消耗卡默认近7天 明细图标染色可见`() {
+        // 非嵌入态默认近7天、标题带范围名、保留「+ 记一次」入口
+        assertTrue(progressWeekCards.contains("else ExerciseRangeCalculator.RANGE_WEEK"))
+        assertTrue(progressWeekCards.contains("s(ledgerSummary.label)"))
+        assertTrue(progressWeekCards.contains("s(\"+ 记一次\")"))
+        // 白线透明底线稿必须染色，否则在白卡上看不见（深蹲行图标消失）
+        assertTrue(progressWeekCards.contains(
+            "colorFilter = ColorFilter.tint(QingJiGreenDark, BlendMode.SrcIn)"))
     }
 
     // ---------- 今日数据与日期一致性 ----------

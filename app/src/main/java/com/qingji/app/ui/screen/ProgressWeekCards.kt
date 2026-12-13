@@ -22,7 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -536,21 +538,27 @@ fun ExerciseWeekContent(
                 ) {
                     val asset = com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
                         .firstOrNull { row.title.contains(it.key.substringBefore(" (")) }?.value
-                    if (asset != null) {
-                        coil.compose.AsyncImage(
-                            model = coil.request.ImageRequest.Builder(
-                                androidx.compose.ui.platform.LocalContext.current
-                            ).data("file:///android_asset/$asset")
-                                .apply {
-                                    if (asset.endsWith(".svg")) {
-                                        decoderFactory(coil.decode.SvgDecoder.Factory())
-                                    }
-                                }.build(),
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    } else {
-                        Text(text = if (row.sessionUuid != null) "🏋️" else "🏃", fontSize = 14.sp)
+                    // 动作线稿是白线透明底，不染色在白卡上看不见（深蹲行图标
+                    // 「消失」就是这个原因）；与动作库同口径染主题色。
+                    // 图标区固定 28dp，线稿与 emoji 兜底对齐不跳。
+                    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                        if (asset != null) {
+                            coil.compose.AsyncImage(
+                                model = coil.request.ImageRequest.Builder(
+                                    androidx.compose.ui.platform.LocalContext.current
+                                ).data("file:///android_asset/$asset")
+                                    .apply {
+                                        if (asset.endsWith(".svg")) {
+                                            decoderFactory(coil.decode.SvgDecoder.Factory())
+                                        }
+                                    }.build(),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(QingJiGreenDark, BlendMode.SrcIn),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        } else {
+                            Text(text = if (row.sessionUuid != null) "🏋️" else "🏃", fontSize = 14.sp)
+                        }
                     }
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {

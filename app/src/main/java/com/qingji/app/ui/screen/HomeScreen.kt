@@ -48,10 +48,8 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.AppearItem
 import com.qingji.app.ui.components.QuickActionColumn
-import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.screen.training.TodayTrainingContent
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
@@ -417,40 +415,27 @@ fun HomeScreen(
         }
 
         // ---------- QJ-HOME-UX-V2：双模式内容分发 ----------
-        // FULL 保留今日训练与运动消耗合并卡、睡眠、自律卡；
+        // FULL 保留近7天运动消耗卡、睡眠、自律卡；
         // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
         // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
         if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
-            // ---------- 今日训练单卡（单入口） ----------
-            // 只保留一个入口：卡头「今日训练」+ 右侧 + 进训练日记。卡内下半部是
-            // 今日/近7天/近30天切换的消耗汇总与明细，汇总只出现一次，不再上下
-            // 复述次数/分钟，也不再给「+ 记一次」第二个入口。复用原组件内容本体，
-            // 账本口径与明细改/删不变。
+            // ---------- 近7天运动消耗（合并前形态） ----------
+            // mulin 2026-12-13 真机反馈：今日训练合并卡仍重复，不要了；
+            // 恢复合并前的独立运动消耗卡：标题「近7天运动消耗」、默认近7天、
+            // 右上角「+ 记一次」，今日/近30天仍可切换。账本口径与明细改/删不变。
             Spacer(Modifier.height(12.dp))
-            SectionCard {
-                TodayTrainingContent(
-                    todaySessions = trainingSessions.filter { it.date == today },
-                    // 独立运动记录（无场次投影）与下半部统一口径：记一次记的有氧这里也算次数
-                    todayExerciseLogs = exerciseMonth.filter { it.date == today && it.sourceId.isBlank() },
-                    draft = trainingDraft,
-                    onClick = onOpenTraining,
-                    arrangement = todayArrangement
-                )
-                Spacer(Modifier.height(10.dp))
-                ExerciseWeekContent(
-                    list = exerciseMonth,
-                    ledger = exerciseLedger,
-                    sessions = trainingSessions,
-                    workoutExercises = allWorkoutExercises,
-                    workoutCardio = allWorkoutCardio,
-                    onAdd = onOpenExercise,
-                    onEdit = onEditExercise,
-                    onEditSession = onEditTrainingSession,
-                    onDelete = { id -> progressVm.deleteExercise(id) },
-                    onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) },
-                    embedded = true
-                )
-            }
+            ExerciseWeekCard(
+                list = exerciseMonth,
+                ledger = exerciseLedger,
+                sessions = trainingSessions,
+                workoutExercises = allWorkoutExercises,
+                workoutCardio = allWorkoutCardio,
+                onAdd = onOpenExercise,
+                onEdit = onEditExercise,
+                onEditSession = onEditTrainingSession,
+                onDelete = { id -> progressVm.deleteExercise(id) },
+                onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
+            )
 
             Spacer(Modifier.height(12.dp))
             SleepSummaryCard(
@@ -470,7 +455,7 @@ fun HomeScreen(
         // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，
         // 不复制任何业务计算，只跳过对应组件的渲染。
 
-        // v8：本周小结仍在进展页；运动消耗在 FULL 模式与今日训练合并为一张卡（见上）
+        // v8：本周小结仍在进展页；运动消耗在 FULL 模式是独立的近7天卡（见上）
 
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
