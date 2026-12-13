@@ -1,11 +1,16 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -15,11 +20,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.AppClock
+import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextSecondary
 import java.time.LocalDate
 
@@ -111,6 +121,7 @@ private fun DateWheelColumn(
             labels = labels,
             initialIndex = initialIndex,
             modifier = Modifier.fillMaxWidth(),
+            scrollTo = scrollTo,
             onSelected = onSelected
         )
     }
@@ -136,29 +147,73 @@ fun WheelTimePicker(
     initialHour: Int,
     initialMinute: Int,
     modifier: Modifier = Modifier,
+    /** 快捷时间胶囊（提醒页用）：点一下滚轮定位到该时间；空列表不显示。 */
+    quickPresets: List<Pair<Int, Int>> = emptyList(),
     onSelected: (hour: Int, minute: Int) -> Unit
 ) {
     var hour by remember { mutableStateOf(initialHour.coerceIn(0, 23)) }
     var minute by remember { mutableStateOf(initialMinute.coerceIn(0, 59)) }
     // 跳过首次组合的那次回传
     var ready by remember { mutableStateOf(false) }
+    // 快捷胶囊定位请求：序号递增保证重复点同一胶囊也能重新定位
+    var scrollNonce by remember { mutableStateOf(0L) }
+    var hourScrollTo by remember { mutableStateOf<Pair<Int, Long>?>(null) }
+    var minuteScrollTo by remember { mutableStateOf<Pair<Int, Long>?>(null) }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        TimeWheelColumn(
-            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Hour" else "时",
-            labels = (0..23).map { "%02d".format(it) },
-            initialIndex = hour,
-            modifier = Modifier.weight(1f)
-        ) { hour = it }
-        TimeWheelColumn(
-            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Min" else "分",
-            labels = (0..59).map { "%02d".format(it) },
-            initialIndex = minute,
-            modifier = Modifier.weight(1f)
-        ) { minute = it }
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (quickPresets.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                quickPresets.forEach { (presetHour, presetMinute) ->
+                    val selected = hour == presetHour && minute == presetMinute
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) QingJiGreen else PageBackground)
+                            .clickable {
+                                scrollNonce += 1
+                                hour = presetHour
+                                minute = presetMinute
+                                hourScrollTo = presetHour to scrollNonce
+                                minuteScrollTo = presetMinute to scrollNonce
+                            }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "%02d:%02d".format(presetHour, presetMinute),
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else QingJiGreenDark,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TimeWheelColumn(
+                title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Hour" else "时",
+                labels = (0..23).map { "%02d".format(it) },
+                initialIndex = hour,
+                scrollTo = hourScrollTo,
+                modifier = Modifier.weight(1f)
+            ) { hour = it }
+            TimeWheelColumn(
+                title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Min" else "分",
+                labels = (0..59).map { "%02d".format(it) },
+                initialIndex = minute,
+                scrollTo = minuteScrollTo,
+                modifier = Modifier.weight(1f)
+            ) { minute = it }
+        }
     }
 
     LaunchedEffect(hour, minute) {
@@ -177,6 +232,7 @@ private fun TimeWheelColumn(
     labels: List<String>,
     initialIndex: Int,
     modifier: Modifier = Modifier,
+    scrollTo: Pair<Int, Long>? = null,
     onSelected: (Int) -> Unit
 ) {
     Column(
@@ -195,6 +251,7 @@ private fun TimeWheelColumn(
             labels = labels,
             initialIndex = initialIndex,
             modifier = Modifier.fillMaxWidth(),
+            scrollTo = scrollTo,
             onSelected = onSelected
         )
     }

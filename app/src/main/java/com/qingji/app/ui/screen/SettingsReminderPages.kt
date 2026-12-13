@@ -379,91 +379,76 @@ internal fun ReminderPage(
                 Spacer(Modifier.height(8.dp))
                 com.qingji.app.ui.components.WheelTimePicker(
                     initialHour = weighHour,
-                    initialMinute = weighMinute
+                    initialMinute = weighMinute,
+                    quickPresets = listOf(7 to 0, 8 to 0, 20 to 0, 22 to 0)
                 ) { h, m ->
                     weighHour = h
                     weighMinute = m
                 }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Dimens.ItemCorner))
-                .background(QingJiGreen)
-                .pressable {
-                    onSetWeighReminder(weekday, weighHour, weighMinute)
-                    onBack()
+                Spacer(Modifier.height(12.dp))
+                // 保存按钮放在称重卡内：此前它夹在称重与断食两卡之间，
+                // 看起来像断食的保存按钮（截图反馈），文案与归属对不上。
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        .background(QingJiGreen)
+                        .pressable {
+                            onSetWeighReminder(weekday, weighHour, weighMinute)
+                            onBack()
+                        }
+                        .padding(vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = s("保存称重提醒"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
                 }
-                .padding(vertical = 13.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = s("保存称重提醒"), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White)
-        }
-
-        Spacer(Modifier.height(Dimens.Gap))
-
-        // ---------- 断食提醒 ----------
-        DetailGroupTitle(s("断食提醒"))
-        SectionCard(contentPadding = 0.dp) {
-            SwitchRow(
-                title = s("轻断食提醒"),
-                subtitle = s("每天到点提醒开始 / 结束断食"),
-                checked = settings.fastingReminder
-            ) { onSetFastingSwitch(it) }
-            RowDivider()
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
-                Spacer(Modifier.height(8.dp))
-                com.qingji.app.ui.components.WheelTimePicker(
-                    initialHour = settings.fastStartHour,
-                    initialMinute = settings.fastStartMinute
-                ) { h, m -> onSetFastingTime(h, m) }
             }
         }
 
         Spacer(Modifier.height(Dimens.Gap))
 
-        // ---------- 热量提醒 ----------
-        DetailGroupTitle(s("热量提醒"))
-        SectionCard(contentPadding = 0.dp) {
-            SwitchRow(
-                title = s("热量提醒"),
-                subtitle = s("当天还没记饮食才提醒，记了就不烦你"),
-                checked = settings.kcalReminder
-            ) { onSetKcalSwitch(it) }
-            RowDivider()
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
-                Spacer(Modifier.height(8.dp))
-                com.qingji.app.ui.components.WheelTimePicker(
-                    initialHour = settings.kcalReminderHour,
-                    initialMinute = settings.kcalReminderMinute
-                ) { h, m -> onSetKcalTime(h, m) }
-            }
-        }
+        // ---------- 断食 / 热量 / 喝水提醒 ----------
+        // 三类共用同一组件（开关 + 快捷胶囊 + 时间轮盘，松开即保存），
+        // 断食只出现一次，不再各写一份结构（截图里断食重复出现）。
+        ReminderTimeSection(
+            title = s("断食提醒"),
+            switchTitle = s("轻断食提醒"),
+            subtitle = s("每天到点提醒开始 / 结束断食"),
+            checked = settings.fastingReminder,
+            onSwitch = onSetFastingSwitch,
+            hour = settings.fastStartHour,
+            minute = settings.fastStartMinute,
+            quickPresets = listOf(8 to 0, 12 to 0, 18 to 0, 20 to 0),
+            onTime = onSetFastingTime
+        )
 
         Spacer(Modifier.height(Dimens.Gap))
 
-        // ---------- 喝水提醒（v3.4.0 第四类） ----------
-        DetailGroupTitle(s("喝水提醒"))
-        SectionCard(contentPadding = 0.dp) {
-            SwitchRow(
-                title = s("喝水提醒"),
-                subtitle = s("到点提醒补一杯；当天已经喝够目标就不打扰"),
-                checked = settings.waterReminder
-            ) { onSetWaterSwitch(it) }
-            RowDivider()
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
-                Spacer(Modifier.height(8.dp))
-                com.qingji.app.ui.components.WheelTimePicker(
-                    initialHour = settings.waterReminderHour,
-                    initialMinute = settings.waterReminderMinute
-                ) { h, m -> onSetWaterTime(h, m) }
-            }
-        }
+        ReminderTimeSection(
+            title = s("热量提醒"),
+            switchTitle = s("热量提醒"),
+            subtitle = s("当天还没记饮食才提醒，记了就不烦你"),
+            checked = settings.kcalReminder,
+            onSwitch = onSetKcalSwitch,
+            hour = settings.kcalReminderHour,
+            minute = settings.kcalReminderMinute,
+            quickPresets = listOf(12 to 0, 18 to 0, 20 to 0, 21 to 0),
+            onTime = onSetKcalTime
+        )
+
+        Spacer(Modifier.height(Dimens.Gap))
+
+        ReminderTimeSection(
+            title = s("喝水提醒"),
+            switchTitle = s("喝水提醒"),
+            subtitle = s("到点提醒补一杯；当天已经喝够目标就不打扰"),
+            checked = settings.waterReminder,
+            onSwitch = onSetWaterSwitch,
+            hour = settings.waterReminderHour,
+            minute = settings.waterReminderMinute,
+            quickPresets = listOf(8 to 0, 12 to 0, 15 to 0, 20 to 0),
+            onTime = onSetWaterTime
+        )
 
         Spacer(Modifier.height(Dimens.Gap))
         HintBox(
@@ -473,6 +458,44 @@ internal fun ReminderPage(
     }
 }
 
+
+
+/**
+ * 一类提醒的统一区块：分组标题 + 开关 + 快捷胶囊/时间轮盘。
+ * 断食、热量、喝水三类共用，结构只有一份，避免重复区块与文案漂移。
+ * 时间松开即保存（无保存按钮），与称重提醒的显式保存区分开。
+ */
+@Composable
+private fun ReminderTimeSection(
+    title: String,
+    switchTitle: String,
+    subtitle: String,
+    checked: Boolean,
+    onSwitch: (Boolean) -> Unit,
+    hour: Int,
+    minute: Int,
+    quickPresets: List<Pair<Int, Int>>,
+    onTime: (Int, Int) -> Unit
+) {
+    DetailGroupTitle(title)
+    SectionCard(contentPadding = 0.dp) {
+        SwitchRow(
+            title = switchTitle,
+            subtitle = subtitle,
+            checked = checked
+        ) { onSwitch(it) }
+        RowDivider()
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(text = s("提醒时间（左边小时、右边分钟，松开即保存）"), fontSize = 13.sp, color = TextSecondary)
+            Spacer(Modifier.height(8.dp))
+            com.qingji.app.ui.components.WheelTimePicker(
+                initialHour = hour,
+                initialMinute = minute,
+                quickPresets = quickPresets
+            ) { h, m -> onTime(h, m) }
+        }
+    }
+}
 
 
 /**

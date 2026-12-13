@@ -2,6 +2,7 @@ package com.qingji.app.ui.components
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -67,11 +74,14 @@ import java.time.LocalDateTime
  * v3.3.1 起设置里的提醒时间（WheelTimePicker）也改用本组件，
  * 全 App 只剩这一套滚轮逻辑，不再有两份实现各自维护。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NumberWheelColumn(
     labels: List<String>,
     initialIndex: Int,
     modifier: Modifier = Modifier,
+    /** 外部定位请求（快捷胶囊）：下标 to 序号，序号变化才滚动，同值重复点也能定位。 */
+    scrollTo: Pair<Int, Long>? = null,
     onSelected: (Int) -> Unit
 ) {
     val itemHeight = 40.dp
@@ -80,17 +90,48 @@ fun NumberWheelColumn(
     val state = rememberLazyListState(
         initialFirstVisibleItemIndex = initialIndex.coerceIn(0, lastIndex)
     )
+    val haptic = LocalHapticFeedback.current
+    val itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() }
 
+    // 连续中心位置（含滚动分数）：缩放/透明度随距离平滑变化，不等停下才跳变。
+    val centerPosition by remember {
+        derivedStateOf {
+            val fraction = if (itemHeightPx > 0f) {
+                state.firstVisibleItemScrollOffset / itemHeightPx
+            } else 0f
+            (state.firstVisibleItemIndex + fraction).coerceIn(0f, lastIndex.toFloat())
+        }
+    }
     val centerIndex by remember {
-        derivedStateOf { state.firstVisibleItemIndex.coerceIn(0, lastIndex) }
+        derivedStateOf { wheelNearestIndex(centerPosition, lastIndex) }
     }
 
-    // 松手后吸附到最近的一档
+    // 刻度震动：滚动中每跨一档轻震一下，静止/初次组合不震。
+    var lastTickIndex by remember { mutableStateOf(centerIndex) }
+    var programmaticScroll by remember { mutableStateOf(false) }
+    LaunchedEffect(centerIndex) {
+        if (state.isScrollInProgress && !programmaticScroll && centerIndex != lastTickIndex) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        lastTickIndex = centerIndex
+    }
+
+    // 快捷胶囊等外部定位：滚到目标档，停下后走同一条 onSelected 回传。
+    LaunchedEffect(scrollTo) {
+        val target = scrollTo?.first ?: return@LaunchedEffect
+        programmaticScroll = true
+        try {
+            state.animateScrollToItem(target.coerceIn(0, lastIndex))
+        } finally {
+            programmaticScroll = false
+        }
+    }
+
+    // 惯性吸附由 snap fling 负责（松手滑行后吸附到最近一档）；
+    // 这里只在完全停下后回传最近档，避免滚动中途反复写偏好/重排闹钟。
     LaunchedEffect(state.isScrollInProgress) {
         if (!state.isScrollInProgress) {
-            val target = state.firstVisibleItemIndex.coerceIn(0, lastIndex)
-            state.animateScrollToItem(target)
-            onSelected(target)
+            onSelected(wheelNearestIndex(centerPosition, lastIndex))
         }
     }
 
@@ -109,6 +150,7 @@ fun NumberWheelColumn(
         )
         LazyColumn(
             state = state,
+            flingBehavior = rememberSnapFlingBehavior(state),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -116,6 +158,7 @@ fun NumberWheelColumn(
                 Spacer(modifier = Modifier.fillMaxWidth().height(itemHeight))
             }
             items(count = labels.size) { index ->
+                val distance = kotlin.math.abs(index - centerPosition)
                 val isCenter = index == centerIndex
                 Box(
                     modifier = Modifier
@@ -125,11 +168,18 @@ fun NumberWheelColumn(
                 ) {
                     Text(
                         text = labels[index],
-                        fontSize = if (isCenter) 17.sp else 14.sp,
+                        // 选中放大加粗：基准 17sp，中心再放大到约 20sp；离中心越远越小越淡。
+                        fontSize = 17.sp,
                         fontWeight = if (isCenter) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isCenter) QingJiGreenDark else TextSecondary.copy(alpha = 0.55f),
+                        color = if (isCenter) QingJiGreenDark else TextSecondary,
                         textAlign = TextAlign.Center,
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer {
+                            val scale = wheelItemScale(distance)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = wheelItemAlpha(distance)
+                        }
                     )
                 }
             }
@@ -137,8 +187,43 @@ fun NumberWheelColumn(
                 Spacer(modifier = Modifier.fillMaxWidth().height(itemHeight))
             }
         }
+        // 上下渐隐：边缘两档淡入卡片底色，视线自然落到中心档。
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(itemHeight * pad)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(CardWhite, CardWhite.copy(alpha = 0f))
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(itemHeight * pad)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(CardWhite.copy(alpha = 0f), CardWhite)
+                    )
+                )
+        )
     }
 }
+
+/** 最近一档：中心位置四舍五入并钳制到合法范围。 */
+internal fun wheelNearestIndex(centerPosition: Float, lastIndex: Int): Int =
+    kotlin.math.round(centerPosition).toInt().coerceIn(0, lastIndex.coerceAtLeast(0))
+
+/** 离中心距离 → 缩放：中心约 1.18（17sp→20sp），两档外收敛到 0.82。 */
+internal fun wheelItemScale(distance: Float): Float =
+    (1.18f - distance.coerceIn(0f, 2f) * 0.18f).coerceAtLeast(0.82f)
+
+/** 离中心距离 → 透明度：中心全显，两档外淡到 0.25，与上下渐隐叠加。 */
+internal fun wheelItemAlpha(distance: Float): Float =
+    (1f - distance.coerceIn(0f, 2f) * 0.375f).coerceAtLeast(0.25f)
 
 /** 统一的弹层把手，跟 AppDialogs 里的样式一致。 */
 @Composable
