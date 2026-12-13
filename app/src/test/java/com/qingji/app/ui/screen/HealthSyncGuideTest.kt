@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.viewmodel.HealthSyncNotice
+import com.qingji.app.ui.viewmodel.healthSyncNotice
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -10,5 +13,26 @@ class HealthSyncGuideTest {
         val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
         assertTrue(src.contains("三星健康 / 小米运动健康怎么同步"))
         assertTrue(src.contains("Health Connect"))
+    }
+
+    @Test
+    fun `写回健康全页只有一卡`() {
+        val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
+        assertEquals(1, src.split("Text(s(\"写回健康\")").size - 1)
+    }
+
+    @Test
+    fun `提醒区分未授权无来源与来源未更新`() {
+        assertEquals(HealthSyncNotice.UNAVAILABLE,
+            healthSyncNotice(false, 16, true, false, true))
+        assertEquals(HealthSyncNotice.NO_PERMISSION,
+            healthSyncNotice(true, 0, true, false, true))
+        assertEquals(HealthSyncNotice.NO_SOURCE,
+            healthSyncNotice(true, 16, false, false, false))
+        // 有历史、今日为空：来源还没把今天的数据写进 Health Connect
+        assertEquals(HealthSyncNotice.SOURCE_STALE,
+            healthSyncNotice(true, 16, true, false, true))
+        assertEquals(HealthSyncNotice.NONE,
+            healthSyncNotice(true, 16, true, true, true))
     }
 }

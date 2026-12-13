@@ -39,6 +39,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.HealthDataCenterViewModel
+import com.qingji.app.ui.viewmodel.HealthSyncNotice
 import com.qingji.app.ui.viewmodel.HealthSyncState
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
@@ -71,6 +72,8 @@ fun HealthDataCenterScreen(
     val backfillDays by vm.backfillDays.collectAsState()
     val historyProgress by vm.historyProgress.collectAsState()
     val grantedTypes by vm.grantedTypes.collectAsState()
+    val notice by vm.notice.collectAsState()
+    val today by vm.today.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.refresh() }
     LaunchedEffect(Unit) { vm.refresh() }
@@ -144,18 +147,35 @@ fun HealthDataCenterScreen(
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---- P1-3：三星/小米健康同步引导（走已有 Health Connect，不直连厂商云） ----
-            SectionCard(contentPadding = 14.dp) {
-                Text(s("三星健康 / 小米运动健康怎么同步？"), fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    s("在三星健康 / 小米运动健康里开启与 Health Connect 的共享，") +
-                        s("再回这里点「授权」并「立即同步」。没数据时先查共享是否开启、授权是否勾全。"),
-                    fontSize = 13.sp, color = TextSecondary
-                )
+            // ---- 同步提醒：区分未授权 / 无来源 / 来源未更新，不拿今日 0 步糊弄 ----
+            if (notice != HealthSyncNotice.NONE) {
+                SectionCard(contentPadding = 14.dp) {
+                    Text(
+                        s(when (notice) {
+                            HealthSyncNotice.NO_PERMISSION -> "还没授权读取健康数据"
+                            HealthSyncNotice.NO_SOURCE -> "还没有外部来源写入数据"
+                            HealthSyncNotice.SOURCE_STALE -> "今日还没有新数据"
+                            else -> "Health Connect 当前不可用"
+                        }),
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        s(when (notice) {
+                            HealthSyncNotice.NO_PERMISSION ->
+                                "点右上角「授权」勾选要读取的类型，再点「立即同步」。"
+                            HealthSyncNotice.NO_SOURCE ->
+                                "三星健康 / 小米运动健康怎么同步？在三星健康 / 小米运动健康里开启与 Health Connect 的共享，" +
+                                    "再打开手表或健康 App 同步一次，回来点「立即同步」。"
+                            HealthSyncNotice.SOURCE_STALE ->
+                                "数据可能还没同步到 Health Connect，请打开手表/健康App同步后再回来立即同步。"
+                            else -> "请先在系统设置里启用或更新 Health Connect，再回来同步。"
+                        }),
+                        fontSize = 13.sp, color = TextSecondary
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
 
             // ---- 今日概览 ----
             SectionCard(contentPadding = 14.dp) {
@@ -165,8 +185,8 @@ fun HealthDataCenterScreen(
                     Text(s("共 ") + (recordCount) + s(" 条记录"), fontSize = 11.sp, color = TextSecondary)
                 }
                 Spacer(Modifier.height(8.dp))
-                if (metrics.isEmpty()) {
-                    Text(s("还没有从 Health Connect 读到数据。先授权，再点「立即同步」。"), fontSize = 11.sp, color = TextSecondary)
+                if (metrics.isEmpty() || today?.hasAny != true) {
+                    Text(s("今日暂无数据，同步到新数据后这里会显示步数、距离等。"), fontSize = 12.sp, color = TextSecondary)
                 } else {
                     metrics.chunked(2).forEach { rowItems ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,11 +276,7 @@ fun HealthDataCenterScreen(
                     s("已授权 ") + (grantedTypes.size) + s(" 项读取权限。轻记只申请这里列出的类型，不碰其它健康数据。"),
                     fontSize = 10.sp, color = TextSecondary
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // ---- 数据来源 ----
-            SectionCard(contentPadding = 14.dp) {
+                Spacer(Modifier.height(14.dp))
                 Text(s("数据来源"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(6.dp))
                 // 本机记录：不需要任何授权，同一天的数据优先用它。
@@ -305,15 +321,10 @@ fun HealthDataCenterScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    s("外部来源只读：轻记不写别人的数据库，也不会把同一次活动在多来源之间相加。"),
-                    fontSize = 10.sp, color = TextSecondary
-                )
             }
             Spacer(Modifier.height(12.dp))
 
-            // ---- 写回健康 ----
+            // ---- 写回健康（全页只此一卡） ----
             SectionCard(contentPadding = 14.dp) {
                 Text(s("写回健康"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(4.dp))
@@ -344,7 +355,7 @@ fun HealthDataCenterScreen(
             Spacer(Modifier.height(12.dp))
 
             Text(
-                s("多来源同一天的数据不会相加：步数、距离等取单一主导来源，避免手机和手表把同一次活动算两遍。此页数据仅存在本机，不会上传。"),
+                s("外部来源只读，多来源不相加（取主导来源防重复计数）。此页数据仅存本机。"),
                 fontSize = 10.sp, color = TextSecondary,
                 modifier = Modifier.fillMaxWidth().clickable { onOpenDeviceBinding() }.padding(8.dp)
             )

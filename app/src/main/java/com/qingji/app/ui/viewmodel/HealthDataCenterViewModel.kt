@@ -37,6 +37,27 @@ data class HealthWriteItem(val label: String, val key: String, val desc: String)
 /** 同步状态机。UI 按这个显示，不再用「0 步」冒充成功。 */
 enum class HealthSyncState { IDLE, SYNCING, SUCCESS, PARTIAL, FAILED, UNAVAILABLE, NO_PERMISSION }
 
+/**
+ * 健康页顶部提醒的成因。未授权、无来源、来源没更新是三件不同的事，
+ * 不能都用「今日 0 步」糊过去：很多时候是手表/健康 App 还没把数据写进 Health Connect。
+ */
+enum class HealthSyncNotice { NONE, UNAVAILABLE, NO_PERMISSION, NO_SOURCE, SOURCE_STALE }
+
+fun healthSyncNotice(
+    available: Boolean,
+    grantedCount: Int,
+    hasExternalSource: Boolean,
+    todayHasData: Boolean,
+    hasHistory: Boolean
+): HealthSyncNotice = when {
+    !available -> HealthSyncNotice.UNAVAILABLE
+    grantedCount == 0 -> HealthSyncNotice.NO_PERMISSION
+    todayHasData -> HealthSyncNotice.NONE
+    !hasExternalSource -> HealthSyncNotice.NO_SOURCE
+    hasHistory -> HealthSyncNotice.SOURCE_STALE
+    else -> HealthSyncNotice.NO_SOURCE
+}
+
 class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { HealthConnectRepository(app) }
     private val externalRepo by lazy { ExternalHealthRepository(app) }
@@ -79,6 +100,9 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val _historyProgress = MutableStateFlow("")
     val historyProgress = _historyProgress.asStateFlow()
 
+    private val _notice = MutableStateFlow(HealthSyncNotice.NONE)
+    val notice = _notice.asStateFlow()
+
     private val _recordCount = MutableStateFlow(0L)
     val recordCount = _recordCount.asStateFlow()
 
@@ -106,6 +130,15 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             _sourceStats.value = runCatching { externalRepo.sourceStats() }.getOrDefault(emptyList())
             _recordCount.value = externalRepo.activeCount()
             _metrics.value = buildMetrics(aggregates.lastOrNull())
+            val externalStats = _sourceStats.value.filterNot { it.sourcePackage.contains("qingji", ignoreCase = true) }
+            _notice.value = healthSyncNotice(
+                available = _availability.value == HealthConnectAvailability.AVAILABLE,
+                grantedCount = _grantedTypes.value.size,
+                hasExternalSource = externalStats.isNotEmpty() ||
+                    _sources.value.any { !it.contains("qingji", ignoreCase = true) },
+                todayHasData = aggregates.lastOrNull()?.hasAny == true,
+                hasHistory = _recordCount.value > 0 || aggregates.dropLast(1).any { it.hasAny }
+            )
             _writeFlags.value = writeItems.associate {
                 it.key to HealthConnectWriteBack.isEnabled(getApplication(), it.key)
             }
