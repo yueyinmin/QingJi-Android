@@ -70,7 +70,7 @@ import kotlinx.coroutines.delay
 import java.time.YearMonth
 
 /**
- * 训练日记视图：日历 + 本月总结 + 历史列表 + 明细弹层。
+ * 训练日记视图：主按钮 → 月历 → 训练记录 → 每日汇总 → 本月总结 + 明细弹层。
  * 日记页「训练日记」胶囊和「我的 → 训练记录」全屏页共用这一块，
  * 全屏页把 showModeSwitch 关掉，避免顶上出现两个切换条。
  */
@@ -233,6 +233,18 @@ fun TrainingDiaryContent(
             }
             Spacer(Modifier.height(12.dp))
 
+            // 月历放页面上方（汇总之前）：先选日期，下面的训练记录与每日汇总随之切换，
+            // 不再沉到汇总下面要滚到底才够得着。
+            TrainingCalendarCard(
+                month = month,
+                trainingDates = trainingDates,
+                selectedDate = activeDate,
+                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
+                onNextMonth = { onMonthChange(month.plusMonths(1)) },
+                onSelectDate = { pickDate(it) }
+            )
+            Spacer(Modifier.height(12.dp))
+
             // QJ 日记日期查询：标题行带日期入口（复用首页 MonthPickerSheet）+ 前后一天切换；
             // 只显示选中日期的训练记录，没有就简洁空态，不回退、不平铺其它日期。
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -305,16 +317,6 @@ fun TrainingDiaryContent(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-
-            TrainingCalendarCard(
-                month = month,
-                trainingDates = trainingDates,
-                selectedDate = activeDate,
-                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
-                onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { pickDate(it) }
-            )
             Spacer(Modifier.height(12.dp))
 
             // ---------- 本月总结：数字全部由明细累加，不手写 ----------

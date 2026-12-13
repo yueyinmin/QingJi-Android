@@ -62,7 +62,7 @@ import java.time.YearMonth
  * ------------------------------------------------------------
  * 主人要求「训练日记放默认页，心情日记复用训练日记的结构和规则，
  * 但是记录心情好坏」。所以这里和 TrainingDiaryContent 是同一套骨架：
- *   顶部胶囊切换 → 主操作按钮 → 本月总结 → 月历 → 历史列表 → 明细弹层
+ *   顶部胶囊切换 → 主操作按钮 → 月历 → 本月总结 → 历史列表 → 明细弹层
  * 月历直接复用 TrainingCalendarCard，只是把「练过打绿点」换成
  * 「按 DiaryRules.level 的四档心情给格子着色」，规则仍在 domain 层，不重写。
  * ============================================================
@@ -184,6 +184,23 @@ fun MoodDiaryContent(
             DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
             Spacer(Modifier.height(12.dp))
 
+            // ---------- 月历（复用训练日历） ----------
+            TrainingCalendarCard(
+                month = month,
+                trainingDates = emptySet(),
+                dateColors = dateColors,
+                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
+                onNextMonth = { onMonthChange(month.plusMonths(1)) },
+                onSelectDate = { detailDate = it }
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                (1..5).forEach { rating ->
+                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
             // ---------- 本月总结：和训练日记同样三栏 ----------
             SectionCard {
                 Text(s("本月心情"), fontSize = TextSizes.CardTitle,
@@ -198,23 +215,6 @@ fun MoodDiaryContent(
                         s("平均评分"), Modifier.weight(1f)
                     )
                     DiarySummaryItem("$streak ${s("天")}", s("连续记录"), Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 月历（复用训练日历） ----------
-            TrainingCalendarCard(
-                month = month,
-                trainingDates = emptySet(),
-                dateColors = dateColors,
-                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
-                onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { detailDate = it }
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                (1..5).forEach { rating ->
-                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
                 }
             }
             Spacer(Modifier.height(12.dp))
