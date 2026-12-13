@@ -123,7 +123,7 @@ fun SelfDisciplineDashboardScreen(
                 // A. 核心计时卡片
                 SectionCard {
                     Text(
-                        goal.title,
+                        s(goal.title),
                         fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary

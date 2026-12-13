@@ -300,7 +300,7 @@ fun MealSelector(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = MealRules.label(type),
+                    text = s(MealRules.label(type)),
                     fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     color = if (isSelected) Color.White else TextSecondary

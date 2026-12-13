@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 
@@ -241,7 +242,7 @@ fun TodayTrainingContent(
         if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
             Spacer(Modifier.height(3.dp))
             Text(
-                arrangement.exercises.joinToString("、") { it.exerciseNameSnapshot },
+                arrangement.exercises.joinToString(if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it.exerciseNameSnapshot) },
                 fontSize = TextSizes.Tiny, color = QingJiGreen,
                 maxLines = 2
             )
@@ -288,7 +289,7 @@ fun TrainingCalendarCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = month.format(java.time.format.DateTimeFormatter.ofPattern(s("yyyy年M月"))),
+                text = month.format(java.time.format.DateTimeFormatter.ofPattern(s("yyyy年M月"), if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINESE)),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
@@ -462,7 +463,7 @@ fun SetEditorCard(
                 exerciseUuid = exerciseUuid, fallbackName = name, assetPath = assetPath
             )
             Spacer(Modifier.width(10.dp))
-            Text(name, fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
+            Text(exerciseSnapshotDisplayName(name), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary, modifier = Modifier.weight(1f))
             if (fromLast) {
                 Box(

@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,7 +59,7 @@ fun NudgeCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "管家提醒",
+                text = s("管家提醒"),
                 fontSize = 11.sp,
                 color = QingJiGreenDark,
                 modifier = Modifier
@@ -68,7 +69,7 @@ fun NudgeCard(
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "知道了",
+                text = s("知道了"),
                 fontSize = 12.sp,
                 color = TextSecondary,
                 modifier = Modifier
@@ -94,7 +95,7 @@ fun NudgeCard(
 
         if (canAnalyze) {
             Text(
-                text = "让管家看看",
+                text = s("让管家看看"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
                 fontWeight = FontWeight.Medium,

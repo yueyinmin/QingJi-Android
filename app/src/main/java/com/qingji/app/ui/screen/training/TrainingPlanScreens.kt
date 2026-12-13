@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
+import com.qingji.app.ui.i18n.repsUnit
+import com.qingji.app.ui.i18n.setsUnit
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
@@ -719,7 +722,7 @@ fun PersonalBestScreen(
             } else {
                 bests.forEach { b ->
                     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
-                        Text(b.name, fontSize = TextSizes.CardTitle,
+                        Text(exerciseSnapshotDisplayName(b.name), fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold, color = TextPrimary)
                         Spacer(Modifier.height(6.dp))
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -727,7 +730,7 @@ fun PersonalBestScreen(
                                 Text(s("最大重量"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 Text("%.1f kg".format(b.maxWeightKg), fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold, color = TextPrimary)
-                                Text("${b.repsAtMax}" + s(" 次"), fontSize = TextSizes.Tiny, color = TextSecondary)
+                                Text("${b.repsAtMax}" + repsUnit(), fontSize = TextSizes.Tiny, color = TextSecondary)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(s("估算 1RM"), fontSize = TextSizes.Tiny, color = TextSecondary)
@@ -738,7 +741,7 @@ fun PersonalBestScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            s("共 ") + b.sessionCount + s(" 次训练 / ") + b.totalSets + s(" 组") +
+                            s("共 ") + b.sessionCount + s(" 次训练 / ") + b.totalSets + setsUnit() +
                                 (b.date?.let { sNow(" · 最好成绩 ") + it } ?: ""),
                             fontSize = TextSizes.Tiny, color = TextSecondary
                         )

@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -86,7 +87,7 @@ fun UpdateNoticeDialog(
                     Spacer(Modifier.height(10.dp))
                 }
                 Text(
-                    text = "这些内容也会留在「设置 → 版本信息」里，随时可以回看。",
+                    text = s("这些内容也会留在「设置 → 版本信息」里，随时可以回看。"),
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -95,7 +96,7 @@ fun UpdateNoticeDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(
-                    text = "我知道了",
+                    text = s("我知道了"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreen

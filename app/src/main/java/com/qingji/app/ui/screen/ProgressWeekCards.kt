@@ -35,6 +35,7 @@ import com.qingji.app.domain.ExerciseLedgerCalculator
 import com.qingji.app.domain.ExerciseRangeCalculator
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.LocalUiLang
+import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
@@ -674,7 +675,7 @@ internal fun SessionExerciseDetail(
             val dist = item.distanceMeters?.takeIf { it > 0 }
                 ?.let { " · ${"%.2f".format(it / 1000.0)} km" } ?: ""
             Text(
-                text = "· ${item.exerciseNameSnapshot}  $mins ${s("分钟")}$dist",
+                text = "· ${exerciseSnapshotDisplayName(item.exerciseNameSnapshot)}  $mins ${s("分钟")}$dist",
                 fontSize = 11.sp, color = TextSecondary
             )
         }
@@ -685,7 +686,7 @@ internal fun SessionExerciseDetail(
                 sets, setsLabel = setsLabel, repsLabel = repsLabel, secLabel = secLabel
             )
             Text(
-                text = "· ${item.exerciseNameSnapshot}" +
+                text = "· ${exerciseSnapshotDisplayName(item.exerciseNameSnapshot)}" +
                     if (setText.isNotBlank()) "  $setText" else "",
                 fontSize = 11.sp, color = TextSecondary
             )

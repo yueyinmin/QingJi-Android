@@ -1,5 +1,10 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
+import com.qingji.app.ui.i18n.repsUnit
+import com.qingji.app.ui.i18n.repsUnitNow
+import com.qingji.app.ui.i18n.setsUnit
+import com.qingji.app.ui.i18n.setsUnitNow
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.animateContentSize
@@ -325,9 +330,9 @@ fun TrainingDiaryContent(
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    DiarySummaryItem("${monthSessions.size}" + s(" 次"), s("训练次数"), Modifier.weight(1f))
-                    DiarySummaryItem("$monthMinutes" + s(" 分钟"), s("总时长"), Modifier.weight(1f))
-                    DiarySummaryItem("$monthSets" + s(" 组"), s("总组数"), Modifier.weight(1f))
+                    DiarySummaryItem("${monthSessions.size}", s("训练次数"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthMinutes", s("总时长分钟"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthSets", s("总组数"), Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -347,7 +352,7 @@ fun TrainingDiaryContent(
         val sessionItems = byItemSession[uuid].orEmpty()
         val nonStrengthItems = sessionItems.filter { it !is com.qingji.app.domain.WorkoutItem.Strength }
         val sheetTitle = session?.note?.takeIf { it.isNotBlank() }
-            ?: items.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
+            ?: items.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }?.let { exerciseSnapshotDisplayName(it) }
             ?: when {
                 items.isEmpty() -> s("训练记录")
                 nonStrengthItems.isEmpty() -> s("力量训练")
@@ -395,7 +400,7 @@ fun TrainingDiaryContent(
                             exerciseUuid = item.exerciseUuid, fallbackName = item.exerciseNameSnapshot
                         )
                         Spacer(Modifier.width(10.dp))
-                        Text(item.exerciseNameSnapshot, fontSize = TextSizes.CardTitle,
+                        Text(exerciseSnapshotDisplayName(item.exerciseNameSnapshot), fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
                     Spacer(Modifier.height(4.dp))
@@ -405,7 +410,7 @@ fun TrainingDiaryContent(
                             "%.1f %s × ".format(shown, unit)
                         } else ""
                         Text(
-                            s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + s(" 次") +
+                            s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + repsUnit() +
                                 if (set.rpe > 0) " · RPE ${set.rpe}" else "",
                             fontSize = TextSizes.Body, color = TextPrimary
                         )
@@ -433,7 +438,7 @@ fun TrainingDiaryContent(
                         is com.qingji.app.domain.WorkoutItem.Other -> s("其他") to
                             listOfNotNull(
                                 if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else null,
-                                item.reps?.takeIf { it > 0 }?.let { "$it" + sNow(" 次") }
+                                item.reps?.takeIf { it > 0 }?.let { "$it" + repsUnitNow() }
                             ).joinToString(" · ")
                         else -> s("未知") to s("保留原始数据")
                     }
@@ -446,7 +451,7 @@ fun TrainingDiaryContent(
                 val volume = TrainingMath.sessionVolume(allSets)
                 val summaryParts = listOfNotNull(
                     (session?.durationMinutes ?: 0).takeIf { it in 1..480 }?.let { s("总时长 ") + it + s(" 分钟") },
-                    allSets.size.takeIf { it > 0 }?.let { s("总组数 ") + it + s(" 组") },
+                    allSets.size.takeIf { it > 0 }?.let { s("总组数 ") + it + setsUnit() },
                     if (volume > 0.0) s("训练量 ") + TrainingMath.formatVolume(volume) else null
                 )
                 if (summaryParts.isNotEmpty()) {
@@ -511,8 +516,8 @@ private fun SessionRow(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 // 单动作场次直接显示动作原名（如八部金刚功），不再只写大类
-                Text(session.note.takeIf { it.isNotBlank() }
-                    ?: exercises.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }
+                Text(session.note.takeIf { it.isNotBlank() }?.let { s(it) }
+                    ?: exercises.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }?.let { exerciseSnapshotDisplayName(it) }
                     ?: if (extraItems.isEmpty()) s("力量训练") else s("混合训练"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
@@ -532,7 +537,7 @@ private fun SessionRow(
                     session.durationMinutes.takeIf { it in 1..240 || (it in 241..480 && hasDetail) }
                         ?.let { "$it" + sNow(" 分钟") },
                     (exercises.size + extraItems.size).takeIf { it > 0 }?.let { "$it" + sNow(" 个动作") },
-                    allSets.size.takeIf { it > 0 }?.let { "$it" + sNow(" 组") },
+                    allSets.size.takeIf { it > 0 }?.let { "$it" + setsUnitNow() },
                     if (volume > 0.0) sNow("训练量 ") + TrainingMath.formatVolume(volume) else null
                 )
                 Text(metaParts.joinToString(" · "),
@@ -545,7 +550,7 @@ private fun SessionRow(
         exercises.forEach { item ->
             val sets = TrainingMath.decodeSets(item.setsJson)
             Spacer(Modifier.height(6.dp))
-            Text(item.exerciseNameSnapshot.ifBlank { s("未命名动作") },
+            Text(item.exerciseNameSnapshot.ifBlank { s("未命名动作") }.let { exerciseSnapshotDisplayName(it) },
                 fontSize = TextSizes.Body, color = TextPrimary)
             if (sets.isNotEmpty()) {
                 // 各组重量/次数全一致时才合并成「重量×次数×组数」，否则逐组列出。
@@ -556,7 +561,7 @@ private fun SessionRow(
                         val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
                         "%.1f %s × ".format(shown, unit)
                     } else ""
-                    Text("  $weightText" + sets.size + s(" 组") + "×" + sets.first().reps + s(" 次"),
+                    Text("  $weightText" + sets.size + setsUnit() + " × " + sets.first().reps + repsUnit(),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 } else {
                     sets.forEachIndexed { i, set ->
@@ -564,7 +569,7 @@ private fun SessionRow(
                             val shown = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg
                             "%.1f %s × ".format(shown, unit)
                         } else ""
-                        Text(s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + s(" 次"),
+                        Text(s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + repsUnit(),
                             fontSize = TextSizes.Tiny, color = TextSecondary)
                     }
                 }

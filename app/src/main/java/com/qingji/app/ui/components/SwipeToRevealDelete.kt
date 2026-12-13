@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.exponentialDecay
@@ -206,7 +207,7 @@ fun SwipeToRevealDelete(
                 )
                 Spacer(Modifier.height(if (softStyle) 4.dp else 2.dp))
                 Text(
-                    text = "删除",
+                    text = s("删除"),
                     fontSize = if (softStyle) 12.sp else 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (softStyle) DeleteActionText else Color.White

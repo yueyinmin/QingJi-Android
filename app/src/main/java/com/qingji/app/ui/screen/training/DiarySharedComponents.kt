@@ -47,9 +47,9 @@ fun DiaryPrimaryButton(text: String, onClick: () -> Unit) {
 @Composable
 fun DiarySummaryItem(value: String, label: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary, maxLines = 1, softWrap = false)
         Spacer(Modifier.height(2.dp))
-        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary)
+        Text(s(label), fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 1, softWrap = false)
     }
 }
 

@@ -65,9 +65,10 @@ internal fun DailyHealthSummaryCard(
     SectionCard(modifier = modifier, contentPadding = Dimens.CardPaddingCompact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s("每日健康汇总"), fontSize = TextSizes.CardTitle,
-                fontWeight = FontWeight.SemiBold, color = TextPrimary, modifier = Modifier.weight(1f))
+                fontWeight = FontWeight.SemiBold, color = TextPrimary, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             // 汇总是缓存值，可随时从原始记录重建，角标注明口径
-            Text(s("按原始记录自动汇总"), fontSize = 9.sp, color = TextSecondary,
+            Text(s("按原始记录自动汇总"), fontSize = 9.sp, color = TextSecondary, maxLines = 1, softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(DividerColor.copy(alpha = 0.5f))

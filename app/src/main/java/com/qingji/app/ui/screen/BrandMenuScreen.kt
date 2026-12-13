@@ -125,7 +125,7 @@ fun BrandMenuScreen(
             modifier = Modifier.fillMaxSize(),
             categories = brands.map { it.brandId },
             selected = selectedBrandId,
-            labelOf = { id -> "🏪 " + (brands.firstOrNull { it.brandId == id }?.name ?: id) },
+            labelOf = { id -> "🏪 " + com.qingji.app.ui.i18n.sNow(brands.firstOrNull { it.brandId == id }?.name ?: id) },
             onSelect = { id -> vm.selectBrand(id); selectedCategory = "" }
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -209,7 +209,7 @@ private fun BrandDishRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = foodDisplayName(food.name, food.nameEn), fontSize = 14.sp, color = TextPrimary)
+                Text(text = foodDisplayName(food.name, food.nameEn), fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (risky) {
                     Spacer(Modifier.width(5.dp))
                     Text(

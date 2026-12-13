@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,14 +49,14 @@ fun ProgressBarStylePicker(
     )
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = "进度条特效",
+            text = s("进度条特效"),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "作用于热量、营养素与减重进度条；关掉「进度条动效」后全部静态",
+            text = s("作用于热量、营养素与减重进度条；关掉「进度条动效」后全部静态"),
             fontSize = 11.sp,
             color = TextSecondary
         )

@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.settings
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -362,7 +363,7 @@ fun NumberDetailPage(
                 .padding(vertical = 13.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "保存", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            Text(text = s("保存"), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
         }
     }
 }

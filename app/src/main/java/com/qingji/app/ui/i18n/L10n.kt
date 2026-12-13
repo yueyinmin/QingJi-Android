@@ -1241,7 +1241,7 @@ private val EN: Map<String, String> = mapOf(
     "收起明细" to "Hide details",
     "无记录（不代表未执行）" to "No record (doesn't mean not done)",
     "容量 %.1f kg" to "Volume %.1f kg",
-    "按原始记录自动汇总" to "Auto-summed from raw records",
+    "按原始记录自动汇总" to "Auto-summed",
     "这一天还没有健康数据。月历里选个日期看看。" to "No health data for this day yet. Pick a date on the calendar.",
     "饮食" to "Food",
     "蛋白 %.0fg · 碳水 %.0fg · 脂肪 %.0fg" to "Protein %.0fg · Carbs %.0fg · Fat %.0fg",
@@ -3094,7 +3094,36 @@ private val EN: Map<String, String> = mapOf(
     "完成引导" to "Finish",
     "使用指南" to "User guide",
     "三步引导" to "3-step guide",
-    "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant"
+    "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant",
+    // ---------- 英文界面全面修复：品牌 / 预设目标 / 默认名 ----------
+    "老乡鸡" to "Lao Xiang Ji",
+    "肯德基" to "KFC",
+    "麦当劳" to "McDonald's",
+    "华莱士" to "Wallace",
+    "塔斯汀" to "Tastien",
+    "必胜客" to "Pizza Hut",
+    "达美乐" to "Domino's",
+    "汉堡王" to "Burger King",
+    "德克士" to "Dicos",
+    "真功夫" to "Kungfu",
+    "永和大王" to "Yonghe King",
+    "南城香" to "Nanchengxiang",
+    "乡村基" to "Country Style Cooking",
+    "沙县" to "Shaxian Snacks",
+    "兰州拉面" to "Lanzhou Noodles",
+    "和府捞面" to "Hefu Noodles",
+    "遇见小面" to "Meet Noodles",
+    "大米先生" to "Mr. Rice",
+    "戒色" to "Abstinence",
+    "八部金刚功" to "Baduanjin",
+    "长寿功" to "Longevity Qigong",
+    "轻记训练" to "QingJi Workout",
+    " · 有效" to " · valid",
+    "历史记录 ›" to "History ›",
+    "待核对：" to "To verify: ",
+    "为默认/缺失估算，确认前请核对" to "Default/missing estimate — please verify before confirming",
+    "总时长分钟" to "Minutes",
+    "识别进行中，切后台也会继续，完成后生成候选卡" to "Recognizing — it keeps running in the background and will create a candidate card when done",
 )
 
 
@@ -3133,3 +3162,15 @@ fun monthDayLabel(date: java.time.LocalDate): String =
 fun fullDateLabel(date: java.time.LocalDate): String =
     if (LocalUiLang.current == "en") "${EN_MONTHS[date.monthValue - 1]} ${date.dayOfMonth}, ${date.year}"
     else "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+
+/** 训练组数单位：英文 sets（不是 groups，那是食物组）。 */
+@Composable
+fun setsUnit(): String = if (LocalUiLang.current == "en") " sets" else " 组"
+
+fun setsUnitNow(): String = if (UiLang.current == "en") " sets" else " 组"
+
+/** 训练次数（reps）单位：英文 reps（不是 sessions，那是场次）。 */
+@Composable
+fun repsUnit(): String = if (LocalUiLang.current == "en") " reps" else " 次"
+
+fun repsUnitNow(): String = if (UiLang.current == "en") " reps" else " 次"

@@ -243,7 +243,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     MealRules.ALL.forEach { meal ->
                         val selected = meal in exportMeals
                         Text(
-                            text = MealRules.label(meal),
+                            text = s(MealRules.label(meal)),
                             fontSize = 12.sp,
                             color = if (selected) androidx.compose.ui.graphics.Color.White else TextSecondary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,

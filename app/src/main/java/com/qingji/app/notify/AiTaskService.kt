@@ -1,4 +1,5 @@
 package com.qingji.app.notify
+import com.qingji.app.ui.i18n.sNow
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,7 +31,7 @@ class AiTaskService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("轻记 AI 正在处理")
-            .setContentText("识别进行中，切后台也会继续，完成后生成候选卡")
+            .setContentText(sNow("识别进行中，切后台也会继续，完成后生成候选卡"))
             .setOngoing(true)
             .setSilent(true)
             .build()

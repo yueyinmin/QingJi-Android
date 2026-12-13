@@ -71,7 +71,7 @@ private fun GoalCheckinRow(
     val todayCheckin = checkins.firstOrNull { it.localDate == LocalDate.now() }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(goal.title, fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
+            Text(s(goal.title), fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
                 color = TextPrimary)
             Text(
                 if (todayCheckin == null) s("今天还没记录")

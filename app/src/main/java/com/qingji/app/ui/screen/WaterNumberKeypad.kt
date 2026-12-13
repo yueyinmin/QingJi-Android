@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +72,7 @@ internal fun WaterNumberKeypad(
                     ) {
                         when (key) {
                             "done" -> Text(
-                                "完成", fontSize = 14.sp,
+                                s("完成"), fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium, color = TextPrimary
                             )
                             "back" -> Icon(

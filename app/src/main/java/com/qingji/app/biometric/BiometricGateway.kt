@@ -1,4 +1,5 @@
 package com.qingji.app.biometric
+import com.qingji.app.ui.i18n.sNow
 
 import android.content.Context
 import androidx.biometric.BiometricManager
@@ -77,7 +78,7 @@ class SystemBiometricGateway : BiometricGateway {
                 .setTitle(title)
                 .setSubtitle(subtitle)
                 // 明确提供"使用密码"负按钮：点击回到数字密码入口，不绕过隐私锁
-                .setNegativeButtonText("使用数字密码")
+                .setNegativeButtonText(sNow("使用数字密码"))
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
         )

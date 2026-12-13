@@ -608,7 +608,7 @@ internal fun MealCard(
                 }
                 Spacer(Modifier.size(10.dp))
                 Text(
-                    text = "${MealRules.label(type)} (${items.size})",
+                    text = "${s(MealRules.label(type))} (${items.size})",
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,

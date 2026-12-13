@@ -51,4 +51,22 @@ class ExerciseDisplayNameTest {
         assertFalse(exerciseNameMatches("杠铃深蹲", "Barbell Squat", "bench"))
         assertFalse(exerciseNameMatches("八部金刚功", null, "squat"))
     }
+
+    @Test
+    fun snapshotNameTranslatesInEnglishMode() {
+        // 历史快照只有中文名：按内置动作表翻译，预设名查 L10n，自定义名原样保留
+        assertEquals("Lat Pulldown", exerciseSnapshotDisplayName("高位下拉", "en"))
+        assertEquals("Baduanjin", exerciseSnapshotDisplayName("八部金刚功", "en"))
+        assertEquals("QingJi Workout", exerciseSnapshotDisplayName("轻记训练", "en"))
+        assertEquals("我的动作", exerciseSnapshotDisplayName("我的动作", "en"))
+        assertEquals("高位下拉", exerciseSnapshotDisplayName("高位下拉", "zh"))
+    }
+
+    @Test
+    fun brandAndMealNamesTranslate() {
+        assertEquals("KFC", sStatic("肯德基", "en"))
+        assertEquals("Lao Xiang Ji", sStatic("老乡鸡", "en"))
+        assertEquals("Breakfast", sStatic("早餐", "en"))
+        assertEquals("Abstinence", sStatic("戒色", "en"))
+    }
 }

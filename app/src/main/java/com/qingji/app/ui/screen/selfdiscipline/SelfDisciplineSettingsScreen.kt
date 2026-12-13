@@ -152,7 +152,7 @@ fun SelfDisciplineSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                goal.title,
+                                s(goal.title),
                                 fontSize = TextSizes.Body,
                                 color = if (goal.isEnabled) TextPrimary else TextSecondary,
                                 modifier = Modifier.weight(1f)

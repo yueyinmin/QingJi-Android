@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -261,7 +262,7 @@ fun MonthPickerSheet(
 
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "未来还没到，先记眼前的吧",
+                text = s("未来还没到，先记眼前的吧"),
                 fontSize = 10.sp,
                 color = TextSecondary,
                 modifier = Modifier.fillMaxWidth(),

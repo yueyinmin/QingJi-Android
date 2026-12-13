@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -199,7 +200,7 @@ fun QingJiSplash(
             Spacer(Modifier.height(24.dp))
 
             Text(
-                text = "轻记",
+                text = s("轻记"),
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = titleColor.copy(alpha = titleAlpha)
@@ -208,7 +209,7 @@ fun QingJiSplash(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "轻一点，记得更好一点",
+                text = s("轻一点，记得更好一点"),
                 fontSize = 14.sp,
                 color = subColor.copy(alpha = titleAlpha),
                 modifier = Modifier.fillMaxWidth(),

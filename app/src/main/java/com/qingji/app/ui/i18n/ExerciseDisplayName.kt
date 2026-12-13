@@ -46,3 +46,21 @@ fun exerciseNameMatches(name: String, englishName: String?, query: String): Bool
         name.contains(q, ignoreCase = true) ||
         englishName.orEmpty().contains(q, ignoreCase = true)
 }
+
+/** 内置动作中文名 → 英文名（快照翻译用，懒加载一次）。 */
+private val snapshotEnByName: Map<String, String> by lazy {
+    com.qingji.app.data.local.TrainingSeed.builtIns(0L)
+        .filter { it.englishName.isNotBlank() }
+        .associate { it.name to it.englishName }
+}
+
+/**
+ * 历史记录动作名快照展示：英文模式按内置动作表翻译，
+ * 自定义/预设名查 L10n（如八部金刚功），查不到原样保留用户自己的名字。
+ */
+fun exerciseSnapshotDisplayName(name: String, lang: String): String =
+    if (lang == "en") snapshotEnByName[name] ?: sStatic(name, lang) else name
+
+@Composable
+fun exerciseSnapshotDisplayName(name: String): String =
+    exerciseSnapshotDisplayName(name, LocalUiLang.current)

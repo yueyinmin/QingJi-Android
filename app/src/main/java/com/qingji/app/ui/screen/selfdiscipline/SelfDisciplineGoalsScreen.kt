@@ -127,7 +127,7 @@ fun SelfDisciplineGoalsScreen(
 
     pendingDelete?.let { goal ->
         AppDialog(
-            title = s("删除「") + (goal.title) + "」？",
+            title = s("删除「") + s(goal.title) + s("」？"),
             onDismiss = { pendingDelete = null },
             confirmText = s("删除"),
             danger = true,
@@ -161,7 +161,7 @@ private fun GoalCard(
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                goal.title,
+                s(goal.title),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
