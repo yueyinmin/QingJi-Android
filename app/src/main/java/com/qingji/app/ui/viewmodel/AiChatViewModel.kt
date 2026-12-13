@@ -116,6 +116,11 @@ data class AiChatUiState(
     /** 复盘入口在聊天框上方生成待发送总结入口，不再自动发送。 */
     val pendingReviewLabel: String? = null,
     val pendingReviewQuestion: String? = null,
+    /**
+     * 上下文压缩后仍超限 / 连续输出截断时为 true：
+     * 界面提醒用户开新对话窗口（一键新建），不静默失败。
+     */
+    val showNewConversationHint: Boolean = false,
     val error: String? = null
 ) {
     val messages: List<ChatMessageUi>
@@ -327,6 +332,8 @@ class AiChatViewModel private constructor(
     private var pendingImageMime: String = "image/jpeg"
     private var messagesJob: Job? = null
     private var messageLimit = 100
+    /** 连续输出截断次数；成功一轮清零，达到 2 次提醒开新对话。 */
+    private var consecutiveTruncations = 0
 
     private val _uiState = MutableStateFlow(AiChatUiState())
     val uiState: StateFlow<AiChatUiState> = _uiState
@@ -1218,12 +1225,23 @@ class AiChatViewModel private constructor(
                     question, healthIntent, pendingId, conversationId
                 )
                 if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId)
+                // 成功一轮：连续截断计数清零，提醒收起。
+                consecutiveTruncations = 0
+                _uiState.update { it.copy(showNewConversationHint = false) }
             } catch (e: CancellationException) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.CANCELLED, "USER_CANCELLED") }
                 store.appendErrorMessage(pendingId, conversationId, sNow("已取消"))
             } catch (e: Throwable) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
-                store.appendErrorMessage(pendingId, conversationId, readableError(e))
+                val readable = readableError(e)
+                store.appendErrorMessage(pendingId, conversationId, readable)
+                // 连续截断：不静默失败，提醒开新对话窗口。
+                if (com.qingji.app.ai.agent.HistoryCompactor.isTruncationError(readable)) {
+                    consecutiveTruncations++
+                    if (consecutiveTruncations >= 2) {
+                        _uiState.update { it.copy(showNewConversationHint = true) }
+                    }
+                }
             } finally {
                 // 正常走完才收尾；异常/取消已先落终态，finishById 的终态保护会拒绝覆盖。
                 // 生成了提案的任务不能标 COMPLETED——它还在等用户确认。
@@ -1463,6 +1481,11 @@ class AiChatViewModel private constructor(
             )
         }.getOrNull() ?: HealthIntent.CHAT
         val intent = healthIntent.toAiIntent()
+        // 上下文压缩：旧轮次压成一条系统摘要，最近轮次保留原文，总长封顶。
+        val compacted = compactedHistory(question)
+        if (compacted.stillOverLimit) {
+            _uiState.update { it.copy(showNewConversationHint = true) }
+        }
         val allowedTools = healthIntent.tools
         return AgentRequest(
             config = config,
@@ -1492,29 +1515,39 @@ class AiChatViewModel private constructor(
             maxTotalTools = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 24 else 10,
             allowedToolNames = allowedTools,
             intent = intent,
-            history = recentHistory(question)
+            history = compacted.recent,
+            historySummary = compacted.summary
         )
     }
 
     /**
-     * 最近几轮对话给模型当上下文。
+     * 对话历史给模型当上下文：最近轮次原文 + 早期轮次本地压缩摘要。
      * 当前问题在发送时已先落库，persistedMessages 里包含它本身，
      * 要把最后一条同文用户消息去掉，避免问题在请求里出现两次。
-     * 错误气泡和欢迎语不进上下文。
+     * 错误气泡和欢迎语不进上下文。摘要只进请求，不落库。
      */
-    private fun recentHistory(currentQuestion: String): List<com.qingji.app.ai.agent.ChatTurn> {
+    private fun compactedHistory(
+        currentQuestion: String
+    ): com.qingji.app.ai.agent.HistoryCompactor.Result {
         val msgs = _uiState.value.persistedMessages
             .filter { !it.isError && !it.pending && it.id != "welcome" && it.text.isNotBlank() }
         val withoutCurrent = if (msgs.lastOrNull()?.let {
                 it.role == ChatRole.USER && it.text.trim() == currentQuestion.trim()
             } == true
         ) msgs.dropLast(1) else msgs
-        return withoutCurrent.takeLast(8).map { msg ->
+        val turns = withoutCurrent.map { msg ->
             com.qingji.app.ai.agent.ChatTurn(
                 role = if (msg.role == ChatRole.USER) "user" else "assistant",
                 text = msg.text
             )
         }
+        return com.qingji.app.ai.agent.HistoryCompactor.compact(turns)
+    }
+
+    /** 关闭「开新对话」提醒（用户选择继续当前对话）。 */
+    fun dismissNewConversationHint() {
+        consecutiveTruncations = 0
+        _uiState.update { it.copy(showNewConversationHint = false) }
     }
 
     private fun observeMessages(conversationId: String) {
@@ -1534,11 +1567,13 @@ class AiChatViewModel private constructor(
 
     private fun selectConversationInternal(id: String) {
         messageLimit = 100
+        consecutiveTruncations = 0
         _uiState.update {
             it.copy(
                 activeConversationId = id,
                 pendingMessage = null,
                 error = null,
+                showNewConversationHint = false,
                 hasOlderMessages = false
             )
         }

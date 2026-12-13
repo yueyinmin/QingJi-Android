@@ -340,6 +340,44 @@ fun AiChatScreen(
                 }
             }
 
+            // 上下文压缩后仍超限 / 连续截断：提醒开新对话，不静默失败。
+            if (state.showNewConversationHint) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(QingJiGreenLight)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("这段对话太长了，AI 容易忘事或被截断。开个新对话更稳，旧对话还在历史里。"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = s("一键新建对话"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(PageBackground)
+                            .clickable(enabled = !state.isRunning) { vm.newConversation() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                    Text(
+                        text = s("继续聊"),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        modifier = Modifier
+                            .clickable { vm.dismissNewConversationHint() }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
             ChatComposer(
                 input = state.input,
                 onInputChange = vm::onInputChange,
