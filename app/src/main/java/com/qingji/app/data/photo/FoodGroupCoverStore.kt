@@ -30,6 +30,8 @@ class FoodGroupCoverStore(private val context: Context) {
     /** 删封面文件；空路径或不存在都当成功。 */
     fun delete(path: String?) {
         if (path.isNullOrBlank()) return
+        // P1-9：路径可能来自无签名备份，白名单外绝不删（防删沙箱任意文件）
+        if (!PhotoDirs.isAllowedImagePath(context, path)) return
         runCatching { File(path).takeIf { it.exists() }?.delete() }
     }
 }

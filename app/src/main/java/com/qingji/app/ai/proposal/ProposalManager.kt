@@ -35,7 +35,9 @@ class ProposalManager(
     private val mainDb: AppDatabase,
     private val aiDb: AiDatabase,
     private val executors: List<ProposalExecutor>,
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    /** P1-9：提案图片删除的白名单根目录；生产传 PhotoDirs.allowedImageRoots，空 = 不删任何文件。 */
+    private val imageRoots: List<java.io.File> = emptyList()
 ) {
     private val executionDao get() = mainDb.aiProposalDao()
     private val displayDao get() = aiDb.aiChatDao()
@@ -103,7 +105,7 @@ class ProposalManager(
         val path = runCatching {
             org.json.JSONObject(proposal.afterJson).optString("imagePath")
         }.getOrNull()
-        ImageLifecycle.deleteIfUnreferenced(path, mainDb, aiDb)
+        ImageLifecycle.deleteIfUnreferenced(imageRoots, path, mainDb, aiDb)
     }
 
     suspend fun reject(proposalId: String): ProposalResult {

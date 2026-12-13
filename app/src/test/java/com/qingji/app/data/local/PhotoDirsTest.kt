@@ -77,8 +77,8 @@ class PhotoDirsTest {
         touch(avatar)
         touch(recordPhoto)
 
-        PhotoDirs.deleteImageFile(avatar.absolutePath, avatar.absolutePath)
-        PhotoDirs.deleteImageFile(recordPhoto.absolutePath, avatar.absolutePath)
+        PhotoDirs.deleteImageFile(context, avatar.absolutePath, avatar.absolutePath)
+        PhotoDirs.deleteImageFile(context, recordPhoto.absolutePath, avatar.absolutePath)
 
         assertTrue("头像路径要放过，clearRecords 不能把头像删了", avatar.exists())
         assertFalse("普通记录图要删掉", recordPhoto.exists())

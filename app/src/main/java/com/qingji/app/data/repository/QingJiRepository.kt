@@ -1147,7 +1147,7 @@ class QingJiRepository(
         if (deleted > 0) {
             // A2：删记录后安全删图（仍被消息/提案/其他记录引用则保留）
             ImageLifecycle.deleteIfUnreferenced(
-                imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
+                context, imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
             )
             refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
@@ -1177,7 +1177,7 @@ class QingJiRepository(
         }
         // A2：重新识别替换后清理旧图（新记录仍引用或消息/提案引用则保留）
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
-        oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(it, db, aiDb) }
+        oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
@@ -2029,7 +2029,7 @@ class QingJiRepository(
             .getOrDefault("")
         // 先删文件再清表：清表事务万一失败回滚，也不会留下指向空记录的孤儿图片；
         // 反过来先清表后删文件，中途抛异常就只剩没人引用的文件了。
-        photoPaths.forEach { path -> PhotoDirs.deleteImageFile(path, avatar) }
+        photoPaths.forEach { path -> PhotoDirs.deleteImageFile(context, path, avatar) }
 
         db.withTransaction {
             db.foodLogDao().clearAll()
@@ -2057,7 +2057,7 @@ class QingJiRepository(
 
         // A2：清记录后清理饮食图（聊天消息仍引用的保留）
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
-        foodImagePaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(it, db, aiDb) }
+        foodImagePaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
 
         // 还没保存的「进行中训练」也算记录，一并作废
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clear()

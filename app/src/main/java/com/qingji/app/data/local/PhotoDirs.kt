@@ -45,10 +45,38 @@ object PhotoDirs {
         }
     }
 
-    /** 删一张记录图；头像路径要放过，别把用户头像一起删了。 */
-    fun deleteImageFile(path: String, avatarPath: String) {
+    /**
+     * P1-9：图片路径白名单根目录。备份无签名，恢复进库的图片路径不可信：
+     * 只有 canonical 路径严格落在这几个本 App 图片目录内的文件，才允许
+     * 被当作图片删除 / 打包导出 / 在旧 JSON 恢复时保留引用。
+     * 数据库、备份包、设置文件等沙箱内其它文件一律不在白名单内。
+     */
+    fun allowedImageRoots(context: Context): List<File> = listOf(
+        File(context.filesDir, IMAGES_DIR),
+        File(context.filesDir, PROGRESS_DIR),
+        File(context.filesDir, FOOD_GROUP_DIR),
+        File(context.filesDir, CHAT_IMAGES_DIR),
+        File(context.cacheDir, IMAGES_DIR)
+    )
+
+    /** canonical 白名单判定：解析 .. 与符号链接后必须严格在某个根目录之内（根目录本身不算）。 */
+    fun isAllowedImagePath(path: String?, roots: List<File>): Boolean {
+        if (path.isNullOrBlank() || roots.isEmpty()) return false
+        val canonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return false
+        return roots.any { root ->
+            val rootCanonical = runCatching { root.canonicalPath }.getOrNull() ?: return@any false
+            canonical.startsWith(rootCanonical + File.separator)
+        }
+    }
+
+    fun isAllowedImagePath(context: Context, path: String?): Boolean =
+        isAllowedImagePath(path, allowedImageRoots(context))
+
+    /** 删一张记录图；头像路径要放过，白名单外的路径（可能来自恶意备份）绝不删。 */
+    fun deleteImageFile(context: Context, path: String, avatarPath: String) {
         if (path.isBlank()) return
         if (avatarPath.isNotBlank() && path == avatarPath) return
+        if (!isAllowedImagePath(context, path)) return
         runCatching { File(path).takeIf { it.exists() }?.delete() }
     }
 }

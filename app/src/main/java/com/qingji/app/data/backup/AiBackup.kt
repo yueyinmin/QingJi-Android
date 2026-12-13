@@ -89,10 +89,14 @@ data class AiBackup(
                 val dedupeKey = o.optString("dedupeKey").trim()
                 // dedupeKey 是唯一索引的一部分，缺了就没法安全落库（会给所有空串记忆互相冲突）
                 if (id.isEmpty() || dedupeKey.isEmpty()) return@mapObjects null
+                // P1-9：备份无签名，恢复的长期记忆必须过与正常写入同一道隐私门禁，
+                // 否则构造备份可植入 Key/路径/超长指令形成持久注入；不过门禁的整条丢弃。
+                val safeContent = com.qingji.app.ai.memory.MemoryPrivacyRules
+                    .sanitize(o.optString("content")) ?: return@mapObjects null
                 AiMemoryEntity(
                     id = id,
                     category = o.optString("category", "preference").ifBlank { "preference" },
-                    content = o.optString("content"),
+                    content = safeContent,
                     truthType = o.optString("truthType", "INFERRED").ifBlank { "INFERRED" },
                     source = o.optString("source", "AI_INFERRED").ifBlank { "AI_INFERRED" },
                     sourceRef = o.optString("sourceRef"),
@@ -230,7 +234,11 @@ data class AiBackup(
         dao.clearAll()
         conversations.forEach { dao.insertConversation(it) }
         messages.forEach { dao.insertMessage(it) }
-        memories.forEach { db.aiMemoryDao().insert(it) }
+        // P1-9 纵深防御：绕过 fromJson 直接构造的 AiBackup 也要过记忆门禁
+        memories.forEach { mem ->
+            val safe = com.qingji.app.ai.memory.MemoryPrivacyRules.sanitize(mem.content)
+            if (safe != null) db.aiMemoryDao().insert(mem.copy(content = safe))
+        }
         nudges.forEach { db.aiNudgeDao().insert(it) }
     }
 

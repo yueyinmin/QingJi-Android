@@ -138,6 +138,28 @@ data class ParsedBackup(
      * A3：图片资源化恢复。remap 里没有的引用一律清空降级为无图，
      * 不把指向不存在文件的失效路径写进库（缺失/损坏/聊天附件未打包都走这里）。
      */
+    /**
+     * P1-9：旧 JSON 恢复（无附件包）时，只保留「文件还在且 canonical 路径
+     * 在本 App 图片目录白名单内」的图片引用，其余清空降级。
+     * 否则构造备份可把数据库/备份包等沙箱文件路径写成图片引用，
+     * 之后删记录或导出打包就会动到它们。
+     */
+    internal fun withOnlyExistingAllowedImages(roots: List<java.io.File>): ParsedBackup {
+        val existing = mutableMapOf<String, String>()
+        fun keep(path: String?) {
+            if (!path.isNullOrBlank() &&
+                com.qingji.app.data.local.PhotoDirs.isAllowedImagePath(path, roots) &&
+                java.io.File(path).exists()
+            ) existing[path] = path
+        }
+        foodLogs.forEach { keep(it.imagePath) }
+        diaries.forEach { d -> d.imagePaths.split(",").forEach { keep(it.trim()) } }
+        photos.forEach { keep(it.path) }
+        userFoodGroups.forEach { keep(it.coverUri) }
+        aiData.messages.forEach { keep(it.imagePath) }
+        return withRestoredImages(existing)
+    }
+
     internal fun withRestoredImages(remap: Map<String, String>): ParsedBackup = copy(
         foodLogs = foodLogs.map { log ->
             val old = log.imagePath

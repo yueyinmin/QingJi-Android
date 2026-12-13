@@ -136,7 +136,7 @@ class BackupArchiveTest {
     }
 
     @Test
-    fun `路径穿越的备份包被拒绝`() {
+    fun `路径穿越的备份包被拒绝`() = runBlocking {
         val payload = "{\"app\":\"qingji\",\"version\":10}"
         val manifest = BackupManifest(
             payloadChecksum = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8))
@@ -158,6 +158,7 @@ class BackupArchiveTest {
         }
         assertTrue("包含 ../ 的包必须预览失败", archive.inspectFile(file).isFailure)
         file.delete()
+        Unit
     }
 
     @Test

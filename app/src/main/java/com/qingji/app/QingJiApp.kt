@@ -51,6 +51,7 @@ class QingJiApp : Application() {
                     com.qingji.app.ai.proposal.ProposalManager(
                         mainDb = com.qingji.app.data.local.AppDatabase.get(this@QingJiApp),
                         aiDb = com.qingji.app.data.local.ai.AiDatabase.get(this@QingJiApp),
+                        imageRoots = com.qingji.app.data.local.PhotoDirs.allowedImageRoots(this@QingJiApp),
                         executors = listOf(
                             com.qingji.app.ai.proposal.PlanProposalExecutor(
                                 com.qingji.app.data.repository.TrainingRepository(this@QingJiApp)

@@ -43,6 +43,41 @@ internal data class RestoreSideEffects(
 )
 
 /**
+ * P1-9：备份恢复会覆盖 AI 服务地址（baseUrl），而备份无签名。
+ * 构造备份可把地址指向攻击者服务器，用户恢复后重填 Key，
+ * Key 与健康数据就会发给对方。因此只要备份里的地址与本机现状不同
+ * （含本机还没有配置、备份新带入地址），预览与恢复结果都必须显式提醒。
+ * 地址相同（含仅尾斜杠差异）不提醒，避免自用恢复被噪音淹没。
+ */
+internal fun aiBaseUrlChangeWarnings(
+    current: List<com.qingji.app.data.local.entity.AiConfig>,
+    parsed: ParsedBackup
+): List<String> {
+    val incoming = when {
+        parsed.version >= 7 && parsed.hasAiConfigs -> parsed.aiConfigs
+        parsed.hasAiConfig -> listOfNotNull(parsed.aiConfig)
+        else -> emptyList()
+    }
+    if (incoming.isEmpty()) return emptyList()
+    fun norm(url: String) = url.trim().trimEnd('/')
+    val currentById = current.associateBy { it.id }
+    val currentUrls = current.map { norm(it.baseUrl) }.filter { it.isNotEmpty() }.toSet()
+    return incoming.mapNotNull { cfg ->
+        val newUrl = norm(cfg.baseUrl)
+        if (newUrl.isEmpty() || newUrl in currentUrls) return@mapNotNull null
+        val oldUrl = currentById[cfg.id]?.baseUrl?.let { norm(it) }?.takeIf { it.isNotEmpty() }
+        val name = cfg.displayName.ifBlank { cfg.provider }
+        if (oldUrl != null) {
+            sNow("⚠️ AI 服务地址将变更（") + name + sNow("）：") + oldUrl + " → " + newUrl +
+                sNow("。覆盖导入后填入的 API Key 和健康数据会发送到新地址，请确认这是你信任的服务商；不认识就不要导入、不要填 Key。")
+        } else {
+            sNow("⚠️ 这份备份将把 AI 服务地址设为（") + name + sNow("）：") + newUrl +
+                sNow("。填入的 API Key 和健康数据会发送到该地址，请确认这是你信任的服务商；不认识就不要填 Key。")
+        }
+    }
+}
+
+/**
  * P1-8：导出 JSON 的结果。warnings 是「这份备份不完整」的原因（如 AI 库读失败），
  * 必须一路传到导出 UI，不能只记日志后仍报成功。
  */
@@ -615,9 +650,17 @@ class BackupManager(
             // 这一步失败就原样返回，用户数据库一个字节都没动。
             // 旧版是把「清表」摆在最前面，解析到一半出错就变成
             // 「老数据没了、新数据只进一半」，找都找不回来。
-            val parsed = parseBackup(text).getOrElse {
+            val parsedRaw = parseBackup(text).getOrElse {
                 return@withContext Result.failure(it)
             }
+            // P1-9：旧 JSON 无附件包，图片引用只保留白名单内且文件还在的；
+            // 同时算出 AI 服务地址变更提醒，恢复摘要里必须带上。
+            val parsed = parsedRaw.withOnlyExistingAllowedImages(
+                com.qingji.app.data.local.PhotoDirs.allowedImageRoots(context)
+            )
+            val baseUrlWarnings = aiBaseUrlChangeWarnings(
+                runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsedRaw
+            )
 
             // ---------- 第二步：解析全部成功，才开事务落库 ----------
             // 清「记录类」+ 灌入新数据都在 restoreInto 里，任何一步失败整事务回滚。
@@ -639,7 +682,10 @@ class BackupManager(
                 Log.w(TAG, "业务数据已恢复，AI 数据恢复失败（$reason）", e)
             }.isSuccess
 
-            Result.success(summaryText(parsed, aiRestored))
+            Result.success(
+                summaryText(parsed, aiRestored) +
+                    (if (baseUrlWarnings.isEmpty()) "" else "\n" + baseUrlWarnings.joinToString("\n"))
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

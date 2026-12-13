@@ -281,6 +281,7 @@ class AiChatViewModel private constructor(
             ProposalManager(
                 mainDb = AppDatabase.get(app),
                 aiDb = AiDatabase.get(app),
+                imageRoots = com.qingji.app.data.local.PhotoDirs.allowedImageRoots(app),
                 executors = listOf(PlanProposalExecutor(trainingRepo), com.qingji.app.ai.proposal.FoodLibraryProposalExecutor(
                                 repo, AppDatabase.get(app).aiProposalDao()
                             ),
@@ -433,7 +434,9 @@ class AiChatViewModel private constructor(
         // A2：附件尚未发送（发送时已清空 attachedImagePath），移除即删文件；
         // 与识别中任务的图片相同则不删（引用保护）。
         val path = _uiState.value.attachedImagePath
-        if (path.isNotBlank() && path != pendingImagePath) {
+        if (path.isNotBlank() && path != pendingImagePath &&
+            com.qingji.app.data.local.PhotoDirs.isAllowedImagePath(getApplication<Application>(), path)
+        ) {
             runCatching { java.io.File(path).takeIf { it.exists() }?.delete() }
         }
         _uiState.update {

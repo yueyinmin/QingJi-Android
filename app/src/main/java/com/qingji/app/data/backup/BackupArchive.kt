@@ -110,6 +110,11 @@ internal class BackupArchive(private val manager: BackupManager) {
 
             val entries = mutableListOf<BackupAttachment>()
             sources.distinctBy { it.path }.forEachIndexed { index, source ->
+                // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
+                if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
+                    warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
+                    return@forEachIndexed
+                }
                 val file = runCatching { File(source.path) }.getOrNull()
                 if (file == null || !file.exists() || !file.isFile) {
                     warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
@@ -196,7 +201,7 @@ internal class BackupArchive(private val manager: BackupManager) {
         }
     }
 
-    internal fun inspectFile(file: File): Result<BackupPreview> = runCatching {
+    internal suspend fun inspectFile(file: File): Result<BackupPreview> = runCatching {
         if (isZip(file)) {
             val staging = File(stagingBase(), "inspect_${UUID.randomUUID()}")
             try {
@@ -210,6 +215,10 @@ internal class BackupArchive(private val manager: BackupManager) {
                 val parsed = parseBackup(payload).getOrElse { throw it }
                 val warnings = manifest.warnings.toMutableList()
                 if (!checksumOk) warnings += sNow("数据校验失败：payload.json 与清单哈希不一致")
+                // P1-9：确认导入前就提醒 AI 服务地址变更（预览警告会展示给用户）
+                warnings += aiBaseUrlChangeWarnings(
+                    runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsed
+                )
                 BackupPreview(
                     isV2 = true,
                     version = manifest.formatVersion,
@@ -236,7 +245,10 @@ internal class BackupArchive(private val manager: BackupManager) {
                 domains = listOf(sNow("旧版 JSON（v") + (parsed.version) + "）"),
                 attachmentCount = 0,
                 checksumOk = true,
-                warnings = listOf(sNow("旧版 JSON 备份，不含附件；按原有覆盖恢复方式导入")),
+                warnings = listOf(sNow("旧版 JSON 备份，不含附件；按原有覆盖恢复方式导入")) +
+                    aiBaseUrlChangeWarnings(
+                        runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsed
+                    ),
                 summary = sNow("旧版 JSON 备份 · v") + (parsed.version)
             )
         }
@@ -280,6 +292,13 @@ internal class BackupArchive(private val manager: BackupManager) {
                 Triple(null, text, parseBackup(text).getOrElse { throw it })
             }
 
+            // P1-9：覆盖导入会换 AI 服务地址，恢复报告里必须再提醒一次
+            if (mode == RestoreMode.REPLACE) {
+                warnings += aiBaseUrlChangeWarnings(
+                    runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsed
+                )
+            }
+
             // 阶段 2：附件先以唯一新文件名落盘，不覆盖旧文件。
             val remap = mutableMapOf<String, String>()
             manifest?.attachments?.forEach { a ->
@@ -310,18 +329,9 @@ internal class BackupArchive(private val manager: BackupManager) {
             val parsed2 = if (manifest != null) {
                 parsed.withRestoredImages(remap)
             } else {
-                val existing = mutableMapOf<String, String>()
-                fun keep(path: String?) {
-                    if (!path.isNullOrBlank() && File(path).exists()) existing[path] = path
-                }
-                parsed.foodLogs.forEach { keep(it.imagePath) }
-                parsed.diaries.forEach { d ->
-                    d.imagePaths.split(",").forEach { keep(it.trim()) }
-                }
-                parsed.photos.forEach { keep(it.path) }
-                parsed.userFoodGroups.forEach { keep(it.coverUri) }
-                parsed.aiData.messages.forEach { keep(it.imagePath) }
-                parsed.withRestoredImages(existing)
+                // P1-9：旧 JSON 只保留白名单图片目录内且文件还在的引用，
+                // 沙箱任意文件路径（数据库/备份包等）一律清空降级
+                parsed.withOnlyExistingAllowedImages(PhotoDirs.allowedImageRoots(context))
             }
 
             // 阶段 3：Room 事务内落库。失败时新附件无人引用，直接删除。
@@ -445,19 +455,14 @@ internal class BackupArchive(private val manager: BackupManager) {
             .getOrDefault("")
             .takeIf { it.isNotEmpty() }?.let { referenced += it }
 
-        val roots = listOf(
-            File(context.filesDir, PhotoDirs.IMAGES_DIR),
-            File(context.filesDir, PhotoDirs.PROGRESS_DIR),
-            File(context.filesDir, PhotoDirs.FOOD_GROUP_DIR)
-        ).mapNotNull { runCatching { it.canonicalPath }.getOrNull() }
+        val roots = PhotoDirs.allowedImageRoots(context)
 
         var removed = 0
         manifest.attachments.forEach { a ->
             val path = a.sourcePath
             if (path.isBlank() || path in referenced) return@forEach
+            if (!PhotoDirs.isAllowedImagePath(path, roots)) return@forEach
             val file = runCatching { File(path) }.getOrNull() ?: return@forEach
-            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
-            if (roots.none { canonical.startsWith(it + File.separator) }) return@forEach
             if (file.exists() && runCatching { file.delete() }.getOrDefault(false)) removed++
         }
         return removed
