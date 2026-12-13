@@ -1357,16 +1357,16 @@ class AiChatViewModel private constructor(
             _uiState.update { it.copy(error = sNow("没有可重试的问题")) }
             return
         }
-        val started = resendWithCompressedImage(
+        // 先删错误气泡再重发：重发复用同一 clientMessageId，助手消息 id 与
+        // 错误消息 id 相同（assistant-<id>），顺序反了会把新回复一起删掉。
+        state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
+            viewModelScope.launch { store.deleteMessage(errorMessage.id) }
+        }
+        resendWithCompressedImage(
             question = lastUser.text,
             clientMessageId = lastUser.clientMessageId.ifBlank { lastUser.id },
             imagePath = lastUser.imagePath
         )
-        if (started) {
-            state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
-                viewModelScope.launch { store.deleteMessage(errorMessage.id) }
-            }
-        }
     }
 
     /**
@@ -1388,14 +1388,13 @@ class AiChatViewModel private constructor(
             retry()
             return
         }
-        val started = resendWithCompressedImage(
+        // 先删错误气泡再重发（理由同 retry：新旧助手消息 id 相同）
+        viewModelScope.launch { runCatching { store.deleteMessage(errorMessageId) } }
+        resendWithCompressedImage(
             question = question,
             clientMessageId = source.clientMessageId.ifBlank { source.id },
             imagePath = source.imagePath
         )
-        if (started) {
-            viewModelScope.launch { runCatching { store.deleteMessage(errorMessageId) } }
-        }
     }
 
     /**
@@ -1403,7 +1402,7 @@ class AiChatViewModel private constructor(
      * 再把 Base64 交给 [send]。修复前这里对存档文件无界 readBytes 直传——
      * 旧版本存下的原图带 GPS 等 EXIF，大图全量读入还有 OOM 风险（审计 P1-5）。
      * 压缩失败时只重发文字（图片路径仍保留在消息上），不回退到原图直传。
-     * 返回是否已启动（防重入/正在生成时为 false，调用方据此决定删不删错误气泡）。
+     * 返回是否已启动（防重入/正在生成时为 false）。
      */
     private fun resendWithCompressedImage(
         question: String,
