@@ -1,5 +1,6 @@
 package com.qingji.app.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,5 +65,21 @@ class SelfDisciplineHomeEntryTest {
         )
         assertTrue("每个目标应可单独进后悔药", goals.contains("onRegret"))
         assertTrue("每个目标应可单独打卡", goals.contains("onCheckin"))
+    }
+
+    @Test
+    fun regretSheetCopingSectionOnlyOnce() {
+        val urge = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/selfdiscipline/SelfDisciplineUrgeScreen.kt"
+        )
+        assertEquals(
+            "应对方式区块只能出现一次",
+            1,
+            urge.split("采取的应对方式").size - 1
+        )
+        assertFalse(
+            "后悔药表单不应再套高度上限内滚动（残影重复）",
+            urge.contains("heightIn(max = 520.dp)")
+        )
     }
 }

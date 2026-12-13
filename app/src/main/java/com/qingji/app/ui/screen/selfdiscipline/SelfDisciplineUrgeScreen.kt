@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -379,8 +378,10 @@ private fun AddRegretSheet(
         },
         onDismiss = onDismiss
     ) {
+        // 不给内滚动设高度上限：520dp 视口比表单矮，与弹层手势叠加会出残影重复块；
+        // 整表按弹层可用高度展开，小屏才滚动。
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)
+            modifier = Modifier.fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -399,7 +400,7 @@ private fun AddRegretSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
             if (lapse) {
                 Text(
@@ -407,8 +408,8 @@ private fun AddRegretSheet(
                     fontSize = TextSizes.Caption, color = TextSecondary
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(s("发生日期"), fontSize = TextSizes.Body, color = TextPrimary)
-                Spacer(Modifier.height(8.dp))
+                Text(s("发生日期"), fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(Dimens.ItemCorner))
@@ -421,9 +422,9 @@ private fun AddRegretSheet(
                         color = TextPrimary, modifier = Modifier.weight(1f))
                     Text(s("修改"), fontSize = TextSizes.Caption, color = QingJiGreen)
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(s("诱因（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(s("诱因（可选，多选）"), fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.TRIGGERS,
                     selected = triggers,
@@ -431,9 +432,9 @@ private fun AddRegretSheet(
                     customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
                     vm = vm, addLabel = s("新增诱因")
                 )
-                Spacer(Modifier.height(14.dp))
-                Text(s("当时的情绪（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(s("当时的情绪（可选）"), fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(6.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.MOODS,
                     selected = if (mood.isBlank()) emptySet() else setOf(mood),
@@ -444,14 +445,14 @@ private fun AddRegretSheet(
             } else {
                 Text(
                     if (remedy) s("补救前冲动程度") else s("冲动程度"),
-                    fontSize = TextSizes.Body, color = TextPrimary
+                    fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 LevelPicker(level = intensity, onSelect = { intensity = it })
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 if (!remedy) {
-                    Text(s("主要诱因"), fontSize = TextSizes.Body, color = TextPrimary)
-                    Spacer(Modifier.height(8.dp))
+                    Text(s("主要诱因"), fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(6.dp))
                     EditableChips(
                         options = SelfDisciplineContracts.TRIGGERS,
                         selected = if (trigger.isBlank()) emptySet() else setOf(trigger),
@@ -459,13 +460,13 @@ private fun AddRegretSheet(
                         customKey = SelfDisciplineContracts.SETTING_CUSTOM_TRIGGERS,
                         vm = vm, single = true, addLabel = s("新增诱因")
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                 }
                 Text(
                     if (remedy) s("用了什么补救办法") else s("采取的应对方式"),
-                    fontSize = TextSizes.Body, color = TextPrimary
+                    fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 EditableChips(
                     options = SelfDisciplineContracts.COPING_METHODS,
                     selected = if (coping.isBlank()) emptySet() else setOf(coping),
@@ -473,15 +474,21 @@ private fun AddRegretSheet(
                     customKey = SelfDisciplineContracts.SETTING_CUSTOM_COPING,
                     vm = vm, single = true, addLabel = s("新增应对方式")
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Text(
                     if (remedy) s("补救后冲动程度（可选）") else s("应对后的冲动程度（可选）"),
-                    fontSize = TextSizes.Body, color = TextPrimary
+                    fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = TextPrimary
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 LevelPicker(level = after, onSelect = { after = it }, allowClear = true)
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        .background(PageBackground)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         if (remedy) s("这个办法有效") else s("是否缓解"),
                         fontSize = TextSizes.Body, color = TextPrimary,
@@ -496,7 +503,7 @@ private fun AddRegretSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             LabeledTextField(
                 label = s("备注（可选）"),
                 value = note,
