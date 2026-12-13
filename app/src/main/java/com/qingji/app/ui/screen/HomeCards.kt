@@ -449,8 +449,9 @@ internal fun TodaySummaryCard(
 
 
 /**
- * 营养素一列：名称 → 大数字（已吃）→ 进度条 → 目标小字。
- * 已吃才是每天在动的数，放最大；目标退到小字，吃超了小字补「超 N」。
+ * 营养素一列：名称 → 大数字（已吃）→ 进度条 → 已吃/目标小字。
+ * 已吃才是每天在动的数，放最大；小字写「163/132」原式，吃超整行标红，
+ * 不再写「目标 132 · 超 31」（窄列放不下会被截断）。
  * 档案没算过目标（=0）时小字写暂无目标，不显示 0 冒充目标。
  */
 @Composable
@@ -486,14 +487,10 @@ internal fun NutrientColumn(
             style = progressBarStyle,
             animationEnabled = animationEnabled
         )
-        // 目标小字：没超只写目标，超了补超出量
+        // 已吃/目标小字：原式 163/132，吃超标红（大数字同口径）
         Spacer(Modifier.height(5.dp))
         Text(
-            text = when {
-                goal <= 0 -> s("暂无目标")
-                overGoal -> s("目标 ") + goal + s(" · 超 ") + (current - goal)
-                else -> s("目标 ") + goal
-            },
+            text = if (goal <= 0) s("暂无目标") else "$current/$goal",
             fontSize = 11.sp,
             color = if (overGoal) DangerRed else TextSecondary,
             maxLines = 1,

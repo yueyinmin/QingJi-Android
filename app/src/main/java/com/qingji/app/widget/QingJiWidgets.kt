@@ -389,7 +389,8 @@ class OverviewWidget : GlanceAppWidget() {
                                     fontSize = 10.sp, fontWeight = FontWeight.Medium))
                             }
                             Spacer(GlanceModifier.height(if (withWater) 4.dp else 5.dp))
-                            val track = WidgetLayout.macroTrackWidth(size.width)
+                            // 轨道宽扣掉右侧水杯栏（64dp + 6dp 间距），填充不再溢出遮挡
+                            val track = WidgetLayout.macroTrackWidth(size.width, reservedEnd = 70.dp)
                             Row(modifier = GlanceModifier.fillMaxWidth()) {
                                 TodayMacro(if (withWater) sNow("蛋白质") else sNow("蛋白"),
                                     data.proteinCurrent, data.proteinGoal, data.dietState, data.goalConfigured,
@@ -408,8 +409,9 @@ class OverviewWidget : GlanceAppWidget() {
                     }
                     // 4×3+：右侧水杯（营养素略缩后腾出的空间）
                     if (withWater && data.hasSnapshot && data.waterState != ItemState.FAILED) {
-                        Spacer(GlanceModifier.width(8.dp))
-                        Column(modifier = GlanceModifier.width(58.dp),
+                        Spacer(GlanceModifier.width(6.dp))
+                        // 水量字 1600/3200ml 在 58dp 栏里被截成省略号，放宽到 64dp 整串显示
+                        Column(modifier = GlanceModifier.width(64.dp),
                             horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                             Image(
                                 provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f)),
@@ -478,7 +480,10 @@ private fun TodayMacro(
         if (!compact) {
             Spacer(GlanceModifier.height(2.dp))
             Text(if (progress == null) "--" else "$current/$goal",
-                style = TextStyle(color = textColor(palette.text), fontSize = 10.sp), maxLines = 1)
+                style = TextStyle(
+                    color = textColor(if (goal > 0 && current > goal) palette.overLimit else palette.text),
+                    fontSize = 9.sp
+                ), maxLines = 1)
         }
     }
 }

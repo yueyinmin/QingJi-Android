@@ -53,6 +53,16 @@ class WidgetLayoutTest {
     }
 
     @Test
+    fun `轨道宽扣除右侧水杯栏不溢出遮挡`() {
+        // 营养素只在左栏：三轨 + 两 gap + 左右 padding + 水杯栏 70dp = 总宽
+        val w = 250.dp
+        val track = WidgetLayout.macroTrackWidth(w, padding, gap, reservedEnd = 70.dp)
+        val total = track * 3 + gap * 2 + padding * 2 + 70.dp
+        assertEquals(w.value, total.value, 0.001f)
+        assertTrue(track < WidgetLayout.macroTrackWidth(w, padding, gap))
+    }
+
+    @Test
     fun `tiny_width_returns_zero_not_negative`() {
         // 极端窄尺寸（小于 padding+gaps）不得产生负宽导致布局崩溃。
         assertEquals(0.dp, WidgetLayout.macroTrackWidth(20.dp, padding, gap))

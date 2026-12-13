@@ -27,10 +27,12 @@ internal object WidgetLayout {
         widgetWidth: Dp,
         cardPadding: Dp = WidgetSpec.CARD_PADDING_DP.dp,
         gap: Dp = WidgetSpec.MACRO_GAP_DP.dp,
-        bars: Int = 3
+        bars: Int = 3,
+        /** 右侧水杯栏 + 间距占宽：营养素只在左栏排，轨道必须扣掉，否则填充溢出遮挡相邻列 */
+        reservedEnd: Dp = 0.dp
     ): Dp {
         if (bars <= 0) return 0.dp
-        val usable = widgetWidth - cardPadding * 2 - gap * (bars - 1)
+        val usable = widgetWidth - cardPadding * 2 - reservedEnd - gap * (bars - 1)
         return (usable / bars).coerceAtLeast(0.dp)
     }
 

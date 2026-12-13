@@ -33,5 +33,6 @@ class ProgressBmiGaugeTest {
         )
         assertTrue("健康范围行保留", cards.contains("18.5–24"))
         assertTrue("BMI 三字在弧圈内数字上方", cards.contains("BMI 三字在弧圈内数字上方"))
+        assertTrue("BMI 三字放大到 14sp 半粗", cards.contains("Text(text = \"BMI\", fontSize = 14.sp, fontWeight = FontWeight.SemiBold"))
     }
 }

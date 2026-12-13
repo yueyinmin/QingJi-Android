@@ -208,7 +208,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
     }
     if (!hasData) {
         // 无数据时没有弧圈，BMI 三字仍保留在数字上方
-        Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
+        Text(text = "BMI", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
         Text(text = "--", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(text = s("补全身高体重后显示"), fontSize = 10.sp, color = TextSecondary)
@@ -343,10 +343,10 @@ internal fun MiniBmiGauge(
         if (showLabels) {
             // BMI 三字在弧圈内数字上方，整列下移使数字仍落在弧的圆心附近
             Column(
-                modifier = Modifier.padding(top = 16.dp),
+                modifier = Modifier.padding(top = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
+                Text(text = "BMI", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
                 Text(
                     text = if (hasData) String.format("%.1f", bmi) else "--",
                     fontSize = 30.sp,

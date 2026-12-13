@@ -109,6 +109,7 @@ fun ProgressCardManagerSheet(
     onDismiss: () -> Unit
 ) {
     val names = mapOf(
+        ProgressCardCatalog.STRENGTH_CURVE to s("力量曲线"),
         ProgressCardCatalog.FORECAST to s("目标达成预估"),
         ProgressCardCatalog.CHART to s("体重走势"),
         ProgressCardCatalog.WATER to s("近一周饮水"),

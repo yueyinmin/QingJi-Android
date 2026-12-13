@@ -55,6 +55,7 @@ import com.qingji.app.ui.screen.DietHeatmapCard
 import com.qingji.app.ui.screen.NutritionWeekCard
 import com.qingji.app.ui.screen.ProgressPhotoCard
 import com.qingji.app.ui.screen.SessionExerciseDetail
+import com.qingji.app.ui.screen.StrengthCurveCard
 import com.qingji.app.ui.screen.sessionDisplayTitle
 import com.qingji.app.ui.screen.sessionExerciseNames
 import com.qingji.app.ui.screen.TimeRangeChips
@@ -195,6 +196,12 @@ fun ProgressCardRenderer(
     privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null
 ) {
     when (cardId) {
+        // 力量曲线（估算 1RM）：数据与运动日记同源，无数据紧凑空状态
+        ProgressCardCatalog.STRENGTH_CURVE -> StrengthCurveCard(
+            sessions = data.exerciseSessions,
+            exercises = data.workoutExercises
+        )
+
         // v13：「本周运动消耗」卡已按工单搬到首页「今日训练」正上方，
         // 进展页不再渲染，避免出现两个相同的运动消耗入口。
         ProgressCardCatalog.FORECAST -> {

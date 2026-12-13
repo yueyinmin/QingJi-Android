@@ -31,8 +31,9 @@ class TodayRemainingCardTest {
             .substringBefore("/** 一餐的卡片")
         assertTrue(column.contains("text = current.toString()"))
         assertFalse(column.contains("if (goal > 0) goal else current"))
-        assertTrue(column.contains("s(\"目标 \") + goal"))
-        assertTrue(column.contains("s(\" · 超 \") + (current - goal)"))
+        // 小字原式 163/132，吃超标红；不再写「目标 · 超」窄列截断
+        assertTrue(column.contains("\"$current/$goal\""))
+        assertFalse(column.contains("· 超"))
         assertTrue(column.contains("s(\"暂无目标\")"))
     }
 

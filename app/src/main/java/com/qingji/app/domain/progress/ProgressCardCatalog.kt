@@ -42,6 +42,8 @@ object ProgressCardCatalog {
     const val SLEEP_DIARY = "sleep_diary"
     const val EXERCISE_DIARY = "exercise_diary"
     const val FOOD_DIARY = "food_diary"
+    /** 力量曲线（估算 1RM）：2026-12-13 起进管理列表，可关可拖（此前固定渲染关不掉） */
+    const val STRENGTH_CURVE = "strength_curve"
 
     /**
      * 默认可管理顺序（也是「重置」恢复的顺序）。
@@ -50,7 +52,7 @@ object ProgressCardCatalog {
      * 不会因为旧设置而看不见新卡（见下方 parseOrder 注释）。
      */
     val DEFAULT_ORDER: List<String> = listOf(
-        FORECAST, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE, PHOTOS,
+        STRENGTH_CURVE, FORECAST, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE, PHOTOS,
         SLEEP_DIARY, EXERCISE_DIARY, FOOD_DIARY
     )
 
@@ -70,6 +72,11 @@ object ProgressCardCatalog {
         val missing = DEFAULT_ORDER.filter { it !in parsed }
         val result = (parsed + missing).toMutableList()
         // 饮食近30天是后加的卡：老设置里缺失时插到周营养正后方（同区），不沉底
+        // 力量曲线是后加的卡：老设置里缺失时插到最前（身体数据卡正下方原位），不沉底
+        if (STRENGTH_CURVE in missing) {
+            result.remove(STRENGTH_CURVE)
+            result.add(0, STRENGTH_CURVE)
+        }
         if (DIET_HEATMAP in missing && NUTRITION in result) {
             result.remove(DIET_HEATMAP)
             result.add(result.indexOf(NUTRITION) + 1, DIET_HEATMAP)
