@@ -122,6 +122,22 @@ class ImageRecorderTest {
     }
 
     @Test
+    fun `文件头签名白名单`() {
+        assertTrue(ImageRecorder.hasSupportedImageSignature(
+            byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
+        assertTrue(ImageRecorder.hasSupportedImageSignature(
+            byteArrayOf(0x89.toByte()) + "PNG".toByteArray()))
+        assertTrue(ImageRecorder.hasSupportedImageSignature("GIF89a".toByteArray()))
+        assertTrue(ImageRecorder.hasSupportedImageSignature(
+            "RIFF".toByteArray() + ByteArray(4) + "WEBP".toByteArray()))
+        assertTrue(ImageRecorder.hasSupportedImageSignature(
+            ByteArray(4) + "ftypheic".toByteArray()))
+        assertFalse(ImageRecorder.hasSupportedImageSignature("not an image".toByteArray()))
+        assertFalse(ImageRecorder.hasSupportedImageSignature(ByteArray(0)))
+        assertFalse(ImageRecorder.hasSupportedImageSignature(byteArrayOf(0xFF.toByte(), 0xD8.toByte())))
+    }
+
+    @Test
     fun `非图片文件压缩失败而不是崩溃或直传原字节`() = runBlocking {
         val source = File.createTempFile("chat-bad", ".jpg").apply {
             writeBytes("not an image".toByteArray())

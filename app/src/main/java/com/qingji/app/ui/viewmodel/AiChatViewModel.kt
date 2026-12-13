@@ -1411,6 +1411,17 @@ class AiChatViewModel private constructor(
         imagePath: String
     ): Boolean {
         if (_uiState.value.isRunning || retryPreparing) return false
+        // 无图重试不需要压缩，直接同步重发（保持原有即时行为）
+        if (imagePath.isBlank()) {
+            send(
+                overrideQuestion = question,
+                clientMessageId = clientMessageId,
+                imagePath = null,
+                imageMime = "image/jpeg",
+                imageBase64 = null
+            )
+            return true
+        }
         retryPreparing = true
         viewModelScope.launch {
             try {

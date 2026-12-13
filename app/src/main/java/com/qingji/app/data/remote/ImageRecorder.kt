@@ -64,6 +64,28 @@ object ImageRecorder {
         else -> OrientationTransform(0, false)
     }
 
+    /**
+     * 文件头签名白名单（JPEG/PNG/GIF/WebP/BMP/HEIF·AVIF 的 ftyp 盒）。
+     * 解码前先挡掉非图片/损坏文件，避免把任意字节喂给解码器；
+     * 只看前 12 字节，有界读取。纯逻辑，可单测。
+     */
+    fun hasSupportedImageSignature(header: ByteArray): Boolean {
+        if (header.size < 4) return false
+        fun ascii(from: Int, text: String): Boolean =
+            header.size >= from + text.length &&
+                text.indices.all { header[from + it] == text[it].code.toByte() }
+        return when {
+            header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() &&
+                header[2] == 0xFF.toByte() -> true // JPEG
+            header[0] == 0x89.toByte() && ascii(1, "PNG") -> true
+            ascii(0, "GIF8") -> true
+            ascii(0, "RIFF") && ascii(8, "WEBP") -> true
+            ascii(0, "BM") -> true
+            ascii(4, "ftyp") -> true // HEIC/HEIF/AVIF
+            else -> false
+        }
+    }
+
     /** 压缩后的结果。base64 用于上传，path 用于本地留档。 */
     data class ImageResult(
         val base64: String,
@@ -224,6 +246,20 @@ object ImageRecorder {
     ): Result<ImageResult> {
         val bitmaps = mutableListOf<Bitmap>()
         return try {
+            // 先验文件头：非图片/损坏文件直接失败，绝不回退原字节直传
+            val header = openStream()?.use { stream ->
+                val buf = ByteArray(12)
+                var read = 0
+                while (read < buf.size) {
+                    val n = stream.read(buf, read, buf.size - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                buf.copyOf(read)
+            } ?: return Result.failure(IllegalStateException("打不开这张图片"))
+            if (!hasSupportedImageSignature(header)) {
+                return Result.failure(IllegalStateException("打不开这张图片"))
+            }
             // 第一遍只解尺寸，不把整张图读进内存
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
