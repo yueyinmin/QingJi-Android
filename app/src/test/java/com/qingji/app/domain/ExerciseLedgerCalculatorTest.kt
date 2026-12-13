@@ -147,4 +147,31 @@ class ExerciseLedgerCalculatorTest {
         assertEquals(1, noMirror.size)
         assertEquals(20, noMirror.single().minutes)
     }
+
+    @Test
+    fun `统一口径 零值幽灵场次隐藏 真实短场次保留`() {
+        // 复现真机：多条「有氧训练 · 轻记训练 · 0 分钟」重复出现。
+        val phantoms = (1..3).map { i ->
+            com.qingji.app.data.local.entity.WorkoutSession(
+                uuid = "hc-phantom-$i", date = today, durationMinutes = 0,
+                note = "轻记训练", source = "HEALTH_CONNECT", createdAt = i.toLong()
+            )
+        }
+        val realNoKcal = com.qingji.app.data.local.entity.WorkoutSession(
+            uuid = "real-1min", date = today, durationMinutes = 1, createdAt = 10L
+        )
+        val subMinuteLedger = ExerciseSessionCalorieEntity(
+            sourceType = "CARDIO", sourceId = "short-but-kcal", date = today,
+            durationSeconds = 45, caloriesGross = 6.0
+        )
+        val zeroLog = com.qingji.app.data.local.entity.ExerciseLog(
+            id = 99L, date = today, type = "有氧", minutes = 0, kcal = 0.0
+        )
+        val entries = ExerciseLedgerCalculator.unionEntries(
+            listOf(subMinuteLedger), phantoms + realNoKcal, listOf(zeroLog), today, today
+        )
+        assertEquals(listOf("real-1min", "short-but-kcal"), entries.map { it.key }.sorted())
+        val summary = ExerciseLedgerCalculator.summarizeUnion(entries, ExerciseRangeCalculator.RANGE_DAY)
+        assertEquals(2, summary.count)
+    }
 }

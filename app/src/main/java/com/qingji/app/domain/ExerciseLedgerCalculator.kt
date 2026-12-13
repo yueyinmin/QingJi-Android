@@ -190,7 +190,14 @@ object ExerciseLedgerCalculator {
                 sortAt = log.createdAt
             )
         }
-        return entries.sortedWith(compareBy({ it.date }, { it.sortAt }, { it.key }))
+        // 零值场次不进首页/进展统一口径：自家写回 Health Connect 的短场次
+        // 曾被导回成多条「有氧训练 · 轻记训练 · 0 分钟 · 0 千卡」幽灵场次
+        // （导入侧已跳过自家包，这里再兜住存量）。只隐藏 0 分钟且 0 千卡的，
+        // 1 分钟无消耗场次、不足 1 分钟但有消耗的账本行照常显示；
+        // 原始记录仍在训练日记里，可查看/删除，不删用户数据。
+        return entries
+            .filterNot { it.minutes <= 0 && it.kcal <= 0.0 && it.durationSeconds <= 0 }
+            .sortedWith(compareBy({ it.date }, { it.sortAt }, { it.key }))
     }
 
     /** 统一口径汇总：次数/分钟/消耗都从 unionEntries 算，两卡同源。 */
