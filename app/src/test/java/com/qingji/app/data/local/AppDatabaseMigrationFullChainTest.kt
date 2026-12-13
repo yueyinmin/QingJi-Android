@@ -151,8 +151,8 @@ class AppDatabaseMigrationFullChainTest {
             assertEquals(25L, harness.longValue(db, "SELECT fiberGoalG FROM user_profile"))
             assertEquals(2000L, harness.longValue(db, "SELECT sodiumGoalMg FROM user_profile"))
             assertEquals(800L, harness.longValue(db, "SELECT calciumGoalMg FROM user_profile"))
-            assertEquals("0.0", harness.stringValue(db, "SELECT fiberPer100g FROM food"))
-            assertEquals("0.0", harness.stringValue(db, "SELECT fiberG FROM food_log"))
+            assertEquals(0.0, harness.doubleValue(db, "SELECT fiberPer100g FROM food"), 0.001)
+            assertEquals(0.0, harness.doubleValue(db, "SELECT fiberG FROM food_log"), 0.001)
             assertEquals(1L, harness.longValue(db, "SELECT favorite FROM food"))
         }
     )
@@ -206,7 +206,7 @@ class AppDatabaseMigrationFullChainTest {
         },
         verify = { db ->
             assertEquals(0L, harness.longValue(db, "SELECT steps FROM exercise_log"))
-            assertEquals("0.0", harness.stringValue(db, "SELECT distanceKm FROM exercise_log"))
+            assertEquals(0.0, harness.doubleValue(db, "SELECT distanceKm FROM exercise_log"), 0.001)
             assertEquals(40L, harness.longValue(db, "SELECT minutes FROM exercise_log"))
         }
     )
@@ -288,8 +288,9 @@ class AppDatabaseMigrationFullChainTest {
         verify = { db ->
             db.execSQL("INSERT INTO daily_health_summary (date) VALUES ('2026-01-01')")
             assertEquals(
-                "0.0",
-                harness.stringValue(db, "SELECT calorieIntake FROM daily_health_summary")
+                0.0,
+                harness.doubleValue(db, "SELECT calorieIntake FROM daily_health_summary"),
+                0.001
             )
             val duplicate = runCatching {
                 db.execSQL("INSERT INTO daily_health_summary (date) VALUES ('2026-01-01')")
@@ -408,7 +409,7 @@ class AppDatabaseMigrationFullChainTest {
                 harness.longValue(db, "SELECT COUNT(*) FROM food_favorite WHERE name='米饭'")
             )
             assertEquals("米饭", harness.stringValue(db, "SELECT foodName FROM food_log"))
-            assertEquals("0.0", harness.stringValue(db, "SELECT fiberG FROM food_log"))
+            assertEquals(0.0, harness.doubleValue(db, "SELECT fiberG FROM food_log"), 0.001)
             assertEquals(500L, harness.longValue(db, "SELECT ml FROM water_log"))
             assertEquals("第一天", harness.stringValue(db, "SELECT content FROM diary"))
             assertEquals("", harness.stringValue(db, "SELECT mood FROM diary"))

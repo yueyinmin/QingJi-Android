@@ -252,6 +252,13 @@ internal object MigrationSchemaHarness {
             cursor.getLong(0)
         }
 
+    /** REAL 列用数值比对：Android Cursor.getString 把 0.0 读成 "0"，字符串比对会假失败。 */
+    fun doubleValue(db: SupportSQLiteDatabase, sql: String): Double =
+        db.query(sql).use { cursor ->
+            assertTrue("查询无结果: $sql", cursor.moveToFirst())
+            cursor.getDouble(0)
+        }
+
     fun stringValue(db: SupportSQLiteDatabase, sql: String): String? =
         db.query(sql).use { cursor ->
             assertTrue("查询无结果: $sql", cursor.moveToFirst())
