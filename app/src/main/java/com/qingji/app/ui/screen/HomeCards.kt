@@ -588,6 +588,7 @@ internal fun MealCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
+                    .weight(1f)
                     .pressable { onToggleExpand() }
                     .padding(vertical = 2.dp)
             ) {
@@ -610,7 +611,9 @@ internal fun MealCard(
                     text = "${MealRules.label(type)} (${items.size})",
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
+                    color = TextPrimary,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Spacer(Modifier.size(4.dp))
                 Icon(
@@ -628,11 +631,15 @@ internal fun MealCard(
                     fontSize = 11.sp,
                     color = TextSecondary,
                     maxLines = 1,
-                    softWrap = false
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             // 右侧：查看明细与 + 添加同一行；有菜时才显示「查看明细」
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 8.dp)
+            ) {
                 if (items.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -651,7 +658,7 @@ internal fun MealCard(
                         Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
                     }
                 }
-                if (items.isNotEmpty()) Spacer(Modifier.size(12.dp))
+                if (items.isNotEmpty()) Spacer(Modifier.size(8.dp))
                 Text(
                     text = s("+ 添加"),
                     fontSize = 12.sp,

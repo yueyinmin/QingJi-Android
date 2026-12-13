@@ -110,4 +110,14 @@ class HomeMealCardUiTest {
         assertTrue(source.contains("softStyle: Boolean = false"))
         assertTrue(source.contains("isRevealed: Boolean? = null"))
     }
+
+    @Test
+    fun `餐次卡标题行小计可省略且添加不被裁切`() {
+        val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        // 左侧标题区占剩余宽度，右侧查看明细/+添加按固有宽度完整显示
+        assertTrue(source.contains(".weight(1f)\n                    .pressable { onToggleExpand() }"))
+        // 小计宽度不足时省略，不再 softWrap=false 硬挤右侧
+        assertTrue(source.contains("overflow = TextOverflow.Ellipsis,\n                    modifier = Modifier.weight(1f, fill = false)"))
+        assertTrue(source.contains("text = s(\"+ 添加\")"))
+    }
 }
