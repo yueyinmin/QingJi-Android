@@ -44,6 +44,9 @@ class HealthConnectExerciseImporter(context: Context) {
             }
             var imported = 0
             sessions.forEach { record ->
+                // 跳过自家写回 Health Connect 的记录：否则「轻记训练」会被当成
+                // 外部有氧场次导回来，与原场次重复（真机已出现 0 分钟幽灵场次）。
+                if (record.metadata.dataOrigin.packageName == appContext.packageName) return@forEach
                 val externalId = record.metadata.id
                 val uuid = "hc-" + UUID.nameUUIDFromBytes(externalId.toByteArray()).toString()
                 if (db.workoutSessionDao().findByUuid(uuid) != null) return@forEach
@@ -57,7 +60,7 @@ class HealthConnectExerciseImporter(context: Context) {
                     date = record.startTime.atZone(zone).toLocalDate(),
                     startedAt = started,
                     endedAt = ended,
-                    durationMinutes = (durationSec / 60).toInt(),
+                    durationMinutes = ((durationSec + 59) / 60).toInt(),
                     note = title,
                     source = WorkoutSession.SOURCE_HEALTH_CONNECT,
                     createdAt = System.currentTimeMillis()

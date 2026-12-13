@@ -75,7 +75,9 @@ import java.time.YearMonth
  */
 @Composable
 private fun DateFadeBox(date: java.time.LocalDate, content: @Composable () -> Unit) {
-    Box { content() }
+    // 必须用 Column：内容是多张日记卡，Box 会把它们重叠堆在同一位置，
+    // 后面的卡盖住前面的头部（训练日记真机已出现卡片重叠遮挡）。
+    Column { content() }
 }
 
 /** 无 ripple 点击：日期切换类小控件不要灰色涟漪，避免被误认为「灰色选中卡片」。 */

@@ -84,8 +84,16 @@ import java.time.YearMonth
  */
 @Composable
 private fun DateFadeBox(date: java.time.LocalDate, content: @Composable () -> Unit) {
-    Box { content() }
+    // 必须用 Column：内容是多张场次卡，Box 会把它们重叠堆在同一位置，
+    // 后面的卡盖住前面的头部（真机出现「1 个动作」卡盖住 3 动作场次、
+    // 首个动作名被上卡底边遮住像被压扁）。
+    Column { content() }
 }
+
+/** 项目时长文案：不足 1 分钟显示秒，避免 45 秒被整数除法显示成「0 分钟」。 */
+internal fun formatWorkoutItemDurationSec(durationSec: Long): String =
+    if (durationSec < 60) "$durationSec" + sNow(" 秒")
+    else "${durationSec / 60}" + sNow(" 分钟")
 
 /** 无 ripple 点击：日期切换类小控件不要灰色涟漪，避免被误认为「灰色选中卡片」。 */
 @Composable
@@ -406,7 +414,7 @@ fun TrainingDiaryContent(
                 nonStrengthItems.sortedBy { it.order }.forEach { item ->
                     val (label, detail) = when (item) {
                         is com.qingji.app.domain.WorkoutItem.Cardio -> s("有氧") to buildString {
-                            if (item.durationSec > 0) append("${item.durationSec / 60}" + sNow(" 分钟"))
+                            if (item.durationSec > 0) append(formatWorkoutItemDurationSec(item.durationSec))
                             item.distanceMeters?.let { append(" · " + "%.2f".format(it / 1000.0) + sNow(" 公里")) }
                             item.intensity?.let { append(sNow(" · 强度 ") + it) }
                             if (item.calculatedKcal > 0) append(sNow(" · 约 ") + item.calculatedKcal.toInt() + sNow(" 千卡"))
@@ -417,12 +425,12 @@ fun TrainingDiaryContent(
                             else ""
                         is com.qingji.app.domain.WorkoutItem.Flexibility -> s("柔韧") to
                             listOfNotNull(
-                                if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                                if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else null,
                                 item.content.takeIf { it.isNotBlank() }
                             ).joinToString(" · ")
                         is com.qingji.app.domain.WorkoutItem.Other -> s("其他") to
                             listOfNotNull(
-                                if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                                if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else null,
                                 item.reps?.takeIf { it > 0 }?.let { "$it" + sNow(" 次") }
                             ).joinToString(" · ")
                         else -> s("未知") to s("保留原始数据")
@@ -570,16 +578,16 @@ private fun SessionRow(
             }
             val sub = when (item) {
                 is com.qingji.app.domain.WorkoutItem.Cardio -> listOfNotNull(
-                    if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                    if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else null,
                     item.distanceMeters?.takeIf { it > 0 }?.let { "%.2f".format(it / 1000.0) + sNow(" 公里") }
                 ).joinToString(" · ")
                 is com.qingji.app.domain.WorkoutItem.Hiit ->
                     if (item.rounds > 0 && (item.workSec > 0 || item.restSec > 0))
                         "${item.workSec}s/${item.restSec}s × ${item.rounds}" + s(" 轮") else ""
                 is com.qingji.app.domain.WorkoutItem.Flexibility ->
-                    if (item.durationSec > 0) "${item.durationSec / 60}" + s(" 分钟") else ""
+                    if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else ""
                 is com.qingji.app.domain.WorkoutItem.Other ->
-                    if (item.durationSec > 0) "${item.durationSec / 60}" + s(" 分钟") else ""
+                    if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else ""
                 else -> ""
             }
             Text(if (sub.isBlank()) "$label · ${item.name}" else "$label · ${item.name} · $sub",
