@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -93,8 +94,8 @@ fun SwipeToRevealDelete(
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
-    // soft 76dp（工单建议 72~84），旧样式保持 112dp 不影响其他页面
-    val actionWidth = if (softStyle) 76.dp else 112.dp
+    // soft 84dp（工单建议 72~84 取上限，删除按钮要一眼看清），旧样式保持 112dp
+    val actionWidth = if (softStyle) 84.dp else 112.dp
     val maxSwipePx = with(density) { actionWidth.toPx() }
 
     // 锚点只在尺寸变化时重建；state 只 remember 一次。
@@ -154,12 +155,20 @@ fun SwipeToRevealDelete(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            // 删除红底直接画在容器上（不只靠 matchParentSize 子层）：
+            // 内容左移露出的右侧条带必然是实红，不会再出现「滑开了却一片空白」。
+            // Settled 时内容卡片（不透明底）整行盖住，红底不可见。
+            .background(
+                if (softStyle) DeleteActionBg else Color(0xFFD64545),
+                RoundedCornerShape(cornerRadius)
+            )
             .clip(RoundedCornerShape(cornerRadius))
     ) {
         // ---------- 底层：删除区（固定，不参与内容测量） ----------
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .testTag("swipe_delete_action")
                 .background(
                     if (softStyle) DeleteActionBg else Color(0xFFD64545),
                     RoundedCornerShape(cornerRadius)
@@ -178,8 +187,10 @@ fun SwipeToRevealDelete(
                     // 滑多少露多少，不再等完全展开才突然出现；绘制阶段读 offset 不重组。
                     .graphicsLayer {
                         val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)
-                        alpha = progress
-                        translationX = (1f - progress) * maxSwipePx * 0.5f
+                        // alpha 给下限：刚开始左滑就能看到白色垃圾桶+「删除」，
+                        // 不等完全展开才出现，避免误判「没有删除键」。
+                        alpha = 0.35f + 0.65f * progress
+                        translationX = (1f - progress) * maxSwipePx * 0.35f
                         val scale = 0.85f + 0.15f * progress
                         scaleX = scale
                         scaleY = scale

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -330,5 +331,42 @@ class SwipeToRevealDeleteUiTest {
         composeRule.runOnIdle { expandedId = -1L }
         composeRule.waitForIdle()
         composeRule.onAllNodesWithText("删除").assertCountEquals(0)
+    }
+
+    @Test
+    fun `首页 softStyle 受控模式左滑露出红色删除区并可点击`() {
+        // 首页餐食条目走 softStyle=true + 受控展开，此前用例全是默认样式，
+        // soft 路径无覆盖——真机反馈「左滑没删除键」后补此回归。
+        val deleteCount = AtomicInteger(0)
+        var expandedId by mutableStateOf(-1L)
+        composeRule.setContent {
+            SwipeToRevealDelete(
+                onDelete = { deleteCount.incrementAndGet() },
+                isRevealed = expandedId == 3L,
+                onRevealChanged = { reveal -> expandedId = if (reveal) 3L else -1L },
+                softStyle = true
+            ) {
+                Text("三文鱼", modifier = Modifier.fillMaxWidth().height(64.dp).padding(16.dp))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithText("删除").assertCountEquals(0)
+
+        composeRule.onNodeWithText("三文鱼").performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-70f, 0f))
+            moveBy(Offset(-70f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(3L, expandedId)
+        // 删除区节点存在且有实际尺寸（红底条带），「删除」文字可见可点。
+        val actionBounds = composeRule.onNodeWithTag("swipe_delete_action")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(true, actionBounds.width > 0f && actionBounds.height > 0f)
+        composeRule.onNodeWithText("删除").assertIsDisplayed()
+        composeRule.onNodeWithText("删除").performClick()
+        assertEquals(1, deleteCount.get())
     }
 }
