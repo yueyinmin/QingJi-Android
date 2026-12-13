@@ -3075,8 +3075,6 @@ private val EN: Map<String, String> = mapOf(
     "偏高" to "Above average",
     "填齐围度后自动估算（腰围需大于颈围）" to "Fill in the measurements to estimate (waist must exceed neck)",
     "海军围度法估算，仅供参考，不是医疗测量；围度量法不同结果会有偏差" to "US Navy circumference estimate for reference only, not a medical measurement; tape placement affects the result",
-
-,
     // ---------- 三步引导 QJ-ONBOARDING-3STEP-V1 ----------
     "看进展" to "Track progress",
     "拍照或打字记录饮食与运动，AI 先生成候选卡，你确认后才写入。点底部「+ 记一笔」开始。" to
