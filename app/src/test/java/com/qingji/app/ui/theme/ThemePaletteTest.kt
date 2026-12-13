@@ -12,7 +12,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * QJ-UI-THEME-VISUAL-REWORK-V1：20 主题 × 深浅 40 组合的完整性、可读性与同源性测试。
+ * QJ-UI-THEME-VISUAL-REWORK-V1：24 主题 × 深浅 48 组合的完整性、可读性与同源性测试。
  */
 class ThemePaletteTest {
 
@@ -44,8 +44,8 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `20 套主题都保留且名称不重复`() {
-        assertEquals(20, keys.size)
+    fun `24 套主题都保留且名称不重复`() {
+        assertEquals(24, keys.size)
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(keys.containsAll(listOf("green", "sky", "purple", "orange", "slate")))
     }
@@ -95,7 +95,7 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `20 套深色主题页面背景为深炭灰且三级层级清晰`() {
+    fun `24 套深色主题页面背景为深炭灰且三级层级清晰`() {
         for (key in keys) {
             val p = AccentThemes.palette(key, true)
             val pageL = luminance(p.pageBackground)
