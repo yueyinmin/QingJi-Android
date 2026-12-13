@@ -125,8 +125,9 @@ object ThemePalettes {
             progressTrack = hsl(base, 0.14f, 0.290f),
             progressFill = Color(spec.darkMain),
             focusIndicator = Color(spec.darkMain),
-            gradientStart = hsl(themeHue, 0.24f, 0.150f),
-            gradientMiddle = hsl(themeHue, 0.20f, 0.125f),
+            // 恢复标志性主题渐变：用主题浅底色本身，HSL 近灰值与页面底同色等于没渐变
+            gradientStart = Color(spec.darkSoft),
+            gradientMiddle = Color(spec.darkSoft).copy(alpha = 0.45f),
             gradientEnd = page
         )
     }
@@ -163,8 +164,9 @@ object ThemePalettes {
             progressTrack = hsl(themeHue, 0.070f, 0.890f),
             progressFill = Color(spec.lightMain),
             focusIndicator = Color(spec.lightMain),
-            gradientStart = hsl(themeHue, 0.180f, 0.940f),
-            gradientMiddle = hsl(themeHue, 0.120f, 0.965f),
+            // 恢复标志性主题渐变：原实现即 QingJiGreenLight→45%→页面底
+            gradientStart = Color(spec.lightSoft),
+            gradientMiddle = Color(spec.lightSoft).copy(alpha = 0.45f),
             gradientEnd = page
         )
     }
