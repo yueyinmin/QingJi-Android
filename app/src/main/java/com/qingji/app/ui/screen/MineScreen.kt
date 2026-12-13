@@ -697,7 +697,7 @@ private fun AchievementDialog(
                                 color = if (item.unlocked) Color(0xFFF5A623) else TextSecondary
                             )
                             Text(
-                                text = item.title,
+                                text = s(item.title),
                                 fontSize = 14.sp,
                                 fontWeight = if (item.unlocked) {
                                     FontWeight.SemiBold
@@ -715,7 +715,7 @@ private fun AchievementDialog(
                             )
                         }
                         Text(
-                            text = item.desc,
+                            text = s(item.desc),
                             fontSize = 11.sp,
                             color = TextSecondary,
                             modifier = Modifier.padding(start = 20.dp, top = 2.dp)

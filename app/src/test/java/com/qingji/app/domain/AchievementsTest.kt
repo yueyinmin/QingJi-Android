@@ -86,4 +86,35 @@ class AchievementsTest {
             Achievements.streakDays(emptySet(), today = "2026-11-07", yesterday = "2026-11-06")
         )
     }
+
+    @Test
+    fun `首次判定只种子不庆祝老成就`() {
+        val list = Achievements.list(AchievementStats(foodLogCount = 100, weightLogCount = 10))
+        val plan = Achievements.celebrationPlan(list, celebratedRaw = null)
+        assertTrue(plan.toCelebrate.isEmpty())
+        assertTrue(plan.celebratedRaw.split(",").containsAll(listOf("first_bite", "food_100", "weigh_10")))
+    }
+
+    @Test
+    fun `种子后新解锁才庆祝且只庆祝一次`() {
+        val before = Achievements.list(AchievementStats())
+        val seeded = Achievements.celebrationPlan(before, celebratedRaw = null)
+        assertEquals("", seeded.celebratedRaw)
+
+        val after = Achievements.list(AchievementStats(foodLogCount = 1))
+        val plan = Achievements.celebrationPlan(after, seeded.celebratedRaw)
+        assertEquals(listOf("first_bite"), plan.toCelebrate.map { it.id })
+
+        // 同一份数据再判定（重组 / 重进 App）不重弹
+        val again = Achievements.celebrationPlan(after, plan.celebratedRaw)
+        assertTrue(again.toCelebrate.isEmpty())
+        assertEquals(plan.celebratedRaw, again.celebratedRaw)
+    }
+
+    @Test
+    fun `同时解锁多枚按清单顺序排队`() {
+        val list = Achievements.list(AchievementStats(foodLogCount = 1, weightLogCount = 1))
+        val plan = Achievements.celebrationPlan(list, celebratedRaw = "")
+        assertEquals(listOf("first_bite", "first_weigh"), plan.toCelebrate.map { it.id })
+    }
 }

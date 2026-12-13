@@ -148,6 +148,11 @@ object SettingsKeys {
      * 只存 ID，配置本体在 Room、Key 在加密 SP——切换服务只改这个值，不碰其它数据。
      */
     val AI_ACTIVE_PROVIDER_ID = intPreferencesKey("ai_active_provider_id")
+    /**
+     * 已庆祝过的成就 id（逗号分隔）。键不存在 = 还没种子：
+     * 首次判定把当时已解锁的全部记为已庆祝、不弹窗，避免老用户升级后被历史成就连环弹。
+     */
+    val ACHIEVEMENT_CELEBRATED_IDS = stringPreferencesKey("achievement_celebrated_ids")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -237,7 +242,9 @@ data class QingJiSettings(
     val fastingOngoingNotification: Boolean = false,
     val fastingFreeStart: Long = 0L,
     /** 当前激活的 AI 服务 ID（0 = 未配置/待迁移）。 */
-    val aiActiveProviderId: Int = 0
+    val aiActiveProviderId: Int = 0,
+    /** 已庆祝成就 id 串；null = 还没种子（与空串「种子过、当时一枚没解锁」严格区分）。 */
+    val achievementCelebratedIds: String? = null
 )
 
 object SettingsStore {
@@ -329,7 +336,8 @@ object SettingsStore {
                     fastingPhaseAlert = p[SettingsKeys.FASTING_PHASE_ALERT] ?: false,
                     fastingOngoingNotification = p[SettingsKeys.FASTING_ONGOING_NOTIFICATION] ?: false,
                     fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L,
-                    aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0
+                    aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
+                    achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS]
                 )
             }
 

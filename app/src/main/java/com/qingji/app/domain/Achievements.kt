@@ -43,7 +43,42 @@ data class Achievement(
     val progressText: String get() = "$current / $target"
 }
 
+/** 一次庆祝判定结果：要弹的成就（按清单顺序）+ 存回 DataStore 的已庆祝 id 串。 */
+data class AchievementCelebrationPlan(
+    val toCelebrate: List<Achievement>,
+    val celebratedRaw: String
+)
+
 object Achievements {
+
+    /**
+     * 达成庆祝计划：哪些成就这次要弹奖杯弹窗、庆祝完要存回的 id 串。
+     *
+     * [celebratedRaw] 为 null 表示从没存过（老用户刚升级到带庆祝的版本，
+     * 或新装还没种子）：这时把当前已解锁的全部当作「已经庆祝过」种子存下，
+     * 一枚都不弹——否则老用户一打开 App 就被历史成就连环弹窗轰炸。
+     * 种子之后新解锁的才进 [AchievementCelebrationPlan.toCelebrate]，
+     * 且同一枚只庆祝一次：删记录让它重新锁定、再解锁也不会重弹。
+     */
+    fun celebrationPlan(
+        achievements: List<Achievement>,
+        celebratedRaw: String?
+    ): AchievementCelebrationPlan {
+        val unlockedIds = achievements.filter { it.unlocked }.map { it.id }
+        if (celebratedRaw == null) {
+            return AchievementCelebrationPlan(
+                toCelebrate = emptyList(),
+                celebratedRaw = unlockedIds.joinToString(",")
+            )
+        }
+        val celebrated = celebratedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val celebratedSet = celebrated.toSet()
+        val fresh = achievements.filter { it.unlocked && it.id !in celebratedSet }
+        return AchievementCelebrationPlan(
+            toCelebrate = fresh,
+            celebratedRaw = (celebrated + fresh.map { it.id }).distinct().joinToString(",")
+        )
+    }
 
     /**
      * 全部成就清单（固定顺序：先易后难，解锁的也按这个顺序排）。

@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -312,6 +313,40 @@ fun QingJiAppRoot(
     val progressVm: ProgressViewModel = viewModel()
     val diaryVm: DiaryViewModel = viewModel()
     val mineVm: MineViewModel = viewModel()
+
+    // 成就达成庆祝：Root 全局监听（成就可能在首页记一笔、记体重、写日记时解锁，
+    // 不能只挂在「我的」页）。已庆祝 id 存 DataStore，同一枚只弹一次；
+    // 首次判定只种子不弹，老用户升级不会被历史成就连环弹窗。
+    // 已庆祝串必须等 DataStore 真值读到再判定——settings 快照初值是默认空设置，
+    // 拿它判定会把「还没读到」误当「还没种子」，吞掉待庆祝的成就。
+    val achievements by mineVm.achievements.collectAsState()
+    var celebrationQueue by remember {
+        mutableStateOf<List<com.qingji.app.domain.Achievement>>(emptyList())
+    }
+    var celebratedRaw by remember { mutableStateOf<String?>(null) }
+    var celebratedLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        celebratedRaw = com.qingji.app.data.prefs.SettingsStore.observe(context)
+            .first().achievementCelebratedIds
+        celebratedLoaded = true
+    }
+    LaunchedEffect(achievements, celebratedLoaded) {
+        if (!celebratedLoaded || achievements.isEmpty()) return@LaunchedEffect
+        val plan = com.qingji.app.domain.Achievements.celebrationPlan(achievements, celebratedRaw)
+        if (plan.celebratedRaw != celebratedRaw) {
+            celebratedRaw = plan.celebratedRaw
+            scope.launch {
+                com.qingji.app.data.prefs.SettingsStore.set(
+                    context,
+                    com.qingji.app.data.prefs.SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS,
+                    plan.celebratedRaw
+                )
+            }
+        }
+        if (plan.toCelebrate.isNotEmpty()) {
+            celebrationQueue = (celebrationQueue + plan.toCelebrate).distinctBy { it.id }
+        }
+    }
 
     // 训练中心的草稿状态必须在 Root（Activity）作用域共享：
     // 首页卡、日记页、进行中训练页、训练日记页读的是同一个 ViewModel，
@@ -1299,6 +1334,16 @@ fun QingJiAppRoot(
                 }
             },
             onDismiss = { showWaterSheet = false }
+        )
+    }
+
+    // 成就奖杯弹窗：队列逐枚弹，点「太棒了 / 下一枚」或点遮罩都进下一枚。
+    celebrationQueue.firstOrNull()?.let { achievement ->
+        com.qingji.app.ui.components.AchievementCelebrationDialog(
+            achievement = achievement,
+            remainingCount = celebrationQueue.size - 1,
+            animationEnabled = settings.progressAnimation,
+            onDismiss = { celebrationQueue = celebrationQueue.drop(1) }
         )
     }
 }
