@@ -253,7 +253,7 @@ class QingJiAgentTest {
         assertEquals(listOf("tool_a"), executed)
         assertEquals(listOf(true, false), result.toolExecutions.map { it.ok })
         assertEquals("PERMISSION_DENIED", result.toolExecutions[1].errorCode)
-        assertTrue(result.warnings.any { it.contains("不在本轮白名单") })
+        assertTrue(result.toolExecutions[1].warning?.contains("不在本轮白名单") == true)
     }
 
     @Test
