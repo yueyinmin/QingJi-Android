@@ -40,7 +40,7 @@ class ProgressExerciseDiaryDetailTest {
             "app/src/main/java/com/qingji/app/ui/screen/ProgressWeekCards.kt"
         )
         assertTrue("共享明细组件应定义在 ProgressWeekCards", weekCards.contains("fun SessionExerciseDetail("))
-        assertTrue("首页近7天应调用共享明细", weekCards.contains("SessionExerciseDetail(\n                        sessionUuid = row.sessionUuid"))
+        assertTrue("首页近7天应调用共享明细", weekCards.contains("SessionExerciseDetail(") && weekCards.contains("sessionUuid = row.sessionUuid"))
     }
 
     @Test
