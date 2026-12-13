@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * 外卖快餐独立体系回归（标准库 v0.7 / Room v5）。
+ * 外卖快餐独立体系回归（标准库 Room v6，含 name_en 列）。
  * 验证：8 张外卖表存在且全空（红线 15 不造假）、旧数据一行不丢、
  * 品牌堂食菜单能按品牌/分类/拼音读、溯源能按 dishFoodId 聚合。
  */
@@ -24,6 +24,7 @@ class FoodCatalogTakeawayTest {
             name
         )
             .createFromAsset("database/food_catalog.db")
+            .addMigrations(FoodCatalogDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 
@@ -53,7 +54,7 @@ class FoodCatalogTakeawayTest {
     }
 
     @Test
-    fun `Room版本5身份正确 旧数据一行不丢`() = runBlocking<Unit> {
+    fun `Room版本6身份正确 旧数据一行不丢`() = runBlocking<Unit> {
         openDb("tw_migration.db").use { db ->
             assertEquals(1281, db.queryCount("SELECT COUNT(*) FROM food_catalog"))
             assertEquals(301, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji'"))

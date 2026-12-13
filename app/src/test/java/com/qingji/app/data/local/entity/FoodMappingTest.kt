@@ -35,7 +35,8 @@ class FoodMappingTest {
         sourceId = "CNFCT-APPROX",
         sourceNote = "《中国食物成分表》近似值",
         auditStatus = 0,
-        catalogVersion = "0.3"
+        catalogVersion = "0.3",
+        nameEn = "Cooked rice"
     )
 
     @Test
@@ -43,6 +44,7 @@ class FoodMappingTest {
         val food = catalog().toFood(favorite = true)
         assertEquals(100001L, food.id)
         assertEquals("米饭（熟）", food.name)
+        assertEquals("Cooked rice", food.nameEn)
         assertEquals("米饭", food.aliases)
         assertEquals("mifan", food.pinyinFull)
         assertEquals("米饭", food.subcategory)

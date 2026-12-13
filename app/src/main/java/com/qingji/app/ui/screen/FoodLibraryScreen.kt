@@ -47,6 +47,8 @@ import com.qingji.app.domain.FoodCategory
 import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.ui.components.HintBox
+import com.qingji.app.ui.i18n.foodDisplayName
+import com.qingji.app.ui.i18n.foodNameMatches
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
@@ -145,7 +147,7 @@ fun FoodLibraryScreen(
     // 「吃过的」是聚合数据、没有 pinyin 字段，那里仍按名字匹配。
     val matchesFood: (com.qingji.app.data.local.entity.Food) -> Boolean = { food ->
         val q = query.trim()
-        matches(food.name) ||
+        matches(food.name) || foodNameMatches(food.name, food.nameEn, q) ||
             (q.isNotEmpty() && (
                 food.pinyin.startsWith(q, ignoreCase = true) ||
                     food.pinyinFull.startsWith(q, ignoreCase = true) ||
@@ -359,7 +361,8 @@ fun FoodLibraryScreen(
                                 ) { i ->
                                     val food = filtered[i]
                                     LibraryFoodRow(
-                                        name = if (searching) food.name + " (" + s(food.category) + ")" else food.name,
+                                        name = if (searching) foodDisplayName(food.name, food.nameEn) + " (" + s(food.category) + ")" else foodDisplayName(food.name, food.nameEn),
+                                        iconName = food.name,
                                         kcalPer100g = food.kcalPer100g,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
@@ -384,7 +387,8 @@ fun FoodLibraryScreen(
                                 ) { i ->
                                     val food = related[i]
                                     LibraryFoodRow(
-                                        name = food.name + " (" + s(food.category) + ")",
+                                        name = foodDisplayName(food.name, food.nameEn) + " (" + s(food.category) + ")",
+                                        iconName = food.name,
                                         kcalPer100g = food.kcalPer100g,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
@@ -463,7 +467,8 @@ fun FoodLibraryScreen(
                 } else {
                     favorites.forEach { food ->
                         LibraryFoodRow(
-                            name = food.name,
+                            name = foodDisplayName(food.name, food.nameEn),
+                            iconName = food.name,
                             kcalPer100g = food.kcalPer100g,
                             favorite = true,
                             risky = AllergenRules.isRisky(food.name, allergens),
@@ -586,6 +591,8 @@ private fun Segmented(
 @Composable
 private fun LibraryFoodRow(
     name: String,
+    // 图标按中文名匹配，英文展示名不能拿去查图标；不传时与展示名一致（中文模式/自定义）
+    iconName: String = name,
     kcalPer100g: Double,
     favorite: Boolean,
     risky: Boolean,
@@ -608,7 +615,7 @@ private fun LibraryFoodRow(
                 .background(PageBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = FoodIcon.emoji(name), fontSize = 19.sp)
+            Text(text = FoodIcon.emoji(iconName), fontSize = 19.sp)
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -81,6 +81,8 @@ data class WeightLog(
 data class Food(
     val id: Long = 0,
     val name: String,
+    /** 英文名（仅标准库有值；自定义/历史食物为空，英文模式兜底中文名）。只做展示与搜索，不落记录快照。 */
+    val nameEn: String = "",
     val pinyin: String = "",             // 拼音首字母，如 mf → 米饭
     val pinyinFull: String = "",         // 拼音全拼，如 mifan，只用于检索
     val aliases: String = "",            // 别名，多个用 | 分隔

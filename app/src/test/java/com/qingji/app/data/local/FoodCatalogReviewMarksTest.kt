@@ -32,6 +32,7 @@ class FoodCatalogReviewMarksTest {
             name
         )
             .createFromAsset("database/food_catalog.db")
+            .addMigrations(FoodCatalogDatabase.MIGRATION_5_6)
             .allowMainThreadQueries()
             .build()
 

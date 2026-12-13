@@ -38,6 +38,8 @@ import com.qingji.app.data.local.entity.Food
 import com.qingji.app.domain.AllergenRules
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.ui.components.HintBox
+import com.qingji.app.ui.i18n.foodDisplayName
+import com.qingji.app.ui.i18n.foodNameMatches
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
@@ -106,7 +108,7 @@ fun BrandMenuScreen(
         val filtered = remember(menu, effectiveCategory, q) {
             menu.filter { food ->
                 (effectiveCategory == allLabel || food.category == effectiveCategory) &&
-                    (q.isBlank() || food.name.contains(q, ignoreCase = true) ||
+                    (q.isBlank() || foodNameMatches(food.name, food.nameEn, q) ||
                         food.pinyin.startsWith(q, ignoreCase = true) ||
                         food.pinyinFull.startsWith(q, ignoreCase = true) ||
                         food.aliases.split("|").any { it.contains(q, ignoreCase = true) })
@@ -207,7 +209,7 @@ private fun BrandDishRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = food.name, fontSize = 14.sp, color = TextPrimary)
+                Text(text = foodDisplayName(food.name, food.nameEn), fontSize = 14.sp, color = TextPrimary)
                 if (risky) {
                     Spacer(Modifier.width(5.dp))
                     Text(

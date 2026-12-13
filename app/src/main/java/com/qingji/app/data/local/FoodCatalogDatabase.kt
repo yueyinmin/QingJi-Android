@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.qingji.app.data.local.dao.FoodCatalogDao
 import com.qingji.app.data.local.dao.OmniFoodCatalogDao
 import com.qingji.app.data.local.dao.TakeawayCatalogDao
@@ -76,7 +78,21 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 5
+        const val SCHEMA_VERSION = 6
+
+        /**
+         * Room v5 → v6：food_catalog 加 name_en 列（英文名，默认空串）。
+         * 正常升级路径走 CATALOG_VERSION 变更删旧库、从 assets 拷带翻译的新库，
+         * 本迁移是兜底：万一旧库文件没被删掉，Room 也能就地升级不丢数据，
+         * 只是 name_en 为空、英文模式兜底中文，等下次换库补齐翻译。
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `food_catalog` ADD COLUMN `name_en` TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
 
         /**
          * 数据版本（不是 Room 的 version）。
@@ -185,6 +201,7 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
                         DB_NAME
                     )
                     if (hasAsset) builder.createFromAsset(ASSET_PATH)
+                    builder.addMigrations(MIGRATION_5_6)
                     // QJ-NEXT-A：移除 fallbackToDestructiveMigration()。
                     // 换库统一走 prepareFresh()（按 CATALOG_VERSION 主动删文件 + 两阶段提交），
                     // 不再给 Room 静默重建的机会；万一版本不一致就明确失败，不假装没事。

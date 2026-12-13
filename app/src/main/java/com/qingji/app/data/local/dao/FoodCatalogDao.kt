@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
  * 这张表只读：整个文件里没有 @Insert / @Update / @Delete，
  * 想加食物只能加到用户库的 user_food 表，标准库永远不会被写脏。
  *
- * 搜索覆盖四种输入：中文、别名、拼音首字母、拼音全拼。
+ * 搜索覆盖五种输入：中文、英文名、别名、拼音首字母、拼音全拼。
  * 排序把「完全命中」放最前，避免搜「米饭」时先蹦出一堆「××米饭××」。
  */
 @Dao
@@ -40,6 +40,7 @@ interface FoodCatalogDao {
         WHERE :keyword <> ''
           AND (
             name LIKE '%' || :keyword || '%'
+            OR lower(name_en) LIKE '%' || :keyword || '%'
             OR aliases LIKE '%' || :keyword || '%'
             OR pinyin LIKE :keyword || '%'
             OR pinyin_full LIKE :keyword || '%'
@@ -47,10 +48,12 @@ interface FoodCatalogDao {
         ORDER BY
             CASE
                 WHEN name = :keyword THEN 0
-                WHEN pinyin_full = :keyword THEN 1
-                WHEN name LIKE :keyword || '%' THEN 2
-                WHEN pinyin LIKE :keyword THEN 3
-                ELSE 4
+                WHEN lower(name_en) = :keyword THEN 1
+                WHEN pinyin_full = :keyword THEN 2
+                WHEN name LIKE :keyword || '%' THEN 3
+                WHEN lower(name_en) LIKE :keyword || '%' THEN 4
+                WHEN pinyin LIKE :keyword THEN 5
+                ELSE 6
             END,
             name
         LIMIT 50
@@ -94,13 +97,14 @@ interface FoodCatalogDao {
     @Query("SELECT DISTINCT category FROM food_catalog WHERE source_id = :brandId ORDER BY category ASC")
     suspend fun categoriesForBrand(brandId: String): List<String>
 
-    /** 品牌维度搜索：中文/别名/拼音首字母/全拼，只在本品牌堂食菜里搜。 */
+    /** 品牌维度搜索：中文/英文名/别名/拼音首字母/全拼，只在本品牌堂食菜里搜。 */
     @Query(
         """
         SELECT * FROM food_catalog
         WHERE source_id = :brandId AND :keyword <> ''
           AND (
             name LIKE '%' || :keyword || '%'
+            OR lower(name_en) LIKE '%' || :keyword || '%'
             OR aliases LIKE '%' || :keyword || '%'
             OR pinyin LIKE :keyword || '%'
             OR pinyin_full LIKE :keyword || '%'
@@ -108,9 +112,11 @@ interface FoodCatalogDao {
         ORDER BY
             CASE
                 WHEN name = :keyword THEN 0
-                WHEN pinyin_full = :keyword THEN 1
-                WHEN name LIKE :keyword || '%' THEN 2
-                ELSE 3
+                WHEN lower(name_en) = :keyword THEN 1
+                WHEN pinyin_full = :keyword THEN 2
+                WHEN name LIKE :keyword || '%' THEN 3
+                WHEN lower(name_en) LIKE :keyword || '%' THEN 4
+                ELSE 5
             END, name
         LIMIT 100
         """

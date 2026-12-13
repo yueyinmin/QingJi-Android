@@ -62,6 +62,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.FoodLibrarySearchViewModel
+import com.qingji.app.ui.i18n.foodDisplayName
 import com.qingji.app.ui.i18n.s
 
 /**
@@ -338,7 +339,7 @@ private fun SearchFoodRow(food: Food, onClick: () -> Unit, onDetail: () -> Unit)
             contentAlignment = Alignment.Center) { Text("🍽", fontSize = 20.sp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(food.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+            Text(foodDisplayName(food.name, food.nameEn), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
             val kcal = if (food.kcalPer100g > 0) (food.kcalPer100g.toInt()).toString() + s(" 千卡 · ") + s(FoodNutritionCalculator.basisLabel(food.nutritionBasis)) else s("暂无营养数据")
             Text(kcal, fontSize = 12.sp, color = TextSecondary)
             Text(s(FoodDataSource.label(food.source)), fontSize = 11.sp, color = TextSecondary)

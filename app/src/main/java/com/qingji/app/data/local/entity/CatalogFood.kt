@@ -76,7 +76,13 @@ data class CatalogFood(
     @ColumnInfo(name = "source_note") val sourceNote: String = "",
     /** 0 未审核 / 1 已核对 / 2 有权威出处，见 AuditStatus */
     @ColumnInfo(name = "audit_status") val auditStatus: Int = AuditStatus.UNCHECKED,
-    @ColumnInfo(name = "catalog_version") val catalogVersion: String = "0.3"
+    @ColumnInfo(name = "catalog_version") val catalogVersion: String = "0.3",
+    /**
+     * 英文名（Room v6 新增）：1281 条全量翻译，英文模式展示用、搜索可命中。
+     * 中文 [name] 仍是存储/匹配键，历史记录名称快照不受影响；
+     * 为空时英文模式兜底展示中文名。
+     */
+    @ColumnInfo(name = "name_en", defaultValue = "''") val nameEn: String = ""
 )
 
 /**
@@ -107,6 +113,7 @@ fun CatalogFood.toFood(favorite: Boolean = false): com.qingji.app.data.local.ent
     com.qingji.app.data.local.entity.Food(
         id = foodId,
         name = name,
+        nameEn = nameEn,
         pinyin = pinyin,
         pinyinFull = pinyinFull,
         aliases = aliases,

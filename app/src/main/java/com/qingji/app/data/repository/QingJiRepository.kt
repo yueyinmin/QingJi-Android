@@ -956,7 +956,7 @@ class QingJiRepository(
     // ---------- 搜索 / 条数 ----------
 
     /**
-     * 中文、别名、拼音首字母、拼音全拼一次搜完（标准库 + 用户库一起）。
+     * 中文、英文名、别名、拼音首字母、拼音全拼一次搜完（标准库 + 用户库一起）。
      * 常吃置顶仍然交给 ViewModel 的 FoodRanking，这里只把精确命中排前面。
      */
     suspend fun searchFood(keyword: String): List<Food> {
@@ -987,7 +987,14 @@ class QingJiRepository(
         return mergeFoods(catalogDao.search(normalized), userFoodDao.search(normalized), favs)
             .sortedWith(
                 compareBy<Food>(
-                    { if (it.name == normalized) 0 else if (it.name.startsWith(normalized)) 1 else 2 },
+                    {
+                        when {
+                            it.name == normalized || it.nameEn.lowercase() == normalized -> 0
+                            it.name.startsWith(normalized) ||
+                                it.nameEn.lowercase().startsWith(normalized) -> 1
+                            else -> 2
+                        }
+                    },
                     { it.name }
                 )
             )

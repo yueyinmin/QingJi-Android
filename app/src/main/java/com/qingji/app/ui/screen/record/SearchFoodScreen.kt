@@ -55,6 +55,7 @@ import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.ui.viewmodel.SearchFoodViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.qingji.app.ui.i18n.foodDisplayName
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 
@@ -195,7 +196,8 @@ fun SearchFoodScreen(
     val food = picked
     if (food != null) {
         com.qingji.app.ui.components.AppBottomSheet(
-            title = food.name,
+            // 标题按语言展示；落库仍用 food.name 中文快照，不受影响
+            title = foodDisplayName(food.name, food.nameEn),
             subtitle = s("每 100 克约 ") + (food.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + (food.proteinPer100g.toInt()).toString() + "g",
             confirmText = s("保存"),
             closeOnConfirm = false,
@@ -384,7 +386,7 @@ private fun SearchResultRow(food: Food, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = food.name, fontSize = 15.sp, color = TextPrimary)
+            Text(text = foodDisplayName(food.name, food.nameEn), fontSize = 15.sp, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {
