@@ -127,8 +127,11 @@ android {
         //   AI 识别去 60 分保底），并恢复发布版更新说明弹窗。
         // 2026-12-11 并入 muse 改动：GLM-5.3-Flash 原生多模态识图、真机反馈修复
         //   （Tab 转场撕裂 / Health Connect 授权 / 记一笔加号 / 小组件规格）。
-        versionCode = 148
-        versionName = "1.4.8"
+        // v1.5.0 = 150（2026-12-13）：首次三步引导、1RM 工具增强、食物/动作英文名 i18n、
+        //   自律打卡重构（DB schema 28→29 + 食物库 Room v6）、AI 提示词 V2 与体验优化、
+        //   健康权限按需申请、有氧 PNG 透明线稿修复、进展页视觉重做。
+        versionCode = 150
+        versionName = "1.5.0"
     }
 
     signingConfigs {

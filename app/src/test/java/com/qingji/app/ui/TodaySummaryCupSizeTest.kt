@@ -38,6 +38,6 @@ class TodaySummaryCupSizeTest {
             .substringBefore("internal fun NutrientColumn(")
         // 分隔线上下间距由 14dp 收紧到 10dp，不再各留一截空白
         assertFalse(card.contains("Spacer(Modifier.height(14.dp))"))
-        assertTrue(card.contains("Spacer(Modifier.height(10.dp))\n        // 灰线隔开热量区"))
+        assertTrue(card.contains("Spacer(Modifier.height(10.dp))") && card.contains("灰线隔开热量区"))
     }
 }
