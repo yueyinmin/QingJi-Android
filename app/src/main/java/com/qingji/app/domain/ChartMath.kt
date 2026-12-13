@@ -25,18 +25,23 @@ object ChartMath {
     data class Point(val x: Float, val y: Float, val index: Int)
 
     /**
-     * 算纵轴范围。
-     * @param values 实际体重
-     * @param target 目标体重（画虚线时也要落进可见范围，传 null 表示不画）
-     * 只有 1 个值、或所有值都一样时，上下各留 1kg，避免 span=0 崩溃。
+     * 算纵轴范围：只按实测数据收窄，曲线占图高一半以上，看得清变化。
+     *
+     * 目标体重不参与撑轴——目标离当前还远时（例如 85kg → 目标 70kg），
+     * 把它算进来会把纵轴拉到 133–181 斤，实测曲线被压扁在顶部一条线。
+     * 目标轨迹/基准线由界面裁剪到绘图区内弱化绘制，超出部分自然不显示；
+     * 接近目标时它会自己进入可见范围。
+     *
+     * 上下各留 max(数据跨度×40%, 0.6kg)：跨度大时比例留白，
+     * 只有 1 个值或波动很小时留 0.6kg，既不贴边也不夸大微小波动。
+     * @param target 保留参数兼容旧调用，不再影响纵轴范围。
      */
-    fun paddedBounds(values: List<Float>, target: Float? = null): Bounds {
-        val all = if (target != null && target > 0) values + target else values
-        if (all.isEmpty()) return Bounds(0f, 1f)
+    fun paddedBounds(values: List<Float>, @Suppress("UNUSED_PARAMETER") target: Float? = null): Bounds {
+        if (values.isEmpty()) return Bounds(0f, 1f)
 
-        val rawMin = all.minOrNull() ?: 0f
-        val rawMax = all.maxOrNull() ?: 1f
-        val pad = max((rawMax - rawMin) * 0.2f, 1f)
+        val rawMin = values.minOrNull() ?: 0f
+        val rawMax = values.maxOrNull() ?: 1f
+        val pad = max((rawMax - rawMin) * 0.4f, 0.6f)
         return Bounds(rawMin - pad, rawMax + pad)
     }
 

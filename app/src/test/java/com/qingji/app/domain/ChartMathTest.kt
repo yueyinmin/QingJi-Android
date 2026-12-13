@@ -23,9 +23,18 @@ class ChartMathTest {
     }
 
     @Test
-    fun `目标体重会被算进可见范围`() {
-        val bounds = ChartMath.paddedBounds(listOf(90f, 89f), target = 70f)
-        assertTrue("目标线必须在可见范围内", bounds.min <= 70f)
+    fun `远目标不撑纵轴曲线不被压扁`() {
+        // 85kg 附近、目标 70kg：纵轴只按实测收窄，不能拉到包含 70
+        val bounds = ChartMath.paddedBounds(listOf(87f, 86f, 85f), target = 70f)
+        assertTrue("纵轴下界应贴近数据而不是目标", bounds.min > 80f)
+        assertTrue("数据跨度应占图高一半以上", 2f / bounds.span > 0.5f)
+        assertTrue(bounds.min < 85f && bounds.max > 87f)
+    }
+
+    @Test
+    fun `微小波动不被夸大`() {
+        val bounds = ChartMath.paddedBounds(listOf(85f, 85.2f))
+        assertTrue("上下至少各留 0.6kg", bounds.span >= 1.4f)
     }
 
     @Test

@@ -55,7 +55,6 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
-import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -152,9 +151,7 @@ internal fun WeightChart(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(PageBackground),
+                .height(196.dp),
             contentAlignment = Alignment.Center
         ) {
             if (logs.isEmpty()) {
@@ -167,30 +164,30 @@ internal fun WeightChart(
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp)
-                        .padding(16.dp)
+                        .height(196.dp)
                         .pointerInput(logs.size) {
                             detectTapGestures { offset ->
                                 val axisW = 38.dp.toPx()
+                                val insetX = 14.dp.toPx()
                                 selectedIndex = ChartMath.nearestIndex(
-                                    offset.x - axisW, logs.size, (size.width - axisW).coerceAtLeast(1f)
+                                    offset.x - axisW - insetX, logs.size,
+                                    (size.width - axisW - insetX * 2).coerceAtLeast(1f)
                                 )
                             }
                         }
                 ) {
                     val axisW = 38.dp.toPx()
-                    val topPad = 18.dp.toPx()
-                    val bottomPad = 6.dp.toPx()
-                    val plotW = (size.width - axisW).coerceAtLeast(1f)
+                    val insetX = 14.dp.toPx()
+                    val topPad = 22.dp.toPx()
+                    val bottomPad = 10.dp.toPx()
+                    val plotW = (size.width - axisW - insetX * 2).coerceAtLeast(1f)
                     val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
-                    val bounds = ChartMath.paddedBounds(
-                        values,
-                        if (targetWeight > 0) targetWeight.toFloat() else null
-                    )
+                    // 纵轴只按实测数据收窄；目标远离时不撑轴（见 ChartMath.paddedBounds）
+                    val bounds = ChartMath.paddedBounds(values)
                     fun yOf(v: Float) = topPad + ChartMath.yOf(v, bounds, plotH)
                     val points = ChartMath.points(values, bounds, plotW, plotH)
-                        .map { Offset(axisW + it.x, topPad + it.y) }
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                        .map { Offset(axisW + insetX + it.x, topPad + it.y) }
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                     val axisStyle = TextStyle(fontSize = 10.sp, color = TextSecondary)
 
                     // 纵轴刻度 + 横向网格线（4 档）
@@ -198,7 +195,7 @@ internal fun WeightChart(
                         val v = bounds.min + bounds.span * i / 3f
                         val y = yOf(v)
                         drawLine(
-                            color = DividerColor.copy(alpha = 0.55f),
+                            color = DividerColor.copy(alpha = 0.35f),
                             start = Offset(axisW, y), end = Offset(size.width, y),
                             strokeWidth = 1.dp.toPx()
                         )
@@ -213,32 +210,40 @@ internal fun WeightChart(
                         )
                     }
 
-                    // 目标体重基准线（弱化）
-                    if (targetWeight > 0) {
+                    // 目标体重基准线：只在进入纵轴可见范围时画，远目标不硬塞
+                    if (targetWeight > 0 &&
+                        targetWeight.toFloat() in bounds.min..bounds.max
+                    ) {
                         val y = yOf(targetWeight.toFloat())
                         drawLine(
-                            color = QingJiGreenLight.copy(alpha = 0.7f),
+                            color = QingJiGreenLight.copy(alpha = 0.55f),
                             start = Offset(axisW, y), end = Offset(size.width, y),
                             strokeWidth = 1.dp.toPx(), pathEffect = dash
                         )
                     }
 
-                    // 目标轨迹虚线（弱化，不抢实际曲线）
+                    // 目标轨迹虚线：弱化并裁剪到绘图区，超出纵轴的部分不画，
+                    // 不再一条斜线劈过整图抢实测曲线
                     if (startWeight > 0 && targetWeight > 0 && points.size >= 2) {
                         val trajectory = ChartMath.targetTrajectory(
                             startWeight.toFloat(), targetWeight.toFloat(), points.size
                         ).mapIndexed { index, value -> Offset(points[index].x, yOf(value)) }
-                        for (i in 1 until trajectory.size) {
-                            drawLine(
-                                color = QingJiGreenDark.copy(alpha = 0.4f),
-                                start = trajectory[i - 1], end = trajectory[i],
-                                strokeWidth = 1.5.dp.toPx(), pathEffect = dash
-                            )
+                        clipRect(
+                            left = axisW, top = topPad,
+                            right = size.width, bottom = topPad + plotH
+                        ) {
+                            for (i in 1 until trajectory.size) {
+                                drawLine(
+                                    color = QingJiGreenDark.copy(alpha = 0.22f),
+                                    start = trajectory[i - 1], end = trajectory[i],
+                                    strokeWidth = 1.2.dp.toPx(), pathEffect = dash
+                                )
+                            }
                         }
                     }
 
                     // 平滑曲线（Catmull-Rom 转三次贝塞尔）+ 渐变面积
-                    clipRect(left = axisW, right = axisW + plotW * reveal) {
+                    clipRect(left = axisW, right = axisW + insetX + plotW * reveal + insetX) {
                         if (points.size >= 2) {
                             val curve = Path().apply {
                                 moveTo(points[0].x, points[0].y)
@@ -264,15 +269,16 @@ internal fun WeightChart(
                                 area,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        QingJiGreen.copy(alpha = 0.28f),
-                                        QingJiGreen.copy(alpha = 0.02f)
+                                        QingJiGreen.copy(alpha = 0.18f),
+                                        QingJiGreen.copy(alpha = 0.0f)
                                     ),
-                                    startY = topPad, endY = topPad + plotH
+                                    startY = points.minOf { it.y },
+                                    endY = topPad + plotH
                                 )
                             )
                             drawPath(
                                 curve, color = QingJiGreen,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
                             )
                         }
 
@@ -284,11 +290,16 @@ internal fun WeightChart(
                             selectedIndex?.let { add(it) }
                         }
                         val labelStyle = TextStyle(
-                            fontSize = 10.sp, fontWeight = FontWeight.Medium, color = TextPrimary
+                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
                         )
                         points.forEachIndexed { index, point ->
                             val active = selectedIndex == index
-                            drawCircle(Color.White, if (active) 7.dp.toPx() else 5.dp.toPx(), point)
+                            if (active) {
+                                drawCircle(
+                                    QingJiGreen.copy(alpha = 0.18f), 11.dp.toPx(), point
+                                )
+                            }
+                            drawCircle(Color.White, if (active) 7.dp.toPx() else 5.5.dp.toPx(), point)
                             drawCircle(
                                 QingJiGreen, if (active) 4.5.dp.toPx() else 3.5.dp.toPx(), point
                             )
@@ -297,15 +308,29 @@ internal fun WeightChart(
                                     values[index].toDouble(), unit, 0
                                 )
                                 val measured = textMeasurer.measure(label, labelStyle)
-                                drawText(
-                                    measured,
+                                val labelX = (point.x - measured.size.width / 2f)
+                                    .coerceIn(axisW, size.width - measured.size.width)
+                                // 点太靠上时标签放点下方，避免顶出图外
+                                val labelY = if (point.y - 12.dp.toPx() - measured.size.height >= 0f) {
+                                    point.y - 12.dp.toPx() - measured.size.height
+                                } else {
+                                    point.y + 12.dp.toPx()
+                                }
+                                // 白底衬：标签压在曲线/面积上也读得清
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.85f),
                                     topLeft = Offset(
-                                        (point.x - measured.size.width / 2f)
-                                            .coerceIn(axisW, size.width - measured.size.width),
-                                        (point.y - 10.dp.toPx() - measured.size.height)
-                                            .coerceAtLeast(0f)
+                                        labelX - 4.dp.toPx(), labelY - 1.dp.toPx()
+                                    ),
+                                    size = androidx.compose.ui.geometry.Size(
+                                        measured.size.width + 8.dp.toPx(),
+                                        measured.size.height + 2.dp.toPx()
+                                    ),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                        6.dp.toPx(), 6.dp.toPx()
                                     )
                                 )
+                                drawText(measured, topLeft = Offset(labelX, labelY))
                             }
                         }
                     }
@@ -349,7 +374,7 @@ internal fun WeightChart(
             Row {
                 LegendDot(color = QingJiGreen, label = s("实际"))
                 Spacer(Modifier.padding(6.dp))
-                if (targetWeight > 0) LegendDot(color = QingJiGreenDark, label = s("目标轨迹"))
+                if (targetWeight > 0) LegendDot(color = QingJiGreenDark.copy(alpha = 0.35f), label = s("目标轨迹"))
             }
             Text(
                 text = logs.lastOrNull()?.date?.toString().orEmpty(),
