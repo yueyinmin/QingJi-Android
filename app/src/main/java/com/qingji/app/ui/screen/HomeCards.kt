@@ -170,9 +170,6 @@ internal fun TodaySummaryCard(
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { kcalAnimReady = true }
 
-    // 右侧高水杯上挂的完成度百分比
-    val waterPercent = (state.waterMl * 100 / goalWater.coerceAtLeast(1)).coerceIn(0, 100)
-
     // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
     // 右侧贯穿的高水杯原样保留（主人明确：别去掉水杯，只改今日剩余那块）。
     // 左侧顺序：标题行 → 大数字 → 运动消耗橙字 → 进度条 → 已吃/缺口 → 营养素。
@@ -358,9 +355,9 @@ internal fun TodaySummaryCard(
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    // 紧凑写法，窄屏也不会被截成「3200 /」；顺带带上完成度
+                    // 紧凑写法，只写已喝/目标；带百分比会超出 82dp 窄栏被截成「3200ml ·」
                     Text(
-                        text = "${state.waterMl}/${goalWater}ml · $waterPercent%",
+                        text = "${state.waterMl}/${goalWater}ml",
                         fontSize = 10.sp,
                         color = TextSecondary,
                         maxLines = 1
