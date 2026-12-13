@@ -137,3 +137,27 @@ internal fun pulseRings(phase: Float, maxRadius: Float): List<PulseRing> =
             alpha = 0.28f * (1f - p)
         )
     }
+
+/** 星尘光点：固定位置比例与相位错开，alpha 随正弦明暗，接缝连续。 */
+internal data class SparkleDot(val xRatio: Float, val yRatio: Float, val alpha: Float)
+
+internal fun sparkleDots(phase: Float, count: Int = 14): List<SparkleDot> {
+    if (count <= 0) return emptyList()
+    return (0 until count).map { i ->
+        val x = (i + 0.5f) / count
+        val tw = 0.5f + 0.5f * sin(2.0 * PI * (loopPhase(phase) + i * 0.37f)).toFloat()
+        SparkleDot(xRatio = x, yRatio = if (i % 2 == 0) 0.35f else 0.65f, alpha = 0.15f + 0.75f * tw)
+    }
+}
+
+/** 分段刻度：段数固定，phase 推进时逐段点亮再回落，首尾等价。 */
+internal fun segmentAlpha(phase: Float, index: Int, segments: Int = 12): Float {
+    if (segments <= 0 || index !in 0 until segments) return 0f
+    val head = loopPhase(phase) * segments
+    val dist = head - index
+    return when {
+        dist < 0f -> 0.25f
+        dist < 1f -> 0.25f + 0.75f * dist
+        else -> 1f
+    }
+}

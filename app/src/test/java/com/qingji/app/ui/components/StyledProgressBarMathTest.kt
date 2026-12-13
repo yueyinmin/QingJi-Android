@@ -7,17 +7,17 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * QJ-PROGRESS-V2：七种进度条绘制纯计算测试。
+ * QJ-PROGRESS-V2：九种进度条绘制纯计算测试。
  * 覆盖低进度准确性、循环接缝、气泡生命周期、样式 key 容错。
  */
 class StyledProgressBarMathTest {
 
     // ---------- 样式 key ----------
     @Test
-    fun `七种样式 key 唯一且默认 simple`() {
+    fun `九种样式 key 唯一且默认 simple`() {
         val keys = ProgressBarStyle.entries.map { it.key }
-        assertEquals(7, keys.size)
-        assertEquals(7, keys.toSet().size)
+        assertEquals(9, keys.size)
+        assertEquals(9, keys.toSet().size)
         assertEquals("simple", ProgressBarStyle.DEFAULT_KEY)
         assertEquals(ProgressBarStyle.SIMPLE, ProgressBarStyle.fromKey(null))
         assertEquals(ProgressBarStyle.SIMPLE, ProgressBarStyle.fromKey("unknown"))
@@ -145,4 +145,16 @@ class StyledProgressBarMathTest {
         assertEquals(0.5f, safeProgress(0.5f), 0f)
     }
 
+
+    @Test
+    fun `星尘与分段相位接缝连续`() {
+        assertEquals(sparkleDots(0f).size, sparkleDots(1f).size)
+        sparkleDots(0f).zip(sparkleDots(1f)).forEach { (a, b) ->
+            assertEquals(a.alpha, b.alpha, 0.001f)
+        }
+        assertTrue(sparkleDots(0.3f).all { it.alpha in 0f..1f })
+        assertEquals(segmentAlpha(0f, 0), segmentAlpha(1f, 0), 0.001f)
+        assertTrue(segmentAlpha(0.5f, 0) > segmentAlpha(0.5f, 11))
+        assertEquals(0f, segmentAlpha(0.5f, 99))
+    }
 }

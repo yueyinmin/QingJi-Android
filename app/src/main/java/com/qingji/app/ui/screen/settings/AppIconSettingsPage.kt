@@ -78,7 +78,7 @@ fun AppIconSettingsPage(
                     Spacer(Modifier.size(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = AppIconManager.label(variant),
+                            text = s(AppIconManager.label(variant)),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary

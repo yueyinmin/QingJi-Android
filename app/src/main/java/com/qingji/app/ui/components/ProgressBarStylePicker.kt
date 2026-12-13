@@ -28,7 +28,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
- * QJ-PROGRESS-V2：七种进度条特效选择器（设置页 CAT_MOTION 内）。
+ * QJ-PROGRESS-V2：九种进度条特效选择器（3×3 网格）（设置页 CAT_MOTION 内）。
  * 预览与真实组件共用 [StyledProgressBar] 绘制实现，不会两套效果逐渐偏离。
  * 只有当前选中项播放动画；其余静态展示，页面离开即随 Compose 生命周期停止。
  */
@@ -79,7 +79,7 @@ fun ProgressBarStylePicker(
                             .padding(horizontal = 8.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = style.label,
+                            text = s(style.label),
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) QingJiGreenDark else TextPrimary,

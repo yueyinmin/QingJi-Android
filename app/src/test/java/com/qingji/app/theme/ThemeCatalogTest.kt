@@ -6,14 +6,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** QJ-V145：主题色 20 套、图标 9 种的目录完整性。 */
+/** QJ-V145：主题色 24 套、图标 9 种的目录完整性。 */
 class ThemeCatalogTest {
 
     @Test
-    fun `主题色恰好二十套且 key 唯一`() {
-        assertEquals(20, AccentThemes.ALL.size)
+    fun `主题色恰好二十四套且 key 唯一`() {
+        assertEquals(24, AccentThemes.ALL.size)
         val keys = AccentThemes.ALL.map { it.key }
-        assertEquals(20, keys.toSet().size)
+        assertEquals(24, keys.toSet().size)
         assertEquals("green", keys.first())
     }
 

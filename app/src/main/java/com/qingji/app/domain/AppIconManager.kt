@@ -37,12 +37,12 @@ object AppIconManager {
     fun label(variant: String): String = when (variant) {
         "forest" -> "森林绿"
         "cream" -> "暖阳奶油"
-        "drop" -> "水滴蓝"
-        "bolt" -> "闪电紫"
-        "moon" -> "弯月墨"
-        "heart" -> "爱心粉"
-        "star" -> "星辰橙"
-        "flame" -> "火焰红"
+        "drop" -> "晴空蓝"
+        "bolt" -> "丁香紫"
+        "moon" -> "雾灰"
+        "heart" -> "樱花粉"
+        "star" -> "蜜柑橙"
+        "flame" -> "珊瑚红"
         else -> "薄荷绿"
     }
 

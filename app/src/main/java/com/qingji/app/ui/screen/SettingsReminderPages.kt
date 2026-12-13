@@ -109,7 +109,7 @@ internal fun ThemeSettingsPage(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = spec.label,
+                            text = s(spec.label),
                             fontSize = 11.sp,
                             color = if (selected) QingJiGreenDark else TextSecondary
                         )

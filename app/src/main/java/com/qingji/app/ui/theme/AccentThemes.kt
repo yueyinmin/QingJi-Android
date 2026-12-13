@@ -169,6 +169,30 @@ object AccentThemes {
             darkMain = 0xffa3c0c5, darkDark = 0xffccdde0, darkSoft = 0xff202e31,
             macroProtein = 0xff7b61ff, macroCarb = 0xff5c7a80, macroFat = 0xffe0803a
         ),
+        Spec(
+            key = "lemon", label = "柠黄",
+            lightMain = 0xff8a9a1f, lightDark = 0xff6e7d16, lightSoft = 0xfff4f7e0,
+            darkMain = 0xffc2d65c, darkDark = 0xffdeeca8, darkSoft = 0xff2e3318,
+            macroProtein = 0xff4fa3d1, macroCarb = 0xff8a9a1f, macroFat = 0xffe0803a
+        ),
+        Spec(
+            key = "coffee", label = "咖啡",
+            lightMain = 0xff7a5230, lightDark = 0xff5f3e24, lightSoft = 0xfff6eee6,
+            darkMain = 0xffc79a6b, darkDark = 0xffe8c9a3, darkSoft = 0xff332619,
+            macroProtein = 0xff5b8def, macroCarb = 0xff7a5230, macroFat = 0xffd9a020
+        ),
+        Spec(
+            key = "peacock", label = "孔雀蓝",
+            lightMain = 0xff1d6fa5, lightDark = 0xff15567f, lightSoft = 0xffe7f2f9,
+            darkMain = 0xff6fb3dc, darkDark = 0xffa9d4ef, darkSoft = 0xff18303f,
+            macroProtein = 0xff7b61ff, macroCarb = 0xff1d6fa5, macroFat = 0xffe0a03a
+        ),
+        Spec(
+            key = "grape", label = "葡萄紫",
+            lightMain = 0xff6d3fa0, lightDark = 0xff552f80, lightSoft = 0xfff2eaf9,
+            darkMain = 0xffb18fe0, darkDark = 0xffd3bdf2, darkSoft = 0xff2b1f3d,
+            macroProtein = 0xff38a0c4, macroCarb = 0xff6d3fa0, macroFat = 0xffe0935b
+        ),
     )
 
     /** 按 key 找主题，找不到回落到第一套（松绿）。 */

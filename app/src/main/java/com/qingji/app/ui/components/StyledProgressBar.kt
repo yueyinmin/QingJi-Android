@@ -38,9 +38,9 @@ import kotlin.math.sin
 
 /**
  * ============================================================
- * 七种进度条特效（QJ-PROGRESS-V2 从零新增）
+ * 九种进度条特效（QJ-PROGRESS-V2 从零新增）
  * ------------------------------------------------------------
- * 统一动画管理 + 七种独立绘制策略，单文件实现，避免过度抽象。
+ * 统一动画管理 + 九种独立绘制策略，单文件实现，避免过度抽象。
  *
  * 生命周期规则：
  *  - SIMPLE 静态，不启动无限动画；
@@ -150,11 +150,13 @@ fun StyledProgressBar(
             ProgressBarStyle.STRIPE -> drawStripe(fillPath, fw, h, phaseAnim.value, color, stripePath)
             ProgressBarStyle.AURORA -> drawAurora(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.PULSE -> drawPulse(fw, h, phaseAnim.value, color, wavePath)
+            ProgressBarStyle.SPARKLE -> drawSparkle(fillPath, fw, h, phaseAnim.value, color)
+            ProgressBarStyle.SEGMENT -> drawSegment(fillPath, fw, h, phaseAnim.value, color)
         }
     }
 }
 
-// ---------------- 七种绘制策略 ----------------
+// ---------------- 九种绘制策略 ----------------
 
 private fun DrawScope.drawComet(w: Float, h: Float, phase: Float, path: Path, color: Color) {
     val tailLen = (h * 4.5f).coerceAtMost(w)
@@ -283,3 +285,34 @@ private fun brighten(color: Color): Color = Color(
     green = (color.green + (1f - color.green) * 0.55f),
     blue = (color.blue + (1f - color.blue) * 0.55f)
 )
+
+private fun DrawScope.drawSparkle(path: Path, w: Float, h: Float, phase: Float, color: Color) {
+    clipPath(path) {
+        drawRect(color)
+        sparkleDots(phase).forEach { dot ->
+            drawCircle(
+                color = brighten(color).copy(alpha = dot.alpha),
+                radius = h * 0.14f,
+                center = Offset(w * dot.xRatio, h * dot.yRatio)
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawSegment(path: Path, w: Float, h: Float, phase: Float, color: Color) {
+    clipPath(path) {
+        val segments = 12
+        val gap = (h * 0.35f).coerceAtLeast(1.5f)
+        val segW = ((w - gap * (segments - 1)) / segments).coerceAtLeast(1f)
+        for (i in 0 until segments) {
+            val x = i * (segW + gap)
+            if (x >= w) break
+            drawRoundRect(
+                color = color.copy(alpha = segmentAlpha(phase, i, segments)),
+                topLeft = Offset(x, 0f),
+                size = Size(segW.coerceAtMost(w - x), h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f)
+            )
+        }
+    }
+}
