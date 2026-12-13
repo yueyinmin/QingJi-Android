@@ -168,13 +168,14 @@ fun MealDetailScreen(
         ) {
             Spacer(Modifier.height(Dimens.Gap))
 
-            // A1：顶部大图（本餐第一张存在的识别照片）
-            val heroPath = state.logs.firstNotNullOfOrNull { log ->
-                androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
+            // 顶部大图：本餐所有存在的识别照片去重；单图保持原样，多图横向滑动轮播
+            val heroPaths = remember(state.logs.map { it.imagePath }) {
+                state.logs.mapNotNull { it.imagePath?.takeIf { p -> p.isNotBlank() && java.io.File(p).exists() } }
+                    .distinct()
             }
-            if (heroPath != null) {
+            if (heroPaths.size == 1) {
                 coil.compose.AsyncImage(
-                    model = java.io.File(heroPath),
+                    model = java.io.File(heroPaths.first()),
                     contentDescription = s("本餐照片"),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier
@@ -182,6 +183,37 @@ fun MealDetailScreen(
                         .height(200.dp)
                         .clip(RoundedCornerShape(Dimens.ItemCorner))
                 )
+                Spacer(Modifier.height(Dimens.Gap))
+            } else if (heroPaths.size > 1) {
+                val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { heroPaths.size })
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 36.dp),
+                        pageSpacing = 8.dp,
+                        modifier = Modifier.fillMaxWidth().height(200.dp)
+                    ) { page ->
+                        coil.compose.AsyncImage(
+                            model = java.io.File(heroPaths[page]),
+                            contentDescription = s("本餐照片"),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        )
+                    }
+                    Text(
+                        text = "${pagerState.currentPage + 1} / ${heroPaths.size}",
+                        fontSize = 11.sp,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 10.dp, end = 46.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
                 Spacer(Modifier.height(Dimens.Gap))
             }
 
