@@ -42,6 +42,7 @@ import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.platform.BackupShare
 import com.qingji.app.ui.screen.settings.ConfirmDialog
@@ -105,6 +106,8 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var exportMonth by remember { mutableStateOf<YearMonth?>(null) }
     var exportMeals by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showMonthPicker by remember { mutableStateOf(false) }
+    var showCsv by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
 
     // 选文件（导入用）。用 */* 是因为有些文件管理器把 .json 报成 octet-stream
     val pickFile = rememberLauncherForActivityResult(
@@ -137,30 +140,35 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = s("轻记的数据全部存在本机，不上云、不需要账号。换手机两步：\\n") +
-                        s("1. 旧手机：用下面的「导出备份包（带图片）」→ 系统分享发到微信 / 网盘；\\n") +
-                        s("2. 新手机：装好轻记 → 用下面的「导入」→ 选中那个备份文件。"),
+                    text = s("数据全在本机，不上云、不用账号。"),
                     fontSize = 12.sp,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = s("1. 旧手机：导出备份包，分享到微信 / 网盘"),
+                    fontSize = 13.sp,
+                    color = TextPrimary,
+                    lineHeight = 19.sp
+                )
+                Text(
+                    text = s("2. 新手机：装好轻记，导入那个备份文件"),
+                    fontSize = 13.sp,
                     color = TextPrimary,
                     lineHeight = 19.sp
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = s("备份文件实际包含什么"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = QingJiGreenDark
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = s("✅ 包含：个人档案、饮食记录、体重、饮水、日记、围度、运动、断食、训练、自律等记录类数据，以及照片条目；")
-                        + s("v9 起还包含 AI 管家的对话、长期记忆与提醒历史。\\n") +
-                        s("❌ 不包含：68 个设置项、食物搜索历史、AI 聊天附件图片（隐私优先，不打包）、AI Key（单独加密存在系统 Keystore）。\\n\\n") +
-                        s("所以备份不是「完整克隆设备」：换机后设置要重新调一遍，饮食/日记/进度照片随备份包一起走，聊天图片不随包，") +
-                        s("AI Key 要重新填一次。JSON 里没有的数据不会被恢复。"),
+                    text = s("✅ 包含：全部记录、饮食/日记/进度照片、AI 对话与长期记忆"),
                     fontSize = 11.sp,
                     color = TextSecondary,
-                    lineHeight = 18.sp
+                    lineHeight = 17.sp
+                )
+                Text(
+                    text = s("❌ 不包含：设置项、AI 聊天图片、AI Key（换机后重新设置）"),
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    lineHeight = 17.sp
                 )
             }
 
@@ -175,41 +183,46 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    text = s("导出的文件会放在 App 私有目录，然后用系统分享发到微信 / 网盘 / 邮箱。"),
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-                Spacer(Modifier.height(4.dp))
-                // 阶段 L：v9 起文件里带 AI 对话，分享前得让人知道这一点
-                Text(
-                    text = s("文件里包含你的 AI 对话与长期记忆，分享出去前请确认接收方能看这些内容。"),
-                    fontSize = 11.sp,
-                    color = QingJiGreenDark
-                )
                 Spacer(Modifier.height(12.dp))
 
                 PrimaryButton(
-                    text = if (busy) s("正在导出…") else s("导出备份包（带图片，换手机用这个）"),
+                    text = if (busy) s("正在导出…") else s("导出备份包"),
                     enabled = !busy,
                     onClick = { vm.exportJson() }
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = s("带图片，换手机用这个。含 AI 对话与长期记忆，分享前确认接收方能看。"),
+                    fontSize = 11.sp,
+                    color = QingJiGreenDark,
+                    lineHeight = 16.sp
                 )
 
                 Spacer(Modifier.height(16.dp))
 
-                // ---------- CSV 导出范围（v3.4.0） ----------
-                Text(
-                    text = s("CSV 导出范围"),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = s("只影响下面的饮食 CSV；备份包始终导出全部记录，不受这里筛选影响。"),
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
+                // ---------- CSV 导出（次级，默认折叠） ----------
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showCsv = !showCsv }
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("饮食 CSV（Excel 分析用，不是备份）"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = if (showCsv) "⌄" else "›",
+                        fontSize = 16.sp,
+                        color = TextSecondary
+                    )
+                }
+                if (showCsv) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = exportMonth?.let { s("时间：") + (it.year) + s(" 年 ") + (it.monthValue) + s(" 月") }
@@ -253,11 +266,13 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
                 Spacer(Modifier.height(12.dp))
 
-                PrimaryButton(
-                    text = if (busy) s("正在导出…") else s("导出饮食记录 CSV（Excel 能开）"),
+                SecondaryButton(
+                    text = if (busy) s("正在导出…") else s("导出 CSV"),
                     enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = { vm.exportCsv(exportMonth, exportMeals) }
                 )
+                }
 
                 lastFile?.let { file ->
                     Spacer(Modifier.height(12.dp))
@@ -275,11 +290,6 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             Text(
                                 text = vm.sizeText(file.length()),
                                 fontSize = 11.sp,
-                                color = TextSecondary
-                            )
-                            Text(
-                                text = s("未包含：68 个设置项、食物搜索历史、AI 聊天附件图片、AI Key"),
-                                fontSize = 10.sp,
                                 color = TextSecondary
                             )
                         }
@@ -316,9 +326,13 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = s("支持新版 .qjbackup（带真实图片附件）和旧版 JSON。会先解析出摘要给你看，") +
-                        s("确认后才写库。覆盖 = 清空后灌入；合并 = 只补本机没有的记录。\\n") +
-                        s("拿不准就先在上面导一份现在的备份保底。"),
+                    text = s("先解析摘要，确认后才写库。覆盖 = 清空后灌入；合并 = 只补没有的记录。"),
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    lineHeight = 17.sp
+                )
+                Text(
+                    text = s("拿不准就先在上面导一份现在的备份保底。"),
                     fontSize = 11.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
@@ -336,7 +350,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton(
-                    text = s("选择备份文件（JSON / .qjbackup）"),
+                    text = s("选择备份文件"),
                     enabled = !busy,
                     onClick = { pickFile.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
                 )
@@ -357,26 +371,41 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
             Spacer(Modifier.height(12.dp))
 
-            // ---------- 说明 ----------
+            // ---------- 说明（默认折叠） ----------
             SectionCard {
-                Text(
-                    text = s("几点说明"),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(8.dp))
-                listOf(
-                    s("备份包包含记录与饮食/日记/进度照片 —— 68 个设置项、食物搜索历史、AI 聊天附件图片、AI Key 不包含，换机后需要重新设置 / 重新配置。")
-                        + s("（v9 起 AI 管家的对话与长期记忆会一起备份，它们也是记录。）"),
-                    s("API Key 不在备份里 —— Key 单独加密存在系统 Keystore，导出时根本读不到，所以新手机要重新填一次。"),
-                    s("饮食/日记/进度照片随备份包走；AI 聊天附件图片不打包，恢复后聊天里不显示图片。"),
-                    s("CSV 只导饮食记录 —— 可以按月份、按餐次筛选，方便在 Excel 里做分析，但它不是备份，不能用来恢复。"),
-                    s("卸载 App 会清掉私有目录 —— 导出后请务必用「分享出去」把文件发到别的地方。")
-                ).forEach { line ->
-                    Row(modifier = Modifier.padding(bottom = 6.dp)) {
-                        Text("· ", fontSize = 12.sp, color = QingJiGreen)
-                        Text(line, fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showNotes = !showNotes }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("几点说明"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = if (showNotes) "⌄" else "›",
+                        fontSize = 16.sp,
+                        color = TextSecondary
+                    )
+                }
+                if (showNotes) {
+                    Spacer(Modifier.height(8.dp))
+                    listOf(
+                        s("设置项和 AI Key 不随备份走，换机后重新设置、重新填 Key。"),
+                        s("AI 聊天附件图片不打包，恢复后聊天里不显示图片。"),
+                        s("CSV 只是饮食记录导出，不能用来恢复。"),
+                        s("卸载 App 会清掉私有目录，导出后请分享到别的地方保存。")
+                    ).forEach { line ->
+                        Row(modifier = Modifier.padding(bottom = 6.dp)) {
+                            Text("· ", fontSize = 12.sp, color = QingJiGreen)
+                            Text(line, fontSize = 12.sp, color = TextSecondary, lineHeight = 18.sp)
+                        }
                     }
                 }
             }
@@ -508,7 +537,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     restoreReport?.let { report ->
         ConfirmDialog(
             title = s("导入结果"),
-            body = report.summary + s("\\n附件已写入：") + (report.attachmentsInstalled) + s(" 个\\n") +
+            body = report.summary + "\n" + s("附件已写入：") + (report.attachmentsInstalled) + s(" 个") + "\n" +
                 (if (report.warnings.isEmpty()) s("没有警告。") else report.warnings.joinToString("\n")),
             confirmText = s("知道了"),
             onConfirm = { vm.consumeRestoreReport() },
