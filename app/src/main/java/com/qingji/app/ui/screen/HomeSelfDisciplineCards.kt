@@ -84,11 +84,13 @@ private fun GoalQuickSection(
 ) {
     val checkinsFlow = remember(goal.id) { vm.observeCheckins(goal.id) }
     val checkins by checkinsFlow.collectAsState(initial = emptyList())
-    val todayStatus = checkins.firstOrNull { it.localDate == LocalDate.now() }?.status
+    val todayCheckin = checkins.firstOrNull { it.localDate == LocalDate.now() }
+    val todayStatus = todayCheckin?.status
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(goal.title, fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
             color = TextPrimary, modifier = Modifier.weight(1f))
-        Text(if (todayStatus == null) s("今天还没记录") else s("今天：") + s(statusLabelOf(todayStatus)),
+        Text(if (todayStatus == null) s("今天还没记录") else s("今天：") + s(statusLabelOf(todayStatus)) +
+                if ((todayCheckin?.count ?: 1) > 1) " ×${todayCheckin?.count}" else "",
             fontSize = TextSizes.Caption,
             color = if (todayStatus == null) TextSecondary else QingJiGreen)
     }

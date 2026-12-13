@@ -1265,6 +1265,7 @@ private val EN: Map<String, String> = mapOf(
     "已带出上一次每组的重量和次数，直接改成这次的就行。" to "Last time's weights and reps are filled in — just adjust them for today.",
     "重量(" to "Weight (",
     "次数" to "Reps",
+    "打卡次数" to "Check-ins",
     "可选" to "Optional",
     "添加一组" to "Add Set",
     "各组热量（估算）：" to "Set calories (est.): ",

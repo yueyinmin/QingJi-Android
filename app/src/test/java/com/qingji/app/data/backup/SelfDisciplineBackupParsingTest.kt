@@ -25,7 +25,7 @@ class SelfDisciplineBackupParsingTest {
               {"id":7,"goalId":42,"startAt":"2026-11-01","endAt":null,"endReason":null,"status":"active","createdAt":101}
             ],
             "checkins": [
-              {"id":9,"goalId":42,"localDate":"2026-11-02","status":"on_target","mood":"平静","urgeLevel":2,"triggers":"压力","copingMethods":"运动","note":"","createdAt":102,"updatedAt":103}
+              {"id":9,"goalId":42,"localDate":"2026-11-02","status":"on_target","mood":"平静","urgeLevel":2,"triggers":"压力","copingMethods":"运动","note":"","count":3,"createdAt":102,"updatedAt":103}
             ],
             "urgeLogs": [
               {"id":11,"goalId":42,"occurredAt":200,"intensity":3,"trigger":"无聊","copingMethod":"呼吸","intensityAfter":1,"resolved":true,"note":"","createdAt":104}
@@ -64,6 +64,7 @@ class SelfDisciplineBackupParsingTest {
         assertNull(sd.periods.first().endAt)
         assertNull(sd.periods.first().endReason)
         assertEquals(LocalDate.of(2026, 11, 2), sd.checkins.first().localDate)
+        assertEquals(3, sd.checkins.first().count)
         assertTrue(sd.urgeLogs.first().resolved)
         assertEquals("default_goal", sd.settings.first().key)
         assertEquals("42", sd.settings.first().value)

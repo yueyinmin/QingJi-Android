@@ -73,6 +73,7 @@ data class SelfDisciplineBackup(
                 put("triggers", c.triggers)
                 put("copingMethods", c.copingMethods)
                 put("note", c.note)
+                put("count", c.count)
                 put("createdAt", c.createdAt)
                 put("updatedAt", c.updatedAt)
             }) }
@@ -167,6 +168,7 @@ fun parseSelfDiscipline(o: JSONObject?): SelfDisciplineBackup? {
                     triggers = c.optString("triggers", ""),
                     copingMethods = c.optString("copingMethods", ""),
                     note = c.optString("note", ""),
+                    count = c.optInt("count", 1).coerceAtLeast(1),
                     createdAt = c.optLong("createdAt", 0L),
                     updatedAt = c.optLong("updatedAt", 0L)
                 )

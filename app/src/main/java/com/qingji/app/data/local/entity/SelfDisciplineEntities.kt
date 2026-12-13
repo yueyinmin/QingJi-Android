@@ -1,5 +1,6 @@
 package com.qingji.app.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -88,6 +89,8 @@ data class SelfDisciplineCheckinEntity(
     /** 应对方式，逗号分隔的 token（见 COPING_METHODS） */
     val copingMethods: String = "",
     val note: String = "",
+    /** 当天完成次数（×N，如八部金刚功一天练 3 次）；老数据默认 1。 */
+    @ColumnInfo(defaultValue = "1") val count: Int = 1,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

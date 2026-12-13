@@ -249,7 +249,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 28
+        const val SCHEMA_VERSION = 29
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -583,7 +583,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_24_25,
                 MIGRATION_25_26,
                 MIGRATION_26_27,
-                MIGRATION_27_28
+                MIGRATION_27_28,
+                MIGRATION_28_29
             )
         }
 
@@ -1225,6 +1226,16 @@ abstract class AppDatabase : RoomDatabase() {
         internal val MIGRATION_27_28 = object : Migration(27, 28) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `diary` ADD COLUMN `mood` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** 28 → 29：自律打卡加次数（×N），老记录默认 1 次。 */
+        internal val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `self_discipline_checkins` " +
+                        "ADD COLUMN `count` INTEGER NOT NULL DEFAULT 1"
+                )
             }
         }
 

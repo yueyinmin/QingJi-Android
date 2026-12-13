@@ -123,7 +123,8 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
         urgeLevel: Int = 0,
         triggers: List<String> = emptyList(),
         copingMethods: List<String> = emptyList(),
-        note: String = ""
+        note: String = "",
+        count: Int = 1
     ) {
         val existing = repo.getCheckin(goalId, date)
         repo.saveCheckin(
@@ -137,6 +138,7 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
                 triggers = SelfDisciplineContracts.joinCsv(triggers),
                 copingMethods = SelfDisciplineContracts.joinCsv(copingMethods),
                 note = note,
+                count = count.coerceIn(1, 99),
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )

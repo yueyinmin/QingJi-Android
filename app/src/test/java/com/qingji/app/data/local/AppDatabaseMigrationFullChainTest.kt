@@ -425,4 +425,22 @@ class AppDatabaseMigrationFullChainTest {
             db.close()
         }
     }
+
+    @Test
+    fun `28到29自律打卡加次数老记录默认1`() = stepTest(
+        from = 28,
+        seed = { db ->
+            db.execSQL(
+                "INSERT INTO self_discipline_checkins " +
+                    "(goalId,localDate,status,mood,urgeLevel,triggers,copingMethods,note,createdAt,updatedAt) " +
+                    "VALUES (1,'2026-12-13','on_target','',0,'','','',100,100)"
+            )
+        },
+        verify = { db ->
+            assertEquals(
+                1L,
+                harness.longValue(db, "SELECT count FROM self_discipline_checkins")
+            )
+        }
+    )
 }

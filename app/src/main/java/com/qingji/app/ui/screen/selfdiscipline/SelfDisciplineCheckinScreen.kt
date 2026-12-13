@@ -70,6 +70,7 @@ fun SelfDisciplineCheckinScreen(
     var triggers by remember { mutableStateOf<Set<String>>(emptySet()) }
     var coping by remember { mutableStateOf<Set<String>>(emptySet()) }
     var note by remember { mutableStateOf("") }
+    var count by remember { mutableStateOf(1) }
     var hasExisting by remember { mutableStateOf(false) }
     var showDateSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -85,6 +86,7 @@ fun SelfDisciplineCheckinScreen(
         triggers = SelfDisciplineContracts.splitCsv(c?.triggers.orEmpty()).toSet()
         coping = SelfDisciplineContracts.splitCsv(c?.copingMethods.orEmpty()).toSet()
         note = c?.note.orEmpty()
+        count = c?.count?.coerceAtLeast(1) ?: 1
     }
 
     fun save(quickStatus: String? = null) {
@@ -99,7 +101,8 @@ fun SelfDisciplineCheckinScreen(
                 urgeLevel = urgeLevel,
                 triggers = triggers.toList(),
                 copingMethods = coping.toList(),
-                note = note
+                note = note,
+                count = count
             )
             saving = false
             onSaved()
@@ -176,6 +179,32 @@ fun SelfDisciplineCheckinScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 StatusSegmented(selected = status, onSelect = { status = it }, habit = habit)
+                Spacer(Modifier.height(16.dp))
+
+                // 打卡次数 ×N：一天练多次（如八部金刚功）一次记清，不用重复打卡
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s("打卡次数"), fontSize = TextSizes.Body, color = TextPrimary,
+                        modifier = Modifier.weight(1f))
+                    Text(
+                        "−", fontSize = TextSizes.CardTitle, color = QingJiGreen,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(PageBackground)
+                            .clickable { if (count > 1) count-- }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        "×$count", fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    Text(
+                        "+", fontSize = TextSizes.CardTitle, color = QingJiGreen,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(QingJiGreenLight)
+                            .clickable { if (count < 99) count++ }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
                 Spacer(Modifier.height(16.dp))
 
                 Text(s("情绪（可选）"), fontSize = TextSizes.Body, color = TextPrimary)

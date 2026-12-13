@@ -618,7 +618,15 @@ fun QingJiAppRoot(
                             onOpenFavorites = { navController.navigate(QingJiRoutes.ExerciseFavorites) },
                             onOpenCustomExerciseManage = { navController.navigate(QingJiRoutes.CustomExerciseManage) },
                             onOpenPersonalBest = { navController.navigate(QingJiRoutes.PersonalBest) },
-                            onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDiscipline) },
+                            onOpenSelfDiscipline = {
+                                // 有目标直接进全部目标列表（只看一个项目找不到其他目标）；
+                                // 没目标才进 Dashboard 建第一个。
+                                if (selfDisciplineVm.primaryGoal.value?.id != null) {
+                                    navController.navigate(QingJiRoutes.SelfDisciplineGoals)
+                                } else {
+                                    navController.navigate(QingJiRoutes.SelfDiscipline)
+                                }
+                            },
                             onOpenSelfDisciplineSettings = { navController.navigate(QingJiRoutes.SelfDisciplineSettings) },
                             scrollState = tabScrollStates.getValue(QingJiTab.Mine),
                             vm = mineVm
