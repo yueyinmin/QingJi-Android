@@ -62,5 +62,7 @@ class NutritionBalanceAdvisorTest {
         )
         assertEquals(BalanceVerdict.HIGH_CALORIE, advice.verdict)
         assertTrue(advice.recommended.isEmpty())
+        // 超出量是 actual-goal=600，不能再显示成「超出 0.0 千卡」。
+        assertTrue(advice.detail.contains("超出 600 千卡"))
     }
 }

@@ -70,8 +70,8 @@ fun FoodAnalysisCard(
         Spacer(Modifier.height(8.dp))
         Text(
             text = payload.title.ifBlank { s("饮食复盘") },
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
             color = TextPrimary
         )
         if (payload.summary.isNotBlank()) {
@@ -107,7 +107,7 @@ fun FoodAnalysisCard(
             )
             if (payload.localAdviceDetail.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
-                Text(text = payload.localAdviceDetail, fontSize = 12.sp, lineHeight = 17.sp, color = TextSecondary)
+                Text(text = payload.localAdviceDetail, fontSize = 12.5.sp, lineHeight = 18.sp, color = TextSecondary)
             }
             if (payload.recommendedFoods.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
@@ -122,7 +122,8 @@ fun FoodAnalysisCard(
         Spacer(Modifier.height(10.dp))
         Text(
             text = s("热量与营养数字均来自本地饮食记录；目标未设置时不做推断。"),
-            fontSize = 10.sp,
+            fontSize = 10.5.sp,
+            lineHeight = 15.sp,
             color = TextSecondary
         )
     }
@@ -141,15 +142,19 @@ private fun TotalRow(totals: AiFoodTotalsSnapshot) {
 @Composable
 private fun TotalCell(label: String, value: String, unit: String, modifier: Modifier) {
     Column(modifier = modifier) {
-        Text(text = label, fontSize = 10.sp, color = TextSecondary)
+        Text(text = label, fontSize = 11.sp, color = TextSecondary)
         Spacer(Modifier.height(2.dp))
-        Text(
-            text = value,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
-        )
-        Text(text = unit, fontSize = 10.sp, color = TextSecondary)
+        // 数字是主角、单位跟在后面小一号，不再上下三行同等权重。
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+            Spacer(Modifier.padding(horizontal = 1.dp))
+            Text(text = unit, fontSize = 10.sp, color = TextSecondary)
+        }
     }
 }
 
@@ -179,7 +184,8 @@ private fun GoalBar(label: String, actual: Double, goal: Double?, unit: String) 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "$label ${fmt(actual)}/${fmt(goal)} $unit（$percent%）",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
+            fontWeight = if (actual > goal * 1.15) FontWeight.SemiBold else FontWeight.Normal,
             color = if (actual > goal * 1.15) WarnOrange else TextSecondary,
             modifier = Modifier.weight(1f)
         )
@@ -221,8 +227,9 @@ private fun MealSection(payload: AiFoodAnalysisPayload) {
             )
             Text(
                 text = "" + (fmt(meal.kcal)) + s(" 千卡 · ") + (meal.itemCount) + s(" 道"),
-                fontSize = 11.sp,
-                color = TextSecondary
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
             )
         }
         val foodLine = meal.foods.joinToString("、") { food ->

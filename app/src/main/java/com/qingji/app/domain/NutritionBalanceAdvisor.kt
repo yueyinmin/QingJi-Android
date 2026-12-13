@@ -106,13 +106,14 @@ object NutritionBalanceAdvisor {
         return when {
             kcalRatio > KEEP_HIGH -> BalanceAdvice(
                 verdict = BalanceVerdict.HIGH_CALORIE,
-                headline = "今天热量略高于目标",
-                detail = "超出 ${fmt(gaps.last().gap)} 千卡。明天按平时吃就好，不用靠饿一顿补回来。",
+                headline = if (kcalRatio > 1.3) "今天热量明显高于目标" else "今天热量略高于目标",
+                // gap 是「还差多少」并钳到 >=0，超标时恒为 0；超出量必须用 actual-goal。
+                detail = "超出 ${fmt(actual.kcal - kcalGoal)} 千卡。明天按平时吃就好，不用靠饿一顿补回来。",
                 gaps = gaps
             )
             proteinRatio < KEEP_LOW -> BalanceAdvice(
                 verdict = BalanceVerdict.LOW_PROTEIN,
-                headline = "蛋白质还差 ${fmt(gaps.first().gap)} g",
+                headline = "蛋白质还差 ${fmt(proteinGoal - actual.protein)} g",
                 detail = "其他营养基本到位，补一份高蛋白食物会更均衡。",
                 gaps = gaps,
                 recommended = HIGH_PROTEIN
@@ -134,7 +135,7 @@ object NutritionBalanceAdvisor {
             kcalRatio < KEEP_LOW -> BalanceAdvice(
                 verdict = BalanceVerdict.LOW_CALORIE,
                 headline = "今天吃得偏少",
-                detail = "热量还差 ${fmt(gaps.last().gap)} 千卡，可以补一顿轻食。",
+                detail = "热量还差 ${fmt(kcalGoal - actual.kcal)} 千卡，可以补一顿轻食。",
                 gaps = gaps,
                 recommended = LOW_CALORIE_FOODS
             )
