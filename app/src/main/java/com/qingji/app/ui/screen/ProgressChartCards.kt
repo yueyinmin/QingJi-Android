@@ -29,13 +29,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.WeightLog
@@ -133,6 +138,7 @@ internal fun WeightChart(
         if (fallbackWeight > 0.0) listOf(fallbackWeight.toFloat()) else emptyList()
     }
 
+    val textMeasurer = rememberTextMeasurer()
     SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -165,77 +171,140 @@ internal fun WeightChart(
                         .padding(16.dp)
                         .pointerInput(logs.size) {
                             detectTapGestures { offset ->
+                                val axisW = 38.dp.toPx()
                                 selectedIndex = ChartMath.nearestIndex(
-                                    offset.x, logs.size, size.width.toFloat()
+                                    offset.x - axisW, logs.size, (size.width - axisW).coerceAtLeast(1f)
                                 )
                             }
                         }
                 ) {
-                    val w = size.width
-                    val h = size.height
+                    val axisW = 38.dp.toPx()
+                    val topPad = 18.dp.toPx()
+                    val bottomPad = 6.dp.toPx()
+                    val plotW = (size.width - axisW).coerceAtLeast(1f)
+                    val plotH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
                     val bounds = ChartMath.paddedBounds(
                         values,
                         if (targetWeight > 0) targetWeight.toFloat() else null
                     )
-                    val points = ChartMath.points(values, bounds, w, h)
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    fun yOf(v: Float) = topPad + ChartMath.yOf(v, bounds, plotH)
+                    val points = ChartMath.points(values, bounds, plotW, plotH)
+                        .map { Offset(axisW + it.x, topPad + it.y) }
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                    val axisStyle = TextStyle(fontSize = 10.sp, color = TextSecondary)
 
-                    // ① 目标体重横向基准线
-                    if (targetWeight > 0) {
-                        val y = ChartMath.yOf(targetWeight.toFloat(), bounds, h)
+                    // 纵轴刻度 + 横向网格线（4 档）
+                    for (i in 0..3) {
+                        val v = bounds.min + bounds.span * i / 3f
+                        val y = yOf(v)
                         drawLine(
-                            color = QingJiGreenLight,
-                            start = Offset(0f, y),
-                            end = Offset(w, y),
-                            strokeWidth = 1.dp.toPx(),
-                            pathEffect = dash
+                            color = DividerColor.copy(alpha = 0.55f),
+                            start = Offset(axisW, y), end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        val label = com.qingji.app.domain.WeightUnit.format(v.toDouble(), unit, 0)
+                        val measured = textMeasurer.measure(label, axisStyle)
+                        drawText(
+                            measured,
+                            topLeft = Offset(
+                                (axisW - 6.dp.toPx() - measured.size.width).coerceAtLeast(0f),
+                                y - measured.size.height / 2f
+                            )
                         )
                     }
 
-                    // ② 目标轨迹：从起始体重到目标体重线性下降
+                    // 目标体重基准线（弱化）
+                    if (targetWeight > 0) {
+                        val y = yOf(targetWeight.toFloat())
+                        drawLine(
+                            color = QingJiGreenLight.copy(alpha = 0.7f),
+                            start = Offset(axisW, y), end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(), pathEffect = dash
+                        )
+                    }
+
+                    // 目标轨迹虚线（弱化，不抢实际曲线）
                     if (startWeight > 0 && targetWeight > 0 && points.size >= 2) {
                         val trajectory = ChartMath.targetTrajectory(
                             startWeight.toFloat(), targetWeight.toFloat(), points.size
-                        ).mapIndexed { index, value ->
-                            Offset(points[index].x, ChartMath.yOf(value, bounds, h))
-                        }
+                        ).mapIndexed { index, value -> Offset(points[index].x, yOf(value)) }
                         for (i in 1 until trajectory.size) {
                             drawLine(
-                                color = QingJiGreenDark,
-                                start = trajectory[i - 1],
-                                end = trajectory[i],
-                                strokeWidth = 2.dp.toPx(),
-                                pathEffect = dash
+                                color = QingJiGreenDark.copy(alpha = 0.4f),
+                                start = trajectory[i - 1], end = trajectory[i],
+                                strokeWidth = 1.5.dp.toPx(), pathEffect = dash
                             )
                         }
                     }
 
-                    // ③ 实际体重实线 + ④ 记录点
-                    // 用 clipRect 限制只画到 w * reveal 的位置，
-                    // reveal 从 0 涨到 1 的过程看起来就是「线正在被画出来」。
-                    clipRect(right = w * reveal) {
+                    // 平滑曲线（Catmull-Rom 转三次贝塞尔）+ 渐变面积
+                    clipRect(left = axisW, right = axisW + plotW * reveal) {
                         if (points.size >= 2) {
-                            val path = Path().apply {
-                                points.forEachIndexed { index, point ->
-                                    if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
+                            val curve = Path().apply {
+                                moveTo(points[0].x, points[0].y)
+                                for (i in 0 until points.size - 1) {
+                                    val p0 = points[(i - 1).coerceAtLeast(0)]
+                                    val p1 = points[i]
+                                    val p2 = points[i + 1]
+                                    val p3 = points[(i + 2).coerceAtMost(points.size - 1)]
+                                    cubicTo(
+                                        p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
+                                        p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
+                                        p2.x, p2.y
+                                    )
                                 }
                             }
-                            drawPath(path, color = QingJiGreen, style = Stroke(width = 3.dp.toPx()))
+                            val area = Path().apply {
+                                addPath(curve)
+                                lineTo(points.last().x, topPad + plotH)
+                                lineTo(points.first().x, topPad + plotH)
+                                close()
+                            }
+                            drawPath(
+                                area,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        QingJiGreen.copy(alpha = 0.28f),
+                                        QingJiGreen.copy(alpha = 0.02f)
+                                    ),
+                                    startY = topPad, endY = topPad + plotH
+                                )
+                            )
+                            drawPath(
+                                curve, color = QingJiGreen,
+                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                            )
                         }
 
-                        // ④ 每个记录点 + 选中点高亮
+                        // 数据点：白边圆点 + 数值标签（点多时只标首/末/极值/选中）
+                        val labelIdx = if (points.size <= 8) points.indices.toSet() else buildSet {
+                            add(0); add(points.size - 1)
+                            add(values.indices.minByOrNull { values[it] } ?: 0)
+                            add(values.indices.maxByOrNull { values[it] } ?: 0)
+                            selectedIndex?.let { add(it) }
+                        }
+                        val labelStyle = TextStyle(
+                            fontSize = 10.sp, fontWeight = FontWeight.Medium, color = TextPrimary
+                        )
                         points.forEachIndexed { index, point ->
                             val active = selectedIndex == index
+                            drawCircle(Color.White, if (active) 7.dp.toPx() else 5.dp.toPx(), point)
                             drawCircle(
-                                color = if (active) Color.White else QingJiGreen,
-                                radius = if (active) 7.dp.toPx() else 4.dp.toPx(),
-                                center = Offset(point.x, point.y)
+                                QingJiGreen, if (active) 4.5.dp.toPx() else 3.5.dp.toPx(), point
                             )
-                            if (active) {
-                                drawCircle(
-                                    color = QingJiGreen,
-                                    radius = 4.dp.toPx(),
-                                    center = Offset(point.x, point.y)
+                            if (index in labelIdx) {
+                                val label = com.qingji.app.domain.WeightUnit.format(
+                                    values[index].toDouble(), unit, 0
+                                )
+                                val measured = textMeasurer.measure(label, labelStyle)
+                                drawText(
+                                    measured,
+                                    topLeft = Offset(
+                                        (point.x - measured.size.width / 2f)
+                                            .coerceIn(axisW, size.width - measured.size.width),
+                                        (point.y - 10.dp.toPx() - measured.size.height)
+                                            .coerceAtLeast(0f)
+                                    )
                                 )
                             }
                         }
