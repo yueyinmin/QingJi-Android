@@ -13,6 +13,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
+import kotlin.reflect.KClass
+
+/**
+ * 同步引擎的可测缝（P1-19）：只把「HC client / 游标存储 / 记录落库」三处
+ * 外部依赖抽成 internal 接口，生产实现仍是 SDK + Room，行为不变。
+ * 测试用假实现覆盖游标推进、token 失效、后台拒绝降级，不必真机。
+ */
+internal interface HealthConnectChangesClient {
+    suspend fun getChangesToken(recordClass: KClass<out androidx.health.connect.client.records.Record>): String
+    suspend fun getChanges(token: String): Page
+
+    sealed interface Change {
+        data class Upsert(val record: androidx.health.connect.client.records.Record) : Change
+        data class Delete(val recordId: String) : Change
+    }
+
+    data class Page(
+        val changes: List<Change>,
+        val nextToken: String?,
+        val hasMore: Boolean,
+        val tokenExpired: Boolean
+    )
+}
+
+/** 游标（sync state）存储缝：生产走 Room DAO，测试走内存 map。 */
+internal interface HealthConnectSyncStateStore {
+    suspend fun get(type: String): HealthConnectSyncStateEntity?
+    suspend fun upsert(entity: HealthConnectSyncStateEntity)
+}
+
+/** 记录落库缝：生产走 ExternalHealthRepository（指纹去重），测试用假 sink。 */
+internal interface HealthConnectRecordSink {
+    suspend fun save(
+        record: androidx.health.connect.client.records.Record,
+        zone: ZoneId
+    ): ExternalHealthRepository.SaveOutcome
+
+    suspend fun markDeletedByRecordId(recordId: String): Int
+}
 
 /**
  * QJ-HEALTH-PLATFORM-V3 · Changes API 增量同步。
@@ -25,13 +65,38 @@ import kotlinx.coroutines.withContext
  *    清空 token 返回 TokenExpired，由上层决定回退全量窗口。
  * 4. `hasMore = true` 要接着翻，但有轮数上限，防止死循环。
  */
-class HealthConnectChangesSyncer(context: Context) {
+class HealthConnectChangesSyncer internal constructor(
+    context: Context,
+    private val clientProviderOverride: (suspend () -> HealthConnectChangesClient)? = null,
+    private val stateStoreOverride: HealthConnectSyncStateStore? = null,
+    private val recordSinkOverride: HealthConnectRecordSink? = null
+) {
 
     private val appContext = context.applicationContext
     private val db by lazy { AppDatabase.get(appContext) }
     private val externalRepo by lazy { ExternalHealthRepository(appContext) }
     private val manager by lazy { HealthConnectManager(appContext) }
     private val mutex = Mutex()
+
+    private val stateStore: HealthConnectSyncStateStore by lazy {
+        stateStoreOverride ?: object : HealthConnectSyncStateStore {
+            override suspend fun get(type: String) = db.healthConnectSyncStateDao().get(type)
+            override suspend fun upsert(entity: HealthConnectSyncStateEntity) =
+                db.healthConnectSyncStateDao().upsert(entity)
+        }
+    }
+
+    private val recordSink: HealthConnectRecordSink by lazy {
+        recordSinkOverride ?: object : HealthConnectRecordSink {
+            override suspend fun save(
+                record: androidx.health.connect.client.records.Record,
+                zone: ZoneId
+            ) = externalRepo.save(record, zone)
+
+            override suspend fun markDeletedByRecordId(recordId: String) =
+                externalRepo.markDeletedByRecordId(recordId)
+        }
+    }
 
     data class Result(
         val readCount: Int = 0,
@@ -54,7 +119,7 @@ class HealthConnectChangesSyncer(context: Context) {
     suspend fun syncChanges(grantedTypes: Set<String>): Result = mutex.withLock {
         withContext(Dispatchers.IO) {
             val client = try {
-                manager.requireClient()
+                clientProviderOverride?.invoke() ?: SdkChangesClient(manager.requireClient())
             } catch (e: Throwable) {
                 return@withContext Result(errors = listOf(HealthSyncError.ProviderUnavailable))
             }
@@ -116,16 +181,16 @@ class HealthConnectChangesSyncer(context: Context) {
     )
 
     private suspend fun syncOneType(
-        client: HealthConnectClient,
+        client: HealthConnectChangesClient,
         type: String,
         recordClass: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>
     ): TypeOutcome {
-        val state = db.healthConnectSyncStateDao().get(type)
+        val state = stateStore.get(type)
         val stored = state?.changesToken?.takeIf { it.isNotBlank() }
 
         // 没有游标就先领一个：领完再读，拷贝期间发生的变更不会丢。
         val token: String = stored ?: run {
-            val created = client.getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordClass)))
+            val created = client.getChangesToken(recordClass)
             persistState(type, created, state, status = "token_created")
             created
         }
@@ -143,7 +208,7 @@ class HealthConnectChangesSyncer(context: Context) {
             rounds++
             val response = client.getChanges(cursor)
 
-            if (response.changesTokenExpired) {
+            if (response.tokenExpired) {
                 // 游标作废：清空，交给上层回退全量窗口。
                 persistState(type, "", state, status = "token_expired")
                 expired = true
@@ -153,25 +218,24 @@ class HealthConnectChangesSyncer(context: Context) {
             var mutated = false
             for (change in response.changes) {
                 when (change) {
-                    is UpsertionChange -> {
+                    is HealthConnectChangesClient.Change.Upsert -> {
                         read++
-                        when (externalRepo.save(change.record)) {
+                        when (recordSink.save(change.record, ZoneId.systemDefault())) {
                             ExternalHealthRepository.SaveOutcome.INSERTED -> { ins++; mutated = true }
                             ExternalHealthRepository.SaveOutcome.UPDATED -> { upd++; mutated = true }
                             ExternalHealthRepository.SaveOutcome.SKIPPED -> skip++
                             ExternalHealthRepository.SaveOutcome.UNSUPPORTED -> skip++
                         }
                     }
-                    is DeletionChange -> {
-                        val n = externalRepo.markDeletedByRecordId(change.recordId)
+                    is HealthConnectChangesClient.Change.Delete -> {
+                        val n = recordSink.markDeletedByRecordId(change.recordId)
                         if (n > 0) { del++; mutated = true }
                     }
-                    else -> Unit
                 }
             }
 
             // 落库成功才推进游标。
-            val next = response.nextChangesToken
+            val next = response.nextToken
             if (next.isNullOrBlank()) {
                 // 服务端没给新游标：保持旧游标，下次重试同一位置。
                 break
@@ -200,7 +264,7 @@ class HealthConnectChangesSyncer(context: Context) {
         mutated: Boolean = false
     ) {
         val now = System.currentTimeMillis()
-        db.healthConnectSyncStateDao().upsert(
+        stateStore.upsert(
             HealthConnectSyncStateEntity(
                 recordType = type,
                 changesToken = token,
@@ -218,5 +282,31 @@ class HealthConnectChangesSyncer(context: Context) {
     companion object {
         /** 单类型单次同步最多翻这么多轮，防止服务端异常时死循环。 */
         private const val MAX_ROUNDS = 50
+    }
+}
+
+/** 生产适配：把 SDK 的 Changes API 收窄成 [HealthConnectChangesClient]。 */
+private class SdkChangesClient(
+    private val client: HealthConnectClient
+) : HealthConnectChangesClient {
+
+    override suspend fun getChangesToken(
+        recordClass: KClass<out androidx.health.connect.client.records.Record>
+    ): String = client.getChangesToken(ChangesTokenRequest(recordTypes = setOf(recordClass)))
+
+    override suspend fun getChanges(token: String): HealthConnectChangesClient.Page {
+        val response = client.getChanges(token)
+        return HealthConnectChangesClient.Page(
+            changes = response.changes.mapNotNull { change ->
+                when (change) {
+                    is UpsertionChange -> HealthConnectChangesClient.Change.Upsert(change.record)
+                    is DeletionChange -> HealthConnectChangesClient.Change.Delete(change.recordId)
+                    else -> null
+                }
+            },
+            nextToken = response.nextChangesToken,
+            hasMore = response.hasMore,
+            tokenExpired = response.changesTokenExpired
+        )
     }
 }

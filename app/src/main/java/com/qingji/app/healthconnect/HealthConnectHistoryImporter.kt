@@ -13,6 +13,22 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.reflect.KClass
+
+/** 历史回填的 HC 读取缝（P1-19）：生产走 SDK readRecords 分页，测试用假实现。 */
+internal interface HealthConnectHistoryClient {
+    suspend fun readPage(
+        recordClass: KClass<out androidx.health.connect.client.records.Record>,
+        from: LocalDate,
+        to: LocalDate,
+        pageToken: String?
+    ): Page
+
+    data class Page(
+        val records: List<androidx.health.connect.client.records.Record>,
+        val nextPageToken: String?
+    )
+}
 
 /**
  * QJ-HEALTH-PLATFORM-V3 · 历史数据回填。
@@ -26,12 +42,37 @@ import java.time.ZoneId
  * **不做「本次没读到就删」**：历史窗口读取受权限、限流、源端延迟影响，
  * 缺一条不代表它被删了。删除只认 Changes API 的 DeletionChange。
  */
-class HealthConnectHistoryImporter(context: Context) {
+class HealthConnectHistoryImporter internal constructor(
+    context: Context,
+    private val clientProviderOverride: (suspend () -> HealthConnectHistoryClient)? = null,
+    private val stateStoreOverride: HealthConnectSyncStateStore? = null,
+    private val recordSinkOverride: HealthConnectRecordSink? = null
+) {
 
     private val appContext = context.applicationContext
     private val db by lazy { AppDatabase.get(appContext) }
     private val externalRepo by lazy { ExternalHealthRepository(appContext) }
     private val manager by lazy { HealthConnectManager(appContext) }
+
+    private val stateStore: HealthConnectSyncStateStore by lazy {
+        stateStoreOverride ?: object : HealthConnectSyncStateStore {
+            override suspend fun get(type: String) = db.healthConnectSyncStateDao().get(type)
+            override suspend fun upsert(entity: HealthConnectSyncStateEntity) =
+                db.healthConnectSyncStateDao().upsert(entity)
+        }
+    }
+
+    private val recordSink: HealthConnectRecordSink by lazy {
+        recordSinkOverride ?: object : HealthConnectRecordSink {
+            override suspend fun save(
+                record: androidx.health.connect.client.records.Record,
+                zone: ZoneId
+            ) = externalRepo.save(record, zone)
+
+            override suspend fun markDeletedByRecordId(recordId: String) =
+                externalRepo.markDeletedByRecordId(recordId)
+        }
+    }
 
     data class Chunk(val from: LocalDate, val to: LocalDate)
 
@@ -95,7 +136,7 @@ class HealthConnectHistoryImporter(context: Context) {
         onProgress: (Progress) -> Unit = {}
     ): Result = withContext(Dispatchers.IO) {
         val client = try {
-            manager.requireClient()
+            clientProviderOverride?.invoke() ?: SdkHistoryClient(manager.requireClient())
         } catch (e: Throwable) {
             return@withContext Result(errors = listOf(HealthSyncError.ProviderUnavailable))
         }
@@ -160,15 +201,11 @@ class HealthConnectHistoryImporter(context: Context) {
     private data class ChunkStats(val inserted: Int, val updated: Int, val skipped: Int)
 
     private suspend fun readChunkPaged(
-        client: HealthConnectClient,
+        client: HealthConnectHistoryClient,
         recordClass: kotlin.reflect.KClass<out androidx.health.connect.client.records.Record>,
         chunk: Chunk
     ): ChunkStats {
         val zone = ZoneId.systemDefault()
-        val filter = TimeRangeFilter.between(
-            chunk.from.atStartOfDay(zone).toInstant(),
-            chunk.to.plusDays(1).atStartOfDay(zone).toInstant()
-        )
         var pageToken: String? = null
         var inserted = 0
         var updated = 0
@@ -177,33 +214,24 @@ class HealthConnectHistoryImporter(context: Context) {
 
         do {
             pages++
-            val response = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = recordClass,
-                    timeRangeFilter = filter,
-                    ascendingOrder = true,
-                    pageSize = PAGE_SIZE,
-                    pageToken = pageToken
-                )
-            )
+            val response = client.readPage(recordClass, chunk.from, chunk.to, pageToken)
             response.records.forEach { record ->
-                when (externalRepo.save(record, zone)) {
+                when (recordSink.save(record, zone)) {
                     ExternalHealthRepository.SaveOutcome.INSERTED -> inserted++
                     ExternalHealthRepository.SaveOutcome.UPDATED -> updated++
                     ExternalHealthRepository.SaveOutcome.SKIPPED -> skipped++
                     ExternalHealthRepository.SaveOutcome.UNSUPPORTED -> skipped++
                 }
             }
-            pageToken = response.pageToken
+            pageToken = response.nextPageToken
         } while (pageToken != null && pages < MAX_PAGES)
 
         return ChunkStats(inserted, updated, skipped)
     }
 
     private suspend fun coveredFromDate(): LocalDate? {
-        val state = db.healthConnectSyncStateDao()
         val any = HealthConnectDataTypes.ALL
-            .mapNotNull { state.get(it) }
+            .mapNotNull { stateStore.get(it) }
             .filter { it.historyStartTime > 0 }
             .minByOrNull { it.historyStartTime }
             ?: return null
@@ -211,14 +239,13 @@ class HealthConnectHistoryImporter(context: Context) {
     }
 
     private suspend fun persistCoveredFrom(date: LocalDate) {
-        val dao = db.healthConnectSyncStateDao()
         val now = System.currentTimeMillis()
         val epoch = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         HealthConnectDataTypes.ALL.forEach { type ->
-            val prev = dao.get(type)
+            val prev = stateStore.get(type)
             // 只往更早的方向推进，避免来回覆盖
             if (prev != null && prev.historyStartTime in 1 until epoch) return@forEach
-            dao.upsert(
+            stateStore.upsert(
                 HealthConnectSyncStateEntity(
                     recordType = type,
                     changesToken = prev?.changesToken ?: "",
@@ -240,5 +267,33 @@ class HealthConnectHistoryImporter(context: Context) {
         const val PAGE_SIZE = 1000
         const val MAX_PAGES = 200
         val RANGE_OPTIONS = listOf(7, 30, 90, 365)
+    }
+}
+
+/** 生产适配：把 SDK 的 readRecords 分页收窄成 [HealthConnectHistoryClient]。 */
+private class SdkHistoryClient(
+    private val client: HealthConnectClient
+) : HealthConnectHistoryClient {
+
+    override suspend fun readPage(
+        recordClass: KClass<out androidx.health.connect.client.records.Record>,
+        from: LocalDate,
+        to: LocalDate,
+        pageToken: String?
+    ): HealthConnectHistoryClient.Page {
+        val zone = ZoneId.systemDefault()
+        val response = client.readRecords(
+            ReadRecordsRequest(
+                recordType = recordClass,
+                timeRangeFilter = TimeRangeFilter.between(
+                    from.atStartOfDay(zone).toInstant(),
+                    to.plusDays(1).atStartOfDay(zone).toInstant()
+                ),
+                ascendingOrder = true,
+                pageSize = HealthConnectHistoryImporter.PAGE_SIZE,
+                pageToken = pageToken
+            )
+        )
+        return HealthConnectHistoryClient.Page(response.records, response.pageToken)
     }
 }

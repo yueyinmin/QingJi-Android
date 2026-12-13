@@ -22,7 +22,31 @@ import java.time.ZoneId
  *   6. 业务整合：运动 → workout_session，睡眠 → sleep_record
  *   7. 写同步日志
  */
-class HealthConnectSyncEngine(context: Context) {
+class HealthConnectSyncEngine internal constructor(
+    context: Context,
+    private val hooks: Hooks? = null
+) {
+
+    /**
+     * 可测缝（P1-19）：仅测试注入，生产恒为 null 走真实协作者。
+     * 任一字段为 null 时该步走原路径；不改变编排顺序与错误分类。
+     */
+    internal class Hooks(
+        val availability: (() -> HealthConnectAvailability)? = null,
+        val grantedTypes: (suspend () -> Set<String>)? = null,
+        val cleanupRevoked: (suspend (Set<String>) -> Unit)? = null,
+        val syncChanges: (suspend (Set<String>) -> HealthConnectChangesSyncer.Result)? = null,
+        val importHistory: (suspend (Set<String>, Int) -> HealthConnectHistoryImporter.Result)? = null,
+        val refreshSnapshots: (suspend (LocalDate, LocalDate) -> Unit)? = null,
+        val importExercise: (suspend (LocalDate) -> HealthConnectExerciseImporter.ImportResult)? = null,
+        val syncSleep: (suspend (LocalDate) -> HealthConnectSleepImporter.Result)? = null,
+        val pruneOld: (suspend () -> Unit)? = null,
+        val writeLog: (suspend (
+            started: Long, readCount: Int, inserted: Int, updated: Int,
+            deleted: Int, errors: List<HealthSyncError>
+        ) -> Unit)? = null
+    )
+
     private val appContext = context.applicationContext
     private val repo by lazy { HealthConnectRepository(appContext) }
     private val db by lazy { AppDatabase.get(appContext) }
@@ -77,11 +101,11 @@ class HealthConnectSyncEngine(context: Context) {
         var hardError = ""
 
         try {
-            if (repo.availability() != HealthConnectAvailability.AVAILABLE) {
+            if ((hooks?.availability?.invoke() ?: repo.availability()) != HealthConnectAvailability.AVAILABLE) {
                 errors += HealthSyncError.ProviderUnavailable
                 hardError = HealthSyncError.ProviderUnavailable.message
             } else {
-                val granted = repo.grantedTypes()
+                val granted = hooks?.grantedTypes?.invoke() ?: repo.grantedTypes()
                 if (granted.isEmpty()) {
                     errors += HealthSyncError.PermissionDenied
                     hardError = HealthSyncError.PermissionDenied.message
@@ -95,10 +119,10 @@ class HealthConnectSyncEngine(context: Context) {
                     }
 
                     // 2. 撤权清理：只忘掉其它 App 写的
-                    externalRepo.cleanupRevokedTypes(granted)
+                    hooks?.cleanupRevoked?.invoke(granted) ?: externalRepo.cleanupRevokedTypes(granted)
 
                     // 3. 增量
-                    val changes = changesSyncer.syncChanges(granted)
+                    val changes = hooks?.syncChanges?.invoke(granted) ?: changesSyncer.syncChanges(granted)
                     readCount += changes.readCount
                     inserted += changes.inserted
                     updated += changes.updated
@@ -107,7 +131,8 @@ class HealthConnectSyncEngine(context: Context) {
 
                     // 4. 历史回填
                     if (historyDays > 0) {
-                        val history = historyImporter.import(granted, historyDays)
+                        val history = hooks?.importHistory?.invoke(granted, historyDays)
+                            ?: historyImporter.import(granted, historyDays)
                         inserted += history.imported
                         updated += history.updated
                         backfilledDays = history.chunks
@@ -115,24 +140,26 @@ class HealthConnectSyncEngine(context: Context) {
                     }
 
                     // 5-6. 聚合与业务整合
-                    refreshSnapshots(from = date.minusDays((historyDays.coerceAtLeast(1) - 1).toLong()), to = date)
+                    val snapshotFrom = date.minusDays((historyDays.coerceAtLeast(1) - 1).toLong())
+                    hooks?.refreshSnapshots?.invoke(snapshotFrom, date)
+                        ?: refreshSnapshots(from = snapshotFrom, to = date)
 
                     if (importExercise) {
-                        val ex = exerciseImporter.importDay(date)
+                        val ex = hooks?.importExercise?.invoke(date) ?: exerciseImporter.importDay(date)
                         importedSessions = ex.imported
                         if (ex.error.isNotBlank() && !ex.error.contains("未授予")) {
                             errors += HealthSyncError.ReadFailed("运动导入: ${ex.error}")
                         }
                     }
 
-                    val sleep = sleepImporter.syncDate(date)
+                    val sleep = hooks?.syncSleep?.invoke(date) ?: sleepImporter.syncDate(date)
                     importedSleeps = sleep.imported
                     if (sleep.error.isNotBlank()) {
                         errors += HealthSyncError.DbFailed("睡眠导入: ${sleep.error}")
                     }
 
                     // 7. 清理
-                    externalRepo.pruneOld()
+                    hooks?.pruneOld?.invoke() ?: externalRepo.pruneOld()
                 }
             }
         } catch (cancelled: CancellationException) {
@@ -189,6 +216,7 @@ class HealthConnectSyncEngine(context: Context) {
         deleted: Int,
         errors: List<HealthSyncError>
     ) {
+        hooks?.writeLog?.let { it(started, readCount, inserted, updated, deleted, errors); return }
         val ended = System.currentTimeMillis()
         db.healthConnectSyncLogDao().insert(
             HealthConnectSyncLogEntity(
