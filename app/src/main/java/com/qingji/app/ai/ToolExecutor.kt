@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
  * 本地工具执行器。
  *
  * 规则：
- * - 只执行注册过的只读工具。
+ * - 只执行注册过的只读工具；传入本轮白名单时，名单外工具一律拒绝执行
+ *   （执行层独立校验，不信任上层已过滤工具定义）。
  * - 参数先做 JSON Schema 最小校验（required 字段）。
  * - 并发数受 maxConcurrency 限制，默认串行安全值 1。
  * - 每个请求始终按 callId 返回结果，顺序与输入一致。
@@ -27,7 +28,14 @@ class ToolExecutor(
     private val maxConcurrency: Int = 1,
     private val defaultTimeoutMs: Long = 10_000
 ) {
-    suspend fun execute(requests: List<ToolRequest>): List<ToolResult> = coroutineScope {
+    /**
+     * @param allowedToolNames 本轮工具白名单；null = 不做额外限制（兼容旧调用方），
+     * 非 null 时名单外请求直接返回 PermissionDenied，工具本体不会运行。
+     */
+    suspend fun execute(
+        requests: List<ToolRequest>,
+        allowedToolNames: Set<String>? = null
+    ): List<ToolResult> = coroutineScope {
         val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
         val seenCallIds = ConcurrentHashMap.newKeySet<String>()
 
@@ -38,6 +46,16 @@ class ToolExecutor(
                     return@async failed(
                         request,
                         AiError.ToolArgument("tool", "重复 callId：${request.callId}"),
+                        start
+                    )
+                }
+
+                // P1-1：白名单校验放在执行层、查注册表之前，
+                // 名单外工具即使已注册且只读也不执行。
+                if (allowedToolNames != null && request.name !in allowedToolNames) {
+                    return@async failed(
+                        request,
+                        AiError.PermissionDenied(request.name),
                         start
                     )
                 }

@@ -214,6 +214,48 @@ class QingJiAgentTest {
         assertFalse(provider.requests[0].tools.any { it.name == "write_food_log" })
     }
 
+    // P1-1：按意图过滤掉的已注册只读工具，模型点名调用也不能执行。
+    @Test
+    fun agent_toolOutsideWhitelist_isRejectedAndNotExecuted() = runTest {
+        val executed = mutableListOf<String>()
+        fun countingTool(toolName: String) = object : AiTool {
+            override val name = toolName
+            override val description = "$toolName 测试工具"
+            override val parametersJson = "{}"
+            override val readOnly = true
+            override suspend fun execute(argumentsJson: String): String {
+                executed.add(toolName)
+                return """{"tool":"$toolName","source":"FACT","data":{"ok":true}}"""
+            }
+        }
+        val registry = ToolRegistry().apply {
+            register(countingTool("tool_a"))
+            register(countingTool("tool_b"))
+        }
+        val provider = QueueProvider(
+            listOf(
+                AiResponse(
+                    "",
+                    toolCalls = listOf(
+                        AiToolCall("a", "tool_a", "{}"),
+                        AiToolCall("b", "tool_b", "{}")
+                    )
+                ),
+                AiResponse(finalJson())
+            )
+        )
+        val agent = QingJiAgent(provider, registry, ToolExecutor(registry))
+
+        val result = agent.run(agentRequest().copy(allowedToolNames = setOf("tool_a")))
+
+        // 定义只暴露 tool_a，且 tool_b 本体从未运行
+        assertEquals(listOf("tool_a"), provider.requests[0].tools.map { it.name })
+        assertEquals(listOf("tool_a"), executed)
+        assertEquals(listOf(true, false), result.toolExecutions.map { it.ok })
+        assertEquals("PERMISSION_DENIED", result.toolExecutions[1].errorCode)
+        assertTrue(result.warnings.any { it.contains("不在本轮白名单") })
+    }
+
     @Test
     fun agent_duplicateCallId_isSkippedAndWarned() = runTest {
         val registry = ToolRegistry().apply { register(fakeTool("tool_a")) }

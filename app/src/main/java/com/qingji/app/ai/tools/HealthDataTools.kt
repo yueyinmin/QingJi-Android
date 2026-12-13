@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 
 /**
  * QJ-HEALTH-AGENT-V6.1 · 健康数据工具（统一层）。
@@ -28,7 +29,9 @@ import java.time.format.DateTimeParseException
  * 1. 只读 [HealthDataRepository]，不碰 DAO / 业务 Repository；
  * 2. 没有数据时 `data` 必须是 null 并给出 reason，**绝不返回 0 冒充真实值**；
  * 3. 每个结果都带 source / quality / completeness / syncedAt，模型能解释「这个数字哪来的」；
- * 4. 时间范围由参数校验，最多 366 天，不允许无界扫描。
+ * 4. 时间范围由参数校验并在执行层钳制：默认最多 90 天（与各工具
+ *    parametersJson 的 maximum 一致，体重趋势 365 / 每日概览 30），
+ *    不允许靠超大 days 或超宽 startDate~endDate 做无界扫描。
  */
 private object HealthArgs {
     fun parse(json: String, tool: String): JSONObject = try {
@@ -61,12 +64,20 @@ abstract class HealthDataTool(
 
     override val readOnly = true
 
-    /** 统一时间参数：date / startDate+endDate / days，三选一，越界直接报参数错误。 */
+    /**
+     * 本工具允许的最大查询跨度（天，含首尾），必须与 parametersJson 里
+     * days 的 maximum 一致。schema 只是给模型看的声明，执行层靠这里钳制：
+     * 模型传 days=3650 或跨年 startDate~endDate 都不能绕过。
+     */
+    protected open fun maxDays(): Int = 90
+
+    /** 统一时间参数：date / startDate+endDate / days，三选一，跨度钳制到 [maxDays]。 */
     protected fun rangeOf(args: JSONObject): HealthDataTimeRange {
         val single = HealthArgs.dateOrNull(args, "date", name)
         val from = HealthArgs.dateOrNull(args, "startDate", name)
         val to = HealthArgs.dateOrNull(args, "endDate", name)
         val days = args.optInt("days", 0)
+        val max = maxDays().coerceAtLeast(1)
 
         if (single != null) {
             return HealthDataTimeRange.ofDay(single, zone())
@@ -76,9 +87,12 @@ abstract class HealthDataTool(
                 throw AiError.ToolArgument(name, "startDate 与 endDate 必须同时提供")
             }
             if (from.isAfter(to)) throw AiError.ToolArgument(name, "startDate 不能晚于 endDate")
-            return HealthDataTimeRange.ofDates(from, to, zone())
+            // 超宽日期范围钳制为以 endDate 为尾的最近 max 天，不无界扫描。
+            val spanDays = ChronoUnit.DAYS.between(from, to) + 1
+            val effectiveFrom = if (spanDays > max) to.minusDays(max - 1L) else from
+            return HealthDataTimeRange.ofDates(effectiveFrom, to, zone())
         }
-        val span = if (days > 0) days else defaultDays()
+        val span = (if (days > 0) days else defaultDays()).coerceIn(1, max)
         return HealthDataTimeRange.lastDays(span, today(), zone())
     }
 
@@ -172,6 +186,9 @@ class GetWeightTrendTool(repo: HealthDataRepository, today: () -> LocalDate, zon
     """.trimIndent()
 
     override fun defaultDays(): Int = 28
+
+    // 与 schema maximum:365 一致，体重趋势允许看一年，不被默认 90 天误钳。
+    override fun maxDays(): Int = 365
 
     override suspend fun execute(argumentsJson: String): String {
         val result = repo.getWeightTrend(rangeOf(HealthArgs.parse(argumentsJson, name)))
@@ -459,6 +476,9 @@ class GetDailyHealthSummaryTool(repo: HealthDataRepository, today: () -> LocalDa
     override val parametersJson = """
         {"type":"object","properties":{"date":{"type":"string"},"days":{"type":"integer","minimum":1,"maximum":30}},"required":[]}
     """.trimIndent()
+
+    // 与 schema maximum:30 一致。
+    override fun maxDays(): Int = 30
 
     override suspend fun execute(argumentsJson: String): String {
         val range = rangeOf(HealthArgs.parse(argumentsJson, name))

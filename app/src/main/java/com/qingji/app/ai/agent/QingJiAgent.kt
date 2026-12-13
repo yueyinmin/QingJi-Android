@@ -134,6 +134,10 @@ class QingJiAgent(
             .filter { it.readOnly }
             .filter { request.allowedToolNames == null || it.name in request.allowedToolNames }
             .map { com.qingji.app.data.remote.ai.AiToolDefinition(it.name, it.description, it.parametersJson) }
+        // P1-1：本轮真正暴露给模型的工具集就是执行白名单。
+        // 只过滤定义不够——模型仍可能幻觉/复述出未暴露的已注册只读工具名，
+        // prepareCalls 与 ToolExecutor 两层都必须按这份名单校验后才执行。
+        val allowedToolNames = readonlyDefinitions.map { it.name }.toSet()
         val initial = contextBuilder.build(request, readonlyDefinitions)
         val messages = initial.messages.toMutableList()
         val executions = mutableListOf<AgentToolExecution>()
@@ -185,7 +189,7 @@ class QingJiAgent(
                 throw AiError.InvalidResponse("单任务工具调用总数超过上限 $maxTotalTools")
             }
 
-            val prepared = prepareCalls(calls, round, seenCallIds, seenFingerprints, warnings)
+            val prepared = prepareCalls(calls, round, seenCallIds, seenFingerprints, warnings, allowedToolNames)
             val accepted = prepared.filter { it.includeInProtocol }
 
             if (accepted.isNotEmpty()) {
@@ -195,8 +199,10 @@ class QingJiAgent(
                     emit(AgentEvent.ToolStarted(it.call.name, it.call.id))
                 }
 
-                val executed = executor.execute(accepted.mapNotNull { it.toolRequest })
-                    .associateBy { it.callId }
+                val executed = executor.execute(
+                    accepted.mapNotNull { it.toolRequest },
+                    allowedToolNames = allowedToolNames
+                ).associateBy { it.callId }
 
                 accepted.forEach { item ->
                     val result = item.errorResult ?: executed[item.call.id]
@@ -233,7 +239,7 @@ class QingJiAgent(
             } else {
                 warnings.add("本轮工具调用全部无效，已要求模型改用可用工具或回答 UNKNOWN")
                 messages.add(
-                    AiMessage.user("上一轮工具调用全部无效。只能使用已注册只读工具；业务写入由用户确认候选卡后执行，不要要求宿主直接写库，也不要输出无法写入的话术。")
+                    AiMessage.user("上一轮工具调用全部无效。只能使用本轮白名单内的只读工具；业务写入由用户确认候选卡后执行，不要要求宿主直接写库，也不要输出无法写入的话术。")
                 )
             }
         }
@@ -262,7 +268,8 @@ class QingJiAgent(
         round: Int,
         seenCallIds: MutableSet<String>,
         seenFingerprints: MutableSet<String>,
-        warnings: MutableList<String>
+        warnings: MutableList<String>,
+        allowedToolNames: Set<String>
     ): List<PreparedCall> {
         val prepared = mutableListOf<PreparedCall>()
 
@@ -329,6 +336,24 @@ class QingJiAgent(
                             AiError.PermissionDenied(original.name)
                         ),
                         warning = "写入工具被拒绝"
+                    )
+                )
+                return@forEachIndexed
+            }
+
+            // P1-1：已注册只读 ≠ 本轮可用。按意图过滤掉的工具即使被模型
+            // 点名调用也必须拒绝，不能因为注册表里存在就执行。
+            if (original.name !in allowedToolNames) {
+                prepared.add(
+                    PreparedCall(
+                        call = original.copy(id = callId),
+                        includeInProtocol = true,
+                        errorResult = errorResult(
+                            callId,
+                            original.name,
+                            AiError.PermissionDenied(original.name)
+                        ),
+                        warning = "工具不在本轮白名单：${original.name}"
                     )
                 )
                 return@forEachIndexed

@@ -132,4 +132,46 @@ class ToolExecutorTest {
         assertFalse(results[0].ok)
         assertTrue(results[0].error is AiError.ToolArgument)
     }
+
+    // P1-1：已注册只读工具不在本轮白名单内时，执行层必须拒绝且不运行工具本体。
+    @Test
+    fun execute_toolOutsideWhitelist_isRejectedAndNotRun() = runTest {
+        val active = AtomicInteger()
+        val maxActive = AtomicInteger()
+        val registry = ToolRegistry().apply {
+            register(DelayTool(active = active, maxActive = maxActive))
+            register(DelayTool(name = "get_sleep_summary", active = active, maxActive = maxActive))
+        }
+        val executor = ToolExecutor(registry)
+
+        val results = executor.execute(
+            listOf(
+                ToolRequest("a", "get_today_summary", """{"date":"2026-11-25"}"""),
+                ToolRequest("b", "get_sleep_summary", """{"date":"2026-11-25"}""")
+            ),
+            allowedToolNames = setOf("get_today_summary")
+        )
+
+        assertTrue(results[0].ok)
+        assertFalse(results[1].ok)
+        assertTrue(results[1].error is AiError.PermissionDenied)
+        // 只有白名单内那次真正运行过（串行执行，maxActive 恒为 1）
+        assertEquals(1, maxActive.get())
+    }
+
+    @Test
+    fun execute_emptyWhitelist_rejectsEveryTool() = runTest {
+        val active = AtomicInteger()
+        val maxActive = AtomicInteger()
+        val registry = ToolRegistry().apply { register(DelayTool(active = active, maxActive = maxActive)) }
+
+        val results = ToolExecutor(registry).execute(
+            listOf(ToolRequest("a", "get_today_summary", """{"date":"2026-11-25"}""")),
+            allowedToolNames = emptySet()
+        )
+
+        assertFalse(results[0].ok)
+        assertTrue(results[0].error is AiError.PermissionDenied)
+        assertEquals(0, maxActive.get())
+    }
 }
