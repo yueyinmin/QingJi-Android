@@ -108,6 +108,8 @@ import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineSettingsScreen
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.GradientMiddle
+import com.qingji.app.ui.theme.GradientStart
 
 /**
  * ============================================================
@@ -1131,13 +1133,45 @@ fun QingJiAppRoot(
             }
         }
 
-        // 顶部渐变：只覆盖状态栏高度 + 16dp 淡出尾，标题区不被淡化。
-        // 状态栏内不透明，尾部快速渐隐；背景色覆盖层零离屏代价，不拦截触摸。
+        // 顶部遮罩：只覆盖状态栏高度 + 16dp 淡出尾，标题区不被淡化。
+        // 状态栏内不透明，尾部快速渐隐；覆盖层零离屏代价，不拦截触摸。
+        // 首页遮罩用主题渐变色本身（不再用页面底色）：首页渐变本已用负
+        // offset 画到状态栏背后，旧遮罩是不透明页面底色，正好把状态栏
+        // 那一段渐变盖没了，看起来渐变到状态栏下沿就断掉。状态栏本身
+        // 透明（enableEdgeToEdge），遮罩换成渐变色后与下方连续成一条。
+        // 首页渐变高 250dp、三档等距，遮罩只占顶部一小段，按同一比例
+        // 采样渐变色，遮罩底边与下方渐变逐点同色、无接缝；尾部只降
+        // 透明度（同色 alpha 0，不用 Transparent 黑，避免插值出灰边），
+        // 标题不发虚。其他页面没有顶部渐变，遮罩保持页面底色。
         val fadeStart = if (statusBarTopDp.value > 0f) {
             statusBarTopDp.value / (statusBarTopDp.value + 16f)
         } else {
             0f
         }
+        val onHome = currentRoute == QingJiTab.Home.route
+        // 渐变前半段（0..125dp）是 GradientStart→GradientMiddle 线性过渡。
+        val homeMaskBottom = androidx.compose.ui.graphics.lerp(
+            GradientStart,
+            GradientMiddle,
+            (statusBarTopDp.value / 125f).coerceIn(0f, 1f)
+        )
+        // 切 Tab 时遮罩颜色跟着页面淡变一起过渡，不瞬间跳色。
+        val maskTop by androidx.compose.animation.animateColorAsState(
+            targetValue = if (onHome) GradientStart else PageBackground,
+            animationSpec = tween(
+                com.qingji.app.ui.theme.Motion.Fast,
+                easing = FastOutSlowInEasing
+            ),
+            label = "topMaskTop"
+        )
+        val maskBottom by androidx.compose.animation.animateColorAsState(
+            targetValue = if (onHome) homeMaskBottom else PageBackground,
+            animationSpec = tween(
+                com.qingji.app.ui.theme.Motion.Fast,
+                easing = FastOutSlowInEasing
+            ),
+            label = "topMaskBottom"
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -1146,9 +1180,9 @@ fun QingJiAppRoot(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0f to PageBackground,
-                            fadeStart to PageBackground,
-                            1f to androidx.compose.ui.graphics.Color.Transparent
+                            0f to maskTop,
+                            fadeStart to maskBottom,
+                            1f to maskBottom.copy(alpha = 0f)
                         )
                     )
                 )

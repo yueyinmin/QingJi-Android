@@ -41,6 +41,16 @@ class TopBarSeamlessTest {
     }
 
     @Test
+    fun `首页顶部遮罩用渐变色延伸到状态栏`() {
+        val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        // 首页遮罩必须是渐变色本身，否则不透明页面底色会把状态栏段渐变盖没。
+        assertTrue(root.contains("if (onHome) GradientStart else PageBackground"))
+        assertTrue(root.contains("if (onHome) homeMaskBottom else PageBackground"))
+        // 尾部同色降透明度，不用 Transparent 黑插值出灰边、标题不发虚。
+        assertTrue(root.contains("maskBottom.copy(alpha = 0f)"))
+    }
+
+    @Test
     fun `状态栏保持 edge-to-edge 且根布局用页面背景`() {
         val main = sourceOf("app/src/main/java/com/qingji/app/MainActivity.kt")
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
