@@ -100,7 +100,7 @@ fun AiChatScreen(
     var showClearTasks by remember { mutableStateOf(false) }
     var renameTargetId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var deleteTargetId by remember { mutableStateOf<String?>(null) }
+    var deleteTargetIds by remember { mutableStateOf<List<String>>(emptyList()) }
     // 阶段 K：删除会话时顺带处理这段对话产生的记忆
     var deleteTargetMemoryCount by remember { mutableStateOf(0) }
     var deleteTargetDropMemories by remember { mutableStateOf(false) }
@@ -310,6 +310,44 @@ fun AiChatScreen(
                 }
             }
 
+            // 记忆候选：偏好/忌口/目标先提议，用户确认后才存长期记忆
+            state.memoryCandidate?.let { candidate ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(QingJiGreenLight)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("要记住吗？「") + candidate.content + s("」"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = s("记住"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(PageBackground)
+                            .clickable { vm.confirmMemoryCandidate() }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                    Text(
+                        text = s("不用了"),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        modifier = Modifier
+                            .clickable { vm.dismissMemoryCandidate() }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
             state.stageLabel?.let { label ->
                 Text(
                     text = label,
@@ -481,7 +519,11 @@ fun AiChatScreen(
             },
             onDelete = { conversation ->
                 showConversations = false
-                deleteTargetId = conversation.id
+                deleteTargetIds = listOf(conversation.id)
+            },
+            onDeleteMany = { ids ->
+                showConversations = false
+                deleteTargetIds = ids
             },
             onDismiss = { showConversations = false }
         )
@@ -512,16 +554,21 @@ fun AiChatScreen(
         )
     }
 
-    val targetDeleteId = deleteTargetId
-    // 阶段 K：打开删除确认时先查这段对话产生了几条记忆，好让用户知道会连带影响什么
-    LaunchedEffect(targetDeleteId) {
+    val targetDeleteIds = deleteTargetIds
+    // 阶段 K：打开删除确认时先查这些对话产生了几条记忆，好让用户知道会连带影响什么
+    LaunchedEffect(targetDeleteIds) {
         deleteTargetDropMemories = false
-        deleteTargetMemoryCount = targetDeleteId?.let { vm.countMemoriesFrom(it) } ?: 0
+        deleteTargetMemoryCount = targetDeleteIds.sumOf { vm.countMemoriesFrom(it) }
     }
-    if (targetDeleteId != null) {
+    if (targetDeleteIds.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { deleteTargetId = null },
-            title = { Text(s("删除这个会话？")) },
+            onDismissRequest = { deleteTargetIds = emptyList() },
+            title = {
+                Text(
+                    if (targetDeleteIds.size > 1) s("删除选中的 ") + targetDeleteIds.size + s(" 个会话？")
+                    else s("删除这个会话？")
+                )
+            },
             text = {
                 Column {
                     Text(s("会话里的消息、工具调用记录会从本机删掉，不能恢复。"))
@@ -566,12 +613,12 @@ fun AiChatScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.deleteConversation(targetDeleteId, deleteTargetDropMemories)
-                    deleteTargetId = null
+                    vm.deleteConversations(targetDeleteIds, deleteTargetDropMemories)
+                    deleteTargetIds = emptyList()
                 }) { Text(s("删除")) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTargetId = null }) { Text(s("取消")) }
+                TextButton(onClick = { deleteTargetIds = emptyList() }) { Text(s("取消")) }
             }
         )
     }

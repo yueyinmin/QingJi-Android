@@ -87,7 +87,7 @@ fun MemoryScreen(
         ) {
             item {
                 HintBox(
-                    text = s("只有你明确说「记住…」才会保存；删除会话不会删除记忆；") +
+                    text = s("说「记住…」直接保存；聊到偏好/忌口/目标时会先问你要不要记住，确认后才存。删除会话不会删除记忆；") +
                         s("AI 推断必须你确认才算事实。恢复出厂才会整表清空。")
                 )
             }
@@ -159,7 +159,7 @@ fun MemoryScreen(
             if (state.visible.isEmpty()) {
                 item {
                     Text(
-                        text = s("还没有这类记忆。在对话里说「记住我不吃香菜」这样的一句话就会存下来。"),
+                        text = s("还没有这类记忆。在对话里说「我不吃香菜」或「记住我不吃香菜」，确认后就会存下来。"),
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(vertical = 20.dp)

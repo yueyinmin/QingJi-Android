@@ -16,8 +16,9 @@ import java.util.UUID
  *
  * 谁能写、写成什么、怎么读，全部在这里定，存储层只负责落库：
  *
- * 1. 只有**用户明确说「记住…」**才自动写，标 USER_FACT；聊天内容不会被自动收集；
- * 2. AI 推断只能写成 INFERRED，**没有任何自动升级路径**，必须用户点「确认」；
+ * 1. 用户明确说「记住…」才自动写，标 USER_FACT；
+ * 2. 对话里出现偏好/忌口/目标等长期信息时只生成**记忆候选**，用户确认后才写，不擅自落库；
+ * 3. AI 推断只能写成 INFERRED，**没有任何自动升级路径**，必须用户点「确认」；
  * 3. 注入按任务类别筛选，只给少量、带可信度标签的记忆；
  * 4. 过期/失效/删除都不碰正式业务数据，删除会话也不会动记忆。
  */
@@ -57,6 +58,57 @@ object MemoryManager {
         if (content.length < MIN_CONTENT_CHARS) return null
         if (content.length > MAX_CONTENT_CHARS) content = content.take(MAX_CONTENT_CHARS)
         return ExplicitCandidate(content, detectCategory(content))
+    }
+
+    /**
+     * 长期信息候选：偏好/忌口/目标/习惯类陈述。
+     * 只提议、不落库——调用方展示候选卡，用户确认后走 [captureConfirmedCandidate]。
+     * 提问、记录指令、一次性进食（「中午吃了牛肉面」）不触发，避免候选卡刷屏。
+     */
+    private val CANDIDATE_PATTERNS = listOf(
+        Regex("我(不吃|不能吃|不喝|不能喝|讨厌吃|不喜欢吃|不爱吃|忌口|过敏)"),
+        Regex("我对.{1,12}过敏"),
+        Regex("我(乳糖不耐受|吃素|是素食|不吃肉|不吃辣|不能吃辣)"),
+        Regex("我(喜欢吃|爱吃|偏好|更喜欢)"),
+        Regex("(我的目标是|我想减到|我想增到|目标体重|目标是减|目标是增)"),
+        Regex("我(每周练|每周训练|一般.{0,8}训练|习惯.{0,8}(练|跑|吃|喝))"),
+        Regex("我(不喜欢|讨厌|偏好|更喜欢).{1,20}")
+    )
+
+    fun detectCandidate(text: String): ExplicitCandidate? {
+        val raw = text.trim()
+        if (raw.length < 4 || raw.length > 200) return null
+        if (detectExplicit(raw) != null) return null
+        if (raw.contains("?") || raw.contains("？")) return null
+        if (listOf("帮我记", "记一下", "记录一下", "吃了", "喝了").any { raw.contains(it) } &&
+            !raw.contains("不吃") && !raw.contains("不能吃")) return null
+        if (CANDIDATE_PATTERNS.none { it.containsMatchIn(raw) }) return null
+        var content = raw.trimEnd('。', '.', '！', '!')
+        if (content.length > MAX_CONTENT_CHARS) content = content.take(MAX_CONTENT_CHARS)
+        return ExplicitCandidate(content, detectCategory(content))
+    }
+
+    /** 用户确认记忆候选后写入，标 CONFIRMED / USER_CONFIRMED。重复或该类被关掉时返回 null。 */
+    suspend fun captureConfirmedCandidate(
+        store: MemoryStore,
+        candidate: ExplicitCandidate,
+        sourceRef: String,
+        disabled: Set<MemoryCategory> = emptySet(),
+        now: Long = System.currentTimeMillis(),
+        idFactory: () -> String = { UUID.randomUUID().toString() }
+    ): MemoryRecord? {
+        if (candidate.category in disabled) return null
+        return save(
+            store = store,
+            category = candidate.category,
+            content = candidate.content,
+            truth = MemoryTruth.CONFIRMED,
+            source = MemorySource.USER_CONFIRMED,
+            sourceRef = sourceRef,
+            confidence = null,
+            now = now,
+            idFactory = idFactory
+        )
     }
 
     /** 话题归类：先看目标词，再看训练/饮食词，最后落到偏好。 */

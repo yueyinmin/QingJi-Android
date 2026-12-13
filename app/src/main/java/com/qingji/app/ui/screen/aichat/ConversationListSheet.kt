@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,34 +64,95 @@ fun ConversationListSheet(
     onSelect: (String) -> Unit,
     onRename: (AiConversationSummary) -> Unit,
     onDelete: (AiConversationSummary) -> Unit,
+    onDeleteMany: (List<String>) -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    var selectMode by remember { mutableStateOf(false) }
+    var checkedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     AppBottomSheet(
         title = s("历史会话"),
         subtitle = s("点一条切过去；右边的「⋮」可改名或删除"),
         onDismiss = onDismiss
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            conversations.forEach { conversation ->
-                ConversationRow(
-                    conversation = conversation,
-                    selected = conversation.id == activeId,
-                    canEdit = canEdit,
-                    // 只剩一个会话时不允许删（旧逻辑：至少留一个）
-                    canDelete = conversations.size > 1,
-                    onSelect = { onSelect(conversation.id) },
-                    onRename = { onRename(conversation) },
-                    onDelete = { onDelete(conversation) }
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (conversations.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (!selectMode) {
+                        SheetAction(s("多选删除"), canEdit) { selectMode = true }
+                        Spacer(Modifier.weight(1f))
+                        SheetAction(s("清空全部"), canEdit, DangerRed) {
+                            onDeleteMany(conversations.map { it.id })
+                        }
+                    } else {
+                        SheetAction(s("全选"), canEdit) {
+                            checkedIds = conversations.map { it.id }.toSet()
+                        }
+                        SheetAction(
+                            s("删除所选（") + checkedIds.size + s("）"),
+                            canEdit && checkedIds.isNotEmpty(),
+                            DangerRed
+                        ) { onDeleteMany(checkedIds.toList()) }
+                        Spacer(Modifier.weight(1f))
+                        SheetAction(s("取消"), canEdit) {
+                            selectMode = false
+                            checkedIds = emptySet()
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.size(8.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                conversations.forEach { conversation ->
+                    ConversationRow(
+                        conversation = conversation,
+                        selected = conversation.id == activeId,
+                        canEdit = canEdit,
+                        canDelete = conversations.size > 1,
+                        selectMode = selectMode,
+                        checked = conversation.id in checkedIds,
+                        onToggleChecked = {
+                            checkedIds = if (conversation.id in checkedIds) {
+                                checkedIds - conversation.id
+                            } else {
+                                checkedIds + conversation.id
+                            }
+                        },
+                        onSelect = { onSelect(conversation.id) },
+                        onRename = { onRename(conversation) },
+                        onDelete = { onDelete(conversation) }
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+            }
         }
     }
+}
+
+@Composable
+private fun SheetAction(
+    text: String,
+    enabled: Boolean,
+    color: androidx.compose.ui.graphics.Color = QingJiGreenDark,
+    onClick: () -> Unit
+) {
+    Text(
+        text = text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = if (enabled) color else TextSecondary.copy(alpha = 0.5f),
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp, vertical = 5.dp)
+    )
 }
 
 @Composable
@@ -99,6 +161,9 @@ private fun ConversationRow(
     selected: Boolean,
     canEdit: Boolean,
     canDelete: Boolean,
+    selectMode: Boolean = false,
+    checked: Boolean = false,
+    onToggleChecked: () -> Unit = {},
     onSelect: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit
@@ -109,11 +174,14 @@ private fun ConversationRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(if (selected) QingJiGreenLight else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(enabled = canEdit) { onSelect() }
+            .clickable(enabled = canEdit) { if (selectMode) onToggleChecked() else onSelect() }
             .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (selectMode) {
+            Checkbox(checked = checked, onCheckedChange = { onToggleChecked() }, enabled = canEdit)
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = conversation.title,
@@ -130,7 +198,7 @@ private fun ConversationRow(
                 maxLines = 1
             )
         }
-        Box {
+        if (!selectMode) Box {
             Box(
                 modifier = Modifier
                     .size(36.dp)

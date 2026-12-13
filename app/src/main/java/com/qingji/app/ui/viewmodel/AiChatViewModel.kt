@@ -105,6 +105,9 @@ data class AiChatUiState(
     val hasOlderMessages: Boolean = false,
     /** 刚记住的内容，展示一行提示后自动消失；null = 没有新记忆 */
     val justRemembered: String? = null,
+    /** 记忆候选：偏好/忌口/目标类陈述先提议，用户确认后才存长期记忆；null = 无候选 */
+    val memoryCandidate: MemoryManager.ExplicitCandidate? = null,
+    val memoryCandidateSourceRef: String = "",
     /** 阶段 J：本地规则算出的主动提醒；null = 这次没什么要说的 */
     val nudge: NudgeRecord? = null,
     /** 阶段 D：会话里出现过的提案（PENDING / 已确认 / 已忽略 …）。 */
@@ -948,6 +951,50 @@ class AiChatViewModel private constructor(
         }
     }
 
+    /** 批量删除历史会话（全选/清空）：逐个清任务与会话，当前会话被删则切到剩余或新建。 */
+    fun deleteConversations(ids: List<String>, dropMemories: Boolean = false) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            ids.forEach { id ->
+                taskManager?.let { runCatching { it.clearForConversation(id) } }
+                store.deleteConversation(id, dropMemories)
+            }
+            if (_uiState.value.activeConversationId in ids) {
+                val next = _uiState.value.conversations.firstOrNull { it.id !in ids }
+                if (next != null) selectConversationInternal(next.id)
+                else {
+                    val created = store.createConversation(_uiState.value.context)
+                    selectConversationInternal(created.id)
+                }
+            }
+        }
+    }
+
+    /** 用户确认记忆候选：这时才真正写入长期记忆。 */
+    fun confirmMemoryCandidate() {
+        val candidate = _uiState.value.memoryCandidate ?: return
+        val sourceRef = _uiState.value.memoryCandidateSourceRef
+        _uiState.update { it.copy(memoryCandidate = null, memoryCandidateSourceRef = "") }
+        if (!usesRealStore) return
+        viewModelScope.launch {
+            val record = runCatching {
+                MemoryManager.captureConfirmedCandidate(
+                    store = memoryStore,
+                    candidate = candidate,
+                    sourceRef = sourceRef,
+                    disabled = AiMemoryPrefs.disabled(getApplication())
+                )
+            }.getOrNull()
+            if (record != null) {
+                _uiState.update { it.copy(justRemembered = record.content) }
+            }
+        }
+    }
+
+    fun dismissMemoryCandidate() {
+        _uiState.update { it.copy(memoryCandidate = null, memoryCandidateSourceRef = "") }
+    }
+
     /** 删除确认弹窗用：这段对话一共产生了几条长期记忆。 */
     suspend fun countMemoriesFrom(conversationId: String): Int =
         runCatching { store.countMemoriesFrom(conversationId) }.getOrDefault(0)
@@ -1069,18 +1116,27 @@ class AiChatViewModel private constructor(
                 com.qingji.app.ai.orchestrator.HealthClarification.message(healthIntent)
             } else null
 
-            // 阶段 I：只有用户明说「记住…」才写长期记忆；聊天正文不会被自动收集
+            // 阶段 I：明说「记住…」直接写；偏好/忌口/目标类陈述只生成候选，确认后才存
             if (usesRealStore) {
-                runCatching {
-                    val disabled = AiMemoryPrefs.disabled(getApplication())
+                val disabled = AiMemoryPrefs.disabled(getApplication())
+                val explicit = runCatching {
                     MemoryManager.captureExplicit(
                         store = memoryStore,
                         text = question,
                         sourceRef = userId,
                         disabled = disabled
                     )
-                }.getOrNull()?.let { record ->
-                    _uiState.update { it.copy(justRemembered = record.content) }
+                }.getOrNull()
+                if (explicit != null) {
+                    _uiState.update { it.copy(justRemembered = explicit.content) }
+                } else {
+                    MemoryManager.detectCandidate(question)
+                        ?.takeIf { it.category !in disabled }
+                        ?.let { candidate ->
+                            _uiState.update {
+                                it.copy(memoryCandidate = candidate, memoryCandidateSourceRef = userId)
+                            }
+                        }
                 }
             }
 

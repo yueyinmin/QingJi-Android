@@ -165,6 +165,26 @@ class MemoryManagerTest {
         assertEquals(MemoryCategory.PREFERENCE, MemoryManager.detectCategory("喜欢晚上记录"))
     }
 
+    @Test
+    fun `偏好忌口目标生成候选但不自动落库`() = runTest {
+        val store = FakeStore()
+        val candidate = MemoryManager.detectCandidate("我不吃香菜")
+        assertNotNull(candidate)
+        assertEquals(MemoryCategory.NUTRITION, candidate!!.category)
+        assertNotNull(MemoryManager.detectCandidate("我的目标是减到70公斤"))
+        assertNotNull(MemoryManager.detectCandidate("我对花生过敏"))
+        // 提问与一次性记录不触发
+        assertNull(MemoryManager.detectCandidate("我不吃香菜可以吗？"))
+        assertNull(MemoryManager.detectCandidate("中午吃了牛肉面，帮我记一下"))
+        assertNull(MemoryManager.detectCandidate("记住我不吃香菜"))
+        // 候选本身不写库，确认后才写且标已确认
+        assertEquals(0, store.all().size)
+        val saved = MemoryManager.captureConfirmedCandidate(store, candidate, "msg-1", now = now)
+        assertNotNull(saved)
+        assertEquals(MemoryTruth.CONFIRMED, saved!!.truthType)
+        assertEquals(1, store.all().size)
+    }
+
     // ---------- 写入 ----------
 
     @Test
