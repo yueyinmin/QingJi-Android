@@ -186,7 +186,7 @@ private fun BodyFatSummary(display: com.qingji.app.domain.BodyMetricsCalculator.
     }
 }
 
-/** 右栏：BMI 极简渐变半圆轮盘，中心只留大数字，分级标签在右上角 */
+/** 右栏：BMI 极简渐变轮盘（约 240° 包裹数字），中心只留大数字，分级标签在右上角 */
 @Composable
 private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, profileReady: Boolean) {
     val hasData = profileReady && bmi > 0
@@ -216,7 +216,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         MiniBmiGauge(
             bmi = bmi, categoryColor = categoryColor,
-            width = 152.dp, height = 96.dp, showLabels = true
+            width = 152.dp, height = 112.dp, showLabels = true
         )
     }
     // 轮盘下小字：健康范围与当前差距，正常范围内直接肯定
@@ -271,8 +271,8 @@ private fun WeightLossProgressSection(
 
 
 /**
- * BMI 极简渐变半圆轮盘（定稿）：加粗渐变弧 + 白色圆点标记当前值，
- * 中心只留大数字（分级标签在卡片右上角）；无刻度、无指针。
+ * BMI 极简渐变轮盘：约 240° 加粗渐变弧包裹中心大数字（底部留 120° 缺口），
+ * 白色圆点标记当前值（分级标签在卡片右上角）；无刻度、无指针。
  * Canvas 绘制 lambda 不是 @Composable，主题色先在 Composable 作用域取好。
  */
 @Composable
@@ -280,7 +280,7 @@ internal fun MiniBmiGauge(
     bmi: Double,
     categoryColor: Color,
     width: androidx.compose.ui.unit.Dp = 152.dp,
-    height: androidx.compose.ui.unit.Dp = 96.dp,
+    height: androidx.compose.ui.unit.Dp = 112.dp,
     /** 中心是否显示大数字 */
     showLabels: Boolean = true
 ) {
@@ -295,7 +295,11 @@ internal fun MiniBmiGauge(
         Canvas(modifier = Modifier.size(width = width, height = height)) {
             val stroke = 11.dp.toPx()
             val pad = stroke / 2 + 2.dp.toPx()
-            val radius = (size.width - pad * 2) / 2
+            // 240° 弧：弧端下探到圆心下方 radius/2 处，半径同时受宽高约束不裁切
+            val radius = minOf(
+                (size.width - pad * 2) / 2,
+                (size.height - pad - stroke / 2 - 2.dp.toPx()) / 1.5f
+            )
             val cx = size.width / 2
             val cy = pad + radius
             val arcSize = Size(width = radius * 2, height = radius * 2)
@@ -308,15 +312,15 @@ internal fun MiniBmiGauge(
                         start = Offset(cx - radius, cy),
                         end = Offset(cx + radius, cy)
                     ),
-                    startAngle = 180f,
-                    sweepAngle = 180f,
+                    startAngle = 150f,
+                    sweepAngle = 240f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
                     style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
                 // 白色圆点标记当前值（彩色描边区分底色）
-                val a = Math.toRadians(180.0 + 180.0 * (bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0)
+                val a = Math.toRadians(150.0 + 240.0 * (bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0)
                 val dot = Offset(
                     cx + (radius * kotlin.math.cos(a)).toFloat(),
                     cy + (radius * kotlin.math.sin(a)).toFloat()
@@ -326,8 +330,8 @@ internal fun MiniBmiGauge(
             } else {
                 drawArc(
                     color = track,
-                    startAngle = 180f,
-                    sweepAngle = 180f,
+                    startAngle = 150f,
+                    sweepAngle = 240f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
@@ -341,7 +345,7 @@ internal fun MiniBmiGauge(
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
-                modifier = Modifier.padding(top = 36.dp)
+                modifier = Modifier.padding(top = 24.dp)
             )
         }
     }
