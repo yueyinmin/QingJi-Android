@@ -16,6 +16,28 @@ class RecordContextRouteTest {
     }
 
     @Test
+    fun `所有子页路由都隐藏底栏`() {
+        // 根因回归：TextAiWithContext（餐次卡带上下文进文字 AI 记录）曾漏进
+        // fullScreenRoutes，悬浮底栏盖住保存按钮。以后新增子页路由漏登记
+        // 全屏名单，这里直接红。
+        val root = listOf(
+            File("src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"),
+            File("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
+        ).first { it.exists() }.readText()
+        val routeValues = QingJiRoutes::class.java.fields
+            .filter { it.type == String::class.java }
+            .associate { it.name to (it.get(null) as String) }
+        val subPageRoutes = Regex("""composable\(\s*(?:route\s*=\s*)?QingJiRoutes\.(\w+)""")
+            .findAll(root).map { it.groupValues[1] }.toSet()
+        assertTrue("应扫到子页路由", subPageRoutes.isNotEmpty())
+        val missing = subPageRoutes.filter { name ->
+            routeValues[name] !in QingJiRoutes.fullScreenRoutes
+        }
+        assertTrue("这些子页会误显示底栏：$missing", missing.isEmpty())
+        assertTrue(QingJiRoutes.TextAiWithContext in QingJiRoutes.fullScreenRoutes)
+    }
+
+    @Test
     fun `体重可补历史日期且面板无重复入口`() {
         val weight = File("src/main/java/com/qingji/app/ui/screen/record/WeightScreen.kt").readText()
         assertTrue(weight.contains("RecordDateChip"))

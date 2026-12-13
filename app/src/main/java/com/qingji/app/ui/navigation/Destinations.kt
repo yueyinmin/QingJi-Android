@@ -169,7 +169,7 @@ object QingJiRoutes {
 
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
-        Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, Weight, AiConfig, Profile,
+        Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile,
         ImageRecord, VoiceRecord, Barcode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat,
