@@ -1,0 +1,1285 @@
+# food_id	name	name_en	source_id
+# 轻记标准食物库英文名（Room v6 name_en）：1281 条全量。OmniFood8K 166 条沿用数据集已有英文名，
+# 其余逐条翻译；品牌/地方菜用通行英文名或音译（Zinger burger、Big Mac、Mapo tofu、Roujiamo 等）。
+# 重建资产库：python3 tools/food_import/apply_food_name_en.py --db <food_catalog.db> --schema <6.json>
+100001	米饭（熟）	Cooked rice	CNFCT-APPROX
+100002	糙米饭	Brown rice	CNFCT-APPROX
+100003	杂粮饭	Mixed grain rice	CNFCT-APPROX
+100004	小米饭	Millet rice	CNFCT-APPROX
+100005	糯米饭	Sticky rice	CNFCT-APPROX
+100006	藜麦饭	Quinoa rice	CNFCT-APPROX
+100007	薏米饭	Job's tears rice	CNFCT-APPROX
+100008	荞麦饭	Buckwheat rice	CNFCT-APPROX
+100009	蛋炒饭	Egg fried rice	CNFCT-APPROX
+100010	扬州炒饭	Yangzhou fried rice	CNFCT-APPROX
+100011	酱油炒饭	Soy sauce fried rice	CNFCT-APPROX
+100012	腊肠煲仔饭	Chinese sausage clay pot rice	CNFCT-APPROX
+100013	鸡肉盖浇饭	Chicken rice bowl	CNFCT-APPROX
+100014	咖喱鸡饭	Curry chicken rice	CNFCT-APPROX
+100015	卤肉饭	Braised pork rice	CNFCT-APPROX
+100016	牛肉盖饭	Beef rice bowl	CNFCT-APPROX
+100017	石锅拌饭	Bibimbap	CNFCT-APPROX
+100018	紫菜包饭	Seaweed rice roll	CNFCT-APPROX
+100019	寿司卷	Sushi roll	CNFCT-APPROX
+100020	饭团	Rice ball	CNFCT-APPROX
+100021	粢饭团	Shanghai sticky rice ball	CNFCT-APPROX
+100022	蒸红薯	Steamed sweet potato	CNFCT-APPROX
+100023	烤红薯	Roasted sweet potato	CNFCT-APPROX
+100024	蒸紫薯	Steamed purple sweet potato	CNFCT-APPROX
+100025	蒸山药	Steamed Chinese yam	CNFCT-APPROX
+100026	蒸芋头	Steamed taro	CNFCT-APPROX
+100027	水煮玉米	Boiled corn	CNFCT-APPROX
+100028	糯玉米	Waxy corn	CNFCT-APPROX
+100029	蒸土豆	Steamed potato	CNFCT-APPROX
+100030	土豆泥	Mashed potato	CNFCT-APPROX
+100031	蒸南瓜	Steamed pumpkin	CNFCT-APPROX
+100032	年糕	Rice cake	CNFCT-APPROX
+100033	肉粽	Meat zongzi	CNFCT-APPROX
+100034	豆沙粽	Red bean zongzi	CNFCT-APPROX
+100035	八宝饭	Eight-treasure rice pudding	CNFCT-APPROX
+100036	燕麦片（干）	Oatmeal (dry)	CNFCT-APPROX
+100037	小米（干）	Millet (dry)	CNFCT-APPROX
+100038	大米（干）	Rice (dry)	CNFCT-APPROX
+100039	糯米（干）	Glutinous rice (dry)	CNFCT-APPROX
+100040	玉米面（干）	Cornmeal (dry)	CNFCT-APPROX
+100041	馒头	Steamed bun	CNFCT-APPROX
+100042	花卷	Steamed twisted roll	CNFCT-APPROX
+100043	烙饼	Griddle cake	CNFCT-APPROX
+100044	葱油饼	Scallion pancake	CNFCT-APPROX
+100045	手抓饼	Flaky hand-torn pancake	CNFCT-APPROX
+100046	鸡蛋灌饼	Egg-stuffed pancake	CNFCT-APPROX
+100047	煎饼果子	Jianbing	CNFCT-APPROX
+100048	春饼	Spring pancake	CNFCT-APPROX
+100049	发面饼	Leavened pancake	CNFCT-APPROX
+100050	猪肉馅饼	Pork pie	CNFCT-APPROX
+100051	韭菜盒子	Chive pocket	CNFCT-APPROX
+100052	锅贴	Potstickers	CNFCT-APPROX
+100053	生煎包	Pan-fried pork buns	CNFCT-APPROX
+100054	猪肉包子	Pork bun	CNFCT-APPROX
+100055	素菜包	Vegetable bun	CNFCT-APPROX
+100056	豆沙包	Red bean bun	CNFCT-APPROX
+100057	奶黄包	Custard bun	CNFCT-APPROX
+100058	小笼包	Xiaolongbao	CNFCT-APPROX
+100059	灌汤包	Soup dumpling	CNFCT-APPROX
+100060	烧麦	Shaomai	CNFCT-APPROX
+100061	猪肉水饺	Pork dumplings	CNFCT-APPROX
+100062	韭菜鸡蛋饺	Chive and egg dumplings	CNFCT-APPROX
+100063	虾仁水饺	Shrimp dumplings	CNFCT-APPROX
+100064	蒸饺	Steamed dumplings	CNFCT-APPROX
+100065	馄饨	Wontons	CNFCT-APPROX
+100066	红油抄手	Wontons in chili oil	CNFCT-APPROX
+100067	面条（煮）	Noodles (boiled)	CNFCT-APPROX
+100068	挂面（煮）	Dried noodles (boiled)	CNFCT-APPROX
+100069	手擀面（煮）	Hand-rolled noodles (boiled)	CNFCT-APPROX
+100070	阳春面	Yangchun noodles	CNFCT-APPROX
+100071	番茄鸡蛋面	Tomato and egg noodles	CNFCT-APPROX
+100072	炸酱面	Zhajiang noodles	CNFCT-APPROX
+100073	打卤面	Dalu noodles	CNFCT-APPROX
+100074	担担面	Dandan noodles	CNFCT-APPROX
+100075	牛肉面	Beef noodles	CNFCT-APPROX
+100076	排骨面	Pork rib noodles	CNFCT-APPROX
+100077	重庆小面	Chongqing noodles	CNFCT-APPROX
+100078	热干面	Hot dry noodles	CNFCT-APPROX
+100079	油泼面	Oil-splashed noodles	CNFCT-APPROX
+100080	臊子面	Saozi noodles	CNFCT-APPROX
+100081	烩面	Hui noodles	CNFCT-APPROX
+100082	刀削面	Daoxiao noodles	CNFCT-APPROX
+100083	朝鲜冷面	Korean cold noodles	CNFCT-APPROX
+100084	米线（煮）	Rice noodles (boiled)	CNFCT-APPROX
+100085	酸辣粉	Hot and sour sweet potato noodles	CNFCT-APPROX
+100086	螺蛳粉	Liuzhou river snail rice noodles	CNFCT-APPROX
+100087	桂林米粉	Guilin rice noodles	CNFCT-APPROX
+100088	炒河粉	Stir-fried rice noodles	CNFCT-APPROX
+100089	炒面	Stir-fried noodles	CNFCT-APPROX
+100090	炒米粉	Stir-fried rice vermicelli	CNFCT-APPROX
+100091	方便面（煮）	Instant noodles (cooked)	CNFCT-APPROX
+100092	方便面（面饼）	Instant noodle cake (dry)	CNFCT-APPROX
+100093	意面（煮）	Spaghetti (cooked)	CNFCT-APPROX
+100094	荞麦面（煮）	Buckwheat noodles (cooked)	CNFCT-APPROX
+100095	乌冬面（煮）	Udon noodles (cooked)	CNFCT-APPROX
+100096	番茄炒蛋	Scrambled eggs with tomato	CNFCT-APPROX
+100097	韭菜炒蛋	Scrambled eggs with chives	CNFCT-APPROX
+100098	青椒炒蛋	Scrambled eggs with green pepper	CNFCT-APPROX
+100099	洋葱炒蛋	Scrambled eggs with onion	CNFCT-APPROX
+100100	西葫芦炒蛋	Scrambled eggs with zucchini	CNFCT-APPROX
+100101	木耳炒蛋	Scrambled eggs with wood ear mushrooms	CNFCT-APPROX
+100102	蒜苗炒蛋	Scrambled eggs with garlic sprouts	CNFCT-APPROX
+100103	苦瓜炒蛋	Scrambled eggs with bitter melon	CNFCT-APPROX
+100104	丝瓜炒蛋	Scrambled eggs with luffa	CNFCT-APPROX
+100105	黄瓜炒蛋	Scrambled eggs with cucumber	CNFCT-APPROX
+100106	菠菜炒蛋	Scrambled eggs with spinach	CNFCT-APPROX
+100107	银芽炒蛋	Scrambled eggs with bean sprouts	CNFCT-APPROX
+100108	清炒西兰花	Stir-fried broccoli	CNFCT-APPROX
+100109	蒜蓉西兰花	Garlic broccoli	CNFCT-APPROX
+100110	白灼菜心	Blanched choy sum	CNFCT-APPROX
+100111	蚝油生菜	Lettuce in oyster sauce	CNFCT-APPROX
+100112	蒜蓉油麦菜	Garlic stir-fried Indian lettuce	CNFCT-APPROX
+100113	清炒油麦菜	Stir-fried Indian lettuce	CNFCT-APPROX
+100114	手撕包菜	Hand-torn cabbage	CNFCT-APPROX
+100115	醋溜白菜	Vinegar-braised cabbage	CNFCT-APPROX
+100116	酸辣白菜	Hot and sour cabbage	CNFCT-APPROX
+100117	上汤娃娃菜	Baby cabbage in superior broth	CNFCT-APPROX
+100118	蒜蓉粉丝娃娃菜	Steamed baby cabbage with garlic vermicelli	CNFCT-APPROX
+100119	清炒菠菜	Stir-fried spinach	CNFCT-APPROX
+100120	清炒空心菜	Stir-fried water spinach	CNFCT-APPROX
+100121	腐乳空心菜	Water spinach with fermented tofu	CNFCT-APPROX
+100122	蒜蓉茼蒿	Garlic stir-fried crown daisy	CNFCT-APPROX
+100123	清炒茼蒿	Stir-fried crown daisy	CNFCT-APPROX
+100124	清炒生菜	Stir-fried lettuce	CNFCT-APPROX
+100125	酸辣土豆丝	Hot and sour shredded potato	CNFCT-APPROX
+100126	青椒土豆丝	Stir-fried green pepper with shredded potato	CNFCT-APPROX
+100127	地三鲜	Di san xian (potato, eggplant and pepper)	CNFCT-APPROX
+100128	红烧茄子	Braised eggplant	CNFCT-APPROX
+100129	油焖茄子	Oil-braised eggplant	CNFCT-APPROX
+100130	酱烧茄子	Eggplant in sauce	CNFCT-APPROX
+100131	虎皮青椒	Blistered green peppers	CNFCT-APPROX
+100132	青椒炒香干	Stir-fried green pepper with dried tofu	CNFCT-APPROX
+100133	芹菜炒香干	Stir-fried celery with dried tofu	CNFCT-APPROX
+100134	干煸四季豆	Dry-fried green beans	CNFCT-APPROX
+100135	干煸豆角	Dry-fried yardlong beans	CNFCT-APPROX
+100136	清炒豆角	Stir-fried yardlong beans	CNFCT-APPROX
+100137	清炒荷兰豆	Stir-fried snow peas	CNFCT-APPROX
+100138	松仁玉米	Pine nut corn	CNFCT-APPROX
+100139	香菇油菜	Shiitake mushrooms with bok choy	CNFCT-APPROX
+100140	香菇青菜	Shiitake mushrooms with greens	CNFCT-APPROX
+100141	平菇炒青菜	Oyster mushrooms with greens	CNFCT-APPROX
+100142	木耳炒山药	Wood ear mushrooms with Chinese yam	CNFCT-APPROX
+100143	清炒丝瓜	Stir-fried luffa	CNFCT-APPROX
+100144	清炒冬瓜	Stir-fried winter melon	CNFCT-APPROX
+100145	红烧冬瓜	Braised winter melon	CNFCT-APPROX
+100146	炒豆芽	Stir-fried bean sprouts	CNFCT-APPROX
+100147	醋溜豆芽	Vinegar-braised bean sprouts	CNFCT-APPROX
+100148	清炒藕片	Stir-fried lotus root slices	CNFCT-APPROX
+100149	糖醋藕片	Sweet and sour lotus root slices	CNFCT-APPROX
+100150	油焖春笋	Oil-braised spring bamboo shoots	CNFCT-APPROX
+100151	清炒芦笋	Stir-fried asparagus	CNFCT-APPROX
+100152	白灼芦笋	Blanched asparagus	CNFCT-APPROX
+100153	素炒三丝	Stir-fried three shreds	CNFCT-APPROX
+100154	炒合菜	Stir-fried mixed vegetables	CNFCT-APPROX
+100155	素什锦	Mixed vegetables	CNFCT-APPROX
+100156	酸菜粉条	Pickled cabbage with glass noodles	CNFCT-APPROX
+100157	白菜炖粉条	Cabbage stewed with glass noodles	CNFCT-APPROX
+100158	凉拌黄瓜	Cold cucumber salad	CNFCT-APPROX
+100159	拍黄瓜	Smashed cucumber salad	CNFCT-APPROX
+100160	凉拌木耳	Cold wood ear mushroom salad	CNFCT-APPROX
+100161	凉拌海带丝	Cold kelp salad	CNFCT-APPROX
+100162	凉拌豆腐皮	Cold tofu skin salad	CNFCT-APPROX
+100163	凉拌腐竹	Cold yuba salad	CNFCT-APPROX
+100164	凉拌西红柿	Cold tomato salad	CNFCT-APPROX
+100165	凉拌三丝	Cold three-shred salad	CNFCT-APPROX
+100166	凉拌菠菜	Cold spinach salad	CNFCT-APPROX
+100167	凉拌藕片	Cold lotus root salad	CNFCT-APPROX
+100168	凉拌豆芽	Cold bean sprout salad	CNFCT-APPROX
+100169	凉拌海蜇	Cold jellyfish salad	CNFCT-APPROX
+100170	皮蛋豆腐	Century egg tofu	CNFCT-APPROX
+100171	麻婆豆腐	Mapo tofu	CNFCT-APPROX
+100172	家常豆腐	Home-style tofu	CNFCT-APPROX
+100173	锅塌豆腐	Pan-fried tofu in egg batter	CNFCT-APPROX
+100174	红烧豆腐	Braised tofu	CNFCT-APPROX
+100175	酿豆腐	Stuffed tofu	CNFCT-APPROX
+100176	香煎豆腐	Pan-fried tofu	CNFCT-APPROX
+100177	豆腐炖白菜	Tofu stewed with cabbage	CNFCT-APPROX
+100178	冻豆腐炖白菜	Frozen tofu stewed with cabbage	CNFCT-APPROX
+100179	肉末豆腐	Minced pork tofu	CNFCT-APPROX
+100180	肉末茄子	Minced pork eggplant	CNFCT-APPROX
+100181	蚂蚁上树	Ants climbing a tree	CNFCT-APPROX
+100182	鱼香肉丝	Yuxiang shredded pork	CNFCT-APPROX
+100183	青椒肉丝	Shredded pork with green pepper	CNFCT-APPROX
+100184	京酱肉丝	Shredded pork in sweet bean sauce	CNFCT-APPROX
+100185	木须肉	Moo shu pork	CNFCT-APPROX
+100186	过油肉	Guoyou pork	CNFCT-APPROX
+100187	回锅肉	Twice-cooked pork	CNFCT-APPROX
+100188	水煮肉片	Boiled pork slices in chili oil	CNFCT-APPROX
+100189	麻辣肉片	Mala pork slices	CNFCT-APPROX
+100190	宫保鸡丁	Kung pao chicken	CNFCT-APPROX
+100191	辣子鸡丁	Chongqing spicy chicken	CNFCT-APPROX
+100192	香菇滑鸡	Steamed chicken with shiitake mushrooms	CNFCT-APPROX
+100193	洋葱炒牛肉	Stir-fried beef with onion	CNFCT-APPROX
+100194	黑椒牛柳	Black pepper beef strips	CNFCT-APPROX
+100195	芹菜炒牛肉	Stir-fried beef with celery	CNFCT-APPROX
+100196	尖椒牛柳	Beef strips with chili pepper	CNFCT-APPROX
+100197	葱爆羊肉	Stir-fried lamb with scallions	CNFCT-APPROX
+100198	孜然羊肉	Cumin lamb	CNFCT-APPROX
+100199	洋葱炒羊肉	Stir-fried lamb with onion	CNFCT-APPROX
+100200	蒜苔炒腊肉	Garlic scapes with cured pork	CNFCT-APPROX
+100201	腊肉炒笋	Cured pork with bamboo shoots	CNFCT-APPROX
+100202	香肠炒青椒	Sausage with green pepper	CNFCT-APPROX
+100203	肉末豇豆	Minced pork with yardlong beans	CNFCT-APPROX
+100204	肉末粉丝	Minced pork with vermicelli	CNFCT-APPROX
+100205	肉片炒青椒	Pork slices with green pepper	CNFCT-APPROX
+100206	肉片炒花菜	Pork slices with cauliflower	CNFCT-APPROX
+100207	干锅花菜	Dry pot cauliflower	CNFCT-APPROX
+100208	平菇炒肉	Oyster mushrooms with pork	CNFCT-APPROX
+100209	香菇炒肉片	Shiitake mushrooms with pork slices	CNFCT-APPROX
+100210	木耳炒肉片	Wood ear mushrooms with pork slices	CNFCT-APPROX
+100211	土豆炒肉片	Potato with pork slices	CNFCT-APPROX
+100212	藕片炒肉	Lotus root with pork	CNFCT-APPROX
+100213	芹菜炒肉丝	Celery with shredded pork	CNFCT-APPROX
+100214	胡萝卜炒肉丝	Carrot with shredded pork	CNFCT-APPROX
+100215	榨菜肉丝	Pickled mustard stem with shredded pork	CNFCT-APPROX
+100216	雪里蕻炒肉丝	Pickled greens with shredded pork	CNFCT-APPROX
+100217	豆角炒肉丝	Yardlong beans with shredded pork	CNFCT-APPROX
+100218	蒜苗炒肉	Garlic sprouts with pork	CNFCT-APPROX
+100219	泡椒鸡杂	Chicken giblets with pickled chili	CNFCT-APPROX
+100220	爆炒腰花	Stir-fried pork kidney	CNFCT-APPROX
+100221	猪肝炒青椒	Pork liver with green pepper	CNFCT-APPROX
+100222	韭菜炒猪肝	Chives with pork liver	CNFCT-APPROX
+100223	干煸肥肠	Dry-fried pork intestines	CNFCT-APPROX
+100224	红烧肉	Braised pork belly	CNFCT-APPROX
+100225	东坡肉	Dongpo pork	CNFCT-APPROX
+100226	梅菜扣肉	Pork belly with preserved mustard greens	CNFCT-APPROX
+100227	粉蒸肉	Steamed pork with rice flour	CNFCT-APPROX
+100228	狮子头	Lion's head meatballs	CNFCT-APPROX
+100229	四喜丸子	Four joy meatballs	CNFCT-APPROX
+100230	糖醋里脊	Sweet and sour pork tenderloin	CNFCT-APPROX
+100231	锅包肉	Guobao pork	CNFCT-APPROX
+100232	溜肉段	Crispy pork in sauce	CNFCT-APPROX
+100233	糖醋排骨	Sweet and sour pork ribs	CNFCT-APPROX
+100234	红烧排骨	Braised pork ribs	CNFCT-APPROX
+100235	排骨炖豆角	Pork ribs stewed with yardlong beans	CNFCT-APPROX
+100236	排骨炖土豆	Pork ribs stewed with potato	CNFCT-APPROX
+100237	豉汁蒸排骨	Steamed pork ribs in black bean sauce	CNFCT-APPROX
+100238	土豆炖牛肉	Beef stewed with potato	CNFCT-APPROX
+100239	西红柿炖牛腩	Beef brisket stewed with tomato	CNFCT-APPROX
+100240	萝卜炖牛腩	Beef brisket stewed with radish	CNFCT-APPROX
+100241	红烧牛腩	Braised beef brisket	CNFCT-APPROX
+100242	啤酒鸭	Beer duck	CNFCT-APPROX
+100243	姜母鸭	Ginger duck	CNFCT-APPROX
+100244	红烧鸡翅	Braised chicken wings	CNFCT-APPROX
+100245	可乐鸡翅	Coca-Cola chicken wings	CNFCT-APPROX
+100246	黄焖鸡	Braised chicken	CNFCT-APPROX
+100247	三杯鸡	Three-cup chicken	CNFCT-APPROX
+100248	小鸡炖蘑菇	Chicken stewed with mushrooms	CNFCT-APPROX
+100249	地锅鸡	Diguo chicken	CNFCT-APPROX
+100250	地锅炖	Iron pot stew	CNFCT-APPROX
+100251	铁锅炖鱼	Iron pot stewed fish	CNFCT-APPROX
+100252	大盘鸡	Big plate chicken	CNFCT-APPROX
+100253	辣子鸡	Chongqing spicy chicken	CNFCT-APPROX
+100254	白切鸡	White cut chicken	CNFCT-APPROX
+100255	口水鸡	Mouth-watering chicken	CNFCT-APPROX
+100256	手撕鸡	Hand-shredded chicken	CNFCT-APPROX
+100257	盐焗鸡	Salt-baked chicken	CNFCT-APPROX
+100258	卤鸡腿	Braised chicken drumstick	CNFCT-APPROX
+100259	红烧猪蹄	Braised pork trotters	CNFCT-APPROX
+100260	卤猪蹄	Marinated pork trotters	CNFCT-APPROX
+100261	酱牛肉	Soy-braised beef	CNFCT-APPROX
+100262	卤牛肉	Marinated beef	CNFCT-APPROX
+100263	红烧羊肉	Braised lamb	CNFCT-APPROX
+100264	羊肉炖萝卜	Lamb stewed with radish	CNFCT-APPROX
+100265	清炖羊肉	Clear-stewed lamb	CNFCT-APPROX
+100266	卤鸡爪	Marinated chicken feet	CNFCT-APPROX
+100267	清蒸鲈鱼	Steamed sea bass	CNFCT-APPROX
+100268	剁椒鱼头	Fish head with chopped chili	CNFCT-APPROX
+100269	酸菜鱼	Pickled cabbage fish	CNFCT-APPROX
+100270	水煮鱼	Boiled fish in chili oil	CNFCT-APPROX
+100271	红烧鱼块	Braised fish chunks	CNFCT-APPROX
+100272	糖醋鲤鱼	Sweet and sour carp	CNFCT-APPROX
+100273	红烧带鱼	Braised hairtail	CNFCT-APPROX
+100274	香煎带鱼	Pan-fried hairtail	CNFCT-APPROX
+100275	香煎黄花鱼	Pan-fried yellow croaker	CNFCT-APPROX
+100276	油焖大虾	Oil-braised prawns	CNFCT-APPROX
+100277	白灼虾	Blanched shrimp	CNFCT-APPROX
+100278	蒜蓉粉丝虾	Steamed shrimp with garlic vermicelli	CNFCT-APPROX
+100279	椒盐虾	Salt and pepper shrimp	CNFCT-APPROX
+100280	宫保虾球	Kung pao shrimp	CNFCT-APPROX
+100281	辣炒花蛤	Spicy stir-fried clams	CNFCT-APPROX
+100282	蒜蓉扇贝	Garlic scallops	CNFCT-APPROX
+100283	清蒸扇贝	Steamed scallops	CNFCT-APPROX
+100284	葱爆鱿鱼	Squid with scallions	CNFCT-APPROX
+100285	韭菜炒鱿鱼	Chives with squid	CNFCT-APPROX
+100286	西兰花（生）	Broccoli (raw)	CNFCT-APPROX
+100287	菠菜（生）	Spinach (raw)	CNFCT-APPROX
+100288	大白菜（生）	Napa cabbage (raw)	CNFCT-APPROX
+100289	生菜（生）	Lettuce (raw)	CNFCT-APPROX
+100290	油麦菜（生）	Indian lettuce (raw)	CNFCT-APPROX
+100291	娃娃菜（生）	Baby cabbage (raw)	CNFCT-APPROX
+100292	空心菜（生）	Water spinach (raw)	CNFCT-APPROX
+100293	茼蒿（生）	Crown daisy (raw)	CNFCT-APPROX
+100294	油菜（生）	Bok choy (raw)	CNFCT-APPROX
+100295	黄瓜（生）	Cucumber (raw)	CNFCT-APPROX
+100296	番茄（生）	Tomato (raw)	CNFCT-APPROX
+100297	茄子（生）	Eggplant (raw)	CNFCT-APPROX
+100298	冬瓜（生）	Winter melon (raw)	CNFCT-APPROX
+100299	丝瓜（生）	Luffa (raw)	CNFCT-APPROX
+100300	苦瓜（生）	Bitter melon (raw)	CNFCT-APPROX
+100301	西葫芦（生）	Zucchini (raw)	CNFCT-APPROX
+100302	南瓜（生）	Pumpkin (raw)	CNFCT-APPROX
+100303	土豆（生）	Potato (raw)	CNFCT-APPROX
+100304	胡萝卜（生）	Carrot (raw)	CNFCT-APPROX
+100305	白萝卜（生）	White radish (raw)	CNFCT-APPROX
+100306	山药（生）	Chinese yam (raw)	CNFCT-APPROX
+100307	莲藕（生）	Lotus root (raw)	CNFCT-APPROX
+100308	香菇（鲜）	Shiitake mushrooms (fresh)	CNFCT-APPROX
+100309	平菇（鲜）	Oyster mushrooms (fresh)	CNFCT-APPROX
+100310	金针菇（鲜）	Enoki mushrooms (fresh)	CNFCT-APPROX
+100311	木耳（水发）	Wood ear mushrooms (rehydrated)	CNFCT-APPROX
+100312	玉米笋	Baby corn	CNFCT-APPROX
+100313	毛豆（煮）	Edamame (boiled)	CNFCT-APPROX
+100314	猪里脊（生）	Pork tenderloin (raw)	CNFCT-APPROX
+100315	猪五花肉（生）	Pork belly (raw)	CNFCT-APPROX
+100316	猪瘦肉（生）	Lean pork (raw)	CNFCT-APPROX
+100317	猪排骨（生）	Pork ribs (raw)	CNFCT-APPROX
+100318	猪肝（生）	Pork liver (raw)	CNFCT-APPROX
+100319	猪蹄（生）	Pork trotters (raw)	CNFCT-APPROX
+100320	牛肉（瘦，生）	Lean beef (raw)	CNFCT-APPROX
+100321	牛腩（生）	Beef brisket (raw)	CNFCT-APPROX
+100322	牛排（煎）	Steak (pan-fried)	CNFCT-APPROX
+100323	羊肉（瘦，生）	Lean lamb (raw)	CNFCT-APPROX
+100324	鸡胸肉（煮）	Chicken breast (boiled)	CNFCT-APPROX
+100325	鸡腿（去皮）	Chicken drumstick (skinless)	CNFCT-APPROX
+100326	鸡翅（生）	Chicken wings (raw)	CNFCT-APPROX
+100327	鸭肉（生）	Duck meat (raw)	CNFCT-APPROX
+100328	火腿肠	Ham sausage	CNFCT-APPROX
+100329	培根	Bacon	CNFCT-APPROX
+100330	广式香肠	Cantonese sausage	CNFCT-APPROX
+100331	午餐肉	Luncheon meat	CNFCT-APPROX
+100332	肉松	Pork floss	CNFCT-APPROX
+100333	猪血	Pig blood curd	CNFCT-APPROX
+100334	鸡胗	Chicken gizzard	CNFCT-APPROX
+100335	鲈鱼（生）	Sea bass (raw)	CNFCT-APPROX
+100336	鲫鱼（生）	Crucian carp (raw)	CNFCT-APPROX
+100337	草鱼（生）	Grass carp (raw)	CNFCT-APPROX
+100338	带鱼（生）	Hairtail (raw)	CNFCT-APPROX
+100339	三文鱼	Salmon	CNFCT-APPROX
+100340	黄花鱼（生）	Yellow croaker (raw)	CNFCT-APPROX
+100341	虾仁（生）	Shrimp meat (raw)	CNFCT-APPROX
+100342	基围虾（生）	White shrimp (raw)	CNFCT-APPROX
+100343	花蛤（生）	Clams (raw)	CNFCT-APPROX
+100344	扇贝（生）	Scallops (raw)	CNFCT-APPROX
+100345	生蚝（生）	Oysters (raw)	CNFCT-APPROX
+100346	鱿鱼（生）	Squid (raw)	CNFCT-APPROX
+100347	海参（水发）	Sea cucumber (rehydrated)	CNFCT-APPROX
+100348	海带（水发）	Kelp (rehydrated)	CNFCT-APPROX
+100349	紫菜（干）	Nori seaweed (dried)	CNFCT-APPROX
+100350	海蜇（水发）	Jellyfish (rehydrated)	CNFCT-APPROX
+100351	蟹肉	Crab meat	CNFCT-APPROX
+100352	鱼豆腐	Fish tofu	CNFCT-APPROX
+100353	鸡蛋（生）	Egg (raw)	CNFCT-APPROX
+100354	水煮蛋	Boiled egg	CNFCT-APPROX
+100355	煎蛋	Fried egg	CNFCT-APPROX
+100356	蒸蛋羹	Steamed egg custard	CNFCT-APPROX
+100357	茶叶蛋	Tea egg	CNFCT-APPROX
+100358	咸鸭蛋	Salted duck egg	CNFCT-APPROX
+100359	皮蛋	Century egg	CNFCT-APPROX
+100360	卤蛋	Braised egg	CNFCT-APPROX
+100361	虎皮蛋	Tiger-skin egg	CNFCT-APPROX
+100362	北豆腐	Firm tofu	CNFCT-APPROX
+100363	南豆腐	Soft tofu	CNFCT-APPROX
+100364	内酯豆腐	Silken tofu	CNFCT-APPROX
+100365	豆腐干	Dried tofu	CNFCT-APPROX
+100366	豆腐皮	Tofu skin	CNFCT-APPROX
+100367	腐竹（干）	Yuba (dried)	CNFCT-APPROX
+100368	素鸡	Vegetarian chicken	CNFCT-APPROX
+100369	油豆腐	Fried tofu puffs	CNFCT-APPROX
+100370	臭豆腐（炸）	Stinky tofu (fried)	CNFCT-APPROX
+100371	豆腐脑	Tofu pudding	CNFCT-APPROX
+100372	白粥	Plain congee	CNFCT-APPROX
+100373	小米粥	Millet congee	CNFCT-APPROX
+100374	南瓜粥	Pumpkin congee	CNFCT-APPROX
+100375	红薯粥	Sweet potato congee	CNFCT-APPROX
+100376	杂粮粥	Mixed grain congee	CNFCT-APPROX
+100377	八宝粥	Eight-treasure congee	CNFCT-APPROX
+100378	皮蛋瘦肉粥	Century egg and lean pork congee	CNFCT-APPROX
+100379	燕麦粥	Oatmeal congee	CNFCT-APPROX
+100380	玉米粥	Corn congee	CNFCT-APPROX
+100381	紫菜蛋花汤	Laver and egg drop soup	CNFCT-APPROX
+100382	番茄蛋汤	Tomato egg soup	CNFCT-APPROX
+100383	菠菜蛋花汤	Spinach egg drop soup	CNFCT-APPROX
+100384	冬瓜排骨汤	Winter melon and pork rib soup	CNFCT-APPROX
+100385	玉米排骨汤	Corn and pork rib soup	CNFCT-APPROX
+100386	海带排骨汤	Kelp and pork rib soup	CNFCT-APPROX
+100387	萝卜排骨汤	Radish and pork rib soup	CNFCT-APPROX
+100388	鲫鱼豆腐汤	Crucian carp tofu soup	CNFCT-APPROX
+100389	鸡汤	Chicken soup	CNFCT-APPROX
+100390	老母鸡汤	Old hen soup	CNFCT-APPROX
+100391	香菇鸡汤	Shiitake chicken soup	CNFCT-APPROX
+100392	乌鸡汤	Silkie chicken soup	CNFCT-APPROX
+100393	牛肉汤	Beef soup	CNFCT-APPROX
+100394	羊肉汤	Lamb soup	CNFCT-APPROX
+100395	丸子汤	Meatball soup	CNFCT-APPROX
+100396	青菜豆腐汤	Greens and tofu soup	CNFCT-APPROX
+100397	酸辣汤	Hot and sour soup	CNFCT-APPROX
+100398	胡辣汤	Peppery soup	CNFCT-APPROX
+100399	罗宋汤	Borscht	CNFCT-APPROX
+100400	味噌汤	Miso soup	CNFCT-APPROX
+100401	蘑菇奶油汤	Cream of mushroom soup	CNFCT-APPROX
+100402	西湖牛肉羹	West Lake beef soup	CNFCT-APPROX
+100403	银耳莲子羹	Tremella and lotus seed soup	CNFCT-APPROX
+100404	绿豆汤	Mung bean soup	CNFCT-APPROX
+100405	红豆汤	Red bean soup	CNFCT-APPROX
+100406	酒酿圆子羹	Rice wine glutinous ball soup	CNFCT-APPROX
+100407	苹果	Apple	CNFCT-APPROX
+100408	红富士苹果	Red Fuji apple	CNFCT-APPROX
+100409	梨	Pear	CNFCT-APPROX
+100410	雪梨	Snow pear	CNFCT-APPROX
+100411	香蕉	Banana	CNFCT-APPROX
+100412	橙子	Orange	CNFCT-APPROX
+100413	橘子	Mandarin orange	CNFCT-APPROX
+100414	柚子	Pomelo	CNFCT-APPROX
+100415	柠檬	Lemon	CNFCT-APPROX
+100416	葡萄	Grapes	CNFCT-APPROX
+100417	提子	Table grapes	CNFCT-APPROX
+100418	西瓜	Watermelon	CNFCT-APPROX
+100419	哈密瓜	Hami melon	CNFCT-APPROX
+100420	猕猴桃	Kiwi fruit	CNFCT-APPROX
+100421	芒果	Mango	CNFCT-APPROX
+100422	火龙果	Dragon fruit	CNFCT-APPROX
+100423	菠萝	Pineapple	CNFCT-APPROX
+100424	草莓	Strawberries	CNFCT-APPROX
+100425	蓝莓	Blueberries	CNFCT-APPROX
+100426	樱桃	Cherries	CNFCT-APPROX
+100427	桃子	Peach	CNFCT-APPROX
+100428	油桃	Nectarine	CNFCT-APPROX
+100429	李子	Plum	CNFCT-APPROX
+100430	杏	Apricot	CNFCT-APPROX
+100431	柿子	Persimmon	CNFCT-APPROX
+100432	石榴	Pomegranate	CNFCT-APPROX
+100433	鲜枣	Fresh jujube	CNFCT-APPROX
+100434	荔枝	Lychee	CNFCT-APPROX
+100435	龙眼	Longan	CNFCT-APPROX
+100436	榴莲	Durian	CNFCT-APPROX
+100437	山竹	Mangosteen	CNFCT-APPROX
+100438	椰子肉	Coconut meat	CNFCT-APPROX
+100439	木瓜	Papaya	CNFCT-APPROX
+100440	牛油果	Avocado	CNFCT-APPROX
+100441	无花果	Fig	CNFCT-APPROX
+100442	枇杷	Loquat	CNFCT-APPROX
+100443	杨梅	Bayberry	CNFCT-APPROX
+100444	圣女果	Cherry tomato	CNFCT-APPROX
+100445	全脂牛奶	Whole milk	CNFCT-APPROX
+100446	低脂牛奶	Low-fat milk	CNFCT-APPROX
+100447	脱脂牛奶	Skim milk	CNFCT-APPROX
+100448	无糖酸奶	Unsweetened yogurt	CNFCT-APPROX
+100449	原味酸奶	Plain yogurt	CNFCT-APPROX
+100450	希腊酸奶	Greek yogurt	CNFCT-APPROX
+100451	乳酸菌饮料	Lactic acid bacteria drink	CNFCT-APPROX
+100452	无糖豆浆	Unsweetened soy milk	CNFCT-APPROX
+100453	甜豆浆	Sweet soy milk	CNFCT-APPROX
+100454	鲜榨橙汁	Fresh orange juice	CNFCT-APPROX
+100455	苹果汁	Apple juice	CNFCT-APPROX
+100456	西瓜汁	Watermelon juice	CNFCT-APPROX
+100457	可乐	Cola	CNFCT-APPROX
+100458	无糖可乐	Sugar-free cola	CNFCT-APPROX
+100459	雪碧	Sprite	CNFCT-APPROX
+100460	苏打水	Soda water	CNFCT-APPROX
+100461	矿泉水	Mineral water	CNFCT-APPROX
+100462	绿茶（无糖）	Green tea (unsweetened)	CNFCT-APPROX
+100463	红茶（无糖）	Black tea (unsweetened)	CNFCT-APPROX
+100464	乌龙茶（无糖）	Oolong tea (unsweetened)	CNFCT-APPROX
+100465	蜂蜜柚子茶	Honey pomelo tea	CNFCT-APPROX
+100466	美式咖啡	Americano	CNFCT-APPROX
+100467	拿铁	Latte	CNFCT-APPROX
+100468	卡布奇诺	Cappuccino	CNFCT-APPROX
+100469	珍珠奶茶	Pearl milk tea	CNFCT-APPROX
+100470	奶茶（全糖）	Milk tea (full sugar)	CNFCT-APPROX
+100471	奶茶（无糖）	Milk tea (sugar-free)	CNFCT-APPROX
+100472	柠檬水	Lemon water	CNFCT-APPROX
+100473	蜂蜜水	Honey water	CNFCT-APPROX
+100474	啤酒	Beer	CNFCT-APPROX
+100475	红酒	Red wine	CNFCT-APPROX
+100476	白酒	Baijiu	CNFCT-APPROX
+100477	米酒酿	Sweet rice wine	CNFCT-APPROX
+100478	豆花	Tofu pudding	CNFCT-APPROX
+100479	双皮奶	Double-skin milk	CNFCT-APPROX
+100480	龟苓膏	Guiling jelly	CNFCT-APPROX
+100481	布丁	Pudding	CNFCT-APPROX
+100482	薯片（原味）	Potato chips (original)	CNFCT-APPROX
+100483	薯片（番茄味）	Potato chips (tomato)	CNFCT-APPROX
+100484	薯片（黄瓜味）	Potato chips (cucumber)	CNFCT-APPROX
+100485	薯片（烧烤味）	Potato chips (barbecue)	CNFCT-APPROX
+100486	虾条	Shrimp sticks	CNFCT-APPROX
+100487	虾片（炸）	Prawn crackers (fried)	CNFCT-APPROX
+100488	玉米脆	Corn crisps	CNFCT-APPROX
+100489	米饼	Rice crackers	CNFCT-APPROX
+100490	雪饼	Sweet rice crackers	CNFCT-APPROX
+100491	仙贝	Rice senbei	CNFCT-APPROX
+100492	妙脆角	Bugles	CNFCT-APPROX
+100493	锅巴（麻辣）	Rice crust crisps (spicy)	CNFCT-APPROX
+100494	锅巴（原味）	Rice crust crisps (original)	CNFCT-APPROX
+100495	爆米花（原味）	Popcorn (original)	CNFCT-APPROX
+100496	爆米花（焦糖）	Popcorn (caramel)	CNFCT-APPROX
+100497	薯愿	Baked potato crisps	CNFCT-APPROX
+100498	苏打饼干	Soda crackers	CNFCT-APPROX
+100499	消化饼干	Digestive biscuits	CNFCT-APPROX
+100500	曲奇饼干	Cookies	CNFCT-APPROX
+100501	巧克力饼干	Chocolate cookies	CNFCT-APPROX
+100502	夹心饼干	Sandwich cookies	CNFCT-APPROX
+100503	威化饼干	Wafer biscuits	CNFCT-APPROX
+100504	蛋黄派	Egg yolk pie	CNFCT-APPROX
+100505	巧克力派	Chocolate pie	CNFCT-APPROX
+100506	瑞士卷	Swiss roll	CNFCT-APPROX
+100507	奶油蛋糕	Cream cake	CNFCT-APPROX
+100508	纸杯蛋糕	Cupcake	CNFCT-APPROX
+100509	泡芙	Cream puffs	CNFCT-APPROX
+100510	蛋挞	Egg tart	CNFCT-APPROX
+100511	老婆饼	Wife cake	CNFCT-APPROX
+100512	绿豆糕	Mung bean cake	CNFCT-APPROX
+100513	桃酥	Chinese walnut cookies	CNFCT-APPROX
+100514	沙琪玛	Sachima	CNFCT-APPROX
+100515	莲蓉月饼	Lotus seed mooncake	CNFCT-APPROX
+100516	蛋黄酥	Egg yolk pastry	CNFCT-APPROX
+100517	麻薯	Mochi	CNFCT-APPROX
+100518	铜锣烧	Dorayaki	CNFCT-APPROX
+100519	华夫饼	Waffles	CNFCT-APPROX
+100520	牛奶巧克力	Milk chocolate	CNFCT-APPROX
+100521	黑巧克力	Dark chocolate	CNFCT-APPROX
+100522	白巧克力	White chocolate	CNFCT-APPROX
+100523	巧克力棒	Chocolate bar	CNFCT-APPROX
+100524	巧克力豆	Chocolate beans	CNFCT-APPROX
+100525	酒心巧克力	Liqueur chocolates	CNFCT-APPROX
+100526	口香糖	Chewing gum	CNFCT-APPROX
+100527	硬糖	Hard candy	CNFCT-APPROX
+100528	软糖	Gummy candy	CNFCT-APPROX
+100529	棉花糖	Marshmallow	CNFCT-APPROX
+100530	棒棒糖	Lollipop	CNFCT-APPROX
+100531	牛轧糖	Nougat	CNFCT-APPROX
+100532	太妃糖	Toffee	CNFCT-APPROX
+100533	果冻	Jelly	CNFCT-APPROX
+100534	果汁软糖	Fruit gummies	CNFCT-APPROX
+100535	润喉糖	Throat lozenges	CNFCT-APPROX
+100536	炒花生	Roasted peanuts	CNFCT-APPROX
+100537	水煮花生	Boiled peanuts	CNFCT-APPROX
+100538	五香花生	Five-spice peanuts	CNFCT-APPROX
+100539	葵花籽	Sunflower seeds	CNFCT-APPROX
+100540	西瓜子	Watermelon seeds	CNFCT-APPROX
+100541	南瓜子	Pumpkin seeds	CNFCT-APPROX
+100542	核桃仁	Walnuts	CNFCT-APPROX
+100543	巴旦木	Almonds	CNFCT-APPROX
+100544	杏仁	Apricot kernels	CNFCT-APPROX
+100545	腰果	Cashews	CNFCT-APPROX
+100546	开心果	Pistachios	CNFCT-APPROX
+100547	榛子	Hazelnuts	CNFCT-APPROX
+100548	夏威夷果	Macadamia nuts	CNFCT-APPROX
+100549	松子	Pine nuts	CNFCT-APPROX
+100550	糖炒栗子	Sugar-roasted chestnuts	CNFCT-APPROX
+100551	油炸蚕豆	Fried broad beans	CNFCT-APPROX
+100552	油炸豌豆	Fried peas	CNFCT-APPROX
+100553	混合坚果	Mixed nuts	CNFCT-APPROX
+100554	牛肉干	Beef jerky	CNFCT-APPROX
+100555	猪肉脯	Pork jerky	CNFCT-APPROX
+100556	鸭脖	Duck neck	CNFCT-APPROX
+100557	鸭翅	Duck wings	CNFCT-APPROX
+100558	泡椒凤爪	Chicken feet with pickled chili	CNFCT-APPROX
+100559	鱼干	Dried fish	CNFCT-APPROX
+100560	鱿鱼丝	Shredded squid	CNFCT-APPROX
+100561	烤香肠	Grilled sausage	CNFCT-APPROX
+100562	卤味拼盘	Braised meat platter	CNFCT-APPROX
+100563	鸭舌	Duck tongue	CNFCT-APPROX
+100564	辣条	Spicy gluten strips	CNFCT-APPROX
+100565	素牛筋	Vegetarian beef tendon	CNFCT-APPROX
+100566	麻辣豆干	Spicy dried tofu	CNFCT-APPROX
+100567	魔芋爽	Spicy konjac snack	CNFCT-APPROX
+100568	五香豆干	Five-spice dried tofu	CNFCT-APPROX
+100569	手撕素肉	Hand-torn vegetarian meat	CNFCT-APPROX
+100570	葡萄干	Raisins	CNFCT-APPROX
+100571	红枣干	Dried red dates	CNFCT-APPROX
+100572	桂圆干	Dried longan	CNFCT-APPROX
+100573	芒果干	Dried mango	CNFCT-APPROX
+100574	猕猴桃干	Dried kiwi	CNFCT-APPROX
+100575	苹果干	Dried apple	CNFCT-APPROX
+100576	香蕉干	Dried banana	CNFCT-APPROX
+100577	蔓越莓干	Dried cranberries	CNFCT-APPROX
+100578	蓝莓干	Dried blueberries	CNFCT-APPROX
+100579	山楂片	Hawthorn slices	CNFCT-APPROX
+100580	果丹皮	Hawthorn roll	CNFCT-APPROX
+100581	话梅	Preserved plums	CNFCT-APPROX
+100582	陈皮	Dried tangerine peel	CNFCT-APPROX
+100583	杏干	Dried apricots	CNFCT-APPROX
+100584	柿饼	Dried persimmon	CNFCT-APPROX
+100585	无花果干	Dried figs	CNFCT-APPROX
+100586	香草冰淇淋	Vanilla ice cream	CNFCT-APPROX
+100587	巧克力冰淇淋	Chocolate ice cream	CNFCT-APPROX
+100588	牛奶雪糕	Milk ice pop	CNFCT-APPROX
+100589	豆沙雪糕	Red bean ice pop	CNFCT-APPROX
+100590	水果冰棍	Fruit popsicle	CNFCT-APPROX
+100591	甜筒	Ice cream cone	CNFCT-APPROX
+100592	圣代	Sundae	CNFCT-APPROX
+100593	冰沙	Shaved ice	CNFCT-APPROX
+100594	炒酸奶	Fried yogurt	CNFCT-APPROX
+100595	酸奶块	Yogurt bites	CNFCT-APPROX
+100596	慕斯蛋糕	Mousse cake	CNFCT-APPROX
+100597	提拉米苏	Tiramisu	CNFCT-APPROX
+100598	芝士蛋糕	Cheesecake	CNFCT-APPROX
+100599	冰淇淋蛋糕	Ice cream cake	CNFCT-APPROX
+100600	棒棒冰	Ice pop	CNFCT-APPROX
+100601	珍珠冰激凌	Pearl ice cream	CNFCT-APPROX
+100602	牛肉汉堡	Beef burger	CNFCT-APPROX
+100603	鸡肉汉堡	Chicken burger	CNFCT-APPROX
+100604	芝士汉堡	Cheeseburger	CNFCT-APPROX
+100605	麦辣鸡腿堡	Spicy chicken burger	CNFCT-APPROX
+100606	巨无霸	Big Mac	CNFCT-APPROX
+100607	鸡肉卷	Chicken wrap	CNFCT-APPROX
+100608	薯条（中份）	French fries (medium)	CNFCT-APPROX
+100609	薯格	Waffle fries	CNFCT-APPROX
+100610	洋葱圈	Onion rings	CNFCT-APPROX
+100611	炸鸡（原味）	Fried chicken (original)	CNFCT-APPROX
+100612	炸鸡（香辣）	Fried chicken (spicy)	CNFCT-APPROX
+100613	鸡块（6 块）	Chicken nuggets (6 pieces)	CNFCT-APPROX
+100614	炸鸡翅	Fried chicken wings	CNFCT-APPROX
+100615	芝士披萨	Cheese pizza	CNFCT-APPROX
+100616	培根披萨	Bacon pizza	CNFCT-APPROX
+100617	热狗	Hot dog	CNFCT-APPROX
+100618	火腿三明治	Ham sandwich	CNFCT-APPROX
+100619	鸡肉沙拉	Chicken salad	CNFCT-APPROX
+100620	麻辣烫（清汤）	Malatang (clear broth)	CNFCT-APPROX
+100621	麻辣烫（麻酱）	Malatang (sesame sauce)	CNFCT-APPROX
+100622	沙县拌面	Shaxian noodles	CNFCT-APPROX
+100623	沙县蒸饺	Shaxian steamed dumplings	CNFCT-APPROX
+100624	黄焖鸡米饭	Braised chicken rice	CNFCT-APPROX
+100625	隆江猪脚饭	Longjiang pork trotter rice	CNFCT-APPROX
+100626	酸菜鱼饭	Pickled cabbage fish rice	CNFCT-APPROX
+100627	鱼香肉丝盖饭	Yuxiang shredded pork rice	CNFCT-APPROX
+100628	外卖炒饭	Takeaway fried rice	CNFCT-APPROX
+100629	肉夹馍	Roujiamo	CNFCT-APPROX
+100630	凉皮	Liangpi	CNFCT-APPROX
+100631	烤冷面	Grilled cold noodles	CNFCT-APPROX
+100632	炸串（平均）	Deep-fried skewers (average)	CNFCT-APPROX
+100633	生煎（外卖）	Pan-fried buns (takeaway)	CNFCT-APPROX
+100634	酸辣粉（外卖）	Hot and sour noodles (takeaway)	CNFCT-APPROX
+100635	植物油	Vegetable oil	CNFCT-APPROX
+100636	橄榄油	Olive oil	CNFCT-APPROX
+100637	猪油	Lard	CNFCT-APPROX
+100638	黄油	Butter	CNFCT-APPROX
+100639	白砂糖	Granulated sugar	CNFCT-APPROX
+100640	蜂蜜	Honey	CNFCT-APPROX
+100641	食盐	Salt	CNFCT-APPROX
+100642	生抽	Light soy sauce	CNFCT-APPROX
+100643	老抽	Dark soy sauce	CNFCT-APPROX
+100644	香醋	Aromatic vinegar	CNFCT-APPROX
+100645	蚝油	Oyster sauce	CNFCT-APPROX
+100646	番茄酱	Ketchup	CNFCT-APPROX
+100647	沙拉酱	Salad dressing	CNFCT-APPROX
+100648	蛋黄酱	Mayonnaise	CNFCT-APPROX
+100649	辣椒油	Chili oil	CNFCT-APPROX
+100650	芝麻酱	Sesame paste	CNFCT-APPROX
+100651	花生酱	Peanut butter	CNFCT-APPROX
+100652	豆瓣酱	Doubanjiang	CNFCT-APPROX
+100653	淀粉	Starch	CNFCT-APPROX
+100654	料酒	Cooking wine	CNFCT-APPROX
+100655	麻婆豆腐	Mapo tofu	OmniFood8K
+100656	青椒豆腐	Green pepper with tofu	OmniFood8K
+100657	青椒土豆片	Stir-fried green pepper with potato slices	OmniFood8K
+100658	小葱拌豆腐	Tofu with scallion	OmniFood8K
+100659	西红柿炒鸡蛋	Scrambled eggs with tomato	OmniFood8K
+100660	青椒火腿肠	Stir-fried green pepper with sausage	OmniFood8K
+100661	青椒土豆丝	Stir-fried green pepper with shredded potato	OmniFood8K
+100662	黄瓜鸡蛋	Cucumber with egg	OmniFood8K
+100663	黄瓜火腿肠	Cucumber with sausage	OmniFood8K
+100664	醋溜土豆丝	Hot and sour shredded potato	OmniFood8K
+100665	青椒炒肉	Stir-fried green pepper with meat	OmniFood8K
+100666	肉末茄子	Minced meat with eggplant	OmniFood8K
+100667	土豆肉丝	Shredded pork with potato	OmniFood8K
+100668	青椒茄子	Stir-fried green pepper with eggplant	OmniFood8K
+100669	青椒煎蛋	Pan-fried egg with green pepper	OmniFood8K
+100670	清炒空心菜	Stir-fried water spinach	OmniFood8K
+100671	荷包蛋	Fried egg	OmniFood8K
+100672	蛋炒饭	Egg fried rice	OmniFood8K
+100673	凉拌黄瓜	Cold cucumber salad	OmniFood8K
+100674	紫菜蛋花汤	Laver and egg drop soup	OmniFood8K
+100675	豌豆炒玉米	Stir-fried peas with corn	OmniFood8K
+100676	清炒玉米粒	Stir-fried corn kernels	OmniFood8K
+100677	清炒胡萝卜片	Stir-fried carrot slices	OmniFood8K
+100678	清炒花菜	Stir-fried cauliflower	OmniFood8K
+100679	清炒藕片	Stir-fried lotus root slices	OmniFood8K
+100680	清炒豆角	Stir-fried long beans	OmniFood8K
+100681	清炒豆芽	Stir-fried bean sprouts	OmniFood8K
+100682	豌豆火腿肠	Peas with sausage	OmniFood8K
+100683	清炒生菜	Stir-fried lettuce	OmniFood8K
+100684	青椒炒鸡蛋	Stir-fried green pepper with egg	OmniFood8K
+100685	胡萝卜丝炒肉	Stir-fried shredded carrot with meat	OmniFood8K
+100686	水煮花生	Boiled peanuts	OmniFood8K
+100687	蒜薹炒肉	Stir-fried garlic scapes with meat	OmniFood8K
+100688	肉沫玉米粒	Minced meat with corn kernels	OmniFood8K
+100689	芹菜炒肉	Stir-fried celery with meat	OmniFood8K
+100690	炒山药	Stir-fried Chinese yam	OmniFood8K
+100691	小葱炒鸡蛋	Stir-fried scallion with egg	OmniFood8K
+100692	苦瓜炒鸡蛋	Stir-fried bitter melon with egg	OmniFood8K
+100693	清炒油菜	Stir-fried bok choy	OmniFood8K
+100694	清炒上海青	Stir-fried Shanghai bok choy	OmniFood8K
+100695	豆荚炒肉	Stir-fried pea pods with meat	OmniFood8K
+100696	香菇肉丝	Stir-fried shiitake mushroom with shredded pork	OmniFood8K
+100697	韭菜鸡蛋	Chinese chives with egg	OmniFood8K
+100698	清炒苣菜	Stir-fried endive	OmniFood8K
+100699	清炒藕丁	Stir-fried diced lotus root	OmniFood8K
+100700	蒜苗炒肉	Stir-fried garlic sprouts with meat	OmniFood8K
+100701	丝瓜鸡蛋	Sponge gourd with egg	OmniFood8K
+100702	清炒西葫芦	Stir-fried zucchini	OmniFood8K
+100703	清炒毛豆	Stir-fried shelled edamame	OmniFood8K
+100704	西红柿鸡蛋汤	Tomato and egg soup	OmniFood8K
+100705	清炒苦瓜	Stir-fried bitter melon	OmniFood8K
+100706	清炒小南瓜片	Stir-fried small pumpkin slices	OmniFood8K
+100707	南瓜丝炒肉	Stir-fried shredded pumpkin with meat	OmniFood8K
+100708	清炒香干	Stir-fried firm tofu	OmniFood8K
+100709	清炒竹笋	Stir-fried bamboo shoots	OmniFood8K
+100710	竹笋炒肉	Stir-fried bamboo shoots with meat	OmniFood8K
+100711	千张炒红椒	Stir-fried tofu sheets with red pepper	OmniFood8K
+100712	炒西红柿	Stir-fried tomato	OmniFood8K
+100713	清炒韭菜	Stir-fried Chinese chives	OmniFood8K
+100714	豆角炒肉	Stir-fried long beans with meat	OmniFood8K
+100715	宫保鸡丁	Kung Pao chicken	OmniFood8K
+100716	花菜炒肉	Stir-fried cauliflower with meat	OmniFood8K
+100717	丝瓜肉沫	Sponge gourd with minced meat	OmniFood8K
+100718	胡萝卜丝炒千张	Stir-fried shredded carrot with tofu sheets	OmniFood8K
+100719	炒红肠	Stir-fried red sausage	OmniFood8K
+100720	清炒茭白	Stir-fried water bamboo	OmniFood8K
+100721	茭白炒肉	Stir-fried water bamboo with meat	OmniFood8K
+100722	炒杏鲍菇	Stir-fried king oyster mushroom	OmniFood8K
+100723	杏鲍菇炒肉	Stir-fried king oyster mushroom with meat	OmniFood8K
+100724	炒窝瓜	Stir-fried squash	OmniFood8K
+100725	窝瓜炒肉	Stir-fried squash with meat	OmniFood8K
+100726	炒秋葵	Stir-fried okra	OmniFood8K
+100727	青椒红肠	Green pepper with red sausage	OmniFood8K
+100728	青椒炒蛋	Stir-fried green pepper with egg	OmniFood8K
+100729	洋葱炒蛋	Stir-fried onion with egg	OmniFood8K
+100730	茴香鸡蛋	Fennel with egg	OmniFood8K
+100731	炒紫甘蓝	Stir-fried purple cabbage	OmniFood8K
+100732	炒包菜	Stir-fried cabbage	OmniFood8K
+100733	炒莴苣	Stir-fried celtuce	OmniFood8K
+100734	莴苣炒肉	Stir-fried celtuce with meat	OmniFood8K
+100735	肉沫冬瓜	Minced meat with wax gourd	OmniFood8K
+100736	炒西兰花	Stir-fried broccoli	OmniFood8K
+100737	炒黄花菜	Stir-fried daylily	OmniFood8K
+100738	清炒老南瓜片	Stir-fried old pumpkin slices	OmniFood8K
+100739	炒花甲	Stir-fried clams	OmniFood8K
+100740	清蒸基围虾	Steamed prawns	OmniFood8K
+100741	清炒菠菜	Stir-fried spinach	OmniFood8K
+100742	折耳根炒肉	Stir-fried fish mint with meat	OmniFood8K
+100743	红椒炒鸡胸肉	Stir-fried red pepper with chicken breast	OmniFood8K
+100744	皮蛋	Century egg	OmniFood8K
+100745	清炒平菇	Stir-fried oyster mushroom	OmniFood8K
+100746	清炒白萝卜	Stir-fried white radish	OmniFood8K
+100747	西兰花炒火腿肠	Stir-fried broccoli with sausage	OmniFood8K
+100748	清炒金针菇	Stir-fried enoki mushroom	OmniFood8K
+100749	百合炒肉	Stir-fried lily bulb with meat	OmniFood8K
+100750	清炒荠菜	Stir-fried shepherd’s purse	OmniFood8K
+100751	清炒豌豆苗	Stir-fried pea shoots	OmniFood8K
+100752	清炒鹌鹑蛋	Stir-fried quail eggs	OmniFood8K
+100753	干煸四季豆	Dry-fried green beans	OmniFood8K
+100754	清炒南瓜尖	Stir-fried pumpkin shoots	OmniFood8K
+100755	炒芋头	Stir-fried taro	OmniFood8K
+100756	粉丝肉沫	Vermicelli with minced meat	OmniFood8K
+100757	香煎鸡翅	Pan-fried chicken wings	OmniFood8K
+100758	凉拌海带结	Cold kelp knot salad	OmniFood8K
+100759	清炒海鲜菇	Stir-fried seafood mushroom	OmniFood8K
+100760	腐竹红辣椒	Dried bean curd sticks with red chili pepper	OmniFood8K
+100761	腐竹炒肉	Stir-fried dried bean curd sticks with meat	OmniFood8K
+100762	芹菜牛肉	Celery with beef	OmniFood8K
+100763	煎排骨	Pan-fried pork ribs	OmniFood8K
+100764	红椒豆皮	Red pepper with tofu skin	OmniFood8K
+100765	油炸花生	Deep-fried peanuts	OmniFood8K
+100766	水煮玉米	Boiled corn	OmniFood8K
+100767	韭黄炒蛋	Stir-fried yellow chives with egg	OmniFood8K
+100768	香煎鸡爪	Pan-fried chicken feet	OmniFood8K
+100769	香煎鸡腿	Pan-fried chicken leg	OmniFood8K
+100770	香煎白条鱼	Pan-fried white fish	OmniFood8K
+100771	清炒白豆角	Stir-fried white beans	OmniFood8K
+100772	清炒南瓜花	Stir-fried pumpkin flower	OmniFood8K
+100773	清炒豆泡	Stir-fried fried tofu puff	OmniFood8K
+100774	清炒包浆豆腐	Stir-fried tofu in fermented sauce	OmniFood8K
+100775	清炒油菜尖	Stir-fried rapeseed sprouts	OmniFood8K
+100776	蕨菜炒肉	Stir-fried bracken with meat	OmniFood8K
+100777	面条	Noodles	OmniFood8K
+100778	清炒炸猪皮	Stir-fried fried pork rind	OmniFood8K
+100779	蒸蛋	Steamed egg	OmniFood8K
+100780	清炒次菇	Stir-fried mushroom	OmniFood8K
+100781	青椒炒素鸡	Stir-fried green pepper with vegetarian chicken	OmniFood8K
+100782	清炒猪血	Stir-fried pig blood curd	OmniFood8K
+100783	芹菜虾仁	Celery with shrimp	OmniFood8K
+100784	清炒娃娃菜	Stir-fried baby napa cabbage	OmniFood8K
+100785	凉拌海带丝	Cold shredded kelp salad	OmniFood8K
+100786	清炒羽衣甘蓝	Stir-fried kale	OmniFood8K
+100787	青椒豆干	Green pepper with dried tofu	OmniFood8K
+100788	清炒木耳	Stir-fried black fungus	OmniFood8K
+100789	凉拌海白菜	Cold sea lettuce salad	OmniFood8K
+100790	魔芋青椒	Konjac with green pepper	OmniFood8K
+100791	香煎千叶豆腐	Pan-fried thousand-layer tofu	OmniFood8K
+100792	虾仁鸡蛋	Shrimp with egg	OmniFood8K
+100793	炒酥肉	Stir-fried crispy pork	OmniFood8K
+100794	香煎鸡翅尖	Pan-fried chicken wing tips	OmniFood8K
+100795	红烧鱼	Braised fish	OmniFood8K
+100796	李子	Plum	OmniFood8K
+100797	毛桃	Peach	OmniFood8K
+100798	红李子	Red plum	OmniFood8K
+100799	苹果	Apple	OmniFood8K
+100800	梨子	Pear	OmniFood8K
+100801	香蕉	Banana	OmniFood8K
+100802	火龙果	Dragon fruit	OmniFood8K
+100803	贵妃芒	Mango	OmniFood8K
+100804	无花果	Fig	OmniFood8K
+100805	西瓜	Watermelon	OmniFood8K
+100806	猕猴桃	Kiwifruit	OmniFood8K
+100807	百香果	Passion fruit	OmniFood8K
+100808	枣	Jujube	OmniFood8K
+100809	小芒果	Small mango	OmniFood8K
+100810	油桃	Nectarine	OmniFood8K
+100811	葡萄	Grape	OmniFood8K
+100812	橘子	Mandarin	OmniFood8K
+100813	橙子	Orange	OmniFood8K
+100814	蓝莓	Blueberry	OmniFood8K
+100815	小番茄	Cherry tomato	OmniFood8K
+100816	山竹	Mangosteen	OmniFood8K
+100817	桂圆	Longan	OmniFood8K
+100818	紫提	Purple grape	OmniFood8K
+100819	荔枝	Lychee	OmniFood8K
+100820	米饭	Cooked rice	OmniFood8K
+200001	Q 弹虾滑馄饨	Springy shrimp paste wontons	laoxiangji
+200002	五彩鸡丝拌面	Colorful shredded chicken noodles	laoxiangji
+200003	大大大块牛腩面	Extra-large beef brisket noodles	laoxiangji
+200004	大排面	Pork chop noodles	laoxiangji
+200005	大盘肥肠鸡手工面	Big plate pork intestine and chicken hand-made noodles	laoxiangji
+200006	姬松茸菌子鸡汤面	Matsutake mushroom chicken soup noodles	laoxiangji
+200007	杂粮饭	Mixed grain rice	laoxiangji
+200008	泡椒鸡杂面	Chicken giblet noodles with pickled chili	laoxiangji
+200009	浓香整块鸡汤面	Rich whole chicken soup noodles	laoxiangji
+200010	炸鸡腿时蔬面	Fried chicken drumstick and seasonal vegetable noodles	laoxiangji
+200011	特色鸡汤馄饨	Signature chicken soup wontons	laoxiangji
+200012	番茄鸡蛋面	Tomato and egg noodles	laoxiangji
+200013	砂锅荠菜鲜肉馄饨	Clay pot shepherd's purse and pork wontons	laoxiangji
+200014	笋子鸡丁盖饭（包菜版）	Bamboo shoot and diced chicken rice (cabbage)	laoxiangji
+200015	笋子鸡丁盖饭（菜苔版）	Bamboo shoot and diced chicken rice (caitai)	laoxiangji
+200016	米饭	Rice	laoxiangji
+200017	素面	Plain noodles	laoxiangji
+200018	紫薯杂粮饭	Purple sweet potato mixed grain rice	laoxiangji
+200019	红米糙米红薯饭	Red rice, brown rice and sweet potato rice	laoxiangji
+200020	老母鸡汤面	Old hen soup noodles	laoxiangji
+200021	老鸡扬米面	Old chicken rice noodles	laoxiangji
+200022	肥西老母鸡汤面	Feixi old hen soup noodles	laoxiangji
+200023	西红柿炒鸡蛋盖饭	Scrambled eggs with tomato rice	laoxiangji
+200024	阳春面	Yangchun noodles	laoxiangji
+200025	雪菜肉丝面	Pickled greens and shredded pork noodles	laoxiangji
+200026	香菇鸡汤面	Shiitake chicken soup noodles	laoxiangji
+200027	香辣牛肉面	Spicy beef noodles	laoxiangji
+200028	香辣牛腩面	Spicy beef brisket noodles	laoxiangji
+200029	香辣鸡丁拌面	Spicy diced chicken noodles	laoxiangji
+200030	鱼香肉丝盖饭（包菜版）	Yuxiang shredded pork rice (cabbage)	laoxiangji
+200031	鱼香肉丝盖饭（菜苔版）	Yuxiang shredded pork rice (caitai)	laoxiangji
+200032	鸡杂手擀面	Chicken giblet hand-rolled noodles	laoxiangji
+200033	凉拌莴笋丝	Cold shredded lettuce stem salad	laoxiangji
+200034	口水鸡	Mouth-watering chicken	laoxiangji
+200035	柠檬凤爪	Lemon chicken feet	laoxiangji
+200036	西芹花生米	Celery with peanuts	laoxiangji
+200037	卤大排	Braised pork chop	laoxiangji
+200038	卤方干	Braised dried tofu	laoxiangji
+200039	卤翅根	Braised chicken drumettes	laoxiangji
+200040	卤肉肠	Braised meat sausage	laoxiangji
+200041	卤鸡爪	Braised chicken feet	laoxiangji
+200042	卤鸡腿	Braised chicken drumstick	laoxiangji
+200043	咸蛋黄狮子头（卤制版）	Salted egg yolk lion's head meatball (braised)	laoxiangji
+200044	嗨嗨桶（红油串串）	Hi bucket skewers in chili oil	laoxiangji
+200045	把子肉	Bazi pork	laoxiangji
+200046	海带结	Kelp knots	laoxiangji
+200047	薄皮青椒	Thin-skinned green pepper	laoxiangji
+200048	包子	Bun	laoxiangji
+200049	奶黄鸡包	Custard chicken bun	laoxiangji
+200050	小米南瓜粥	Millet pumpkin congee	laoxiangji
+200051	手工春卷	Handmade spring rolls	laoxiangji
+200052	手工烧麦	Handmade shaomai	laoxiangji
+200053	水煮蛋	Boiled egg	laoxiangji
+200054	牛肉盒	Beef pocket	laoxiangji
+200055	现炸大油条	Freshly fried youtiao	laoxiangji
+200056	现熬豆粥	Freshly cooked bean congee	laoxiangji
+200057	白米粥	White rice congee	laoxiangji
+200058	皮蛋瘦肉粥	Century egg and lean pork congee	laoxiangji
+200059	粢饭糕	Cifangao rice cake	laoxiangji
+200060	糍糕	Cigao rice cake	laoxiangji
+200061	糯米杂谷饭团（奥尔良鸡肉馅）	Sticky mixed grain rice ball (New Orleans chicken)	laoxiangji
+200062	老面小笼包	Old-dough xiaolongbao	laoxiangji
+200063	老面馒头	Old-dough steamed bun	laoxiangji
+200064	花卷	Steamed twisted roll	laoxiangji
+200065	茶叶蛋	Tea egg	laoxiangji
+200066	荠菜鲜肉蒸饺	Steamed shepherd's purse and pork dumplings	laoxiangji
+200067	葱香酱肉包	Scallion soy pork bun	laoxiangji
+200068	蔬菜鸡蛋卷饼	Vegetable egg wrap	laoxiangji
+200069	蛋饼	Egg pancake	laoxiangji
+200070	赤豆糊元宵	Red bean paste yuanxiao	laoxiangji
+200071	酥皮萝卜丝馅饼	Crispy shredded radish pie	laoxiangji
+200072	饭团	Rice ball	laoxiangji
+200073	馒头	Steamed bun	laoxiangji
+200074	香脆土豆丝饼	Crispy shredded potato pancake	laoxiangji
+200075	香脆春卷	Crispy spring rolls	laoxiangji
+200076	香菇猪肉烧麦	Shiitake pork shaomai	laoxiangji
+200077	香菇青菜包（菠菜面皮）	Shiitake greens bun (spinach dough)	laoxiangji
+200078	香酥牛肉饼	Crispy beef pie	laoxiangji
+200079	鸡丝沙汤	Shredded chicken sha soup	laoxiangji
+200080	鸡汁汤包	Chicken broth soup dumpling	laoxiangji
+200081	鸡汁辣糊汤	Spicy chicken broth soup	laoxiangji
+200082	黑全麦鸡丁包	Black whole wheat diced chicken bun	laoxiangji
+200083	山药莲子鸡汤	Chinese yam and lotus seed chicken soup	laoxiangji
+200084	竹荪鹿茸菇鸡汤	Bamboo fungus and velvet mushroom chicken soup	laoxiangji
+200085	老鸡汤	Old chicken soup	laoxiangji
+200086	肥西老母鸡汤	Feixi old hen soup	laoxiangji
+200087	菌菇鸡汤	Mushroom chicken soup	laoxiangji
+200088	金牌老母鸡汤	Gold medal old hen soup	laoxiangji
+200089	什锦蛋炒饭	Mixed egg fried rice	laoxiangji
+200090	农家小炒肉（玉耳版本）	Farmhouse stir-fried pork (jade ear mushroom)	laoxiangji
+200091	农家小炒肉（玉耳版本）	Farmhouse stir-fried pork (jade ear mushroom)	laoxiangji
+200092	农家小炒肉（鸡蛋干版本）	Farmhouse stir-fried pork (egg tofu)	laoxiangji
+200093	农家小炒肉（鸡蛋干版本）	Farmhouse stir-fried pork (egg tofu)	laoxiangji
+200094	剁椒木耳炒鸡蛋	Scrambled eggs with chopped chili and wood ear mushrooms	laoxiangji
+200095	包菜炒鸡蛋	Cabbage scrambled eggs	laoxiangji
+200096	外婆菜炒鸡蛋	Preserved vegetables scrambled eggs	laoxiangji
+200097	宫保鸡丁	Kung pao chicken	laoxiangji
+200098	家常土豆片	Home-style potato slices	laoxiangji
+200099	家常小炒	Home-style stir-fry	laoxiangji
+200100	小炒河虾	Stir-fried river shrimp	laoxiangji
+200101	小炒脆笋	Stir-fried crispy bamboo shoots	laoxiangji
+200102	小炒花菜	Stir-fried cauliflower	laoxiangji
+200103	小炒面筋	Stir-fried wheat gluten	laoxiangji
+200104	小炒香干	Stir-fried dried tofu	laoxiangji
+200105	小炒鸡丁	Stir-fried diced chicken	laoxiangji
+200106	小炒黄牛肉	Stir-fried yellow beef	laoxiangji
+200107	山药炒木耳	Chinese yam with wood ear mushrooms	laoxiangji
+200108	毛豆烧土鸡	Edamame braised free-range chicken	laoxiangji
+200109	油渣大白菜	Napa cabbage with pork cracklings	laoxiangji
+200110	清炒春菜	Stir-fried spring greens	laoxiangji
+200111	清炒毛白菜	Stir-fried baby bok choy	laoxiangji
+200112	清炒油麦菜	Stir-fried Indian lettuce	laoxiangji
+200113	清炒莴笋片	Stir-fried lettuce stem slices	laoxiangji
+200114	清炒菜心	Stir-fried choy sum	laoxiangji
+200115	清炒西兰花	Stir-fried broccoli	laoxiangji
+200116	清炒青菜	Stir-fried greens	laoxiangji
+200117	爆炒牛肉	Stir-fried beef	laoxiangji
+200118	生炒上海青	Stir-fried Shanghai bok choy	laoxiangji
+200119	笋子烧肉	Bamboo shoots braised with pork	laoxiangji
+200120	笋子鸡丁盖饭	Bamboo shoot and diced chicken rice	laoxiangji
+200121	糖醋排骨	Sweet and sour pork ribs	laoxiangji
+200122	红烧茄子	Braised eggplant	laoxiangji
+200123	经典毛豆烧鸡	Classic edamame braised chicken	laoxiangji
+200124	肥肠鸡	Pork intestine chicken	laoxiangji
+200125	胡萝卜炒木耳	Carrot with wood ear mushrooms	laoxiangji
+200126	胡萝卜炒肉丝	Carrot with shredded pork	laoxiangji
+200127	胡萝卜炒肉片	Carrot with pork slices	laoxiangji
+200128	胡萝卜炒鸡蛋	Carrot scrambled eggs	laoxiangji
+200129	芋儿鸡	Taro chicken	laoxiangji
+200130	芹菜炒香干	Celery with dried tofu	laoxiangji
+200131	芹菜香干炒肉丝	Celery and dried tofu with shredded pork	laoxiangji
+200132	莴笋丝炒鸡蛋	Shredded lettuce stem scrambled eggs	laoxiangji
+200133	菠萝咕咾肉	Sweet and sour pork with pineapple	laoxiangji
+200134	菠萝咕咾肉时蔬饭	Sweet and sour pork with pineapple and seasonal vegetables rice	laoxiangji
+200135	蒜泥菠菜	Spinach with garlic paste	laoxiangji
+200136	蒜苔炒木耳	Garlic scapes with wood ear mushrooms	laoxiangji
+200137	蒜苔炒香干	Garlic scapes with dried tofu	laoxiangji
+200138	蒜苔炒鸡胗	Garlic scapes with chicken gizzard	laoxiangji
+200139	蒜黄炒鸡蛋	Garlic chives scrambled eggs	laoxiangji
+200140	蚕豆炒虾仁	Broad beans with shrimp	laoxiangji
+200141	蚕豆炒鸡蛋	Broad beans scrambled eggs	laoxiangji
+200142	西兰花炒鸡胸肉	Broccoli with chicken breast	laoxiangji
+200143	西红柿炒鸡蛋	Scrambled eggs with tomato	laoxiangji
+200144	西芹炒虾仁	Celery with shrimp	laoxiangji
+200145	豆皮毛白菜	Tofu skin with baby bok choy	laoxiangji
+200146	贵州风味辣子鸡	Guizhou-style spicy chicken	laoxiangji
+200147	酸辣包菜	Hot and sour cabbage	laoxiangji
+200148	酸辣土豆丝	Hot and sour shredded potato	laoxiangji
+200149	酸辣大白菜	Hot and sour napa cabbage	laoxiangji
+200150	酸辣海带丝	Hot and sour kelp	laoxiangji
+200151	青椒毛豆米	Green pepper with shelled edamame	laoxiangji
+200152	青椒炒豆芽	Green pepper with bean sprouts	laoxiangji
+200153	青椒炒鸡蛋	Scrambled eggs with green pepper	laoxiangji
+200154	香椿炒鸡蛋	Toon sprouts scrambled eggs	laoxiangji
+200155	香菇青菜	Shiitake mushrooms with greens	laoxiangji
+200156	鱼香肉丝	Yuxiang shredded pork	laoxiangji
+200157	鱼香肉丝盖饭	Yuxiang shredded pork rice	laoxiangji
+200158	鹌鹑蛋红烧肉	Braised pork with quail eggs	laoxiangji
+200159	黄瓜炒红肠	Cucumber with red sausage	laoxiangji
+200160	土豆牛腩	Potato beef brisket	laoxiangji
+200161	小鸡炖蘑菇	Chicken stewed with mushrooms	laoxiangji
+200162	金秋板栗烧鸡	Autumn chestnut braised chicken	laoxiangji
+200163	梅干菜凤爪翅	Chicken feet and wings with preserved mustard greens	laoxiangji
+200164	甜辣辣年糕烧鸡	Sweet spicy rice cake braised chicken	laoxiangji
+200165	白菜炖豆腐	Cabbage stewed with tofu	laoxiangji
+200166	红烧冬瓜	Braised winter melon	laoxiangji
+200167	红烧鱼块	Braised fish chunks	laoxiangji
+200168	肉汁素鸡	Vegetarian chicken in meat sauce	laoxiangji
+200169	酸菜血旺豆腐	Pickled cabbage, blood curd and tofu	laoxiangji
+200170	银鱼浦鸡蛋	Silver fish steamed egg	laoxiangji
+200171	香辣鸡杂	Spicy chicken giblets	laoxiangji
+200172	鸡血汤	Chicken blood soup	laoxiangji
+200173	麻婆豆腐	Mapo tofu	laoxiangji
+200174	傲椒风味翅尖	Spicy chicken wing tips	laoxiangji
+200175	嗨嗨桶（炸物桶）	Hi bucket fried snacks	laoxiangji
+200176	心形鸡排	Heart-shaped chicken cutlet	laoxiangji
+200177	手枪大鸡腿	Pistol chicken leg	laoxiangji
+200178	棒棒虾	Bang bang shrimp	laoxiangji
+200179	炸肉肠	Fried meat sausage	laoxiangji
+200180	炸鸡排	Fried chicken cutlet	laoxiangji
+200181	炸鸡排（普通鸡排）	Fried chicken cutlet (regular)	laoxiangji
+200182	炸鸡排（调理鸡排）	Fried chicken cutlet (marinated)	laoxiangji
+200183	炸鸡腿	Fried chicken drumstick	laoxiangji
+200184	生炸大鸡腿	Fresh-fried large chicken drumstick	laoxiangji
+200185	糖糕（红糖馅）	Sugar cake (brown sugar filling)	laoxiangji
+200186	脆皮鸡翅	Crispy chicken wings	laoxiangji
+200187	薯条	French fries	laoxiangji
+200188	香脆薯饼	Crispy potato cake	laoxiangji
+200189	香芋地瓜丸	Taro sweet potato balls	laoxiangji
+200190	香酥鸡米花	Crispy popcorn chicken	laoxiangji
+200191	鸡肉洋葱圈	Chicken onion rings	laoxiangji
+200192	烤肠	Grilled sausage	laoxiangji
+200193	浇汁西兰花	Broccoli in sauce	laoxiangji
+200194	特色热干面	Signature hot dry noodles	laoxiangji
+200195	白灼虾（8只）	Blanched shrimp (8 pieces)	laoxiangji
+200196	菠菜蛋皮丝	Spinach with shredded egg crepe	laoxiangji
+200197	葱油拌面	Scallion oil noodles	laoxiangji
+200198	葱油生菜	Lettuce in scallion oil	laoxiangji
+200199	葱油菜心	Choy sum in scallion oil	laoxiangji
+200200	葱油菜苔	Caitai in scallion oil	laoxiangji
+200201	葱油青菜	Greens in scallion oil	laoxiangji
+200202	香脆木耳	Crispy wood ear mushrooms	laoxiangji
+200203	鸡汤娃娃菜	Baby cabbage in chicken soup	laoxiangji
+200204	麻辣鸡块	Mala chicken pieces	laoxiangji
+200205	冒烤鸭	Maocai roast duck	laoxiangji
+200206	嗨嗨锅（泡椒鸡米花米线）	Hi pot (popcorn chicken rice noodles with pickled chili)	laoxiangji
+200207	嗨嗨锅（番茄肥牛锅）	Hi pot (tomato beef hot pot)	laoxiangji
+200208	嗨嗨锅（酸菜鱼米线）	Hi pot (pickled cabbage fish rice noodles)	laoxiangji
+200209	嗨嗨锅（鲜蔬锅）	Hi pot (fresh vegetable pot)	laoxiangji
+200210	金汤酸菜鱼	Golden soup pickled cabbage fish	laoxiangji
+200211	金汤酸菜鱼（大份）	Golden soup pickled cabbage fish (large)	laoxiangji
+200212	铜锅安格斯肥牛	Copper pot Angus beef	laoxiangji
+200213	铜锅川味水煮肉片	Copper pot Sichuan boiled pork slices	laoxiangji
+200214	铜锅番茄虾滑	Copper pot tomato shrimp paste	laoxiangji
+200215	铜锅豆花鸡	Copper pot tofu pudding chicken	laoxiangji
+200216	鸡汤清爽冒菜	Chicken soup maocai	laoxiangji
+200217	砂锅三鲜豆腐	Clay pot three-delicacy tofu	laoxiangji
+200218	砂锅原味鸡汤米线	Clay pot original chicken soup rice noodles	laoxiangji
+200219	砂锅木瓜	Clay pot papaya	laoxiangji
+200220	砂锅泡椒鸡米花米线	Clay pot popcorn chicken rice noodles with pickled chili	laoxiangji
+200221	砂锅牛杂煲	Clay pot beef offal	laoxiangji
+200222	砂锅番茄米线	Clay pot tomato rice noodles	laoxiangji
+200223	砂锅盐焗鸡	Clay pot salt-baked chicken	laoxiangji
+200224	砂锅老坛酸菜鱼	Clay pot aged pickled cabbage fish	laoxiangji
+200225	砂锅肉汁素鸡	Clay pot vegetarian chicken in meat sauce	laoxiangji
+200226	砂锅腐竹	Clay pot yuba	laoxiangji
+200227	砂锅蒜蓉粉丝虾	Clay pot garlic vermicelli shrimp	laoxiangji
+200228	砂锅豆花鸡	Clay pot tofu pudding chicken	laoxiangji
+200229	砂锅酸菜鱼	Clay pot pickled cabbage fish	laoxiangji
+200230	砂锅香辣鱿鱼	Clay pot spicy squid	laoxiangji
+200231	酸菜肥肠煲	Pickled cabbage pork intestine pot	laoxiangji
+200232	三色虾仁	Three-color shrimp	laoxiangji
+200233	农家蒸蛋	Farmhouse steamed egg	laoxiangji
+200234	凤爪蒸豆米	Steamed chicken feet with beans	laoxiangji
+200235	剁椒鱼头	Fish head with chopped chili	laoxiangji
+200236	剁椒鱼头（白鲢鱼头版）	Fish head with chopped chili (silver carp)	laoxiangji
+200237	剁椒鱼头（草鱼头版）	Fish head with chopped chili (grass carp)	laoxiangji
+200238	咸蛋黄狮子头（蒸制版）	Salted egg yolk lion's head meatball (steamed)	laoxiangji
+200239	奥尔良鸡翅	New Orleans chicken wings	laoxiangji
+200240	松糕	Steamed rice cake	laoxiangji
+200241	梅菜扣肉	Pork belly with preserved mustard greens	laoxiangji
+200242	活珠子/凤凰蛋	Balut	laoxiangji
+200243	珍珠糯米肉丸	Pearl sticky rice meatballs	laoxiangji
+200244	番茄菌菇肉丸	Tomato mushroom meatballs	laoxiangji
+200245	白切鸡	White cut chicken	laoxiangji
+200246	百叶包肉	Tofu skin wrapped pork	laoxiangji
+200247	秘汁卤肉饭	Secret sauce braised pork rice	laoxiangji
+200248	竹笋蒸鸡翅	Steamed chicken wings with bamboo shoots	laoxiangji
+200249	粉蒸肉	Steamed pork with rice flour	laoxiangji
+200250	粗粮盒	Coarse grain box	laoxiangji
+200251	肉饼蒸蛋	Steamed egg with minced pork	laoxiangji
+200252	肉饼蒸蛋（常规版）	Steamed egg with minced pork (regular)	laoxiangji
+200253	肉饼蒸蛋（马蹄版）	Steamed egg with minced pork (water chestnut)	laoxiangji
+200254	胡萝卜牛肉	Carrot beef	laoxiangji
+200255	葱油鸡	Scallion oil chicken	laoxiangji
+200256	葱油鸡（小母鸡版）	Scallion oil chicken (young hen)	laoxiangji
+200257	葱油鸡（白切鸡版）	Scallion oil chicken (white cut)	laoxiangji
+200258	葱油鸡（鸡排腿版）	Scallion oil chicken (chicken leg)	laoxiangji
+200259	蒜蓉娃娃菜	Garlic baby cabbage	laoxiangji
+200260	蒜蓉粉丝虾	Steamed shrimp with garlic vermicelli	laoxiangji
+200261	蒸南瓜	Steamed pumpkin	laoxiangji
+200262	蒸嫩豆腐	Steamed tender tofu	laoxiangji
+200263	虾仁蒸鸡蛋	Steamed egg with shrimp	laoxiangji
+200264	蜜汁南瓜	Honey pumpkin	laoxiangji
+200265	豉汁鱼块	Fish chunks in black bean sauce	laoxiangji
+200266	豌豆肉末	Peas with minced pork	laoxiangji
+200267	酱椒蒜香片片鱼	Garlic fish slices with sauce pepper	laoxiangji
+200268	酱蒸白干	Sauce-steamed dried tofu	laoxiangji
+200269	酱蒸豆腐	Sauce-steamed tofu	laoxiangji
+200270	酱香小河虾	Sauce-flavored river shrimp	laoxiangji
+200271	青椒蒸豆米	Steamed beans with green pepper	laoxiangji
+200272	风干牛肉蒸白干	Steamed dried beef with dried tofu	laoxiangji
+200273	香肠蒸豆干	Steamed sausage with dried tofu	laoxiangji
+200274	香肠蒸豆米	Steamed sausage with beans	laoxiangji
+200275	香芋蒸排骨	Steamed pork ribs with taro	laoxiangji
+200276	香辣红油鸡（小母鸡版）	Spicy chili oil chicken (young hen)	laoxiangji
+200277	香辣红油鸡（白切鸡版）	Spicy chili oil chicken (white cut)	laoxiangji
+200278	香辣红油鸡（鸡排腿版）	Spicy chili oil chicken (chicken leg)	laoxiangji
+200279	香辣血旺	Spicy blood curd	laoxiangji
+200280	鸡汁辣鱼	Spicy fish in chicken broth	laoxiangji
+200281	东方树叶（335mL）	Oriental Leaf tea (335 mL)	laoxiangji
+200282	农夫山泉矿泉水（运动盖）	Nongfu Spring mineral water (sports cap)	laoxiangji
+200283	劲酒	Jingjiu herbal wine	laoxiangji
+200284	原味豆浆	Plain soy milk	laoxiangji
+200285	原味豆浆（冲调版本）	Plain soy milk (instant)	laoxiangji
+200286	原味豆浆（现磨版本）	Plain soy milk (freshly ground)	laoxiangji
+200287	奶皮子酸奶	Milk-skin yogurt	laoxiangji
+200288	摩登罐装可乐	Modern canned cola	laoxiangji
+200289	摩登罐装芬达	Modern canned Fanta	laoxiangji
+200290	摩登罐装雪碧	Modern canned Sprite	laoxiangji
+200291	摩登零度可乐	Modern zero cola	laoxiangji
+200292	热奶茶	Hot milk tea	laoxiangji
+200293	猴头菇山药玉米糊	Lion's mane mushroom, yam and corn paste	laoxiangji
+200294	精酿啤酒330mL	Craft beer 330 mL	laoxiangji
+200295	红豆酒酿	Red bean rice wine	laoxiangji
+200296	苹果山楂红茶	Apple hawthorn black tea	laoxiangji
+200297	蒙牛纯牛奶（150mL）	Mengniu pure milk (150 mL)	laoxiangji
+200298	酒酿蛋花甜羹	Rice wine egg drop sweet soup	laoxiangji
+200299	银耳莲子炖梨	Tremella lotus seed stewed pear	laoxiangji
+200300	雪花纯生啤酒（罐装）	Snow Beer draft (canned)	laoxiangji
+200301	鸡笼香柠檬茶	Jilongxiang lemon tea	laoxiangji
+210001	香辣鸡腿堡	Zinger burger	kfc
+210002	劲脆鸡腿堡	Crispy chicken burger	kfc
+210003	新奥尔良烤鸡腿堡	Orleans roasted chicken burger	kfc
+210004	田园脆鸡堡	Garden crispy chicken burger	kfc
+210005	汁汁双层嫩牛堡	Juicy double beef burger	kfc
+210006	老北京鸡肉卷	Old Beijing chicken wrap	kfc
+210007	吮指原味鸡	Original recipe chicken	kfc
+210008	香辣鸡翅	Spicy chicken wings	kfc
+210009	新奥尔良烤翅	New Orleans roasted wings	kfc
+210010	上校鸡块	Colonel's chicken nuggets	kfc
+210011	劲爆鸡米花	Popcorn chicken	kfc
+210012	薯条	French fries	kfc
+210013	土豆泥	Mashed potato	kfc
+210014	蛋挞	Egg tart	kfc
+210015	葡式蛋挞	Portuguese egg tart	kfc
+210016	甜筒	Ice cream cone	kfc
+210017	巧克力圣代	Chocolate sundae	kfc
+210018	草莓圣代	Strawberry sundae	kfc
+210019	九珍果汁	Nine-treasure juice	kfc
+210020	豆浆	Soy milk	kfc
+210021	香柚蜂蜜茶	Pomelo honey tea	kfc
+210022	苹果片	Apple slices	mcdonalds
+210023	培根蔬萃双层牛堡	Bacon double beef burger with vegetables	mcdonalds
+210024	不素之霸双层牛堡	Double beef burger	mcdonalds
+210025	那么大鸡排（椒盐风味）	Large chicken cutlet (salt and pepper)	mcdonalds
+210026	巨无霸	Big Mac	mcdonalds
+210027	吉士汉堡包	Cheeseburger	mcdonalds
+210028	麦乐鸡 (5块)	McNuggets (5 pieces)	mcdonalds
+210029	朱古力新地	Chocolate sundae	mcdonalds
+210030	可口可乐（小份）	Coca-Cola (small)	mcdonalds
+210031	可口可乐（中份）	Coca-Cola (medium)	mcdonalds
+210032	可口可乐（大份）	Coca-Cola (large)	mcdonalds
+210033	无糖可口可乐（小份）	Sugar-free Coca-Cola (small)	mcdonalds
+210034	无糖可口可乐（中份）	Sugar-free Coca-Cola (medium)	mcdonalds
+210035	无糖可口可乐（大份）	Sugar-free Coca-Cola (large)	mcdonalds
+210036	圆筒冰淇淋	Ice cream cone	mcdonalds
+210037	玉米杯（小份）	Corn cup (small)	mcdonalds
+210038	玉米杯（大份）	Corn cup (large)	mcdonalds
+210039	双层吉士汉堡	Double cheeseburger	mcdonalds
+210040	麦香鱼	Filet-O-Fish	mcdonalds
+210041	薯条（迷你份）	French fries (mini)	mcdonalds
+210042	薯条（小份）	French fries (small)	mcdonalds
+210043	薯条（中份）	French fries (medium)	mcdonalds
+210044	薯条（大份）	French fries (large)	mcdonalds
+210045	板烧鸡腿堡	Grilled chicken burger	mcdonalds
+210046	汉堡包	Hamburger	mcdonalds
+210047	麦香鸡	McChicken	mcdonalds
+210048	奥利奥麦旋风	Oreo McFlurry	mcdonalds
+210049	菠萝派	Pineapple pie	mcdonalds
+210050	麦辣鸡腿汉堡	Spicy chicken burger	mcdonalds
+210051	麦辣鸡翅	Spicy chicken wings	mcdonalds
+210052	草莓麦旋风	Strawberry McFlurry	mcdonalds
+210053	草莓新地	Strawberry sundae	mcdonalds
+210054	香芋派	Taro pie	mcdonalds
+210055	香辣鸡腿堡	Zinger burger	hls
+210056	双层香辣鸡腿堡	Double Zinger burger	hls
+210057	牛气冲天堡	Beef burger	hls
+210058	鳕鱼堡	Cod burger	hls
+210059	劲脆鲜虾堡	Crispy shrimp burger	hls
+210060	香辣鸡排堡	Spicy chicken cutlet burger	hls
+210061	辣味鸡肉卷	Spicy chicken wrap	hls
+210062	田园脆鸡堡	Garden crispy chicken burger	hls
+210063	田园香蔬堡	Garden vegetable burger	hls
+210064	原味香酥鸡	Original crispy chicken	hls
+210065	蜜汁手扒鸡	Honey hand-torn chicken	hls
+210066	脆皮全鸡	Crispy whole chicken	hls
+210067	香酥鸡腿	Crispy chicken drumstick	hls
+210068	香辣鸡翅	Spicy chicken wings	hls
+210069	脆皮全翅	Crispy whole wings	hls
+210070	黑椒鸡块	Black pepper chicken nuggets	hls
+210071	鸡米花	Popcorn chicken	hls
+210072	薯条	French fries	hls
+210073	洋葱圈	Onion rings	hls
+210074	可乐	Cola	hls
+210075	咖啡	Coffee	hls
+210076	柠檬水	Lemon water	hls
+210077	香辣鸡腿中国汉堡	Spicy chicken Chinese burger	tastien
+210078	藤椒鸡腿中国汉堡	Rattan pepper chicken Chinese burger	tastien
+210079	板烧凤梨中国汉堡	Grilled pineapple Chinese burger	tastien
+210080	孜然菌菇牛肉中国汉堡	Cumin mushroom beef Chinese burger	tastien
+210081	北京烤鸭中国汉堡	Peking duck Chinese burger	tastien
+210082	培根煎蛋中国汉堡	Bacon and fried egg Chinese burger	tastien
+210083	有孜有味鸭中国汉堡	Cumin duck Chinese burger	tastien
+210084	糖醋里脊中国汉堡	Sweet and sour pork Chinese burger	tastien
+210085	塔塔香鸡腿	Tata chicken drumstick	tastien
+210086	啃定好鸡脖	Chicken neck	tastien
+210087	荆楚尖叫翅尖	Jingchu spicy wing tips	tastien
+210088	欢喜全翅	Whole wings	tastien
+210089	奥尔良烤翅	Orleans roasted wings	tastien
+210090	粗薯	Thick-cut fries	tastien
+210091	双享翅根	Chicken drumettes for two	tastien
+210092	香辣鸡翅	Spicy chicken wings	tastien
+210093	塔塔鸡块	Tata chicken nuggets	tastien
+210094	盐酥鸡米花	Salt and pepper popcorn chicken	tastien
+210095	秘汁手扒鸡	Secret sauce hand-torn chicken	tastien
+210096	藤椒半边鸡	Rattan pepper half chicken	tastien
+210097	开熏火焰鸡腿	Flame chicken drumstick	tastien
+210098	柠檬红茶	Lemon black tea	tastien
+210099	冰柠七喜	Iced lemon 7UP	tastien
+210100	无糖冰柠可乐	Sugar-free iced lemon cola	tastien
+210101	冰柠可乐	Iced lemon cola	tastien
+210102	超级至尊披萨	Super Supreme pizza	pizzahut
+210103	披萨	Pizza	pizzahut
+210104	夏威夷披萨	Hawaiian pizza	pizzahut
+210105	鲑鱼披萨	Salmon pizza	pizzahut
+210106	意式肉酱面	Spaghetti bolognese	pizzahut
+210107	肉酱意面	Spaghetti bolognese	pizzahut
+210108	大鸡排	Large chicken cutlet	pizzahut
+210109	牛肉饼	Beef pie	pizzahut
+210110	西冷牛排	Sirloin steak	pizzahut
+210111	千岛沙拉酱	Thousand Island dressing	pizzahut
+210112	炸薯条	French fries	pizzahut
+210113	土豆色拉	Potato salad	pizzahut
+210114	酱汁鸡翅	Sauced chicken wings	pizzahut
+210115	传统鸡翅	Traditional chicken wings	pizzahut
+210116	原味肋排	Original pork ribs	pizzahut
+210117	芝士牛肉卷	Cheese beef roll	pizzahut
+210118	老坛酸菜鱼	Aged pickled cabbage fish	pizzahut
+210119	咖喱牛肉饭	Curry beef rice	pizzahut
+210120	鸡米花	Popcorn chicken	pizzahut
+210121	洋葱圈	Onion rings	pizzahut
+210122	提拉米苏	Tiramisu	pizzahut
+210123	冰淇淋	Ice cream	pizzahut
+210124	可乐	Cola	pizzahut
+210125	超级美国披萨	Super American pizza	dominos
+210126	BBQ鸡肉披萨	BBQ chicken pizza	dominos
+210127	经典四喜披萨	Classic four-delight pizza	dominos
+210128	招牌四喜披萨	Signature four-delight pizza	dominos
+210129	招牌海鲜四喜披萨	Signature seafood four-delight pizza	dominos
+210130	极致干贝海鲜披萨	Ultimate scallop seafood pizza	dominos
+210131	极致白酱干贝海鲜披萨	Ultimate white sauce scallop seafood pizza	dominos
+210132	超级豪华披萨	Super deluxe pizza	dominos
+210133	肉魔王四喜披萨	Meat lover four-delight pizza	dominos
+210134	海龙王四喜披萨	Seafood king four-delight pizza	dominos
+210135	田园鲜蔬披萨	Garden vegetable pizza	dominos
+210136	道地美国披萨	Authentic American pizza	dominos
+210137	番茄玛格丽特披萨	Tomato Margherita pizza	dominos
+210138	四倍欢起司披萨	Four-cheese pizza	dominos
+210139	金钻龙虾沙拉披萨	Golden lobster salad pizza	dominos
+210140	BBQ烤鸡翅	BBQ roasted chicken wings	dominos
+210141	原味烤鸡翅	Original roasted chicken wings	dominos
+210142	香蒜烤鸡翅	Garlic roasted chicken wings	dominos
+210143	照烧烤鸡翅	Teriyaki roasted chicken wings	dominos
+210144	青花椒鸡块	Green Sichuan pepper chicken nuggets	dominos
+210145	鳕鱼星星	Cod stars	dominos
+210146	薯球	Potato balls	dominos
+210147	地瓜薯条	Sweet potato fries	dominos
+210148	韩风地瓜薯条	Korean-style sweet potato fries	dominos
+210149	香蒜巴拿	Garlic bread	dominos
+210150	盐酥杏鲍菇	Salt and pepper king oyster mushrooms	dominos
+210151	韩风炸鸡	Korean-style fried chicken	dominos
+210152	PUFF香肠	Puff sausage	dominos
+210153	紫薯地瓜球	Purple sweet potato balls	dominos
+210154	蝴蝶酥	Palmier	dominos
+210155	熔岩可马芬	Lava muffin	dominos
+210156	可可融心抹茶	Cocoa matcha lava cake	dominos
+210157	红豆麻吉酥	Red bean mochi pastry	dominos
+210158	香蕉双起司甜酥派	Banana double cheese sweet pie	dominos
+210159	百事可乐	Pepsi	dominos
+210160	哈根达斯香草冰淇淋	Häagen-Dazs vanilla ice cream	dominos

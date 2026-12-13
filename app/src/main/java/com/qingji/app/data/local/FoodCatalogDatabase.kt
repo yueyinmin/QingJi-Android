@@ -124,8 +124,12 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
          * 0.8 -> 0.9（v1.3.5）：老乡鸡 0 千卡整理——40 道从本地可信库做同名/同类近似
          *   匹配并写回热量与三大营养素，source_note 留痕；其余保持无数据，界面显示
          *   「暂无热量数据」而不是「0 千卡」。表结构不变，audit_status 不变。
+         * 0.9 -> 1.0（英文名第二项 · Room v5→v6）：food_catalog 加 name_en 列，
+         *   1281 条全量英文翻译（tools/food_import/food_name_en.tsv 为对照源，
+         *   apply_food_name_en.py 灌库）。老手机靠版本号删旧库、拷带翻译的新库；
+         *   中文名与全部营养数据原样保留，只多一列。
          */
-        const val CATALOG_VERSION = "0.9-lxj-kcal-match"
+        const val CATALOG_VERSION = "1.0-name-en"
         private const val DB_NAME = "food_catalog.db"
         private const val ASSET_PATH = "database/food_catalog.db"
         private const val PREFS_NAME = "qingji_catalog_meta"
