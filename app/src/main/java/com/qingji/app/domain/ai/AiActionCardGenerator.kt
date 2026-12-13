@@ -8,6 +8,7 @@ import com.qingji.app.domain.WorkoutItem
 import com.qingji.app.domain.WorkoutSet
 import com.qingji.app.domain.WorkoutMode
 import com.qingji.app.domain.TrainingMath
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 
@@ -550,6 +551,11 @@ object AiActionCardGenerator {
         val kcalPerServing = kcalFromAnswer ?: 400.0
         val gramsExplicit = Regex("\\d+(?:\\.\\d+)?\\s*(?:克|g)", RegexOption.IGNORE_CASE)
             .containsMatchIn(question)
+        // P1-6：默认值/硬编码宏量必须明示，卡面据 defaultedFields 显示「待核对」。
+        val defaulted = mutableListOf<String>()
+        if (!gramsExplicit) defaulted += "grams"
+        if (kcalFromAnswer == null) defaulted += "kcal"
+        defaulted += listOf("proteinG", "carbG", "fatG")
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
             .put("mealType", meal)
@@ -560,6 +566,8 @@ object AiActionCardGenerator {
             .put("carbG", 50.0)
             .put("fatG", 12.0)
             .put("nutritionSource", "ESTIMATED")
+            .put("defaultedFields", JSONArray(defaulted))
+            .put("needsReview", defaulted.isNotEmpty())
             .toString()
         val label = when (meal) {
             "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
@@ -573,6 +581,7 @@ object AiActionCardGenerator {
                     if (kcalFromAnswer == null) append("（默认估算，可改）")
                     append("。")
                     if (!gramsExplicit) append("没说份量，按默认 250g，可改。")
+                    append("蛋白/碳水/脂肪为默认估算（20/50/12g），待核对。")
                     if (mealForQuestion(question) == null) append("没说哪一餐，先按午餐，可改。")
                 },
                 status = "PENDING",
@@ -595,10 +604,17 @@ object AiActionCardGenerator {
             ?: foodNameFromQuestion(question)
             ?: return null
         if (!isPlausibleFoodName(name)) return null
-        val grams = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
-            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..2000.0 } ?: 250.0
-        val kcal = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
-            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..3000.0 } ?: 400.0
+        val gramsParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..2000.0 }
+        val grams = gramsParsed ?: 250.0
+        val kcalParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
+            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..3000.0 }
+        val kcal = kcalParsed ?: 400.0
+        // P1-6：图片路默认值/硬编码宏量同样明示待核对。
+        val defaulted = mutableListOf<String>()
+        if (gramsParsed == null) defaulted += "grams"
+        if (kcalParsed == null) defaulted += "kcal"
+        defaulted += listOf("proteinG", "carbG", "fatG")
         val meal = mealForQuestion(question) ?: mealForQuestion(clean) ?: "lunch"
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
@@ -608,6 +624,8 @@ object AiActionCardGenerator {
             .put("kcal", round1(kcal))
             .put("proteinG", 20.0).put("carbG", 50.0).put("fatG", 12.0)
             .put("nutritionSource", "ESTIMATED")
+            .put("defaultedFields", JSONArray(defaulted))
+            .put("needsReview", defaulted.isNotEmpty())
             .toString()
         val label = when (meal) {
             "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
@@ -616,7 +634,12 @@ object AiActionCardGenerator {
             payload = AiActionCardPayload(
                 actionType = "FOOD_LOG_ADD", proposalId = "",
                 title = "记录到${dateLabel(question)}$label：$name",
-                summary = "图片识别估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。",
+                summary = buildString {
+                    append("图片识别估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
+                    if (gramsParsed == null) append("份量为默认 250g，待核对。")
+                    if (kcalParsed == null) append("热量为默认 400 kcal，待核对。")
+                    append("蛋白/碳水/脂肪为默认估算（20/50/12g），待核对。")
+                },
                 status = "PENDING",
                 payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
             ),
@@ -626,23 +649,74 @@ object AiActionCardGenerator {
         )
     }
 
-    /** 阶段 C：模型结构化提案 → 候选卡。本地做范围校验，越界值钳制/回退默认。 */
-    fun fromStructured(question: String, proposal: com.qingji.app.ai.agent.StructuredProposal): Generated? {
+    /**
+     * P1-6 结构化提案意图门禁：只有记录意图 / 附餐食图 / 明确报菜名时才接受
+     * FOOD_LOG_ADD。复盘、查询、闲聊轮次模型即使返回 proposals 也丢弃，
+     * 不能只靠提示词要求其为空。纯函数，可单测。
+     *
+     * @param proposedActions 本轮 HealthIntent 的可提议动作（权威意图解析结果）
+     */
+    fun acceptsStructuredFoodLog(
+        question: String,
+        foodName: String,
+        hasImage: Boolean = false,
+        proposedActions: Set<String> = emptySet()
+    ): Boolean {
+        val q = question.trim()
+        if (hasImage) return true
+        val name = foodName.trim()
+        // 复盘/分析轮次默认丢弃；同句明确「记一下<菜名>」的复合意图除外。
+        val isReview = Regex("复盘|饮食报告|分析这一餐|总结一下|趋势分析").containsMatchIn(q)
+        if (isReview) {
+            return hasWriteIntent(q) && name.isNotBlank() && q.contains(name)
+        }
+        if ("FOOD_LOG_ADD" in proposedActions) return true
+        if (isQueryQuestion(q)) return false
+        if (hasWriteIntent(q)) return true
+        // 明确报菜名：用户原话里就出现模型提案的菜名（如只发「海陆空三鲜包」）。
+        if (name.isNotBlank() && q.contains(name)) return true
+        return false
+    }
+
+    /** 阶段 C：模型结构化提案 → 候选卡。本地做意图门禁与范围校验，越界/缺失回退默认并明示待核对。 */
+    fun fromStructured(
+        question: String,
+        proposal: com.qingji.app.ai.agent.StructuredProposal,
+        hasImage: Boolean = false,
+        proposedActions: Set<String> = emptySet()
+    ): Generated? {
         if (proposal.type != "FOOD_LOG_ADD") return null
         val name = proposal.foodName.trim()
         if (!isPlausibleFoodName(name)) return null
-        val grams = proposal.grams.takeIf { it in 10.0..2000.0 } ?: 250.0
-        val kcal = proposal.kcal.takeIf { it in 10.0..3000.0 } ?: 400.0
+        if (!acceptsStructuredFoodLog(question, name, hasImage, proposedActions)) return null
+        // P1-6：缺失/越界/非有限值回退默认时逐字段标记，卡面明示「待核对」，
+        // 不再静默把 250g/400kcal 或缺失宏量当成模型给出的真实估算。
+        val defaulted = mutableListOf<String>()
+        val grams = proposal.grams.takeIf { it.isFinite() && it in 10.0..2000.0 }
+            ?: 250.0.also { defaulted += "grams" }
+        val kcal = proposal.kcal.takeIf { it.isFinite() && it in 10.0..3000.0 }
+            ?: 400.0.also { defaulted += "kcal" }
+        fun macro(value: Double, max: Double, field: String): Double {
+            // 解析层缺失宏量默认 0，与合法 0 无法区分；一律标待核对，值不臆造。
+            if (!value.isFinite() || value <= 0.0 || value > max) defaulted += field
+            return if (value.isFinite()) value.coerceIn(0.0, max) else 0.0
+        }
+        val protein = macro(proposal.proteinG, 300.0, "proteinG")
+        val carb = macro(proposal.carbG, 500.0, "carbG")
+        val fat = macro(proposal.fatG, 300.0, "fatG")
         val meal = proposal.mealType.takeIf { it in setOf("breakfast", "lunch", "dinner", "snack") }
             ?: mealForQuestion(question) ?: "lunch"
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
             .put("mealType", meal).put("foodName", name)
             .put("grams", grams).put("kcal", round1(kcal))
-            .put("proteinG", proposal.proteinG.coerceIn(0.0, 300.0))
-            .put("carbG", proposal.carbG.coerceIn(0.0, 500.0))
-            .put("fatG", proposal.fatG.coerceIn(0.0, 300.0))
-            .put("nutritionSource", "ESTIMATED").toString()
+            .put("proteinG", protein)
+            .put("carbG", carb)
+            .put("fatG", fat)
+            .put("nutritionSource", "ESTIMATED")
+            .put("defaultedFields", JSONArray(defaulted))
+            .put("needsReview", defaulted.isNotEmpty())
+            .toString()
         val label = when (meal) {
             "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
         }
@@ -650,7 +724,14 @@ object AiActionCardGenerator {
             payload = AiActionCardPayload(
                 actionType = "FOOD_LOG_ADD", proposalId = "",
                 title = "记录到${dateLabel(question)}$label：$name",
-                summary = "估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。",
+                summary = buildString {
+                    append("估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
+                    if (defaulted.isNotEmpty()) {
+                        append("待核对：")
+                        append(defaulted.joinToString("、") { defaultedFieldLabel(it) })
+                        append("为默认/缺失估算，确认前请核对。")
+                    }
+                },
                 status = "PENDING",
                 payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
             ),
@@ -658,6 +739,16 @@ object AiActionCardGenerator {
             targetRecordId = "$meal:$name", afterJson = after,
             reason = "模型结构化提案；营养为估算，写入前需用户确认。"
         )
+    }
+
+    /** P1-6：defaultedFields 字段名 → 卡面中文标签（与 FoodLogActionCard 口径一致）。 */
+    fun defaultedFieldLabel(field: String): String = when (field) {
+        "grams" -> "份量"
+        "kcal" -> "热量"
+        "proteinG" -> "蛋白"
+        "carbG" -> "碳水"
+        "fatG" -> "脂肪"
+        else -> field
     }
 
     fun forTrainingPlan(question: String, answer: String): Generated? {

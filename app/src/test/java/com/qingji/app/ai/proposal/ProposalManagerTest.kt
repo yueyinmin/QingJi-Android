@@ -114,6 +114,75 @@ class ProposalManagerTest {
         }
     }
 
+    // ---- P1-6：INSERT IGNORE + reject/confirm 状态守卫 ----
+    @Test
+    fun `同id重发不覆盖已执行提案`() = runBlocking {
+        val executor = FakeExecutor()
+        val (manager, main, ai) = fixture(executor)
+        try {
+            manager.createProposal(
+                id = "p5", proposalType = "TEST_PLAN", title = "原提案", reason = "测试",
+                beforeJson = "{}", afterJson = "{}",
+                targetTable = "training_plan", targetRecordId = "plan-5", baseVersion = 1L
+            )
+            assertEquals(ProposalStatus.EXECUTED, manager.confirm("p5").status)
+
+            val resent = manager.createProposal(
+                id = "p5", proposalType = "TEST_PLAN", title = "重发提案", reason = "测试",
+                beforeJson = "{}", afterJson = "{\"version\":9}",
+                targetTable = "training_plan", targetRecordId = "plan-5", baseVersion = 1L
+            )
+            assertEquals(ProposalStatus.EXECUTED, resent.status)
+            val stored = ai.aiChatDao().proposal("p5")!!
+            assertEquals(ProposalStatus.EXECUTED, stored.status)
+            assertEquals("原提案", stored.title)
+            assertEquals(ProposalStatus.EXECUTED, manager.confirm("p5").status)
+            assertEquals(1, executor.executeCount)
+        } finally {
+            main.close(); ai.close()
+        }
+    }
+
+    @Test
+    fun `reject已执行提案不改状态`() = runBlocking {
+        val executor = FakeExecutor()
+        val (manager, main, ai) = fixture(executor)
+        try {
+            manager.createProposal(
+                id = "p6", proposalType = "TEST_PLAN", title = "调整计划", reason = "测试",
+                beforeJson = "{}", afterJson = "{}",
+                targetTable = "training_plan", targetRecordId = "plan-6", baseVersion = 1L
+            )
+            assertEquals(ProposalStatus.EXECUTED, manager.confirm("p6").status)
+            assertEquals(ProposalStatus.EXECUTED, manager.reject("p6").status)
+            assertEquals(ProposalStatus.EXECUTED, ai.aiChatDao().proposal("p6")!!.status)
+            assertEquals(ProposalStatus.EXECUTED, manager.ignore("p6").status)
+            assertEquals(ProposalStatus.EXECUTED, ai.aiChatDao().proposal("p6")!!.status)
+        } finally {
+            main.close(); ai.close()
+        }
+    }
+
+    @Test
+    fun `reject待确认后confirm不执行且重复reject保持终态`() = runBlocking {
+        val executor = FakeExecutor()
+        val (manager, main, ai) = fixture(executor)
+        try {
+            manager.createProposal(
+                id = "p7", proposalType = "TEST_PLAN", title = "调整计划", reason = "测试",
+                beforeJson = "{}", afterJson = "{}",
+                targetTable = "training_plan", targetRecordId = "plan-7", baseVersion = 1L
+            )
+            assertEquals(ProposalStatus.REJECTED, manager.reject("p7").status)
+            assertEquals(ProposalStatus.REJECTED, manager.reject("p7").status)
+            assertEquals(ProposalStatus.REJECTED, manager.confirm("p7").status)
+            assertEquals(0, executor.executeCount)
+            assertEquals(ProposalStatus.REJECTED, ai.aiChatDao().proposal("p7")!!.status)
+        } finally {
+            main.close(); ai.close()
+        }
+    }
+
     @Test
     fun `PENDING提案版本不匹配时对账为STALE`() = runBlocking {
         val executor = object : FakeExecutor() {

@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.aichat
 
 import com.qingji.app.ui.screen.aichat.action.buildFoodLogAfterJson
+import com.qingji.app.ui.screen.aichat.action.defaultedFieldLabels
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +29,15 @@ class FoodLogActionCardTest {
         val out = JSONObject(buildFoodLogAfterJson(initial(), "牛肉面", 500.0, "lunch")!!)
         assertEquals(1000.0, out.getDouble("kcal"), 0.001)
         assertEquals(40.0, out.getDouble("proteinG"), 0.001)
+    }
+
+    @Test
+    fun `默认字段标签映射去重且旧提案为空`() {
+        val json = initial().put(
+            "defaultedFields", JSONArray(listOf("grams", "kcal", "proteinG", "grams"))
+        )
+        assertEquals(listOf("份量", "热量", "蛋白"), defaultedFieldLabels(json))
+        assertEquals(emptyList<String>(), defaultedFieldLabels(initial()))
     }
 
     @Test

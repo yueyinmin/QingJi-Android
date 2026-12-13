@@ -108,8 +108,12 @@ interface AiChatDao {
 
     // ---------- 阶段 E：提案展示状态（权威仍在主库 ai_proposal_execution） ----------
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertProposal(proposal: AiProposalEntity)
+    /**
+     * P1-6：INSERT IGNORE。同 id 重发不覆盖既有提案状态，
+     * 已 EXECUTED/REJECTED 的提案不会被打回 PENDING。返回 -1 表示已存在、未插入。
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProposal(proposal: AiProposalEntity): Long
 
     /** A2 图片引用检查：聊天消息是否仍引用这张图。 */
     @Query("SELECT COUNT(*) FROM ai_message WHERE imagePath = :path")
@@ -130,6 +134,13 @@ interface AiChatDao {
 
     @Query("UPDATE ai_proposal SET status = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateProposalStatus(id: String, status: String, updatedAt: Long)
+
+    /** P1-6 状态守卫 CAS：仅 PENDING 可迁移（reject/ignore 用），返回实际变更行数。 */
+    @Query(
+        "UPDATE ai_proposal SET status = :status, updatedAt = :updatedAt " +
+            "WHERE id = :id AND status = 'PENDING_CONFIRMATION'"
+    )
+    suspend fun updateProposalStatusIfPending(id: String, status: String, updatedAt: Long): Int
 
     @Query("UPDATE ai_proposal SET title = :title, afterJson = :afterJson, updatedAt = :updatedAt WHERE id = :id AND status = 'PENDING_CONFIRMATION'")
     suspend fun updatePendingProposal(id: String, title: String, afterJson: String, updatedAt: Long): Int

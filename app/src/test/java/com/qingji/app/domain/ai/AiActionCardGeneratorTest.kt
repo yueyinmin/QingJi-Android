@@ -1,7 +1,10 @@
 package com.qingji.app.domain.ai
 
+import com.qingji.app.ai.agent.StructuredProposal
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -120,6 +123,95 @@ class AiActionCardGeneratorTest {
         assertEquals("WATER_ADD", generated.proposalType)
         assertTrue(generated.afterJson.contains("500"))
         assertTrue(generated.payload.summary.contains("昨天"))
+    }
+
+    // ---- P1-6 结构化提案意图门禁 ----
+    private fun structured(
+        name: String = "牛肉面", grams: Double = 300.0, kcal: Double = 600.0,
+        protein: Double = 30.0, carb: Double = 60.0, fat: Double = 15.0
+    ) = StructuredProposal(
+        type = "FOOD_LOG_ADD", foodName = name, grams = grams, kcal = kcal,
+        proteinG = protein, carbG = carb, fatG = fat, mealType = "lunch"
+    )
+
+    @Test
+    fun structuredProposalDroppedInReviewQueryAndChat() {
+        assertNull(AiActionCardGenerator.fromStructured("今日复盘", structured()))
+        assertNull(AiActionCardGenerator.fromStructured("本周复盘", structured()))
+        assertNull(AiActionCardGenerator.fromStructured("请帮我分析这一餐。记录日期：今天", structured()))
+        assertNull(AiActionCardGenerator.fromStructured("牛肉面多少卡？", structured()))
+        assertNull(AiActionCardGenerator.fromStructured("我今天吃得怎么样", structured()))
+        assertNull(AiActionCardGenerator.fromStructured("你好，今天心情不错", structured()))
+    }
+
+    @Test
+    fun structuredProposalAcceptedForRecordIntentImageAndDishName() {
+        assertNotNull(AiActionCardGenerator.fromStructured(
+            "帮我记一下", structured(), proposedActions = setOf("FOOD_LOG_ADD")))
+        assertNotNull(AiActionCardGenerator.fromStructured(
+            "看看这张图", structured(), hasImage = true))
+        assertNotNull(AiActionCardGenerator.fromStructured(
+            "海陆空三鲜包", structured(name = "海陆空三鲜包")))
+        assertNotNull(AiActionCardGenerator.fromStructured(
+            "午餐吃了牛肉面", structured()))
+        // 复盘同句明确记菜名是复合意图，仍接受
+        assertNotNull(AiActionCardGenerator.fromStructured(
+            "复盘今天，顺便帮我记一下牛肉面", structured()))
+    }
+
+    // ---- P1-6 默认值明示 ----
+    @Test
+    fun structuredDefaultsAreMarkedForReview() {
+        val generated = AiActionCardGenerator.fromStructured(
+            "牛肉面", structured(grams = 0.0, kcal = 0.0, protein = 0.0, carb = 0.0, fat = 0.0))!!
+        val after = JSONObject(generated.afterJson)
+        assertEquals(250.0, after.getDouble("grams"), 0.001)
+        assertEquals(400.0, after.getDouble("kcal"), 0.001)
+        assertTrue(after.getBoolean("needsReview"))
+        val fields = after.getJSONArray("defaultedFields").toString()
+        listOf("grams", "kcal", "proteinG", "carbG", "fatG").forEach {
+            assertTrue("$it 应标记默认", fields.contains(it))
+        }
+        assertTrue(generated.payload.summary.contains("待核对"))
+        assertTrue(generated.payload.summary.contains("份量"))
+        assertTrue(generated.payload.summary.contains("热量"))
+    }
+
+    @Test
+    fun structuredOutOfRangeValuesAreMarkedForReview() {
+        val generated = AiActionCardGenerator.fromStructured(
+            "牛肉面", structured(grams = 9999.0, kcal = 99999.0, protein = 999.0))!!
+        val after = JSONObject(generated.afterJson)
+        assertEquals(250.0, after.getDouble("grams"), 0.001)
+        assertEquals(400.0, after.getDouble("kcal"), 0.001)
+        val fields = after.getJSONArray("defaultedFields").toString()
+        assertTrue(fields.contains("grams") && fields.contains("kcal") && fields.contains("proteinG"))
+        assertTrue(!fields.contains("carbG"))
+    }
+
+    @Test
+    fun structuredCompleteValuesHaveNoDefaultMark() {
+        val generated = AiActionCardGenerator.fromStructured("牛肉面", structured())!!
+        val after = JSONObject(generated.afterJson)
+        assertEquals(0, after.getJSONArray("defaultedFields").length())
+        assertTrue(!after.getBoolean("needsReview"))
+        assertTrue(!generated.payload.summary.contains("待核对"))
+    }
+
+    @Test
+    fun foodLogAndImageDefaultsAreMarkedForReview() {
+        val food = AiActionCardGenerator.forFoodLog("记录到午餐：牛肉面", "牛肉面")!!
+        val foodAfter = JSONObject(food.afterJson)
+        assertTrue(foodAfter.getBoolean("needsReview"))
+        assertTrue(foodAfter.getJSONArray("defaultedFields").toString().contains("proteinG"))
+        assertTrue(food.payload.summary.contains("默认估算（20/50/12g）"))
+
+        val image = AiActionCardGenerator.generateForImage("午餐", "内容：牛肉面")!!
+        val imageAfter = JSONObject(image.afterJson)
+        assertTrue(imageAfter.getBoolean("needsReview"))
+        val fields = imageAfter.getJSONArray("defaultedFields").toString()
+        assertTrue(fields.contains("grams") && fields.contains("kcal") && fields.contains("fatG"))
+        assertTrue(image.payload.summary.contains("待核对"))
     }
 
     @Test

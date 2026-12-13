@@ -150,6 +150,16 @@ fun FoodLogActionCard(
             }
             Spacer(Modifier.height(8.dp))
             Text(if (source.equals("catalog", true)) s("本地食物库数据") else s("AI 估算 · 可在确认前修改份量"), fontSize = 11.sp, color = TextSecondary)
+            // P1-6：默认/缺失填充的字段卡面明示待核对，不能让用户误以为是模型真实估算。
+            val defaultedLabels = defaultedFieldLabels(initial)
+            if (!executed && defaultedLabels.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    s("待核对：") + defaultedLabels.joinToString("、") { s(it) } +
+                        s("为默认/缺失估算，确认前请核对"),
+                    fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFB7791F)
+                )
+            }
             error?.let { Text(it, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545)) }
             Spacer(Modifier.height(10.dp))
             if (executed) {
@@ -180,6 +190,21 @@ private fun MacroValue(label: String, value: String, unit: String, color: androi
 }
 
 private fun round1(v: Double): Double = Math.round(max(0.0, v) * 10) / 10.0
+
+/**
+ * P1-6 纯函数：afterJson.defaultedFields → 卡面中文标签（去重、保序、未知字段透传）。
+ * 旧提案无该字段时返回空，不误报。
+ */
+internal fun defaultedFieldLabels(initial: JSONObject): List<String> {
+    val arr = initial.optJSONArray("defaultedFields") ?: return emptyList()
+    val labels = linkedSetOf<String>()
+    for (i in 0 until arr.length()) {
+        val field = arr.optString(i).trim()
+        if (field.isBlank()) continue
+        labels += com.qingji.app.domain.ai.AiActionCardGenerator.defaultedFieldLabel(field)
+    }
+    return labels.toList()
+}
 
 /**
  * P1-6 纯函数：把用户在候选卡上改的名称/克数/餐次写回 afterJson。

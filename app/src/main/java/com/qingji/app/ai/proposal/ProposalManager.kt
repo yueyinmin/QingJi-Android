@@ -84,7 +84,12 @@ class ProposalManager(
             createdAt = now,
             updatedAt = now
         )
-        displayDao.insertProposal(entity)
+        // P1-6：INSERT IGNORE，同 id 重发返回既有提案（保留其 EXECUTED 等终态），
+        // 不再 REPLACE 把已执行提案打回 PENDING 后被幂等键挡住。
+        val rowId = displayDao.insertProposal(entity)
+        if (rowId == -1L) {
+            return displayDao.proposal(id) ?: entity
+        }
         return entity
     }
 
@@ -111,7 +116,16 @@ class ProposalManager(
     suspend fun reject(proposalId: String): ProposalResult {
         val proposal = displayDao.proposal(proposalId)
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
-        displayDao.updateProposalStatus(proposalId, ProposalStatus.REJECTED, clock())
+        // P1-6 状态守卫：仅 PENDING 可 reject；已 EXECUTED 等终态不可改，
+        // 返回既有状态。DAO 层 CAS 防与 confirm 并发时互相覆盖。
+        if (proposal.status != ProposalStatus.PENDING) return existingResult(proposal)
+        val changed = displayDao.updateProposalStatusIfPending(
+            proposalId, ProposalStatus.REJECTED, clock()
+        )
+        if (changed == 0) {
+            val current = displayDao.proposal(proposalId) ?: proposal
+            return existingResult(current)
+        }
         cleanupProposalImage(proposal)
         return ProposalResult.Done(ProposalStatus.REJECTED)
     }
@@ -124,7 +138,13 @@ class ProposalManager(
         val proposal = displayDao.proposal(proposalId)
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
         if (proposal.status != ProposalStatus.PENDING) return existingResult(proposal)
-        displayDao.updateProposalStatus(proposalId, ProposalStatus.IGNORED, clock())
+        val changed = displayDao.updateProposalStatusIfPending(
+            proposalId, ProposalStatus.IGNORED, clock()
+        )
+        if (changed == 0) {
+            val current = displayDao.proposal(proposalId) ?: proposal
+            return existingResult(current)
+        }
         cleanupProposalImage(proposal)
         return ProposalResult.Done(ProposalStatus.IGNORED)
     }
@@ -138,6 +158,7 @@ class ProposalManager(
             ?: return ProposalResult.Error(ProposalStatus.FAILED, "提案不存在")
 
         val now = clock()
+        // P1-6 状态守卫：仅 PENDING 可 confirm；REJECTED/EXECUTED 等终态直接返回既有状态。
         if (proposal.status != ProposalStatus.PENDING) {
             return existingResult(proposal)
         }

@@ -691,7 +691,12 @@ class AiChatViewModel private constructor(
         _uiState.value.persistedMessages.lastOrNull { it.role == ChatRole.ASSISTANT }?.text.orEmpty()
 
     /** V3.2：AI 回答 + 用户原话 → 结构化候选卡 + 本地 Proposal。不信任模型直接写库。 */
-    private suspend fun maybeCreateActionCard(question: String, result: AgentResult, conversationId: String) {
+    private suspend fun maybeCreateActionCard(
+        question: String,
+        result: AgentResult,
+        conversationId: String,
+        healthIntent: HealthIntent = HealthIntent.CHAT
+    ) {
         val manager = proposalManager ?: return
         val pending = _uiState.value.proposals.lastOrNull {
             it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING
@@ -720,9 +725,25 @@ class AiChatViewModel private constructor(
             .getOrDefault(emptyMap()).mapValues { it.value.second }
         // 一菜一卡、多菜多卡：结构化 proposals 全部保留（精确重复去重），每张独立可改、独立确认；
         // 某张生成/落卡失败不影响其他已识别的菜。无结构化提案时才走 regex/图片兜底单卡。
-        val structured = result.proposals.mapNotNull {
-            com.qingji.app.domain.ai.AiActionCardGenerator.fromStructured(question, it)
-        }.distinctBy { it.proposalType + "|" + it.afterJson }
+        // P1-6：结构化 proposals 过记录意图门禁（记录意图/附餐食图/明确报菜名才落卡）；
+        // 复盘/查询/闲聊轮次模型返回的 FOOD_LOG_ADD 直接丢弃并记日志，不靠提示词自律。
+        val structuredRaw = result.proposals.mapNotNull {
+            com.qingji.app.domain.ai.AiActionCardGenerator.fromStructured(
+                question = question,
+                proposal = it,
+                hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank(),
+                proposedActions = healthIntent.proposedActions
+            )
+        }
+        if (result.proposals.isNotEmpty() && structuredRaw.size < result.proposals.size) {
+            android.util.Log.w(
+                "QingJiProposalGate",
+                "dropped structured proposals: total=${result.proposals.size} " +
+                    "accepted=${structuredRaw.size} intent=${healthIntent.kind} " +
+                    "actions=${healthIntent.proposedActions}"
+            )
+        }
+        val structured = structuredRaw.distinctBy { it.proposalType + "|" + it.afterJson }
         val generatedList = structured.ifEmpty {
             listOfNotNull(
                 com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
@@ -1288,7 +1309,7 @@ class AiChatViewModel private constructor(
                 val createdIntentProposal = maybeCreateIntentProposal(
                     question, healthIntent, pendingId, conversationId
                 )
-                if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId)
+                if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId, healthIntent)
                 // 成功一轮：连续截断计数清零，提醒收起。
                 consecutiveTruncations = 0
                 _uiState.update { it.copy(showNewConversationHint = false) }
