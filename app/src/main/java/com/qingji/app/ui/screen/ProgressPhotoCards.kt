@@ -1,7 +1,8 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -108,37 +111,78 @@ internal fun ProgressPhotoCard(
                 Text(text = s("点这里从相册选一张"), fontSize = 12.sp, color = TextSecondary)
             }
         } else {
-            androidx.compose.foundation.lazy.LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(photos.size, key = { photos[it].id }) { index ->
-                    val photo = photos[index]
-                    Box {
-                        coil.compose.AsyncImage(
-                            model = java.io.File(photo.path),
-                            contentDescription = s("进度照片"),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .size(88.dp)
-                                .clip(RoundedCornerShape(Dimens.ItemCorner))
-                                .background(PageBackground)
-                                .clickable { onViewAll() }
-                        )
-                        Text(
-                            text = "×",
-                            fontSize = 12.sp,
-                            color = Color.White,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .clip(CircleShape)
-                                .background(Color(0x99000000))
-                                .clickable { onDelete(photo.id) }
-                                .padding(horizontal = 4.dp)
-                        )
+            // 3 列大图网格（最多展示 6 张，更多走查看全部），避免单图时右侧大片空白
+            val shown = photos.take(6)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.chunked(3).forEach { rowPhotos ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowPhotos.forEach { photo ->
+                            ProgressPhotoThumb(
+                                photo = photo,
+                                modifier = Modifier.weight(1f),
+                                onClick = onViewAll,
+                                onDelete = { onDelete(photo.id) }
+                            )
+                        }
+                        repeat(3 - rowPhotos.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ProgressPhotoThumb(
+    photo: com.qingji.app.data.local.entity.ProgressPhoto,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(3f / 4f)
+            .clip(RoundedCornerShape(Dimens.ItemCorner))
+            .background(PageBackground)
+            .combinedClickable(onClick = onClick, onLongClick = onDelete)
+    ) {
+        coil.compose.AsyncImage(
+            model = java.io.File(photo.path),
+            contentDescription = s("进度照片"),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        // 日期标签
+        Text(
+            text = "${photo.date.monthValue}/${photo.date.dayOfMonth}",
+            fontSize = 10.sp,
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(6.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x66000000))
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+        // 删除角标小按钮（长按图片也可删除）
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color(0x66000000))
+                .combinedClickable(onClick = onDelete, onLongClick = onDelete),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = "×", fontSize = 11.sp, color = Color.White)
         }
     }
 }
