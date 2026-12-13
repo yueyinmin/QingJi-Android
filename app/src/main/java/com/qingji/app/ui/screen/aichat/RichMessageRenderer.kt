@@ -133,7 +133,7 @@ fun RichMessageRenderer(
                             com.qingji.app.ai.proposal.ProposalUiRules.label(it)
                         } ?: payload.status
                     ),
-                    canConfirm = proposal != null,
+                    canConfirm = proposal?.let { com.qingji.app.ai.proposal.ProposalUiRules.canDecide(it.status) } == true,
                     busy = proposalBusyId == proposal?.id,
                     afterJson = proposal?.afterJson ?: payload.payloadJson,
                     onConfirm = { proposal?.let { onConfirmProposal(it.id) } },

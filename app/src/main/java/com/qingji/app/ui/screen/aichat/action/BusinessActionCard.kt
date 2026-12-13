@@ -38,17 +38,19 @@ fun BusinessActionCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(payload.title.ifBlank { s("待确认记录") }, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
-            Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+            Text(s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Text(payload.summary, fontSize = 12.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Row {
                 Text(s("日期：") + json?.optString("date").orEmpty(), fontSize = 11.sp, color = TextSecondary)
             }
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton(text = s("确认记录"), enabled = !busy, onClick = onConfirm)
-            Spacer(Modifier.height(6.dp))
-            SecondaryButton(text = s("忽略"), enabled = !busy, onClick = onIgnore)
+            if (ProposalUiRules.canDecide(proposal.status)) {
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(text = s("确认记录"), enabled = !busy, onClick = onConfirm)
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(text = s("忽略"), enabled = !busy, onClick = onIgnore)
+            }
         }
     }
 }
