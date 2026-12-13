@@ -14,6 +14,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -230,7 +234,7 @@ fun PermissionRationaleDialog(
 ) {
     // AppDialog 点确认后会再调一次 onDismiss；用标记区分「确认」和「先不用」，
     // 避免调用方在 onDismiss 里清掉待执行的授权后动作。
-    var confirmed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var confirmed by remember { mutableStateOf(false) }
     AppDialog(
         title = title,
         onDismiss = { if (!confirmed) onDismiss() },
