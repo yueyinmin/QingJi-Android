@@ -127,7 +127,8 @@ data class WorkoutSession(
 
         /** 解析来源（兼容老数据的大小写差异）。 */
         fun isManual(source: String): Boolean =
-            source.equals(SOURCE_MANUAL, ignoreCase = true) || source.isBlank()
+            source.equals(SOURCE_MANUAL, ignoreCase = true) || source.isBlank() ||
+                source.startsWith("plan:") // 计划启动仍是手动训练，不能误标手表同步
     }
 }
 

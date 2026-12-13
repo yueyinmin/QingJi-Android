@@ -150,6 +150,7 @@ fun HomeScreen(
     val exerciseLedger by progressVm.exerciseLedger.collectAsState()
     val trainingSessions by trainingVm.sessions.collectAsState()
     val allWorkoutExercises by trainingVm.allWorkoutExercises.collectAsState()
+    val allWorkoutCardio by trainingVm.allWorkoutCardio.collectAsState()
     val trainingDraft by trainingVm.draft.collectAsState()
     // 订阅计划相关的三份流，计划一变首页卡就跟着重组
     val activePlan by planVm.activePlan.collectAsState()
@@ -430,6 +431,7 @@ fun HomeScreen(
                 ledger = exerciseLedger,
                 sessions = trainingSessions,
                 workoutExercises = allWorkoutExercises,
+                workoutCardio = allWorkoutCardio,
                 onAdd = onOpenExercise,
                 onEdit = onEditExercise,
                 onEditSession = onEditTrainingSession,

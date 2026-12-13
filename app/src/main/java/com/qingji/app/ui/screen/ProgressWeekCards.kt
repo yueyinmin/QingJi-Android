@@ -289,6 +289,7 @@ fun ExerciseWeekCard(
     /** 训练场次，供账本行映射回「改/删」 */
     sessions: List<WorkoutSession> = emptyList(),
     workoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise> = emptyList(),
+    workoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail> = emptyList(),
     onEditSession: (String) -> Unit = {},
     onDeleteSession: (String) -> Unit = {}
 ) {
@@ -511,11 +512,22 @@ fun ExerciseWeekCard(
                 if (row.sessionUuid != null && expandedSession == row.sessionUuid) {
                     val items = workoutExercises.filter { it.sessionUuid == row.sessionUuid }
                         .sortedBy { it.orderInSession }
+                    val cardioItems = workoutCardio.filter { it.sessionUuid == row.sessionUuid }
+                        .sortedBy { it.orderInSession }
                     val repsLabel = s("次")
                     val secLabel = s("秒")
                     Column(modifier = Modifier.padding(start = 36.dp, bottom = 6.dp)) {
-                        if (items.isEmpty()) {
+                        if (items.isEmpty() && cardioItems.isEmpty()) {
                             Text(s("暂无动作明细"), fontSize = 11.sp, color = TextSecondary)
+                        }
+                        cardioItems.forEach { item ->
+                            val mins = item.durationSeconds / 60
+                            val dist = item.distanceMeters?.takeIf { it > 0 }
+                                ?.let { " · ${"%.2f".format(it / 1000.0)} km" } ?: ""
+                            Text(
+                                text = "· ${item.exerciseNameSnapshot}  $mins ${s("分钟")}$dist",
+                                fontSize = 11.sp, color = TextSecondary
+                            )
                         }
                         items.forEach { item ->
                             val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)

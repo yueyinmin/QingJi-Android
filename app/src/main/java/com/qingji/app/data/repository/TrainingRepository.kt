@@ -85,6 +85,10 @@ class TrainingRepository(
     fun observeAllWorkoutExercises(): Flow<List<WorkoutExercise>> =
         workoutExerciseDao.observeAll()
 
+    /** 所有有氧明细，运动卡展开场次时与力量明细一起展示。 */
+    fun observeAllWorkoutCardio(): Flow<List<WorkoutCardioDetail>> =
+        workoutCardioDao.observeAll()
+
     /** B1.1：历史/日记统一读取入口——力量 + 有氧 + HIIT/柔韧/其他全部映射成同一领域模型。 */
     fun observeAllSessionItems(): Flow<List<WorkoutItem>> = combine(
         workoutExerciseDao.observeAll(),

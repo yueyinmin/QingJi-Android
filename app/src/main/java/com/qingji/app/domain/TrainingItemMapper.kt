@@ -209,8 +209,15 @@ object TrainingItemMapper {
         item: WorkoutItem.Cardio,
         entity: ExerciseEntity?,
         metDefaults: Map<String, Triple<Double, Double, Double>>,
-        weightKg: Double
+        weightKg: Double,
+        sessionDurationSec: Long = 0L
     ): WorkoutItem.Cardio {
+        // 实际时长不能超过整场时长：计划目标时长（如 60 分钟）被带进实际值时，
+        // 1 分钟的场次会算出数百千卡。场次时长已知时按它封顶，宁少不多。
+        val capped = if (sessionDurationSec > 0 && item.durationSec > sessionDurationSec) {
+            item.copy(durationSec = sessionDurationSec)
+        } else item
+        @Suppress("NAME_SHADOWING") val item = capped
         val slug = entity?.slug?.takeIf { it.isNotBlank() }
         val activityType = slug?.takeIf { metDefaults.containsKey(it) }
             ?: AerobicLibrary.activityTypeForSlug(slug)

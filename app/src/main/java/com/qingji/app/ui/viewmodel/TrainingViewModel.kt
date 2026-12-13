@@ -119,6 +119,10 @@ class TrainingViewModel @JvmOverloads constructor(
     val allWorkoutExercises: StateFlow<List<WorkoutExercise>> = repo.observeAllWorkoutExercises()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val allWorkoutCardio: StateFlow<List<com.qingji.app.data.local.entity.WorkoutCardioDetail>> =
+        repo.observeAllWorkoutCardio()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** B1.1：历史/日记统一数据源——所有训练类型都从这里读，不再只读力量表。 */
     val allSessionItems: StateFlow<List<WorkoutItem>> = repo.observeAllSessionItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -590,7 +594,7 @@ class TrainingViewModel @JvmOverloads constructor(
                         } else {
                             var item = TrainingItemMapper.draftToItem(e, type, snapshot.sessionUuid, i)
                             if (item is WorkoutItem.Cardio) {
-                                item = TrainingItemMapper.withCardioKcal(item, entity, mets, weight)
+                                item = TrainingItemMapper.withCardioKcal(item, entity, mets, weight, session.durationMinutes * 60L)
                             }
                             item
                         }

@@ -501,8 +501,13 @@ fun QingJiAppRoot(
                             // QJ-SPORTS-ENTRY-FINAL-01：首页七天运动消耗「+ 记一次」改走统一二级入口，
                             // 与「记一笔」完全一致；旧 ExercisePicker 仅保留高级录入/历史管理能力。
                             onOpenExercise = openExerciseChoiceSheet,
-                            // 七天卡里的训练场次「改」：直接进入进行中训练页
-                            onEditTrainingSession = { navController.navigate(QingJiRoutes.TrainingActive) },
+                            // 七天卡里的训练场次「改」：先按 uuid 加载原场次到草稿再进训练页，
+                            // 不能忽略 uuid 直接跳转（那样会新建一场训练计划）
+                            onEditTrainingSession = { uuid ->
+                                trainingVm.editSession(uuid) {
+                                    navController.navigate(QingJiRoutes.TrainingActive)
+                                }
+                            },
                             // 首页「本周运动消耗」卡改一条有氧记录：与进展页同一跳转逻辑
                             onEditExercise = { log ->
                                 val presetId = progressVm.exercisePresets.value

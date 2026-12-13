@@ -90,6 +90,11 @@ object ExerciseLedgerCalculator {
         today: LocalDate
     ): List<ExerciseSessionCalorieEntity> {
         val from = ExerciseRangeCalculator.rangeStart(range, today)
-        return rows.filter { it.date >= from && it.date <= today }.sortedBy { it.date }
+        // 与 summarize 同口径去重：同一 sourceId 若残留力量+有氧双行，
+        // 明细只显示 updatedAt 最新一行，避免一场训练在列表里出现两条。
+        return rows.filter { it.date >= from && it.date <= today }
+            .groupBy { it.sourceId }
+            .mapValues { (_, list) -> list.maxByOrNull { it.updatedAt } ?: list.first() }
+            .values.sortedBy { it.date }
     }
 }

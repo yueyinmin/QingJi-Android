@@ -86,4 +86,14 @@ class AerobicLibraryTest {
         val settled = TrainingItemMapper.withCardioKcal(item, entity, mets, 70.0)
         assertTrue(settled.calculatedKcal > 0.0)
     }
+
+    @Test
+    fun cardioDurationCappedBySessionDuration() {
+        val mets = mapOf("running" to Triple(7.0, 9.0, 11.0))
+        val entity = ExerciseEntity(uuid = "wg:treadmill-run", name = "跑步机跑步", slug = "treadmill-run")
+        val item = WorkoutItem.Cardio(itemId="i1",exerciseUuid=entity.uuid,name=entity.name,order=0,durationSec=3600L)
+        val settled = TrainingItemMapper.withCardioKcal(item, entity, mets, 86.0, sessionDurationSec = 60L)
+        assertEquals(60L, settled.durationSec)
+        assertTrue(settled.calculatedKcal < 20.0)
+    }
 }

@@ -82,4 +82,22 @@ class ExerciseLedgerCalculatorTest {
         assertEquals(0, s.minutes)
         assertEquals(emptyList<ExerciseLedgerCalculator.KindTotal>(), s.byKind)
     }
+
+    @Test
+    fun `同一场次力量有氧双行明细只显示最新一行`() {
+        val dup = listOf(
+            ExerciseSessionCalorieEntity(sourceType="STRENGTH_TRAINING",sourceId="s1",date=today,durationSeconds=60,caloriesGross=4.0,updatedAt=100),
+            ExerciseSessionCalorieEntity(sourceType="CARDIO",sourceId="s1",date=today,durationSeconds=60,caloriesGross=478.0,updatedAt=50)
+        )
+        val f = ExerciseLedgerCalculator.filter(dup, ExerciseRangeCalculator.RANGE_WEEK, today)
+        assertEquals(1, f.size)
+        assertEquals(4.0, f.first().caloriesGross, 0.0)
+    }
+
+    @Test
+    fun `计划启动是手动训练不误标手表同步`() {
+        assertEquals(true, com.qingji.app.data.local.entity.WorkoutSession.isManual("plan:背二头"))
+        assertEquals(true, com.qingji.app.data.local.entity.WorkoutSession.isManual("manual"))
+        assertEquals(false, com.qingji.app.data.local.entity.WorkoutSession.isManual("HEALTH_CONNECT"))
+    }
 }
