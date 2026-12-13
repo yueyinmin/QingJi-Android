@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +79,8 @@ internal fun ProgressPhotoCard(
                         color = QingJiGreenDark,
                         modifier = Modifier
                             .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .background(QingJiGreenLight)
+                            .background(Color.White)
+                            .border(1.dp, QingJiGreenDark, RoundedCornerShape(Dimens.TinyCorner))
                             .pressable { onViewAll() }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
@@ -86,10 +88,10 @@ internal fun ProgressPhotoCard(
                 Text(
                     text = s("+ 添加"),
                     fontSize = 12.sp,
-                    color = QingJiGreenDark,
+                    color = Color.White,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Dimens.TinyCorner))
-                        .background(QingJiGreenLight)
+                        .background(QingJiGreenDark)
                         .pressable { onAdd() }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
@@ -146,43 +148,40 @@ private fun ProgressPhotoThumb(
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .aspectRatio(3f / 4f)
-            .clip(RoundedCornerShape(Dimens.ItemCorner))
-            .background(PageBackground)
-            .combinedClickable(onClick = onClick, onLongClick = onDelete)
-    ) {
-        coil.compose.AsyncImage(
-            model = java.io.File(photo.path),
-            contentDescription = s("进度照片"),
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        // 日期标签
-        Text(
-            text = "${photo.date.monthValue}/${photo.date.dayOfMonth}",
-            fontSize = 10.sp,
-            color = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(6.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0x66000000))
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
-        // 删除角标小按钮（长按图片也可删除）
+    Column(modifier = modifier) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(6.dp)
-                .size(20.dp)
-                .clip(CircleShape)
-                .background(Color(0x66000000))
-                .combinedClickable(onClick = onDelete, onLongClick = onDelete),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(RoundedCornerShape(Dimens.ItemCorner))
+                .background(PageBackground)
+                .combinedClickable(onClick = onClick, onLongClick = onDelete)
         ) {
-            Text(text = "×", fontSize = 11.sp, color = Color.White)
+            coil.compose.AsyncImage(
+                model = java.io.File(photo.path),
+                contentDescription = s("进度照片"),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x66000000))
+                    .combinedClickable(onClick = onDelete, onLongClick = onDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "×", fontSize = 11.sp, color = Color.White)
+            }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${photo.date.year}/${photo.date.monthValue}/${photo.date.dayOfMonth}",
+            fontSize = 11.sp,
+            color = TextSecondary,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
