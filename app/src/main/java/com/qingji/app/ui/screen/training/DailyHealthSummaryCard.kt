@@ -37,7 +37,8 @@ import com.qingji.app.ui.theme.TextSizes
 @Composable
 internal fun DailyHealthSummaryCard(
     summary: DailyHealthSummaryEntity?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null
 ) {
     SectionCard(modifier = modifier, contentPadding = Dimens.CardPaddingCompact) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -55,6 +56,10 @@ internal fun DailyHealthSummaryCard(
         if (summary == null || (!hasAnyData(summary))) {
             Text(s("这一天还没有健康数据。月历里选个日期看看。"),
                 fontSize = TextSizes.Body, color = TextSecondary)
+            footer?.let {
+                Spacer(Modifier.height(12.dp))
+                it()
+            }
             return@SectionCard
         }
 
@@ -79,6 +84,10 @@ internal fun DailyHealthSummaryCard(
         SummaryRow(s("睡眠"), "${summary.sleepDurationMinutes / 60}" + s("小时") + (summary.sleepDurationMinutes % 60) + s("分"),
             detail = "${summary.sleepRecordCount}" + s(" 条记录（按起床日期归属）"),
             show = summary.sleepRecordCount > 0)
+        footer?.let {
+            Spacer(Modifier.height(12.dp))
+            it()
+        }
     }
 }
 

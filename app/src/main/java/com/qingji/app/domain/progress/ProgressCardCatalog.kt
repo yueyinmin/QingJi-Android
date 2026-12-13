@@ -34,6 +34,8 @@ object ProgressCardCatalog {
     const val CHART = "chart"
     const val WATER = "water"
     const val NUTRITION = "nutrition"
+    /** 饮食近 30 天热力图（从训练日记移入，与周营养同区，管理卡片可关） */
+    const val DIET_HEATMAP = "diet_heatmap"
     const val MEASURE = "measure"
     const val PHOTOS = "photos"
     // 2026-11-18：三种日记卡（工单 P1a/P1b），日记页形式按日期分组的滚动流。
@@ -48,7 +50,7 @@ object ProgressCardCatalog {
      * 不会因为旧设置而看不见新卡（见下方 parseOrder 注释）。
      */
     val DEFAULT_ORDER: List<String> = listOf(
-        FORECAST, CHART, WATER, NUTRITION, MEASURE, PHOTOS,
+        FORECAST, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE, PHOTOS,
         SLEEP_DIARY, EXERCISE_DIARY, FOOD_DIARY
     )
 
@@ -65,7 +67,14 @@ object ProgressCardCatalog {
         val parsed = raw.orEmpty()
             .split(",")
             .filter { it in DEFAULT_ORDER }
-        return parsed + DEFAULT_ORDER.filter { it !in parsed }
+        val missing = DEFAULT_ORDER.filter { it !in parsed }
+        val result = (parsed + missing).toMutableList()
+        // 饮食近30天是后加的卡：老设置里缺失时插到周营养正后方（同区），不沉底
+        if (DIET_HEATMAP in missing && NUTRITION in result) {
+            result.remove(DIET_HEATMAP)
+            result.add(result.indexOf(NUTRITION) + 1, DIET_HEATMAP)
+        }
+        return result
     }
 
     /** 把 DataStore 里存的隐藏列表解析成集合；空白项忽略。 */

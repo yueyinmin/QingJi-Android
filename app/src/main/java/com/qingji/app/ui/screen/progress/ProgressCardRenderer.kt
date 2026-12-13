@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.screen.BodyMeasureCard
+import com.qingji.app.ui.screen.DietHeatmapCard
 import com.qingji.app.ui.screen.NutritionWeekCard
 import com.qingji.app.ui.screen.ProgressPhotoCard
 import com.qingji.app.ui.screen.TimeRangeChips
@@ -58,6 +63,8 @@ data class ProgressCardData(
     val waterWeek: List<Pair<LocalDate, Int>> = emptyList(),
     val waterGoalMl: Int = 3200,
     val foodWeek: List<FoodLog> = emptyList(),
+    val foodMonth: List<FoodLog> = emptyList(),
+    val dailyKcalGoal: Double = 2000.0,
     val latestMeasure: BodyMeasure? = null,
     val photos: List<ProgressPhoto> = emptyList(),
     /** 三种日记卡的近 30 天数据（只读展示，不改表） */
@@ -203,6 +210,28 @@ fun ProgressCardRenderer(
         )
 
         ProgressCardCatalog.NUTRITION -> NutritionWeekCard(foodWeek = data.foodWeek)
+
+        // 饮食近 30 天：默认折叠只留标题行，展开看热力图；显隐在管理卡片里开关
+        ProgressCardCatalog.DIET_HEATMAP -> {
+            var expanded by remember { mutableStateOf(false) }
+            Column {
+                Row(
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                ) {
+                    Text(s("饮食 · 近 30 天"), fontSize = TextSizes.CardTitle,
+                        fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                        modifier = Modifier.weight(1f))
+                    Text(if (expanded) s("收起") else s("展开"),
+                        fontSize = TextSizes.Caption, color = QingJiGreen)
+                }
+                if (expanded) {
+                    Spacer(Modifier.height(8.dp))
+                    DietHeatmapCard(logs = data.foodMonth, dailyGoal = data.dailyKcalGoal)
+                }
+            }
+        }
 
         ProgressCardCatalog.MEASURE -> BodyMeasureCard(
             latest = data.latestMeasure,

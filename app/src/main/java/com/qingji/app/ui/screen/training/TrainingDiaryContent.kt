@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qingji.app.ui.screen.DietHeatmapCard
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
@@ -102,9 +103,6 @@ fun TrainingDiaryContent(
     onEditSession: () -> Unit,
     /** 2026-11-18：补记一次力量训练（先进补记模式再跳进行中页）。 */
     onBackfill: () -> Unit = {},
-    /** 饮食 30 天热力图的数据（从进展页搬过来的模块，口径保持一致） */
-    foodLogs: List<com.qingji.app.data.local.entity.FoodLog> = emptyList(),
-    dailyKcalGoal: Double = 2000.0,
     modifier: Modifier = Modifier,
     /**
      * V2 工单：月份和滚动状态提到调用方（DiaryScreen）。
@@ -179,7 +177,7 @@ fun TrainingDiaryContent(
     val byItemSession = remember(allItems) { allItems.groupBy { it.sessionUuid } }
     val trainingDates = remember(sessions) { sessions.map { it.date }.toSet() }
     val monthSessions = sessions.filter { YearMonth.from(it.date) == month }
-    val monthMinutes = monthSessions.sumOf { it.durationMinutes }
+    val monthMinutes = monthSessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
     val monthSets = monthSessions.sumOf { s ->
         bySession[s.uuid].orEmpty().sumOf { TrainingMath.decodeSets(it.setsJson).size }
     }
@@ -224,51 +222,6 @@ fun TrainingDiaryContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(s("补记一次（昨天忘了记？点这里）"), fontSize = TextSizes.Body)
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 本月总结：数字全部由明细累加，不手写 ----------
-            SectionCard {
-                Text(s("本月训练"), fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    DiarySummaryItem("${monthSessions.size}" + s(" 次"), s("训练次数"), Modifier.weight(1f))
-                    DiarySummaryItem("$monthMinutes" + s(" 分钟"), s("总时长"), Modifier.weight(1f))
-                    DiarySummaryItem("$monthSets" + s(" 组"), s("总组数"), Modifier.weight(1f))
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            TrainingCalendarCard(
-                month = month,
-                trainingDates = trainingDates,
-                selectedDate = activeDate,
-                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
-                onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { pickDate(it) }
-            )
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 每日健康汇总（健康体系 V1.1，工单 10.4：选日期看当天全部模块） ----------
-            // 切日期时内容从 4 行塌成 1 行空态再填回，原来高度硬切导致下方内容跳动。
-            // animateContentSize 让高度平滑过渡（不改滚动位置、不重播日历动画）。
-            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
-                durationMillis = 200, easing = FastOutSlowInEasing
-            ))) {
-                DateFadeBox(activeDate) {
-                    DailyHealthSummaryCard(
-                        summary = daySummary?.takeIf { it.date == activeDate }
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-
-            // ---------- 当天饮食明细：按选中日期真实查询，四餐次 + 小计 + 合计 ----------
-            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
-                durationMillis = 200, easing = FastOutSlowInEasing
-            ))) {
-                DateFadeBox(activeDate) { DayFoodDetailCard(foods = dayFoods) }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -333,8 +286,41 @@ fun TrainingDiaryContent(
             }
             Spacer(Modifier.height(12.dp))
 
-            // 从进展页搬过来的「饮食 30 天」，放在训练记录下面
-            DietHeatmapCard(logs = foodLogs, dailyGoal = dailyKcalGoal)
+            // ---------- 每日汇总 + 当天饮食合并为一张卡 ----------
+            Box(modifier = Modifier.animateContentSize(animationSpec = tween(
+                durationMillis = 200, easing = FastOutSlowInEasing
+            ))) {
+                DateFadeBox(activeDate) {
+                    DailyHealthSummaryCard(
+                        summary = daySummary?.takeIf { it.date == activeDate },
+                        footer = { DayFoodDetailCard(foods = dayFoods, embedded = true) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+
+            TrainingCalendarCard(
+                month = month,
+                trainingDates = trainingDates,
+                selectedDate = activeDate,
+                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
+                onNextMonth = { onMonthChange(month.plusMonths(1)) },
+                onSelectDate = { pickDate(it) }
+            )
+            Spacer(Modifier.height(12.dp))
+
+            // ---------- 本月总结：数字全部由明细累加，不手写 ----------
+            SectionCard {
+                Text(s("本月训练"), fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    DiarySummaryItem("${monthSessions.size}" + s(" 次"), s("训练次数"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthMinutes" + s(" 分钟"), s("总时长"), Modifier.weight(1f))
+                    DiarySummaryItem("$monthSets" + s(" 组"), s("总组数"), Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
 
             // v9：悬浮底栏会盖住页尾内容，滚动尾部让出 Dock 高度
             val settings = com.qingji.app.data.prefs.SettingsStore.observe(
@@ -426,25 +412,39 @@ fun TrainingDiaryContent(
                             if (item.calculatedKcal > 0) append(sNow(" · 约 ") + item.calculatedKcal.toInt() + sNow(" 千卡"))
                         }
                         is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT" to
-                            "${item.workSec}" + s("s 工作 / ") + item.restSec + s("s 休息 × ") + item.rounds + s(" 轮")
+                            if (item.rounds > 0 && (item.workSec > 0 || item.restSec > 0))
+                                "${item.workSec}" + s("s 工作 / ") + item.restSec + s("s 休息 × ") + item.rounds + s(" 轮")
+                            else ""
                         is com.qingji.app.domain.WorkoutItem.Flexibility -> s("柔韧") to
-                            ("${item.durationSec / 60}" + s(" 分钟") + item.content.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty())
+                            listOfNotNull(
+                                if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                                item.content.takeIf { it.isNotBlank() }
+                            ).joinToString(" · ")
                         is com.qingji.app.domain.WorkoutItem.Other -> s("其他") to
-                            ("${item.durationSec / 60}" + s(" 分钟") + item.reps?.let { " · $it" + sNow(" 次") }.orEmpty())
+                            listOfNotNull(
+                                if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                                item.reps?.takeIf { it > 0 }?.let { "$it" + sNow(" 次") }
+                            ).joinToString(" · ")
                         else -> s("未知") to s("保留原始数据")
                     }
                     Spacer(Modifier.height(8.dp))
                     Text("$label · ${item.name}", fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    Text("  $detail", fontSize = TextSizes.Body, color = TextPrimary)
+                    if (detail.isNotBlank()) Text("  $detail", fontSize = TextSizes.Body, color = TextPrimary)
                 }
                 val allSets = items.flatMap { TrainingMath.decodeSets(it.setsJson) }
                 val volume = TrainingMath.sessionVolume(allSets)
-                Text(
-                    s("总时长 ") + (session?.durationMinutes ?: 0) + s(" 分钟 · 总组数 ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
-                    fontSize = TextSizes.Caption, color = TextSecondary
+                val summaryParts = listOfNotNull(
+                    (session?.durationMinutes ?: 0).takeIf { it in 1..480 }?.let { s("总时长 ") + it + s(" 分钟") },
+                    allSets.size.takeIf { it > 0 }?.let { s("总组数 ") + it + s(" 组") },
+                    if (volume > 0.0) s("训练量 ") + TrainingMath.formatVolume(volume) else null
                 )
-                Text(s("训练量是「重量 × 次数」的加总，估算值，仅供参考。"),
+                if (summaryParts.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(summaryParts.joinToString(" · "),
+                        fontSize = TextSizes.Caption, color = TextSecondary)
+                }
+                if (volume > 0.0) Text(s("训练量是「重量 × 次数」的加总，估算值，仅供参考。"),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
                 Spacer(Modifier.height(12.dp))
             }
@@ -507,10 +507,26 @@ private fun SessionRow(
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(3.dp))
-                Text(
-                    "${session.date} · ${session.durationMinutes}" + s(" 分钟 · ") + (exercises.size + extraItems.size) + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
-                    fontSize = TextSizes.Tiny, color = TextSecondary
+                // 零值不展示；明细全为零时整场时长多半是计划目标带入，不可信则隐藏
+                val hasDetail = allSets.isNotEmpty() || extraItems.any {
+                    when (it) {
+                        is com.qingji.app.domain.WorkoutItem.Cardio -> it.durationSec > 0
+                        is com.qingji.app.domain.WorkoutItem.Hiit -> it.rounds > 0
+                        is com.qingji.app.domain.WorkoutItem.Flexibility -> it.durationSec > 0
+                        is com.qingji.app.domain.WorkoutItem.Other -> it.durationSec > 0
+                        else -> false
+                    }
+                }
+                val metaParts = listOfNotNull(
+                    session.date.toString(),
+                    session.durationMinutes.takeIf { it in 1..240 || (it in 241..480 && hasDetail) }
+                        ?.let { "$it" + sNow(" 分钟") },
+                    (exercises.size + extraItems.size).takeIf { it > 0 }?.let { "$it" + sNow(" 个动作") },
+                    allSets.size.takeIf { it > 0 }?.let { "$it" + sNow(" 组") },
+                    if (volume > 0.0) sNow("训练量 ") + TrainingMath.formatVolume(volume) else null
                 )
+                Text(metaParts.joinToString(" · "),
+                    fontSize = TextSizes.Tiny, color = TextSecondary)
             }
             Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clickable { onDetail() }.padding(6.dp))
@@ -521,9 +537,7 @@ private fun SessionRow(
             Spacer(Modifier.height(6.dp))
             Text(item.exerciseNameSnapshot.ifBlank { s("未命名动作") },
                 fontSize = TextSizes.Body, color = TextPrimary)
-            if (sets.isEmpty()) {
-                Text(s("  无组数据"), fontSize = TextSizes.Tiny, color = TextSecondary)
-            } else {
+            if (sets.isNotEmpty()) {
                 // 各组重量/次数全一致时才合并成「重量×次数×组数」，否则逐组列出。
                 val uniform = sets.all { it.weightKg == sets.first().weightKg && it.reps == sets.first().reps }
                 if (uniform) {
@@ -555,20 +569,36 @@ private fun SessionRow(
                 else -> s("其他")
             }
             val sub = when (item) {
-                is com.qingji.app.domain.WorkoutItem.Cardio ->
-                    "${item.durationSec / 60}" + s(" 分钟") + (item.distanceMeters?.let { " · " + "%.2f".format(it / 1000.0) + sNow(" 公里") }.orEmpty())
-                is com.qingji.app.domain.WorkoutItem.Hiit -> "${item.workSec}s/${item.restSec}s × ${item.rounds}" + s(" 轮")
-                is com.qingji.app.domain.WorkoutItem.Flexibility -> "${item.durationSec / 60}" + s(" 分钟")
-                is com.qingji.app.domain.WorkoutItem.Other -> "${item.durationSec / 60}" + s(" 分钟")
-                else -> s("已保留")
+                is com.qingji.app.domain.WorkoutItem.Cardio -> listOfNotNull(
+                    if (item.durationSec > 0) "${item.durationSec / 60}" + sNow(" 分钟") else null,
+                    item.distanceMeters?.takeIf { it > 0 }?.let { "%.2f".format(it / 1000.0) + sNow(" 公里") }
+                ).joinToString(" · ")
+                is com.qingji.app.domain.WorkoutItem.Hiit ->
+                    if (item.rounds > 0 && (item.workSec > 0 || item.restSec > 0))
+                        "${item.workSec}s/${item.restSec}s × ${item.rounds}" + s(" 轮") else ""
+                is com.qingji.app.domain.WorkoutItem.Flexibility ->
+                    if (item.durationSec > 0) "${item.durationSec / 60}" + s(" 分钟") else ""
+                is com.qingji.app.domain.WorkoutItem.Other ->
+                    if (item.durationSec > 0) "${item.durationSec / 60}" + s(" 分钟") else ""
+                else -> ""
             }
-            Text("$label · ${item.name} · $sub", fontSize = TextSizes.Tiny, color = TextPrimary)
+            Text(if (sub.isBlank()) "$label · ${item.name}" else "$label · ${item.name} · $sub",
+                fontSize = TextSizes.Tiny, color = TextPrimary)
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-            if (session.date == AppClock.today()) {
-                TextButton(onClick = onEdit) { Text(s("修改"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+            var menuOpen by remember { mutableStateOf(false) }
+            Box {
+                Text("···", fontSize = TextSizes.CardTitle, color = TextSecondary,
+                    modifier = Modifier.clickable { menuOpen = true }.padding(horizontal = 8.dp, vertical = 2.dp))
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (session.date == AppClock.today()) {
+                        DropdownMenuItem(text = { Text(s("修改")) },
+                            onClick = { menuOpen = false; onEdit() })
+                    }
+                    DropdownMenuItem(text = { Text(s("删除")) },
+                        onClick = { menuOpen = false; onDelete() })
+                }
             }
-            TextButton(onClick = onDelete) { Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary) }
         }
         }
     }
@@ -579,15 +609,25 @@ private fun SessionRow(
  * 刻意不展示蛋白/碳水/脂肪等指标——保留饮食日记「快速看吃了什么」的简洁原则。
  */
 @Composable
-private fun DayFoodDetailCard(foods: List<FoodLog>) {
+private fun DayFoodDetailCard(foods: List<FoodLog>, embedded: Boolean = false) {
+    if (embedded) {
+        DayFoodDetailContent(foods)
+        return
+    }
     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+        DayFoodDetailContent(foods)
+    }
+}
+
+@Composable
+private fun DayFoodDetailContent(foods: List<FoodLog>) {
+    Column {
         val total = foods.sumOf { it.kcal }
         Text(s("当天饮食 · 合计 ") + total.toInt() + s(" 千卡"),
             fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         if (foods.isEmpty()) {
             Text(s("这天还没有饮食记录。"), fontSize = TextSizes.Body, color = TextSecondary)
-            return@SectionCard
         }
         MealRules.ALL.forEach { meal ->
             val items = foods.filter { it.mealType == meal }

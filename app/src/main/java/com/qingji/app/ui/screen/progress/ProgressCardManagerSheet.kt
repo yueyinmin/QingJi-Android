@@ -113,6 +113,7 @@ fun ProgressCardManagerSheet(
         ProgressCardCatalog.CHART to s("体重走势"),
         ProgressCardCatalog.WATER to s("近一周饮水"),
         ProgressCardCatalog.NUTRITION to s("近一周营养摄入"),
+        ProgressCardCatalog.DIET_HEATMAP to s("饮食 · 近 30 天"),
         ProgressCardCatalog.MEASURE to s("身体维度"),
         ProgressCardCatalog.PHOTOS to s("进度照片"),
         ProgressCardCatalog.SLEEP_DIARY to s("睡眠日记"),

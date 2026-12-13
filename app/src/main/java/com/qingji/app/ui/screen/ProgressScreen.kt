@@ -282,6 +282,8 @@ fun ProgressScreen(
                         waterWeek = waterWeek,
                         waterGoalMl = settings.waterGoalMl,
                         foodWeek = foodWeek,
+                        foodMonth = foodMonth,
+                        dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                         latestMeasure = bodyMeasures.firstOrNull(),
                         photos = photos,
                         sleepRecords = sleepMonth,

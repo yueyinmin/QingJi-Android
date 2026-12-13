@@ -127,8 +127,6 @@ fun DiaryScreen(
         }
     }
 
-    val foodMonth by progressVm.foodMonth.collectAsState()
-    val profile by progressVm.profile.collectAsState()
 
     Column(
         modifier = modifier
@@ -210,8 +208,6 @@ fun DiaryScreen(
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
                     onBackfill = onStartTraining,
-                    foodLogs = foodMonth,
-                    dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
                     scrollState = trainingScrollState,
@@ -272,8 +268,6 @@ fun DiaryScreen(
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
                     onBackfill = onStartTraining,
-                    foodLogs = foodMonth,
-                    dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
                     scrollState = trainingScrollState,
