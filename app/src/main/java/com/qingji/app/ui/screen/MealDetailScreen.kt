@@ -601,11 +601,12 @@ private fun MoveMealDialog(
 ) {
     var meal by remember { mutableStateOf(currentMeal) }
     var dateText by remember { mutableStateOf(currentDate.toString()) }
+    var error by remember { mutableStateOf("") }
 
     com.qingji.app.ui.components.AppBottomSheet(
         title = s("改餐次和日期"),
         confirmText = s("确定"),
-        confirmEnabled = name.isNotBlank() && newGrams != null && newGrams > 0,
+        closeOnConfirm = false,
         onConfirm = {
             val d = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
             if (d == null) {
