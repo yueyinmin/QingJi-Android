@@ -1202,12 +1202,16 @@ class QingJiRepository(
         }
 
         val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" +
-            buildRecognitionRules() + "\n\n" + extraRule
+            buildRecognitionRules()
+        // 用户在重新识别里填的含油/含糖/含盐/烹饪方式/补充说明必须真正带入请求：
+        // 放进 user 消息并标明优先级最高，埋在 system 的「用户偏好」段里会被硬规则的默认假设盖掉。
+        val userText = if (extraRule.isBlank()) description else
+            description + "\n\n【用户确认的口味与做法，优先级最高，必须按此估算】\n" + extraRule
         val result = recognizeWithProvider(
             config = config,
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
-            userMessage = AiMessage.user(description),
+            userMessage = AiMessage.user(userText),
             temperature = 0.1,
             forceJsonObject = true
         )

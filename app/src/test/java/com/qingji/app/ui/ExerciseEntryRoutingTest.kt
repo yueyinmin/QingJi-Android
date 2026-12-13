@@ -134,6 +134,9 @@ class ExerciseEntryRoutingTest {
 
         val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
         assertTrue("明细页应提供可点击的核对入口", detail.contains("待核对 · 点击核对"))
+        assertTrue("明细页应可直接修改条目", detail.contains("修改这道菜"))
+        val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
+        assertTrue("重新识别参数应带入 user 消息", repo.contains("用户确认的口味与做法") && repo.contains("AiMessage.user(userText)"))
         assertFalse("明细页不应再显示图片不在这里的提示", detail.contains("照片不在这里显示"))
     }
 

@@ -84,6 +84,11 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.deleteFoodLog(id) }
     }
 
+    /** 详情页修改单条：名称/份量，营养素由界面按份量比例联动后一并写入。 */
+    fun updateLog(log: FoodLog) {
+        viewModelScope.launch { repo.updateFoodLog(log) }
+    }
+
     /** 带上「口味与做法」重新识别这一餐。description 为空时自动用现有条目拼一句。 */
     suspend fun refine(description: String, options: RefineOptions): Result<AiRecognitionResult> {
         val text = description.ifBlank { buildDescription() }

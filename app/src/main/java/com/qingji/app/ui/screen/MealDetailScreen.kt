@@ -107,6 +107,9 @@ fun MealDetailScreen(
     var showRefine by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
     var refineSeed by remember { mutableStateOf("") }
+    // 详情内修改单条；verifying=true 时是「待核对」流程，确认后清掉低置信标记
+    var editingLog by remember { mutableStateOf<FoodLog?>(null) }
+    var verifying by remember { mutableStateOf(false) }
 
     // 系统语音识别：长按「说话」时调起，把识别到的文字塞进重新识别的输入框
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -264,9 +267,10 @@ fun MealDetailScreen(
                         FoodLogRow(
                             log = log,
                             onDelete = { vm.deleteLog(log.id) },
+                            onEdit = { editingLog = log; verifying = false },
                             onVerify = { verifyLog ->
-                                refineSeed = "把「${verifyLog.foodName} ${verifyLog.grams.toInt()}克」核对得更准："
-                                showRefine = true
+                                editingLog = verifyLog
+                                verifying = true
                             }
                         )
                     }
@@ -321,6 +325,19 @@ fun MealDetailScreen(
                 )
             }
         }
+    }
+
+    // ---------- 修改 / 核对单条 ----------
+    editingLog?.let { target ->
+        FoodLogEditDialog(
+            log = target,
+            verifying = verifying,
+            onDismiss = { editingLog = null },
+            onSave = { updated ->
+                vm.updateLog(updated)
+                editingLog = null
+            }
+        )
     }
 
     // ---------- 更多菜单 ----------
@@ -484,10 +501,13 @@ private fun NutrientRow(name: String, grams: Double, ratio: Double, color: Color
 private fun FoodLogRow(
     log: FoodLog,
     onDelete: () -> Unit,
+    onEdit: () -> Unit,
     onVerify: (FoodLog) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressable { onEdit() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -528,11 +548,21 @@ private fun FoodLogRow(
                 color = TextSecondary
             )
         }
-        Text(
-            text = (log.kcal.toInt()).toString() + s(" 千卡"),
-            fontSize = 13.sp,
-            color = TextPrimary
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = (log.kcal.toInt()).toString() + s(" 千卡"),
+                fontSize = 13.sp,
+                color = TextPrimary
+            )
+            Text(
+                text = s("修改"),
+                fontSize = 11.sp,
+                color = QingJiGreenDark,
+                modifier = Modifier
+                    .clickable { onEdit() }
+                    .padding(vertical = 2.dp)
+            )
+        }
         Spacer(Modifier.size(8.dp))
         Box(
             modifier = Modifier
@@ -571,12 +601,11 @@ private fun MoveMealDialog(
 ) {
     var meal by remember { mutableStateOf(currentMeal) }
     var dateText by remember { mutableStateOf(currentDate.toString()) }
-    var error by remember { mutableStateOf("") }
 
     com.qingji.app.ui.components.AppBottomSheet(
         title = s("改餐次和日期"),
         confirmText = s("确定"),
-        closeOnConfirm = false,
+        confirmEnabled = name.isNotBlank() && newGrams != null && newGrams > 0,
         onConfirm = {
             val d = runCatching { LocalDate.parse(dateText.trim()) }.getOrNull()
             if (d == null) {
@@ -642,7 +671,7 @@ private fun RefineDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, RefineOptions) -> Unit
 ) {
-    var text by remember { mutableStateOf(initialText) }
+    var text by remember(initialText) { mutableStateOf(initialText) }
     var sugar by remember { mutableStateOf(RefineOptions.SUGAR_NORMAL) }
     var oil by remember { mutableStateOf(RefineOptions.OIL_NORMAL) }
     var salt by remember { mutableStateOf(RefineOptions.SALT_NORMAL) }
@@ -758,6 +787,87 @@ private fun OptionGroup(
                     .background(if (active) QingJiGreen else PageBackground)
                     .clickable { onSelect(item) }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+/**
+ * 详情页修改 / 核对单条：只改名称与份量。
+ * 热量与三大营养素不直接编辑，按份量比例联动只读展示；
+ * 原份量未知（0g）时无法联动，营养数值保持不变并明示。
+ * verifying=true（待核对入口）：确认即视为已核对，清掉低置信标记。
+ */
+@Composable
+private fun FoodLogEditDialog(
+    log: FoodLog,
+    verifying: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (FoodLog) -> Unit
+) {
+    var name by remember { mutableStateOf(log.foodName) }
+    var gramsText by remember { mutableStateOf(if (log.grams > 0) log.grams.toInt().toString() else "") }
+    val newGrams = gramsText.toDoubleOrNull()
+    val ratio = if (log.grams > 0 && newGrams != null && newGrams > 0) newGrams / log.grams else 1.0
+
+    com.qingji.app.ui.components.AppDialog(
+        title = if (verifying) s("核对这道菜") else s("修改这道菜"),
+        confirmText = if (verifying) s("确认无误") else s("保存"),
+        confirmEnabled = name.isNotBlank() && newGrams != null && newGrams > 0,
+        onConfirm = {
+            val g = newGrams ?: return@AppDialog
+            onSave(
+                log.copy(
+                    foodName = name.trim(),
+                    grams = g,
+                    kcal = log.kcal * ratio,
+                    proteinG = log.proteinG * ratio,
+                    carbG = log.carbG * ratio,
+                    fatG = log.fatG * ratio,
+                    fiberG = log.fiberG * ratio,
+                    sodiumMg = log.sodiumMg * ratio,
+                    calciumMg = log.calciumMg * ratio,
+                    aiConfidence = null
+                )
+            )
+        },
+        onDismiss = onDismiss
+    ) {
+        Column {
+            if (verifying) {
+                Text(
+                    text = s("AI 对这道菜把握不大，请确认名称和实际份量。"),
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            LabeledTextField(
+                label = s("食物名称"),
+                value = name,
+                onValueChange = { name = it }
+            )
+            Spacer(Modifier.height(10.dp))
+            LabeledTextField(
+                label = s("份量（g）"),
+                value = gramsText,
+                onValueChange = { gramsText = it },
+                decimalOnly = true
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = s("热量 ") + (log.kcal * ratio).toInt() + s(" 千卡 · 蛋白 ") +
+                    (log.proteinG * ratio).toInt() + s("g · 碳水 ") +
+                    (log.carbG * ratio).toInt() + s("g · 脂肪 ") +
+                    (log.fatG * ratio).toInt() + "g",
+                fontSize = 12.sp,
+                color = TextSecondary
+            )
+            Text(
+                text = if (log.grams > 0) s("营养素按份量比例自动换算，不用手改。")
+                else s("原记录没有份量，营养数值保持不变。"),
+                fontSize = 11.sp,
+                color = TextSecondary
             )
         }
     }

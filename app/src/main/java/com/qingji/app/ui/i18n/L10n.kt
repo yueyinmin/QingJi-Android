@@ -1097,6 +1097,14 @@ private val EN: Map<String, String> = mapOf(
     "等待补充" to "Waiting for details",
     "等待修订" to "Pending correction",
     "修改" to "Edit",
+    "修改这道菜" to "Edit this dish",
+    "核对这道菜" to "Check this dish",
+    "确认无误" to "Looks right",
+    "AI 对这道菜把握不大，请确认名称和实际份量。" to "AI is unsure about this dish. Please confirm the name and actual portion.",
+    "这一餐还没有记录。回首页点「+ 记一笔」。" to "No records for this meal yet. Tap + on Home to add one.",
+    "热量 " to "Calories ",
+    "营养素按份量比例自动换算，不用手改。" to "Nutrients scale with portion automatically.",
+    "原记录没有份量，营养数值保持不变。" to "No original portion, so nutrition values stay unchanged.",
 
     // ---------- 英文模式第三批：运动/训练 ----------
     "有氧动作库" to "Cardio Library",

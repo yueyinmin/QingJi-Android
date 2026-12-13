@@ -33,8 +33,6 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -68,10 +66,7 @@ import com.qingji.app.ui.components.WaterCup
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
-import com.qingji.app.ui.theme.DisabledContainer
 import com.qingji.app.ui.theme.DividerColor
-import com.qingji.app.ui.theme.OutlineVariantColor
-import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
@@ -520,7 +515,6 @@ internal fun MealCard(
     type: String,
     items: List<FoodLog>,
     onDelete: (Long) -> Unit,
-    onEditLog: (FoodLog) -> Unit,
     onOpenDetail: () -> Unit,
     /** P1-4：「+ 添加」带当前日期+餐次进记录页 */
     onAdd: () -> Unit = {},
@@ -539,14 +533,12 @@ internal fun MealCard(
     var expandedFoods by remember { mutableStateOf(false) }
     // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
     var selectedFoodId by remember { mutableStateOf<Long?>(null) }
-    var editingLog by remember { mutableStateOf<FoodLog?>(null) }
     // 删除二次确认弹窗（点删除按钮后弹，确认后才真删）。
     var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
     // 日期切换时清掉本卡内部状态，避免串日期残留。
     LaunchedEffect(dateKey) {
         expandedFoods = false
         selectedFoodId = null
-        editingLog = null
         pendingDeleteLog = null
     }
     val foodIds = items.map { it.id }
@@ -690,7 +682,7 @@ internal fun MealCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(if (selected) QingJiGreenLight else PageBackground)
-                            .pressable { editingLog = log }
+                            .pressable { onOpenDetail() }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         Text(
@@ -775,7 +767,7 @@ internal fun MealCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pressable { editingLog = log }
+                        .pressable { onOpenDetail() }
                         .then(
                             if (selectedFoodId == log.id) {
                                 Modifier.background(QingJiGreenLight, RoundedCornerShape(8.dp))
@@ -852,16 +844,6 @@ internal fun MealCard(
         }
         }   // if (expanded) 结束：收起态不显示食物明细
 
-        editingLog?.let { target ->
-            FoodLogEditDialog(
-                log = target,
-                onDismiss = { editingLog = null },
-                onSave = { updated ->
-                    onEditLog(updated)
-                    editingLog = null
-                }
-            )
-        }
 
         pendingDeleteLog?.let { target ->
             AlertDialog(
@@ -930,70 +912,3 @@ internal fun isAiGenerated(log: FoodLog): Boolean =
     log.source in setOf("text", "image", "voice")
 
 
-@Composable
-private fun FoodLogEditDialog(
-    log: FoodLog,
-    onDismiss: () -> Unit,
-    onSave: (FoodLog) -> Unit
-) {
-    var name by remember { mutableStateOf(log.foodName) }
-    var grams by remember { mutableStateOf(if (log.grams > 0) log.grams.toString() else "") }
-    var kcal by remember { mutableStateOf(log.kcal.toString()) }
-    var protein by remember { mutableStateOf(log.proteinG.toString()) }
-    var carb by remember { mutableStateOf(log.carbG.toString()) }
-    var fat by remember { mutableStateOf(log.fatG.toString()) }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    fun save() {
-        val g = grams.toDoubleOrNull() ?: 0.0
-        val k = kcal.toDoubleOrNull()
-        val p = protein.toDoubleOrNull()
-        val c = carb.toDoubleOrNull()
-        val f = fat.toDoubleOrNull()
-        if (name.isBlank()) { error = com.qingji.app.ui.i18n.sNow("食物名称不能为空"); return }
-        if (k == null || p == null || c == null || f == null) { error = com.qingji.app.ui.i18n.sNow("营养数据必须是数字"); return }
-        if (listOf(g, k, p, c, f).any { it < 0.0 }) { error = com.qingji.app.ui.i18n.sNow("不能填负数"); return }
-        onSave(log.copy(
-            foodName = name.trim(),
-            grams = g,
-            kcal = k,
-            proteinG = p,
-            carbG = c,
-            fatG = f,
-            aiConfidence = null
-        ))
-    }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = SurfaceInput,
-        unfocusedContainerColor = SurfaceInput,
-        disabledContainerColor = DisabledContainer,
-        focusedBorderColor = QingJiGreen,
-        unfocusedBorderColor = OutlineVariantColor,
-        focusedLabelColor = TextSecondary,
-        unfocusedLabelColor = TextSecondary,
-        cursorColor = QingJiGreenDark
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = SurfaceElevated,
-        titleContentColor = TextPrimary,
-        textContentColor = TextPrimary,
-        shape = RoundedCornerShape(18.dp),
-        title = { Text(s("编辑食物记录")) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s("食物名称")) }, singleLine = true, colors = fieldColors)
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(value = grams, onValueChange = { grams = it }, label = { Text(s("份量（g）")) }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = kcal, onValueChange = { kcal = it }, label = { Text(s("热量（千卡）")) }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = protein, onValueChange = { protein = it }, label = { Text(s("蛋白质（g）")) }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = carb, onValueChange = { carb = it }, label = { Text(s("碳水（g）")) }, singleLine = true, colors = fieldColors)
-                OutlinedTextField(value = fat, onValueChange = { fat = it }, label = { Text(s("脂肪（g）")) }, singleLine = true, colors = fieldColors)
-                error?.let { Text(it, fontSize = 11.sp, color = DangerRed) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { save() }, colors = ButtonDefaults.textButtonColors(contentColor = QingJiGreenDark)) { Text(s("保存")) } },
-        dismissButton = { TextButton(onClick = onDismiss, colors = ButtonDefaults.textButtonColors(contentColor = TextSecondary)) { Text(s("取消")) } }
-    )
-}
