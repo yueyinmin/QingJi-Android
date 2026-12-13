@@ -297,58 +297,68 @@ fun ExerciseWeekCard(
     var expandedAll by remember { mutableStateOf(false) }
     var expandedSession by remember { mutableStateOf<String?>(null) }
     val today = AppClock.today()
-    // 统计：账本有数据就用账本（力量+有氧全含），没有才退回原来的有氧表口径
-    val useLedger = ledger.isNotEmpty()
-    val ledgerSummary = remember(ledger, range, today) {
-        ExerciseLedgerCalculator.summarize(ledger, range, today)
+    // 统一口径：账本 ∪ 训练场次 ∪ 独立运动记录去重，与首页「今日训练」卡同源。
+    // 消耗算不出的场次没有账本行，也必须计次数/时长并出现在明细里，
+    // 否则上卡 3 次、下卡 5 次，用户会以为没记上而重复记录。
+    val unionEntries = remember(list, ledger, sessions, range, today) {
+        ExerciseLedgerCalculator.unionEntries(
+            ledger = ledger,
+            sessions = sessions,
+            logs = list,
+            from = ExerciseRangeCalculator.rangeStart(range, today),
+            to = today
+        )
     }
-    val cardioSummary = remember(list, range, today) {
-        ExerciseRangeCalculator.summarize(list, range, today)
+    val ledgerSummary = remember(unionEntries, range) {
+        ExerciseLedgerCalculator.summarizeUnion(unionEntries, range)
     }
-    val count = if (useLedger) ledgerSummary.count else cardioSummary.count
-    val minutes = if (useLedger) ledgerSummary.minutes else cardioSummary.minutes
-    val total = if (useLedger) ledgerSummary.kcal else cardioSummary.kcal
-    // 明细：账本优先，按 sourceId 映射回 ExerciseLog 或训练场次；只显示最近 3 条。
+    val useLedger = unionEntries.isNotEmpty()
+    val count = ledgerSummary.count
+    val minutes = ledgerSummary.minutes
+    val total = ledgerSummary.kcal
     val uiLang = LocalUiLang.current
-    val visibleDetails = remember(list, ledger, sessions, range, today, uiLang) {
-        if (ledger.isEmpty()) {
-            ExerciseRangeCalculator.filter(list, range, today).map { log ->
-                ExerciseLedgerDetailRow(
-                    date = log.date,
+    val visibleDetails = remember(unionEntries, workoutExercises, workoutCardio, uiLang) {
+        unionEntries.map { entry ->
+            val log = entry.log
+            val session = entry.session
+            when {
+                // 独立运动记录（或孤儿投影）：按原记录展示、可改可删
+                log != null && session == null -> ExerciseLedgerDetailRow(
+                    date = entry.date,
                     title = log.type,
                     detail = exerciseDetail(log),
-                    kcal = log.kcal,
+                    kcal = entry.kcal,
                     log = log
                 )
-            }
-        } else {
-            ExerciseLedgerCalculator.filter(ledger, range, today).mapNotNull { row ->
-                if (row.sourceId.startsWith("exlog:")) {
-                    val logId = row.sourceId.removePrefix("exlog:").toLongOrNull()
-                    val log = list.firstOrNull { it.id == logId }
-                    log?.let {
-                        ExerciseLedgerDetailRow(
-                            date = row.date,
-                            title = it.type,
-                            detail = exerciseDetail(it),
-                            kcal = row.caloriesGross,
-                            log = it
-                        )
-                    }
-                } else {
-                    val session = sessions.firstOrNull { it.uuid == row.sourceId }
-                    val kindTitle = when (ExerciseLedgerCalculator.kindOf(row.sourceType)) {
-                        ExerciseLedgerCalculator.KIND_STRENGTH -> sNow("力量训练")
-                        ExerciseLedgerCalculator.KIND_CARDIO -> sNow("有氧训练")
-                        ExerciseLedgerCalculator.KIND_WALK -> sNow("步行")
+                else -> {
+                    val kindTitle = when {
+                        entry.ledger != null -> when (entry.kind) {
+                            ExerciseLedgerCalculator.KIND_STRENGTH -> sNow("力量训练")
+                            ExerciseLedgerCalculator.KIND_CARDIO -> sNow("有氧训练")
+                            ExerciseLedgerCalculator.KIND_WALK -> sNow("步行")
+                            else -> sNow("训练")
+                        }
+                        // 无账本场次：按明细构成命名，与训练日记口径一致
+                        session != null -> {
+                            val hasStrength = workoutExercises.any { it.sessionUuid == session.uuid }
+                            val hasCardio = workoutCardio.any { it.sessionUuid == session.uuid }
+                            when {
+                                hasStrength && hasCardio -> sNow("混合训练")
+                                hasCardio -> sNow("有氧训练")
+                                hasStrength -> sNow("力量训练")
+                                else -> sNow("训练")
+                            }
+                        }
                         else -> sNow("训练")
                     }
                     ExerciseLedgerDetailRow(
-                        date = row.date,
+                        date = entry.date,
                         title = session?.note?.takeIf { it.isNotBlank() }?.let { "$kindTitle · $it" } ?: kindTitle,
-                        detail = "${row.durationSeconds / 60} ${sNow("分钟")} · ${sNow("训练场次")}" + if (session != null && !WorkoutSession.isManual(session.source)) " · ${sNow("手表同步")}" else "",
-                        kcal = row.caloriesGross,
-                        sessionUuid = row.sourceId
+                        detail = "${entry.minutes} ${sNow("分钟")} · ${sNow("训练场次")}" +
+                            if (entry.ledger == null) " · ${sNow("消耗未计入")}" else "" +
+                            if (session != null && !WorkoutSession.isManual(session.source)) " · ${sNow("手表同步")}" else "",
+                        kcal = entry.kcal,
+                        sessionUuid = session?.uuid
                     )
                 }
             }

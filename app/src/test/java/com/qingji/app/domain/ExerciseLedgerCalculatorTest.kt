@@ -100,4 +100,51 @@ class ExerciseLedgerCalculatorTest {
         assertEquals(true, com.qingji.app.data.local.entity.WorkoutSession.isManual("manual"))
         assertEquals(false, com.qingji.app.data.local.entity.WorkoutSession.isManual("HEALTH_CONNECT"))
     }
+
+    @Test
+    fun `统一口径 无账本场次也计次数时长 两卡同源`() {
+        // 复现真机反馈：上卡账本 3 次/12 分钟，下卡场次 5 次/56 分钟。
+        // 消耗算不出的 2 场没有账本行，统一口径必须把它们算回来（消耗不虚构）。
+        val sessions = (1..5).map { i ->
+            com.qingji.app.data.local.entity.WorkoutSession(
+                uuid = "s$i", date = today,
+                durationMinutes = listOf(1, 10, 1, 31, 13)[i - 1],
+                createdAt = i.toLong()
+            )
+        }
+        val ledger = listOf(
+            ExerciseSessionCalorieEntity(sourceType = "CARDIO", sourceId = "s1", date = today, durationSeconds = 60, caloriesGross = 150.0),
+            ExerciseSessionCalorieEntity(sourceType = "CARDIO", sourceId = "s2", date = today, durationSeconds = 600, caloriesGross = 130.0),
+            ExerciseSessionCalorieEntity(sourceType = "CARDIO", sourceId = "s3", date = today, durationSeconds = 60, caloriesGross = 290.0)
+        )
+        // 场次投影日志不能再算一次
+        val projections = sessions.mapIndexed { i, s ->
+            com.qingji.app.data.local.entity.ExerciseLog(
+                id = (i + 1).toLong(), date = today, type = "有氧",
+                minutes = s.durationMinutes, kcal = 0.0, sourceId = s.uuid
+            )
+        }
+        val entries = ExerciseLedgerCalculator.unionEntries(ledger, sessions, projections, today, today)
+        val summary = ExerciseLedgerCalculator.summarizeUnion(entries, ExerciseRangeCalculator.RANGE_DAY)
+        assertEquals(5, summary.count)
+        assertEquals(56, summary.minutes)
+        assertEquals(570.0, summary.kcal, 0.0)
+    }
+
+    @Test
+    fun `统一口径 独立运动记录与镜像只算一次 无镜像也算`() {
+        val log = com.qingji.app.data.local.entity.ExerciseLog(
+            id = 7L, date = today, type = "跑步", minutes = 20, kcal = 180.0
+        )
+        val mirror = ExerciseSessionCalorieEntity(
+            sourceType = "CARDIO", sourceId = "exlog:7", date = today,
+            durationSeconds = 1200, caloriesGross = 180.0
+        )
+        val withMirror = ExerciseLedgerCalculator.unionEntries(listOf(mirror), emptyList(), listOf(log), today, today)
+        assertEquals(1, withMirror.size)
+        assertEquals(180.0, withMirror.single().kcal, 0.0)
+        val noMirror = ExerciseLedgerCalculator.unionEntries(emptyList(), emptyList(), listOf(log), today, today)
+        assertEquals(1, noMirror.size)
+        assertEquals(20, noMirror.single().minutes)
+    }
 }

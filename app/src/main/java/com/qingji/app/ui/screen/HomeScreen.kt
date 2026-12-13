@@ -442,6 +442,8 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             TodayTrainingCard(
                 todaySessions = trainingSessions.filter { it.date == today },
+                // 独立运动记录（无场次投影）与上卡统一口径：上卡记的有氧这里也算次数
+                todayExerciseLogs = exerciseMonth.filter { it.date == today && it.sourceId.isBlank() },
                 draft = trainingDraft,
                 onClick = onOpenTraining,
                 arrangement = todayArrangement

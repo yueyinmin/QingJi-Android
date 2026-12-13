@@ -1590,6 +1590,7 @@ private val EN: Map<String, String> = mapOf(
     "补全身高体重后显示" to "Add height and weight to see this",
     "训练" to "Workout",
     "训练场次" to "Workout session",
+    "消耗未计入" to "Burn not counted",
     "记一组围度" to "Log measurements",
     "运动日记已隐藏" to "Workout diary hidden",
     "近 14 天趋势" to "Last 14 days",

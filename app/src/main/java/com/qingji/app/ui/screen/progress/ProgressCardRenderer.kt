@@ -132,45 +132,37 @@ private data class ExerciseDiaryRow(
     val session: WorkoutSession? = null
 )
 
-/** ledger + sessions + logs 合成单日运动日记行；账本为空按 ExerciseLog 展示。 */
+/** ledger + sessions + logs 统一口径合成单日运动日记行（与首页两卡同源去重）。 */
 private fun exerciseDiaryRows(
     logs: List<ExerciseLog>,
     ledger: List<ExerciseSessionCalorieEntity>,
     sessions: List<WorkoutSession>,
     date: LocalDate
 ): List<ExerciseDiaryRow> {
-    val dayLedger = ledger.filter { it.date == date }
-    if (dayLedger.isEmpty()) {
-        return logs.filter { it.date == date }.map { log ->
-            ExerciseDiaryRow(
-                id = "exlog:${log.id}",
-                title = "${log.type} · ${log.minutes}${sNow("分钟")}",
-                kcal = log.kcal.toInt(),
-                log = log
-            )
-        }
-    }
-    return dayLedger.map { row ->
-        val log = row.sourceId.removePrefix("exlog:")
-            .takeIf { row.sourceId.startsWith("exlog:") }
-            ?.toLongOrNull()
-            ?.let { id -> logs.firstOrNull { it.id == id } }
-        val session = sessions.firstOrNull { it.uuid == row.sourceId }
+    // 不能「账本非空就只读账本」：消耗算不出的场次没有账本行，
+    // 那样当天只要有一行账本，其余场次就从日记里消失。
+    val entries = com.qingji.app.domain.ExerciseLedgerCalculator.unionEntries(
+        ledger = ledger, sessions = sessions, logs = logs, from = date, to = date
+    )
+    return entries.map { entry ->
+        val log = entry.log
+        val session = entry.session
         val title = when {
-            log != null -> "${log.type} · ${log.minutes}${sNow("分钟")}"
+            log != null && session == null -> "${log.type} · ${log.minutes}${sNow("分钟")}"
             session != null -> "${sNow("训练")} · ${session.durationMinutes}${sNow("分钟")}"
-            else -> when (row.sourceType) {
-                "CARDIO" -> sNow("有氧")
-                "WALKING" -> sNow("步行")
-                "STRENGTH_TRAINING" -> sNow("力量训练")
+            else -> when (entry.kind) {
+                com.qingji.app.domain.ExerciseLedgerCalculator.KIND_CARDIO -> sNow("有氧")
+                com.qingji.app.domain.ExerciseLedgerCalculator.KIND_WALK -> sNow("步行")
+                com.qingji.app.domain.ExerciseLedgerCalculator.KIND_STRENGTH -> sNow("力量训练")
                 else -> sNow("运动")
             }
         }
         ExerciseDiaryRow(
-            id = row.sourceId,
+            id = entry.key,
             title = title,
-            kcal = row.caloriesGross.toInt(),
-            log = log,
+            kcal = entry.kcal.toInt(),
+            // 场次投影 log 不单独给改/删入口，场次行走 session 改/删，避免删投影留场次
+            log = if (session == null) log else null,
             session = session
         )
     }

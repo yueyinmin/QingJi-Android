@@ -162,6 +162,9 @@ fun DiaryModeSwitch(
 @Composable
 fun TodayTrainingCard(
     todaySessions: List<WorkoutSession>,
+    /** 当天独立运动记录（exercise_log 且无场次投影）：与运动消耗卡同一统一口径，
+     *  从上卡「记一次」记的有氧也要算进这里的次数/时长，不能只认训练场次。 */
+    todayExerciseLogs: List<com.qingji.app.data.local.entity.ExerciseLog> = emptyList(),
     draft: WorkoutDraft?,
     onClick: () -> Unit,
     /** P1：启用计划后显示今日安排；null = 没计划，走原来的引导文案。 */
@@ -171,7 +174,8 @@ fun TodayTrainingCard(
     // 折叠状态纯 UI 本地：展开/收起不触发任何 ViewModel/数据库重查。
     // 无计划且无记录时不提供展开（空态不展开空白）。
     var expanded by remember { mutableStateOf(false) }
-    val hasContent = arrangement != null || todaySessions.isNotEmpty()
+    val todayCount = todaySessions.size + todayExerciseLogs.size
+    val hasContent = arrangement != null || todayCount > 0
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
         animationSpec = tween(180),
@@ -184,14 +188,15 @@ fun TodayTrainingCard(
         } else {
             "${arrangement.title} · ${arrangement.exercises.size}" + s(" 个动作（") + arrangement.planName + s("）")
         }
-        todaySessions.isNotEmpty() -> s("点这里记录下一次训练")
+        todayCount > 0 -> s("点这里记录下一次训练")
         else -> s("还没开始，点这里记录第一次训练")
     }
     // 训练次数与总时长拆成独立摘要行：原来它是 status 的一个分支，
     // 有草稿/计划时会被覆盖，收起态看不到（工单要求收起保留该摘要）。
-    val summary = if (todaySessions.isNotEmpty()) {
-        val minutes = todaySessions.sumOf { it.durationMinutes }
-        s("今天已练 ") + todaySessions.size + s(" 次 · ") + minutes + s(" 分钟")
+    val summary = if (todayCount > 0) {
+        val minutes = todaySessions.sumOf { it.durationMinutes } +
+            todayExerciseLogs.sumOf { it.minutes }
+        s("今天已练 ") + todayCount + s(" 次 · ") + minutes + s(" 分钟")
     } else null
 
     SectionCard(modifier = modifier) {
