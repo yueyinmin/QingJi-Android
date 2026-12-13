@@ -4,9 +4,7 @@ import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -183,66 +181,42 @@ fun TodayTrainingCard(
 }
 
 /**
- * 「今日训练」内容本体（无卡片外壳）：首页合并卡上半部复用它做今日汇总，
- * 独立成卡时走上面的 TodayTrainingCard。折叠/状态/摘要逻辑只有这一份。
+ * 「今日训练」内容本体（无卡片外壳）：首页单卡的头部，独立成卡时走上面的
+ * TodayTrainingCard。只保留一个入口（右侧 + 进训练日记），不做折叠；
+ * 次数/分钟/千卡汇总只在卡内下半部出现一次，这里不再重复次数摘要。
+ * 头部只留不重复的信息：进行中/修改中状态、计划的今日安排。
  */
 @Composable
 fun TodayTrainingContent(
-    todaySessions: List<WorkoutSession>,
-    todayExerciseLogs: List<com.qingji.app.data.local.entity.ExerciseLog> = emptyList(),
+    // 保留入参：与下半部统一口径同源传入；头部已不重复汇总，故不在此消费。
+    @Suppress("UNUSED_PARAMETER") todaySessions: List<WorkoutSession>,
+    @Suppress("UNUSED_PARAMETER") todayExerciseLogs: List<com.qingji.app.data.local.entity.ExerciseLog> = emptyList(),
     draft: WorkoutDraft?,
     onClick: () -> Unit,
     arrangement: com.qingji.app.ui.viewmodel.TodayArrangement? = null
 ) {
-    // 折叠状态纯 UI 本地：展开/收起不触发任何 ViewModel/数据库重查。
-    // 无计划且无记录时不提供展开（空态不展开空白）。
-    var expanded by remember { mutableStateOf(false) }
-    val todayCount = todaySessions.size + todayExerciseLogs.size
-    val hasContent = arrangement != null || todayCount > 0
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = tween(180),
-        label = "training_expand_arrow"
-    )
+    // 状态行只在有不重复信息时出现：草稿进行中/修改中，或计划的今日安排。
+    // 无草稿无计划时不写引导句——汇总与明细就在同一张卡下半部，不再复述。
     val status = when {
-        draft != null -> if (draft.editingUuid.isNotEmpty()) s("正在修改一次训练") else s("训练进行中 · 点这里继续")
+        draft != null -> if (draft.editingUuid.isNotEmpty()) s("正在修改一次训练") else s("训练进行中 · 点 + 继续")
         arrangement != null -> if (arrangement.isRest) {
             s("今天休息 · ") + arrangement.planName
         } else {
             "${arrangement.title} · ${arrangement.exercises.size}" + s(" 个动作（") + arrangement.planName + s("）")
         }
-        todayCount > 0 -> s("点这里记录下一次训练")
-        else -> s("还没开始，点这里记录第一次训练")
+        else -> null
     }
-    // 训练次数与总时长拆成独立摘要行：原来它是 status 的一个分支，
-    // 有草稿/计划时会被覆盖，收起态看不到（工单要求收起保留该摘要）。
-    val summary = if (todayCount > 0) {
-        val minutes = todaySessions.sumOf { it.durationMinutes } +
-            todayExerciseLogs.sumOf { it.minutes }
-        s("今天已练 ") + todayCount + s(" 次 · ") + minutes + s(" 分钟")
-    } else null
 
-    Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // 左侧标题点击切换折叠；右侧 + 按钮进入训练，两者互不误触
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(enabled = hasContent) { expanded = !expanded }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(s("今日训练"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                if (hasContent) {
-                    Spacer(Modifier.size(4.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = if (expanded) s("收起") else s("展开"),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation }
-                    )
-                }
-            }
+            // 唯一入口：右侧 + 进训练日记。标题本身不可点、无折叠箭头。
+            Text(
+                s("今日训练"),
+                fontSize = TextSizes.CardTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f).padding(vertical = 2.dp)
+            )
             Box(
                 modifier = Modifier
                     .size(34.dp)
@@ -259,25 +233,22 @@ fun TodayTrainingContent(
                 )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
-        if (summary != null) {
-            Spacer(Modifier.height(2.dp))
-            Text(summary, fontSize = TextSizes.Caption, color = TextSecondary)
+        if (status != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
         }
-        if (expanded && hasContent) {
-            if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    arrangement.exercises.joinToString("、") { it.exerciseNameSnapshot },
-                    fontSize = TextSizes.Tiny, color = QingJiGreen,
-                    maxLines = 2
-                )
-            }
-            if (arrangement != null) {
-                Spacer(Modifier.height(3.dp))
-                Text(s(arrangement.notice), fontSize = TextSizes.Tiny, color = TextSecondary)
-            }
+        // 计划安排的动作与提示直接展示（原折叠展开内容），不再藏一层点击。
+        if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                arrangement.exercises.joinToString("、") { it.exerciseNameSnapshot },
+                fontSize = TextSizes.Tiny, color = QingJiGreen,
+                maxLines = 2
+            )
+        }
+        if (arrangement != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(s(arrangement.notice), fontSize = TextSizes.Tiny, color = TextSecondary)
         }
     }
 }

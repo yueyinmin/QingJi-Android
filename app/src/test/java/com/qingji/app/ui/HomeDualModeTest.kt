@@ -28,6 +28,12 @@ class HomeDualModeTest {
     private val cards by lazy { sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt") }
     private val sheet by lazy { sourceOf("app/src/main/java/com/qingji/app/ui/screen/home/HomeTodayDataSheet.kt") }
     private val settings by lazy { sourceOf("app/src/main/java/com/qingji/app/data/prefs/SettingsStore.kt") }
+    private val trainingComponents by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt")
+    }
+    private val progressWeekCards by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressWeekCards.kt")
+    }
 
     // ---------- 设置 ----------
 
@@ -125,6 +131,18 @@ class HomeDualModeTest {
         val simpleBody = home.substring(fullEnd, home.indexOf("底部留白"))
         assertFalse(simpleBody.contains("ExerciseWeekContent("))
         assertFalse(simpleBody.contains("TodayTrainingContent("))
+    }
+
+    @Test
+    fun `今日训练单卡单入口 汇总不重复`() {
+        // 头部不再复述「今天已练 N 次 · M 分钟」，也不再折叠藏安排
+        assertFalse(trainingComponents.contains("今天已练"))
+        assertFalse(trainingComponents.contains("training_expand_arrow"))
+        // 嵌入态不再给第二个「+ 记一次」入口，且默认落在今日与卡题一致
+        assertTrue(progressWeekCards.contains("if (!embedded)"))
+        assertTrue(progressWeekCards.contains("if (embedded) ExerciseRangeCalculator.RANGE_DAY"))
+        // 首页卡内不再用分隔线把上下两半切成两个区块
+        assertFalse(home.contains("background(DividerColor)"))
     }
 
     // ---------- 今日数据与日期一致性 ----------

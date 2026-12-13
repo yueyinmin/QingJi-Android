@@ -1272,6 +1272,7 @@ private val EN: Map<String, String> = mapOf(
     "自定义训练计划" to "Custom Training Plan",
     "正在修改一次训练" to "Editing a workout",
     "训练进行中 · 点这里继续" to "Workout in progress · tap to continue",
+    "训练进行中 · 点 + 继续" to "Workout in progress · tap + to continue",
     "今天休息 · " to "Rest day · ",
     " 个动作（" to " exercises (",
     "点这里记录下一次训练" to "Tap to log your next workout",

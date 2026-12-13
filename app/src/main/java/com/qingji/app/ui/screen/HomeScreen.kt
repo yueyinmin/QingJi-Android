@@ -60,7 +60,6 @@ import com.qingji.app.ui.theme.HomeGradientTop
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.GradientStart
 import com.qingji.app.ui.theme.GradientMiddle
-import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.GradientEnd
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
@@ -422,10 +421,11 @@ fun HomeScreen(
         // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
         // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
         if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
-            // ---------- 今日训练 + 运动消耗合并卡 ----------
-            // 原来「近7天运动消耗」与「今日训练」两张卡粒度重叠、看着冲突，现合并为一张：
-            // 上半部今日汇总（状态/计划/今天已练），下半部今日/近7天/近30天切换的
-            // 消耗汇总与明细。两半都复用原组件内容本体，账本口径与改/删入口不变。
+            // ---------- 今日训练单卡（单入口） ----------
+            // 只保留一个入口：卡头「今日训练」+ 右侧 + 进训练日记。卡内下半部是
+            // 今日/近7天/近30天切换的消耗汇总与明细，汇总只出现一次，不再上下
+            // 复述次数/分钟，也不再给「+ 记一次」第二个入口。复用原组件内容本体，
+            // 账本口径与明细改/删不变。
             Spacer(Modifier.height(12.dp))
             SectionCard {
                 TodayTrainingContent(
@@ -436,14 +436,7 @@ fun HomeScreen(
                     onClick = onOpenTraining,
                     arrangement = todayArrangement
                 )
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(DividerColor)
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 ExerciseWeekContent(
                     list = exerciseMonth,
                     ledger = exerciseLedger,

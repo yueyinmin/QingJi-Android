@@ -311,8 +311,9 @@ fun ExerciseWeekCard(
 
 /**
  * 运动消耗内容本体（无卡片外壳）：范围切换（今日/近7天/近30天）+ 汇总 + 明细。
- * [embedded] = 已嵌进首页合并卡（上半部是今日训练汇总）：不再重复卡片标题，
- * 汇总行自带范围名（近 7 天 共 X 千卡），避免与「今日训练」标题打架。
+ * [embedded] = 嵌进首页「今日训练」单卡：不再重复卡片标题、不再给「+ 记一次」
+ * 第二个入口（记训练走卡头唯一的 +），汇总行不带范围名前缀（选中胶囊已表明
+ * 范围），默认落在「今日」与卡题一致。进展页独立成卡时保持原样。
  */
 @Composable
 fun ExerciseWeekContent(
@@ -328,7 +329,12 @@ fun ExerciseWeekContent(
     onDeleteSession: (String) -> Unit = {},
     embedded: Boolean = false
 ) {
-    var range by remember { mutableStateOf(ExerciseRangeCalculator.RANGE_WEEK) }
+    var range by remember(embedded) {
+        mutableStateOf(
+            if (embedded) ExerciseRangeCalculator.RANGE_DAY
+            else ExerciseRangeCalculator.RANGE_WEEK
+        )
+    }
     var expandedAll by remember { mutableStateOf(false) }
     var expandedSession by remember { mutableStateOf<String?>(null) }
     val today = AppClock.today()
@@ -425,8 +431,9 @@ fun ExerciseWeekContent(
                     )
                     Spacer(Modifier.height(2.dp))
                 }
+                // 汇总只出现这一处：嵌入首页时范围由选中胶囊表明，不再前缀「今日/近7天」复述。
                 Text(
-                    text = (if (embedded) s(ledgerSummary.label) + " " else "") + "${s("共 ")}${total.toInt()} ${s("千卡")} · $count ${s("次")} · $minutes ${s("分钟")}",
+                    text = "${s("共 ")}${total.toInt()} ${s("千卡")} · $count ${s("次")} · $minutes ${s("分钟")}",
                     fontSize = TextSizes.Caption,
                     color = TextSecondary
                 )
@@ -449,16 +456,20 @@ fun ExerciseWeekContent(
                     )
                 }
             }
-            Text(
-                text = s("+ 记一次"),
-                fontSize = 12.sp,
-                color = QingJiGreenDark,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Dimens.TinyCorner))
-                    .background(QingJiGreenLight)
-                    .pressable { onAdd() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
+            // 首页单卡只保留卡头一个入口，嵌入态不再给第二个「+ 记一次」；
+            // 进展页独立卡保留原入口。
+            if (!embedded) {
+                Text(
+                    text = s("+ 记一次"),
+                    fontSize = 12.sp,
+                    color = QingJiGreenDark,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Dimens.TinyCorner))
+                        .background(QingJiGreenLight)
+                        .pressable { onAdd() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
 
         // v1.3.7：日 / 周 / 月维度胶囊。当前维度绿底白字，其余浅底绿字。
