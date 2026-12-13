@@ -42,8 +42,8 @@ class PersonalBestCalculatorTest {
         assertEquals(5, best.repsAtMax)
         assertEquals(2, best.sessionCount)
         assertEquals(4, best.totalSets)
-        // 15×(1+5/30)=17.5，8×(1+20/30)=13.33，10×1.4=14，12×1.266=15.2 → 17.5 最大
-        assertEquals(17.5, best.best1RM, 0.001)
+        // Epley/Brzycki 平均：15×5→(17.5+16.875)/2=17.1875 最大（其余组均更低）
+        assertEquals(17.1875, best.best1RM, 0.001)
         assertEquals(LocalDate.parse("2026-11-13"), best.date)
     }
 
