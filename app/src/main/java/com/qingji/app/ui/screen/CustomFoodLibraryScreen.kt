@@ -181,7 +181,7 @@ fun CustomFoodLibraryScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = s("共 ${userFoods.size} 个自定义食物"), fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                Text(text = s("共 ") + userFoods.size + s("个自定义食物"), fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
                 Text(
                     text = if (sortByPinyin) s("按拼音 ▾") else s("按时间 ▾"),
                     fontSize = 12.sp, color = QingJiGreen,
@@ -244,7 +244,7 @@ fun CustomFoodLibraryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = s("共 ${groups.size} 个食物组"),
+                        text = s("共 ") + groups.size + s("个食物组"),
                         fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f)
                     )
                     // QJ-FOOD-UI-003：大按钮删除后，食物组的轻量新建入口（功能保留）
@@ -577,7 +577,7 @@ private fun AddMembersSheet(
         val ids: List<Long> = vm.groupFoodIds(group.id)
         current = ids.toSet()
     }
-    AppBottomSheet(title = s("添加食物到「${group.name}」"), confirmText = s("完成"), onConfirm = onDismiss, onDismiss = onDismiss) {
+    AppBottomSheet(title = s("添加食物到「") + group.name + s("」"), confirmText = s("完成"), onConfirm = onDismiss, onDismiss = onDismiss) {
         if (allFoods.isEmpty()) {
             HintBox(text = s("还没有自定义食物可加。"))
         } else {

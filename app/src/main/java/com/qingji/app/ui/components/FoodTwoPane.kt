@@ -59,7 +59,7 @@ fun FoodTwoPane(
         // ---------- 左侧：竖排分类导航 ----------
         LazyColumn(
             modifier = Modifier
-                .width(84.dp)
+                .width(92.dp)
                 .fillMaxHeight()
                 .background(PageBackground)
         ) {

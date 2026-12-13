@@ -304,7 +304,7 @@ fun FoodLibraryScreen(
                                     subs.forEach { sub ->
                                         val selected = sub == effectiveSub
                                         Text(
-                                            text = sub,
+                                            text = s(sub),
                                             fontSize = 12.sp,
                                             color = if (selected) Color.White else TextSecondary,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

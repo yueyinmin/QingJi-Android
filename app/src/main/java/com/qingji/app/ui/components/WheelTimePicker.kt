@@ -58,20 +58,20 @@ fun WheelDatePicker(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         DateWheelColumn(
-            title = "年",
-            labels = yearRange.map { "${it}年" },
+            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Year" else "年",
+            labels = yearRange.map { if (com.qingji.app.ui.i18n.UiLang.current == "en") "$it" else "${it}年" },
             initialIndex = year - yearRange.first,
             modifier = Modifier.weight(1f)
         ) { year = yearRange.first + it }
         DateWheelColumn(
-            title = "月",
-            labels = (1..12).map { "${it}月" },
+            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Month" else "月",
+            labels = (1..12).map { if (com.qingji.app.ui.i18n.UiLang.current == "en") listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")[it - 1] else "${it}月" },
             initialIndex = month - 1,
             modifier = Modifier.weight(1f)
         ) { month = it + 1 }
         DateWheelColumn(
-            title = "日",
-            labels = (1..31).map { "${it}日" },
+            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Day" else "日",
+            labels = (1..31).map { if (com.qingji.app.ui.i18n.UiLang.current == "en") "$it" else "${it}日" },
             initialIndex = day - 1,
             modifier = Modifier.weight(1f)
         ) { day = it + 1 }
@@ -148,13 +148,13 @@ fun WheelTimePicker(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         TimeWheelColumn(
-            title = "时",
+            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Hour" else "时",
             labels = (0..23).map { "%02d".format(it) },
             initialIndex = hour,
             modifier = Modifier.weight(1f)
         ) { hour = it }
         TimeWheelColumn(
-            title = "分",
+            title = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "Min" else "分",
             labels = (0..59).map { "%02d".format(it) },
             initialIndex = minute,
             modifier = Modifier.weight(1f)

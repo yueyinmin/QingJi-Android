@@ -51,7 +51,7 @@ fun UpdateNoticeDialog(
         containerColor = CardWhite,
         title = {
             Text(
-                text = if (latest.isBlank()) "轻记更新啦" else "轻记更新啦 · v$latest",
+                text = if (latest.isBlank()) com.qingji.app.ui.i18n.s("轻记更新啦") else com.qingji.app.ui.i18n.s("轻记更新啦") + " · v$latest",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -64,7 +64,7 @@ fun UpdateNoticeDialog(
                     .heightIn(max = 340.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                Text("这次更新了这些：", fontSize = 13.sp, color = TextSecondary)
+                Text(com.qingji.app.ui.i18n.s("这次更新了这些："), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 releases.forEach { r ->
                     Text(

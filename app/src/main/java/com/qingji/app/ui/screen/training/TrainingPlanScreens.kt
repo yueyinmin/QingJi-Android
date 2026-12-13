@@ -171,7 +171,7 @@ fun TrainingPlanScreen(
                             Text(s(WEEKDAYS[d.weekday - 1]), fontSize = TextSizes.Caption,
                                 color = TextSecondary, modifier = Modifier.weight(1f))
                             Text(
-                                if (d.isRest) s("休息") else "${d.title} · $count" + s(" 个动作"),
+                                if (d.isRest) s("休息") else "${s(d.title)} · $count" + s(" 个动作"),
                                 fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(3f)
                             )
@@ -198,13 +198,13 @@ fun TrainingPlanScreen(
                     modifier = Modifier.clickable { pendingTemplate = t.id },
                     contentPadding = Dimens.CardPaddingCompact
                 ) {
-                    Text(t.name, fontSize = TextSizes.CardTitle,
+                    Text(s(t.name), fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.height(3.dp))
-                    Text(t.summary, fontSize = TextSizes.Caption, color = TextSecondary)
+                    Text(s(t.summary), fontSize = TextSizes.Caption, color = TextSecondary)
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        t.days.joinToString(" / ") { sNow(WEEKDAYS[it.weekday - 1]) + " " + it.title },
+                        t.days.joinToString(" / ") { sNow(WEEKDAYS[it.weekday - 1]) + " " + sNow(it.title) },
                         fontSize = TextSizes.Tiny, color = QingJiGreen
                     )
                 }

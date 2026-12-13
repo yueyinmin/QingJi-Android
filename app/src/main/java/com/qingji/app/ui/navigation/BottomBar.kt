@@ -343,7 +343,8 @@ private fun FloatingBarSlots(
         // 窄屏（<360dp）先收留白与间距，再压按钮宽度；图标和文字一律不缩。
         val narrow = maxWidth < 360.dp
         val hPad = if (narrow) DockHorizontalPaddingNarrow else DockHorizontalPadding
-        val addWidth = if (narrow) AddButtonWidthNarrow else AddButtonWidth
+        val addWidth = (if (narrow) AddButtonWidthNarrow else AddButtonWidth) +
+            if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") 14.dp else 0.dp
         val gap = if (narrow) AddButtonGapNarrow else AddButtonGap
 
         // 四个槽位能分到的总宽（按钮和间距已经扣掉）。
@@ -812,7 +813,7 @@ private fun AddPillButton(width: Dp, onClick: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Text(
             text = com.qingji.app.ui.i18n.s("记一笔"),
-            fontSize = 15.sp,
+            fontSize = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") 14.sp else 15.sp,
             lineHeight = 19.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,

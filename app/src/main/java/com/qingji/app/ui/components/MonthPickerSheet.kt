@@ -109,7 +109,7 @@ fun MonthPickerSheet(
                 if (pickingYear) {
                     // 年份选择模式：只显示年份提示
                     Text(
-                        text = "选择年份",
+                        text = com.qingji.app.ui.i18n.s("选择年份"),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = QingJiGreenDark
@@ -121,13 +121,13 @@ fun MonthPickerSheet(
                         modifier = Modifier.pressable { pickingYear = true }
                     ) {
                         Text(
-                            text = "$viewYear 年",
+                            text = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "$viewYear" else "$viewYear 年",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (pickingYear) TextSecondary else TextPrimary
                         )
                         Text(
-                            text = " ${viewMonth} 月",
+                            text = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") " · " + listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")[viewMonth - 1] else " ${viewMonth} 月",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -174,7 +174,7 @@ fun MonthPickerSheet(
                         row.forEach { year ->
                             val isSelectedYear = year == viewYear
                             Text(
-                                text = "${year} 年",
+                                text = if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") "$year" else "${year} 年",
                                 fontSize = 14.sp,
                                 color = if (isSelectedYear) Color.White else TextPrimary,
                                 fontWeight = if (isSelectedYear) FontWeight.SemiBold else FontWeight.Normal,
@@ -197,7 +197,7 @@ fun MonthPickerSheet(
                 Row(modifier = Modifier.fillMaxWidth()) {
                     listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
                         Text(
-                            text = label,
+                            text = com.qingji.app.ui.i18n.s(label),
                             fontSize = 11.sp,
                             color = TextSecondary,
                             textAlign = TextAlign.Center,

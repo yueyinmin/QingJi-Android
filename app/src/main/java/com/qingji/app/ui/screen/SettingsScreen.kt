@@ -362,21 +362,21 @@ fun SettingsScreen(
         // 分类卡本身已在上方 categories.forEach 注册，这里只补行级入口。
         addRows(DialogKind.CAT_ABOUT, s("关于轻记"))
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
-        val themeItems = listOf("主题色" to listOf("主色", "颜色", "配色"), "深浅模式" to listOf("夜间", "深色", "浅色", "跟随系统"),
+        val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"), s("水杯气泡量") to listOf("气泡", "水杯"))
         themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
             EntryDest.Dlg(DialogKind.CAT_THEME))) }
-        val homeItems = listOf("AI 分析按钮" to listOf("ai", "分析"), "饮水卡" to listOf("喝水", "水杯"),
+        val homeItems = listOf(s("AI 分析按钮") to listOf("ai", "分析"), s("饮水卡") to listOf("喝水", "水杯"),
             s("悬浮快捷按钮") to listOf("悬浮", "快捷"), s("本周小结") to listOf("每周小结", "小结"),
             s("每餐营养素比例") to listOf(s("营养素"), "蛋白", s("碳水"), s("脂肪")))
         homeItems.forEach { (t, kw) -> add(SettingIndexItem("home_$t", s(t), kw + t + s(t), s("显示与交互"), s("首页布局"),
             EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT))) }
-        val navItems = listOf("悬浮底栏" to listOf("dock", "底栏"), "底部导航" to listOf("tab", "底部"),
-            "左右滑动切换页面" to listOf("滑动", "手势", "翻页"))
+        val navItems = listOf(s("悬浮底栏") to listOf("dock", "底栏"), s("底部导航") to listOf("tab", "底部"),
+            s("左右滑动切换页面") to listOf("滑动", "手势", "翻页"))
         navItems.forEach { (t, kw) -> add(SettingIndexItem("nav_$t", s(t), kw + t + s(t), s("显示与交互"), s("导航设置"),
             EntryDest.Dlg(DialogKind.CAT_NAVIGATION))) }
-        val motionItems = listOf("页面切换动画" to listOf("转场", "动画"), "进度条动效" to listOf("进度条", "动效"),
-            "实时刷新率" to listOf("fps", "帧率", "调试"))
+        val motionItems = listOf(s("页面切换动画") to listOf("转场", "动画"), s("进度条动效") to listOf("进度条", "动效"),
+            s("实时刷新率") to listOf("fps", "帧率", "调试"))
         motionItems.forEach { (t, kw) -> add(SettingIndexItem("motion_$t", s(t), kw + t + s(t), s("显示与交互"), s("动效与性能"),
             EntryDest.Dlg(DialogKind.CAT_MOTION))) }
     }

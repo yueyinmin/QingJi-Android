@@ -348,8 +348,8 @@ private fun ProfileHeaderCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "$genderText · ${if (age > 0) "${age}岁" else "未填生日"} · " +
-                        "${if (height > 0) "${height}cm" else "未填身高"}",
+                    text = "$genderText · ${if (age > 0) "$age" + s("岁") else s("未填生日")} · " +
+                        "${if (height > 0) "${height}cm" else s("未填身高")}",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )

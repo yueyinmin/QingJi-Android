@@ -1270,7 +1270,7 @@ fun QingJiAppRoot(
     if (showMoodSheet) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showMoodSheet = false },
-            title = { androidx.compose.material3.Text("记录心情") },
+            title = { androidx.compose.material3.Text(com.qingji.app.ui.i18n.s("记录心情")) },
             text = {
                 androidx.compose.foundation.layout.Column {
                     com.qingji.app.domain.SelfDisciplineContracts.MOODS.forEach { mood ->
@@ -1286,7 +1286,7 @@ fun QingJiAppRoot(
             confirmButton = {},
             dismissButton = {
                 androidx.compose.material3.TextButton(onClick = { showMoodSheet = false }) {
-                    androidx.compose.material3.Text("取消")
+                    androidx.compose.material3.Text(com.qingji.app.ui.i18n.s("取消"))
                 }
             }
         )
