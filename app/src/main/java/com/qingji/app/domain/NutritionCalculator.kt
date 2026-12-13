@@ -130,12 +130,15 @@ object NutritionCalculator {
         )
     }
 
-    /** BMI 用中国标准分级（不是 WHO 标准）。只返回文字，颜色由界面决定。 */
+    /**
+     * BMI 用中国标准阈值分级（不是 WHO 标准），文案取温和说法不贴标签：
+     * 偏低 / 健康 / 略高 / 偏高。只返回文字，颜色由界面决定。
+     */
     fun bmiCategory(bmi: Double): String = when {
-        bmi < 18.5 -> "偏瘦"
-        bmi < 24 -> "正常"
-        bmi < 28 -> "超重"
-        else -> "肥胖"
+        bmi < 18.5 -> "偏低"
+        bmi < 24 -> "健康"
+        bmi < 28 -> "略高"
+        else -> "偏高"
     }
 
     fun bmi(weightKg: Double, heightCm: Double): Double {

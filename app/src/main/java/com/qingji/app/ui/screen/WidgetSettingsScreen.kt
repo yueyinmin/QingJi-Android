@@ -269,7 +269,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                         Text(text = s("目标 75.0 kg · 还差 7.4 kg"), fontSize = 9.sp, color = TextSecondary)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = s("BMI 24.4 · 正常"), fontSize = 11.sp, color = WidgetSpec.GREEN)
+                        Text(text = s("BMI 22.4 · 健康"), fontSize = 11.sp, color = WidgetSpec.GREEN)
                         Text(text = s("体脂率 21.5% · 估算"), fontSize = 11.sp, color = TextSecondary)
                     }
                 }

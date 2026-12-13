@@ -47,12 +47,12 @@ class NutritionCalculatorTest {
 
     @Test
     fun `BMI 用中国标准分级`() {
-        assertEquals("偏瘦", NutritionCalculator.bmiCategory(17.0))
-        assertEquals("正常", NutritionCalculator.bmiCategory(18.5))
-        assertEquals("正常", NutritionCalculator.bmiCategory(23.9))
-        assertEquals("超重", NutritionCalculator.bmiCategory(24.0))
-        assertEquals("超重", NutritionCalculator.bmiCategory(27.9))
-        assertEquals("肥胖", NutritionCalculator.bmiCategory(28.0))
+        assertEquals("偏低", NutritionCalculator.bmiCategory(17.0))
+        assertEquals("健康", NutritionCalculator.bmiCategory(18.5))
+        assertEquals("健康", NutritionCalculator.bmiCategory(23.9))
+        assertEquals("略高", NutritionCalculator.bmiCategory(24.0))
+        assertEquals("略高", NutritionCalculator.bmiCategory(27.9))
+        assertEquals("偏高", NutritionCalculator.bmiCategory(28.0))
     }
 
     @Test

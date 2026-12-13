@@ -749,8 +749,9 @@ private fun bmiGaugeBitmap(bmi: Double, palette: WidgetPalette): android.graphic
     )
 
 private fun bmiColor(category: String, palette: WidgetPalette) = when (category) {
-    "正常" -> palette.green
-    "超重" -> palette.warnOrange
-    "肥胖" -> palette.overLimit
+    // 旧词为快照缓存兜底，刷新后即为新分级
+    "健康", "正常" -> palette.green
+    "略高", "超重" -> palette.warnOrange
+    "偏高", "肥胖" -> palette.overLimit
     else -> palette.sub
 }

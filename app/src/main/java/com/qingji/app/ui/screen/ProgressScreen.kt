@@ -185,9 +185,9 @@ fun ProgressScreen(
     val bodyFatDisplay = bodyMetrics.bodyFatDisplay(latestBodyFat, bmi, ageYears, profile?.gender)
     val category = NutritionCalculator.bmiCategory(bmi)
     val categoryColor = when (category) {
-        "正常" -> NormalGreen
-        "超重" -> WarnOrange
-        "肥胖" -> DangerRed
+        "健康" -> NormalGreen
+        "略高" -> WarnOrange
+        "偏高" -> DangerRed
         else -> QingJiGreen.copy(alpha = 0.6f)
     }
 
