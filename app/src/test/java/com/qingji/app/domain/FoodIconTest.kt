@@ -15,6 +15,13 @@ class FoodIconTest {
         assertEquals("🦞", FoodIcon.emoji("麻辣小龙虾"))
         assertEquals("🥟", FoodIcon.emoji("猪肉水饺"))
     }
+    @Test fun diaryDishes() {
+        // 饮食日记行图标走 FoodIcon 按菜名匹配，不再固定餐盘
+        assertEquals("🍲", FoodIcon.emoji("腊肠滑鸡煲仔饭"))
+        assertEquals("🥚", FoodIcon.emoji("水煮蛋"))
+        assertEquals("🍗", FoodIcon.emoji("BBQ烤鸡翅"))
+        assertEquals("🐟", FoodIcon.emoji("三文鱼"))
+    }
     @Test fun categoryFallback() {
         assertEquals("🥬", FoodIcon.emoji("未知菜品", "蔬菜类"))
         assertEquals("🍽", FoodIcon.emoji("未知菜品"))

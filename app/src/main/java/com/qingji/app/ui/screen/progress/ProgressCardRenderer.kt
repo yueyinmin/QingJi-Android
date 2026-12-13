@@ -36,6 +36,7 @@ import com.qingji.app.data.local.entity.WorkoutCardioDetail
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.SleepScoreCalculator
 import com.qingji.app.domain.WeightForecastCalculator
 import com.qingji.app.domain.progress.DiaryGrouping
@@ -349,7 +350,7 @@ fun ProgressCardRenderer(
                     onShiftDate = actions.onShiftDiaryDate,
                     onBackToToday = actions.onDiaryBackToToday
                 ) { log ->
-                    Text("🍽 ${log.foodName} · ${log.grams.toInt()}g",
+                    Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
                         fontSize = TextSizes.Caption, color = TextPrimary,
                         modifier = Modifier.weight(1f))
                     Text("${log.kcal.toInt()} ${s("千卡")}",
@@ -374,7 +375,7 @@ fun ProgressCardRenderer(
                     onShiftDate = actions.onShiftDiaryDate,
                     onBackToToday = actions.onDiaryBackToToday
                 ) { log ->
-                    Text("🍽 ${log.foodName} · ${log.grams.toInt()}g",
+                    Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
                         fontSize = TextSizes.Caption, color = TextPrimary,
                         modifier = Modifier.weight(1f))
                     Text("${log.kcal.toInt()} ${s("千卡")}",
