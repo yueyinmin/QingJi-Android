@@ -206,7 +206,6 @@ fun ProgressCardRenderer(
             Spacer(Modifier.height(14.dp))
             WeightChart(
                 logs = data.weightLogs,
-                startWeight = data.startWeight,
                 targetWeight = data.targetWeight,
                 fallbackWeight = data.startWeight,
                 unit = data.unit

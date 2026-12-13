@@ -64,7 +64,6 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.WarnOrange
 import java.time.LocalDate
 
-
 /** 时间范围切换：点了真的会过滤曲线数据。 */
 @Composable
 internal fun TimeRangeChips(
@@ -102,11 +101,10 @@ internal fun TimeRangeChips(
     }
 }
 
-
 /**
  * 体重曲线（M4 补齐）：
- * 实线 = 实测体重；深绿斜虚线 = 目标轨迹（起始体重 → 目标体重线性插值）；
- * 浅绿横线 = 目标体重基准；手指点按能看某一天的具体数值。
+ * 实线 = 实测体重；浅绿横虚线 = 目标体重基准（进入纵轴范围时才画）；
+ * 手指点按能看某一天的具体数值。
  *
  * 所有坐标换算走 ChartMath（纯 Kotlin、有单元测试），包括「只有 1 条记录」
  * 这种容易崩的边界，界面这里不自己算数。
@@ -114,7 +112,6 @@ internal fun TimeRangeChips(
 @Composable
 internal fun WeightChart(
     logs: List<WeightLog>,
-    startWeight: Double,
     targetWeight: Double,
     /** 一条记录都没有时（例如刚引导完 / 清除过记录），用档案里的当前体重当起点 */
     fallbackWeight: Double = 0.0,
@@ -220,26 +217,6 @@ internal fun WeightChart(
                             start = Offset(axisW, y), end = Offset(size.width, y),
                             strokeWidth = 1.dp.toPx(), pathEffect = dash
                         )
-                    }
-
-                    // 目标轨迹虚线：弱化并裁剪到绘图区，超出纵轴的部分不画，
-                    // 不再一条斜线劈过整图抢实测曲线
-                    if (startWeight > 0 && targetWeight > 0 && points.size >= 2) {
-                        val trajectory = ChartMath.targetTrajectory(
-                            startWeight.toFloat(), targetWeight.toFloat(), points.size
-                        ).mapIndexed { index, value -> Offset(points[index].x, yOf(value)) }
-                        clipRect(
-                            left = axisW, top = topPad,
-                            right = size.width, bottom = topPad + plotH
-                        ) {
-                            for (i in 1 until trajectory.size) {
-                                drawLine(
-                                    color = QingJiGreenDark.copy(alpha = 0.22f),
-                                    start = trajectory[i - 1], end = trajectory[i],
-                                    strokeWidth = 1.2.dp.toPx(), pathEffect = dash
-                                )
-                            }
-                        }
                     }
 
                     // 平滑曲线（Catmull-Rom 转三次贝塞尔）+ 渐变面积
@@ -371,11 +348,6 @@ internal fun WeightChart(
                 fontSize = 11.sp,
                 color = TextSecondary
             )
-            Row {
-                LegendDot(color = QingJiGreen, label = s("实际"))
-                Spacer(Modifier.padding(6.dp))
-                if (targetWeight > 0) LegendDot(color = QingJiGreenDark.copy(alpha = 0.35f), label = s("目标轨迹"))
-            }
             Text(
                 text = logs.lastOrNull()?.date?.toString().orEmpty(),
                 fontSize = 11.sp,
@@ -430,7 +402,6 @@ internal fun WeightChart(
         }
     }
 }
-
 
 
 // ============================================================

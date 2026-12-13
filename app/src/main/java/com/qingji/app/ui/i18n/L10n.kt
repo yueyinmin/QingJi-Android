@@ -1611,7 +1611,6 @@ private val EN: Map<String, String> = mapOf(
     "更新" to "Update",
     "最近一次：" to "Latest: ",
     "点两张照片就能并排对比" to "Tap two photos to compare them side by side",
-    "目标轨迹" to "Goal path",
     "睡眠日记已隐藏" to "Sleep diary hidden",
     "秒" to "sec",
     "管理卡片" to "Manage cards",

@@ -62,16 +62,6 @@ class ChartMathTest {
     }
 
     @Test
-    fun `目标轨迹首末正确且单点不崩`() {
-        val line = ChartMath.targetTrajectory(90f, 70f, 5)
-        assertEquals(5, line.size)
-        assertEquals(90f, line.first(), 0.01f)
-        assertEquals(70f, line.last(), 0.01f)
-        assertEquals(listOf(70f), ChartMath.targetTrajectory(90f, 70f, 1))
-        assertTrue(ChartMath.targetTrajectory(90f, 70f, 0).isEmpty())
-    }
-
-    @Test
     fun `点按命中最近的点`() {
         assertEquals(-1, ChartMath.nearestIndex(50f, 0, 300f))
         assertEquals(0, ChartMath.nearestIndex(999f, 1, 300f))

@@ -29,7 +29,7 @@ object ChartMath {
      *
      * 目标体重不参与撑轴——目标离当前还远时（例如 85kg → 目标 70kg），
      * 把它算进来会把纵轴拉到 133–181 斤，实测曲线被压扁在顶部一条线。
-     * 目标轨迹/基准线由界面裁剪到绘图区内弱化绘制，超出部分自然不显示；
+     * 目标基准线只在进入纵轴范围时绘制；
      * 接近目标时它会自己进入可见范围。
      *
      * 上下各留 max(数据跨度×40%, 0.6kg)：跨度大时比例留白，
@@ -60,16 +60,6 @@ object ChartMath {
             val x = if (values.size == 1) width / 2 else index.toFloat() / (values.size - 1) * width
             Point(x = x, y = yOf(value, bounds, height), index = index)
         }
-    }
-
-    /**
-     * 目标轨迹（需求 7.3）：从起始体重到目标体重线性插值。
-     * count 与实测点数量一致，方便和实线共用横轴。
-     */
-    fun targetTrajectory(startWeight: Float, targetWeight: Float, count: Int): List<Float> {
-        if (count <= 0) return emptyList()
-        if (count == 1) return listOf(targetWeight)
-        return List(count) { i -> startWeight + (targetWeight - startWeight) * i / (count - 1) }
     }
 
     /** 手指点按时，找离落点最近的那条记录。空列表返回 -1。 */
