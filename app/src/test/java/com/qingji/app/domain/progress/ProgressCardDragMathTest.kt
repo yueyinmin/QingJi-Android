@@ -91,10 +91,10 @@ class ProgressCardDragMathTest {
     fun `取消回滚后重新拖同一卡目标可重现`() {
         val start = 0
         val target = ProgressCardDragMath.targetIndexFor(150f, five)
-        val afterMove = ProgressCardCatalog.moveToIndex(ProgressCardCatalog.DEFAULT_ORDER, ProgressCardCatalog.FORECAST, target)
+        val afterMove = ProgressCardCatalog.moveToIndex(ProgressCardCatalog.DEFAULT_ORDER, ProgressCardCatalog.STRENGTH_CURVE, target)
         assert(afterMove != ProgressCardCatalog.DEFAULT_ORDER)
         // 回滚用快照，重新计算目标得到相同值
         assertEquals(target, ProgressCardDragMath.targetIndexFor(150f, five))
-        assertEquals(start, ProgressCardCatalog.DEFAULT_ORDER.indexOf(ProgressCardCatalog.FORECAST))
+        assertEquals(start, ProgressCardCatalog.DEFAULT_ORDER.indexOf(ProgressCardCatalog.STRENGTH_CURVE))
     }
 }
