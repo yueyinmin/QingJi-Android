@@ -565,7 +565,8 @@ internal fun SessionExerciseDetail(
         .sortedBy { it.orderInSession }
     val cardioItems = workoutCardio.filter { it.sessionUuid == sessionUuid }
         .sortedBy { it.orderInSession }
-    val repsLabel = s("次")
+    val repsLabel = if (LocalUiLang.current == "en") " reps" else s("次")
+    val setsLabel = if (LocalUiLang.current == "en") " Sets" else s("组")
     val secLabel = s("秒")
     Column(modifier = modifier) {
         if (items.isEmpty() && cardioItems.isEmpty()) {
@@ -582,13 +583,10 @@ internal fun SessionExerciseDetail(
         }
         items.forEach { item ->
             val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)
-            val setText = if (sets.isEmpty()) "" else sets.joinToString(" · ") { set ->
-                buildString {
-                    if (set.weightKg > 0) append("${set.weightKg}kg×")
-                    append("${set.reps} $repsLabel")
-                    set.durationSec?.let { append(" ${it} $secLabel") }
-                }
-            }
+            // 相同组合并「3组×10次」，不同次数逐组「10/8/6次」，自定义重量不丢
+            val setText = com.qingji.app.domain.TrainingMath.formatSetsSummary(
+                sets, setsLabel = setsLabel, repsLabel = repsLabel, secLabel = secLabel
+            )
             Text(
                 text = "· ${item.exerciseNameSnapshot}" +
                     if (setText.isNotBlank()) "  $setText" else "",

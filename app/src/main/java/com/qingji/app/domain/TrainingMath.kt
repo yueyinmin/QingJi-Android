@@ -109,4 +109,48 @@ object TrainingMath {
 
     /** 时长文案：把毫秒换成「01:23:45」或「23:45」，计时条和历史都用它。 */
     fun formatDuration(seconds: Long): String = TimeFormat.stopwatch(seconds)
+
+    /**
+     * 动作明细组数文案：连续相同组（重量/次数/时长都一致）合并，
+     * 如「3组×10次」；次数不同逐组列，如「10/8/6次」；
+     * 自定义重量/时长不丢失，如「60kg×2组×10次 · 65kg×8次」。
+     * 标签由界面传入做本地化（组/次/秒）。
+     */
+    fun formatSetsSummary(
+        sets: List<WorkoutSet>,
+        setsLabel: String = "组",
+        repsLabel: String = "次",
+        secLabel: String = "秒"
+    ): String {
+        if (sets.isEmpty()) return ""
+        // 连续相同组压缩（只合连续段，顺序与自定义值不丢）
+        val groups = mutableListOf<Pair<WorkoutSet, Int>>()
+        sets.forEach { set ->
+            val last = groups.lastOrNull()
+            if (last != null &&
+                last.first.weightKg == set.weightKg &&
+                last.first.reps == set.reps &&
+                last.first.durationSec == set.durationSec
+            ) {
+                groups[groups.lastIndex] = last.first to last.second + 1
+            } else {
+                groups += set to 1
+            }
+        }
+        // 全是单组、徒手、无时长：10/8/6次
+        if (groups.size > 1 && groups.all { it.second == 1 && it.first.weightKg <= 0.0 && it.first.durationSec == null }) {
+            return groups.joinToString("/") { it.first.reps.toString() } + repsLabel
+        }
+        return groups.joinToString(" · ") { (set, count) ->
+            buildString {
+                if (set.weightKg > 0.0) append("${trimWeight(set.weightKg)}kg×")
+                if (count > 1) append("$count$setsLabel×")
+                append("${set.reps}$repsLabel")
+                set.durationSec?.let { append(" ${it}$secLabel") }
+            }
+        }
+    }
+
+    private fun trimWeight(kg: Double): String =
+        if (kg == kg.toLong().toDouble()) kg.toLong().toString() else kg.toString()
 }

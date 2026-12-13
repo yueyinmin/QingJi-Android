@@ -67,4 +67,17 @@ class TrainingMathTest {
         assertEquals("32.5 吨", TrainingMath.formatVolume(32500.0))
         assertEquals("0 kg", TrainingMath.formatVolume(0.0))
     }
+
+    @Test
+    fun `组数文案 相同组合并 不同次数逐组 自定义不丢失`() {
+        fun set(reps: Int, kg: Double = 0.0) = WorkoutSet(weightKg = kg, reps = reps)
+        assertEquals("3组×10次", TrainingMath.formatSetsSummary(listOf(set(10), set(10), set(10))))
+        assertEquals("10/8/6次", TrainingMath.formatSetsSummary(listOf(set(10), set(8), set(6))))
+        assertEquals(
+            "60kg×2组×10次 · 65kg×8次",
+            TrainingMath.formatSetsSummary(listOf(set(10, 60.0), set(10, 60.0), set(8, 65.0)))
+        )
+        assertEquals("10次", TrainingMath.formatSetsSummary(listOf(set(10))))
+        assertEquals("", TrainingMath.formatSetsSummary(emptyList()))
+    }
 }

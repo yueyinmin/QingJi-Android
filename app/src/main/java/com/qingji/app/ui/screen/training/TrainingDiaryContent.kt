@@ -546,7 +546,7 @@ private fun SessionRow(
                         val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
                         "%.1f %s × ".format(shown, unit)
                     } else ""
-                    Text("  $weightText${sets.first().reps}" + s(" 次 × ") + sets.size + s(" 组"),
+                    Text("  $weightText" + sets.size + s(" 组") + "×" + sets.first().reps + s(" 次"),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 } else {
                     sets.forEachIndexed { i, set ->
