@@ -100,25 +100,31 @@ class HomeDualModeTest {
         assertTrue(home.indexOf("settings.showAiAnalysis") < modeIndex)
         assertTrue(home.indexOf("QuickActionColumn(") > modeIndex) // 悬浮按钮在分支之后，仍无条件渲染
         // 收纳的组件只在 FULL 分支内
-        assertTrue(home.indexOf("TodayTrainingCard(") > modeIndex)
+        assertTrue(home.indexOf("TodayTrainingContent(") > modeIndex)
         assertTrue(home.indexOf("SleepSummaryCard(") > modeIndex)
         assertTrue(home.indexOf("SelfDisciplineQuickCard(") > modeIndex)
     }
 
     @Test
-    fun `完整模式保留本周运动消耗卡 简洁模式不渲染`() {
+    fun `完整模式今日训练与运动消耗合并一张卡 简洁模式不渲染`() {
         val modeIndex = home.indexOf("if (displayMode ==")
         val fullEnd = home.indexOf("\n        }", modeIndex)
-        val cardIndex = home.indexOf("ExerciseWeekCard(")
-        // 7 天运动卡只在 FULL 分支内，且位于今日训练正上方（原基线位置）
-        assertTrue(cardIndex > modeIndex)
+        val todayIndex = home.indexOf("TodayTrainingContent(")
+        val cardIndex = home.indexOf("ExerciseWeekContent(")
+        // 合并卡只在 FULL 分支内：一张 SectionCard，上半今日汇总、下半消耗切换
+        assertTrue(todayIndex > modeIndex)
+        assertTrue(cardIndex > todayIndex)
         assertTrue(cardIndex < fullEnd)
-        assertTrue(cardIndex < home.indexOf("TodayTrainingCard("))
+        assertTrue(home.contains("embedded = true"))
+        // 首页不再单独渲染两张旧卡
+        assertFalse(home.contains("ExerciseWeekCard("))
+        assertFalse(home.contains("TodayTrainingCard("))
         assertTrue(home.contains("list = exerciseMonth"))
         assertTrue(home.contains("ledger = exerciseLedger"))
-        // SIMPLE 分支（模式判断之后、底部留白之前）没有该卡片
+        // SIMPLE 分支（模式判断之后、底部留白之前）没有合并卡
         val simpleBody = home.substring(fullEnd, home.indexOf("底部留白"))
-        assertFalse(simpleBody.contains("ExerciseWeekCard("))
+        assertFalse(simpleBody.contains("ExerciseWeekContent("))
+        assertFalse(simpleBody.contains("TodayTrainingContent("))
     }
 
     // ---------- 今日数据与日期一致性 ----------

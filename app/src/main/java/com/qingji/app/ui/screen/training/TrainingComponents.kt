@@ -163,13 +163,36 @@ fun DiaryModeSwitch(
 fun TodayTrainingCard(
     todaySessions: List<WorkoutSession>,
     /** 当天独立运动记录（exercise_log 且无场次投影）：与运动消耗卡同一统一口径，
-     *  从上卡「记一次」记的有氧也要算进这里的次数/时长，不能只认训练场次。 */
+     *  从同卡「记一次」记的有氧也要算进这里的次数/时长，不能只认训练场次。 */
     todayExerciseLogs: List<com.qingji.app.data.local.entity.ExerciseLog> = emptyList(),
     draft: WorkoutDraft?,
     onClick: () -> Unit,
     /** P1：启用计划后显示今日安排；null = 没计划，走原来的引导文案。 */
     arrangement: com.qingji.app.ui.viewmodel.TodayArrangement? = null,
     modifier: Modifier = Modifier
+) {
+    SectionCard(modifier = modifier) {
+        TodayTrainingContent(
+            todaySessions = todaySessions,
+            todayExerciseLogs = todayExerciseLogs,
+            draft = draft,
+            onClick = onClick,
+            arrangement = arrangement
+        )
+    }
+}
+
+/**
+ * 「今日训练」内容本体（无卡片外壳）：首页合并卡上半部复用它做今日汇总，
+ * 独立成卡时走上面的 TodayTrainingCard。折叠/状态/摘要逻辑只有这一份。
+ */
+@Composable
+fun TodayTrainingContent(
+    todaySessions: List<WorkoutSession>,
+    todayExerciseLogs: List<com.qingji.app.data.local.entity.ExerciseLog> = emptyList(),
+    draft: WorkoutDraft?,
+    onClick: () -> Unit,
+    arrangement: com.qingji.app.ui.viewmodel.TodayArrangement? = null
 ) {
     // 折叠状态纯 UI 本地：展开/收起不触发任何 ViewModel/数据库重查。
     // 无计划且无记录时不提供展开（空态不展开空白）。
@@ -199,63 +222,61 @@ fun TodayTrainingCard(
         s("今天已练 ") + todayCount + s(" 次 · ") + minutes + s(" 分钟")
     } else null
 
-    SectionCard(modifier = modifier) {
-        Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // 左侧标题点击切换折叠；右侧 + 按钮进入训练，两者互不误触
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(enabled = hasContent) { expanded = !expanded }
-                        .padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s("今日训练"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                    if (hasContent) {
-                        Spacer(Modifier.size(4.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = if (expanded) s("收起") else s("展开"),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation }
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(QingJiGreenLight)
-                        .clickable { onClick() },
-                    contentAlignment = Alignment.Center
-                ) {
+    Column(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // 左侧标题点击切换折叠；右侧 + 按钮进入训练，两者互不误触
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(enabled = hasContent) { expanded = !expanded }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(s("今日训练"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                if (hasContent) {
+                    Spacer(Modifier.size(4.dp))
                     Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = s("开始训练"),
-                        tint = QingJiGreen,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (expanded) s("收起") else s("展开"),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = arrowRotation }
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
-            if (summary != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(summary, fontSize = TextSizes.Caption, color = TextSecondary)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(QingJiGreenLight)
+                    .clickable { onClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = s("开始训练"),
+                    tint = QingJiGreen,
+                    modifier = Modifier.size(20.dp)
+                )
             }
-            if (expanded && hasContent) {
-                if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        arrangement.exercises.joinToString("、") { it.exerciseNameSnapshot },
-                        fontSize = TextSizes.Tiny, color = QingJiGreen,
-                        maxLines = 2
-                    )
-                }
-                if (arrangement != null) {
-                    Spacer(Modifier.height(3.dp))
-                    Text(s(arrangement.notice), fontSize = TextSizes.Tiny, color = TextSecondary)
-                }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(status, fontSize = TextSizes.Caption, color = TextSecondary)
+        if (summary != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(summary, fontSize = TextSizes.Caption, color = TextSecondary)
+        }
+        if (expanded && hasContent) {
+            if (arrangement != null && !arrangement.isRest && arrangement.exercises.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    arrangement.exercises.joinToString("、") { it.exerciseNameSnapshot },
+                    fontSize = TextSizes.Tiny, color = QingJiGreen,
+                    maxLines = 2
+                )
+            }
+            if (arrangement != null) {
+                Spacer(Modifier.height(3.dp))
+                Text(s(arrangement.notice), fontSize = TextSizes.Tiny, color = TextSecondary)
             }
         }
     }

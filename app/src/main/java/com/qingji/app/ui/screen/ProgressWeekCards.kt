@@ -293,6 +293,41 @@ fun ExerciseWeekCard(
     onEditSession: (String) -> Unit = {},
     onDeleteSession: (String) -> Unit = {}
 ) {
+    SectionCard {
+        ExerciseWeekContent(
+            list = list,
+            onAdd = onAdd,
+            onDelete = onDelete,
+            onEdit = onEdit,
+            ledger = ledger,
+            sessions = sessions,
+            workoutExercises = workoutExercises,
+            workoutCardio = workoutCardio,
+            onEditSession = onEditSession,
+            onDeleteSession = onDeleteSession
+        )
+    }
+}
+
+/**
+ * 运动消耗内容本体（无卡片外壳）：范围切换（今日/近7天/近30天）+ 汇总 + 明细。
+ * [embedded] = 已嵌进首页合并卡（上半部是今日训练汇总）：不再重复卡片标题，
+ * 汇总行自带范围名（近 7 天 共 X 千卡），避免与「今日训练」标题打架。
+ */
+@Composable
+fun ExerciseWeekContent(
+    list: List<ExerciseLog>,
+    onAdd: () -> Unit,
+    onDelete: (Long) -> Unit,
+    onEdit: (ExerciseLog) -> Unit = {},
+    ledger: List<ExerciseSessionCalorieEntity> = emptyList(),
+    sessions: List<WorkoutSession> = emptyList(),
+    workoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise> = emptyList(),
+    workoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail> = emptyList(),
+    onEditSession: (String) -> Unit = {},
+    onDeleteSession: (String) -> Unit = {},
+    embedded: Boolean = false
+) {
     var range by remember { mutableStateOf(ExerciseRangeCalculator.RANGE_WEEK) }
     var expandedAll by remember { mutableStateOf(false) }
     var expandedSession by remember { mutableStateOf<String?>(null) }
@@ -374,22 +409,24 @@ fun ExerciseWeekCard(
     // 主人明确「不要怕遮挡」；fabSafeEnd 保留为 0，以后要恢复让位改回这里即可。
     val fabSafeEnd = 0.dp
 
-    SectionCard {
+    Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
+                if (!embedded) {
+                    Text(
+                        text = s(ledgerSummary.label) + " " + s("运动消耗"),
+                        fontSize = TextSizes.CardTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                }
                 Text(
-                    text = s(ledgerSummary.label) + " " + s("运动消耗"),
-                    fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${s("共 ")}${total.toInt()} ${s("千卡")} · $count ${s("次")} · $minutes ${s("分钟")}",
+                    text = (if (embedded) s(ledgerSummary.label) + " " else "") + "${s("共 ")}${total.toInt()} ${s("千卡")} · $count ${s("次")} · $minutes ${s("分钟")}",
                     fontSize = TextSizes.Caption,
                     color = TextSecondary
                 )

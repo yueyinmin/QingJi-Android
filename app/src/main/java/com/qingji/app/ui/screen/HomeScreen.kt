@@ -48,9 +48,10 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.AppearItem
 import com.qingji.app.ui.components.QuickActionColumn
+import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.screen.training.TodayTrainingCard
+import com.qingji.app.ui.screen.training.TodayTrainingContent
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
@@ -59,6 +60,7 @@ import com.qingji.app.ui.theme.HomeGradientTop
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.GradientStart
 import com.qingji.app.ui.theme.GradientMiddle
+import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.GradientEnd
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
@@ -102,7 +104,7 @@ fun HomeScreen(
     onOpenFoodLibrary: () -> Unit = {},
     /** 2026-11-24：今日记录右侧工具图标 → 进工具页 */
     onOpenTools: () -> Unit = {},
-    /** 点「今日训练」卡 → 进训练日记 */
+    /** 点合并卡「今日训练」+ → 进训练日记 */
     onOpenTraining: () -> Unit = {},
     /** 点「自律管理」卡 → 进自律管理首页 */
     onOpenSelfDiscipline: () -> Unit = {},
@@ -110,15 +112,15 @@ fun HomeScreen(
     onAddToMeal: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     /** 自律模块 VM：和模块内各页共用，首页只读主要目标和统计 */
     selfDisciplineVm: SelfDisciplineViewModel = viewModel(),
-    /** 首页「本周运动消耗」卡复用进展页数据源（统一账本 + 近 30 天有氧明细） */
+    /** 首页合并卡下半部运动消耗复用进展页数据源（统一账本 + 近 30 天有氧明细） */
     progressVm: ProgressViewModel = viewModel(),
     /** 今日自律菜单的三个快捷动作（Root 解析当前主要目标） */
     onSelfDisciplineCheckin: (Long) -> Unit = {},
     /** 记一次运动（走现有的运动选择页） */
     onOpenExercise: () -> Unit = {},
-    /** 「本周运动消耗」卡改一条有氧记录（与进展页同一跳转逻辑，Root 传入） */
+    /** 合并卡运动消耗明细改一条有氧记录（与进展页同一跳转逻辑，Root 传入） */
     onEditExercise: (com.qingji.app.data.local.entity.ExerciseLog) -> Unit = {},
-    /** 「本周运动消耗」卡改一条训练场次（力量 / 有氧训练） */
+    /** 合并卡运动消耗明细改一条训练场次（力量 / 有氧训练） */
     onEditTrainingSession: (String) -> Unit = {},
     /** 健康体系 V1.1（工单 10.3）：点睡眠摘要卡 → 进睡眠记录页 */
     onOpenSleep: () -> Unit = {},
@@ -128,7 +130,7 @@ fun HomeScreen(
     recentSleepNights: List<com.qingji.app.data.local.entity.SleepRecordEntity> = emptyList(),
     /** 与日记页、训练页共用同一个 ViewModel，进行中状态才对得上 */
     trainingVm: TrainingViewModel = viewModel(),
-    /** P1：读当前启用的计划，给「今日训练」卡显示今日安排 */
+    /** P1：读当前启用的计划，给合并卡「今日训练」显示今日安排 */
     planVm: TrainingPlanViewModel = viewModel(),
     modifier: Modifier = Modifier,
     /**
@@ -142,7 +144,7 @@ fun HomeScreen(
     vm: HomeViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
-    // 本周运动消耗卡（从进展页搬回首页）：复用进展页同一份账本 + 近 30 天有氧明细，
+    // 合并卡下半部运动消耗：复用进展页同一份账本 + 近 30 天有氧明细，
     // 同一个 progressVm 实例，显示口径与原来进展页的 ExerciseWeekCard 完全一致。
     val exerciseMonth by progressVm.exerciseMonth.collectAsState()
     val exerciseLedger by progressVm.exerciseLedger.collectAsState()
@@ -416,36 +418,46 @@ fun HomeScreen(
         }
 
         // ---------- QJ-HOME-UX-V2：双模式内容分发 ----------
-        // FULL 保留「本周运动消耗（7 天运动）」及今日训练、睡眠、自律卡；
+        // FULL 保留今日训练与运动消耗合并卡、睡眠、自律卡；
         // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
         // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
         if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
-            // ---------- 本周运动消耗（从进展页搬回首页，紧贴「今日训练」正上方） ----------
-            // 卡片本体、账本口径与显示规则与原进展页 ExerciseWeekCard 完全一致。
+            // ---------- 今日训练 + 运动消耗合并卡 ----------
+            // 原来「近7天运动消耗」与「今日训练」两张卡粒度重叠、看着冲突，现合并为一张：
+            // 上半部今日汇总（状态/计划/今天已练），下半部今日/近7天/近30天切换的
+            // 消耗汇总与明细。两半都复用原组件内容本体，账本口径与改/删入口不变。
             Spacer(Modifier.height(12.dp))
-            ExerciseWeekCard(
-                list = exerciseMonth,
-                ledger = exerciseLedger,
-                sessions = trainingSessions,
-                workoutExercises = allWorkoutExercises,
-                workoutCardio = allWorkoutCardio,
-                onAdd = onOpenExercise,
-                onEdit = onEditExercise,
-                onEditSession = onEditTrainingSession,
-                onDelete = { id -> progressVm.deleteExercise(id) },
-                onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) }
-            )
-
-            // ---------- 今日训练 ----------
-            Spacer(Modifier.height(12.dp))
-            TodayTrainingCard(
-                todaySessions = trainingSessions.filter { it.date == today },
-                // 独立运动记录（无场次投影）与上卡统一口径：上卡记的有氧这里也算次数
-                todayExerciseLogs = exerciseMonth.filter { it.date == today && it.sourceId.isBlank() },
-                draft = trainingDraft,
-                onClick = onOpenTraining,
-                arrangement = todayArrangement
-            )
+            SectionCard {
+                TodayTrainingContent(
+                    todaySessions = trainingSessions.filter { it.date == today },
+                    // 独立运动记录（无场次投影）与下半部统一口径：记一次记的有氧这里也算次数
+                    todayExerciseLogs = exerciseMonth.filter { it.date == today && it.sourceId.isBlank() },
+                    draft = trainingDraft,
+                    onClick = onOpenTraining,
+                    arrangement = todayArrangement
+                )
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(DividerColor)
+                )
+                Spacer(Modifier.height(12.dp))
+                ExerciseWeekContent(
+                    list = exerciseMonth,
+                    ledger = exerciseLedger,
+                    sessions = trainingSessions,
+                    workoutExercises = allWorkoutExercises,
+                    workoutCardio = allWorkoutCardio,
+                    onAdd = onOpenExercise,
+                    onEdit = onEditExercise,
+                    onEditSession = onEditTrainingSession,
+                    onDelete = { id -> progressVm.deleteExercise(id) },
+                    onDeleteSession = { uuid -> trainingVm.deleteSession(uuid) },
+                    embedded = true
+                )
+            }
 
             Spacer(Modifier.height(12.dp))
             SleepSummaryCard(
@@ -465,7 +477,7 @@ fun HomeScreen(
         // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，
         // 不复制任何业务计算，只跳过对应组件的渲染。
 
-        // v8：本周小结仍在进展页；本周运动消耗（7 天运动）卡片在 FULL 模式位于「今日训练」正上方
+        // v8：本周小结仍在进展页；运动消耗在 FULL 模式与今日训练合并为一张卡（见上）
 
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
