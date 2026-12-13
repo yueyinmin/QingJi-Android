@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen.aichat
 
+import android.speech.SpeechRecognizer
+import com.qingji.app.ui.components.VoiceRecognitionRules
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,13 +44,89 @@ class VoiceRecognitionAvailabilityTest {
             "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
         )
         assertTrue(
-            "缺少应用内 SpeechRecognizer 兜底",
-            "SpeechRecognizer.createSpeechRecognizer" in screen &&
+            "缺少应用内语音识别兜底",
+            "InAppVoiceRecognizer" in screen &&
                 "SpeechRecognizer.isRecognitionAvailable" in screen
         )
         assertFalse(
             "语音失败不得把错误文案写进输入框覆盖用户草稿",
             "onInputChange(sNow(\"这台设备没有语音识别" in screen
+        )
+    }
+
+    @Test
+    fun `默认服务启动即失败时换下一个服务 已开始听则不换`() {
+        // 真机根因：默认服务连不上/不支持中文，启动阶段回 SERVER/CLIENT/语言错误
+        for (error in listOf(
+            SpeechRecognizer.ERROR_SERVER,
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+            SpeechRecognizer.ERROR_NETWORK,
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+        )) {
+            assertTrue(
+                "启动阶段错误 $error 应换下一个已注册服务重试",
+                VoiceRecognitionRules.shouldTryNextService(error, startedListening = false)
+            )
+            assertFalse(
+                "已开始听后错误 $error 不应自动换服务重录",
+                VoiceRecognitionRules.shouldTryNextService(error, startedListening = true)
+            )
+        }
+        assertFalse(
+            "没听清不是服务不可用，不换服务",
+            VoiceRecognitionRules.shouldTryNextService(
+                SpeechRecognizer.ERROR_NO_MATCH, startedListening = false
+            )
+        )
+        assertFalse(
+            "没权限换服务也没用",
+            VoiceRecognitionRules.shouldTryNextService(
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, startedListening = false
+            )
+        )
+    }
+
+    @Test
+    fun `候选服务默认优先去重 无候选退回系统默认`() {
+        assertEquals(
+            listOf("a/.Svc", "b/.Svc"),
+            VoiceRecognitionRules.orderCandidates("a/.Svc", listOf("b/.Svc", "a/.Svc"))
+        )
+        assertEquals(
+            listOf<String?>(null),
+            VoiceRecognitionRules.orderCandidates(null, emptyList())
+        )
+    }
+
+    @Test
+    fun `语音记录页全服务失败兜底系统界面且保留录音权限`() {
+        val screen = readSource(
+            "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
+        )
+        assertTrue("语音记录页应共用 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
+        assertTrue(
+            "全部服务失败应兜底系统语音界面而不是直接判不可用",
+            "onUnavailable" in screen && "launchSystemVoice" in screen
+        )
+        val manifest = readSource(
+            "src/main/AndroidManifest.xml",
+            "app/src/main/AndroidManifest.xml"
+        )
+        assertTrue(
+            "应用内识别保留 RECORD_AUDIO 声明（按需申请）",
+            "android.permission.RECORD_AUDIO" in manifest
+        )
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue(
+            "应枚举全部已注册识别服务并逐个尝试",
+            "queryIntentServices" in helper &&
+                "createSpeechRecognizer(appContext, component)" in helper
         )
     }
 }

@@ -1048,6 +1048,8 @@ private val EN: Map<String, String> = mapOf(
     "毫升" to "ml",
     "没听到声音，点一下再讲" to "No speech heard. Tap to try again.",
     "没听清，再说一遍试试" to "Didn't catch that. Try saying it again",
+    "系统语音服务不支持当前语言，可以直接在下面手打" to "The system voice service doesn't support this language. You can type below instead.",
+    "录音出问题了，检查麦克风" to "Recording hit a problem. Check the microphone.",
     "没听清，可以直接在下面手打" to "Didn't catch that — you can type below instead",
     "没有可应用的改动，原记录保持不变。" to "No changes to apply — your original record is unchanged.",
     "没查到这个条码" to "Barcode not found",

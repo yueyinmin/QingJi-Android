@@ -2,9 +2,6 @@ package com.qingji.app.ui.screen.record
 
 import com.qingji.app.domain.AppClock
 import android.Manifest
-import android.content.Intent
-import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -24,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -44,6 +40,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
+import com.qingji.app.ui.components.InAppVoiceRecognizer
+import com.qingji.app.ui.components.VoiceRecognitionRules
+import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
@@ -105,9 +104,9 @@ fun VoiceRecordScreen(
     val canRecognize = remember { SpeechRecognizer.isRecognitionAvailable(context) }
     // 设备本身就不支持语音：进页面就明说，别让人点了按钮才看到红字
     val noVoiceOnDevice = !canRecognize
-    val recognizer = remember {
-        if (canRecognize) SpeechRecognizer.createSpeechRecognizer(context) else null
-    }
+    // 应用内识别逐个尝试已注册服务：默认服务（如 Google）在国内连不上/
+    // 不支持中文时会启动即报错，换厂商服务或去语言重试；全失败再兜底系统界面。
+    var voiceRecognizer by remember { mutableStateOf<InAppVoiceRecognizer?>(null) }
 
     // 兜底：调系统的「语音输入」界面，它通常会弹一个对话框让你说话
     val systemVoiceLauncher = rememberLauncherForActivityResult(
@@ -119,80 +118,55 @@ fun VoiceRecordScreen(
             ?.firstOrNull()
         if (!text.isNullOrBlank()) {
             recognizedText = text
-        } else {
+            errorText = ""
+        } else if (result.resultCode == android.app.Activity.RESULT_OK) {
             errorText = sNow("没听清，可以直接在下面手打")
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose { recognizer?.destroy() }
+        onDispose { voiceRecognizer?.destroy() }
     }
 
-    LaunchedEffect(Unit) {
-        recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                isListening = true
-                errorText = ""
-            }
-
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {
+    fun launchSystemVoice() {
+        runCatching { systemVoiceLauncher.launch(systemVoiceIntent(sNow("说说你吃了什么"))) }
+            .onFailure {
                 isListening = false
+                errorText = sNow("这台手机连系统的语音输入界面都没有，直接在下面打字就行，效果一样")
             }
-
-            override fun onError(error: Int) {
-                isListening = false
-                errorText = when (error) {
-                    SpeechRecognizer.ERROR_AUDIO -> sNow("录音出问题了，检查麦克风")
-                    SpeechRecognizer.ERROR_NO_MATCH -> sNow("没听清，再说一遍试试")
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> sNow("没听到声音，点一下再讲")
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                        sNow("系统语音服务连不上，可以直接在下面手打")
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> sNow("语音服务忙，稍等一下再点")
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> sNow("没给麦克风权限，去系统设置里打开")
-                    else -> sNow("这台手机的语音识别不可用，可以直接在下面手打")
-                }
-            }
-
-            override fun onResults(results: Bundle?) {
-                isListening = false
-                val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                recognizedText = list?.firstOrNull().orEmpty().ifBlank { recognizedText }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                if (!list.isNullOrEmpty()) recognizedText = list[0]
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
     }
 
     fun startListening() {
         errorText = ""
 
         // 没有可用的语音服务 → 交给系统自带的识别界面
-        if (recognizer == null) {
-            val fallback = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说你吃了什么"))
-            }
-            runCatching { systemVoiceLauncher.launch(fallback) }
-                .onFailure { errorText = sNow("这台手机连系统的语音输入界面都没有，直接在下面打字就行，效果一样") }
+        if (!canRecognize) {
+            launchSystemVoice()
             return
         }
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-        }
-        recognizer.startListening(intent)
+        val recognizer = voiceRecognizer ?: InAppVoiceRecognizer(
+            context = context,
+            onReady = {
+                isListening = true
+                errorText = ""
+            },
+            onPartial = { recognizedText = it },
+            onResult = { text ->
+                isListening = false
+                if (text.isNotBlank()) recognizedText = text
+            },
+            onError = { error ->
+                isListening = false
+                errorText = sNow(VoiceRecognitionRules.errorMessageKey(error))
+            },
+            onUnavailable = {
+                // 全部已注册服务都启动失败：兜底系统语音界面，别直接判不可用
+                isListening = false
+                launchSystemVoice()
+            }
+        ).also { voiceRecognizer = it }
+        recognizer.start(language = "zh-CN", partialResults = true)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
