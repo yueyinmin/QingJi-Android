@@ -10,12 +10,25 @@ import com.qingji.app.domain.ai.AiIntent
  * 用的展示型 DTO。反方向不再允许（旧 `AiIntentRouter` 只在待确认卡与自定义动作的历史特例里保留）。
  */
 fun HealthIntent.toAiIntent(): AiIntent = AiIntent(
-    type = kind.name,
+    type = kind.toAiIntentType(),
     domains = domains.mapNotNull { it.toAiDomain() }.toSet(),
     needsDailyFacts = needsDailyFacts,
     allowedTools = tools,
     requiresProposal = requiresProposal
 )
+
+/**
+ * 类型名映射：`IntentKind`（新轨）与 `AiPromptLayers.intent()` 认的旧名不是一套词。
+ * 直接塞 `kind.name` 时除 CHAT 外全部落入提示词意图层的 else 通用句，意图层失效
+ * （审计 P1-3）。穷举 when：将来新增 kind 编译期就会报错，不会再静默掉进 else。
+ */
+private fun IntentKind.toAiIntentType(): String = when (this) {
+    IntentKind.CHAT -> "CHAT"
+    IntentKind.QUERY -> "DATA_QUERY"
+    IntentKind.ANALYSIS -> "DATA_ANALYSIS"
+    IntentKind.ACTION -> "ACTION_CREATE"
+    IntentKind.CLARIFY -> "CLARIFICATION"
+}
 
 private fun HealthDomain.toAiDomain(): AiDomain? = when (this) {
     HealthDomain.CHAT -> AiDomain.CHAT
