@@ -245,11 +245,15 @@ class AiRecognitionQualityTest {
 
     @Test
     fun `压力 截断重试与预算接线`() {
+        // P1-2 后预算收敛到 AiTokenBudget 单一口径：仓库只引用常量，
+        // 4096 与截断文案在 AiModels 里定义，聊天/refine/analyze 共用。
         val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
-        assertTrue(repo.contains("maxTokens = 4096"))
+        assertTrue(repo.contains("AiTokenBudget.DEFAULT_MAX_TOKENS"))
         assertFalse(repo.contains("maxTokens = 800"))
         assertTrue(repo.contains("truncationRetryMaxTokens"))
         assertTrue(repo.contains("disableThinking = true"))
-        assertTrue(repo.contains("换非思考模型"))
+        val models = sourceOf("app/src/main/java/com/qingji/app/data/remote/ai/AiModels.kt")
+        assertTrue(models.contains("DEFAULT_MAX_TOKENS = 4096"))
+        assertTrue(models.contains("换非思考模型"))
     }
 }
