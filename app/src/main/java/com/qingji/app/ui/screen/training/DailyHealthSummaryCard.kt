@@ -197,6 +197,7 @@ internal fun DailyHealthSummaryCard(
     }
 }
 
+@Composable
 private fun exerciseBreakdown(summary: DailyHealthSummaryEntity): String =
     listOfNotNull(
         if (summary.strengthCalories > 0) s("力量 ") + summary.strengthCalories.toInt() else null,
