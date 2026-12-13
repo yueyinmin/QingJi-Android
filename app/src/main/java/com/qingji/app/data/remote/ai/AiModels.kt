@@ -88,7 +88,9 @@ data class AiRequest(
     val maxTokens: Int? = null,
     val forceJsonObject: Boolean = false,
     val tools: List<AiToolDefinition> = emptyList(),
-    val toolChoice: AiToolChoice = AiToolChoice.Auto
+    val toolChoice: AiToolChoice = AiToolChoice.Auto,
+    /** 识别类结构化输出关思考，避免思考耗尽 max_tokens 截断正文。 */
+    val disableThinking: Boolean = false
 )
 
 /** Token 统计。供应商不返回时字段保持 null，不伪造 0。 */

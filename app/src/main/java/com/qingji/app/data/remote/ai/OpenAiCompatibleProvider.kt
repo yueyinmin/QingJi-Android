@@ -324,7 +324,7 @@ class OpenAiCompatibleProvider(
         val model = modelFor(request)
         return JSONObject().apply {
             put("model", model)
-            putModelParams(model, request.temperature, request.messages.hasImagePart())
+            putModelParams(model, request.temperature, request.messages.hasImagePart(), request.disableThinking)
             request.maxTokens?.let { put("max_tokens", cappedMaxTokens(model, it)) }
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
@@ -559,7 +559,7 @@ class OpenAiCompatibleProvider(
         return requested.coerceIn(1, cap)
     }
 
-    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean) {
+    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false) {
         val isGlm53Flash = model.lowercase().startsWith("glm-5.3-flash")
         if (isGlm53Flash && hasImage) {
             put("temperature", 1.0)
@@ -570,7 +570,25 @@ class OpenAiCompatibleProvider(
             if (isGlm53Flash) {
                 put("top_p", 0.95)
                 put("thinking", JSONObject().put("type", "enabled").put("clear_thinking", false))
+            } else if (disableThinking) {
+                putDisableThinking(model)
             }
+        }
+    }
+
+    /**
+     * 能关思考的模型关掉思考：思考型模型会把 max_tokens 耗在思考上，
+     * 正文还没写完就 finish_reason=length（自助菜单/黄焖鸡文字识别截断）。
+     * 只对已知支持关闭参数的模型发送，避免不支持的模型整请求被拒：
+     * GLM-4.5/4.6/5 系（5.3-flash 思考只能开启，已在上方单独处理）、Qwen 系。
+     */
+    private fun JSONObject.putDisableThinking(model: String) {
+        val m = model.lowercase()
+        when {
+            m.startsWith("glm-4.5") || m.startsWith("glm-4.6") ||
+                (m.startsWith("glm-5") && !m.startsWith("glm-5.3-flash")) ->
+                put("thinking", JSONObject().put("type", "disabled"))
+            m.startsWith("qwen") -> put("enable_thinking", false)
         }
     }
 
@@ -668,6 +686,10 @@ class OpenAiCompatibleProvider(
     }
 
     companion object {
+        /** 截断重试的预算：翻倍封顶 8192，glm-4v 的 1024 硬限由 cappedMaxTokens 兜底。 */
+        internal fun truncationRetryMaxTokens(current: Int?): Int =
+            ((current ?: 2048) * 2).coerceIn(1024, 8192)
+
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
         fun defaultClient(config: AiConfig): OkHttpClient {

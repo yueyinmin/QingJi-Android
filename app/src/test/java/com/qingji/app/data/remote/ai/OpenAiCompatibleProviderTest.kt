@@ -491,4 +491,40 @@ class OpenAiCompatibleProviderTest {
         assertTrue(body.contains("data:image/jpeg;base64,QUJD"))
     }
 
+
+    @Test
+    fun truncationRetry_doublesAndCaps() {
+        assertEquals(8192, OpenAiCompatibleProvider.truncationRetryMaxTokens(4096))
+        assertEquals(4096, OpenAiCompatibleProvider.truncationRetryMaxTokens(null))
+        assertEquals(8192, OpenAiCompatibleProvider.truncationRetryMaxTokens(8192))
+    }
+
+    @Test
+    fun generate_disableThinking_glmSendsThinkingDisabled() = runTest {
+        server.enqueue(MockResponse().setBody(successBody()))
+        val cfg = config().copy(textModel = "glm-4.6")
+        OpenAiCompatibleProvider().generate(
+            simpleRequest(cfg).copy(maxTokens = 4096, disableThinking = true)
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"thinking\":{\"type\":\"disabled\"}"))
+        assertTrue(body.contains("\"max_tokens\":4096"))
+    }
+
+    @Test
+    fun generate_disableThinking_unknownModelSendsNoThinkingParam() = runTest {
+        server.enqueue(MockResponse().setBody(successBody()))
+        OpenAiCompatibleProvider().generate(
+            simpleRequest().copy(maxTokens = 4096, disableThinking = true)
+        )
+        val body = server.takeRequest().body.readUtf8()
+        assertFalse(body.contains("thinking"))
+    }
+
+    @Test
+    fun cappedMaxTokens_glm4vHardCap1024() {
+        val provider = OpenAiCompatibleProvider()
+        assertEquals(1024, provider.cappedMaxTokens("glm-4v-flash", 8192))
+        assertEquals(4096, provider.cappedMaxTokens("glm-4.6", 4096))
+    }
 }

@@ -258,6 +258,7 @@ class QingJiRepository(
         maxTokens: Int? = null
     ): Result<AiRecognitionResult> {
         var lastFailure: Result<AiRecognitionResult>? = null
+        var currentMaxTokens = maxTokens
         for (attempt in 0 until 2) {
             try {
                 val response = aiProvider.generate(
@@ -266,8 +267,9 @@ class QingJiRepository(
                         key = key,
                         messages = listOf(AiMessage.system(systemPrompt), userMessage),
                         temperature = temperature,
-                        maxTokens = maxTokens,
-                        forceJsonObject = forceJsonObject
+                        maxTokens = currentMaxTokens,
+                        forceJsonObject = forceJsonObject,
+                        disableThinking = true
                     )
                 )
                 if (requestId.isNotBlank()) {
@@ -279,7 +281,17 @@ class QingJiRepository(
                     com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "network", detail)
                 }
                 if (response.finishReason == "length") {
-                    throw AiError.InvalidResponse("AI 输出被 Token 上限截断")
+                    // 截断多半是思考耗尽预算：自动以翻倍上限重试一次再报错。
+                    if (attempt == 0) {
+                        currentMaxTokens =
+                            com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
+                                .truncationRetryMaxTokens(currentMaxTokens)
+                        continue
+                    }
+                    throw AiError.InvalidResponse(
+                        "AI 输出被 Token 上限截断（已自动加大上限重试仍截断）。" +
+                            "可换非思考模型（如 glm-4-flash），或把输入拆短、分批记录"
+                    )
                 }
                 val parsed = AiRecognitionParser.parse(response.content)
                 if (requestId.isNotBlank()) {
@@ -1516,7 +1528,8 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = true,
             requestId = requestId,
-            maxTokens = 800
+            // 思考型模型思考也占 max_tokens，800 必然截断；与图片识别同预算。
+            maxTokens = 4096
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
