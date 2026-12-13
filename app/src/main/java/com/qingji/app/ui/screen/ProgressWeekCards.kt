@@ -160,27 +160,67 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
         }
         Spacer(Modifier.height(12.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 纵向堆叠柱状图：每天一根柱，柱高按当天总热量缩放，
+        // 蛋白（紫）/ 碳水（蓝）/ 脂肪（橙）按各自热量占比自下而上堆叠；
+        // 柱顶标总千卡，柱底标日期，无记录日为空柱并标「无记录」。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
             kcalByDay.forEach { (date, kcal) ->
                 val dayLogs = byDate[date].orEmpty()
                 val pK = dayLogs.sumOf { it.proteinG } * 4.0
                 val cK = dayLogs.sumOf { it.carbG } * 4.0
                 val fK = dayLogs.sumOf { it.fatG } * 9.0
-                val sum = (pK + cK + fK).coerceAtLeast(1.0)
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp,
-                        color = TextSecondary, modifier = Modifier.width(36.dp))
-                    Row(modifier = Modifier.weight(1f).height(10.dp)
-                        .clip(RoundedCornerShape(5.dp)).background(PageBackground)) {
+                val macroSum = pK + cK + fK
+                val ratio = (kcal / peak).toFloat().coerceIn(0f, 1f)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = if (kcal > 0) "${kcal.toInt()}" else s("无记录"),
+                        fontSize = 10.sp,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(PageBackground),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
                         if (kcal > 0) {
-                            Box(Modifier.weight((pK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroProtein))
-                            Box(Modifier.weight((cK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroCarb))
-                            Box(Modifier.weight((fK / sum).toFloat().coerceAtLeast(0.01f)).fillMaxHeight().background(MacroFat))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height((96f * ratio).coerceAtLeast(4f).dp)
+                                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                            ) {
+                                if (macroSum > 0) {
+                                    // Column 自上而下排：脂肪在顶、碳水居中、蛋白在底
+                                    if (fK > 0) Box(Modifier.weight((fK / macroSum).toFloat()).fillMaxWidth().background(MacroFat))
+                                    if (cK > 0) Box(Modifier.weight((cK / macroSum).toFloat()).fillMaxWidth().background(MacroCarb))
+                                    if (pK > 0) Box(Modifier.weight((pK / macroSum).toFloat()).fillMaxWidth().background(MacroProtein))
+                                } else {
+                                    // 有热量但没记营养素：整柱中性色，不冒充任何一段
+                                    Box(Modifier.fillMaxWidth().fillMaxHeight().background(TextSecondary.copy(alpha = 0.35f)))
+                                }
+                            }
                         }
                     }
-                    Text(text = if (kcal > 0) "${kcal.toInt()} ${s("千卡")}" else s("无记录"),
-                        fontSize = 11.sp, color = TextSecondary,
-                        modifier = Modifier.width(64.dp).padding(start = 8.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${date.monthValue}/${date.dayOfMonth}",
+                        fontSize = 10.sp,
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
                 }
             }
         }
