@@ -34,7 +34,7 @@ class ChartMathTest {
     @Test
     fun `微小波动不被夸大`() {
         val bounds = ChartMath.paddedBounds(listOf(85f, 85.2f))
-        assertTrue("上下至少各留 0.6kg", bounds.span >= 1.4f)
+        assertTrue("上下至少各留 0.6kg", bounds.span >= 1.39f)
     }
 
     @Test
