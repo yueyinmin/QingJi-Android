@@ -173,6 +173,24 @@ fun HealthDataCenterScreen(
                         }),
                         fontSize = 13.sp, color = TextSecondary
                     )
+                    if (notice == HealthSyncNotice.NO_SOURCE || notice == HealthSyncNotice.SOURCE_STALE) {
+                        Spacer(Modifier.height(8.dp))
+                        // 各品牌把数据写进 Health Connect 的开关位置；没有入口的品牌如实说明，不编路径。
+                        listOf(
+                            "三星健康：设置 → Health Connect → 应用权限 → 三星健康，勾选步数等类型（国行版可能没有此入口）",
+                            "小米运动健康：我的 → 第三方数据 → Health Connect → 连接并允许写入（先开云同步）",
+                            "Zepp（华米）：我的 → 第三方账号绑定 → Health Connect → 允许全部",
+                            "OPPO / 真我 / 一加（OPPO 健康）：我的或设置里开启 Health Connect 同步（国行新版才有入口，没有先升级 App）",
+                            "荣耀运动健康 / vivo 健康：我的 → 设置或数据共享里找 Health Connect；没有入口说明暂不支持写入",
+                            "华为运动健康：暂无官方 Health Connect 通道；无 GMS 或鸿蒙 NEXT 设备上 Health Connect 本身不可用，数据进不来"
+                        ).forEach { line ->
+                            Text(s(line), fontSize = 11.sp, color = TextSecondary,
+                                modifier = Modifier.padding(vertical = 2.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(s("开关开好后，先打开对应 App 让手表同步一次，再回这里点「立即同步」。"),
+                            fontSize = 11.sp, color = TextSecondary)
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
             }

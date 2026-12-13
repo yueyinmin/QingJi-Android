@@ -13,6 +13,11 @@ class HealthSyncGuideTest {
         val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
         assertTrue(src.contains("三星健康 / 小米运动健康怎么同步"))
         assertTrue(src.contains("Health Connect"))
+        // 各品牌开关路径齐全，含无官方通道的如实说明
+        listOf("三星健康：", "小米运动健康：", "Zepp（华米）：", "OPPO / 真我 / 一加",
+            "荣耀运动健康 / vivo 健康：", "华为运动健康：暂无官方").forEach {
+            assertTrue(it, src.contains(it))
+        }
     }
 
     @Test
