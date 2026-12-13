@@ -5,7 +5,7 @@ import org.junit.Test
 
 /**
  * 进展页 BMI 轮盘：约 240° 渐变弧包裹中心数字（不是半圆），
- * 白色圆点保持原大小，分级标签在右上角，健康范围行保留。
+ * 白色圆点加大并保留彩色描边层，分级标签在右上角，健康范围行保留。
  */
 class ProgressBmiGaugeTest {
 
@@ -27,9 +27,9 @@ class ProgressBmiGaugeTest {
         assertTrue("弧应从 150° 起扫 240° 包裹数字", cards.contains("startAngle = 150f") && cards.contains("sweepAngle = 240f"))
         assertTrue("圆点角度应与 240° 弧同口径", cards.contains("150.0 + 240.0 * (bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0"))
         assertTrue(
-            "白色圆点保持原大小（外圈 8dp / 白芯 6dp）",
-            cards.contains("drawCircle(color = categoryColor, radius = 8.dp.toPx()") &&
-                cards.contains("drawCircle(color = CardWhite, radius = 6.dp.toPx()")
+            "白色圆点加大并保留彩色描边层（外圈 8dp / 白芯 6dp）",
+            cards.contains("drawCircle(color = categoryColor, radius = 10.dp.toPx()") &&
+                cards.contains("drawCircle(color = CardWhite, radius = 7.5.dp.toPx()")
         )
         assertTrue("健康范围行保留", cards.contains("18.5–24"))
     }

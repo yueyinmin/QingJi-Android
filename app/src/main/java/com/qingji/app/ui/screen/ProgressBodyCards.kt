@@ -319,14 +319,14 @@ internal fun MiniBmiGauge(
                     size = arcSize,
                     style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
-                // 白色圆点标记当前值（彩色描边区分底色）
+                // 加大白色圆点标记当前值（保留彩色描边层区分底色）
                 val a = Math.toRadians(150.0 + 240.0 * (bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0)
                 val dot = Offset(
                     cx + (radius * kotlin.math.cos(a)).toFloat(),
                     cy + (radius * kotlin.math.sin(a)).toFloat()
                 )
-                drawCircle(color = categoryColor, radius = 8.dp.toPx(), center = dot)
-                drawCircle(color = CardWhite, radius = 6.dp.toPx(), center = dot)
+                drawCircle(color = categoryColor, radius = 10.dp.toPx(), center = dot)
+                drawCircle(color = CardWhite, radius = 7.5.dp.toPx(), center = dot)
             } else {
                 drawArc(
                     color = track,
