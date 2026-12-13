@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -222,7 +224,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         MiniBmiGauge(
             bmi = bmi, categoryColor = categoryColor,
-            width = 120.dp, height = 62.dp, showLabels = false
+            width = 152.dp, height = 88.dp, showLabels = false, showScale = true
         )
     }
 }
@@ -279,7 +281,9 @@ internal fun MiniBmiGauge(
     width: androidx.compose.ui.unit.Dp = 88.dp,
     height: androidx.compose.ui.unit.Dp = 48.dp,
     /** 仪表盘卡已在外层放大展示数值，内部不再重复画数字/BMI 字样 */
-    showLabels: Boolean = true
+    showLabels: Boolean = true,
+    /** 轮盘刻度：边界数字 18.5/24/28 + 段标签 + 中心指针（进展页大轮盘用） */
+    showScale: Boolean = false
 ) {
     val hasData = bmi > 0
     val sweep = if (hasData) {
@@ -292,16 +296,21 @@ internal fun MiniBmiGauge(
     val danger = DangerRed
     val needle = TextPrimary
     val track = DividerColor
+    val segmentLabels = listOf(s("偏瘦"), s("正常"), s("超重"), s("肥胖"))
+    val labelColor = TextSecondary
 
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(modifier = Modifier.size(width = width, height = height)) {
             val stroke = 5.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = Size(
-                width = size.width - stroke,
-                height = (size.height - inset) * 2 - stroke
-            )
-            val topLeft = Offset(inset, inset)
+            // showScale 时四周留白放刻度数字，弧半径随之收小
+            val padX = if (showScale) 16.dp.toPx() else stroke / 2
+            val padTop = if (showScale) 15.dp.toPx() else stroke / 2
+            val arcWidth = size.width - padX * 2
+            val radius = arcWidth / 2
+            val cx = size.width / 2
+            val cy = padTop + radius
+            val arcSize = Size(width = arcWidth, height = radius * 2)
+            val topLeft = Offset(cx - radius, cy - radius)
             // 四段：15~18.5 / 18.5~24 / 24~28 / 28~35
             val parts = listOf(
                 3.5f / 20f to thin,
@@ -334,15 +343,54 @@ internal fun MiniBmiGauge(
                     style = Stroke(width = stroke)
                 )
             }
-            val cx = size.width / 2
-            val cy = size.height - inset
-            val radius = arcSize.width / 2 - stroke / 2
-            if (hasData) {
-                val angle = Math.toRadians((180f + 180f * sweep).toDouble())
-                val dot = Offset(
-                    cx + (radius * kotlin.math.cos(angle)).toFloat(),
-                    cy + (radius * kotlin.math.sin(angle)).toFloat()
+            fun pointAt(bmiValue: Double, r: Float): Offset {
+                val a = Math.toRadians(180.0 + 180.0 * (bmiValue - 15.0) / 20.0)
+                return Offset(
+                    cx + (r * kotlin.math.cos(a)).toFloat(),
+                    cy + (r * kotlin.math.sin(a)).toFloat()
                 )
+            }
+            if (showScale) {
+                // 边界刻度线 + 数字（18.5 / 24 / 28），数字画在弧外侧
+                val paint = android.graphics.Paint().apply {
+                    isAntiAlias = true
+                    textAlign = android.graphics.Paint.Align.CENTER
+                    textSize = 9.sp.toPx()
+                    color = labelColor.toArgb()
+                }
+                listOf(18.5 to "18.5", 24.0 to "24", 28.0 to "28").forEach { (v, text) ->
+                    drawLine(
+                        color = CardWhite,
+                        start = pointAt(v, radius - stroke),
+                        end = pointAt(v, radius + stroke),
+                        strokeWidth = 1.5.dp.toPx()
+                    )
+                    val p = pointAt(v, radius + 10.dp.toPx())
+                    drawContext.canvas.nativeCanvas.drawText(text, p.x, p.y + 3.dp.toPx(), paint)
+                }
+                // 段标签画在弧内侧各段中点，颜色与段一致
+                val segColors = listOf(normal, normal, warn, danger)
+                val segMids = listOf(16.75, 21.25, 26.0, 31.5)
+                segmentLabels.forEachIndexed { i, text ->
+                    paint.color = segColors[i].toArgb()
+                    val p = pointAt(segMids[i], radius - 14.dp.toPx())
+                    drawContext.canvas.nativeCanvas.drawText(text, p.x, p.y + 3.dp.toPx(), paint)
+                }
+            }
+            if (hasData) {
+                val dot = pointAt(bmi.coerceIn(15.0, 35.0), radius)
+                if (showScale) {
+                    // 中心指针：从轮盘圆心明确指向当前值
+                    drawLine(
+                        color = categoryColor,
+                        start = Offset(cx, cy),
+                        end = pointAt(bmi.coerceIn(15.0, 35.0), radius - 8.dp.toPx()),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                    drawCircle(color = categoryColor, radius = 3.5.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = CardWhite, radius = 1.5.dp.toPx(), center = Offset(cx, cy))
+                }
                 drawCircle(color = CardWhite, radius = 5.dp.toPx(), center = dot)
                 drawCircle(color = categoryColor, radius = 3.5.dp.toPx(), center = dot)
             }
