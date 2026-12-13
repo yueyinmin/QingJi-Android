@@ -77,7 +77,7 @@ class ProgressCardCatalogTest {
         )
         assertEquals(
             listOf(
-                "photos", "chart", "forecast", "measure",
+                "photos", "chart", "forecast", "diet_heatmap", "measure",
                 "exercise_diary", "food_diary"
             ),
             visible
