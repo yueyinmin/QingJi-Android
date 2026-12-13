@@ -94,6 +94,32 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
         repo.observeRange(AppClock.today().minusDays(29), AppClock.today())
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * 睡眠日记七天窗口的周偏移：0 = 以今天为右端点的近 7 天，-1 = 上一周，以此类推。
+     * 只切换查看窗口，不改记录本身；不允许翻到未来周。
+     */
+    private val _weekOffset = MutableStateFlow(0)
+    val weekOffset: StateFlow<Int> = _weekOffset.asStateFlow()
+
+    /** 当前七天窗口的右端点（最晚一天）。 */
+    val weekEnd: StateFlow<LocalDate> = _weekOffset
+        .map { AppClock.today().plusDays(it * 7L) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppClock.today())
+
+    /** 当前七天窗口内的睡眠记录，新到旧。 */
+    val weekRecords: StateFlow<List<SleepRecordEntity>> =
+        _weekOffset.flatMapLatest { offset ->
+            val end = AppClock.today().plusDays(offset * 7L)
+            repo.observeRange(end.minusDays(6), end)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 翻周：delta = -1 上一周 / +1 下一周；下一周到本周为止，不进未来。 */
+    fun shiftWeek(delta: Int) {
+        val next = _weekOffset.value + delta
+        if (next > 0) return
+        _weekOffset.value = next
+    }
+
     /** 进编辑模式：把一条历史记录载入表单。 */
     fun startEdit(record: SleepRecordEntity) { _editing.value = record }
 

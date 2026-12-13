@@ -321,6 +321,8 @@ private val EN: Map<String, String> = mapOf(
 
     // ---------- 2026-11-18 v1.3.6：进展页三种日记卡（P1a/P1b） ----------
     "睡眠日记" to "Sleep diary",
+    "上一周" to "Prev week",
+    "下一周" to "Next week",
     "运动日记" to "Workout diary",
     "饮食日记" to "Food diary",
     "还没有睡眠日记，记第一晚吧" to "No sleep diary yet — log your first night",

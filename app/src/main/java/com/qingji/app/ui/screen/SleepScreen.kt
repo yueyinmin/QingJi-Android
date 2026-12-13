@@ -102,10 +102,14 @@ fun SleepScreen(
     val selectedDate by vm.selectedDate.collectAsState()
     val night by vm.selectedNight.collectAsState()
     val recent30 by vm.recent30.collectAsState()
+    val weekOffset by vm.weekOffset.collectAsState()
+    val weekEnd by vm.weekEnd.collectAsState()
+    val weekRecords by vm.weekRecords.collectAsState()
     val message by vm.message.collectAsState()
     val editing by vm.editing.collectAsState()
 
     var showForm by remember { mutableStateOf(false) }
+    var formDate by remember { mutableStateOf(selectedDate) }
     var showScoreDetail by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<SleepRecordEntity?>(null) }
     // QJ-HEALTH-DATE-WATER-004：点顶部日期弹首页同款月历，选历史日期直接跳。
@@ -121,8 +125,9 @@ fun SleepScreen(
     }
     val score = night?.let { SleepScoreCalculator.score(it, weekForRegularity) }
 
-    fun openNew() {
+    fun openNew(date: LocalDate = selectedDate) {
         vm.cancelEdit()
+        formDate = date
         showForm = true
     }
 
@@ -226,6 +231,15 @@ fun SleepScreen(
     
                 // ---------- 5. 其他分析卡（指标 + 免责 + 备注合并） ----------
                 OtherAnalysisCard(night = night, score = score)
+                Spacer(Modifier.height(Dimens.Gap))
+                SleepDiaryWeekCard(
+                    weekEnd = weekEnd,
+                    weekOffset = weekOffset,
+                    records = weekRecords,
+                    onShiftWeek = { vm.shiftWeek(it) },
+                    onEdit = { openEdit(it) },
+                    onNew = { openNew(it) }
+                )
                 Spacer(Modifier.height(80.dp))
             }
             }
@@ -316,6 +330,15 @@ fun SleepScreen(
 
             // ---------- 5. 其他分析卡（指标 + 免责 + 备注合并） ----------
             OtherAnalysisCard(night = night, score = score)
+            Spacer(Modifier.height(Dimens.Gap))
+            SleepDiaryWeekCard(
+                weekEnd = weekEnd,
+                weekOffset = weekOffset,
+                records = weekRecords,
+                onShiftWeek = { vm.shiftWeek(it) },
+                onEdit = { openEdit(it) },
+                onNew = { openNew(it) }
+            )
             Spacer(Modifier.height(80.dp))
         }
         }
@@ -358,7 +381,7 @@ fun SleepScreen(
         SleepFormSheet(
             vm = vm,
             editing = editing,
-            defaultDate = selectedDate,
+            defaultDate = formDate,
             onDismiss = { showForm = false; vm.cancelEdit() },
             onRequestDelete = { pendingDelete = it }
         )
@@ -649,6 +672,87 @@ private fun SleepDurationCard(night: SleepRecordEntity?, onEdit: (SleepRecordEnt
                 Spacer(Modifier.height(8.dp))
                 Text("${s("午睡")} ${night.napMinutes} ${s("分钟")}",
                     fontSize = TextSizes.Caption, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/**
+ * 睡眠日记（七天窗口）：只展示当前窗口 7 天，可前后切换周查看，不全量堆叠。
+ * 每条保留原有编辑入口；无记录日可点「记录」补录该日。
+ */
+@Composable
+private fun SleepDiaryWeekCard(
+    weekEnd: LocalDate,
+    weekOffset: Int,
+    records: List<SleepRecordEntity>,
+    onShiftWeek: (Int) -> Unit,
+    onEdit: (SleepRecordEntity) -> Unit,
+    onNew: (LocalDate) -> Unit
+) {
+    val weekStart = weekEnd.minusDays(6)
+    val byDate = records.groupBy { it.date }
+    SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(s("睡眠日记"), fontSize = TextSizes.CardTitle,
+                fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                modifier = Modifier.weight(1f))
+            Text("‹ " + s("上一周"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                modifier = Modifier.clickable { onShiftWeek(-1) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp))
+            Text(s("下一周") + " ›", fontSize = TextSizes.Caption,
+                color = if (weekOffset >= 0) DividerColor else QingJiGreen,
+                modifier = Modifier.clickable(enabled = weekOffset < 0) { onShiftWeek(1) }
+                    .padding(horizontal = 6.dp, vertical = 4.dp))
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            weekStart.format(dateCnFormatter()) + " ~ " + weekEnd.format(dateCnFormatter()),
+            fontSize = TextSizes.Caption, color = TextSecondary
+        )
+        Spacer(Modifier.height(8.dp))
+        (0..6).forEach { i ->
+            val date = weekEnd.minusDays(i.toLong())
+            val dayRecords = byDate[date].orEmpty()
+            if (i > 0) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        date.format(dateCnFormatter()) + " " + date.format(
+                            DateTimeFormatter.ofPattern("EEE").withLocale(
+                                if (UiLang.current == "en") java.util.Locale.ENGLISH
+                                else java.util.Locale.CHINA
+                            )
+                        ),
+                        fontSize = TextSizes.Body, color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (dayRecords.isEmpty()) {
+                        Text(s("无记录"), fontSize = TextSizes.Caption, color = TextSecondary)
+                    } else {
+                        dayRecords.forEach { r ->
+                            Text(
+                                formatMillis(r.startTime) + " ~ " + formatMillis(r.endTime) +
+                                    " · " + s("%d小时%d分").format(
+                                        r.durationMinutes / 60, r.durationMinutes % 60
+                                    ),
+                                fontSize = TextSizes.Caption, color = TextSecondary
+                            )
+                        }
+                    }
+                }
+                if (dayRecords.isEmpty()) {
+                    Text(s("记录"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                        modifier = Modifier.clickable { onNew(date) }.padding(6.dp))
+                } else {
+                    Text(s("✏ 编辑"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                        modifier = Modifier.clickable { onEdit(dayRecords.first()) }.padding(6.dp))
+                }
             }
         }
     }
