@@ -226,11 +226,15 @@ data class AiBackup(
 
     /**
      * 写入 AI 库（调用方保证在事务里）：
-     * 先清空 7 张表，再按「会话 → 消息 → 记忆 → 提醒」顺序灌入。
+     * 先清空 9 张表（P1-7：含 ai_agent_task 两表，以前漏清，
+     * 残留任务会引用恢复后不存在的会话），
+     * 再按「会话 → 消息 → 记忆 → 提醒」顺序灌入。
      * 记忆与提醒的唯一索引冲突用 IGNORE，坏一条不影响其它。
      */
     suspend fun restoreInto(db: AiDatabase) {
         val dao = db.aiChatDao()
+        db.aiAgentTaskProposalDao().clearAll()
+        db.aiAgentTaskDao().clearAll()
         dao.clearAll()
         conversations.forEach { dao.insertConversation(it) }
         messages.forEach { dao.insertMessage(it) }

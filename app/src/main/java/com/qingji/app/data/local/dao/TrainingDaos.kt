@@ -73,6 +73,10 @@ interface LibraryMetaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(meta: LibraryMeta)
+
+    /** P1-7 恢复出厂：版本标记一并清，否则动作库清了、重灌却可能被跳过。 */
+    @Query("DELETE FROM library_meta")
+    suspend fun clearAll()
 }
 
 @Dao

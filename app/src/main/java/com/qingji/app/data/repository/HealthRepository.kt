@@ -386,5 +386,14 @@ class HealthRepository(
         // P1-5 单飞去重状态（进程级）
         val backfillMutex = Mutex()
         @Volatile var backfillDone = false
+
+        /**
+         * P1-7：账本被整表清掉后（清除记录 / 恢复出厂 / 备份覆盖恢复）
+         * 必须重置单飞门闩，否则本进程内补算不再跑，恢复出的训练/运动
+         * 消耗会一直缺失到下次冷启动。重置只是让幂等补算重跑一遍，无副作用。
+         */
+        fun resetLedgerBackfillGate() {
+            backfillDone = false
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.qingji.app.ai.privacy
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.data.prefs.NudgePrefs
@@ -13,6 +14,7 @@ import com.qingji.app.data.prefs.NudgePrefs
  * - ai_conversation / ai_message / ai_tool_call / ai_token_usage
  * - ai_memory（长期记忆）
  * - ai_nudge（提醒历史，顺便把频控计数一起清掉）
+ * - ai_proposal / ai_agent_task / ai_agent_task_proposal（提案镜像与任务状态，P1-7 补齐）
  * - ai_memory_prefs（哪几类不再记）、ai_nudge_prefs（开关 / 静默 / 条数）
  *
  * 不清什么（属于「用户配置」）：
@@ -73,7 +75,10 @@ object AiPrivacyCleaner {
      */
     internal suspend fun clearAll(db: AiDatabase, context: Context): Report {
         val report = inspect(db)
-        db.aiChatDao().clearAll()
+        // P1-7：9 表全清（含 ai_agent_task 两表），与 TableClearing 对账一致
+        db.withTransaction {
+            com.qingji.app.data.local.TableClearing.clearAiTables(db)
+        }
         AiMemoryPrefs.clear(context)
         NudgePrefs.clear(context)
         return report

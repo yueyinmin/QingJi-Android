@@ -42,6 +42,23 @@ interface ExerciseCalorieConfigDao {
     @Query("DELETE FROM exercise_calorie_config WHERE exerciseId = :exerciseId")
     suspend fun deleteByExerciseId(exerciseId: String)
 
+    /**
+     * P1-7 恢复出厂：只清用户动作覆盖行（exerciseId 非空）。
+     * 类型级 MET 种子行（exerciseId=''）是 App 自带参数，删了没人重灌，必须留。
+     */
+    @Query("DELETE FROM exercise_calorie_config WHERE exerciseId != ''")
+    suspend fun clearUserOverrides()
+
+    /**
+     * P1-7 备份覆盖恢复：只清孤儿覆盖行（对应动作已不在动作库）。
+     * 有效覆盖与合并保留的自建动作配对，且不进备份，不能整表清。
+     */
+    @Query(
+        "DELETE FROM exercise_calorie_config WHERE exerciseId != '' " +
+            "AND exerciseId NOT IN (SELECT uuid FROM exercise)"
+    )
+    suspend fun deleteOrphanUserOverrides()
+
     /** 类型级默认参数（exerciseId 为空串的行）。 */
     @Query("SELECT * FROM exercise_calorie_config WHERE exerciseId = '' AND isEnabled = 1")
     suspend fun findTypeDefaults(): List<ExerciseCalorieConfigEntity>
@@ -170,6 +187,10 @@ interface ExerciseSessionCalorieDao {
         """
     )
     suspend fun deleteOrphanSessionRows()
+
+    /** P1-7：清除记录 / 恢复出厂 / 备份覆盖恢复整表清账本（可重算缓存，补算会重建）。 */
+    @Query("DELETE FROM exercise_session_calorie")
+    suspend fun clearAll()
 }
 
 /** 每日汇总：消耗账本按来源当日聚合（健康体系 V1.1）。 */

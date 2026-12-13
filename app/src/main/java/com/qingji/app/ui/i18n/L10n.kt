@@ -518,7 +518,7 @@ private val EN: Map<String, String> = mapOf(
     "· API Key 用系统 Keystore 加密存，不进数据库、不进备份、不进日志；\n" to "· API keys are encrypted in the system Keystore; never in the database, backups or logs;\n",
     "· 照片存在 App 私有目录，其它 App 读不到；\n" to "· Photos live in the app's private folder, unreadable by other apps;\n",
     "· 只有你点「识别」时才联网，请求直接发给你填的服务商。" to "· Network is used only when you tap Recognize, directly to your provider.",
-    "删掉饮食、体重、饮水、日记、围度、进度照片、运动、断食记录和使用统计。\n" to "Deletes food, weight, water, diary, measurements, progress photos, exercise, fasting records and usage stats.\n",
+    "删掉饮食、体重、饮水、日记、围度、进度照片、运动、训练、睡眠、断食记录和使用统计。\n" to "Deletes food, weight, water, diary, measurements, progress photos, exercise, training, sleep, fasting records and usage stats.\n",
     "个人档案（身高体重目标）、自己录的食物、收藏、AI 配置和所有设置都保留 —— " to "Profile (height, weight, goal), your foods, favorites, AI config and all settings are kept — ",
     "适合「想重新开始记，但不想重新配置一遍」。" to "for starting over without reconfiguring everything.",
     "AI 数据" to "AI data",

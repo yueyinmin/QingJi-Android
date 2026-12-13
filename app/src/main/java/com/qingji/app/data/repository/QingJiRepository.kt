@@ -2002,17 +2002,21 @@ class QingJiRepository(
     //
     // 现在拆成两档，语义各自说清楚：
     //   · clearRecords()  「清除记录」：只清记录，档案/目标/AI 配置/自建食物/设置全留着
-    //   · factoryReset()  「恢复出厂」：28 张表 + 设置 + API Key + 本地图片全清，回到刚装好
+    //   · factoryReset()  「恢复出厂」：主库 46 表 + AI 库 9 表 + 设置 + API Key + 本地图片全清，回到刚装好
+    // 清表清单的单一事实源是 TableClearing（46/9 表逐表归类 + 对账单测），这里只调用。
     // ============================================================
 
     /**
      * 清除全部记录，保留「配置类」的东西。
      *
-     * 清的（19 张）：饮食 / 饮水 / 体重 / 日记 / 围度 / 进度照片 / 运动 / 断食 / 使用统计 / 搜索历史
-     *   + 训练会话、训练明细（训练中心是记录类，用户说「清记录」就得一起没）
+     * 清的（28 张）：饮食 / 饮水 / 体重 / 日记 / 围度 / 进度照片 / 运动 / 断食 / 使用统计 / 搜索历史
+     *   + 训练会话、训练明细、有氧明细（训练中心是记录类，用户说「清记录」就得一起没）
      *   + 自律模块 7 张表（目标/周期/打卡/冲动/设置/里程碑/应对记录，整体清空）
-     * 留的（9 张 + DataStore）：个人档案、AI 配置、自建食物、收藏、预置运动库、
-     *   动作库、训练计划 3 张表（这些是配置/资产，不是记录）
+     *   + 睡眠 / 消耗账本 / 每日汇总缓存 / 外部健康记录 / HC 同步 4 表（P1-7 补齐，
+     *     以前漏清，点「清除记录」后睡眠与外部健康还在）
+     * 留的（18 张 + DataStore + AI 库）：个人档案、AI 配置、自建食物/品牌/食物组、收藏、
+     *   预置运动库、动作库、训练计划与模板、用户 MET 覆盖、提案台账/审计
+     *   （这些是配置/资产，不是记录；逐表归类见 TableClearing）
      *
      * 为什么这么分：用户想「重新开始记」的时候，不该被迫重新填一遍身高体重、
      * 也不该丢掉自己录的几十种常吃食物 —— 那是他攒的资产，不是记录。
@@ -2032,27 +2036,7 @@ class QingJiRepository(
         photoPaths.forEach { path -> PhotoDirs.deleteImageFile(context, path, avatar) }
 
         db.withTransaction {
-            db.foodLogDao().clearAll()
-            db.waterLogDao().clearAll()
-            db.weightLogDao().clearAll()
-            db.diaryDao().clearAll()
-            db.bodyMeasureDao().clearAll()
-            db.progressPhotoDao().clearAll()
-            db.exerciseLogDao().clearAll()
-            db.fastingLogDao().clearAll()
-            db.usageStatDao().clearAll()
-            db.foodSearchHistoryDao().clearAll()
-            // 训练中心：记录清掉，动作库与计划保留
-            db.workoutSessionDao().clearAll()
-            db.workoutExerciseDao().clearAll()
-            // 自律模块 7 张表全清（含设置与孤立行）
-            db.selfDisciplineGoalDao().clearAll()
-            db.selfDisciplinePeriodDao().clearAll()
-            db.selfDisciplineCheckinDao().clearAll()
-            db.selfDisciplineUrgeDao().clearAll()
-            db.selfDisciplineSettingDao().clearAll()
-            db.selfDisciplineMilestoneDao().clearAll()
-            db.selfDisciplineInterventionDao().clearAll()
+            com.qingji.app.data.local.TableClearing.clearRecordTables(db)
         }
 
         // A2：清记录后清理饮食图（聊天消息仍引用的保留）
@@ -2063,7 +2047,10 @@ class QingJiRepository(
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clear()
 
         // P1-01：清记录后失效每日健康汇总缓存，避免首页/进展页读到旧汇总
+        // （daily_health_summary 已在清表事务内清掉，这里再失效一次无副作用）
         com.qingji.app.data.repository.DailyHealthRepository(context).invalidateAll()
+        // P1-7：消耗账本已整表清，重置补算门闩让后续记录能重新镜像进账本
+        HealthRepository.resetLedgerBackfillGate()
 
         // 断食/饮水的通知文案依赖记录，清完顺手刷一次桌面
         com.qingji.app.widget.WidgetRefresher.refresh(context)
@@ -2072,8 +2059,9 @@ class QingJiRepository(
     /**
      * 恢复出厂：回到「刚装完这个 App」的状态。
      *
-     * 28 张表全清（含训练中心 6 张 + 自律模块 7 张）+ DataStore 设置全清 + 训练草稿/单位偏好全清
-     * + API Key 清掉 + 本地图片全删 + 闹钟全取消 + AI 库 6 张表全清（阶段 I 起含长期记忆）。
+     * 主库 46 表 + AI 库 9 表全清（逐表归类见 TableClearing；exercise_calorie_config
+     * 只清用户 MET 覆盖行，类型级种子是 App 自带参数）+ DataStore 设置全清
+     * + 训练草稿/单位偏好全清 + API Key 清掉 + 本地图片全删 + 闹钟全取消。
      * 清完之后 `onboarding_done` 变成 false，QingJiAppRoot 订阅的 settings 流
      * 会自动把界面切回引导页 —— 不需要重启 App，也不用自己写导航逻辑。
      *
@@ -2082,57 +2070,15 @@ class QingJiRepository(
      */
     suspend fun factoryReset() {
         db.withTransaction {
-            db.foodLogDao().clearAll()
-            db.waterLogDao().clearAll()
-            db.weightLogDao().clearAll()
-            db.diaryDao().clearAll()
-            db.bodyMeasureDao().clearAll()
-            db.progressPhotoDao().clearAll()
-            db.exerciseLogDao().clearAll()
-            db.fastingLogDao().clearAll()
-            db.usageStatDao().clearAll()
-            db.foodSearchHistoryDao().clearAll()
-            db.userFoodDao().clearAll()
-            db.foodFavoriteDao().clearAll()
-            db.aiConfigDao().clearAll()
-            db.exercisePresetDao().clearAll()
-            db.userProfileDao().clear()
-            // 训练中心 6 张表全清（下次进训练页会重新灌内置动作库）
-            db.exerciseDao().clearAll()
-            db.trainingPlanDao().clearAll()
-            db.trainingPlanDayDao().clearAll()
-            db.planExerciseDao().clearAll()
-            db.workoutSessionDao().clearAll()
-            db.workoutExerciseDao().clearAll()
-            // 自律模块 7 张表全清（含设置与孤立行）
-            db.selfDisciplineGoalDao().clearAll()
-            db.selfDisciplinePeriodDao().clearAll()
-            db.selfDisciplineCheckinDao().clearAll()
-            db.selfDisciplineUrgeDao().clearAll()
-            db.selfDisciplineSettingDao().clearAll()
-            db.selfDisciplineMilestoneDao().clearAll()
-            db.selfDisciplineInterventionDao().clearAll()
-            // QJ-NEXT-A 遗留修复：睡眠 / 外部健康记录 / HC 同步游标同样要清干净
-            db.sleepDao().clearAll()
-            db.externalHealthRecordDao().clearAll()
-            db.healthConnectSyncRecordDao().clearAll()
-            db.healthConnectSyncStateDao().clearAll()
-            db.healthConnectSyncLogDao().clearAll()
-            db.healthConnectDailySnapshotDao().clearAll()
-            // 用户自建品牌/菜品与食物分组同样是用户数据，恢复出厂必须清（GPT审计）
-            db.userBrandDao().clearAll()
-            db.userFoodGroupDao().clearAll()
-            db.aiProposalDao().clearExecutions()
-            db.aiProposalDao().clearLogs()
+            com.qingji.app.data.local.TableClearing.factoryResetTables(db)
         }
-        // AI 库是独立数据库，不在主库事务里；主库清完再单独清。
-        // QJ-NEXT-A：原实现只清 7 表，漏掉 Agent 任务与任务-提案关联两张表。
+        // AI 库是独立数据库，不在主库事务里；主库清完再单独清（9 表全清）。
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
         aiDb.withTransaction {
-            aiDb.aiChatDao().clearAll()
-            aiDb.aiAgentTaskDao().clearAll()
-            aiDb.aiAgentTaskProposalDao().clearAll()
+            com.qingji.app.data.local.TableClearing.clearAiTables(aiDb)
         }
+        // P1-7：消耗账本已整表清，重置补算门闩
+        HealthRepository.resetLedgerBackfillGate()
 
         // 设置里含主题、昵称、目标模式、AI 纠错表、引导完成标记，一起清
         SettingsStore.clear(context)

@@ -907,6 +907,19 @@ class BackupManager(
         // 仍在调用方的 db.withTransaction 内，整份恢复失败时连带回滚。
         target.dailyHealthSummaryDao().clearAll()
 
+        // P1-7：以前漏清的 4 张表（逐表归类见 TableClearing）。
+        // 消耗账本是可重算缓存：整表清掉，重置补算门闩让恢复出的
+        // 训练/运动在下次进首页/训练页时重新补算，不留旧账本串账。
+        target.exerciseSessionCalorieDao().clearAll()
+        com.qingji.app.data.repository.HealthRepository.resetLedgerBackfillGate()
+        // 提案台账/审计：业务数据整包换掉后，旧台账指向的记录已不存在，
+        // 整表清（restoreAiData 的 EXECUTING 标 STALE 在整包导入时随之无行可标）。
+        target.aiProposalDao().clearExecutions()
+        target.aiProposalDao().clearLogs()
+        // 运动热量配置不进备份：有效 MET 覆盖与合并保留的自建动作配对，
+        // 不能整表清丢用户参数；只清对应动作已不存在的孤儿覆盖行。
+        target.exerciseCalorieConfigDao().deleteOrphanUserOverrides()
+
         return RestoreSideEffects(pendingAiActiveProviderId)
     }
 

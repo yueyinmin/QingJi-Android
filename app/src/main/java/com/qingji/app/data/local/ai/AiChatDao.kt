@@ -94,7 +94,7 @@ interface AiChatDao {
         touchConversation(message.conversationId, message.createdAt)
     }
 
-    /** 恢复出厂时清空 AI 库；顺序先子表后主表。 */
+    /** 清空 AI 库 7 张表（agent 任务 2 表由 TableClearing/AiBackup 另清，合计 9）；顺序先子表后主表。 */
     @Transaction
     suspend fun clearAll() {
         clearToolCalls()
