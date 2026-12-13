@@ -420,9 +420,13 @@ private fun InfoLine(label: String, value: String) {
  * V2：动作插画的唯一加载入口（动作库列表 + 详情页共用）。
  *
  * 两个关键点：
- * 1) 上游素材是**纯白剪影**（fill="#fff"）+ 透明背景。直接贴在浅绿底板上
- *    等于隐形，所以这里用 ColorFilter.tint 在绘制层把它染成主题深色，
- *    **原始 SVG 一个字节都不改**，版权/署名信息保持完整。
+ * 1) 素材统一是**纯白线条/剪影 + 透明背景**：SVG 上游即如此（fill="#fff"），
+ *    22 张有氧 PNG 已把白底转成透明、线条转纯白（alpha 承载线稿）。
+ *    直接贴在浅绿底板上等于隐形，所以这里用 ColorFilter.tint(SrcIn)
+ *    在绘制层染成主题深色，**原始 SVG 一个字节都不改**，版权/署名保持完整。
+ *    注意：SrcIn 会把所有不透明像素换成染色——若 PNG 仍是白底无透明通道，
+ *    整张图会被染成实心色块（曾发生）。新增 PNG 素材必须先转透明线稿，
+ *    ExerciseMediaMappingPngTest 会校验 PNG 带 alpha 通道。
  *    QingJiGreenDark 会随主题走：浅色模式是深绿、深色模式是浅绿，
  *    而底板 QingJiGreenLight 正好相反，两种模式下都保证看得见。
  * 2) onError 把失败状态记住，回退到调用方给的占位，页面不会崩、不会空白。
