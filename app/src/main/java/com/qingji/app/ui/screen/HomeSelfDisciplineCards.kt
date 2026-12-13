@@ -56,6 +56,8 @@ internal fun SelfDisciplineQuickCard(
 ) {
     val goals by vm.goals.collectAsState(initial = emptyList())
     if (goals.isEmpty()) return
+    // 已暂停/停用的目标不在首页占位（在「查看全部」目标列表里可恢复或删除）。
+    val enabledGoals = goals.filter { it.isEnabled }
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s("今日自律"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
@@ -64,7 +66,7 @@ internal fun SelfDisciplineQuickCard(
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpen() }
                     .padding(horizontal = 6.dp, vertical = 4.dp))
         }
-        goals.forEachIndexed { index, goal ->
+        enabledGoals.forEachIndexed { index, goal ->
             if (index > 0) Spacer(Modifier.height(16.dp))
             Spacer(Modifier.height(10.dp))
             GoalQuickSection(vm, goal, { onCheckin(goal.id) }, { onUrge(goal.id) }, { onHistory(goal.id) })

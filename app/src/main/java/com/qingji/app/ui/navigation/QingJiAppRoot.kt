@@ -497,7 +497,9 @@ fun QingJiAppRoot(
                             onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
                             lastNightSleep = lastNightSleep,
                             recentSleepNights = recentSleepNights,
-                            onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDiscipline) },
+                            // 首页「今日自律·查看全部」进全部目标列表（可暂停/删除），
+                            // 不进单目标 Dashboard（戒色页），否则管理个人行为等目标无处砍。
+                            onOpenSelfDiscipline = { navController.navigate(QingJiRoutes.SelfDisciplineGoals) },
                             // QJ-SPORTS-ENTRY-FINAL-01：首页七天运动消耗「+ 记一次」改走统一二级入口，
                             // 与「记一笔」完全一致；旧 ExercisePicker 仅保留高级录入/历史管理能力。
                             onOpenExercise = openExerciseChoiceSheet,
