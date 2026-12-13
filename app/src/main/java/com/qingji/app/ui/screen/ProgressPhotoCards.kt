@@ -54,19 +54,31 @@ internal fun ProgressPhotoCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = s("进度照片"),
-                    fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (photos.isEmpty()) s("拍一张留个底，过段时间对比最有感觉") else "${photos.size} ${s("张")}",
-                    fontSize = TextSizes.Caption,
-                    color = TextSecondary
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = s("进度照片"),
+                        fontSize = TextSizes.CardTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    if (photos.isNotEmpty()) {
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = "${photos.size} ${s("张")}",
+                            fontSize = TextSizes.Caption,
+                            color = TextSecondary
+                        )
+                    }
+                }
+                if (photos.isEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = s("拍一张留个底，过段时间对比最有感觉"),
+                        fontSize = TextSizes.Caption,
+                        color = TextSecondary
+                    )
+                }
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
