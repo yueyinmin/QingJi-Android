@@ -87,6 +87,8 @@ fun DiaryScreen(
     progressVm: ProgressViewModel = viewModel(),
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
+    /** 训练层滚动状态由 Root 持有（再点导航回顶部 / 切 Tab 保留位置）。 */
+    trainingScrollState: ScrollState = rememberScrollState(),
     vm: DiaryViewModel = viewModel(),
     /** 日记隐私锁：Activity 作用域统一状态；不传则不启用（兼容旧调用）。 */
     privacyVm: DiaryPrivacyViewModel? = null
@@ -105,7 +107,6 @@ fun DiaryScreen(
     var diarySelectedDate by remember {
         mutableStateOf<LocalDate>(com.qingji.app.domain.AppClock.today())
     }
-    val trainingScrollState = rememberScrollState()
 
     // ========== 日记 Tab 切换 · 唯一动画源（专项工单 2026-11-16）==========
     // · 全页只有一个 progress：胶囊位移、内容层位移全部从这一个值推导，

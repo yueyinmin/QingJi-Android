@@ -141,6 +141,10 @@ fun QingJiAppRoot(
     val tabScrollStates = remember {
         QingJiTab.values().associateWith { ScrollState(0) }
     }
+    // 日记页有训练 / 心情两层独立滚动：心情层用上面的 Diary 状态，
+    // 训练层单独一份也提在这里，再点当前「日记」导航时才能滚回顶部，
+    // 切走再回来位置也保留（与其它 Tab 同一口径）。
+    val diaryTrainingScrollState = remember { ScrollState(0) }
 
     // tabfix：状态栏高度在 Scaffold 外面读，这里的 insets 还没被 Scaffold 消耗。
     // 首页要靠它把顶部渐变往上画回状态栏区域（见 HomeScreen）。
@@ -370,9 +374,19 @@ fun QingJiAppRoot(
     // barfx v4：底栏选中回调提到 Scaffold 外——经典款（bottomBar 槽）和
     // 悬浮款（内容上层 Overlay）共用同一个入口，切换皮肤时行为完全一致。
     val onBarTabSelected: (QingJiTab) -> Unit = { tab ->
-        // v3.2.3：已经在当前页就什么都不做。
+        // 再点当前导航 = 平滑回页面顶部（经典款与悬浮款共用此入口）。
+        // 日记页滚当前可见层（训练 / 心情），另一层位置保留不动。
         // 点击和左右滑动统一走 goToTab，动画方向按索引判断。
-        if (tab.route != currentRoute) {
+        if (tab.route == currentRoute) {
+            val target = if (tab == QingJiTab.Diary && diaryTrainingTab) {
+                diaryTrainingScrollState
+            } else {
+                tabScrollStates.getValue(tab)
+            }
+            if (target.value > 0) {
+                scope.launch { target.animateScrollTo(0) }
+            }
+        } else {
             val from = tabList.indexOfFirst { it.route == currentRoute }
             val to = tabList.indexOfFirst { it.route == tab.route }
             goToTab(tab, if (from >= 0 && to >= 0 && to != from) (if (to > from) 1 else -1) else 0)
@@ -633,6 +647,7 @@ fun QingJiAppRoot(
                             trainingVm = trainingVm,
                             progressVm = progressVm,
                             scrollState = tabScrollStates.getValue(QingJiTab.Diary),
+                            trainingScrollState = diaryTrainingScrollState,
                             vm = diaryVm,
                             privacyVm = diaryPrivacyVm
                         )
