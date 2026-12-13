@@ -396,7 +396,7 @@ fun FoodLibraryScreen(
                                         onClick = { pick = food }
                                     )
                                 }
-                                item { Spacer(Modifier.height(80.dp)) }
+                                item { Spacer(Modifier.height(92.dp)) }
                             }
                         }
                     } // FoodTwoPane 结束
@@ -448,7 +448,7 @@ fun FoodLibraryScreen(
                         })
                     }
                 }
-                Spacer(Modifier.height(80.dp))
+                Spacer(Modifier.height(92.dp))
             }
 
             // ---------- 我的收藏（右下心形按钮切进来） ----------
@@ -477,7 +477,7 @@ fun FoodLibraryScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(80.dp))
+                Spacer(Modifier.height(92.dp))
             }
         }
         } // 内容区 Column 结束

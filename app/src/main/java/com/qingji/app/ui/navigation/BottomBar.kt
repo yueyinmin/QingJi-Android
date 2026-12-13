@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -269,6 +270,29 @@ fun QingJiFloatingBar(
 ) {
     // 悬浮款没有中央加号槽——「记一笔」独立成右侧按钮，Tab 列表不含 null。
     val tabs = buildBarSlots(settings).filterNotNull()
+    QingJiFloatingDockShell {
+        QingJiFloatingDockSlots(
+            items = tabs.map { FloatingDockItem(com.qingji.app.ui.i18n.s(it.label), it.icon) },
+            selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0),
+            expandedIndex = tabs.indexOfFirst { it.route == currentRoute },
+            onSelect = { onTabSelected(tabs[it]) },
+            trailingWidth = { narrow -> if (narrow) AddButtonWidthNarrow else AddButtonWidth },
+            trailing = { width, clickGuard ->
+                AddPillButton(width = width, onClick = { if (clickGuard()) onAddClick() })
+            }
+        )
+    }
+}
+
+/** 悬浮 Dock 的一项：已本地化的标签 + 图标。主界面与食物库共用同一套 Dock 逻辑。 */
+data class FloatingDockItem(val label: String, val icon: ImageVector)
+
+/**
+ * 悬浮 Dock 外壳：左右留边、圆角白条、轻投影、底部悬空。
+ * 主界面底栏与食物库 Dock 共用，保证两处长得一模一样。
+ */
+@Composable
+fun QingJiFloatingDockShell(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -282,12 +306,7 @@ fun QingJiFloatingBar(
                 .clip(RoundedCornerShape(31.dp))
                 .background(SurfaceNavigation)
         ) {
-            FloatingBarSlots(
-                tabs = tabs,
-                currentRoute = currentRoute,
-                onTabSelected = onTabSelected,
-                onAddClick = onAddClick
-            )
+            content()
         }
     }
 }
@@ -311,12 +330,23 @@ fun QingJiFloatingBar(
  *
  * 三条通道没有任何共享状态，所以「图标 / 文字 / 选中背景动画不同步」从结构上不可能发生。
  */
+/**
+ * 共享悬浮 Dock 核心：胶囊滑动、长按拖动预选、松手吸附、按压/预选反馈全在这里。
+ * 主界面（四 tab + 记一笔）与食物库（三 tab + 收藏）都走这一份，
+ * 特效、长按阈值、滑动手感天然一致，不再各写一套。
+ *
+ * [trailingWidth] 按是否窄屏给出右侧独立按钮的宽度（不参与拖动导航）；
+ * [trailing] 收到该宽度与 clickGuard——长按拖动刚结束时 guard 返回 false，
+ * 吞掉拖动后补发的那次点击。
+ */
 @Composable
-private fun FloatingBarSlots(
-    tabs: List<QingJiTab>,
-    currentRoute: String,
-    onTabSelected: (QingJiTab) -> Unit,
-    onAddClick: () -> Unit
+fun QingJiFloatingDockSlots(
+    items: List<FloatingDockItem>,
+    selectedIndex: Int,
+    expandedIndex: Int = selectedIndex,
+    onSelect: (Int) -> Unit,
+    trailingWidth: (narrow: Boolean) -> Dp,
+    trailing: @Composable (width: Dp, clickGuard: () -> Boolean) -> Unit
 ) {
     val pillBg = dockPillBackground()
     val pillContent = dockPillContent()
@@ -324,26 +354,26 @@ private fun FloatingBarSlots(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
-    val activeIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
+    val activeIndex = selectedIndex.coerceIn(0, items.lastIndex)
     // 手势协程不会因为换页而重建（key 里没有路由），所以它拿到的 activeIndex 是旧值。
     // 用 rememberUpdatedState 让它每次都读到最新的。
     val latestActive by rememberUpdatedState(activeIndex)
-    // 同样的坑还有回调本身：onTabSelected 是 QingJiAppRoot 每次组合新建的 lambda，
+    // 同样的坑还有回调本身：onSelect 是调用方每次组合新建的 lambda，
     // 里面闭包着**当时的** currentRoute。而手势协程的 key 里没有路由、不会重建，
     // 所以它会一直握着首次组合那个 lambda —— 那个 lambda 认为「当前页永远是首页」，
     // 于是「拖回首页」会被判成「已经在首页」直接忽略。
     // 实测现象：右拖正常、左拖回首页永远无效。用 rememberUpdatedState 取最新实例。
-    val latestOnTabSelected by rememberUpdatedState(onTabSelected)
+    val latestOnSelect by rememberUpdatedState(onSelect)
 
     /** 拖动高亮目标；-1 = 没在拖动。 */
     var previewIndex by remember { mutableIntStateOf(-1) }
     var dragging by remember { mutableStateOf(false) }
     /**
      * 状态源分工（回归工单要求，四个概念不再混在一起）：
-     * - currentTab  = activeIndex，只来自 currentRoute，代表**真实页面**；
+     * - currentTab  = activeIndex，只来自 selectedIndex，代表**真实选中项**；
      * - pressedTab  = pressedIndex，手指刚按下、还没判定成长按时的轻反馈；
      * - draggingTab = previewIndex，拖动经过的槽位，只做预选；
-     * - selectedTab = 松手确认后由 onTabSelected 写回路由，再由 currentRoute 回来。
+     * - selectedTab = 松手确认后由 onSelect 写回，再由 selectedIndex 回来。
      * 三者都是临时态，手势一结束（含取消/系统中断）全部清零，不留残留选中效果。
      */
     var pressedIndex by remember { mutableIntStateOf(-1) }
@@ -355,17 +385,18 @@ private fun FloatingBarSlots(
         val narrow = maxWidth < 360.dp
         val isEnglish = com.qingji.app.ui.i18n.LocalUiLang.current == "en"
         val hPad = if (narrow) DockHorizontalPaddingNarrow else DockHorizontalPadding
+        // 右侧独立按钮宽度由调用方给（主界面记一笔 / 食物库收藏），
         // 英文「Quick add」在原按钮宽内放得下，不再额外加宽——
         // 多出来的宽度要留给更长的英文导航标签（Progress），否则选中项被截断。
-        val addWidth = if (narrow) AddButtonWidthNarrow else AddButtonWidth
+        val addWidth = trailingWidth(narrow)
         val gap = if (narrow) AddButtonGapNarrow else AddButtonGap
 
         // 四个槽位能分到的总宽（按钮和间距已经扣掉）。
         val tabArea = maxWidth - hPad * 2 - addWidth - gap
-        val selWeight = selectedTabWeightFor(tabArea, tabs.size - 1, dockPillTargetSlot(isEnglish))
+        val selWeight = selectedTabWeightFor(tabArea, items.size - 1, dockPillTargetSlot(isEnglish))
         // 每个槽位「被选中时」的宽度都是同一个值，所以胶囊宽度是常量 —— 不需要宽度动画。
         // 宽度一变就要重新测量，那正是旧版每帧卡顿的来源之一。
-        val slotW = tabArea * selWeight / (selWeight + (tabs.size - 1))
+        val slotW = tabArea * selWeight / (selWeight + (items.size - 1))
         val pillW = minOf(if (isEnglish) PillMaxWidthEn else PillMaxWidth, slotW - 2.dp)
             .coerceAtLeast(minOf(PillContentWidth, slotW))
         // 极窄屏权重封顶后槽位仍不够宽时，英文标签字号自适应缩小，保证整词可见不截断。
@@ -378,7 +409,7 @@ private fun FloatingBarSlots(
         // 所以组合阶段就能知道每个槽位中心，胶囊首帧直接落在正确位置，不会从 0 飞过来。
         fun widthOf(i: Int, progress: Float): Float {
             var sum = 0f
-            for (k in tabs.indices) sum += weightAt(progress, k, selWeight)
+            for (k in items.indices) sum += weightAt(progress, k, selWeight)
             if (sum <= 0f) return 0f
             return tabAreaPx * weightAt(progress, i, selWeight) / sum
         }
@@ -391,11 +422,11 @@ private fun FloatingBarSlots(
 
         fun indexAt(x: Float, progress: Float): Int {
             var acc = 0f
-            for (k in tabs.indices) {
+            for (k in items.indices) {
                 acc += widthOf(k, progress)
                 if (x < acc) return k
             }
-            return tabs.lastIndex
+            return items.lastIndex
         }
 
         // 归位目标按「最终权重」算，和松手后布局的终点严格一致，落位不会差半格。
@@ -470,16 +501,15 @@ private fun FloatingBarSlots(
         // ---------- 2. Tab 层：宽度由权重决定，权重读在测量阶段 ----------
         Layout(
             content = {
-                for (i in tabs.indices) {
-                    val tab = tabs[i]
+                for (i in items.indices) {
                     FloatingTabItem(
-                        tab = tab,
+                        item = items[i],
                         // 文字是否参与布局只认真实页面：拖动期间它不变，
                         // 所以槽位宽度、图标位置在拖动全程一动不动。
-                        expanded = currentRoute == tab.route,
+                        expanded = expandedIndex == i,
                         // 拖动时只把文字「淡掉」，不撤掉它的占位 —— 否则图标会被
                         // 文字消失拽着往槽位中心横跳十几个 dp，长按那一瞬非常明显。
-                        labelVisible = currentRoute == tab.route && !dragging,
+                        labelVisible = expandedIndex == i && !dragging,
                         // 高亮跟拖动预览：只影响配色和图标缩放，不影响布局
                         highlighted = (if (previewIndex >= 0) previewIndex else activeIndex) == i,
                         // 按压 / 预选两种临时反馈都和图标在同一个 Composable 里绘制，
@@ -489,7 +519,7 @@ private fun FloatingBarSlots(
                         labelFontSize = labelFontSize,
                         pillContent = pillContent,
                         onClick = {
-                            if (suppressClick) suppressClick = false else onTabSelected(tab)
+                            if (suppressClick) suppressClick = false else onSelect(i)
                         }
                     )
                 }
@@ -500,7 +530,7 @@ private fun FloatingBarSlots(
                 // 手势只挂 Tab 内容区，不覆盖页面滚动区，也不吞普通点击。
                 // key 里**没有** currentRoute —— 旧版把它放进来，换页瞬间手势协程被取消重建，
                 // 正好发生在松手那一帧，是「快速拖动后行为诡异」的隐藏原因之一。
-                .pointerInput(tabs, hPad, addWidth, gap) {
+                .pointerInput(items, hPad, addWidth, gap) {
                     awaitEachGesture {
                         // 新手势开始复位，保证上一次拖动不会吞掉这次普通点击。
                         suppressClick = false
@@ -538,7 +568,7 @@ private fun FloatingBarSlots(
                         // 边界按「图标中心」算，不是按胶囊边缘算：
                         // 小胶囊的中心跑到第一/最后一枚图标中心之外就没有意义了。
                         val lo = centerOf(0, frozen)
-                        val hi = centerOf(tabs.lastIndex, frozen)
+                        val hi = centerOf(items.lastIndex, frozen)
                         // 激活瞬间先把胶囊对准「抓起的那枚图标」，而不是手指落点：
                         // 用户可能按在文字上（偏中心十几个 dp），对准图标才像「把这一项拿起来」。
                         // 之后每一次 MOVE 才严格 1:1 跟手。
@@ -598,7 +628,7 @@ private fun FloatingBarSlots(
                             // 现在以**松手那一刻的坐标**重新算一次命中，取消则一律不提交。
                             val target = if (lifted && !upX.isNaN()) hit(upX, upY) else null
                             if (lifted && target != null && target != latestActive) {
-                                latestOnTabSelected(tabs[target])
+                                latestOnSelect(target)
                             }
                         }
                     }
@@ -622,18 +652,18 @@ private fun FloatingBarSlots(
             }
         }
 
-        // ---------- 3. 「记一笔」：独立成员，不参与胶囊的位置计算 ----------
+        // ---------- 3. 右侧独立按钮：不参与胶囊的位置计算 ----------
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = hPad)
         ) {
-            AddPillButton(
-                width = addWidth,
-                onClick = {
-                    if (suppressClick) suppressClick = false else onAddClick()
-                }
-            )
+            trailing(addWidth) {
+                if (suppressClick) {
+                    suppressClick = false
+                    false
+                } else true
+            }
         }
     }
 }
@@ -719,7 +749,7 @@ internal fun selectedTabWeightFor(
  */
 @Composable
 private fun FloatingTabItem(
-    tab: QingJiTab,
+    item: FloatingDockItem,
     expanded: Boolean,
     labelVisible: Boolean,
     highlighted: Boolean,
@@ -776,8 +806,8 @@ private fun FloatingTabItem(
         // 内容始终垂直居中，图标中心不随展开上下移动。
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = tab.icon,
-                contentDescription = com.qingji.app.ui.i18n.s(tab.label),
+                imageVector = item.icon,
+                contentDescription = item.label,
                 tint = tint,
                 modifier = Modifier
                     .size(NormalIconSize)
@@ -795,7 +825,7 @@ private fun FloatingTabItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Spacer(Modifier.width(PillIconTextGap))
                     Text(
-                        text = com.qingji.app.ui.i18n.s(tab.label),
+                        text = item.label,
                         fontSize = labelFontSize,
                         lineHeight = 17.sp,
                         fontWeight = FontWeight.SemiBold,
