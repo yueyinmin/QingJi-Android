@@ -1,8 +1,13 @@
 package com.qingji.app.ui.screen
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,6 +33,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.remote.ImageRecorder
 import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.ui.components.NudgeCard
+import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.screen.aichat.AiChatTopBar
 import com.qingji.app.ui.screen.aichat.ChatComposer
 import com.qingji.app.ui.screen.aichat.ChatMessageList
@@ -140,6 +147,75 @@ fun AiChatScreen(
         }
     }
 
+    // 兜底：系统识别界面（ACTION_RECOGNIZE_SPEECH）在部分国产 ROM 上没有
+    // Activity 处理者，但厂商语音服务可能只提供 RecognitionService。
+    // 界面拉不起来时改走应用内 SpeechRecognizer（与语音记录页同一套），
+    // 而不是直接判「没有语音识别」；错误只进提示行，不覆盖输入框草稿。
+    var showMicRationale by remember { mutableStateOf(false) }
+    var fallbackRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { fallbackRecognizer?.destroy() }
+    }
+
+    fun startInAppVoice() {
+        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+            voiceHint = sNow("这台设备没有语音识别，请手动输入")
+            return
+        }
+        val recognizer = fallbackRecognizer
+            ?: SpeechRecognizer.createSpeechRecognizer(appContext)
+                .also { fallbackRecognizer = it }
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                voiceHint = sNow("● 正在听…")
+            }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) {
+                voiceHint = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH -> sNow("没听清，再说一遍试试")
+                    SpeechRecognizer.ERROR_NETWORK,
+                    SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        sNow("系统语音服务连不上，可以直接在下面手打")
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> sNow("语音服务忙，稍等一下再点")
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                        sNow("没给麦克风权限，去系统设置里打开")
+                    else -> sNow("这台手机的语音识别不可用，可以直接在下面手打")
+                }
+            }
+            override fun onResults(results: Bundle?) {
+                voiceHint = null
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                vm.onVoiceResult(text)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        voiceHint = sNow("正在打开语音识别…")
+        runCatching { recognizer.startListening(intent) }
+            .onFailure { voiceHint = sNow("这台手机的语音识别不可用，可以直接在下面手打") }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startInAppVoice()
+        else voiceHint = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
+    }
+
     fun startVoice() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
@@ -152,9 +228,29 @@ fun AiChatScreen(
         voiceHint = sNow("正在打开语音识别…")
         runCatching { voiceLauncher.launch(intent) }
             .onFailure {
-                voiceHint = null
-                vm.onInputChange(sNow("这台设备没有语音识别，请手动输入"))
+                // 没有系统识别界面不等于没有识别服务：先走应用内兜底，
+                // 麦克风权限按需申请（先说明用途，与语音记录页一致）。
+                if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    startInAppVoice()
+                } else {
+                    voiceHint = null
+                    showMicRationale = true
+                }
             }
+    }
+
+    if (showMicRationale) {
+        PermissionRationaleDialog(
+            title = "用麦克风说一句",
+            body = "只在你点录音按钮说话时用麦克风，由手机系统转成文字，轻记不保存录音。不授权也可以直接在下面手打，效果一样。",
+            onDismiss = { showMicRationale = false },
+            onConfirm = {
+                showMicRationale = false
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        )
     }
 
     fun sendNow(question: String? = null, clientMessageId: String? = null) {

@@ -43,6 +43,16 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Android 11+ 包可见性：不声明就查不到系统语音识别服务，
+             SpeechRecognizer.isRecognitionAvailable() 恒为 false、
+             ACTION_RECOGNIZE_SPEECH 在部分 ROM 上直接 ActivityNotFound，
+             表现为「这台设备没有语音识别」。AI 管家/语音记录/餐次详情共用。 -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application
