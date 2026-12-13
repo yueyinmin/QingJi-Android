@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.FoodLog
@@ -628,15 +629,24 @@ internal fun MealCard(
                         .size(16.dp)
                         .graphicsLayer { rotationZ = arrowRotation }
                 )
+                Spacer(Modifier.size(8.dp))
+                // 小计热量跟标题同行，不再右侧单独占一行
+                Text(
+                    text = s("小计 ") + subtitle + s(" 千卡"),
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
-            // 右侧：有菜时才显示「查看明细」；空餐次不出现明细入口。
-            Column(horizontalAlignment = Alignment.End) {
+            // 右侧：查看明细与 + 添加同一行；有菜时才显示「查看明细」
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (items.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .pressable { onOpenDetail() }
-                            .padding(vertical = 2.dp)
+                            .padding(vertical = 4.dp)
                     ) {
                         Text(
                             text = s("查看明细"),
@@ -649,19 +659,14 @@ internal fun MealCard(
                         Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
                     }
                 }
+                if (items.isNotEmpty()) Spacer(Modifier.size(12.dp))
                 Text(
                     text = s("+ 添加"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
                     maxLines = 1,
-                    modifier = Modifier.pressable { onAdd() }.padding(vertical = 2.dp)
-                )
-                Text(
-                    text = s("小计 ") + subtitle + s(" 千卡"),
-                    fontSize = 11.sp,
-                    color = TextSecondary,
-                    maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.pressable { onAdd() }.padding(vertical = 4.dp)
                 )
             }
         }
@@ -805,7 +810,7 @@ internal fun MealCard(
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = log.foodName.ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary)
+                            Text(text = log.foodName.ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         val macroText = buildString {
                             append(if (log.grams > 0) "${log.grams.toInt()} g" else s("份量未知"))
@@ -817,7 +822,7 @@ internal fun MealCard(
                                 append(s(" · 脂肪 ") + "${log.fatG.toInt()}g")
                             }
                         }
-                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary)
+                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
                         text = "${log.kcal.toInt()}" + s(" 千卡"),
@@ -913,14 +918,6 @@ internal fun MealCard(
                             .background(MacroFat)
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = s("蛋白 ") + "${items.sumOf { it.proteinG }.toInt()}g · " +
-                        s("碳水 ") + "${items.sumOf { it.carbG }.toInt()}g · " +
-                        s("脂肪 ") + "${items.sumOf { it.fatG }.toInt()}g",
-                    fontSize = 10.sp,
-                    color = TextSecondary
-                )
             }
         }
         }   // Column：悬浮按钮安全区结束
