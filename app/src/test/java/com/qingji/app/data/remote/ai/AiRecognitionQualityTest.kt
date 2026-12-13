@@ -214,4 +214,42 @@ class AiRecognitionQualityTest {
         assertTrue(vm.contains("generatedList.forEachIndexed"))
         assertFalse(vm.contains("firstNotNullOfOrNull"))
     }
+
+    @Test
+    fun `压力 超长自助菜单六十道菜全部解析不截断`() {
+        val items = (1..60).joinToString(",") { i ->
+            """{"name":"自助菜品$i","grams":${80 + i},"kcal":${100 + i},"protein_g":8,"carb_g":10,"fat_g":5,"confidence":0.7,"nutrition_source":"estimate"}"""
+        }
+        val json = """{"meal_type":"dinner","items":[$items],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals(60, result.items.size)
+        assertEquals("自助菜品60", result.items.last().name)
+    }
+
+    @Test
+    fun `压力 截断JSON受控失败且完整重试可恢复`() {
+        val full = """{"meal_type":"dinner","items":[{"name":"黄焖鸡米饭","grams":450,"kcal":650,"protein_g":30,"carb_g":80,"fat_g":20,"confidence":0.8,"nutrition_source":"estimate"}],"advice":"","need_clarify":false}"""
+        val truncated = full.substring(0, full.length / 2)
+        var controlled = false
+        try {
+            AiRecognitionParser.parse(truncated)
+        } catch (e: Exception) {
+            controlled = true
+        }
+        assertTrue("截断样本应受控抛错而非崩溃/假成功", controlled)
+        // 模拟截断后以更大上限重试拿到完整输出
+        val recovered = AiRecognitionParser.parse(full)
+        assertEquals(1, recovered.items.size)
+        assertEquals("黄焖鸡米饭", recovered.items[0].name)
+    }
+
+    @Test
+    fun `压力 截断重试与预算接线`() {
+        val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
+        assertTrue(repo.contains("maxTokens = 4096"))
+        assertFalse(repo.contains("maxTokens = 800"))
+        assertTrue(repo.contains("truncationRetryMaxTokens"))
+        assertTrue(repo.contains("disableThinking = true"))
+        assertTrue(repo.contains("换非思考模型"))
+    }
 }
