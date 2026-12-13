@@ -87,8 +87,9 @@ class HomeMealCardUiTest {
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
         // 删除区宽度 84dp（工单 72~84dp 区间取上限，按钮一眼看清）
         assertTrue(source.contains("if (softStyle) 84.dp else 112.dp"))
-        // 红底画在容器层：左移露出的条带必然实红，不再一片空白
-        assertTrue(source.contains("删除红底直接画在容器上"))
+        // 删除按钮是内嵌圆角胶囊，不再整块实红贴边
+        assertTrue(source.contains("删除按钮是内嵌圆角胶囊"))
+        assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
         // 图标上、文字下：Column + verticalArrangement
         assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
         assertTrue(source.contains("verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
