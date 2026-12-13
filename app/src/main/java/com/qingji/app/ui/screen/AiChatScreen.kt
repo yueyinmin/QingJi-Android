@@ -3,7 +3,6 @@ package com.qingji.app.ui.screen
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -47,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.qingji.app.data.remote.ImageRecorder
 import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.screen.aichat.AiChatTopBar
@@ -116,19 +116,14 @@ fun AiChatScreen(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        // P1-5：原图读取+Base64 移后台线程，不卡主线程
-        pickScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val bytes = runCatching {
-                appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                if (bytes == null) {
-                    vm.onInputChange(sNow("图片读取失败，请换一张"))
-                } else {
-                    val mime = appContext.contentResolver.getType(uri) ?: "image/jpeg"
-                    vm.attachImage(Base64.encodeToString(bytes, Base64.NO_WRAP), mime)
-                }
-            }
+        // P1-5：聊天发图复用识别压缩链路（长边 1024/JPEG 80 重编码）——
+        // 原图直传会把 GPS 等 EXIF 发给模型，全量读入大图还会 OOM。
+        // archive=false：不另存 food_ 图，附件本体由 attachImage 存聊天目录。
+        pickScope.launch {
+            ImageRecorder.compressToBase64(appContext, uri, archive = false).fold(
+                onSuccess = { vm.attachImage(it.base64, "image/jpeg") },
+                onFailure = { vm.onInputChange(sNow("图片读取失败，请换一张")) }
+            )
         }
     }
 

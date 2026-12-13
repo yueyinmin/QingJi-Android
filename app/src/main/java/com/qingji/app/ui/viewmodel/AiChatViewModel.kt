@@ -329,6 +329,8 @@ class AiChatViewModel private constructor(
         }
 
     private var job: Job? = null
+    /** 重试前压缩图片的防重入标记（压缩是异步的，连点不能重发两次）。 */
+    private var retryPreparing = false
     private var pendingImageBase64: String? = null
     // A1：本次识别任务绑定的图片路径（发送时快照，防连续上传串图）
     private var pendingImagePath: String = ""
@@ -393,7 +395,10 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(input = value, error = null) }
     }
 
-    /** 图片只留在内存里随本次请求发送，不写库、不进日志。 */
+    /**
+     * 附件图片（须已是压缩重编码的 JPEG，见 ImageRecorder；原图含 EXIF 不得直传）。
+     * 本体存聊天目录供消息留档与重试，Base64 只留在内存里随本次请求发送、不进日志。
+     */
     fun attachImage(base64: String, mime: String = "image/jpeg") {
         if (base64.isBlank()) return
         if (base64.length > MAX_IMAGE_BASE64_CHARS) {
@@ -1342,23 +1347,23 @@ class AiChatViewModel private constructor(
     }
 
     fun retry() {
-        if (_uiState.value.isRunning) return
+        if (_uiState.value.isRunning || retryPreparing) return
         val state = _uiState.value
         val lastUser = state.persistedMessages.lastOrNull { it.role == ChatRole.USER }
         if (lastUser == null) {
             _uiState.update { it.copy(error = sNow("没有可重试的问题")) }
             return
         }
-        state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
-            viewModelScope.launch { store.deleteMessage(errorMessage.id) }
-        }
-        send(
-            overrideQuestion = lastUser.text,
+        val started = resendWithCompressedImage(
+            question = lastUser.text,
             clientMessageId = lastUser.clientMessageId.ifBlank { lastUser.id },
-            imagePath = lastUser.imagePath.ifBlank { null },
-            imageMime = lastUser.imageMime.ifBlank { "image/jpeg" },
-            imageBase64 = base64FromPath(lastUser.imagePath)
+            imagePath = lastUser.imagePath
         )
+        if (started) {
+            state.persistedMessages.lastOrNull { it.isError }?.let { errorMessage ->
+                viewModelScope.launch { store.deleteMessage(errorMessage.id) }
+            }
+        }
     }
 
     /**
@@ -1369,7 +1374,7 @@ class AiChatViewModel private constructor(
      * 业务行为不变——仍然是删掉那条错误消息后重发同一个问题。
      */
     fun retryFrom(errorMessageId: String) {
-        if (_uiState.value.isRunning) return
+        if (_uiState.value.isRunning || retryPreparing) return
         val messages = _uiState.value.persistedMessages
         val index = messages.indexOfFirst { it.id == errorMessageId }
         val source = if (index > 0) {
@@ -1380,14 +1385,45 @@ class AiChatViewModel private constructor(
             retry()
             return
         }
-        viewModelScope.launch { runCatching { store.deleteMessage(errorMessageId) } }
-        send(
-            overrideQuestion = question,
-            clientMessageId = source?.clientMessageId?.ifBlank { source.id },
-            imagePath = source?.imagePath?.ifBlank { null },
-            imageMime = source?.imageMime?.ifBlank { "image/jpeg" },
-            imageBase64 = base64FromPath(source?.imagePath.orEmpty())
+        val started = resendWithCompressedImage(
+            question = question,
+            clientMessageId = source.clientMessageId.ifBlank { source.id },
+            imagePath = source.imagePath
         )
+        if (started) {
+            viewModelScope.launch { runCatching { store.deleteMessage(errorMessageId) } }
+        }
+    }
+
+    /**
+     * 重试重发：图片先走与识别相同的压缩链路（长边 1024/JPEG 80 重编码），
+     * 再把 Base64 交给 [send]。修复前这里对存档文件无界 readBytes 直传——
+     * 旧版本存下的原图带 GPS 等 EXIF，大图全量读入还有 OOM 风险（审计 P1-5）。
+     * 压缩失败时只重发文字（图片路径仍保留在消息上），不回退到原图直传。
+     * 返回是否已启动（防重入/正在生成时为 false，调用方据此决定删不删错误气泡）。
+     */
+    private fun resendWithCompressedImage(
+        question: String,
+        clientMessageId: String?,
+        imagePath: String
+    ): Boolean {
+        if (_uiState.value.isRunning || retryPreparing) return false
+        retryPreparing = true
+        viewModelScope.launch {
+            try {
+                val base64 = compressedBase64FromPath(imagePath)
+                send(
+                    overrideQuestion = question,
+                    clientMessageId = clientMessageId,
+                    imagePath = imagePath.ifBlank { null },
+                    imageMime = "image/jpeg",
+                    imageBase64 = base64
+                )
+            } finally {
+                retryPreparing = false
+            }
+        }
+        return true
     }
 
     fun clear() {
@@ -1650,12 +1686,13 @@ class AiChatViewModel private constructor(
         imageMime = message.imageMime
     )
 
-    private fun base64FromPath(path: String): String? = runCatching {
-        if (path.isBlank()) null
-        else android.util.Base64.encodeToString(
-            java.io.File(path).readBytes(), android.util.Base64.NO_WRAP
-        )
-    }.getOrNull()
+    /** 存档图片 → 压缩重编码后的 Base64（去 EXIF、有界解码）；无图/失败返回 null。 */
+    private suspend fun compressedBase64FromPath(path: String): String? {
+        if (path.isBlank()) return null
+        return com.qingji.app.data.remote.ImageRecorder.compressFileToBase64(
+            getApplication(), java.io.File(path), archive = false
+        ).getOrNull()?.base64
+    }
 
     fun autoClientMessageId(context: String): String = "auto-" + runCatching {
         val digest = java.security.MessageDigest.getInstance("SHA-256")

@@ -3,6 +3,8 @@ package com.qingji.app.data.remote
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import androidx.core.content.FileProvider
@@ -19,6 +21,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.InputStream
 
 /**
  * ============================================================
@@ -35,6 +38,31 @@ import java.io.FileOutputStream
  * ============================================================
  */
 object ImageRecorder {
+
+    /** 上传图长边上限与 JPEG 质量：识别、聊天发图、视觉测试共用同一条链路。 */
+    const val MAX_EDGE = 1024
+    const val JPEG_QUALITY = 80
+
+    /**
+     * EXIF 方向 → 像素变换（先水平翻转、再顺时针旋转）。
+     * 重编码会剥掉全部 EXIF（含 GPS），所以方向必须先烘焙进像素，
+     * 否则竖拍照片发给模型/存进聊天会横躺。纯逻辑，可单测。
+     */
+    data class OrientationTransform(val rotationDegrees: Int, val flipHorizontal: Boolean) {
+        val swapsDimensions: Boolean get() = rotationDegrees == 90 || rotationDegrees == 270
+    }
+
+    fun orientationTransform(exifOrientation: Int): OrientationTransform = when (exifOrientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> OrientationTransform(0, true)
+        ExifInterface.ORIENTATION_ROTATE_180 -> OrientationTransform(180, false)
+        // 垂直翻转 = 先水平翻转再转 180°
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> OrientationTransform(180, true)
+        ExifInterface.ORIENTATION_TRANSPOSE -> OrientationTransform(270, true)
+        ExifInterface.ORIENTATION_ROTATE_90 -> OrientationTransform(90, false)
+        ExifInterface.ORIENTATION_TRANSVERSE -> OrientationTransform(90, true)
+        ExifInterface.ORIENTATION_ROTATE_270 -> OrientationTransform(270, false)
+        else -> OrientationTransform(0, false)
+    }
 
     /** 压缩后的结果。base64 用于上传，path 用于本地留档。 */
     data class ImageResult(
@@ -157,99 +185,102 @@ object ImageRecorder {
         }
     }
 
-    /** 基于本地文件的压缩（不再经过 uri，怎么读都不会被系统卡住）。 */
-    suspend fun compressFileToBase64(context: Context, file: File): Result<ImageResult> = withContext(Dispatchers.IO) {
-        try {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            FileInputStream(file).use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            }
-            if (bounds.outWidth <= 0) {
-                return@withContext Result.failure(IllegalStateException("打不开这张图片"))
-            }
-
-            val sample = ImageSizeCalculator.sampleSize(bounds.outWidth, bounds.outHeight)
-            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample }
-            val raw = FileInputStream(file).use {
-                BitmapFactory.decodeStream(it, null, decodeOptions)
-            } ?: return@withContext Result.failure(IllegalStateException("读取图片失败"))
-
-            val target = ImageSizeCalculator.scaled(raw.width, raw.height)
-            val scaled = if (target.width == raw.width && target.height == raw.height) {
-                raw
-            } else {
-                Bitmap.createScaledBitmap(raw, target.width, target.height, true)
-            }
-
-            val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                out.toByteArray()
-            }
-
-            // 留档到 App 私有目录（卸载 App 会一起删掉，不污染相册）
-            val dir = File(context.filesDir, "images").apply { mkdirs() }
-            val saved = File(dir, "food_${System.currentTimeMillis()}.jpg")
-            saved.writeBytes(bytes)
-            if (scaled !== raw) scaled.recycle()
-            if (raw !== scaled) raw.recycle()
-
-            Result.success(
-                ImageResult(
-                    base64 = Base64.encodeToString(bytes, Base64.NO_WRAP),
-                    path = saved.absolutePath,
-                    width = target.width,
-                    height = target.height,
-                    bytes = bytes.size
-                )
-            )
-        } catch (e: OutOfMemoryError) {
-            Result.failure(IllegalStateException("图片太大，内存不够；换一张小图试试"))
-        } catch (e: Exception) {
-            Result.failure(IllegalStateException("处理图片失败：${e.message?.take(80) ?: "未知错误"}"))
-        }
+    /**
+     * 基于本地文件的压缩（不再经过 uri，怎么读都不会被系统卡住）。
+     * [archive]=false 时只产出 Base64、不另存一份 food_ 图（聊天/重试用，
+     * 图片本体已由聊天目录留档，避免孤儿文件进备份）。
+     */
+    suspend fun compressFileToBase64(
+        context: Context,
+        file: File,
+        archive: Boolean = true
+    ): Result<ImageResult> = withContext(Dispatchers.IO) {
+        compress(context, archive) { FileInputStream(file) }
     }
 
     /**
      * 读取 Uri 指向的图片 → 等比缩到长边 1024 → JPEG 80 → Base64。
      * 全程在后台线程，避免大图解码把界面卡住。
+     * 聊天发图与视觉测试也走这里：绝不把原图字节直传——原图含 GPS 等
+     * EXIF，且全量 readBytes+Base64 对大图是 OOM 风险（审计 P1-5）。
      */
-    suspend fun compressToBase64(context: Context, uri: Uri): Result<ImageResult> = withContext(Dispatchers.IO) {
-        try {
+    suspend fun compressToBase64(
+        context: Context,
+        uri: Uri,
+        archive: Boolean = true
+    ): Result<ImageResult> = withContext(Dispatchers.IO) {
+        compress(context, archive) { context.contentResolver.openInputStream(uri) }
+    }
+
+    /**
+     * 压缩核心：只读尺寸 → 按采样率有界解码 → 烘焙 EXIF 方向 →
+     * 精确缩到长边 [MAX_EDGE] → JPEG [JPEG_QUALITY] 重编码。
+     * 重编码产物不带任何 EXIF；解码内存由采样率封顶（长边 < 2×MAX_EDGE）。
+     */
+    private fun compress(
+        context: Context,
+        archive: Boolean,
+        openStream: () -> InputStream?
+    ): Result<ImageResult> {
+        val bitmaps = mutableListOf<Bitmap>()
+        return try {
             // 第一遍只解尺寸，不把整张图读进内存
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            } ?: return@withContext Result.failure(IllegalStateException("打不开这张图片"))
+            openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                ?: return Result.failure(IllegalStateException("打不开这张图片"))
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return Result.failure(IllegalStateException("打不开这张图片"))
+            }
 
-            val sample = ImageSizeCalculator.sampleSize(bounds.outWidth, bounds.outHeight)
+            // 方向只读 EXIF 头，不读像素；读不到就按正常方向处理
+            val orientation = runCatching {
+                openStream()?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                    )
+                }
+            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+
+            val sample = ImageSizeCalculator.sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE)
             val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample }
-            val raw = context.contentResolver.openInputStream(uri)?.use {
+            val raw = openStream()?.use {
                 BitmapFactory.decodeStream(it, null, decodeOptions)
-            } ?: return@withContext Result.failure(IllegalStateException("读取图片失败"))
+            } ?: return Result.failure(IllegalStateException("读取图片失败"))
+            bitmaps += raw
 
-            val target = ImageSizeCalculator.scaled(raw.width, raw.height)
-            val scaled = if (target.width == raw.width && target.height == raw.height) {
-                raw
+            val oriented = applyOrientation(raw, orientation).also { bitmaps += it }
+            val target = ImageSizeCalculator.scaled(oriented.width, oriented.height, MAX_EDGE)
+            if (target.width <= 0 || target.height <= 0) {
+                return Result.failure(IllegalStateException("读取图片失败"))
+            }
+            val scaled = if (target.width == oriented.width && target.height == oriented.height) {
+                oriented
             } else {
-                Bitmap.createScaledBitmap(raw, target.width, target.height, true)
+                Bitmap.createScaledBitmap(oriented, target.width, target.height, true)
+                    .also { bitmaps += it }
             }
 
             val bytes = ByteArrayOutputStream().use { out ->
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
                 out.toByteArray()
+            }
+            if (bytes.isEmpty()) {
+                return Result.failure(IllegalStateException("处理图片失败"))
             }
 
             // 留档到 App 私有目录（卸载 App 会一起删掉，不污染相册）
-            val dir = File(context.filesDir, "images").apply { mkdirs() }
-            val saved = File(dir, "food_${System.currentTimeMillis()}.jpg")
-            saved.writeBytes(bytes)
-            if (scaled !== raw) scaled.recycle()
-            if (raw !== scaled) raw.recycle()
+            val savedPath = if (archive) {
+                val dir = File(context.filesDir, "images").apply { mkdirs() }
+                File(dir, "food_${System.currentTimeMillis()}.jpg")
+                    .also { it.writeBytes(bytes) }.absolutePath
+            } else {
+                ""
+            }
 
             Result.success(
                 ImageResult(
                     base64 = Base64.encodeToString(bytes, Base64.NO_WRAP),
-                    path = saved.absolutePath,
+                    path = savedPath,
                     width = target.width,
                     height = target.height,
                     bytes = bytes.size
@@ -259,6 +290,19 @@ object ImageRecorder {
             Result.failure(IllegalStateException("图片太大，内存不够；换一张小图试试"))
         } catch (e: Exception) {
             Result.failure(IllegalStateException("处理图片失败：${e.message?.take(80) ?: "未知错误"}"))
+        } finally {
+            bitmaps.distinct().forEach { runCatching { it.recycle() } }
         }
+    }
+
+    /** 把 EXIF 方向烘焙进像素；正常方向原样返回（不复制）。 */
+    private fun applyOrientation(bitmap: Bitmap, exifOrientation: Int): Bitmap {
+        val transform = orientationTransform(exifOrientation)
+        if (transform.rotationDegrees == 0 && !transform.flipHorizontal) return bitmap
+        val matrix = Matrix().apply {
+            if (transform.flipHorizontal) postScale(-1f, 1f)
+            if (transform.rotationDegrees != 0) postRotate(transform.rotationDegrees.toFloat())
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 }

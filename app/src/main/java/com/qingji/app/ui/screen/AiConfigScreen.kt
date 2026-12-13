@@ -1,6 +1,5 @@
 package com.qingji.app.ui.screen
 
-import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -345,13 +344,12 @@ fun AiConfigScreen(
                         if (uri == null) return@rememberLauncherForActivityResult
                         scope.launch {
                             isTesting = true; message = ""
-                            // P1-5：原图读取+Base64 移后台
-                            val base64 = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.use {
-                                    Base64.encodeToString(it.readBytes(), Base64.NO_WRAP)
-                                }.orEmpty()
-                            }
-                            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                            // P1-5：与聊天发图同一条压缩链路（长边 1024/JPEG 80
+                            // 重编码去 EXIF），不把含 GPS 的原图直传、不全量读入。
+                            val base64 = com.qingji.app.data.remote.ImageRecorder
+                                .compressToBase64(context, uri, archive = false)
+                                .getOrNull()?.base64.orEmpty()
+                            val mime = "image/jpeg"
                             val result = vm.testVision(buildConfig(), keyInput, base64, mime)
                             isTesting = false
                             result.fold(
