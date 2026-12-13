@@ -22,7 +22,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,14 +50,20 @@ import com.qingji.app.BuildConfig
 import com.qingji.app.R
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.PageTopBar
+import com.qingji.app.ui.components.FeatureIcon
+import com.qingji.app.ui.components.GroupDivider
+import com.qingji.app.ui.components.GroupHeader
+import com.qingji.app.ui.components.IconTone
+import com.qingji.app.ui.components.IconTones
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
-import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
-import com.qingji.app.ui.theme.QingJiThemeState
+import com.qingji.app.ui.theme.Dimens
+import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
@@ -62,8 +74,8 @@ import com.qingji.app.ui.theme.TextSecondary
  * 对外签名保持 AboutScreen(onBack, useSheet = ...)，设置页
  * SettingsScreen.DialogKind.ABOUT 的调用方式一个字没改。
  *
- * 版式：浅灰紫底 / 顶部居中标题 / 居中品牌图标与版本 / 白色圆角卡片 /
- * 灰色分组标题 / 大字号菜单 / 浅灰右箭头。品牌色仍是轻记绿。
+ * 版式与设置/我的统一：PageBackground 主题底 / 居中品牌图标与版本 /
+ * GroupHeader 分组标题 / SettingsRow 淡彩图标行 / GroupDivider 分割线。
  *
  * 三个真实入口：
  *   数据与算法口径 → 本文件内的独立详情（五项口径原文迁移，不改数值）
@@ -138,25 +150,20 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(aboutBackgroundColor())
+                .background(PageBackground)
         ) {
             PageTopBar(title = title, onBack = goBack)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp)
+                    .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 body()
             }
         }
     }
 }
-
-/** 浅灰紫底；深色模式换成同色系的深色，卡片用 CardWhite 自动跟随主题。 */
-@Composable
-private fun aboutBackgroundColor(): Color =
-    if (QingJiThemeState.darkMode) Color(0xFF14151C) else Color(0xFFF3F2F8)
 
 // ------------------------------------------------------------
 // 主页面
@@ -175,7 +182,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
         Box(
             modifier = Modifier
                 .size(116.dp)
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(CardWhite),
             contentAlignment = Alignment.Center
         ) {
@@ -221,43 +228,35 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(24.dp))
 
     // ---------- 版本与更新（v1.4.2：原独立「版本信息」入口并入这里） ----------
-    GroupLabel(s("版本与更新"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("版本与更新"))
     AboutMenuCard(
         listOf(
-            AboutMenuItem(s("版本信息"), s("版本号、构建号、技术信息"), onClick = { onOpen(AboutPage.VERSION) }),
-            AboutMenuItem(s("更新记录"), onClick = { onOpen(AboutPage.CHANGELOG) })
+            AboutMenuItem(s("版本信息"), s("版本号、构建号、技术信息"), Icons.Filled.Info, IconTones.Gray, onClick = { onOpen(AboutPage.VERSION) }),
+            AboutMenuItem(s("更新记录"), null, Icons.Outlined.History, IconTones.Blue, onClick = { onOpen(AboutPage.CHANGELOG) })
         )
     )
 
     Spacer(Modifier.height(20.dp))
 
     // ---------- V2.8：隐私与安全作为「关于轻记」的子菜单 ----------
-    GroupLabel(s("隐私与安全"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("隐私与安全"))
     AboutMenuCard(
         listOf(
-            AboutMenuItem(s("隐私与安全"), s("隐私说明、清除记录、恢复出厂"), onClick = onOpenPrivacy)
+            AboutMenuItem(s("隐私与安全"), s("隐私说明、清除记录、恢复出厂"), Icons.Filled.Shield, IconTones.Green, onClick = onOpenPrivacy)
         )
     )
 
     Spacer(Modifier.height(20.dp))
 
     // ---------- AI 能力说明 ----------
-    GroupLabel(s("智能能力说明"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("智能能力说明"))
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = QingJiGreen,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.size(8.dp))
+            FeatureIcon(icon = Icons.Filled.SmartToy, tone = IconTones.Purple)
+            Spacer(Modifier.size(12.dp))
             Text(
                 text = s("AI 能力说明"),
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
@@ -282,26 +281,26 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(20.dp))
 
     // ---------- 项目与声明 ----------
-    GroupLabel(s("项目与声明"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("项目与声明"))
     AboutMenuCard(
         listOf(
-            AboutMenuItem(s("数据与算法口径"), onClick = { onOpen(AboutPage.CALIBER) }),
-            AboutMenuItem(s("开源许可"), onClick = { onOpen(AboutPage.LICENSES) }),
-            AboutMenuItem(s("源代码"), onClick = { openUrl(context, GITHUB_REPO_URL) })
+            AboutMenuItem(s("数据与算法口径"), null, Icons.Outlined.Calculate, IconTones.Teal, onClick = { onOpen(AboutPage.CALIBER) }),
+            AboutMenuItem(s("开源许可"), null, Icons.Filled.Description, IconTones.Purple, onClick = { onOpen(AboutPage.LICENSES) }),
+            AboutMenuItem(s("源代码"), null, Icons.Filled.Code, IconTones.Blue, onClick = { openUrl(context, GITHUB_REPO_URL) })
         )
     )
 
     Spacer(Modifier.height(20.dp))
 
     // ---------- 维护者 ----------
-    GroupLabel(s("维护者"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("维护者"))
     AboutMenuCard(
         listOf(
             AboutMenuItem(
                 title = GITHUB_HANDLE,
                 subtitle = s("轻记的维护者"),
+                icon = Icons.Filled.Person,
+                tone = IconTones.Pink,
                 onClick = { openUrl(context, GITHUB_PROFILE_URL) }
             )
         )
@@ -312,7 +311,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     // ---------- 底部隐私声明（沿用原有文案） ----------
     Text(
         text = s("轻记没有账号、没有服务器，数据只存在你自己的手机里。\nAI 能力用你自己填的 Key，直连你选的服务商，我们既不中转也不收集。"),
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextSecondary,
         lineHeight = 17.sp,
         textAlign = TextAlign.Center,
@@ -325,48 +324,24 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
 private data class AboutMenuItem(
     val title: String,
     val subtitle: String? = null,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tone: IconTone,
     val onClick: () -> Unit
 )
 
-/** 大字号菜单行 + 浅灰箭头 + 1dp 分割线，不用一堆小图标和装饰小字。 */
+/** 与设置/我的同一套 SettingsRow：淡彩图标底座 + 14sp 标题 + 内缩分割线。 */
 @Composable
 private fun AboutMenuCard(items: List<AboutMenuItem>) {
     SectionCard(contentPadding = 0.dp) {
         items.forEachIndexed { index, item ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(DividerColor)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { item.onClick() }
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TextPrimary
-                    )
-                    if (item.subtitle != null) {
-                        Spacer(Modifier.height(3.dp))
-                        Text(text = item.subtitle, fontSize = 12.sp, color = TextSecondary)
-                    }
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = DividerColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            if (index > 0) GroupDivider()
+            SettingsRow(
+                title = item.title,
+                icon = item.icon,
+                tone = item.tone,
+                subtitle = item.subtitle,
+                onClick = item.onClick
+            )
         }
     }
 }
@@ -394,17 +369,6 @@ private fun SheetBackRow(onBack: () -> Unit) {
     Spacer(Modifier.height(8.dp))
 }
 
-@Composable
-private fun GroupLabel(text: String) {
-    Text(
-        text = text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        color = TextSecondary.copy(alpha = 0.8f),
-        modifier = Modifier.padding(start = 4.dp)
-    )
-}
-
 // ------------------------------------------------------------
 // 详情页：版本信息（原设置主页「版本信息」独立弹层并入这里）
 // 品牌图标/应用名/版本号已在主页面顶部集中展示，这里只放技术信息。
@@ -423,7 +387,7 @@ private fun VersionContent() {
     Text(
         text = s("轻记没有服务器、没有账号，也不做云端更新检查。") +
             s("如需更新，请到项目的 GitHub 发布页查看；App 内不会显示未经检查的「已是最新」提示。"),
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextSecondary,
         lineHeight = 17.sp,
         textAlign = TextAlign.Center,
@@ -447,7 +411,7 @@ private fun ChangeLogContent() {
                     color = QingJiGreenDark
                 )
                 Spacer(Modifier.weight(1f))
-                Text(text = release.date, fontSize = 11.sp, color = TextSecondary)
+                Text(text = release.date, fontSize = 12.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(8.dp))
             release.items.forEach { item ->
@@ -605,8 +569,7 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     }
 
     Spacer(Modifier.height(18.dp))
-    GroupLabel(s("运行依赖"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("运行依赖"))
     SectionCard(contentPadding = 0.dp) {
         RUNTIME_LICENSES.forEachIndexed { index, item ->
             if (index > 0) LicenseDivider()
@@ -620,8 +583,7 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     }
 
     Spacer(Modifier.height(18.dp))
-    GroupLabel(s("动作插画素材"))
-    Spacer(Modifier.height(8.dp))
+    GroupHeader(s("动作插画素材"))
     SectionCard(contentPadding = 0.dp) {
         LicenseRow(
             item = MEDIA_LICENSE,
@@ -635,7 +597,7 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     Spacer(Modifier.height(8.dp))
     Text(
         text = "CC BY-SA 4.0：https://creativecommons.org/licenses/by-sa/4.0/",
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         color = TextSecondary,
         modifier = Modifier
             .padding(start = 4.dp)
@@ -676,7 +638,7 @@ private fun LicenseRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = DividerColor,
+                tint = TextSecondary.copy(alpha = 0.55f),
                 modifier = Modifier.size(20.dp)
             )
         }

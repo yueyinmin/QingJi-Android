@@ -40,7 +40,7 @@ fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
     Column(Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(title = s("设备绑定"), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            SectionCard(contentPadding = 14.dp) {
+            SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Icon(
                         Icons.Filled.Favorite, contentDescription = null, tint = QingJiGreenDark,
@@ -49,7 +49,7 @@ fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
                     Spacer(Modifier.padding(horizontal = 10.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Health Connect", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                        Text(if (bound) s("已绑定") else s("未绑定"), fontSize = 11.sp, color = TextSecondary)
+                        Text(if (bound) s("已绑定") else s("未绑定"), fontSize = 12.sp, color = TextSecondary)
                     }
                     Switch(
                         checked = bound,
@@ -64,7 +64,7 @@ fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            SectionCard(contentPadding = 14.dp) {
+            SectionCard {
                 Text(s("数据说明"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(10.dp))
                 InfoLine(s("体重 / 身高"), s("从 Health Connect 读取最新体重和身高，用于 BMI 计算"))
@@ -73,7 +73,7 @@ fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     s("绑定后，活动水平将自动调整为「久坐」，自定义活动系数一并清除；运动消耗由 Health Connect 的实际数据提供，避免与活动水平系数重复计算。"),
-                    fontSize = 11.sp, color = QingJiGreenDark,
+                    fontSize = 12.sp, color = QingJiGreenDark,
                     modifier = Modifier.background(QingJiGreenLight, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(10.dp)
                 )
             }
@@ -89,7 +89,7 @@ private fun InfoLine(title: String, desc: String) {
         Spacer(Modifier.padding(horizontal = 4.dp))
         Column {
             Text(s(title), fontSize = 13.sp, color = TextPrimary)
-            Text(desc, fontSize = 11.sp, color = TextSecondary)
+            Text(desc, fontSize = 12.sp, color = TextSecondary)
         }
     }
     Spacer(Modifier.height(12.dp))

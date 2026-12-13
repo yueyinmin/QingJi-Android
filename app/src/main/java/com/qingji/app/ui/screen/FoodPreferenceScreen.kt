@@ -121,7 +121,7 @@ fun FoodPreferenceScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("选中的过敏原，含它的食物会打警告，推荐里不出现"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
@@ -160,7 +160,7 @@ fun FoodPreferenceScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("不喜欢吃的东西，比如香菜、内脏、苦瓜"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
@@ -236,7 +236,7 @@ fun FoodPreferenceScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("超过这个时长的做法不推荐，适合工作日只想快手做饭"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
@@ -274,7 +274,7 @@ fun FoodPreferenceScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("选中的菜系在推荐里会靠前"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))

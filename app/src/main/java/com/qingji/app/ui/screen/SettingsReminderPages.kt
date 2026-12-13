@@ -110,7 +110,7 @@ internal fun ThemeSettingsPage(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = spec.label,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = if (selected) QingJiGreenDark else TextSecondary
                         )
                     }
@@ -169,7 +169,7 @@ internal fun ThemeSettingsPage(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(s("桌面图标样式"), fontSize = 15.sp, color = TextPrimary)
                     Spacer(Modifier.height(2.dp))
-                    Text(s("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据"), fontSize = 11.sp, color = TextSecondary)
+                    Text(s("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据"), fontSize = 12.sp, color = TextSecondary)
                 }
                 Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
             }
@@ -181,7 +181,7 @@ internal fun ThemeSettingsPage(
         DetailGroupTitle(s("水杯气泡量"))
         SectionCard {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(text = s("气泡越少越省电，关掉只剩水位"), fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("气泡越少越省电，关掉只剩水位"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to s("关"), 1 to s("少"), 2 to s("标准"), 3 to s("多")).forEach { (level, label) ->
@@ -243,7 +243,7 @@ internal fun ThemeSettingsPage(
                         text = if (settings.customFontPath.isBlank()) {
                             s("支持导入 ttf / otf 字体文件，整个 App 换字")
                         } else s("已启用自定义字体"),
-                        fontSize = 11.sp, color = TextSecondary
+                        fontSize = 12.sp, color = TextSecondary
                     )
                 }
                 Text(

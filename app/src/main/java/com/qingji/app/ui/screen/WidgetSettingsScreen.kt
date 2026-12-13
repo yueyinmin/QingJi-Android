@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -111,33 +114,50 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             SectionCard {
                 Text(
                     text = s("外观与展示内容"),
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("改完会立刻刷新桌面上的小组件；下面的预览也会跟着变。"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = s("背景不透明度：") + "${settings.widgetAlpha}%",
-                    fontSize = 12.sp,
-                    color = TextPrimary
-                )
-                Slider(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("背景不透明度"),
+                        fontSize = 14.sp,
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${alphaDraft.toInt()}%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                OpacitySlider(
                     value = alphaDraft,
                     onValueChange = { alphaDraft = it },
-                    onValueChangeFinished = { vm.setWidgetAlpha(alphaDraft.toInt()) },
-                    valueRange = WidgetSpec.ALPHA_MIN.toFloat()..WidgetSpec.ALPHA_MAX.toFloat(),
-                    steps = WidgetSpec.ALPHA_MAX - WidgetSpec.ALPHA_MIN - 1,  // 每 1% 一格，自由调节
-                    modifier = Modifier.fillMaxWidth()
+                    onValueChangeFinished = { vm.setWidgetAlpha(alphaDraft.toInt()) }
                 )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(text = s("更透"), fontSize = 12.sp, color = TextSecondary, modifier = Modifier.weight(1f))
+                    Text(text = s("不透明"), fontSize = 12.sp, color = TextSecondary)
+                }
                 Text(
                     text = s("数值越小越透，0% 时卡片背景完全透明（文字仍在，浅色壁纸下可能看不清）。"),
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(8.dp))
@@ -188,7 +208,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 onAdd = { requestPin(context, OverviewWidgetReceiver::class.java, WidgetTarget.OVERVIEW) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
-                Text(text = WidgetSpec.LABEL_REMAINING, fontSize = 11.sp, color = TextSecondary)
+                Text(text = WidgetSpec.LABEL_REMAINING, fontSize = 12.sp, color = TextSecondary)
                 Text(
                     text = "${WidgetSpec.SAMPLE_REMAINING} ${WidgetSpec.LABEL_KCAL_UNIT}",
                     fontSize = WidgetSpec.REMAINING_NUMBER_SP.sp,
@@ -210,7 +230,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 Spacer(Modifier.height(8.dp))
                 if (settings.widgetShowWater) {
                     Text(text = "${WidgetSpec.LABEL_WATER_SHORT} ${WidgetSpec.SAMPLE_WATER} / ${WidgetSpec.DEFAULT_WATER_GOAL} ml",
-                        fontSize = 10.sp, color = TextSecondary)
+                        fontSize = 11.sp, color = TextSecondary)
                 }
             }
 
@@ -228,7 +248,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = WidgetSpec.LABEL_CURRENT_WEIGHT, fontSize = 10.sp, color = TextSecondary)
+                        Text(text = WidgetSpec.LABEL_CURRENT_WEIGHT, fontSize = 11.sp, color = TextSecondary)
                         Text(
                             // 阶段 3：示例值与「已隐藏」文案与真实 Glance 共用 WidgetSpec
                             text = if (settings.widgetShowWeight)
@@ -264,13 +284,13 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             ) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = s("当前体重"), fontSize = 10.sp, color = TextSecondary)
+                        Text(text = s("当前体重"), fontSize = 11.sp, color = TextSecondary)
                         Text(text = "82.4 kg", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text(text = s("目标 75.0 kg · 还差 7.4 kg"), fontSize = 9.sp, color = TextSecondary)
+                        Text(text = s("目标 75.0 kg · 还差 7.4 kg"), fontSize = 10.sp, color = TextSecondary)
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = s("BMI 24.4 · 正常"), fontSize = 11.sp, color = WidgetSpec.GREEN)
-                        Text(text = s("体脂率 21.5% · 估算"), fontSize = 11.sp, color = TextSecondary)
+                        Text(text = s("BMI 24.4 · 正常"), fontSize = 12.sp, color = WidgetSpec.GREEN)
+                        Text(text = s("体脂率 21.5% · 估算"), fontSize = 12.sp, color = TextSecondary)
                     }
                 }
             }
@@ -280,7 +300,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             SectionCard {
                 Text(
                     text = s("小提示"),
-                    fontSize = 13.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
@@ -289,13 +309,13 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     text = s("小米 / 华为 / OPPO 请在系统设置里给轻记「允许自启动 + 允许后台运行」，") +
                         s("否则小组件可能停止刷新。系统规定小组件最快 30 分钟才会自动刷一次，") +
                         s("所以 App 里记完东西会主动推一把。"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = s("删掉重新添加不会重置外观设置。若外观和预期不一致，可恢复默认："),
-                    fontSize = 11.sp, color = TextSecondary
+                    fontSize = 12.sp, color = TextSecondary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -322,6 +342,62 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
     }
 }
 
+
+/**
+ * 当前风格滑杆：主题色粗轨道 + 白色圆钮（主题描边），无刻度点。
+ * 原默认 Material 滑杆带近百个 steps 刻度点，又密又丑；这里 steps=0
+ * 自由拖动，松手时由调用方取整落盘，仍是每 1% 一档。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OpacitySlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = WidgetSpec.ALPHA_MIN.toFloat()..WidgetSpec.ALPHA_MAX.toFloat(),
+        steps = 0,
+        colors = SliderDefaults.colors(
+            thumbColor = CardWhite,
+            activeTrackColor = QingJiGreen,
+            inactiveTrackColor = QingJiGreenLight
+        ),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(CardWhite)
+                    .border(2.dp, QingJiGreen, RoundedCornerShape(999.dp))
+            )
+        },
+        track = { state ->
+            val fraction = ((state.value - WidgetSpec.ALPHA_MIN) /
+                (WidgetSpec.ALPHA_MAX - WidgetSpec.ALPHA_MIN).toFloat()).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenLight)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(QingJiGreen)
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
 @Composable
 private fun WidgetCard(
     title: String,
@@ -344,7 +420,7 @@ private fun WidgetCard(
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(2.dp))
-                Text(text = desc, fontSize = 11.sp, color = TextSecondary)
+                Text(text = desc, fontSize = 12.sp, color = TextSecondary)
             }
             Text(
                 text = s("添加到桌面"),
@@ -374,7 +450,7 @@ private fun WidgetCard(
             Text(
                 // v1.1.0：示例数字必须明确标注，不冒充用户真实记录
                 text = s("预览（示例数据，非真实记录）"),
-                fontSize = 9.sp,
+                fontSize = 10.sp,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
             )
@@ -415,7 +491,7 @@ private fun MiniBar(
     // V3：与真实 MacroBar 共用同一安全进度算法（目标<=0/超目标/异常输入）。
     val progress = com.qingji.app.widget.WidgetProgress.fraction(current, goal)
     Column(modifier = modifier) {
-        Text(text = label, fontSize = 9.sp, color = TextSecondary)
+        Text(text = label, fontSize = 10.sp, color = TextSecondary)
         Spacer(Modifier.height(3.dp))
         Box(
             modifier = Modifier

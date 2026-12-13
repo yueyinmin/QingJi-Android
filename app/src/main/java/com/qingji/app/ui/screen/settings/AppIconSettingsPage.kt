@@ -84,7 +84,7 @@ fun AppIconSettingsPage(
                             color = TextPrimary
                         )
                         if (selected) {
-                            Text(text = s("当前使用"), fontSize = 11.sp, color = TextSecondary)
+                            Text(text = s("当前使用"), fontSize = 12.sp, color = TextSecondary)
                         }
                     }
                     if (selected) {

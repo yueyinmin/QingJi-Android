@@ -227,7 +227,7 @@ fun AiConfigScreen(
                                         color = TextPrimary, modifier = Modifier.weight(1f)
                                     )
                                     if (isCurrent) {
-                                        Text(sNow("当前使用"), fontSize = 11.sp, color = QingJiGreen,
+                                        Text(sNow("当前使用"), fontSize = 12.sp, color = QingJiGreen,
                                             modifier = Modifier.clip(RoundedCornerShape(999.dp))
                                                 .background(QingJiGreen.copy(alpha = 0.14f))
                                                 .padding(horizontal = 8.dp, vertical = 3.dp))
@@ -237,7 +237,7 @@ fun AiConfigScreen(
                                 Text("${providerName(c.provider)} · ${c.textModel}" +
                                     " · Key ${if (keyStatus[c.id] == true) "已保存" else "未保存"}" +
                                     " · ${if (c.enabled) "启用" else "停用"}",
-                                    fontSize = 11.sp, color = TextSecondary)
+                                    fontSize = 12.sp, color = TextSecondary)
                                 if (test != null) {
                                     Spacer(Modifier.height(2.dp))
                                     val time = java.time.Instant.ofEpochMilli(test.atMillis)
@@ -245,7 +245,7 @@ fun AiConfigScreen(
                                         .format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))
                                     Text(
                                         s("最近测试（") + time + s("）：") + s(test.label) + if (test.detail.isNotBlank()) " · ${test.detail.take(40)}" else "",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         color = if (test.ok) QingJiGreen else TextSecondary
                                     )
                                 }
@@ -329,12 +329,12 @@ fun AiConfigScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(sNow("Key 加密后单独存放，不进数据库和备份，也不会明文回显。"),
-                        fontSize = 11.sp, color = TextSecondary)
+                        fontSize = 12.sp, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(sNow("启用此服务"), fontSize = 14.sp, color = TextPrimary)
-                            Text(sNow("关掉后不会用它识别"), fontSize = 11.sp, color = TextSecondary)
+                            Text(sNow("关掉后不会用它识别"), fontSize = 12.sp, color = TextSecondary)
                         }
                         Switch(checked = enabled, onCheckedChange = { enabled = it })
                     }

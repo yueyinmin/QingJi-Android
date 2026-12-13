@@ -161,13 +161,13 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = s("✅ 包含：全部记录、饮食/日记/进度照片、AI 对话与长期记忆"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
                 Text(
                     text = s("❌ 不包含：设置项、AI 聊天图片、AI Key（换机后重新设置）"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
@@ -194,7 +194,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = s("带图片，换手机用这个。含 AI 对话与长期记忆，分享前确认接收方能看。"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = QingJiGreenDark,
                     lineHeight = 16.sp
                 )
@@ -237,7 +237,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                 )
                 Spacer(Modifier.height(8.dp))
-                Text(text = s("餐次（不选 = 全部）"), fontSize = 11.sp, color = TextSecondary)
+                Text(text = s("餐次（不选 = 全部）"), fontSize = 12.sp, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MealRules.ALL.forEach { meal ->
@@ -261,7 +261,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = s("本次导出：") + (ExportFilter.describe(exportMonth, exportMeals)),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
 
@@ -290,7 +290,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             Text(file.name, fontSize = 12.sp, color = QingJiGreenDark)
                             Text(
                                 text = vm.sizeText(file.length()),
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = TextSecondary
                             )
                         }
@@ -310,7 +310,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = s("目录：") + (vm.backupDirPath()),
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary
                 )
             }
@@ -328,13 +328,13 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = s("先解析摘要，确认后才写库。覆盖 = 清空后灌入；合并 = 只补没有的记录。"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
                 Text(
                     text = s("拿不准就先在上面导一份现在的备份保底。"),
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )

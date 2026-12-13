@@ -253,7 +253,7 @@ fun SwitchRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, color = TextPrimary)
             if (subtitle.isNotBlank()) {
-                Text(subtitle, fontSize = 11.sp, color = TextSecondary)
+                Text(subtitle, fontSize = 12.sp, color = TextSecondary)
             }
         }
         androidx.compose.material3.Switch(

@@ -255,7 +255,7 @@ internal fun PrivacyPage(
             text = s("删掉饮食、体重、饮水、日记、围度、进度照片、运动、训练、睡眠、断食记录和使用统计。\n") +
                 s("个人档案（身高体重目标）、自己录的食物、收藏、AI 配置和所有设置都保留 —— ") +
                 s("适合「想重新开始记，但不想重新配置一遍」。"),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextSecondary,
             lineHeight = 17.sp
         )
@@ -277,7 +277,7 @@ internal fun PrivacyPage(
                 s("长期记忆、管家提醒历史，以及「不再记住此类」和提醒开关。\n") +
                 s("AI 服务配置和 API Key 会保留（不想留 Key 就用下面的恢复出厂）；") +
                 s("饮食、体重、训练这些业务记录一条不动。"),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextSecondary,
             lineHeight = 17.sp
         )
@@ -303,7 +303,7 @@ internal fun PrivacyPage(
             text = s("在上面那一档的基础上，再删掉个人档案、目标、自己录的食物、收藏、") +
                 s("AI 配置、所有设置和 API Key。删完回到刚装好的状态，要重新填一次资料。\n") +
                 s("备份文件不会删（那是你导出来准备带走的东西）。"),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextSecondary,
             lineHeight = 17.sp
         )
@@ -405,7 +405,7 @@ internal fun PrivacyPage(
             )
             if (pin2.isNotBlank() && pin1 != pin2) {
                 Spacer(Modifier.height(4.dp))
-                androidx.compose.material3.Text(s("两次输入不一致"), fontSize = 11.sp, color = com.qingji.app.ui.theme.DangerRed)
+                androidx.compose.material3.Text(s("两次输入不一致"), fontSize = 12.sp, color = com.qingji.app.ui.theme.DangerRed)
             }
         }
     }
@@ -432,7 +432,7 @@ internal fun PrivacyPage(
                 label = { androidx.compose.material3.Text(s("再次确认新密码")) }, modifier = Modifier.fillMaxWidth())
             if (privacyVm.message.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                androidx.compose.material3.Text(privacyVm.message, fontSize = 11.sp, color = com.qingji.app.ui.theme.DangerRed)
+                androidx.compose.material3.Text(privacyVm.message, fontSize = 12.sp, color = com.qingji.app.ui.theme.DangerRed)
             }
         }
     }
@@ -458,7 +458,7 @@ internal fun PrivacyPage(
             )
             if (privacyVm.message.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
-                androidx.compose.material3.Text(privacyVm.message, fontSize = 11.sp, color = com.qingji.app.ui.theme.DangerRed)
+                androidx.compose.material3.Text(privacyVm.message, fontSize = 12.sp, color = com.qingji.app.ui.theme.DangerRed)
             }
         }
     }

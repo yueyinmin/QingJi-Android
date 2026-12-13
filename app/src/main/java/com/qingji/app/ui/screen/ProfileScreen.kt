@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +51,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -170,7 +173,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(Color(0xFFEEF0F2))
+                        .background(DividerColor)
                 )
                 ProfileMenuRow(
                     title = s("昵称"),
@@ -398,8 +401,14 @@ private fun ProfileMenuRow(title: String, value: String, onClick: () -> Unit) {
             color = TextPrimary,
             modifier = Modifier.weight(1f)
         )
-        Text(text = s(value), fontSize = 12.sp, color = QingJiGreen)
-        Text(text = "›", fontSize = 18.sp, color = TextSecondary)
+        Text(text = s(value), fontSize = 12.sp, color = TextSecondary)
+        Spacer(Modifier.size(4.dp))
+        Icon(
+            imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = TextSecondary.copy(alpha = 0.55f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

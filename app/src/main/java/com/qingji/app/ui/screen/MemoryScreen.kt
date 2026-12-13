@@ -41,7 +41,9 @@ import com.qingji.app.domain.memory.MemoryStatus
 import com.qingji.app.domain.memory.MemoryTruth
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PageTopBar
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.theme.SurfaceVariant
+import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -100,13 +102,7 @@ fun MemoryScreen(
             }
 
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CardWhite)
-                        .padding(14.dp)
-                ) {
+                SectionCard {
                     Text(
                         text = s("不再记住这类内容"),
                         fontSize = 14.sp,
@@ -115,7 +111,7 @@ fun MemoryScreen(
                     )
                     Text(
                         text = s("关掉只影响以后的新记忆，已经记下的仍在这里，可以单独删。"),
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 2.dp, bottom = 6.dp)
                     )
@@ -284,13 +280,7 @@ private fun MemoryCard(
     onInvalidate: () -> Unit,
     onDelete: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardWhite)
-            .padding(14.dp)
-    ) {
+    SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Badge(text = record.category.label, color = QingJiGreenDark, background = QingJiGreenLight)
             Spacer(modifier = Modifier.width(6.dp))
@@ -299,10 +289,10 @@ private fun MemoryCard(
                 color = when (record.truthType) {
                     MemoryTruth.USER_FACT -> QingJiGreenDark
                     MemoryTruth.CONFIRMED -> QingJiGreenDark
-                    MemoryTruth.INFERRED -> Color(0xFFB26A00)
+                    MemoryTruth.INFERRED -> WarnOrange
                 },
                 background = when (record.truthType) {
-                    MemoryTruth.INFERRED -> Color(0xFFFFF2DD)
+                    MemoryTruth.INFERRED -> WarnOrange.copy(alpha = 0.14f)
                     else -> QingJiGreenLight
                 }
             )
@@ -311,7 +301,7 @@ private fun MemoryCard(
                 Badge(
                     text = record.status.label,
                     color = TextSecondary,
-                    background = Color(0xFFEDEDED)
+                    background = SurfaceVariant
                 )
             }
         }
@@ -326,7 +316,7 @@ private fun MemoryCard(
         Text(
             text = s("更新于 ") + (formatDate(record.updatedAt)) +
                 if (record.sourceRef.isBlank()) "" else s(" · 来源：对话 ") + (record.sourceRef.take(8)),
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextSecondary,
             modifier = Modifier.padding(top = 4.dp)
         )
@@ -353,7 +343,7 @@ private fun MemoryCard(
 private fun Badge(text: String, color: Color, background: Color) {
     Text(
         text = s(text),
-        fontSize = 10.sp,
+        fontSize = 11.sp,
         color = color,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))

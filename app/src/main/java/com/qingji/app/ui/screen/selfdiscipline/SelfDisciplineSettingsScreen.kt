@@ -129,7 +129,7 @@ fun SelfDisciplineSettingsScreen(
                         fontSize = TextSizes.Caption,
                         color = QingJiGreen,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable { onOpenGoals() }
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                     )

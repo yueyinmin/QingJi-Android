@@ -196,7 +196,7 @@ fun OptionDetailPage(
                         )
                         if (option.hint.isNotBlank()) {
                             Spacer(Modifier.height(2.dp))
-                            Text(text = option.hint, fontSize = 11.sp, color = TextSecondary)
+                            Text(text = option.hint, fontSize = 12.sp, color = TextSecondary)
                         }
                     }
                     if (selected) {
@@ -345,7 +345,7 @@ fun NumberDetailPage(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(text = hint, fontSize = 11.sp, color = TextSecondary)
+            Text(text = hint, fontSize = 12.sp, color = TextSecondary)
         }
 
         Spacer(Modifier.height(Dimens.Gap))
