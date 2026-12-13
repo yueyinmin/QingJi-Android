@@ -222,12 +222,12 @@ val WarnOrange: Color get() = Warning
 /** 危险红：BMI 肥胖段（随主题切换） */
 val DangerRed: Color get() = Danger
 
-/** 删除操作背景：浅色纸感暖红 / 深色深酒红 */
-val DeleteActionBg: Color get() = if (isDark) Dark.DangerContainer else Color(0xFFFCEBE8)
-/** 删除操作图标：浅色砖红 / 深色亮红 */
-val DeleteActionIcon: Color get() = if (isDark) Dark.Danger else Color(0xFFC96D65)
-/** 删除操作文字 */
-val DeleteActionText: Color get() = if (isDark) Dark.Danger else Color(0xFFB95F59)
+/** 删除操作背景：实红按钮底（浅底纸感红太淡，滑动露出时看不出是删除按钮） */
+val DeleteActionBg: Color get() = if (isDark) Color(0xFFC93A34) else Color(0xFFD64545)
+/** 删除操作图标：红底白图标 */
+val DeleteActionIcon: Color get() = Color.White
+/** 删除操作文字：红底白字 */
+val DeleteActionText: Color get() = Color.White
 
 /** 正常绿：BMI 正常段（随主题切换） */
 val NormalGreen: Color get() = Success

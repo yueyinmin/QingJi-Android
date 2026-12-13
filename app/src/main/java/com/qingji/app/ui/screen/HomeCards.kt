@@ -635,7 +635,8 @@ internal fun MealCard(
                     modifier = Modifier.weight(1f, fill = false)
                 )
             }
-            // 右侧：查看明细与 + 添加同一行；有菜时才显示「查看明细」
+            // 右侧：有记录只显示「查看明细」（添加走底部「记一笔」，不再重复）；
+            // 空餐次保留「+ 添加」入口，点进去带餐次直接记。
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 8.dp)
@@ -657,16 +658,16 @@ internal fun MealCard(
                         Spacer(Modifier.size(2.dp))
                         Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
                     }
+                } else {
+                    Text(
+                        text = s("+ 添加"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.pressable { onAdd() }.padding(vertical = 4.dp)
+                    )
                 }
-                if (items.isNotEmpty()) Spacer(Modifier.size(8.dp))
-                Text(
-                    text = s("+ 添加"),
-                    fontSize = 12.sp,
-                    color = QingJiGreenDark,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.pressable { onAdd() }.padding(vertical = 4.dp)
-                )
             }
         }
 

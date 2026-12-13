@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -172,21 +171,33 @@ fun SwipeToRevealDelete(
             contentAlignment = Alignment.CenterEnd
         ) {
             Column(
-                modifier = Modifier.width(actionWidth).fillMaxHeight(),
+                modifier = Modifier
+                    .width(actionWidth)
+                    .fillMaxHeight()
+                    // 露出动画：图标+文字随滑动进度从右侧滑入并淡入放大，
+                    // 滑多少露多少，不再等完全展开才突然出现；绘制阶段读 offset 不重组。
+                    .graphicsLayer {
+                        val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)
+                        alpha = progress
+                        translationX = (1f - progress) * maxSwipePx * 0.5f
+                        val scale = 0.85f + 0.15f * progress
+                        scaleX = scale
+                        scaleY = scale
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
                 Icon(
-                    imageVector = if (softStyle) Icons.Outlined.Delete else Icons.Filled.Delete,
+                    imageVector = Icons.Filled.Delete,
                     contentDescription = "删除",
                     tint = if (softStyle) DeleteActionIcon else Color.White,
-                    modifier = if (softStyle) Modifier.size(20.dp) else Modifier
+                    modifier = if (softStyle) Modifier.size(22.dp) else Modifier
                 )
                 Spacer(Modifier.height(if (softStyle) 4.dp else 2.dp))
                 Text(
                     text = "删除",
                     fontSize = if (softStyle) 12.sp else 14.sp,
-                    fontWeight = if (softStyle) FontWeight.Normal else FontWeight.Medium,
+                    fontWeight = FontWeight.Medium,
                     color = if (softStyle) DeleteActionText else Color.White
                 )
             }

@@ -112,13 +112,22 @@ class HomeMealCardUiTest {
     }
 
     @Test
-    fun `餐次卡标题行小计可省略且添加不被裁切`() {
+    fun `餐次卡标题行有记录不显示添加空餐次保留`() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        // 左侧标题区占剩余宽度，右侧查看明细/+添加按固有宽度完整显示
+        // 左侧标题区占剩余宽度，右侧查看明细按固有宽度完整显示
         assertTrue(source.contains(".weight(1f)") && source.contains(".pressable { onToggleExpand() }"))
         // 小计宽度不足时省略，不再 softWrap=false 硬挤右侧
         assertTrue(source.contains("overflow = TextOverflow.Ellipsis") && source.contains("modifier = Modifier.weight(1f, fill = false)"))
+        // 有记录只显示查看明细（添加走记一笔）；空餐次保留 + 添加入口
+        assertTrue(source.contains("空餐次保留「+ 添加」入口"))
         assertTrue(source.contains("text = s(\"+ 添加\")"))
+        assertTrue(source.contains("} else {"))
+        // 删除按钮露出动画：红底 + 图标随滑动进度淡入滑入
+        val swipe = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
+        assertTrue(swipe.contains("露出动画"))
+        assertTrue(swipe.contains("val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)"))
+        val color = sourceOf("app/src/main/java/com/qingji/app/ui/theme/Color.kt")
+        assertTrue(color.contains("DeleteActionBg: Color get() = if (isDark) Color(0xFFC93A34) else Color(0xFFD64545)"))
         // 照片缩略图与 emoji 图标同尺寸同圆角
         assertTrue(source.contains("Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))"))
         assertTrue(source.contains(".size(44.dp)") && source.contains(".clip(RoundedCornerShape(12.dp))"))
