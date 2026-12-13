@@ -110,14 +110,14 @@ internal class BackupArchive(private val manager: BackupManager) {
 
             val entries = mutableListOf<BackupAttachment>()
             sources.distinctBy { it.path }.forEachIndexed { index, source ->
-                // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
-                if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
-                    warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
-                    return@forEachIndexed
-                }
                 val file = runCatching { File(source.path) }.getOrNull()
                 if (file == null || !file.exists() || !file.isFile) {
                     warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
+                    return@forEachIndexed
+                }
+                // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
+                if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
+                    warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
                     return@forEachIndexed
                 }
                 val bytes = file.readBytes()
