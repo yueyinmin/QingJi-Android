@@ -39,7 +39,7 @@ class SelfDisciplineHomeEntryTest {
             "app/src/main/java/com/qingji/app/ui/screen/HomeSelfDisciplineCards.kt"
         )
         assertTrue("首页只展示启用中的目标", card.contains("goals.filter { it.isEnabled }"))
-        assertTrue("渲染应走过滤后的列表", card.contains("enabledGoals.forEachIndexed"))
+        assertTrue("渲染应走过滤后的列表", card.contains("enabledGoals.forEach"))
     }
 
     @Test
