@@ -132,7 +132,7 @@ class TableClearingReconciliationTest {
             TableClearing.BACKUP_REPLACE_KEPT
         )
         assertEquals(listOf(15, 26, 3, 2), backupParts.map { it.size })
-        assertEquals(TableClearing.MAIN_TABLES, backupParts.fold(emptySet()) { a, b -> a + b })
+        assertEquals(TableClearing.MAIN_TABLES, backupParts.fold(emptySet<String>()) { a, b -> a + b })
         assertEquals(46, backupParts.sumOf { it.size })
     }
 
