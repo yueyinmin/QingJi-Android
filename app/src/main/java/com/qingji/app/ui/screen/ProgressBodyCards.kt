@@ -32,10 +32,9 @@ import com.qingji.app.domain.BodyMetricsCalculator
 import com.qingji.app.domain.BodyMetricsCalculator.BodyFatSource
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -187,44 +186,21 @@ private fun BodyFatSummary(display: com.qingji.app.domain.BodyMetricsCalculator.
     }
 }
 
-/** 右栏：BMI 数值 + 放大仪表盘 + 中国标准分级 */
+/** 右栏：BMI 极简渐变半圆轮盘，中心大数字 + 分级标签 */
 @Composable
 private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, profileReady: Boolean) {
     val hasData = profileReady && bmi > 0
-    // BMI 标题与分级胶囊同一行：标准跟着 BMI 走，不再堆在仪表盘下方另占一行；
-    // 去掉「中国标准」字样，减少纵向占用。
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
-        if (hasData) {
-            Text(
-                text = s(category),
-                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = categoryColor,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(categoryColor.copy(alpha = 0.12f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
-        }
-    }
+    Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
     if (!hasData) {
         Text(text = "--", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(text = s("补全身高体重后显示"), fontSize = 10.sp, color = TextSecondary)
         return
     }
-    Text(
-        text = String.format("%.1f", bmi),
-        fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextPrimary
-    )
-    // 仪表盘只画半圆+指针，数值已在上方放大展示，不再重复；刻度映射与指针算法不变
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         MiniBmiGauge(
-            bmi = bmi, categoryColor = categoryColor,
-            width = 152.dp, height = 88.dp, showLabels = false, showScale = true
+            bmi = bmi, categoryColor = categoryColor, category = category,
+            width = 152.dp, height = 96.dp, showLabels = true
         )
     }
 }
@@ -267,72 +243,60 @@ private fun WeightLossProgressSection(
 
 
 /**
- * v3.2.4：缩小版 BMI 仪表盘，收进「身体数据」卡片左下角。
- * 半圆弧按中国标准分四段（偏瘦 / 健康 / 超重 / 肥胖），
- * 一根短指针指到当前 BMI，底下写数值和「BMI」标签。
- *
- * 注意：Canvas 的绘制 lambda 不是 @Composable，
- * 所有会随主题变化的颜色必须先在 Composable 作用域取成局部变量再传进去。
+ * BMI 极简渐变半圆轮盘（定稿）：加粗渐变弧 + 白色圆点标记当前值，
+ * 中心大数字 + 分级标签；无刻度、无指针。
+ * Canvas 绘制 lambda 不是 @Composable，主题色先在 Composable 作用域取好。
  */
 @Composable
 internal fun MiniBmiGauge(
     bmi: Double,
     categoryColor: Color,
-    width: androidx.compose.ui.unit.Dp = 88.dp,
-    height: androidx.compose.ui.unit.Dp = 48.dp,
-    /** 仪表盘卡已在外层放大展示数值，内部不再重复画数字/BMI 字样 */
+    width: androidx.compose.ui.unit.Dp = 152.dp,
+    height: androidx.compose.ui.unit.Dp = 96.dp,
+    /** 中心是否显示大数字 + 分级标签 */
     showLabels: Boolean = true,
-    /** 轮盘刻度：边界数字 18.5/24/28 + 段标签 + 中心指针（进展页大轮盘用） */
-    showScale: Boolean = false
+    category: String = ""
 ) {
     val hasData = bmi > 0
-    val sweep = if (hasData) {
-        ((bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0).toFloat()
-    } else 0f
-
-    val thin = QingJiGreen.copy(alpha = 0.30f)
+    val thin = QingJiGreen.copy(alpha = 0.35f)
     val normal = QingJiGreen
     val warn = WarnOrange
     val danger = DangerRed
-    val needle = TextPrimary
     val track = DividerColor
-    val segmentLabels = listOf(s("偏瘦"), s("正常"), s("超重"), s("肥胖"))
-    val labelColor = TextSecondary
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(modifier = Modifier.size(width = width, height = height), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(width = width, height = height)) {
-            val stroke = 5.dp.toPx()
-            // showScale 时四周留白放刻度数字，弧半径随之收小
-            val padX = if (showScale) 16.dp.toPx() else stroke / 2
-            val padTop = if (showScale) 15.dp.toPx() else stroke / 2
-            val arcWidth = size.width - padX * 2
-            val radius = arcWidth / 2
+            val stroke = 11.dp.toPx()
+            val pad = stroke / 2 + 2.dp.toPx()
+            val radius = (size.width - pad * 2) / 2
             val cx = size.width / 2
-            val cy = padTop + radius
-            val arcSize = Size(width = arcWidth, height = radius * 2)
+            val cy = pad + radius
+            val arcSize = Size(width = radius * 2, height = radius * 2)
             val topLeft = Offset(cx - radius, cy - radius)
-            // 四段：15~18.5 / 18.5~24 / 24~28 / 28~35
-            val parts = listOf(
-                3.5f / 20f to thin,
-                5.5f / 20f to normal,
-                4f / 20f to warn,
-                7f / 20f to danger
-            )
-            var start = 180f
-            parts.forEach { (portion, color) ->
+            if (hasData) {
+                // 渐变弧：偏瘦→正常→超重→肥胖横向渐变，圆头收尾
                 drawArc(
-                    color = color,
-                    startAngle = start,
-                    sweepAngle = 180f * portion,
+                    brush = Brush.linearGradient(
+                        colors = listOf(thin, normal, warn, danger),
+                        start = Offset(cx - radius, cy),
+                        end = Offset(cx + radius, cy)
+                    ),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = stroke)
+                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
-                start += 180f * portion
-            }
-            // 没数据时盖一层灰：空表盘不至于看起来像画坏了
-            if (!hasData) {
+                // 白色圆点标记当前值（彩色描边区分底色）
+                val a = Math.toRadians(180.0 + 180.0 * (bmi.coerceIn(15.0, 35.0) - 15.0) / 20.0)
+                val dot = Offset(
+                    cx + (radius * kotlin.math.cos(a)).toFloat(),
+                    cy + (radius * kotlin.math.sin(a)).toFloat()
+                )
+                drawCircle(color = categoryColor, radius = 8.dp.toPx(), center = dot)
+                drawCircle(color = CardWhite, radius = 6.dp.toPx(), center = dot)
+            } else {
                 drawArc(
                     color = track,
                     startAngle = 180f,
@@ -340,69 +304,32 @@ internal fun MiniBmiGauge(
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = stroke)
+                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                 )
-            }
-            fun pointAt(bmiValue: Double, r: Float): Offset {
-                val a = Math.toRadians(180.0 + 180.0 * (bmiValue - 15.0) / 20.0)
-                return Offset(
-                    cx + (r * kotlin.math.cos(a)).toFloat(),
-                    cy + (r * kotlin.math.sin(a)).toFloat()
-                )
-            }
-            if (showScale) {
-                // 边界刻度线 + 数字（18.5 / 24 / 28），数字画在弧外侧
-                val paint = android.graphics.Paint().apply {
-                    isAntiAlias = true
-                    textAlign = android.graphics.Paint.Align.CENTER
-                    textSize = 9.sp.toPx()
-                    color = labelColor.toArgb()
-                }
-                listOf(18.5 to "18.5", 24.0 to "24", 28.0 to "28").forEach { (v, text) ->
-                    drawLine(
-                        color = CardWhite,
-                        start = pointAt(v, radius - stroke),
-                        end = pointAt(v, radius + stroke),
-                        strokeWidth = 1.5.dp.toPx()
-                    )
-                    val p = pointAt(v, radius + 10.dp.toPx())
-                    drawContext.canvas.nativeCanvas.drawText(text, p.x, p.y + 3.dp.toPx(), paint)
-                }
-                // 段标签画在弧内侧各段中点，颜色与段一致
-                val segColors = listOf(normal, normal, warn, danger)
-                val segMids = listOf(16.75, 21.25, 26.0, 31.5)
-                segmentLabels.forEachIndexed { i, text ->
-                    paint.color = segColors[i].toArgb()
-                    val p = pointAt(segMids[i], radius - 14.dp.toPx())
-                    drawContext.canvas.nativeCanvas.drawText(text, p.x, p.y + 3.dp.toPx(), paint)
-                }
-            }
-            if (hasData) {
-                val dot = pointAt(bmi.coerceIn(15.0, 35.0), radius)
-                if (showScale) {
-                    // 中心指针：从轮盘圆心明确指向当前值
-                    drawLine(
-                        color = categoryColor,
-                        start = Offset(cx, cy),
-                        end = pointAt(bmi.coerceIn(15.0, 35.0), radius - 8.dp.toPx()),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = androidx.compose.ui.graphics.StrokeCap.Round
-                    )
-                    drawCircle(color = categoryColor, radius = 3.5.dp.toPx(), center = Offset(cx, cy))
-                    drawCircle(color = CardWhite, radius = 1.5.dp.toPx(), center = Offset(cx, cy))
-                }
-                drawCircle(color = CardWhite, radius = 5.dp.toPx(), center = dot)
-                drawCircle(color = categoryColor, radius = 3.5.dp.toPx(), center = dot)
             }
         }
         if (showLabels) {
-            Text(
-                text = if (hasData) String.format("%.1f", bmi) else "--",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (hasData) categoryColor else TextSecondary
-            )
-            Text(text = "BMI", fontSize = 10.sp, color = TextSecondary)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 26.dp)
+            ) {
+                Text(
+                    text = if (hasData) String.format("%.1f", bmi) else "--",
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                if (hasData && category.isNotEmpty()) {
+                    Text(
+                        text = s(category),
+                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = categoryColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(categoryColor.copy(alpha = 0.12f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
     }
 }
