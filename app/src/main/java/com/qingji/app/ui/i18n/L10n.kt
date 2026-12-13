@@ -1267,6 +1267,7 @@ private val EN: Map<String, String> = mapOf(
     "次数" to "Reps",
     "打卡次数" to "Check-ins",
     "打卡" to "Check in",
+    "今日{n}次" to "Today {n} times",
     "可选" to "Optional",
     "添加一组" to "Add Set",
     "各组热量（估算）：" to "Set calories (est.): ",

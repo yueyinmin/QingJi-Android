@@ -203,7 +203,7 @@ private fun GoalCard(
         Text(
             if (todayCheckin == null) s("今天还没记录")
             else s("今天：") + s(statusLabelOf(todayCheckin.status)) +
-                if (todayCheckin.count > 1) " ×${todayCheckin.count}" else "",
+                if (todayCheckin.count > 1) " · " + s("今日{n}次").replace("{n}", todayCheckin.count.toString()) else "",
             fontSize = TextSizes.Caption,
             color = if (todayCheckin == null) TextSecondary else QingJiGreen
         )

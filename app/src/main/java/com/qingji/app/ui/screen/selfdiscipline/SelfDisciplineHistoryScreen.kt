@@ -206,7 +206,7 @@ private fun DayDetailSheet(
         if (checkin != null) {
             Text(
                 s("状态：") + (statusLabelOf(checkin.status)) +
-                    if (checkin.count > 1) " ×${checkin.count}" else "",
+                    if (checkin.count > 1) " · " + checkin.count + s("次") else "",
                 fontSize = TextSizes.Body,
                 color = TextPrimary
             )

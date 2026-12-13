@@ -171,7 +171,7 @@ fun SelfDisciplineCheckinScreen(
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                     Text(
-                        "×$count", fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
+                        "$count" + s("次"), fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
