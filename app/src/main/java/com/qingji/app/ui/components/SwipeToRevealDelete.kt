@@ -219,11 +219,14 @@ fun SwipeToRevealDelete(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
-                // 绘制阶段读 offset：不重组、不重测，跟手。
-                .graphicsLayer { translationX = state.requireOffset() }
                 // 横纵仲裁交给 Foundation：竖滑交还父级滚动，横滑进入拖动。
                 .anchoredDraggable(state, Orientation.Horizontal)
+                // 绘制阶段读 offset：不重组、不重测，跟手。
+                .graphicsLayer { translationX = state.requireOffset() }
+                // 白底必须在 graphicsLayer 之后（层内）：修饰符链外层先绘制，
+                // background 若写在 graphicsLayer 之前则不随平移，整行白底会
+                // 遮罩住右侧露出的红色删除区（真机反馈左滑无删除按钮根因）。
+                .background(CardWhite)
         ) {
             content()
         }

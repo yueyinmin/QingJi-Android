@@ -26,6 +26,8 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Rule
 import org.junit.Test
@@ -368,5 +370,20 @@ class SwipeToRevealDeleteUiTest {
         composeRule.onNodeWithText("删除").assertIsDisplayed()
         composeRule.onNodeWithText("删除").performClick()
         assertEquals(1, deleteCount.get())
+    }
+
+    @Test
+    fun `前景白底必须在graphicsLayer层内绘制不遮罩删除区`() {
+        // 语义树断言查不出像素遮罩：background 若在 graphicsLayer 之前（外层），
+        // 白底不随内容平移，整行盖住右侧红色删除区，真机只见内容左移、无删除按钮。
+        val candidates = listOf(
+            File("src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt"),
+            File("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
+        )
+        val source = candidates.first { it.exists() }.readText()
+        val layerIndex = source.indexOf(".graphicsLayer { translationX = state.requireOffset() }")
+        val bgIndex = source.indexOf(".background(CardWhite)")
+        assertTrue("找不到前景 graphicsLayer", layerIndex >= 0)
+        assertTrue("前景白底必须写在 graphicsLayer 之后（层内）", bgIndex > layerIndex)
     }
 }
