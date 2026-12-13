@@ -887,16 +887,44 @@ fun QingJiAppRoot(
                     composable(QingJiRoutes.Fasting) {
                         FastingScreen(onBack = { navController.popBackStack() })
                     }
-                    // 2026-11-24：工具页 / 卡路里换算
+                    // 2026-11-24：工具页 / 卡路里换算；2026-12-13 新增三件套
                     composable(QingJiRoutes.Tools) {
                         com.qingji.app.ui.screen.ToolsScreen(
                             onBack = { navController.popBackStack() },
-                            onOpenCalorieConverter = { navController.navigate(QingJiRoutes.CalorieConverter) }
+                            onOpenCalorieConverter = { navController.navigate(QingJiRoutes.CalorieConverter) },
+                            onOpenOneRepMax = { navController.navigate(QingJiRoutes.OneRepMax) },
+                            onOpenPlateCalculator = { navController.navigate(QingJiRoutes.PlateCalculator) },
+                            onOpenNavyBodyFat = { navController.navigate(QingJiRoutes.NavyBodyFat) }
                         )
                     }
                     composable(QingJiRoutes.CalorieConverter) {
                         com.qingji.app.ui.screen.CalorieConverterScreen(
                             onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(QingJiRoutes.OneRepMax) {
+                        val toolSessions by trainingVm.sessions.collectAsState()
+                        val toolExercises by trainingVm.allWorkoutExercises.collectAsState()
+                        com.qingji.app.ui.screen.OneRepMaxScreen(
+                            onBack = { navController.popBackStack() },
+                            sessions = toolSessions,
+                            exercises = toolExercises,
+                            onAskAiPlan = {
+                                navController.navigate(QingJiRoutes.aiChat("训练计划"))
+                            }
+                        )
+                    }
+                    composable(QingJiRoutes.PlateCalculator) {
+                        com.qingji.app.ui.screen.PlateCalculatorScreen(
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(QingJiRoutes.NavyBodyFat) {
+                        val toolProfile by progressVm.profile.collectAsState()
+                        com.qingji.app.ui.screen.NavyBodyFatScreen(
+                            onBack = { navController.popBackStack() },
+                            initialFemale = toolProfile?.let { it.gender == "female" },
+                            initialHeightCm = toolProfile?.heightCm?.takeIf { it > 0 }
                         )
                     }
                     composable(

@@ -41,13 +41,11 @@ data class WorkoutSet(
  */
 object TrainingMath {
 
-    /** 1RM 估算：Epley 公式 w × (1 + 次数 / 30)。只举得起 1 次时就是 w 本身。 */
-    fun estimate1RM(weightKg: Double, reps: Int): Double {
-        if (weightKg <= 0.0 || reps <= 0) return 0.0
-        if (reps == 1) return weightKg
-        // 次数超过 15 以后公式误差明显变大，界面上要提醒「次数越多越不准」
-        return weightKg * (1.0 + reps / 30.0)
-    }
+    /**
+     * 1RM 估算：Epley 与 Brzycki 取平均（见 OneRepMax），次数钳制到 30。
+     * 只举得起 1 次时就是重量本身。次数越多误差越大，界面要带「估算」。
+     */
+    fun estimate1RM(weightKg: Double, reps: Int): Double = OneRepMax.estimate(weightKg, reps)
 
     /** 一次训练的训练量 = 每组「重量 × 次数」加总。徒手动作重量记 0，只算次数不计重量。 */
     fun sessionVolume(sets: List<WorkoutSet>): Double =

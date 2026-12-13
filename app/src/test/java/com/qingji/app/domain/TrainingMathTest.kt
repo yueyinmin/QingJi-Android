@@ -8,9 +8,12 @@ import org.junit.Test
 class TrainingMathTest {
 
     @Test
-    fun `1RM 估算用 Epley 公式`() {
+    fun `1RM 估算用 Epley 与 Brzycki 平均`() {
         assertEquals(10.0, TrainingMath.estimate1RM(10.0, 1), 0.001)   // 只举 1 次就是重量本身
-        assertEquals(14.0, TrainingMath.estimate1RM(10.0, 12), 0.001)  // 10 × (1 + 12/30)
+        // Epley 10×(1+12/30)=14，Brzycki 10×36/25=14.4，平均 14.2
+        assertEquals(14.2, TrainingMath.estimate1RM(10.0, 12), 0.001)
+        // 次数过大钳制到 30，不爆炸
+        assertEquals(TrainingMath.estimate1RM(10.0, 30), TrainingMath.estimate1RM(10.0, 100), 0.001)
     }
 
     @Test

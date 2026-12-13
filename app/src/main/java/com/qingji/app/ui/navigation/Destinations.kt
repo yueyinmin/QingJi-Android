@@ -101,6 +101,10 @@ object QingJiRoutes {
     /** 2026-11-24：工具页 / 卡路里换算二级页 */
     const val Tools = "tools"
     const val CalorieConverter = "calorie_converter"
+    /** 2026-12-13：工具增强三件套（1RM / 杠铃片 / 海军围度体脂） */
+    const val OneRepMax = "one_rep_max"
+    const val PlateCalculator = "plate_calculator"
+    const val NavyBodyFat = "navy_body_fat"
 
     /** 用餐详情：某一天某一餐。日期用 2026-11-08 这种格式传。 */
     const val MealDetail = "meal_detail/{date}/{mealType}"
@@ -168,7 +172,7 @@ object QingJiRoutes {
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, Weight, AiConfig, Profile,
         ImageRecord, VoiceRecord, Barcode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
-        Tools, CalorieConverter,
+        Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingActive, TrainingHistory,
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,

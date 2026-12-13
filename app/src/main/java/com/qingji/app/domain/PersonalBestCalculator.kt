@@ -10,7 +10,7 @@ import java.time.LocalDate
  * ------------------------------------------------------------
  * 铁律：只读 workout_exercise.exerciseNameSnapshot，
  * 不 JOIN 动作库现名 —— 动作改名 / 删掉之后，历史成绩不能跟着变。
- * 1RM 一律是 Epley 公式的**估算值**，界面必须带「估算」角标。
+ * 1RM 一律是 Epley 与 Brzycki 平均的**估算值**，界面必须带「估算」角标。
  * ============================================================
  */
 object PersonalBestCalculator {

@@ -266,6 +266,14 @@ fun ProgressScreen(
         // 补上和其它卡片一致的 12dp；forEach 里仍只从第二张起加间距。
         Spacer(Modifier.height(Dimens.Gap))
 
+        // 2026-12-13：力量曲线（估算 1RM）固定在身体数据卡下方；
+        // 数据与运动日记同源（Root 传入的训练场次/动作明细），无数据紧凑空状态。
+        StrengthCurveCard(
+            sessions = trainingSessions,
+            exercises = trainingWorkoutExercises
+        )
+        Spacer(Modifier.height(Dimens.Gap))
+
         // v11：卡片按「管理卡片」里调好的顺序渲染，关掉开关的卡不显示。
         var appearIndex = 0
         cardOrder.filter { it !in cardHidden }.forEach { cardId ->
