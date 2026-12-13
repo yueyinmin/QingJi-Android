@@ -215,3 +215,33 @@ fun AppDialog(
         }
     )
 }
+
+/**
+ * 权限按需申请的说明弹窗：只在用户主动用对应功能、且还没授权时出现，
+ * 先讲清用途和「不给也能用」，确认后才弹系统授权框。启动和引导不申请任何权限。
+ */
+@Composable
+fun PermissionRationaleDialog(
+    title: String,
+    body: String,
+    confirmText: String = "继续授权",
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    // AppDialog 点确认后会再调一次 onDismiss；用标记区分「确认」和「先不用」，
+    // 避免调用方在 onDismiss 里清掉待执行的授权后动作。
+    var confirmed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    AppDialog(
+        title = title,
+        onDismiss = { if (!confirmed) onDismiss() },
+        confirmText = confirmText,
+        onConfirm = { confirmed = true; onConfirm() },
+        dismissText = "先不用"
+    ) {
+        Text(
+            text = com.qingji.app.ui.i18n.s(body),
+            fontSize = 13.sp,
+            color = TextSecondary
+        )
+    }
+}

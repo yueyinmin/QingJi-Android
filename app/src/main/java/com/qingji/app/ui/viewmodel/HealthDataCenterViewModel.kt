@@ -209,8 +209,14 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             Triple(name, types.all { it in granted }, types.any { it in granted })
         }
 
+    /**
+     * 按需申请：只申请还没授权的读取类型，已授权的不再重复弹；
+     * 写权限不在这里申请，开写回开关时才单独要（默认关）。
+     * 系统授权页里每一项都可单独取消勾选。
+     */
     fun permissionsForGroups(): Set<String> =
         HealthConnectDataTypes.READ_GROUPS.values.flatten()
+            .filter { it !in _grantedTypes.value }
             .flatMap { HealthConnectDataTypes.permissionsFor(it, includeWrite = false) }
             .toSet()
 

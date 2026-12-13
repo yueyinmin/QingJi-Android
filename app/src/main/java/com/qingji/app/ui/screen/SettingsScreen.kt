@@ -212,6 +212,7 @@ fun SettingsScreen(
 
     // 安卓 13+ 开提醒先要通知权限，授权成功才执行开启动作
     var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var showNotifRationale by remember { mutableStateOf(false) }
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -226,9 +227,22 @@ fun SettingsScreen(
                 context, Manifest.permission.POST_NOTIFICATIONS
             ) != PackageManager.PERMISSION_GRANTED
         if (needAsk) {
+            // 先说明用途再弹系统框，不一开开关就直接要权限
             pendingNotifAction = action
-            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            showNotifRationale = true
         } else action()
+    }
+
+    if (showNotifRationale) {
+        com.qingji.app.ui.components.PermissionRationaleDialog(
+            title = "用通知提醒你",
+            body = "只用来发你开启的提醒（喝水、吃饭、断食结束等），不发广告、不推送无关内容。不授权提醒就保持关闭，其它功能不受影响。",
+            onDismiss = { showNotifRationale = false; pendingNotifAction = null },
+            onConfirm = {
+                showNotifRationale = false
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        )
     }
 
     val listScroll = rememberScrollState()

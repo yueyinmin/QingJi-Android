@@ -47,6 +47,7 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
+import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
@@ -199,6 +200,20 @@ fun VoiceRecordScreen(
     ) { granted ->
         if (granted) startListening() else errorText = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
     }
+    // 麦克风按需申请：没授权时先说明用途，确认后才弹系统框；已授权直接开始听。
+    var showMicRationale by remember { mutableStateOf(false) }
+    val voiceContext = LocalContext.current
+    if (showMicRationale) {
+        PermissionRationaleDialog(
+            title = "用麦克风说一句",
+            body = "只在你点录音按钮说话时用麦克风，由手机系统转成文字，轻记不保存录音。不授权也可以直接在下面手打，效果一样。",
+            onDismiss = { showMicRationale = false },
+            onConfirm = {
+                showMicRationale = false
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -235,7 +250,10 @@ fun VoiceRecordScreen(
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isListening) QingJiGreenLight else PageBackground)
                         .clickable {
-                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                                voiceContext, Manifest.permission.RECORD_AUDIO
+                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                            if (granted) startListening() else showMicRationale = true
                         },
                     contentAlignment = Alignment.Center
                 ) {

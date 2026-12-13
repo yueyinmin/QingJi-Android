@@ -47,6 +47,13 @@ object HealthConnectDataTypes {
         TOTAL_CALORIES, FLOORS, HEART_RATE, RESTING_HEART_RATE, BLOOD_PRESSURE, OXYGEN_SATURATION
     )
 
+    /**
+     * 真正会写回的类型（与清单里声明的写权限一一对应）。
+     * 步数/距离/活动消耗/睡眠/身高只读不写：不声明写权限，安装时少暴露敏感权限，
+     * 也不会在授权页出现用不上的写开关。
+     */
+    private val WRITABLE_TYPES = setOf(NUTRITION, HYDRATION, WEIGHT, BODY_FAT, EXERCISE)
+
     private val RECORDS: Map<String, KClass<out androidx.health.connect.client.records.Record>> = mapOf(
         STEPS to StepsRecord::class,
         DISTANCE to DistanceRecord::class,
@@ -98,7 +105,7 @@ object HealthConnectDataTypes {
         "心率与血氧" to listOf(HEART_RATE, RESTING_HEART_RATE, BLOOD_PRESSURE, OXYGEN_SATURATION)
     )
 
-    fun supportsWrite(type: String): Boolean = type !in READ_ONLY && RECORDS.containsKey(type)
+    fun supportsWrite(type: String): Boolean = type in WRITABLE_TYPES
 
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> {
         val record = RECORDS[type] ?: return emptySet()

@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FastingRules
 import com.qingji.app.ui.components.HintBox
+import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
@@ -74,6 +75,18 @@ fun FastingScreen(
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { vm.setOngoingNotification(true) }
+    var showNotifyRationale by remember { mutableStateOf(false) }
+    if (showNotifyRationale) {
+        PermissionRationaleDialog(
+            title = "用通知显示断食进度",
+            body = "只用来在通知栏常驻显示断食进度和结束提醒，不发广告、不推送无关内容。不授权也能正常断食，只是通知栏看不到进度。",
+            onDismiss = { showNotifyRationale = false },
+            onConfirm = {
+                showNotifyRationale = false
+                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        )
+    }
 
     // v1.0.3：今天是否在生效周期内（1..7，周一=1）
     val fastingDays = settings.fastingDays
@@ -163,7 +176,7 @@ fun FastingScreen(
                             Manifest.permission.POST_NOTIFICATIONS
                         ) != PackageManager.PERMISSION_GRANTED
                     if (needsPermission) {
-                        notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        showNotifyRationale = true
                     } else {
                         vm.setOngoingNotification(enabled)
                     }

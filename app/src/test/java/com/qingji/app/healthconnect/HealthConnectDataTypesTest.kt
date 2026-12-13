@@ -11,7 +11,12 @@ class HealthConnectDataTypesTest {
             assertTrue(type, HealthConnectDataTypes.permissionsFor(type, false).isNotEmpty())
         }
         assertFalse(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.HEART_RATE))
-        assertTrue(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.STEPS))
+        // 只读不写的类型不申请写权限（清单也不声明），写回真正用到的才申请
+        assertFalse(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.STEPS))
+        assertFalse(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.SLEEP))
+        assertFalse(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.HEIGHT))
+        assertTrue(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.NUTRITION))
+        assertTrue(HealthConnectDataTypes.supportsWrite(HealthConnectDataTypes.EXERCISE))
     }
 
     @Test
