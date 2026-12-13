@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -156,13 +159,9 @@ fun SwipeToRevealDelete(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            // 删除红底直接画在容器上（不只靠 matchParentSize 子层）：
-            // 内容左移露出的右侧条带必然是实红，不会再出现「滑开了却一片空白」。
-            // Settled 时内容卡片（不透明底）整行盖住，红底不可见。
-            .background(
-                if (softStyle) DeleteActionBg else Color(0xFFD64545),
-                RoundedCornerShape(cornerRadius)
-            )
+            // 容器只铺卡片底色：删除按钮是内嵌圆角胶囊（参考 iOS 邮件/微信
+            // 左滑操作），不再整块实红贴边，胶囊与内容、卡片边缘都留呼吸感。
+            .background(CardWhite, RoundedCornerShape(cornerRadius))
             .clip(RoundedCornerShape(cornerRadius))
     ) {
         // ---------- 底层：删除区（固定，不参与内容测量） ----------
@@ -170,10 +169,6 @@ fun SwipeToRevealDelete(
             modifier = Modifier
                 .matchParentSize()
                 .testTag("swipe_delete_action")
-                .background(
-                    if (softStyle) DeleteActionBg else Color(0xFFD64545),
-                    RoundedCornerShape(cornerRadius)
-                )
                 // 未展开时从无障碍语义树移除：既不被朗读到隐藏的「删除」，
                 // 也让 UI 测试能用节点是否存在判断是否展开。
                 .then(if (!revealed) Modifier.clearAndSetSemantics {} else Modifier)
@@ -195,22 +190,33 @@ fun SwipeToRevealDelete(
                         val scale = 0.85f + 0.15f * progress
                         scaleX = scale
                         scaleY = scale
-                    },
+                    }
+                    // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
+                    .padding(start = 6.dp, top = 5.dp, end = 5.dp, bottom = 5.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                lerp(DeleteActionBg, Color.White, 0.14f),
+                                DeleteActionBg
+                            )
+                        )
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = "删除",
-                    tint = if (softStyle) DeleteActionIcon else Color.White,
-                    modifier = if (softStyle) Modifier.size(22.dp) else Modifier
+                    tint = DeleteActionIcon,
+                    modifier = Modifier.size(20.dp)
                 )
-                Spacer(Modifier.height(if (softStyle) 4.dp else 2.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = s("删除"),
-                    fontSize = if (softStyle) 12.sp else 14.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (softStyle) DeleteActionText else Color.White
+                    color = DeleteActionText
                 )
             }
         }
@@ -226,6 +232,7 @@ fun SwipeToRevealDelete(
                 // 白底必须在 graphicsLayer 之后（层内）：修饰符链外层先绘制，
                 // background 若写在 graphicsLayer 之前则不随平移，整行白底会
                 // 遮罩住右侧露出的红色删除区（真机反馈左滑无删除按钮根因）。
+                .clip(RoundedCornerShape(cornerRadius))
                 .background(CardWhite)
         ) {
             content()

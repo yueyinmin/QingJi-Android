@@ -386,4 +386,16 @@ class SwipeToRevealDeleteUiTest {
         assertTrue("找不到前景 graphicsLayer", layerIndex >= 0)
         assertTrue("前景白底必须写在 graphicsLayer 之后（层内）", bgIndex > layerIndex)
     }
+
+    @Test
+    fun `删除按钮是内嵌圆角胶囊不是贴边整块红`() {
+        val candidates = listOf(
+            File("src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt"),
+            File("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
+        )
+        val source = candidates.first { it.exists() }.readText()
+        assertTrue(source.contains(".padding(start = 6.dp, top = 5.dp, end = 5.dp, bottom = 5.dp)"))
+        assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
+        assertTrue(source.contains("Brush.verticalGradient"))
+    }
 }
