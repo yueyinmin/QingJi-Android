@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -99,6 +100,10 @@ fun MoodDiaryContent(
      */
     month: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
+    /** 自动活动标签（饮食/训练/睡眠按天汇总），由 DiaryViewModel 提供。 */
+    activityByDate: Map<LocalDate, DiaryRules.DayActivity> = emptyMap(),
+    /** 两点完成快捷心情：选五档 + 点记下。 */
+    onQuickMood: (Int) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier
 ) {
@@ -121,7 +126,7 @@ fun MoodDiaryContent(
     val dateColors = remember(month, ratingByDate) {
         ratingByDate
             .filterKeys { YearMonth.from(it) == month }
-            .mapValues { (date, rating) -> moodColor(DiaryRules.level(rating)) }
+            .mapValues { (date, rating) -> moodPixelColor(rating) }
     }
 
     Box(modifier = modifier.fillMaxSize().background(PageBackground)) {
@@ -131,6 +136,46 @@ fun MoodDiaryContent(
                 .verticalScroll(scrollState)
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
+            Spacer(Modifier.height(12.dp))
+
+            // ---------- 两点完成：选五档心情 → 点记下，活动标签自动关联 ----------
+            val today = com.qingji.app.domain.AppClock.today()
+            val todayRating = ratingByDate[today] ?: 0
+            var picked by remember(todayRating) { mutableStateOf(todayRating) }
+            SectionCard {
+                Text(s("今天心情"), fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(10.dp))
+                Row(modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    val faces = listOf("😖", "🙁", "😐", "🙂", "😄")
+                    (1..5).forEach { rating ->
+                        val selected = picked == rating
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) QingJiGreenLight else PageBackground)
+                                .clickable { picked = rating }
+                                .padding(vertical = 8.dp)
+                        ) {
+                            Text(faces[rating - 1], fontSize = 22.sp)
+                            Text(s(DiaryRules.moodLabelKey(rating)),
+                                fontSize = TextSizes.Tiny,
+                                color = if (selected) QingJiGreen else TextSecondary)
+                        }
+                    }
+                }
+                ActivityTagRow(activityByDate[today])
+                DiaryRules.moodAdviceKey(picked, activityByDate[today])?.let { advice ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(s(advice), fontSize = TextSizes.Caption, color = TextSecondary)
+                }
+                Spacer(Modifier.height(10.dp))
+                DiaryPrimaryButton(
+                    if (todayRating > 0) s("更新今天心情") else s("记下心情")
+                ) { if (picked in 1..5) onQuickMood(picked) }
+            }
             Spacer(Modifier.height(12.dp))
 
             // 与训练日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
@@ -166,9 +211,9 @@ fun MoodDiaryContent(
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                MoodLegend(s("低"), QingJiGreenLight)
-                MoodLegend(s("中"), QingJiGreen.copy(alpha = 0.55f))
-                MoodLegend(s("高"), QingJiGreen)
+                (1..5).forEach { rating ->
+                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
+                }
             }
             Spacer(Modifier.height(12.dp))
 
@@ -227,6 +272,7 @@ fun MoodDiaryContent(
                             Spacer(Modifier.size(8.dp))
                             Text(moodLabel(diary.rating), fontSize = TextSizes.Caption, color = QingJiGreen)
                         }
+                        ActivityTagRow(activityByDate[diary.date])
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { detailDate = diary.date }) {
                                 Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen)
@@ -269,6 +315,7 @@ fun MoodDiaryContent(
                         Text(moodLabel(d.rating) + "  " + "★".repeat(d.rating.coerceIn(0, 5)),
                             fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold, color = QingJiGreen)
+                        ActivityTagRow(activityByDate[d.date])
                         Spacer(Modifier.height(6.dp))
                         Text(d.content.ifBlank { s("（没写内容）") },
                             fontSize = TextSizes.Body, color = TextPrimary, lineHeight = 21.sp)
@@ -310,20 +357,43 @@ private fun MoodLegend(label: String, color: Color) {
     }
 }
 
-private fun moodColor(level: Int): Color = when (level) {
-    DiaryRules.LEVEL_LOW -> QingJiGreenLight
-    DiaryRules.LEVEL_MID -> QingJiGreen.copy(alpha = 0.55f)
-    DiaryRules.LEVEL_HIGH -> QingJiGreen
+/** 像素月历五色：1 红 → 5 绿，一天一格看全月心情。 */
+private fun moodPixelColor(rating: Int): Color = when (rating) {
+    1 -> Color(0xFFD64545)
+    2 -> Color(0xFFF0A04B)
+    3 -> Color(0xFFF2D16B)
+    4 -> QingJiGreen.copy(alpha = 0.55f)
+    5 -> QingJiGreen
     else -> DividerColor
 }
 
 @Composable
-private fun moodLabel(rating: Int): String = when {
-    rating <= 0 -> s("未评分")
-    rating <= 2 -> s("有点糟")
-    rating == 3 -> s("一般")
-    rating == 4 -> s("不错")
-    else -> s("很好")
+private fun moodLabel(rating: Int): String = s(DiaryRules.moodLabelKey(rating))
+
+/** 自动活动标签行：复用现有淡底芯片样式，饮食/训练/睡眠有记录才显示。 */
+@Composable
+private fun ActivityTagRow(activity: DiaryRules.DayActivity?) {
+    val tags = DiaryRules.activityTags(activity)
+    if (tags.isEmpty() || activity == null) return
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tags.forEach { tag ->
+            val text = when (tag) {
+                DiaryRules.ActivityTag.FOOD -> "${s("饮食")} ${activity.foodKcal} ${s("千卡")}"
+                DiaryRules.ActivityTag.EXERCISE -> "${s("训练")} ${activity.exerciseMinutes} ${s("分钟")}"
+                DiaryRules.ActivityTag.SLEEP -> {
+                    val min = activity.sleepMinutes ?: 0
+                    "${s("睡眠")} ${min / 60}h${min % 60}m"
+                }
+            }
+            Text(
+                text = text, fontSize = TextSizes.Tiny, color = QingJiGreen,
+                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenLight)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
+        }
+    }
 }
 
 /** 从今天往回数，连续有记录的天数；今天没写就从昨天算起。 */

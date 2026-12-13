@@ -92,6 +92,7 @@ fun DiaryScreen(
     privacyVm: DiaryPrivacyViewModel? = null
 ) {
     val diaries by vm.diaries.collectAsState()
+    val activityByDate by vm.activityByDate.collectAsState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
@@ -232,6 +233,8 @@ fun DiaryScreen(
                     onRequestDelete = { pendingDelete = it },
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
+                    activityByDate = activityByDate,
+                    onQuickMood = { vm.quickMood(it) },
                     scrollState = scrollState
                 )
             }
@@ -292,6 +295,8 @@ fun DiaryScreen(
                     onRequestDelete = { pendingDelete = it },
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
+                    activityByDate = activityByDate,
+                    onQuickMood = { vm.quickMood(it) },
                     scrollState = scrollState
                 )
             }

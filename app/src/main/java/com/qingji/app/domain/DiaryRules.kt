@@ -67,6 +67,45 @@ object DiaryRules {
         )
     }
 
+
+    /** 五档心情（Daylio 式两点完成）：1 很糟 … 5 很好，文案 key 走 i18n。 */
+    val MOOD_LABEL_KEYS = listOf("很糟", "有点糟", "一般", "不错", "很好")
+
+    fun moodLabelKey(rating: Int): String =
+        if (rating in 1..5) MOOD_LABEL_KEYS[rating - 1] else "未评分"
+
+    /** 当天自动活动汇总：由饮食/训练/睡眠记录生成标签，用户不用手选。null = 无记录，不等于没做。 */
+    data class DayActivity(
+        val foodKcal: Int? = null,
+        val exerciseMinutes: Int? = null,
+        val sleepMinutes: Int? = null
+    ) {
+        val hasAny: Boolean get() = foodKcal != null || exerciseMinutes != null || sleepMinutes != null
+    }
+
+    enum class ActivityTag { FOOD, EXERCISE, SLEEP }
+
+    fun activityTags(activity: DayActivity?): List<ActivityTag> {
+        if (activity == null) return emptyList()
+        return buildList {
+            if (activity.foodKcal != null) add(ActivityTag.FOOD)
+            if (activity.exerciseMinutes != null) add(ActivityTag.EXERCISE)
+            if (activity.sleepMinutes != null) add(ActivityTag.SLEEP)
+        }
+    }
+
+    /**
+     * 心情本地小建议 key（非医疗）：只给生活方式层面的下一步，
+     * 不诊断、不归因。低心情优先散步/补蛋白，睡眠明显不足优先早睡。
+     */
+    fun moodAdviceKey(rating: Int, activity: DayActivity?): String? = when {
+        rating in 1..2 -> "心情低时先散步10分钟、下一餐补足蛋白，别靠饿肚子惩罚自己"
+        activity?.sleepMinutes != null && activity.sleepMinutes < 360 ->
+            "昨晚睡眠偏少，今天食欲可能更旺，提前备好高蛋白加餐并尽量早睡"
+        rating == 3 -> "心情一般也算数，记下今天一件小事就好"
+        else -> null
+    }
+
     /** 编辑页的摘要：空内容时用日期兜底，列表里不至于一片空白。 */
     fun previewText(content: String, date: LocalDate): String =
         content.trim().ifBlank { "${date.monthValue}月${date.dayOfMonth}日 · 没写内容" }

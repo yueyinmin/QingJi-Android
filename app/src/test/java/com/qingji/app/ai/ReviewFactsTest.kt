@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.entity.Diary
 import com.qingji.app.data.local.entity.ExerciseLog
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.UserProfile
@@ -127,5 +128,28 @@ class ReviewFactsTest {
             assertTrue(rule.contains("核对"))
         }
         assertTrue(AiPromptLayers.REVIEW_RULE.contains("proposals 必须为空数组"))
+    }
+
+    @Test
+    fun `复盘事实含心情与睡眠且不硬归因`() = runBlocking {
+        db.diaryDao().save(Diary(date = today, rating = 2, mood = "有点糟"))
+        db.diaryDao().save(Diary(date = today.minusDays(1), rating = 5, mood = "很好"))
+        db.foodLogDao().insert(FoodLog(date = today, mealType = "dinner",
+            foodName = "面条", grams = 400.0, kcal = 900.0, proteinG = 20.0, carbG = 100.0, fatG = 30.0))
+        db.foodLogDao().insert(FoodLog(date = today.minusDays(1), mealType = "dinner",
+            foodName = "米饭", grams = 200.0, kcal = 500.0, proteinG = 15.0, carbG = 70.0, fatG = 10.0))
+
+        val daily = repo.buildDailyFacts(today)
+        assertTrue(daily.contains("心情评分 2/5"))
+        assertTrue(daily.contains("不做医疗判断"))
+
+        val weekly = repo.buildWeeklyFacts()
+        assertTrue(weekly.contains("心情汇总"))
+        assertTrue(weekly.contains("伴随现象，不代表因果"))
+
+        listOf(AiPrompts.ANALYSIS_RULE, AiPromptLayers.REVIEW_RULE).forEach { rule ->
+            assertTrue(rule.contains("心情维度"))
+            assertTrue(rule.contains("不做心理或医疗诊断"))
+        }
     }
 }

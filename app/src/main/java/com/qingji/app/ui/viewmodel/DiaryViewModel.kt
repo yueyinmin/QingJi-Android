@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qingji.app.data.local.entity.Diary
 import com.qingji.app.data.repository.QingJiRepository
+import com.qingji.app.data.repository.SleepRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.DiaryRules
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,39 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     ) { list, mode ->
         DiaryRules.sort(list, mode, { it.date }, { it.updatedAt }, { it.rating })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * 自动活动标签数据：近一年饮食/训练/睡眠按天汇总，
+     * 心情卡上直接显示，不用用户手选活动（Daylio 的活动标签在这里自动生成）。
+     */
+    val activityByDate: StateFlow<Map<java.time.LocalDate, DiaryRules.DayActivity>> = run {
+        val today = AppClock.today()
+        val from = today.minusDays(364)
+        combine(
+            repo.observeFoodRange(from, today),
+            repo.observeExerciseRange(from, today),
+            SleepRepository(app).observeRange(from, today)
+        ) { foods, exercises, sleeps ->
+            val foodByDay = foods.groupBy { it.date }
+                .mapValues { e -> e.value.sumOf { it.kcal }.toInt() }
+            val exByDay = exercises.groupBy { it.date }
+                .mapValues { e -> e.value.sumOf { it.minutes } }
+            val sleepByDay = sleeps.groupBy { it.date }
+                .mapValues { e -> e.value.sumOf { it.durationMinutes } }
+            (foodByDay.keys + exByDay.keys + sleepByDay.keys).associateWith { day ->
+                DiaryRules.DayActivity(
+                    foodKcal = foodByDay[day],
+                    exerciseMinutes = exByDay[day],
+                    sleepMinutes = sleepByDay[day]
+                )
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }
+
+    /** 两点完成：选五档心情即存今天，不强迫写正文。 */
+    fun quickMood(rating: Int) {
+        viewModelScope.launch { repo.recordMoodRating(AppClock.today(), rating) }
+    }
 
     /** 快捷按钮「水」：日记页也能直接记一杯。 */
     fun addWater(ml: Int) {

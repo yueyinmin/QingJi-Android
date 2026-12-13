@@ -1850,6 +1850,10 @@ class QingJiRepository(
         if (exercises.isEmpty()) missing += "运动"
         if (latestWeight == null) missing += "体重"
         val trendDays = trendFood.map { it.date }.distinct().size
+        val dayDiaries = db.diaryDao().observeRange(date, date).first()
+        val dayMood = dayDiaries.maxByOrNull { it.updatedAt }
+        val daySleepMin = db.sleepDao().findRange(date.toString(), date.toString())
+            .sumOf { it.durationMinutes }.takeIf { it > 0 }
         return buildString {
             append("【${if (isToday) "今日复盘" else "历史复盘"}】分析日期：$date（$dayLabel）。")
             append(profileFacts(profile, latestWeight?.weightKg, date))
@@ -1881,6 +1885,13 @@ class QingJiRepository(
                 append("；睡眠=").append(hc.sleepMinutes)
                 append("分钟。该汇总独立保存，不与其他运动消耗重复累计。")
             }
+            if (dayMood != null && (dayMood.rating > 0 || dayMood.mood.isNotBlank())) {
+                append("【心情】${dayLabel}心情评分 ${dayMood.rating}/5（${dayMood.mood.ifBlank { com.qingji.app.domain.DiaryRules.moodLabelKey(dayMood.rating) }}）。")
+                append("心情会影响食欲与坚持度：解读时在风险与注意/小行动里给一条生活方式建议（如散步、补蛋白、早睡），不做医疗判断、不把单日心情与摄入硬归因。")
+            } else {
+                append("【心情】${dayLabel}无心情记录（不代表心情好坏）。")
+            }
+            append(daySleepMin?.let { "睡眠记录 ${it} 分钟。" } ?: "睡眠无记录（不代表没睡）。")
             if (missing.isNotEmpty()) {
                 append("【数据缺失】以下项目该日无记录：${missing.joinToString("、")}。")
                 append("无记录只代表没有记录，绝不能解读为用户没有吃/没有喝/没有运动/体重没变化。")
@@ -1907,6 +1918,11 @@ class QingJiRepository(
         val waterByDay = waters.groupBy { it.date }.mapValues { e -> e.value.sumOf { it.ml } }
         val exerciseByDay = exercises.groupBy { it.date }
         val weightByDay = weights.associateBy { it.date }
+        val weekDiaries = db.diaryDao().observeRange(from, today).first()
+        val moodByDay = weekDiaries.groupBy { it.date }
+            .mapValues { (_, list) -> list.maxByOrNull { it.updatedAt } }
+        val sleepByDay = db.sleepDao().findRange(from.toString(), today.toString())
+            .groupBy { it.date }.mapValues { e -> e.value.sumOf { it.durationMinutes } }
         val days = (0..6).map { from.plusDays(it.toLong()) }
         val foodDays = days.filter { foodByDay[it]?.isNotEmpty() == true }
         val total = logs.sumOf { it.kcal }
@@ -1941,12 +1957,33 @@ class QingJiRepository(
                     append("合计${dayEx.sumOf { it.kcal }.toInt()}千卡；")
                 }
                 append(weightByDay[day]?.let { "体重 ${fmt1(it.weightKg)}kg" } ?: "体重无记录")
+                append("；")
+                val mood = moodByDay[day]
+                append(if (mood != null && mood.rating > 0) "心情 ${mood.rating}/5" else "心情无记录")
+                append("；")
+                append(sleepByDay[day]?.let { "睡眠 ${it}分钟" } ?: "睡眠无记录")
                 append("。")
             }
             append("\n【本周汇总】有饮食记录 ${foodDays.size}/7 天，总摄入 ${total.toInt()}千卡，")
             append("记录日平均 $average 千卡（目标 ${profile?.dailyKcalGoal ?: 0}千卡/天，当前配置）；")
             append("运动共 ${exercises.size} 次、${exercises.sumOf { it.minutes }}分钟、${exercises.sumOf { it.kcal }.toInt()}千卡；")
             append("最常吃：$topFoods。")
+            val moodDays = days.mapNotNull { d -> moodByDay[d]?.rating?.takeIf { it > 0 }?.let { d to it } }
+            if (moodDays.isNotEmpty()) {
+                append("【心情汇总】有心情记录 ${moodDays.size}/7 天，平均 ${fmt1(moodDays.map { it.second }.average())}/5。")
+                val lowKcal = moodDays.filter { it.second <= 2 }
+                    .mapNotNull { (d, _) -> foodByDay[d]?.sumOf { it.kcal } }
+                val okKcal = moodDays.filter { it.second >= 4 }
+                    .mapNotNull { (d, _) -> foodByDay[d]?.sumOf { it.kcal } }
+                if (lowKcal.isNotEmpty() && okKcal.isNotEmpty()) {
+                    append("低心情日记录摄入平均 ${(lowKcal.average()).toInt()}千卡、好心情日 ${(okKcal.average()).toInt()}千卡，")
+                    append("这只是记录中的伴随现象，不代表因果；解读时给一条应对低心情/睡眠不足时食欲的生活方式建议（如提前备高蛋白加餐、散步、早睡），不做医疗判断。")
+                } else {
+                    append("心情与摄入的伴随关系数据不足，不要硬下结论；可给一条低心情时防暴食的生活方式小建议。")
+                }
+            } else {
+                append("【心情汇总】本周无心情记录，不要推断心情好坏。")
+            }
             append("【数据缺失】饮食无记录日期：${missingDates { foodByDay[it]?.isNotEmpty() == true }}；")
             append("饮水无记录日期：${missingDates { waterByDay.containsKey(it) }}；")
             append("运动无记录日期：${missingDates { exerciseByDay[it]?.isNotEmpty() == true }}；")
@@ -1992,6 +2029,19 @@ class QingJiRepository(
         val latest = dao.findLatestByDate(date)
         if (latest != null) dao.save(latest.copy(mood = mood, updatedAt = System.currentTimeMillis()))
         else dao.save(Diary(date = date, mood = mood))
+    }
+
+    /** 两点完成快捷心情：选五档之一即存当天最新一篇（没有则新建），不强迫写正文。 */
+    suspend fun recordMoodRating(date: java.time.LocalDate, rating: Int) {
+        val safe = rating.coerceIn(1, 5)
+        val label = com.qingji.app.domain.DiaryRules.moodLabelKey(safe)
+        val dao = db.diaryDao()
+        val latest = dao.findLatestByDate(date)
+        if (latest != null) {
+            dao.save(latest.copy(rating = safe, mood = label, updatedAt = System.currentTimeMillis()))
+        } else {
+            dao.save(Diary(date = date, rating = safe, mood = label))
+        }
     }
 
     suspend fun clearAllDiaries() = db.diaryDao().clearAll()

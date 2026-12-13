@@ -75,4 +75,25 @@ class DiaryRulesTest {
         assertTrue(DiaryRules.previewText("", today).contains("11月7日"))
         assertEquals("今天 不错", DiaryRules.previewText("今天\n不错", today))
     }
+
+    @Test
+    fun `五档心情标签与自动活动标签`() {
+        assertEquals("很糟", DiaryRules.moodLabelKey(1))
+        assertEquals("很好", DiaryRules.moodLabelKey(5))
+        assertEquals("未评分", DiaryRules.moodLabelKey(0))
+        val activity = DiaryRules.DayActivity(foodKcal = 1800, exerciseMinutes = 30, sleepMinutes = 420)
+        assertEquals(3, DiaryRules.activityTags(activity).size)
+        assertTrue(DiaryRules.activityTags(null).isEmpty())
+        assertTrue(DiaryRules.activityTags(DiaryRules.DayActivity()).isEmpty())
+    }
+
+    @Test
+    fun `心情建议非医疗且低心情优先`() {
+        assertTrue(DiaryRules.moodAdviceKey(1, null)!!.contains("散步"))
+        assertTrue(
+            DiaryRules.moodAdviceKey(4, DiaryRules.DayActivity(sleepMinutes = 300))!!
+                .contains("早睡")
+        )
+        assertEquals(null, DiaryRules.moodAdviceKey(5, DiaryRules.DayActivity(sleepMinutes = 480)))
+    }
 }
