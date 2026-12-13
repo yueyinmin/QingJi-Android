@@ -70,6 +70,10 @@ class ContextBuilder(
                 append(truncate(health, maxSummaryChars)).append("\n\n")
             }
             append(memoryBlock).append("\n\n")
+            // 上下文压缩摘要：早期轮次压成一条系统上下文，最近轮次仍以原文跟在后面。
+            request.historySummary?.trim()?.takeUnless { it.isBlank() }?.let { summaryText ->
+                append(truncate(summaryText, HistoryCompactor.SUMMARY_MAX_CHARS)).append("\n\n")
+            }
             append(com.qingji.app.domain.ai.AiPromptLayers.OUTPUT_SCHEMA)
         }.trim()
 

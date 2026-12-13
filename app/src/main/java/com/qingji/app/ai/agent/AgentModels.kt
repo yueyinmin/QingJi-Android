@@ -56,7 +56,12 @@ data class AgentRequest(
      * 以前每轮只发 system+当前问题，「那昨天呢」「改成 200 克」模型看不到上文，
      * 体感就是没记忆、答非所问。只带最近 8 条、单条截断，控制 token。
      */
-    val history: List<ChatTurn> = emptyList()
+    val history: List<ChatTurn> = emptyList(),
+    /**
+     * 上下文压缩：早期轮次的本地规则摘要，作为一条系统上下文注入。
+     * 只进本次请求，不落库、不写业务数据；null = 未触发压缩。
+     */
+    val historySummary: String? = null
 )
 
 /** 一轮历史对话。role 只用 user / assistant。 */
