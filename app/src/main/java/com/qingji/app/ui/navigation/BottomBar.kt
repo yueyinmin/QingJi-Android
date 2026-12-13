@@ -331,7 +331,7 @@ fun QingJiFloatingDockShell(content: @Composable () -> Unit) {
  * 三条通道没有任何共享状态，所以「图标 / 文字 / 选中背景动画不同步」从结构上不可能发生。
  */
 /**
- * 共享悬浮 Dock 核心：胶囊滑动、长按拖动预选、松手吸附、按压/预选反馈全在这里。
+ * 共享悬浮 Dock 核心：胶囊滑动、长按拖动预选、松手吸附、按压反馈全在这里。
  * 主界面（四 tab + 记一笔）与食物库（三 tab + 收藏）都走这一份，
  * 特效、长按阈值、滑动手感天然一致，不再各写一套。
  *
@@ -512,10 +512,9 @@ fun QingJiFloatingDockSlots(
                         labelVisible = expandedIndex == i && !dragging,
                         // 高亮跟拖动预览：只影响配色和图标缩放，不影响布局
                         highlighted = (if (previewIndex >= 0) previewIndex else activeIndex) == i,
-                        // 按压 / 预选两种临时反馈都和图标在同一个 Composable 里绘制，
-                        // 由同一帧的同一组状态驱动 —— 不会再出现「图标已选中、背景还是灰色」。
+                        // 拖动预选只靠外层跟手胶囊表达，不再在槽位上叠一层深色选中底，
+                        // 否则胶囊与槽位底色深浅不一，看起来像两个选中标志。
                         pressed = pressedIndex == i && !dragging,
-                        preview = dragging && previewIndex == i && i != activeIndex,
                         labelFontSize = labelFontSize,
                         pillContent = pillContent,
                         onClick = {
@@ -552,7 +551,7 @@ fun QingJiFloatingDockSlots(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         suppressClick = true
                         dragging = true
-                        pressedIndex = -1   // 进入拖动后改由 preview 表达，按压态不再叠加
+                        pressedIndex = -1   // 进入拖动后只留跟手胶囊，按压态不再叠加
                         // 布局进度此刻是冻结值（拖动期间不写 selIndex），
                         // 所以命中分段和屏幕上的图标位置完全一致，不会出现「按着 A 跳到 B」。
                         val frozen = selIndex.value
@@ -755,8 +754,6 @@ private fun FloatingTabItem(
     highlighted: Boolean,
     /** 手指刚按下、还没进入拖动：很轻的按压反馈。 */
     pressed: Boolean,
-    /** 拖动中经过且不是当前页：明确的预选反馈，刻意区别于最终选中的宽胶囊。 */
-    preview: Boolean,
     labelFontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     pillContent: Color,
     onClick: () -> Unit
@@ -787,20 +784,14 @@ private fun FloatingTabItem(
             .clickable(interactionSource = interaction, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        // 按压 / 预选背景和图标在**同一个组件、同一帧**里绘制：
-        // 旧版只有图标 tint 跟着 previewIndex 变，胶囊还在做交叉淡变，
-        // 于是出现「图标已经选中、背景还是灰色」的不同步。
-        // 预选用半透明浅色小底、按压用更淡的灰底，最终选中仍是外层宽胶囊，
-        // 三种状态视觉上互不混淆。
-        if (preview || pressed) {
+        // 只有按下未拖动时画一层很淡的灰色按压底；长按拖动预选不画槽位底色，
+        // 选中标志只剩外层跟手胶囊一层，不再叠出更深的蓝色块。
+        if (pressed) {
             Box(
                 modifier = Modifier
-                    .size(width = if (preview) 54.dp else 46.dp, height = PillHeight)
+                    .size(width = 46.dp, height = PillHeight)
                     .clip(DockPillShape)
-                    .background(
-                        if (preview) pillContent.copy(alpha = 0.20f)
-                        else TextSecondary.copy(alpha = 0.10f)
-                    )
+                    .background(TextSecondary.copy(alpha = 0.10f))
             )
         }
         // 内容始终垂直居中，图标中心不随展开上下移动。
