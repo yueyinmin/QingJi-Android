@@ -80,7 +80,7 @@ class BodyAnalysisEngineTest {
 
         // 83 / 1.75^2 = 27.1 -> 超重
         assertEquals(27.1, result.bmi.value!!, 0.01)
-        assertEquals("略高", result.bmi.category)
+        assertEquals("超重", result.bmi.category)
         assertEquals(BodyTrust.CALCULATED, result.bmi.trust)
     }
 

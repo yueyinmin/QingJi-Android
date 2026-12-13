@@ -186,11 +186,27 @@ private fun BodyFatSummary(display: com.qingji.app.domain.BodyMetricsCalculator.
     }
 }
 
-/** 右栏：BMI 极简渐变半圆轮盘，中心大数字 + 分级标签 */
+/** 右栏：BMI 极简渐变半圆轮盘，中心只留大数字，分级标签在右上角 */
 @Composable
 private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, profileReady: Boolean) {
     val hasData = profileReady && bmi > 0
-    Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = "BMI", fontSize = 11.sp, color = TextSecondary)
+        if (hasData && category.isNotEmpty()) {
+            Text(
+                text = s(category),
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = categoryColor,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(categoryColor.copy(alpha = 0.12f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
     if (!hasData) {
         Text(text = "--", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
@@ -199,7 +215,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
     }
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         MiniBmiGauge(
-            bmi = bmi, categoryColor = categoryColor, category = category,
+            bmi = bmi, categoryColor = categoryColor,
             width = 152.dp, height = 96.dp, showLabels = true
         )
     }
@@ -256,7 +272,7 @@ private fun WeightLossProgressSection(
 
 /**
  * BMI 极简渐变半圆轮盘（定稿）：加粗渐变弧 + 白色圆点标记当前值，
- * 中心大数字 + 分级标签；无刻度、无指针。
+ * 中心只留大数字（分级标签在卡片右上角）；无刻度、无指针。
  * Canvas 绘制 lambda 不是 @Composable，主题色先在 Composable 作用域取好。
  */
 @Composable
@@ -265,9 +281,8 @@ internal fun MiniBmiGauge(
     categoryColor: Color,
     width: androidx.compose.ui.unit.Dp = 152.dp,
     height: androidx.compose.ui.unit.Dp = 96.dp,
-    /** 中心是否显示大数字 + 分级标签 */
-    showLabels: Boolean = true,
-    category: String = ""
+    /** 中心是否显示大数字 */
+    showLabels: Boolean = true
 ) {
     val hasData = bmi > 0
     val thin = QingJiGreen.copy(alpha = 0.35f)
@@ -321,27 +336,13 @@ internal fun MiniBmiGauge(
             }
         }
         if (showLabels) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 26.dp)
-            ) {
-                Text(
-                    text = if (hasData) String.format("%.1f", bmi) else "--",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-                if (hasData && category.isNotEmpty()) {
-                    Text(
-                        text = s(category),
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = categoryColor,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(categoryColor.copy(alpha = 0.12f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-            }
+            Text(
+                text = if (hasData) String.format("%.1f", bmi) else "--",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                modifier = Modifier.padding(top = 36.dp)
+            )
         }
     }
 }
