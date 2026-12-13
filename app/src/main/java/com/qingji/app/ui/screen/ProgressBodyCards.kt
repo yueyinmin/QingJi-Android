@@ -203,6 +203,18 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
             width = 152.dp, height = 96.dp, showLabels = true
         )
     }
+    // 轮盘下小字：健康范围与当前差距，正常范围内直接肯定
+    val gapText = when {
+        bmi < 18.5 -> s("还差 ") + String.format("%.1f", 18.5 - bmi)
+        bmi > 24.0 -> s("还差 ") + String.format("%.1f", bmi - 24.0)
+        else -> s("已在健康范围")
+    }
+    Text(
+        text = s("健康范围") + " 18.5–24 · " + gapText,
+        fontSize = 10.sp, color = TextSecondary,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+    )
 }
 
 /** 底部：减重进度（百分比 / 进度条 / 还差多少） */

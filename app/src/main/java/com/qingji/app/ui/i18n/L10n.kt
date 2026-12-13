@@ -1568,6 +1568,8 @@ private val EN: Map<String, String> = mapOf(
     "饮食 · 近 30 天" to "Food · last 30 days",
     "饮食日记已隐藏" to "Food diary hidden",
     "偏瘦" to "Underweight",
+    "健康范围" to "Healthy range",
+    "已在健康范围" to "In healthy range",
     "超重" to "Overweight",
     "肥胖" to "Obese",
     "近一周" to "Week",
