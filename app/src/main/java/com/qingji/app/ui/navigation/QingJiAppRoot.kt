@@ -533,6 +533,8 @@ fun QingJiAppRoot(
                     composable(QingJiTab.Progress.route) {
                         // 运动日记统一账本口径：训练场次由 trainingVm 提供
                         val trainingSessions by trainingVm.sessions.collectAsState()
+                        val trainingWorkoutExercises by trainingVm.allWorkoutExercises.collectAsState()
+                        val trainingWorkoutCardio by trainingVm.allWorkoutCardio.collectAsState()
                         ProgressScreen(
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
@@ -554,6 +556,8 @@ fun QingJiAppRoot(
                                 }
                             },
                             trainingSessions = trainingSessions,
+                            trainingWorkoutExercises = trainingWorkoutExercises,
+                            trainingWorkoutCardio = trainingWorkoutCardio,
                             onEditTrainingSession = { session ->
                                 trainingVm.editSession(session.uuid) {
                                     navController.navigate(QingJiRoutes.TrainingActive)

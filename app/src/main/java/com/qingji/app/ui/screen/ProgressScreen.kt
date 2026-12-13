@@ -83,6 +83,9 @@ fun ProgressScreen(
     onEditExercise: (com.qingji.app.data.local.entity.ExerciseLog) -> Unit = {},
     /** 统一账本：训练场次（Root 从 trainingVm.sessions 传入）与对应编辑/删除回调 */
     trainingSessions: List<com.qingji.app.data.local.entity.WorkoutSession> = emptyList(),
+    /** 场次动作明细：运动日记展开看具体动作（Root 从 trainingVm 传入，与首页近7天同源） */
+    trainingWorkoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise> = emptyList(),
+    trainingWorkoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail> = emptyList(),
     onEditTrainingSession: (com.qingji.app.data.local.entity.WorkoutSession) -> Unit = {},
     onDeleteTrainingSession: (String) -> Unit = {},
     /** P1：睡眠日记卡空态的「去记录」直达睡眠页 */
@@ -292,6 +295,8 @@ fun ProgressScreen(
                         foodLogs = diaryFoods,
                         exerciseLedger = exerciseLedger,
                         exerciseSessions = trainingSessions,
+                        workoutExercises = trainingWorkoutExercises,
+                        workoutCardio = trainingWorkoutCardio,
                         diaryDate = diaryDate
                     ),
                     actions = ProgressCardActions(

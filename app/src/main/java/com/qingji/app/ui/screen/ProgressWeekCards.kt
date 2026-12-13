@@ -510,41 +510,12 @@ fun ExerciseWeekCard(
                     ) { Text(text = "×", fontSize = 14.sp, color = TextSecondary) }
                 }
                 if (row.sessionUuid != null && expandedSession == row.sessionUuid) {
-                    val items = workoutExercises.filter { it.sessionUuid == row.sessionUuid }
-                        .sortedBy { it.orderInSession }
-                    val cardioItems = workoutCardio.filter { it.sessionUuid == row.sessionUuid }
-                        .sortedBy { it.orderInSession }
-                    val repsLabel = s("次")
-                    val secLabel = s("秒")
-                    Column(modifier = Modifier.padding(start = 36.dp, bottom = 6.dp)) {
-                        if (items.isEmpty() && cardioItems.isEmpty()) {
-                            Text(s("暂无动作明细"), fontSize = 11.sp, color = TextSecondary)
-                        }
-                        cardioItems.forEach { item ->
-                            val mins = item.durationSeconds / 60
-                            val dist = item.distanceMeters?.takeIf { it > 0 }
-                                ?.let { " · ${"%.2f".format(it / 1000.0)} km" } ?: ""
-                            Text(
-                                text = "· ${item.exerciseNameSnapshot}  $mins ${s("分钟")}$dist",
-                                fontSize = 11.sp, color = TextSecondary
-                            )
-                        }
-                        items.forEach { item ->
-                            val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)
-                            val setText = if (sets.isEmpty()) "" else sets.joinToString(" · ") { set ->
-                                buildString {
-                                    if (set.weightKg > 0) append("${set.weightKg}kg×")
-                                    append("${set.reps} $repsLabel")
-                                    set.durationSec?.let { append(" ${it} $secLabel") }
-                                }
-                            }
-                            Text(
-                                text = "· ${item.exerciseNameSnapshot}" +
-                                    if (setText.isNotBlank()) "  $setText" else "",
-                                fontSize = 11.sp, color = TextSecondary
-                            )
-                        }
-                    }
+                    SessionExerciseDetail(
+                        sessionUuid = row.sessionUuid,
+                        workoutExercises = workoutExercises,
+                        workoutCardio = workoutCardio,
+                        modifier = Modifier.padding(start = 36.dp, bottom = 6.dp)
+                    )
                 }
             }
             if (visibleDetails.size > 3) {
@@ -556,6 +527,56 @@ fun ExerciseWeekCard(
                         .padding(vertical = 6.dp)
                 )
             }
+        }
+    }
+}
+
+
+/**
+ * 训练场次动作明细：首页近7天消耗与进展页运动日记共用同一展开实现。
+ * 力量动作逐组展示重量×次数（或秒数），有氧明细展示分钟与距离；
+ * 场次里没有明细时明说「暂无动作明细」，不留空白让人猜。
+ */
+@Composable
+internal fun SessionExerciseDetail(
+    sessionUuid: String,
+    workoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise>,
+    workoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail>,
+    modifier: Modifier = Modifier
+) {
+    val items = workoutExercises.filter { it.sessionUuid == sessionUuid }
+        .sortedBy { it.orderInSession }
+    val cardioItems = workoutCardio.filter { it.sessionUuid == sessionUuid }
+        .sortedBy { it.orderInSession }
+    val repsLabel = s("次")
+    val secLabel = s("秒")
+    Column(modifier = modifier) {
+        if (items.isEmpty() && cardioItems.isEmpty()) {
+            Text(s("暂无动作明细"), fontSize = 11.sp, color = TextSecondary)
+        }
+        cardioItems.forEach { item ->
+            val mins = item.durationSeconds / 60
+            val dist = item.distanceMeters?.takeIf { it > 0 }
+                ?.let { " · ${"%.2f".format(it / 1000.0)} km" } ?: ""
+            Text(
+                text = "· ${item.exerciseNameSnapshot}  $mins ${s("分钟")}$dist",
+                fontSize = 11.sp, color = TextSecondary
+            )
+        }
+        items.forEach { item ->
+            val sets = com.qingji.app.domain.TrainingMath.decodeSets(item.setsJson)
+            val setText = if (sets.isEmpty()) "" else sets.joinToString(" · ") { set ->
+                buildString {
+                    if (set.weightKg > 0) append("${set.weightKg}kg×")
+                    append("${set.reps} $repsLabel")
+                    set.durationSec?.let { append(" ${it} $secLabel") }
+                }
+            }
+            Text(
+                text = "· ${item.exerciseNameSnapshot}" +
+                    if (setText.isNotBlank()) "  $setText" else "",
+                fontSize = 11.sp, color = TextSecondary
+            )
         }
     }
 }

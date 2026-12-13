@@ -1552,6 +1552,7 @@ private val EN: Map<String, String> = mapOf(
     "日均蛋白" to "Avg protein",
     "暂不支持" to "Not supported yet",
     "暂无动作明细" to "No exercise details yet",
+    "动作明细" to "Exercises",
     "更新" to "Update",
     "最近一次：" to "Latest: ",
     "点两张照片就能并排对比" to "Tap two photos to compare them side by side",
