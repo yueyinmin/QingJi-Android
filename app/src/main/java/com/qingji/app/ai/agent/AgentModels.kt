@@ -58,7 +58,7 @@ data class AgentRequest(
      */
     val history: List<ChatTurn> = emptyList(),
     /**
-     * 上下文压缩：早期轮次的本地规则摘要，作为一条系统上下文注入。
+     * 上下文压缩：早期轮次的本地规则摘要，作为一条带分隔标记的 user 级上下文注入（P1-4，不进 system）。
      * 只进本次请求，不落库、不写业务数据；null = 未触发压缩。
      */
     val historySummary: String? = null

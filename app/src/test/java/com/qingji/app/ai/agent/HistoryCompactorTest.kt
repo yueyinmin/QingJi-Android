@@ -62,7 +62,7 @@ class HistoryCompactorTest {
     }
 
     @Test
-    fun `摘要注入系统上下文且不冒充用户发言`() {
+    fun `摘要以user级上下文注入且不进system`() {
         val compacted = HistoryCompactor.compact(turns(20))
         val request = AgentRequest(
             config = AiConfig(id = 1),
@@ -74,12 +74,17 @@ class HistoryCompactorTest {
             historySummary = compacted.summary
         )
         val messages = ContextBuilder().build(request, emptyList()).messages
-        val system = messages.first().parts.filterIsInstance<AiContentPart.Text>()
-            .joinToString("") { it.text }
-        assertTrue(system.contains("早期对话摘要"))
-        assertTrue(system.contains("不得当作精确事实"))
-        // system + 最近原文 + 本轮问题
-        assertEquals(1 + HistoryCompactor.RECENT_KEEP + 1, messages.size)
+        fun textOf(m: com.qingji.app.data.remote.ai.AiMessage) =
+            m.parts.filterIsInstance<AiContentPart.Text>().joinToString("") { it.text }
+        // P1-4：摘要不进 system，用户原话不提升为系统指令
+        assertFalse(textOf(messages.first()).contains("早期对话摘要"))
+        val past = messages[1]
+        assertEquals("user", past.role)
+        assertTrue(textOf(past).contains("【过去保存的信息·开始】"))
+        assertTrue(textOf(past).contains("早期对话摘要"))
+        assertTrue(textOf(past).contains("不得当作精确事实"))
+        // system + 过去信息(user) + 最近原文 + 本轮问题，历史顺序不变
+        assertEquals(1 + 1 + HistoryCompactor.RECENT_KEEP + 1, messages.size)
     }
 
     @Test

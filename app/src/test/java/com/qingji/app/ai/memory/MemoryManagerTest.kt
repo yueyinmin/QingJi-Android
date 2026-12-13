@@ -404,4 +404,73 @@ class MemoryManagerTest {
         assertEquals(a, b)
         assertFalse(a == c)
     }
+
+    // ---------- P1-4：按问题意图/内容检索，忌口记忆读得出 ----------
+
+    @Test
+    fun `忌口记忆在饮食问题时可检索`() = runTest {
+        val store = FakeStore()
+        MemoryManager.captureExplicit(store, "记住我不吃香菜", "msg-1", now = now)
+        MemoryManager.captureExplicit(store, "记住我周六练腿", "msg-2", now = now + 10)
+
+        // 此前按页面 context（首页）检索永远选不到 NUTRITION；现在按问题内容选。
+        val injection = MemoryManager.retrieveForQuestion(store, "晚餐吃什么好？", now = now + 20)
+        assertTrue(injection.notes.any { it.text == "我不吃香菜" })
+        assertFalse(injection.notes.any { it.text.contains("练腿") })
+    }
+
+    @Test
+    fun `报菜名记录意图与附图都带忌口记忆`() = runTest {
+        val store = FakeStore()
+        MemoryManager.captureExplicit(store, "记住我不吃香菜", "msg-1", now = now)
+
+        // 裸菜名本身没有饮食词，靠记录意图（FOOD_LOG 域 + FOOD_LOG_ADD）入选
+        val byAction = MemoryManager.retrieveForQuestion(
+            store, "海陆空三鲜包给我记一下",
+            intentDomains = setOf("FOOD_LOG"),
+            proposedActions = setOf("FOOD_LOG_ADD"),
+            now = now + 10
+        )
+        assertTrue(byAction.notes.any { it.text == "我不吃香菜" })
+
+        // 餐食照片问题可能只有一句「这是什么」，靠附图标记入选
+        val byImage = MemoryManager.retrieveForQuestion(
+            store, "这是什么", hasImage = true, now = now + 10
+        )
+        assertTrue(byImage.notes.any { it.text == "我不吃香菜" })
+    }
+
+    @Test
+    fun `纯闲聊不注入饮食记忆训练问题不注入忌口`() = runTest {
+        val store = FakeStore()
+        MemoryManager.captureExplicit(store, "记住我不吃香菜", "msg-1", now = now)
+        MemoryManager.captureExplicit(store, "记住我周六练腿", "msg-2", now = now + 10)
+
+        val chat = MemoryManager.retrieveForQuestion(store, "你好，今天心情不错", now = now + 20)
+        assertFalse(chat.notes.any { it.text == "我不吃香菜" })
+
+        val training = MemoryManager.retrieveForQuestion(
+            store, "今天训练怎么安排？",
+            intentDomains = setOf("TRAINING_PLAN"),
+            now = now + 20
+        )
+        assertTrue(training.notes.any { it.text.contains("练腿") })
+        assertFalse(training.notes.any { it.text == "我不吃香菜" })
+    }
+
+    @Test
+    fun `饮食问题时忌口不被常驻偏好挤出预算`() = runTest {
+        val store = FakeStore()
+        MemoryManager.captureExplicit(store, "记住我不吃香菜", "msg-0", now = now)
+        repeat(8) { index ->
+            MemoryManager.captureExplicit(
+                store, "记住偏好$index 号记录方式保持每天坚持写下来",
+                "msg-p$index", now = now + 100 + index
+            )
+        }
+        val injection = MemoryManager.retrieveForQuestion(
+            store, "午餐吃什么？", now = now + 200, maxItems = 3
+        )
+        assertEquals("我不吃香菜", injection.notes.first().text)
+    }
 }

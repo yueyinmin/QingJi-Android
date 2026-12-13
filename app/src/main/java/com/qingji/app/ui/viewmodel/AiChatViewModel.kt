@@ -1571,9 +1571,6 @@ class AiChatViewModel private constructor(
         question: String,
         context: String
     ): AgentRequest {
-        // 阶段 I：按页面上下文取少量相关记忆；记忆读取失败不影响回答主流程
-        val memories = runCatching { MemoryManager.retrieve(memoryStore, context).notes }
-            .getOrDefault(emptyList())
         // 阶段 D：额度与「当前日期」始终用实际调用当天；事实材料用复盘的目标日期。
         // 历史复盘要读 dataDate 那天的记录，不能把今天的摘要当那天的证据。
         val factsDate = AiAnalysisLauncher.targetDate(context) ?: date
@@ -1586,7 +1583,25 @@ class AiChatViewModel private constructor(
             )
         }.getOrNull() ?: HealthIntent.CHAT
         val intent = healthIntent.toAiIntent()
-        // 上下文压缩：旧轮次压成一条系统摘要，最近轮次保留原文，总长封顶。
+        // P1-4：按本轮问题意图/内容取少量相关记忆，不再按页面入口选类别
+        // （入口文本不含饮食词，忌口类 NUTRITION 记忆此前永远注入不了）。
+        // 复盘入口补 REPORT 域，跨域记忆一起看；附餐食图同样带忌口。
+        // 记忆读取失败不影响回答主流程。
+        val memories = runCatching {
+            MemoryManager.retrieveForQuestion(
+                store = memoryStore,
+                question = question,
+                intentDomains = healthIntent.domains.map { it.name }.toSet() +
+                    if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) {
+                        setOf("REPORT")
+                    } else {
+                        emptySet()
+                    },
+                proposedActions = healthIntent.proposedActions,
+                hasImage = pendingImageBase64 != null
+            ).notes
+        }.getOrDefault(emptyList())
+        // 上下文压缩：旧轮次压成一条摘要（user 级上下文注入），最近轮次保留原文，总长封顶。
         val compacted = compactedHistory(question)
         if (compacted.stillOverLimit) {
             _uiState.update { it.copy(showNewConversationHint = true) }

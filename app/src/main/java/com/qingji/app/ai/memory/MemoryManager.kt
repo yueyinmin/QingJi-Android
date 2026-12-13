@@ -245,10 +245,57 @@ object MemoryManager {
         now: Long = System.currentTimeMillis(),
         maxItems: Int = MAX_INJECT_ITEMS,
         maxChars: Int = MAX_INJECT_CHARS
+    ): MemoryInjection = retrieveByCategories(store, categoriesFor(taskKey), emptyList(), now, maxItems, maxChars)
+
+    /**
+     * P1-4：按本轮问题意图/内容检索，而不是按页面入口。
+     * 此前用页面 context（首页/统计页/记一笔…）选类别，入口文本永远不含
+     * 「饮食/吃/食物」，NUTRITION 类别从不入选，「我不吃香菜」存得进读不出。
+     * 现在：问题含饮食相关内容、命中饮食域、带记录饮食意图或附餐食图片时
+     * 必含 NUTRITION；偏好类常驻少量（仍受条数/字数预算约束）。
+     *
+     * @param intentDomains HealthIntent 域名的集合（字符串，避免规则层耦合编排层类型）
+     * @param proposedActions 本轮可生成的提案类型（如 FOOD_LOG_ADD）
+     * @param hasImage 本轮附图（餐食照片识别同样要带忌口记忆）
+     */
+    suspend fun retrieveForQuestion(
+        store: MemoryStore,
+        question: String,
+        intentDomains: Set<String> = emptySet(),
+        proposedActions: Set<String> = emptySet(),
+        hasImage: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+        maxItems: Int = MAX_INJECT_ITEMS,
+        maxChars: Int = MAX_INJECT_CHARS
     ): MemoryInjection {
-        val categories = categoriesFor(taskKey)
+        val categories = categoriesForQuestion(question, intentDomains, proposedActions, hasImage)
+        // 与本轮最相关的类别排前面，避免常驻偏好把忌口挤出条数预算。
+        val priority = when {
+            MemoryCategory.NUTRITION in categories && MemoryCategory.TRAINING in categories ->
+                listOf(MemoryCategory.NUTRITION, MemoryCategory.TRAINING, MemoryCategory.PREFERENCE)
+            MemoryCategory.NUTRITION in categories ->
+                listOf(MemoryCategory.NUTRITION, MemoryCategory.PREFERENCE)
+            MemoryCategory.TRAINING in categories ->
+                listOf(MemoryCategory.TRAINING, MemoryCategory.GOAL, MemoryCategory.PREFERENCE)
+            else -> listOf(MemoryCategory.PREFERENCE)
+        }
+        return retrieveByCategories(store, categories, priority, now, maxItems, maxChars)
+    }
+
+    private suspend fun retrieveByCategories(
+        store: MemoryStore,
+        categories: Set<MemoryCategory>,
+        priority: List<MemoryCategory>,
+        now: Long,
+        maxItems: Int,
+        maxChars: Int
+    ): MemoryInjection {
         val candidates = store.activeByCategories(categories, maxItems * 3)
             .filter { it.isUsable(now) }
+            .sortedBy { record ->
+                val index = priority.indexOf(record.category)
+                if (index >= 0) index else priority.size
+            }
 
         val notes = mutableListOf<MemoryNote>()
         var chars = 0
@@ -276,6 +323,60 @@ object MemoryManager {
         }
 
         return MemoryInjection(notes = notes, truncated = truncated)
+    }
+
+    private val DIET_DOMAINS = setOf("FOOD_LOG", "NUTRITION_TARGET", "FOOD_LIBRARY")
+    private val TRAINING_DOMAINS = setOf("TRAINING", "TRAINING_PLAN")
+
+    /** 问题内容里的饮食信号：报菜名/问吃法/忌口过敏都算，不依赖页面入口。 */
+    private val DIET_QUESTION_HINTS = listOf(
+        "吃", "喝", "饮食", "食物", "菜", "饭", "餐", "忌口", "过敏", "乳糖",
+        "蛋白", "碳水", "脂肪", "热量", "卡路里", "营养", "零食", "咖啡",
+        "外卖", "夜宵", "加餐", "食材", "食谱", "配餐", "diet", "nutrition", "meal", "food"
+    )
+
+    private val TRAINING_QUESTION_HINTS = listOf(
+        "训练", "运动", "健身", "练", "跑步", "有氧", "力量", "深蹲", "卧推",
+        "training", "workout"
+    )
+
+    private val GOAL_QUESTION_HINTS = listOf(
+        "体重", "身体", "体脂", "围度", "目标", "减脂", "增肌", "body", "progress", "weight"
+    )
+
+    /**
+     * 问题 → 相关类别。偏好/推断常驻少量；其余按意图域与问题内容叠加，
+     * 跨域问题（复盘、问偏好）多给，纯闲聊只给常驻+目标，不把训练记忆塞进饮食问题。
+     */
+    fun categoriesForQuestion(
+        question: String,
+        intentDomains: Set<String> = emptySet(),
+        proposedActions: Set<String> = emptySet(),
+        hasImage: Boolean = false
+    ): Set<MemoryCategory> {
+        val q = question.lowercase()
+        val categories = mutableSetOf(MemoryCategory.PREFERENCE, MemoryCategory.INFERENCE)
+        val diet = hasImage ||
+            "FOOD_LOG_ADD" in proposedActions ||
+            intentDomains.any { it in DIET_DOMAINS } ||
+            DIET_QUESTION_HINTS.any { q.contains(it) }
+        if (diet) categories += MemoryCategory.NUTRITION
+        val training = intentDomains.any { it in TRAINING_DOMAINS } ||
+            TRAINING_QUESTION_HINTS.any { q.contains(it) }
+        if (training) categories += MemoryCategory.TRAINING
+        // 复盘/问「你记得我什么」要跨域看：饮食+训练+目标都相关。
+        if (intentDomains.any { it == "REPORT" || it == "MEMORY" }) {
+            categories += MemoryCategory.NUTRITION
+            categories += MemoryCategory.TRAINING
+        }
+        if (training || diet && "NUTRITION_TARGET" in intentDomains ||
+            intentDomains.any { it in setOf("WEIGHT", "BODY", "GOAL", "REPORT", "MEMORY") } ||
+            GOAL_QUESTION_HINTS.any { q.contains(it) }
+        ) {
+            categories += MemoryCategory.GOAL
+        }
+        if (categories.size == 2) categories += MemoryCategory.GOAL
+        return categories
     }
 
     /** 任务 → 相关类别。宁可少给，也别把训练记忆塞进饮食问题里。 */
