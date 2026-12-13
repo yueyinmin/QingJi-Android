@@ -1,7 +1,15 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,14 +27,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -317,6 +329,11 @@ fun QuickWaterSheet(
  * 一周日期条：参考吃有数的样式 —— 没选中的是虚线圆圈，选中那天
  * 变成主题浅色的圆角方块，下面带一颗主题色小点。
  * 颜色全部取主题色，切换主题时一起变。
+ *
+ * 左右滑切换周（形态不变只加滑动）：右滑上一周、左滑下一周（不超今天），
+ * 选中日保持同一星期几；想看上周不用再打开日期选择器。
+ * 手势在日期条上消费掉，不会误触发一级页面左右滑切 Tab（子组件优先，
+ * 与 Root 滑动切页同一约定）；点选某天照旧。
  */
 @Composable
 internal fun DateStrip(
@@ -335,79 +352,143 @@ internal fun DateStrip(
     val selectedText = QingJiGreenDark
     val dotColor = QingJiGreen
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        weekLabels.forEachIndexed { index, label ->
-            val date = monday.plusDays(index.toLong())
-            val selected = date == state.date
-            val isFuture = date.isAfter(today)
+    // 与 Root 一级页面左右滑同一触发口径：拖满 72dp，或 28dp 内 260ms 快滑。
+    val density = LocalDensity.current
+    val triggerPx = with(density) { 72.dp.toPx() }
+    val flickPx = with(density) { 28.dp.toPx() }
+    // 手势回调里读最新日期/回调，避免 pointerInput 因日期变化重启丢手势。
+    val currentDate by rememberUpdatedState(state.date)
+    val currentOnSelect by rememberUpdatedState(onSelect)
 
-            Column(
-                modifier = Modifier
-                    // 固定宽度：个位数（8）和两位数（18）原本宽度不同，
-                    // 翻周时会左右抽动，固定住就不抖了
-                    .width(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !isFuture) { onSelect(date) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    color = when {
-                        isFuture -> DividerColor
-                        selected -> selectedText
-                        else -> TextSecondary
+    AnimatedContent(
+        targetState = monday,
+        transitionSpec = {
+            // 翻到下一周新周从右进、旧周向左出；上一周反之。只滑 1/3 宽 + 淡变，
+            // 不整条横移，避免与页面背景叠出撕裂感。
+            val forward = targetState.isAfter(initialState)
+            (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 } +
+                fadeIn(tween(220))) togetherWith
+                (slideOutHorizontally(tween(220)) { if (forward) -it / 3 else it / 3 } +
+                    fadeOut(tween(160)))
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .pointerInput(triggerPx, flickPx) {
+                var total = 0f
+                var startedAt = 0L
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        total = 0f
+                        startedAt = System.currentTimeMillis()
+                    },
+                    onDragCancel = { total = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        total += dragAmount
+                        // 消费掉横滑：Root 的切 Tab 手势不会再启动，
+                        // 日期格子的点击也会被取消，不会滑完顺手选中某天。
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val elapsed = System.currentTimeMillis() - startedAt
+                        val passed = kotlin.math.abs(total) >= triggerPx ||
+                            (kotlin.math.abs(total) >= flickPx && elapsed <= 260)
+                        if (passed) {
+                            // 右滑看上一周，左滑看下一周。
+                            val weeks = if (total > 0) -1 else 1
+                            shiftedWeekDate(currentDate, AppClock.today(), weeks)
+                                ?.let { currentOnSelect(it) }
+                        }
                     }
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(
+            },
+        label = "dateStripWeek"
+    ) { weekMonday ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            weekLabels.forEachIndexed { index, label ->
+                val date = weekMonday.plusDays(index.toLong())
+                val selected = date == state.date
+                val isFuture = date.isAfter(today)
+
+                Column(
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (selected) selectedBg else Color.Transparent)
-                        .then(
-                            if (selected) {
-                                Modifier
-                            } else {
-                                Modifier.drawBehind {
-                                    drawCircle(
-                                        color = dashColor,
-                                        radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                        style = Stroke(
-                                            width = 1.2.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(
-                                                floatArrayOf(6f, 5f)
-                                            )
-                                        )
-                                    )
-                                }
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
+                        // 固定宽度：个位数（8）和两位数（18）原本宽度不同，
+                        // 翻周时会左右抽动，固定住就不抖了
+                        .width(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !isFuture) { onSelect(date) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "${date.dayOfMonth}",
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        text = label,
+                        fontSize = 11.sp,
                         color = when {
                             isFuture -> DividerColor
                             selected -> selectedText
-                            else -> TextPrimary
+                            else -> TextSecondary
                         }
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (selected) selectedBg else Color.Transparent)
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                } else {
+                                    Modifier.drawBehind {
+                                        drawCircle(
+                                            color = dashColor,
+                                            radius = (size.minDimension - 2.dp.toPx()) / 2,
+                                            style = Stroke(
+                                                width = 1.2.dp.toPx(),
+                                                pathEffect = PathEffect.dashPathEffect(
+                                                    floatArrayOf(6f, 5f)
+                                                )
+                                            )
+                                        )
+                                    }
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${date.dayOfMonth}",
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = when {
+                                isFuture -> DividerColor
+                                selected -> selectedText
+                                else -> TextPrimary
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(if (selected) dotColor else Color.Transparent)
+                    )
                 }
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) dotColor else Color.Transparent)
-                )
             }
         }
     }
+}
+
+/**
+ * 左右滑翻周的目标日期：保持同一星期几。
+ * 上一周恒可去；下一周不超今天（未来日期本就不可选），
+ * 已在今天再左滑返回 null，原地不动。
+ */
+internal fun shiftedWeekDate(date: LocalDate, today: LocalDate, weeks: Int): LocalDate? {
+    val target = date.plusWeeks(weeks.toLong())
+    val clamped = if (target.isAfter(today)) today else target
+    return if (clamped == date) null else clamped
 }
