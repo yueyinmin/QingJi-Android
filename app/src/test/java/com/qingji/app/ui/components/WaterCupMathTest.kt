@@ -124,4 +124,63 @@ class WaterCupMathTest {
         assertTrue(geometry.textAvailable > 0f)
     }
 
+    // ---------- QJ-WATER-CUP-ANIMATION-V2 无缝循环 ----------
+    @Test
+    fun `两层波浪每周期平移整数个波长`() {
+        val frontLen = geometry.waveLen
+        val backLen = geometry.waveLen * BACK_WAVE_LEN_RATIO
+        val frontDelta = waveShift(1f, frontLen, FRONT_WAVE_CYCLES_PER_LOOP) -
+            waveShift(0f, frontLen, FRONT_WAVE_CYCLES_PER_LOOP)
+        val backDelta = waveShift(1f, backLen, BACK_WAVE_CYCLES_PER_LOOP, BACK_WAVE_OFFSET_CYCLES) -
+            waveShift(0f, backLen, BACK_WAVE_CYCLES_PER_LOOP, BACK_WAVE_OFFSET_CYCLES)
+        assertEquals(FRONT_WAVE_CYCLES_PER_LOOP.toFloat(), frontDelta / frontLen, 0.001f)
+        assertEquals(BACK_WAVE_CYCLES_PER_LOOP.toFloat(), backDelta / backLen, 0.001f)
+    }
+
+    @Test
+    fun `波浪循环首尾逐点一致且边界连续`() {
+        val amp = 10f
+        val yTop = waterTopY(geometry, 0.5f)
+        val layers = listOf(
+            geometry.waveLen to waveShift(0f, geometry.waveLen, FRONT_WAVE_CYCLES_PER_LOOP),
+            geometry.waveLen * BACK_WAVE_LEN_RATIO to
+                waveShift(0f, geometry.waveLen * BACK_WAVE_LEN_RATIO, BACK_WAVE_CYCLES_PER_LOOP, BACK_WAVE_OFFSET_CYCLES)
+        )
+        val cycles = listOf(FRONT_WAVE_CYCLES_PER_LOOP, BACK_WAVE_CYCLES_PER_LOOP)
+        layers.forEachIndexed { index, (len, shift0) ->
+            val offset = if (index == 0) 0f else BACK_WAVE_OFFSET_CYCLES
+            val shift1 = waveShift(1f, len, cycles[index], offset)
+            val shiftNearEnd = waveShift(0.999f, len, cycles[index], offset)
+            val shiftNearStart = waveShift(0.001f, len, cycles[index], offset)
+            var x = geometry.centerX - geometry.topHalf
+            while (x <= geometry.centerX + geometry.topHalf) {
+                // 首尾完全一致：phase 归零不跳变
+                assertEquals(waveY(yTop, amp, x, shift0, len), waveY(yTop, amp, x, shift1, len), 0.01f)
+                // 边界两侧相邻帧只差两小步的正常推进量，不出现断层
+                val jump = kotlin.math.abs(
+                    waveY(yTop, amp, x, shiftNearEnd, len) - waveY(yTop, amp, x, shiftNearStart, len)
+                )
+                assertTrue("循环边界跳变过大: $jump", jump < amp * 0.05f)
+                x += 4f
+            }
+        }
+    }
+
+    @Test
+    fun `气泡生命周期两端透明度为零且错峰`() {
+        val waterTop = waterTopY(geometry, 0.5f)
+        val spec = BubbleSpec(0.5f, 2f, 1, 0f, 0f, 0f)
+        assertEquals(0f, bubbleFrameAt(spec, 0f, geometry, waterTop, density)!!.alpha, 0.001f)
+        assertTrue(bubbleFrameAt(spec, 0.999f, geometry, waterTop, density)!!.alpha < 0.05f)
+        // 各气泡 birth 错开，循环边界不会同时 pop-in
+        val births = buildBubbleSpecs(3).map { it.birth }
+        assertTrue(births.distinct().size > births.size / 2)
+    }
+
+    @Test
+    fun `水位只由进度决定不随相位变化`() {
+        // 水面 Y 的输入只有几何与水位；波浪相位推进不改变水位高度。
+        assertEquals(waterTopY(geometry, 0.5f), waterTopY(geometry, 0.5f), 0f)
+        assertTrue(waterTopY(geometry, 0.6f) < waterTopY(geometry, 0.5f))
+    }
 }

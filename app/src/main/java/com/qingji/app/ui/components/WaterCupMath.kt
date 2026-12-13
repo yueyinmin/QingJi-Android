@@ -108,9 +108,33 @@ internal fun safeAmplitude(raw: Float, geometry: CupGeometry): Float =
 internal fun waterTopY(geometry: CupGeometry, level: Float): Float =
     geometry.bottom - (geometry.bottom - geometry.top) * safeLevel(level)
 
+/**
+ * QJ-WATER-CUP-ANIMATION-V2：波浪层参数。
+ * 无缝循环的充要条件：一个 phase 周期（0→1）内波浪平移量必须是波长的整数倍，
+ * 否则 phase 归零瞬间波峰相位跳变。旧后层平移 1.18*waveLen、波长 0.85*waveLen，
+ * 比值 1.388 非整数，归零时跳约 0.39 个周期——这就是循环断点的根因。
+ * 前层旧参数（平移 1*waveLen / 波长 waveLen）恰为 1 周期，本来无缝。
+ * 后层改为每周期平移自身一个波长（略慢于前层，形成景深视差），
+ * 初始相位偏移保留旧值 0.35*waveLen = 0.35/0.85 个后层波长，视觉不变。
+ */
+internal const val FRONT_WAVE_CYCLES_PER_LOOP = 1
+internal const val BACK_WAVE_CYCLES_PER_LOOP = 1
+internal const val BACK_WAVE_LEN_RATIO = 0.85f
+internal const val BACK_WAVE_OFFSET_CYCLES = 0.35f / BACK_WAVE_LEN_RATIO
+
+/** 波浪平移量：phase∈[0,1] 时平移 cyclesPerLoop 个整波长，首尾视觉完全一致。 */
+internal fun waveShift(phase: Float, len: Float, cyclesPerLoop: Int, offsetCycles: Float = 0f): Float {
+    require(cyclesPerLoop > 0) { "cyclesPerLoop 必须为正整数，否则循环接缝跳变" }
+    return len * (phase * cyclesPerLoop + offsetCycles)
+}
+
 /** 正弦波上某点的 Y（与旧实现同一公式，供单测与绘制共用）。 */
-internal fun waveY(yTop: Float, amplitude: Float, x: Float, shift: Float, len: Float): Float =
-    yTop + amplitude * sin(((x + shift) / len) * 2.0 * PI).toFloat()
+internal fun waveY(yTop: Float, amplitude: Float, x: Float, shift: Float, len: Float): Float {
+    // 先对周期取模再算 sin，避免 shift 累积时浮点精度劣化。
+    val cycles = (x + shift) / len
+    val fraction = cycles - kotlin.math.floor(cycles)
+    return yTop + amplitude * sin(fraction * 2.0 * PI).toFloat()
+}
 
 /** 气泡规格：种子固定、生命周期参数确定，可预生成一次复用。 */
 internal data class BubbleSpec(
@@ -172,8 +196,9 @@ internal fun bubbleFrameAt(
     val travel = (geometry.bottom - waterTop - radius).coerceAtLeast(0f)
     if (travel <= 0f) return null
     val y = geometry.bottom - cycle * travel
-    // 接近水面（cycle→1）淡出，避免在水面接缝突然消失
-    val alpha = if (cycle > 0.86f) ((1f - cycle) / 0.14f).coerceIn(0f, 1f) else 1f
+    // 生命周期两端都淡入/淡出：杯底生成时不突然 pop-in，水面消失时不硬切。
+    // 气泡各自 birth 错开，不会在循环边界同时出现/消失。
+    val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f)
     // 杯壁内半宽随高度线性收窄；摆幅再留出一个半径 + 描边余量
     val t = ((geometry.bottom - y) / (geometry.bottom - geometry.top)).coerceIn(0f, 1f)
     val innerHalf = geometry.bottomHalf + (geometry.topHalf - geometry.bottomHalf) * t

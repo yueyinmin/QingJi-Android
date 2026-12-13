@@ -18,8 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -112,7 +110,8 @@ fun WaterCup(
     // ---------- 水位弹簧（P1） ----------
     // levelReady：首帧 snap 落在当前水位，避免切 Tab 回来从 0 涨一遍。
     var levelReady by remember { mutableStateOf(false) }
-    val levelRaw by animateFloatAsState(
+    // 只持有 State 本体，水位值在 Canvas 绘制阶段读取，避免逐帧重组整个组件。
+    val levelRawState = animateFloatAsState(
         targetValue = safe,
         animationSpec = if (!animationEnabled || !levelReady) {
             snap()
@@ -124,8 +123,6 @@ fun WaterCup(
         },
         label = "waterLevelRaw"
     )
-    // 绘制/气泡一律用安全值，弹簧超调不会画出杯壁或算出负行程。
-    val levelSafe = safeLevel(levelRaw)
     LaunchedEffect(Unit) { levelReady = true }
 
     // ---------- 整体水面振幅脉冲（P1，非局部涟漪） ----------
@@ -152,17 +149,27 @@ fun WaterCup(
     // ---------- 无限波浪相位：用 Animatable 手动驱动，关闭时真正 stop ----------
     // 不用 rememberInfiniteTransition：那个在开关关闭后仍持续推进 state，
     // 会造成无意义的逐帧重组。Animatable 关闭后停住，绘制帧才真正静止。
+    // 相位只存 Animatable 本体，值在 Canvas 绘制阶段读取（见下方 phase），
+    // 逐帧推进只失效绘制、不重组。phase 0→1 为一个完整周期：
+    // 两层波浪每周期都平移整数个波长、气泡速度为整数倍，
+    // 因此 snap 回 0 时首尾视觉完全一致，无缝衔接（不用 Reverse 掩盖）。
     val wavePhase = remember { Animatable(0f) }
-    var phase by remember { mutableFloatStateOf(0f) }
     // 波浪在当前界面常驻流动；离开界面时组合销毁自然停止，
     // App 退到后台（生命周期非 RESUMED）也暂停，不空转耗电。
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var resumed by remember { mutableStateOf(true) }
+    var resumed by remember {
+        mutableStateOf(
+            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        )
+    }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            resumed = event == androidx.lifecycle.Lifecycle.Event.ON_RESUME ||
-                (resumed && event != androidx.lifecycle.Lifecycle.Event.ON_PAUSE &&
-                    event != androidx.lifecycle.Lifecycle.Event.ON_STOP)
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> resumed = true
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> resumed = false
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -171,12 +178,16 @@ fun WaterCup(
     LaunchedEffect(waveActive) {
         if (waveActive) {
             while (isActive) {
+                // 暂停后从冻结相位续跑到 1，不跳回起点；归零靠整数周期保证无缝。
+                val remaining = (1f - wavePhase.value).coerceIn(0f, 1f)
                 wavePhase.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 2800, easing = LinearEasing)
-                ) { phase = value }
+                    animationSpec = tween(
+                        durationMillis = (2800 * remaining).toInt().coerceAtLeast(1),
+                        easing = LinearEasing
+                    )
+                )
                 wavePhase.snapTo(0f)
-                phase = 0f
             }
         } else {
             wavePhase.stop()
@@ -186,7 +197,7 @@ fun WaterCup(
     // ---------- 点击反馈：按压缩放 + 触觉 ----------
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (pressed && animationEnabled) 0.96f else 1f,
         animationSpec = if (animationEnabled) spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -198,8 +209,8 @@ fun WaterCup(
     Canvas(
         modifier = modifier
             .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
+                scaleX = pressScaleState.value
+                scaleY = pressScaleState.value
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -232,10 +243,15 @@ fun WaterCup(
             close()
         }
 
+        // 绘制阶段读取动画状态：水位由饮水进度弹簧决定（有限动画，不随波浪周期重置），
+        // 相位只驱动波浪平移与气泡生命周期，三层互不带动。
+        val levelSafe = safeLevel(levelRawState.value)
+        val phase = wavePhase.value
         val waterTop = waterTopY(g, levelSafe)
         val amp = safeAmplitude(5.0.dp.toPx() * (1f + 3.2f * pulse.value), g)
-        val shift = phase * g.waveLen
-        val backShift = phase * g.waveLen * 1.18f + g.waveLen * 0.35f
+        val shift = waveShift(phase, g.waveLen, FRONT_WAVE_CYCLES_PER_LOOP)
+        val backWaveLen = g.waveLen * BACK_WAVE_LEN_RATIO
+        val backShift = waveShift(phase, backWaveLen, BACK_WAVE_CYCLES_PER_LOOP, BACK_WAVE_OFFSET_CYCLES)
 
         fun wavePath(yTop: Float, amplitude: Float, sh: Float, len: Float, closeBottom: Boolean): Path {
             val p = Path()
@@ -257,7 +273,7 @@ fun WaterCup(
         clipPath(cupPath) {
             if (levelSafe > 0.02f) {
                 drawPath(
-                    wavePath(waterTop - 2.5.dp.toPx(), amp * 1.15f, backShift, g.waveLen * 0.85f, true),
+                    wavePath(waterTop - 2.5.dp.toPx(), amp * 1.15f, backShift, backWaveLen, true),
                     waterFill.copy(alpha = 0.5f)
                 )
                 drawPath(
