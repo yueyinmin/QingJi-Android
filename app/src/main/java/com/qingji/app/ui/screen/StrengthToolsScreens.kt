@@ -164,7 +164,7 @@ fun OneRepMaxScreen(
             ToolNumberField("次数", s("次"), reps, { reps = it }, "请输入次数")
             if (r > OneRepMax.MAX_REPS) {
                 Spacer(Modifier.height(8.dp))
-                HintText(s("次数超过 30 次误差很大，已按 30 次估算")))
+                HintText(s("次数超过 30 次误差很大，已按 30 次估算"))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -187,7 +187,7 @@ fun OneRepMaxScreen(
                     }
                 }
             } else {
-                HintText(s("输入重量和次数后自动估算，并给出 60%–100% 训练重量")))
+                HintText(s("输入重量和次数后自动估算，并给出 60%–100% 训练重量"))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -202,7 +202,7 @@ fun OneRepMaxScreen(
                     color = TextPrimary
                 )
                 Spacer(Modifier.height(6.dp))
-                HintText(s("AI 会按各动作估算 1RM 给出组数、次数与建议重量，先出候选卡，你确认后才写入计划")))
+                HintText(s("AI 会按各动作估算 1RM 给出组数、次数与建议重量，先出候选卡，你确认后才写入计划"))
                 Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier.clip(RoundedCornerShape(999.dp))
@@ -243,7 +243,7 @@ fun StrengthCurveCard(
         }
         Spacer(Modifier.height(10.dp))
         if (selected == null) {
-            HintText(s("暂无可估算的力量记录（记一次带重量和次数的力量训练后自动出现）")))
+            HintText(s("暂无可估算的力量记录（记一次带重量和次数的力量训练后自动出现）"))
             return@SectionCard
         }
         // 动作切换 chips（最多列 8 个最近练过的动作）
@@ -395,7 +395,7 @@ fun PlateCalculatorScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(12.dp))
         SectionCard {
             if (result == null) {
-                HintText(s("输入目标重量后自动算每侧配片")))
+                HintText(s("输入目标重量后自动算每侧配片"))
             } else {
                 ResultNumber(fmtKg(result.achievedKg) + " kg", s("实际总重量"))
                 Spacer(Modifier.height(4.dp))
@@ -479,10 +479,10 @@ fun NavyBodyFatScreen(
                     s("估算体脂率") + " · " + s(NavyBodyFat.category(female, result).labelZh) + s("区间")
                 )
             } else {
-                HintText(s("填齐围度后自动估算（腰围需大于颈围）")))
+                HintText(s("填齐围度后自动估算（腰围需大于颈围）"))
             }
             Spacer(Modifier.height(6.dp))
-            HintText(s("海军围度法估算，仅供参考，不是医疗测量；围度量法不同结果会有偏差")))
+            HintText(s("海军围度法估算，仅供参考，不是医疗测量；围度量法不同结果会有偏差"))
         }
     }
 }
