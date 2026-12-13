@@ -28,7 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiAgentTaskEntity::class,
         AiAgentTaskProposalEntity::class
     ],
-    version = 6,
+    version = AiDatabase.SCHEMA_VERSION,
     exportSchema = true
 )
 abstract class AiDatabase : RoomDatabase() {
@@ -46,6 +46,9 @@ abstract class AiDatabase : RoomDatabase() {
     abstract fun aiAgentTaskProposalDao(): AiAgentTaskProposalDao
 
     companion object {
+        /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
+        const val SCHEMA_VERSION = 6
+
         /**
          * v1 → v2：只加一张记忆表与三个索引，不动老表。
          * 字段名与 AiMemoryEntity 保持一致，Room 运行时校验靠它。

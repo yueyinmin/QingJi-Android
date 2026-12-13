@@ -3,6 +3,7 @@ package com.qingji.app.data.backup
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.FoodCatalogDatabase
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
@@ -25,6 +26,7 @@ import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /** QJ-NEXT-A：备份 V2 容器、两段式导入、路径重映射与 Zip 安全防护。 */
@@ -68,7 +70,7 @@ class BackupArchiveTest {
             ProgressPhoto(date = LocalDate.of(2026, 1, 2), path = image.absolutePath, note = "test")
         )
 
-        val exported = archive.exportV2().getOrThrow()
+        val exported = archive.exportV2().getOrThrow().file
         val preview = archive.inspectFile(exported).getOrThrow()
         assertTrue(preview.isV2)
         assertTrue(preview.checksumOk)
@@ -105,7 +107,7 @@ class BackupArchiveTest {
             )
         )
 
-        val exported = archive.exportV2().getOrThrow()
+        val exported = archive.exportV2().getOrThrow().file
         val preview = archive.inspectFile(exported).getOrThrow()
         assertTrue(preview.domains.contains("sleep"))
         assertTrue(preview.domains.contains("externalHealthRecords"))
@@ -195,5 +197,64 @@ class BackupArchiveTest {
         assertEquals(2, all.size)
         assertEquals(90.0, all.first { it.date == LocalDate.of(2026, 3, 1) }.weightKg, 0.0)
         assertEquals(70.0, all.first { it.date == LocalDate.of(2026, 3, 2) }.weightKg, 0.0)
+    }
+
+    @Test
+    fun `P1-8 manifest schema读常量且完整导出无警告`() = runBlocking {
+        val report = archive.exportV2().getOrThrow()
+        // 完整导出：既定隐私说明只进 manifest，不算「不完整」警告
+        assertTrue(report.warnings.isEmpty())
+        val manifest = ZipFile(report.file).use { zip ->
+            val entry = zip.getEntry(BackupManifestSpec.MANIFEST_FILE)
+            BackupManifest.fromJson(
+                org.json.JSONObject(zip.getInputStream(entry).readBytes().toString(Charsets.UTF_8))
+            )
+        }
+        assertEquals(AppDatabase.SCHEMA_VERSION, manifest.dbSchemas["main"])
+        assertEquals(AiDatabase.SCHEMA_VERSION, manifest.dbSchemas["ai"])
+        assertEquals(FoodCatalogDatabase.SCHEMA_VERSION, manifest.dbSchemas["catalog"])
+        assertEquals(28, manifest.dbSchemas["main"])
+    }
+
+    @Test
+    fun `P1-8 附件丢失警告进导出报告不只写manifest`() = runBlocking {
+        db.progressPhotoDao().insert(
+            ProgressPhoto(
+                date = LocalDate.of(2026, 1, 3),
+                path = "/nonexistent/qj-p18-missing.jpg",
+                note = "missing"
+            )
+        )
+        val report = archive.exportV2().getOrThrow()
+        assertTrue(
+            "附件丢失必须上 UI（导出报告）",
+            report.warnings.any { it.contains("附件文件已丢失") }
+        )
+        val preview = archive.inspectFile(report.file).getOrThrow()
+        assertTrue(preview.warnings.any { it.contains("附件文件已丢失") })
+    }
+
+    @Test
+    fun `P1-8 AI库读失败导出带警告不静默报成功`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val brokenAiDb = Room.inMemoryDatabaseBuilder(context, AiDatabase::class.java)
+            .allowMainThreadQueries().build()
+        brokenAiDb.close()
+        val brokenArchive = BackupArchive(
+            BackupManager(
+                context,
+                dbOverride = db,
+                aiDbOverride = brokenAiDb,
+                aiSettingWriter = {},
+                widgetRefresher = {}
+            )
+        )
+        val report = brokenArchive.exportV2().getOrThrow()
+        assertTrue(
+            "AI 库读失败必须带警告，实际 warnings=${report.warnings}",
+            report.warnings.any { it.contains("AI 数据读取失败") }
+        )
+        val preview = brokenArchive.inspectFile(report.file).getOrThrow()
+        assertTrue(preview.warnings.any { it.contains("AI 数据读取失败") })
     }
 }

@@ -188,7 +188,7 @@ class Converters {
         // QJ-HEALTH-PLATFORM-V3（Room 26→27）：外部健康记录级存储，旧表一列不动
         ExternalHealthRecordEntity::class
     ],
-    version = 28,
+    version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -248,6 +248,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun aiProposalDao(): AiProposalDao
 
     companion object {
+        /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
+        const val SCHEMA_VERSION = 28
+
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
         private var INSTANCE: AppDatabase? = null

@@ -64,7 +64,7 @@ import com.qingji.app.data.local.entity.TakeawayVariantEntity
         TakeawayStoreScopeEntity::class,
         TakeawayDataSourceEntity::class
     ],
-    version = 5,
+    version = FoodCatalogDatabase.SCHEMA_VERSION,
     exportSchema = true
 )
 abstract class FoodCatalogDatabase : RoomDatabase() {
@@ -75,6 +75,9 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
     abstract fun takeawayDao(): TakeawayCatalogDao
 
     companion object {
+        /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
+        const val SCHEMA_VERSION = 5
+
         /**
          * 数据版本（不是 Room 的 version）。
          * 和 tools/food_import/common.py 的 CATALOG_VERSION 保持一致；

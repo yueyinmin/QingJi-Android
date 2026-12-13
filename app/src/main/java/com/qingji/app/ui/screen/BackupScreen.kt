@@ -81,6 +81,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val message by vm.message.collectAsState()
     val backupPreview by vm.preview.collectAsState()
     val restoreReport by vm.restoreReport.collectAsState()
+    val exportReport by vm.exportReport.collectAsState()
 
     // QJ-NEXT-A：恢复方式默认覆盖，用户可改成合并（只补没有的记录）
     var restoreMode by remember { mutableStateOf(RestoreMode.REPLACE) }
@@ -531,6 +532,18 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 vm.consumePreview()
                 inspectedUri = null
             }
+        )
+    }
+
+    // P1-8：导出不完整（AI 读失败/附件丢失）明示警告，不只弹文件名。
+    exportReport?.let { report ->
+        ConfirmDialog(
+            title = s("导出完成（有警告）"),
+            body = s("备份已导出，但不完整：") + report.file.name + "\n" +
+                report.warnings.joinToString("\n"),
+            confirmText = s("知道了"),
+            onConfirm = { vm.consumeExportReport() },
+            onDismiss = { vm.consumeExportReport() }
         )
     }
 

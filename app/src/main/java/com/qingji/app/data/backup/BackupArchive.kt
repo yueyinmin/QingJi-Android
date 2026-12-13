@@ -3,6 +3,8 @@ package com.qingji.app.data.backup
 import android.net.Uri
 import androidx.room.withTransaction
 import com.qingji.app.data.local.AppDatabase
+import com.qingji.app.data.local.FoodCatalogDatabase
+import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.AppClock
@@ -48,6 +50,12 @@ data class RestoreReport(
     val aiRestored: Boolean
 )
 
+/** P1-8：导出结果。warnings 非空 = 备份不完整，UI 必须明示，不能只弹文件名。 */
+data class ExportReport(
+    val file: File,
+    val warnings: List<String> = emptyList()
+)
+
 private data class AttachmentSource(val domain: String, val path: String)
 private data class Unpacked(val manifest: BackupManifest?, val payload: String?)
 
@@ -76,14 +84,15 @@ internal class BackupArchive(private val manager: BackupManager) {
     // ============================================================
 
     /** 导出 V2：payload.json + manifest.json + 真实附件二进制。 */
-    suspend fun exportV2(): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun exportV2(): Result<ExportReport> = withContext(Dispatchers.IO) {
         runCatching {
-            val payload = manager.exportJsonText().toByteArray(Charsets.UTF_8)
+            val exported = manager.exportJsonWithWarnings()
+            val payload = exported.text.toByteArray(Charsets.UTF_8)
             val staging = File(stagingBase(), "export_${UUID.randomUUID()}")
             staging.mkdirs()
             val attachmentsDir = File(staging, BackupManifestSpec.ATTACHMENTS_ROOT).apply { mkdirs() }
 
-            val warnings = mutableListOf<String>()
+            val warnings = exported.warnings.toMutableList()
             val sources = mutableListOf<AttachmentSource>()
             fun add(path: String?, domain: String) {
                 if (!path.isNullOrBlank()) sources += AttachmentSource(domain, path)
@@ -128,7 +137,11 @@ internal class BackupArchive(private val manager: BackupManager) {
             val manifest = BackupManifest(
                 appVersionName = com.qingji.app.BuildConfig.VERSION_NAME,
                 appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE,
-                dbSchemas = mapOf("main" to 27, "ai" to 6, "catalog" to 5),
+                dbSchemas = mapOf(
+                    "main" to AppDatabase.SCHEMA_VERSION,
+                    "ai" to AiDatabase.SCHEMA_VERSION,
+                    "catalog" to FoodCatalogDatabase.SCHEMA_VERSION
+                ),
                 createdAt = Instant.now().toString(),
                 exportedDomains = listOf(
                     "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
@@ -164,7 +177,9 @@ internal class BackupArchive(private val manager: BackupManager) {
             }
             if (!tmpOut.renameTo(out)) { tmpOut.copyTo(out, overwrite = true); tmpOut.delete() }
             staging.deleteRecursively()
-            out
+            // warnings 只含「不完整」项（AI 读失败/附件丢失或超限）；
+            // 「AI 聊天附件未打包」是既定隐私策略、导出页已明示，只写 manifest 不弹警告。
+            ExportReport(out, warnings)
         }
     }
 

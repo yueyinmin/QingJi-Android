@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.qingji.app.data.backup.BackupArchive
 import com.qingji.app.data.backup.BackupManager
 import com.qingji.app.data.backup.BackupPreview
+import com.qingji.app.data.backup.ExportReport
 import com.qingji.app.data.backup.RestoreMode
 import com.qingji.app.data.backup.RestoreReport
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val _preview = MutableStateFlow<BackupPreview?>(null)
     val preview: StateFlow<BackupPreview?> = _preview.asStateFlow()
 
+    /** P1-8：导出不完整时的报告（含警告），UI 弹对话框明示；完整导出为 null。 */
+    private val _exportReport = MutableStateFlow<ExportReport?>(null)
+    val exportReport: StateFlow<ExportReport?> = _exportReport.asStateFlow()
+
     /** QJ-NEXT-A：V2 导入结果（含告警），与旧版一句话摘要区分开。 */
     private val _restoreReport = MutableStateFlow<RestoreReport?>(null)
     val restoreReport: StateFlow<RestoreReport?> = _restoreReport.asStateFlow()
@@ -75,6 +80,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumePreview() {
         _preview.value = null
+    }
+
+    fun consumeExportReport() {
+        _exportReport.value = null
     }
 
     fun consumeRestoreReport() {
@@ -88,9 +97,14 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         _busy.value = true
         viewModelScope.launch {
             archive.exportV2()
-                .onSuccess { file ->
-                    _lastFile.value = file
-                    _message.value = UiMessage(sNow("已导出：") + (file.name))
+                .onSuccess { report ->
+                    _lastFile.value = report.file
+                    if (report.warnings.isEmpty()) {
+                        _message.value = UiMessage(sNow("已导出：") + (report.file.name))
+                    } else {
+                        // P1-8：不完整不许只弹文件名报成功，警告上对话框。
+                        _exportReport.value = report
+                    }
                 }
                 .onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false

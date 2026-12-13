@@ -42,6 +42,15 @@ internal data class RestoreSideEffects(
     val aiActiveProviderId: Int? = null
 )
 
+/**
+ * P1-8：导出 JSON 的结果。warnings 是「这份备份不完整」的原因（如 AI 库读失败），
+ * 必须一路传到导出 UI，不能只记日志后仍报成功。
+ */
+internal data class ExportJsonResult(
+    val text: String,
+    val warnings: List<String> = emptyList()
+)
+
 private const val TAG = "BackupManager"
 
 class BackupManager(
@@ -99,7 +108,7 @@ class BackupManager(
     /** 记录类 JSON 备份（不含设置项、搜索历史、照片文件、API Key）。返回文件，界面拿去分享。 */
     suspend fun exportJson(): Result<File> = withContext(Dispatchers.IO) {
         try {
-            val text = buildJson()
+            val text = buildJson().text
             val name = BackupFormat.backupFileName(
                 "backup", "json", BackupFormat.stamp(AppClock.now())
             )
@@ -163,7 +172,8 @@ class BackupManager(
     }
 
     /** 拼 JSON。手工拼是为了让备份文件可读、字段顺序稳定。 */
-    private suspend fun buildJson(): String {
+    private suspend fun buildJson(): ExportJsonResult {
+        val warnings = mutableListOf<String>()
         val profile = db.userProfileDao().get()
         val weights = db.weightLogDao().findAll()
         // v1.0.4：只备份「用户自己的」食物。标准食物随 App 预置，不进备份文件，
@@ -556,10 +566,12 @@ class BackupManager(
 
         // ---------- v9 新增：AI 数据（阶段 L）----------
         // 放在最后一段：上面所有段都以逗号收尾，这一段是唯一不带逗号的。
-        sb.append("  \"aiData\": ").append(buildAiBackup().toJson().toString()).append("\n")
+        val (aiBackup, aiWarning) = buildAiBackup()
+        if (aiWarning != null) warnings += aiWarning
+        sb.append("  \"aiData\": ").append(aiBackup.toJson().toString()).append("\n")
 
         sb.append("}\n")
-        return sb.toString()
+        return ExportJsonResult(sb.toString(), warnings)
     }
 
     /**
@@ -567,9 +579,10 @@ class BackupManager(
      *
      * 只取会话 / 消息 / 记忆 / 提醒；工具调用与 Token 用量属于过程数据，
      * 提案是待确认的展示镜像（恢复后一律作废），都不进备份。
-     * AI 库读失败时返回空段——不能因为 AI 库坏了就让整份业务备份导不出来。
+     * AI 库读失败时返回空段——不能因为 AI 库坏了就让整份业务备份导不出来；
+     * 但 P1-8 起失败原因必须作为 warning 返回并上 UI，不许静默报成功。
      */
-    private suspend fun buildAiBackup(): AiBackup = runCatching {
+    private suspend fun buildAiBackup(): Pair<AiBackup, String?> = runCatching {
         val dao = aiDb.aiChatDao()
         val conversations = dao.conversations()
         AiBackup(
@@ -578,9 +591,11 @@ class BackupManager(
             memories = aiDb.aiMemoryDao().all(),
             nudges = aiDb.aiNudgeDao().all()
         )
-    }.onFailure { e ->
+    }.map { it to (null as String?) }.getOrElse { e ->
         Log.w(TAG, "AI 数据读取失败，本次备份不含 aiData 段内容", e)
-    }.getOrDefault(AiBackup())
+        AiBackup() to (sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒：") +
+            (e.message ?: sNow("未知原因")))
+    }
 
     // ============================================================
     // 导入（覆盖恢复）
@@ -893,7 +908,10 @@ class BackupManager(
     }
 
     /** QJ-NEXT-A：备份 V2 直接复用现有 JSON 生成逻辑，避免两份序列化实现漂移。 */
-    internal suspend fun exportJsonText(): String = buildJson()
+    internal suspend fun exportJsonText(): String = buildJson().text
+
+    /** P1-8：V2 导出用带 warnings 的版本，AI 库读失败要上 UI 并写 manifest。 */
+    internal suspend fun exportJsonWithWarnings(): ExportJsonResult = buildJson()
 
     /** QJ-NEXT-A：V2 导入摘要沿用现有统计口径，不在 UI 里另写一套。 */
     internal fun restoreSummary(p: ParsedBackup, aiRestored: Boolean): String =
