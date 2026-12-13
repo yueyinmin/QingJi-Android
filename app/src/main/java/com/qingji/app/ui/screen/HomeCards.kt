@@ -143,8 +143,7 @@ internal fun TodaySummaryCard(
     val remainingKcal = ExerciseCompensation.remainingWithBonus(
         goalKcal, eatenKcal, state.exerciseKcal, exerciseCompensation, exerciseCompensationPct
     )
-    // 纯饮食剩余（不含补偿），卡片下方小字用，跟主数字对照着看
-    val remainingFoodOnly = ExerciseCompensation.remainingFoodOnly(goalKcal, eatenKcal)
+    // 超出/剩余只由主数字表达，下方不再重复「反超/预期缺口」同一件事
 
     // 进度条分母也带上运动加成：挣了额度后，进度条应该涨得慢一点，
     // 不然主数字说「还剩很多」、进度条却快满了，两处对不上。
@@ -229,15 +228,17 @@ internal fun TodaySummaryCard(
             suffix = s(" 千卡")
         )
 
-        // 运动消耗橙色小字（参考图样式）：有运动记录才出现，
-        // 补偿开着说明加成了多少额度，关着提示「未计补偿」，不再藏在小字里
+        // 运动消耗橙色小字：有运动记录才出现。写清比例与加回的额度，
+        // 不再只写「补偿 +N」让人猜 N 是什么；没加回就直说未加回。
         if (state.exerciseKcal > 0.0) {
             Spacer(Modifier.height(6.dp))
             Text(
                 text = if (exerciseBonus > 0) {
-                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" · 补偿 +") + exerciseBonus
+                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" +
+                        s(" · 按 ") + exerciseCompensationPct + s("% 加回额度 +") +
+                        exerciseBonus + s(" 千卡")
                 } else {
-                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" · 未计补偿")
+                    s("运动消耗 ") + "${state.exerciseKcal.toInt()}" + s(" 千卡 · 未加回额度")
                 },
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -258,23 +259,13 @@ internal fun TodaySummaryCard(
             animationEnabled = animateProgress
         )
         Spacer(Modifier.height(8.dp))
-        // 左边「已吃/预算」；右边「预期缺口」= 纯饮食剩余（不含运动补偿），
-        // 吃超了变红字「反超 N 千卡」。主数字含补偿、缺口不含，两处对照着看。
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(text = "$eatenKcal/$goalKcal", fontSize = 12.sp, color = TextSecondary)
-            Text(
-                text = if (remainingFoodOnly >= 0) {
-                    s("预期缺口：") + remainingFoodOnly
-                } else {
-                    s("反超 ") + "${-remainingFoodOnly}"
-                },
-                fontSize = 12.sp,
-                color = if (remainingFoodOnly >= 0) TextSecondary else DangerRed
-            )
-        }
+        // 只写已吃与目标：还剩/超出多少主数字已经说了，
+        // 不再在右边重复「反超/预期缺口」；补偿加回额度见上方橙字。
+        Text(
+            text = s("已吃 ") + eatenKcal + s(" / 目标 ") + goalKcal + s(" 千卡"),
+            fontSize = 12.sp,
+            color = TextSecondary
+        )
 
         Spacer(Modifier.height(14.dp))
         // 灰线隔开热量区和「营养素」，但不分成两块卡片
@@ -457,9 +448,9 @@ internal fun TodaySummaryCard(
 
 
 /**
- * 营养素一列（2026-11-18 参考新版式）：名称 → 大数字（目标额度）→ 进度条 → 已吃/目标。
- * 大数字恒显目标，动的是小字和进度条；吃超目标时大数字标红提醒。
- * 档案没算过目标（=0）时兜底显示已吃，避免一列全是 0。
+ * 营养素一列：名称 → 大数字（已吃）→ 进度条 → 目标小字。
+ * 已吃才是每天在动的数，放最大；目标退到小字，吃超了小字补「超 N」。
+ * 档案没算过目标（=0）时小字写暂无目标，不显示 0 冒充目标。
  */
 @Composable
 internal fun NutrientColumn(
@@ -480,7 +471,7 @@ internal fun NutrientColumn(
         Text(text = name, fontSize = 12.sp, color = TextSecondary)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = (if (goal > 0) goal else current).toString(),
+            text = current.toString(),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = if (overGoal) DangerRed else TextPrimary
@@ -494,12 +485,18 @@ internal fun NutrientColumn(
             style = progressBarStyle,
             animationEnabled = animationEnabled
         )
-        // 小字是真正在动的数：已吃/目标
+        // 目标小字：没超只写目标，超了补超出量
         Spacer(Modifier.height(5.dp))
         Text(
-            text = "$current/$goal",
+            text = when {
+                goal <= 0 -> s("暂无目标")
+                overGoal -> s("目标 ") + goal + s(" · 超 ") + (current - goal)
+                else -> s("目标 ") + goal
+            },
             fontSize = 11.sp,
-            color = if (overGoal) DangerRed else TextSecondary
+            color = if (overGoal) DangerRed else TextSecondary,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
