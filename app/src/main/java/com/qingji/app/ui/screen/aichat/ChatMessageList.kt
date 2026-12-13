@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -53,7 +54,9 @@ fun ChatMessageList(
     onIgnoreProposal: (String) -> Unit = {},
     onEditProposal: (String, String) -> Unit = { _, _ -> },
     onEditAndConfirmProposal: (String, String) -> Unit = { _, _ -> },
-    onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> }
+    onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> },
+    /** 悬浮底栏高度：列表滚到最后一条时不被底栏遮挡 */
+    bottomPadding: Dp = 6.dp
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxBubbleWidth = maxWidth * ChatDimens.BubbleMaxWidthAi
@@ -64,7 +67,7 @@ fun ChatMessageList(
                 start = ChatDimens.ListHPad,
                 end = ChatDimens.ListHPad,
                 top = 6.dp,
-                bottom = 6.dp
+                bottom = bottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(ChatDimens.ListGap)
         ) {

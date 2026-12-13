@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +41,9 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -234,6 +237,11 @@ fun AiChatScreen(
             onOpenMore = { showMore = true }
         )
 
+        // Muse 式悬浮底栏：消息区铺满，输入区悬浮底部可遮挡其下内容；
+        // 列表底部留白等于底栏实测高度，滚到底最后一条完整可见、不截断。
+        var bottomBarHeight by remember { mutableStateOf(0.dp) }
+        val density = LocalDensity.current
+        Box(modifier = Modifier.weight(1f)) {
         ChatMessageList(
             messages = state.messages,
             context = state.context,
@@ -242,7 +250,8 @@ fun AiChatScreen(
             listState = listState,
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
+            bottomPadding = bottomBarHeight + 12.dp,
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,
@@ -257,8 +266,10 @@ fun AiChatScreen(
 
         Column(
             modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(bottom = imeExtra)
+                .onSizeChanged { bottomBarHeight = with(density) { it.height.toDp() } }
         ) {
             // 阶段 J：本地规则算出来的主动提醒。一天最多一条，说完就不再出现。
             state.nudge?.let { nudge ->
@@ -399,6 +410,7 @@ fun AiChatScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
+        }
         }
     }
 
