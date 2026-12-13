@@ -52,7 +52,12 @@ answer 必填且先写好；conclusions 可选。用户要求记录饮食或发�
         "FOOD_RECOMMENDATION" -> "当前任务：饮食推荐。可以查食物库与营养目标；推荐不等于已记录。"
         "ACTION_CREATE" -> "当前任务：新增业务记录。回答中说明会生成可编辑候选，由用户确认后写入。"
         "ACTION_UPDATE" -> "当前任务：修改当前待确认提案或已有记录。优先就地修改，不重复创建。"
-        "PLAN_CREATE", "PLAN_UPDATE" -> "当前任务：训练计划操作。计划不等于实际完成训练记录。"
+        "PLAN_CREATE", "PLAN_UPDATE" -> "当前任务：训练计划操作。计划不等于实际完成训练记录。" +
+                "用户要求按 1RM 生成计划时，先调用 get_strength_estimates 拿各动作估算 1RM；" +
+                "工具无数据且用户没手动报 1RM 时，只提示先记录一次力量训练或手动告诉你 1RM，不要编造重量、不要出计划。" +
+                "有数据时按目标与器械安排动作，建议重量 = 1RM 百分比并圆整到 2.5kg，" +
+                "每个动作单独一行，严格写成「动作名 4组×8次 @60kg（75% 1RM）」；多天计划先写「周一」等标题行再列动作。" +
+                "说明会生成候选卡、用户确认后才写入计划。"
         "CLARIFICATION" -> "当前任务：信息不足。只追问完成当前任务最少缺的信息。"
         else -> "当前任务：按用户明确要求回答，不主动扩展到无关业务域。"
     }
@@ -77,6 +82,6 @@ answer 必填且先写好；conclusions 可选。用户要求记录饮食或发�
         if (AiDomain.ENERGY in domains) append("- 能量：活动热量与训练结算分开，不得相加成总消耗。\n")
         if (AiDomain.HEALTH_DATA in domains) append("- 健康数据：先确认是否已授权与已同步，再说数值。\n")
         if (AiDomain.GOAL in domains) append("- 目标：目标是用户当前配置；修改必须走提案并经用户确认。\n")
-        if (AiDomain.TRAINING_PLAN in domains) append("- 训练计划：计划是安排，不是已完成；修改必须走提案。\n")
+        if (AiDomain.TRAINING_PLAN in domains) append("- 训练计划：计划是安排，不是已完成；修改必须走提案。按 1RM 生成时先查 get_strength_estimates，无数据不编造重量，动作行写「动作名 4组×8次 @60kg（75% 1RM）」。\n")
     }.trim()
 }

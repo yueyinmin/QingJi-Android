@@ -233,6 +233,62 @@ class GetTrainingHistoryTool(
     }
 }
 
+/**
+ * 2026-12-13：各动作估算 1RM（只读，本地公式计算）。
+ * AI 按 1RM 生成计划前必须先调它；无数据时 found=false，
+ * 模型应提示用户先记录力量训练或手动报 1RM，禁止编造数值。
+ */
+class GetStrengthEstimatesTool(
+    private val sessions: suspend () -> List<WorkoutSession>,
+    private val exercises: suspend () -> List<WorkoutExercise>
+) : AiTool {
+    override val name = "get_strength_estimates"
+    override val description =
+        "读取各力量动作的估算1RM（本地按训练记录计算，Epley与Brzycki平均）；生成按1RM的训练计划前先调用，无数据时不要编造"
+    override val parametersJson =
+        """{"type":"object","properties":{"exerciseName":{"type":"string","description":"可选，只看某个动作"}},"required":[]}"""
+    override val readOnly = true
+
+    override suspend fun execute(argumentsJson: String): String {
+        val args = ToolArgs.parse(argumentsJson, name)
+        val filter = args.optString("exerciseName").takeIf { it.isNotBlank() }
+        val strengths = com.qingji.app.domain.StrengthHistory.aggregate(sessions(), exercises())
+            .filter { filter == null || it.name.contains(filter, ignoreCase = true) }
+            .take(20)
+        val items = JSONArray().apply {
+            strengths.forEach { s ->
+                val latest = s.latest ?: return@forEach
+                put(
+                    JSONObject()
+                        .put("exercise", s.name)
+                        .put("estimated1RMKg", Math.round(latest.estimated1RM * 10) / 10.0)
+                        .put("basisWeightKg", latest.basisWeightKg)
+                        .put("basisReps", latest.basisReps)
+                        .put("date", latest.date.toString())
+                        .put("trust", "CALCULATED")
+                )
+            }
+        }
+        return JSONObject()
+            .put("tool", name)
+            .put("source", if (strengths.isEmpty()) "UNKNOWN" else "CALCULATED")
+            .put("found", strengths.isNotEmpty())
+            .put(
+                "data", JSONObject()
+                    .put("exercises", items)
+                    .put(
+                        "message", if (strengths.isEmpty()) {
+                            "暂无可估算 1RM 的力量记录（需要带重量、1-15 次的组）；" +
+                                "请提示用户先记录一次力量训练，或手动告诉你各动作 1RM，不要编造数值。"
+                        } else {
+                            "估算值仅供安排训练重量参考，建议重量按 1RM 百分比给出并圆整到 2.5kg。"
+                        }
+                    )
+            )
+            .toString()
+    }
+}
+
 /** 训练计划：默认读当前启用计划，也可按 planId 读取指定计划。 */
 class GetTrainingPlanTool(
     private val activePlan: suspend () -> TrainingPlan?,
@@ -669,6 +725,12 @@ class ReadonlyToolFactory(
                 snapshots = { trainingRepository.recentTrainingSnapshots(it) },
                 plans = { trainingRepository.observePlans().first() },
                 today = { com.qingji.app.domain.AppClock.today() }
+            )
+        )
+        register(
+            GetStrengthEstimatesTool(
+                sessions = { trainingRepository.observeSessions().first() },
+                exercises = { trainingRepository.observeAllWorkoutExercises().first() }
             )
         )
         register(

@@ -751,34 +751,137 @@ object AiActionCardGenerator {
         else -> field
     }
 
+    /**
+     * 训练计划候选卡。2026-12-13 起支持「按 1RM 生成」：
+     * 解析回答里每行「动作名 4组×8次 @60kg（75% 1RM）」的结构化明细，
+     * 组数/次数/建议重量/百分比原样进提案，确认后由执行器落到计划目标。
+     * 用户明确要求按 1RM 时若回答里没有带重量的明细（多半是无 1RM 数据），
+     * 不编造候选卡，返回 null 让正文提示先记录训练或手动输入 1RM。
+     * 生成提案本身不写任何业务数据，写入只发生在用户确认之后。
+     */
     fun forTrainingPlan(question: String, answer: String): Generated? {
         if (isQueryQuestion(question)) return null
         if (!question.contains("训练计划")) return null
-        if (!Regex("创建|添加|增加|生成|新建|给我").containsMatchIn(question)) return null
+        if (!Regex("创建|添加|增加|生成|新建|给我|按|根据").containsMatchIn(question)) return null
+        val wantsOneRepMax = question.contains("1RM", ignoreCase = true) ||
+            answer.contains("1RM", ignoreCase = true)
+        val structured = parsePlanExercises(answer)
+        if (wantsOneRepMax && structured.none { it.weightKg > 0.0 }) return null
         val name = Regex("「([^」]{1,30})」").find(answer)?.groupValues?.get(1)
-            ?: "AI 训练计划"
-        val exercises = Regex("深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|骑行|游泳")
-            .findAll(answer).map { it.value }.distinct().take(6).toList()
-            .ifEmpty { listOf("深蹲", "俯卧撑", "平板支撑") }
-        val days = JSONObject().put("weekday", java.time.LocalDate.now().dayOfWeek.value)
-            .put("title", "AI 训练日").put("exercises", org.json.JSONArray().also { arr -> exercises.forEach { arr.put(it) } })
-        val after = JSONObject()
-            .put("name", name)
-            .put("days", org.json.JSONArray().put(days))
-            .toString()
+            ?: if (wantsOneRepMax) "按 1RM 训练计划" else "AI 训练计划"
+        val todayWeekday = java.time.LocalDate.now().dayOfWeek.value
+        val daysJson = org.json.JSONArray()
+        val summaryLines = mutableListOf<String>()
+        if (structured.isNotEmpty()) {
+            structured.groupBy { it.weekday ?: todayWeekday }.toSortedMap().forEach { (wd, items) ->
+                val exArray = org.json.JSONArray()
+                items.forEach { item ->
+                    exArray.put(
+                        JSONObject()
+                            .put("name", item.name)
+                            .put("sets", item.sets)
+                            .put("reps", item.reps)
+                            .put("weightKg", item.weightKg)
+                            .put("percentOf1RM", item.percent)
+                    )
+                    summaryLines += buildString {
+                        append(item.name).append(" ").append(item.sets).append("组×")
+                            .append(item.reps).append("次")
+                        if (item.weightKg > 0.0) {
+                            append(" @").append(trimKg(item.weightKg)).append("kg")
+                        }
+                        if (item.percent > 0) append("（").append(item.percent).append("% 1RM）")
+                    }
+                }
+                daysJson.put(
+                    JSONObject().put("weekday", wd)
+                        .put("title", "AI 训练日").put("exercises", exArray)
+                )
+            }
+        } else {
+            val exercises = Regex("深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|骑行|游泳")
+                .findAll(answer).map { it.value }.distinct().take(6).toList()
+                .ifEmpty { listOf("深蹲", "俯卧撑", "平板支撑") }
+            summaryLines += "动作：" + exercises.joinToString("、")
+            daysJson.put(
+                JSONObject().put("weekday", todayWeekday)
+                    .put("title", "AI 训练日")
+                    .put("exercises", org.json.JSONArray().also { arr -> exercises.forEach { arr.put(it) } })
+            )
+        }
+        val after = JSONObject().put("name", name).put("days", daysJson).toString()
         return Generated(
             payload = AiActionCardPayload(
                 actionType = "TRAINING_PLAN_CREATE", proposalId = "",
                 title = "创建训练计划：$name",
-                summary = "动作：${exercises.joinToString("、")}。确认后创建正式计划，不会记为已完成训练。",
+                summary = summaryLines.joinToString("；") +
+                    "。确认后创建正式计划，不会记为已完成训练。",
                 status = "PENDING",
-                payloadJson = JSONObject().put("name", name).put("exercises", org.json.JSONArray(exercises)).toString()
+                payloadJson = JSONObject().put("name", name).put("days", daysJson).toString()
             ),
             proposalType = "TRAINING_PLAN_CREATE", targetTable = "training_plan",
             targetRecordId = name, afterJson = after,
-            reason = "用户要求创建训练计划；确认后只创建计划，不生成训练记录。"
+            reason = if (wantsOneRepMax) {
+                "用户要求按估算 1RM 生成训练计划；建议重量为 1RM 百分比估算，确认后只创建计划，不生成训练记录。"
+            } else {
+                "用户要求创建训练计划；确认后只创建计划，不生成训练记录。"
+            }
         )
     }
+
+    data class PlanExerciseDraft(
+        val name: String,
+        val sets: Int,
+        val reps: Int,
+        val weightKg: Double,
+        val percent: Int,
+        val weekday: Int?
+    )
+
+    private val PLAN_LINE = Regex(
+        """(\d+)\s*组\s*[×xX*]\s*(\d+)\s*次"""
+    )
+    private val PLAN_WEIGHT = Regex("""(\d+(?:\.\d+)?)\s*kg""", RegexOption.IGNORE_CASE)
+    private val PLAN_PERCENT = Regex("""(\d{2,3})\s*%""")
+    private val WEEKDAY_HEADING = Regex("""(?:周|星期)([一二三四五六日天])""")
+
+    /** 逐行解析计划明细；「周一/星期三」标题行切换后续动作的 weekday。 */
+    fun parsePlanExercises(answer: String): List<PlanExerciseDraft> {
+        val result = mutableListOf<PlanExerciseDraft>()
+        var weekday: Int? = null
+        for (rawLine in answer.lines()) {
+            val line = rawLine.trim().trimStart('-', '•', '*', '·', ' ')
+            WEEKDAY_HEADING.find(line)?.let { m ->
+                weekday = when (m.groupValues[1]) {
+                    "一" -> 1; "二" -> 2; "三" -> 3; "四" -> 4
+                    "五" -> 5; "六" -> 6; else -> 7
+                }
+            }
+            val setsMatch = PLAN_LINE.find(line) ?: continue
+            val name = line.substring(0, setsMatch.range.first)
+                .replace(Regex("""^[0-9]+[.、)）]\s*"""), "")
+                .trim(' ', '：', ':', '，', ',', '、', '-', '—')
+                .substringAfterLast('：').substringAfterLast(':').trim()
+            if (name.length !in 2..20) continue
+            if (Regex("计划|训练日|休息|合计|总计").containsMatchIn(name)) continue
+            val rest = line.substring(setsMatch.range.last + 1)
+            val weight = PLAN_WEIGHT.find(rest)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            val percent = PLAN_PERCENT.find(rest)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            result += PlanExerciseDraft(
+                name = name,
+                sets = setsMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 10) ?: 3,
+                reps = setsMatch.groupValues[2].toIntOrNull()?.coerceIn(1, 100) ?: 10,
+                weightKg = weight.coerceIn(0.0, 1000.0),
+                percent = percent.coerceIn(0, 100),
+                weekday = weekday
+            )
+            if (result.size >= 30) break
+        }
+        return result
+    }
+
+    private fun trimKg(v: Double): String =
+        if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
     private fun foodNameFromQuestion(question: String): String? {
         val markers = listOf(
