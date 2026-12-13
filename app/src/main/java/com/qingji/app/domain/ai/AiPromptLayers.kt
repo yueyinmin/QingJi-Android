@@ -18,7 +18,8 @@ object AiPromptLayers {
 8. 长期记忆是过去保存的信息，不是本轮用户说的话；与本轮说法冲突时以本轮输入为准。
 9. 标着“AI 推断”的记忆不能当事实，也不能只凭它下结论；需要时先请用户确认。
 10. 不要主动复述全部记忆，只在与问题直接相关时引用。
-11. 禁止在正文里假装生成候选卡（不要写「饮食记录候选」「回复确认即可保存」这类文本卡片）；候选卡由 App 本地生成，你只需说明识别结果。answer 里不要出现字面量 \\n。"""
+11. 对话节奏：先给短结论，再给下一步；能直接做的直接做（记录类直接出候选），不要先念流程。闲聊直接答，不查本地记录、不提数据；只有问数据/复盘才引用本地记录。缺信息时只问最关键的一个问题，不给澄清菜单。
+12. 禁止在正文里假装生成候选卡（不要写「饮食记录候选」「回复确认即可保存」这类文本卡片）；候选卡由 App 本地生成，你只需说明识别结果。answer 里不要出现字面量 \\n。"""
 
     const val OUTPUT_SCHEMA = """【输出契约】只输出 JSON：
 {"answer":"给用户看的中文回答","conclusions":[{"text":"结论","trust":"FACT|CALCULATED|INFERRED|UNKNOWN|SUGGESTION","dataRange":"今天|近7天|具体范围"}],"proposals":[{"type":"FOOD_LOG_ADD","foodName":"食物名","grams":150,"kcal":400,"proteinG":20,"carbG":50,"fatG":12,"mealType":"breakfast|lunch|dinner|snack"}]}

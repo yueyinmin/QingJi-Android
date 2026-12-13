@@ -1,8 +1,14 @@
 package com.qingji.app.ui.screen.aichat
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,8 +22,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -79,12 +88,16 @@ fun ChatBubble(
                         .clip(RoundedCornerShape(12.dp))
                 )
             }
-            Text(
-                text = message.text,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
-                color = if (message.isError) DangerRed else TextPrimary
-            )
+            if (message.pending && message.text.isBlank()) {
+                ThinkingDots()
+            } else {
+                Text(
+                    text = message.text,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    color = if (message.isError) DangerRed else TextPrimary
+                )
+            }
 
             // 内部 FACT/CALCULATED 标签和工具名不再展示；只保留用户可读的结论文本。
             message.conclusions.forEach { conclusion ->
@@ -134,5 +147,39 @@ private fun RetryAction(enabled: Boolean, onRetry: () -> Unit) {
                 .clickable(enabled = enabled) { onRetry() }
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         )
+    }
+}
+
+/**
+ * 生成中的思考动画：三个呼吸波浪点，简洁不花哨。
+ * 思考过程与查本地记录过程不展示，首个流式文本到达后由正文接替。
+ */
+@Composable
+private fun ThinkingDots() {
+    val transition = rememberInfiniteTransition(label = "thinking")
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 4.dp)
+    ) {
+        repeat(3) { index ->
+            val phase by transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 520, delayMillis = index * 160),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "dot$index"
+            )
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .scale(0.75f + 0.25f * phase)
+                    .alpha(phase)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenDark)
+            )
+        }
     }
 }

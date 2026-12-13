@@ -50,16 +50,14 @@ sealed interface AgentEvent {
     /** 用户取消 */
     data object Cancelled : AgentEvent
 
-    /** 给 UI 的一行摘要。空字符串表示不需要更新状态行。 */
+    /**
+     * 给 UI 的一行摘要。思考/查本地记录等过程不展示（生成中只显示呼吸点动画），
+     * 过程事件一律返回空；只有失败/取消这类终态才给文案。
+     * 事件本身仍落任务表供排查，只是不再播报给用户。
+     */
     fun uiLabel(): String = when (this) {
-        RequestReceived -> sNow("已收到，正在理解需求")
-        is Planned -> if (tools.isEmpty()) sNow("正在整理回答") else sNow("需要查 ") + (tools.size) + sNow(" 项数据")
-        is ToolStarted -> sNow("正在读取：") + (ToolNames.cn(name))
-        is ToolCompleted -> if (ok) "" else sNow("读取") + (ToolNames.cn(name)) + sNow("失败，正在换方式")
-        Streaming -> ""
-        Analyzing -> sNow("正在整理结论")
-        is WaitingConfirmation -> sNow("已生成待确认卡片")
-        is Completed -> ""
+        RequestReceived, is Planned, is ToolStarted, is ToolCompleted,
+        Streaming, Analyzing, is WaitingConfirmation, is Completed -> ""
         is Failed -> sNow("出错了：") + (reason)
         Cancelled -> sNow("已取消")
     }

@@ -1026,11 +1026,11 @@ class AiChatViewModel private constructor(
                 error = null,
                 justRemembered = null,
                 isRunning = true,
-                stageLabel = sNow("已收到，正在理解需求"),
+                stageLabel = null,
                 attachedImageBase64 = null,
                 attachedImageMime = "image/jpeg",
                 attachedImagePath = "",
-                pendingMessage = ChatMessageUi(pendingId, ChatRole.ASSISTANT, sNow("正在查询本地记录…"), pending = true)
+                pendingMessage = ChatMessageUi(pendingId, ChatRole.ASSISTANT, "", pending = true)
             )
         }
 
@@ -1120,7 +1120,7 @@ class AiChatViewModel private constructor(
                             it is java.io.IOException
                         }
                         if (!net) throw e
-                        _uiState.update { it.copy(stageLabel = sNow("连接中断，正在自动重试…")) }
+                        _uiState.update { it.copy(stageLabel = null) }
                         kotlinx.coroutines.delay(1500)
                         streamStarted = false
                         runner(
@@ -1506,7 +1506,7 @@ class AiChatViewModel private constructor(
             recentSummaryMaxChars = if (com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context)) 6000 else 1200,
             reviewMode = com.qingji.app.domain.ai.AiAnalysisLauncher.isReview(context),
             // QJ-HEALTH-PLATFORM-V3：健康数据按问题选层读取，读失败不影响正常回答。
-            healthContext = runCatching { healthContextProvider.build(question, factsDate) }
+            healthContext = runCatching { healthContextProvider.build(question, factsDate, healthIntent) }
                 .getOrNull()?.takeIf { it.isNotBlank() },
             imageBase64 = pendingImageBase64,
             imageMime = pendingImageMime,

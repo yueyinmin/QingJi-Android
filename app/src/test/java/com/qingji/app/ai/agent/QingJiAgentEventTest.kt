@@ -93,7 +93,7 @@ class QingJiAgentEventTest {
         assertEquals("get_today_summary", started.first().name)
         assertEquals(1, completed.size)
         assertTrue(completed.first().ok)
-        assertEquals("正在读取：今日饮食与饮水", started.first().uiLabel())
+        assertEquals("", started.first().uiLabel()) // 查本地记录过程不展示，只显示思考动画
         assertTrue(events.last() is AgentEvent.Completed)
     }
 
@@ -138,6 +138,6 @@ class QingJiAgentEventTest {
 
         val completed = events.filterIsInstance<AgentEvent.ToolCompleted>().single()
         assertEquals(false, completed.ok)
-        assertTrue(completed.uiLabel().contains("失败"))
+        assertEquals("", completed.uiLabel()) // 工具失败过程不播报，最终结果里说明
     }
 }
