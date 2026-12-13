@@ -55,6 +55,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 后悔药：冲动 / 破戒 / 补救统一入口（原「记一次冲动」+「目标偏离」合并）。
@@ -102,10 +103,10 @@ fun SelfDisciplineRegretScreen(
                 val day = checkins.firstOrNull { it.localDate == period.endAt }
                 val detail = buildString {
                     val triggers = SelfDisciplineContracts.splitCsv(day?.triggers.orEmpty())
-                    if (triggers.isNotEmpty()) append(s("诱因：") + triggers.joinToString("、"))
+                    if (triggers.isNotEmpty()) append(sNow("诱因：") + triggers.joinToString("、"))
                     if (!day?.mood.isNullOrBlank()) {
                         if (isNotEmpty()) append(" · ")
-                        append(s("情绪：") + day!!.mood)
+                        append(sNow("情绪：") + day!!.mood)
                     }
                     if (!day?.note.isNullOrBlank()) {
                         if (isNotEmpty()) append(" · ")
