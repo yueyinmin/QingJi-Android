@@ -713,6 +713,7 @@ private val EN: Map<String, String> = mapOf(
     "设备同步 · " to "Synced · ",
     " 分钟" to " min",
     " 秒" to " sec",
+    " 等" to " +",
     " 小时 " to " h ",
     " 分" to " min",
     "组 × " to "sets × ",

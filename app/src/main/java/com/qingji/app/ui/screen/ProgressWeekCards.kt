@@ -394,7 +394,14 @@ fun ExerciseWeekContent(
                     }
                     ExerciseLedgerDetailRow(
                         date = entry.date,
-                        title = session?.note?.takeIf { it.isNotBlank() }?.let { "$kindTitle · $it" } ?: kindTitle,
+                        // 标题用动作名区分场次，不再全叫力量/有氧训练
+                        title = sessionDisplayTitle(
+                            note = session?.note.orEmpty(),
+                            exerciseNames = session?.let {
+                                sessionExerciseNames(it.uuid, workoutExercises, workoutCardio)
+                            }.orEmpty(),
+                            fallback = kindTitle
+                        ),
                         detail = "${entry.minutes} ${sNow("分钟")} · ${sNow("训练场次")}" +
                             if (entry.ledger == null) " · ${sNow("消耗未计入")}" else "" +
                             if (session != null && !WorkoutSession.isManual(session.source)) " · ${sNow("手表同步")}" else "",
@@ -596,6 +603,48 @@ fun ExerciseWeekContent(
     }
 }
 
+
+
+/**
+ * 场次显示标题：用动作名区分场次，不再全叫「训练/力量训练」。
+ * 备注是用户自己起的标题时保留并带上动作名；「轻记训练」是写回
+ * Health Connect 的兜底名，不算标题。无明细时才回退大类名。
+ */
+internal fun sessionDisplayTitle(
+    note: String,
+    exerciseNames: List<String>,
+    fallback: String
+): String {
+    val names = exerciseNames.map { it.trim() }
+        .filter { it.isNotEmpty() && it != "轻记训练" }
+        .distinct()
+    val namesTitle = when {
+        names.isEmpty() -> null
+        names.size <= 3 -> names.joinToString("、")
+        else -> names.take(3).joinToString("、") + sNow(" 等") + names.size + sNow(" 个动作")
+    }
+    val cleanNote = note.trim().takeIf { it.isNotEmpty() && it != "轻记训练" }
+    return when {
+        cleanNote != null && namesTitle != null && cleanNote !in names ->
+            "$cleanNote · $namesTitle"
+        namesTitle != null -> namesTitle
+        cleanNote != null -> cleanNote
+        else -> fallback
+    }
+}
+
+/** 场次全部动作名（力量 + 有氧按场次内顺序合并）。 */
+internal fun sessionExerciseNames(
+    sessionUuid: String,
+    workoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise>,
+    workoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail>
+): List<String> =
+    (workoutExercises.filter { it.sessionUuid == sessionUuid }
+        .map { it.orderInSession to it.exerciseNameSnapshot } +
+        workoutCardio.filter { it.sessionUuid == sessionUuid }
+            .map { it.orderInSession to it.exerciseNameSnapshot })
+        .sortedBy { it.first }
+        .map { it.second }
 
 /**
  * 训练场次动作明细：首页近7天消耗与进展页运动日记共用同一展开实现。

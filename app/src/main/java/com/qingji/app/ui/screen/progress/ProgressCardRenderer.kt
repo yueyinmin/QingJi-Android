@@ -55,6 +55,8 @@ import com.qingji.app.ui.screen.DietHeatmapCard
 import com.qingji.app.ui.screen.NutritionWeekCard
 import com.qingji.app.ui.screen.ProgressPhotoCard
 import com.qingji.app.ui.screen.SessionExerciseDetail
+import com.qingji.app.ui.screen.sessionDisplayTitle
+import com.qingji.app.ui.screen.sessionExerciseNames
 import com.qingji.app.ui.screen.TimeRangeChips
 import com.qingji.app.ui.screen.WaterWeekCard
 import com.qingji.app.ui.screen.WeightChart
@@ -137,7 +139,9 @@ private fun exerciseDiaryRows(
     logs: List<ExerciseLog>,
     ledger: List<ExerciseSessionCalorieEntity>,
     sessions: List<WorkoutSession>,
-    date: LocalDate
+    date: LocalDate,
+    workoutExercises: List<WorkoutExercise> = emptyList(),
+    workoutCardio: List<WorkoutCardioDetail> = emptyList()
 ): List<ExerciseDiaryRow> {
     // 不能「账本非空就只读账本」：消耗算不出的场次没有账本行，
     // 那样当天只要有一行账本，其余场次就从日记里消失。
@@ -149,7 +153,12 @@ private fun exerciseDiaryRows(
         val session = entry.session
         val title = when {
             log != null && session == null -> "${log.type} · ${log.minutes}${sNow("分钟")}"
-            session != null -> "${sNow("训练")} · ${session.durationMinutes}${sNow("分钟")}"
+            // 场次标题用动作名区分，不再全叫「训练」
+            session != null -> sessionDisplayTitle(
+                note = session.note,
+                exerciseNames = sessionExerciseNames(session.uuid, workoutExercises, workoutCardio),
+                fallback = sNow("训练")
+            ) + " · ${session.durationMinutes}${sNow("分钟")}"
             else -> when (entry.kind) {
                 com.qingji.app.domain.ExerciseLedgerCalculator.KIND_CARDIO -> sNow("有氧")
                 com.qingji.app.domain.ExerciseLedgerCalculator.KIND_WALK -> sNow("步行")
@@ -312,7 +321,9 @@ fun ProgressCardRenderer(
                 logs = data.exerciseLogs,
                 ledger = data.exerciseLedger,
                 sessions = data.exerciseSessions,
-                date = data.diaryDate
+                date = data.diaryDate,
+                workoutExercises = data.workoutExercises,
+                workoutCardio = data.workoutCardio
             )
             if (privacyVm != null) {
                 com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("运动日记已隐藏")) {
