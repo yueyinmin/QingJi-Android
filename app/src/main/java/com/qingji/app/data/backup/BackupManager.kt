@@ -127,6 +127,12 @@ class BackupManager(
      */
     internal var restoreHook: suspend () -> Unit = {}
 
+    /**
+     * P1-8：AI 库读取钩子，生产为空操作。仅测试注入异常，
+     * 验证 AI 库读失败时导出带 warning 上 UI、不静默报成功（关库会被 Room 重开，造不出失败）。
+     */
+    internal var aiBackupHook: suspend () -> Unit = {}
+
     /** 备份目录：App 私有外部目录，卸载 App 会被清掉，所以务必先分享出去。 */
     private fun backupDir(): File {
         val base = context.getExternalFilesDir(null) ?: context.filesDir
@@ -618,6 +624,7 @@ class BackupManager(
      * 但 P1-8 起失败原因必须作为 warning 返回并上 UI，不许静默报成功。
      */
     private suspend fun buildAiBackup(): Pair<AiBackup, String?> = runCatching {
+        aiBackupHook()
         val dao = aiDb.aiChatDao()
         val conversations = dao.conversations()
         AiBackup(

@@ -238,18 +238,15 @@ class BackupArchiveTest {
     @Test
     fun `P1-8 AI库读失败导出带警告不静默报成功`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val brokenAiDb = Room.inMemoryDatabaseBuilder(context, AiDatabase::class.java)
-            .allowMainThreadQueries().build()
-        brokenAiDb.close()
-        val brokenArchive = BackupArchive(
-            BackupManager(
-                context,
-                dbOverride = db,
-                aiDbOverride = brokenAiDb,
-                aiSettingWriter = {},
-                widgetRefresher = {}
-            )
-        )
+        // 关掉的 Room 库查询时会被重开、造不出读失败，走 aiBackupHook 注入（同 restoreHook 模式）
+        val brokenManager = BackupManager(
+            context,
+            dbOverride = db,
+            aiDbOverride = aiDb,
+            aiSettingWriter = {},
+            widgetRefresher = {}
+        ).apply { aiBackupHook = { throw IllegalStateException("ai db broken") } }
+        val brokenArchive = BackupArchive(brokenManager)
         val report = brokenArchive.exportV2().getOrThrow()
         assertTrue(
             "AI 库读失败必须带警告，实际 warnings=${report.warnings}",
