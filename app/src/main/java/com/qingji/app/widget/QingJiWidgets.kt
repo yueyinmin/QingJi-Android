@@ -312,7 +312,7 @@ class OverviewWidget : GlanceAppWidget() {
                     .fillMaxSize()
                     .background(cardBg(appearance.alphaPercent, palette))
                     .cornerRadius(WidgetSpec.CORNER_CARD_DP.dp)
-                    .padding(WidgetSpec.CARD_PADDING_DP.dp)
+                    .padding(horizontal = WidgetSpec.CARD_PADDING_DP.dp, vertical = 10.dp)
                     .clickable(
                         actionStartActivity(
                             openApp(context, WidgetRefresher.TARGET_HOME),
@@ -342,7 +342,7 @@ class OverviewWidget : GlanceAppWidget() {
                             Spacer(GlanceModifier.height(2.dp))
                             Text(todayStaleLabel(data), style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
                         }
-                        Spacer(GlanceModifier.height(if (tiny) 4.dp else 5.dp))
+                        Spacer(GlanceModifier.height(if (tiny) 2.dp else 3.dp))
 
                         // 大数字（4×2 起 28sp，保证与营养素共存）
                         Row(verticalAlignment = Alignment.Vertical.Bottom) {
@@ -352,7 +352,7 @@ class OverviewWidget : GlanceAppWidget() {
                                     data.remainingKcal < 0 -> palette.overLimit
                                     else -> palette.green
                                 }),
-                                fontSize = if (withWater) 32.sp else if (tiny) 26.sp else 28.sp,
+                                fontSize = if (withWater) 27.sp else if (tiny) 24.sp else 26.sp,
                                 fontWeight = FontWeight.Bold))
                             Spacer(GlanceModifier.width(3.dp))
                             Text(sNow(WidgetSpec.LABEL_KCAL_UNIT),
@@ -384,11 +384,11 @@ class OverviewWidget : GlanceAppWidget() {
                         // 4×2 起：三大营养素（渐进：4×2 极简一行，4×3+ 完整含标题）
                         if (!tiny && data.hasSnapshot) {
                             if (withWater) {
-                                Spacer(GlanceModifier.height(7.dp))
+                                Spacer(GlanceModifier.height(4.dp))
                                 Text(sNow("营养素 (g)"), style = TextStyle(color = textColor(palette.text),
-                                    fontSize = 10.sp, fontWeight = FontWeight.Medium))
+                                    fontSize = 9.sp, fontWeight = FontWeight.Medium))
                             }
-                            Spacer(GlanceModifier.height(if (withWater) 4.dp else 5.dp))
+                            Spacer(GlanceModifier.height(if (withWater) 3.dp else 4.dp))
                             val track = WidgetLayout.macroTrackWidth(size.width)
                             Row(modifier = GlanceModifier.fillMaxWidth()) {
                                 TodayMacro(if (withWater) sNow("蛋白质") else sNow("蛋白"),
@@ -409,18 +409,18 @@ class OverviewWidget : GlanceAppWidget() {
                     // 4×3+：右侧水杯（营养素略缩后腾出的空间）
                     if (withWater && data.hasSnapshot && data.waterState != ItemState.FAILED) {
                         Spacer(GlanceModifier.width(8.dp))
-                        Column(modifier = GlanceModifier.width(58.dp),
+                        Column(modifier = GlanceModifier.width(52.dp),
                             horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                             Image(
                                 provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f)),
                                 contentDescription = sNow("饮水 ") + (data.waterMl) + "/" + (data.waterGoalMl) + sNow(" 毫升"),
-                                modifier = GlanceModifier.size(width = 54.dp, height = 130.dp)
+                                modifier = GlanceModifier.size(width = 42.dp, height = 84.dp)
                                     // V3.0：改为进入首页并打开记录饮水弹窗（原静默+200ml 用户以为没反应）
                                     .clickable(jumpAction(context, WidgetRefresher.TARGET_WATER))
                             )
-                            Spacer(GlanceModifier.height(3.dp))
-                            Text("${data.waterMl}/${data.waterGoalMl}ml",
-                                style = TextStyle(color = textColor(palette.sub), fontSize = 9.sp), maxLines = 1)
+                            Spacer(GlanceModifier.height(2.dp))
+                            Text("${data.waterMl}/${data.waterGoalMl}",
+                                style = TextStyle(color = textColor(palette.text), fontSize = 8.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                         }
                     }
                 }
@@ -462,10 +462,10 @@ private fun TodayMacro(
     val barH = if (compact) 3.dp else WidgetSpec.MACRO_BAR_HEIGHT_DP.dp
     Column(modifier = modifier) {
         Text(sNow(label), style = TextStyle(color = textColor(palette.sub),
-            fontSize = if (compact) 9.sp else 10.sp))
+            fontSize = if (compact) 9.sp else 9.sp))
         Text(if (progress == null) "--" else "$current",
             style = TextStyle(color = textColor(palette.text),
-                fontSize = if (compact) 14.sp else 17.sp, fontWeight = FontWeight.Bold))
+                fontSize = if (compact) 14.sp else 15.sp, fontWeight = FontWeight.Bold))
         Spacer(GlanceModifier.height(1.dp))
         Box(modifier = GlanceModifier.fillMaxWidth().height(barH)
             .background(ColorProvider(color.copy(alpha = WidgetSpec.MACRO_TRACK_ALPHA)))
@@ -476,9 +476,9 @@ private fun TodayMacro(
             }
         }
         if (!compact) {
-            Spacer(GlanceModifier.height(2.dp))
+            Spacer(GlanceModifier.height(1.dp))
             Text(if (progress == null) "--" else "$current/$goal",
-                style = TextStyle(color = textColor(palette.sub), fontSize = 10.sp))
+                style = TextStyle(color = textColor(palette.text), fontSize = 9.sp), maxLines = 1)
         }
     }
 }
