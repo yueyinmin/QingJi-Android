@@ -431,9 +431,9 @@ class SwipeToRevealDeleteUiTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue("点击层高度不能为 0，实际 $clickBounds", clickBounds.height > 0f)
 
-        val capsuleBounds = composeRule.onNodeWithTag("swipe_delete_action")
+        val capsuleBounds = composeRule.onNodeWithTag("swipe_delete_action", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        val textBounds = composeRule.onNodeWithText("删除")
+        val textBounds = composeRule.onNodeWithText("删除", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val insetPx = with(composeRule.density) { 4.dp.toPx() }
         assertTrue(

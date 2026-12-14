@@ -23,9 +23,9 @@ class HomeMealCardUiTest {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         assertTrue(source.contains("Icons.Filled.Delete"))
         assertTrue(source.contains("text = s(\"删除\")"))
-        // V3：删除区在底层（固定），前景平移露出；不再有顶层按钮 Box 覆盖前景。
-        assertTrue(source.contains("底层：删除区"))
-        assertTrue(source.contains("clickable(enabled = revealed) { onDelete() }"))
+        // 删除胶囊视觉与点击同一层：展开后才 clickable，未展开不拦截。
+        assertTrue(source.contains("删除胶囊：视觉与点击同一层"))
+        assertTrue(source.contains("if (revealed) Modifier.clickable { onDelete() }"))
         assertFalse("V3 不应再有顶层删除按钮 Box 覆盖前景", source.contains("if (revealed || dragRevealed)"))
         assertTrue(source.contains("DeleteActionBg"))
     }

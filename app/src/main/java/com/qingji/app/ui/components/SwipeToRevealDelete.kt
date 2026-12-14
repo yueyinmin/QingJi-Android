@@ -188,7 +188,7 @@ fun SwipeToRevealDelete(
         // 旧版视觉在底层、另加透明点击层：点击层在 verticalScroll 的
         // 无限高约束下 fillMaxHeight 测成 0 高，真机点删除没反应。
         // 现在胶囊本身就是按钮：未展开时 alpha=0 且无 clickable，
-        // 不拦截内容点击；滑动中随进度淡入滑入；展开后直接可点。
+        // 不拦截内容点击；露出动画随滑动进度淡入滑入；展开后直接可点。
         // 高度按 onSizeChanged 实测行高定，不依赖 fillMaxHeight。
         Row(
             modifier = Modifier
