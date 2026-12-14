@@ -13,11 +13,10 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -175,10 +174,11 @@ fun SwipeToRevealDelete(
                 .clickable(enabled = revealed) { onDelete() },
             contentAlignment = Alignment.CenterEnd
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .width(actionWidth)
                     .fillMaxHeight()
+                    .testTag("swipe_delete_capsule")
                     // 露出动画：图标+文字随滑动进度从右侧滑入并淡入放大，
                     // 滑多少露多少，不再等完全展开才突然出现；绘制阶段读 offset 不重组。
                     .graphicsLayer {
@@ -192,7 +192,7 @@ fun SwipeToRevealDelete(
                         scaleY = scale
                     }
                     // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
-                    .padding(start = 6.dp, top = 5.dp, end = 5.dp, bottom = 5.dp)
+                    .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         Brush.verticalGradient(
@@ -202,20 +202,24 @@ fun SwipeToRevealDelete(
                             )
                         )
                     ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                // 横排居中：首页行高只有 44dp、餐详情约 36~44dp，竖排
+                // 图标+文字约 39dp 加上下留白必然溢出胶囊、文字被裁一半
+                // （真机截图根因）。横排高度只取图标 18dp，任何行高都装得下。
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Filled.Delete,
                     contentDescription = "删除",
                     tint = DeleteActionIcon,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = s("删除"),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    fontWeight = FontWeight.SemiBold,
                     color = DeleteActionText
                 )
             }
@@ -242,13 +246,23 @@ fun SwipeToRevealDelete(
         // graphicsLayer 的 translationX 不改命中区域，前景 Box 仍覆盖整行、
         // 会吞掉右侧点击；放最上层透明层专门接点击，视觉由底层删除区负责。
         if (revealed) {
+            // 必须 matchParentSize：首页/餐详情都在 verticalScroll 里，
+            // 父级 maxHeight 无限，空 Box 的 fillMaxHeight 会测成 0 高，
+            // 点击层实际不存在——真机「点删除没用」根因（单测根节点
+            // 高度有界所以一直测不出来）。matchParentSize 等父级按内容
+            // 定高后再量，点击区与行高一致。
             Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(actionWidth)
-                    .clickable { onDelete() }
-            )
+                modifier = Modifier.matchParentSize(),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(actionWidth)
+                        .testTag("swipe_delete_click")
+                        .clickable { onDelete() }
+                )
+            }
         }
     }
 }

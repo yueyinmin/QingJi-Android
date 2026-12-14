@@ -394,8 +394,55 @@ class SwipeToRevealDeleteUiTest {
             File("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         )
         val source = candidates.first { it.exists() }.readText()
-        assertTrue(source.contains(".padding(start = 6.dp, top = 5.dp, end = 5.dp, bottom = 5.dp)"))
+        assertTrue(source.contains(".padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)"))
         assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
         assertTrue(source.contains("Brush.verticalGradient"))
+    }
+
+    @Test
+    fun `整页滚动44dp行高下删除胶囊不裁切且点击层有真实高度`() {
+        // 真机截图回归：首页食物行高 44dp 且整页 verticalScroll。
+        // 旧版竖排图标+文字溢出胶囊裁掉文字下半截；透明点击层
+        // fillMaxHeight 在无限高约束下测成 0 高，点击没反应。
+        val deleteCount = AtomicInteger(0)
+        var expandedId by mutableStateOf(-1L)
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxWidth().height(200.dp).verticalScroll(rememberScrollState())) {
+                SwipeToRevealDelete(
+                    onDelete = { deleteCount.incrementAndGet() },
+                    isRevealed = expandedId == 5L,
+                    onRevealChanged = { reveal -> expandedId = if (reveal) 5L else -1L },
+                    softStyle = true
+                ) {
+                    Text("包子", modifier = Modifier.fillMaxWidth().height(44.dp).padding(12.dp))
+                }
+            }
+        }
+        composeRule.onNodeWithText("包子").performTouchInput {
+            down(centerRight)
+            moveBy(Offset(-70f, 0f))
+            moveBy(Offset(-70f, 0f))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertEquals(5L, expandedId)
+
+        val clickBounds = composeRule.onNodeWithTag("swipe_delete_click")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("点击层高度不能为 0，实际 $clickBounds", clickBounds.height > 0f)
+
+        val capsuleBounds = composeRule.onNodeWithTag("swipe_delete_capsule")
+            .fetchSemanticsNode().boundsInRoot
+        val textBounds = composeRule.onNodeWithText("删除")
+            .fetchSemanticsNode().boundsInRoot
+        val insetPx = with(composeRule.density) { 4.dp.toPx() }
+        assertTrue(
+            "删除文字须完整落在胶囊内，文字 $textBounds 胶囊 $capsuleBounds",
+            textBounds.top >= capsuleBounds.top + insetPx - 1f &&
+                textBounds.bottom <= capsuleBounds.bottom - insetPx + 1f
+        )
+
+        composeRule.onNodeWithTag("swipe_delete_click").performClick()
+        assertEquals(1, deleteCount.get())
     }
 }
