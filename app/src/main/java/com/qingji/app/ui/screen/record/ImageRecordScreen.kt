@@ -44,6 +44,8 @@ import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
+import com.qingji.app.ui.components.InAppCamera
+import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
@@ -60,7 +62,6 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ImageRecordViewModel
 import kotlinx.coroutines.launch
-import java.io.File
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 
@@ -85,7 +86,8 @@ fun ImageRecordScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var cameraFile by remember { mutableStateOf<File?>(null) }
+    var showCamera by remember { mutableStateOf(false) }
+    var showCameraRationale by remember { mutableStateOf(false) }
     var previewUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var imageInfo by remember { mutableStateOf<ImageRecorder.ImageResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -205,10 +207,19 @@ fun ImageRecordScreen(
         }
     }
 
-    val takePicture = rememberLauncherForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        if (success) cameraFile?.let { handleUri(ImageRecorder.uriFor(context, it)) }
+    // 应用内相机：点「拍照」才按需申请 CAMERA，先说明用途；不授权可从相册选。
+    // 不再跳系统相机，拍完直接回本页走既有压缩/识别管线。
+    val cameraPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showCamera = true
+        else errorText = sNow("需要相机权限才能拍照，也可以从相册选照片")
+    }
+    fun openCamera() {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (granted) showCamera = true else showCameraRationale = true
     }
 
     val pickImage = rememberLauncherForActivityResult(
@@ -281,11 +292,7 @@ fun ImageRecordScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(QingJiGreen)
-                            .clickable {
-                                val file = ImageRecorder.createTempFile(context)
-                                cameraFile = file
-                                takePicture.launch(ImageRecorder.uriFor(context, file))
-                            }
+                            .clickable { openCamera() }
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -471,6 +478,30 @@ fun ImageRecordScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showCameraRationale) {
+        PermissionRationaleDialog(
+            title = "用相机拍饭菜",
+            body = "只在你点拍照时打开应用内相机，照片先存在本机，识别时才发给你自己配置的 AI 服务商。不授权也可以从相册选照片，效果一样。",
+            onDismiss = { showCameraRationale = false },
+            onConfirm = {
+                showCameraRationale = false
+                cameraPermission.launch(android.Manifest.permission.CAMERA)
+            }
+        )
+    }
+
+    if (showCamera) {
+        InAppCamera(
+            createOutputFile = { ImageRecorder.createTempFile(context) },
+            onCaptured = { file ->
+                showCamera = false
+                handleUri(ImageRecorder.uriFor(context, file))
+            },
+            onClose = { showCamera = false },
+            onError = { message -> errorText = message }
+        )
     }
 
     // v3.5.0：日期/时/分三列滚轮（复用运动模块组件，最多回看最近 7 天）

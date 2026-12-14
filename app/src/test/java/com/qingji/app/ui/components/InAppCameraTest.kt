@@ -1,0 +1,54 @@
+package com.qingji.app.ui.components
+
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class InAppCameraTest {
+    @Test
+    fun `闪光灯两档切换`() {
+        assertEquals(
+            ImageCapture.FLASH_MODE_ON,
+            InAppCameraRules.nextFlashMode(ImageCapture.FLASH_MODE_OFF)
+        )
+        assertEquals(
+            ImageCapture.FLASH_MODE_OFF,
+            InAppCameraRules.nextFlashMode(ImageCapture.FLASH_MODE_ON)
+        )
+    }
+
+    @Test
+    fun `翻转镜头目标不存在时保持当前`() {
+        assertEquals(
+            CameraSelector.LENS_FACING_FRONT,
+            InAppCameraRules.toggledLens(CameraSelector.LENS_FACING_BACK, hasFront = true, hasBack = true)
+        )
+        assertEquals(
+            CameraSelector.LENS_FACING_BACK,
+            InAppCameraRules.toggledLens(CameraSelector.LENS_FACING_BACK, hasFront = false, hasBack = true)
+        )
+        assertEquals(
+            CameraSelector.LENS_FACING_FRONT,
+            InAppCameraRules.toggledLens(CameraSelector.LENS_FACING_FRONT, hasFront = true, hasBack = false)
+        )
+    }
+
+    @Test
+    fun `拍照识别走应用内相机不跳系统相机且权限按需`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 回归：曾用 TakePicture 跳系统相机，用户明确要求应用内拍照。
+        assertTrue(!screen.contains("ActivityResultContracts.TakePicture"))
+        assertTrue(screen.contains("InAppCamera("))
+        // 权限按需：先说明用途再申请，不授权有相册降级。
+        assertTrue(screen.contains("PermissionRationaleDialog("))
+        assertTrue(screen.contains("android.Manifest.permission.CAMERA"))
+        assertTrue(screen.contains("pickImage.launch"))
+        val manifest = read("src/main/AndroidManifest.xml")
+        assertTrue(manifest.contains("android.permission.CAMERA"))
+        assertTrue(manifest.contains("android.hardware.camera\" android:required=\"false\""))
+    }
+}

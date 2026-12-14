@@ -5,7 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- M3 语音识别用系统自带的 SpeechRecognizer，只在按下录音时才申请 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- 拍照走系统相机 Intent，声明成「非必需」，没摄像头的设备也能装 -->
+    <!-- 拍照识别用应用内相机（CameraX），只在点「拍照」时按需申请；
+         不授权可从相册选。声明成「非必需」，没摄像头的设备也能装。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- M7 提醒：安卓 13（API 33）起发通知要先申请这个权限，设置页里会引导开启 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

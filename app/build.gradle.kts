@@ -243,6 +243,13 @@ dependencies {
     // 不引 Retrofit / kotlinx.serialization，用安卓自带的 org.json 解析，依赖更少更稳
     implementation(libs.okhttp)
 
+    // 应用内相机：拍照识别在应用内取景拍摄，不跳系统相机（用户明确要求）。
+    // 只引 core/camera2/lifecycle/view 四件，不引 video/extensions。
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+
     // 条码：ZXing 纯 Java 解码「拍好的照片」，不用 CameraX 预览。
     // 试过 ML Kit，会把 APK 从 18MB 撑到 40MB（超 PRD 的 25MB 红线），已换成 core 精简版。
     implementation(libs.zxing.core)
