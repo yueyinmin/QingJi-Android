@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -168,69 +167,7 @@ fun SwipeToRevealDelete(
             .background(CardWhite, RoundedCornerShape(cornerRadius))
             .clip(RoundedCornerShape(cornerRadius))
     ) {
-        // ---------- 底层：删除区（固定，不参与内容测量） ----------
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .testTag("swipe_delete_action")
-                // 未展开时从无障碍语义树移除：既不被朗读到隐藏的「删除」，
-                // 也让 UI 测试能用节点是否存在判断是否展开。
-                .then(if (!revealed) Modifier.clearAndSetSemantics {} else Modifier)
-                .clickable(enabled = revealed) { onDelete() },
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            Row(
-                modifier = Modifier
-                    .width(actionWidth)
-                    .fillMaxHeight()
-                    .testTag("swipe_delete_capsule")
-                    // 露出动画：图标+文字随滑动进度从右侧滑入并淡入放大，
-                    // 滑多少露多少，不再等完全展开才突然出现；绘制阶段读 offset 不重组。
-                    .graphicsLayer {
-                        val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)
-                        // alpha 给下限：刚开始左滑就能看到白色垃圾桶+「删除」，
-                        // 不等完全展开才出现，避免误判「没有删除键」。
-                        alpha = 0.35f + 0.65f * progress
-                        translationX = (1f - progress) * maxSwipePx * 0.35f
-                        val scale = 0.85f + 0.15f * progress
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
-                    .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                lerp(DeleteActionBg, Color.White, 0.14f),
-                                DeleteActionBg
-                            )
-                        )
-                    ),
-                // 横排居中：首页行高只有 44dp、餐详情约 36~44dp，竖排
-                // 图标+文字约 39dp 加上下留白必然溢出胶囊、文字被裁一半
-                // （真机截图根因）。横排高度只取图标 18dp，任何行高都装得下。
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = "删除",
-                    tint = DeleteActionIcon,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = s("删除"),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DeleteActionText
-                )
-            }
-        }
-
-        // ---------- 上层：完整内容卡片，随锚点平移，测量宽度不变 ----------
+        // ---------- 内容卡片，随锚点平移，测量宽度不变 ----------
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -247,25 +184,64 @@ fun SwipeToRevealDelete(
             content()
         }
 
-        // ---------- 透明点击捕获层（展开时才存在） ----------
-        // graphicsLayer 的 translationX 不改命中区域，前景 Box 仍覆盖整行、
-        // 会吞掉右侧点击；放最上层透明层专门接点击，视觉由底层删除区负责。
-        if (revealed) {
-            // 必须按实测行高定高：首页/餐详情都在 verticalScroll 里，
-            // 父级 maxHeight 无限，空 Box 的 fillMaxHeight 会测成 0 高，
-            // 点击层实际不存在——真机「点删除没用」根因（单测根节点
-            // 高度有界所以一直测不出来；matchParentSize 包裹实测同样
-            // 给不出高度）。onSizeChanged 量到行高后显式赋给点击层。
-            if (rowHeightPx > 0) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(actionWidth)
-                        .height(with(density) { rowHeightPx.toDp() })
-                        .testTag("swipe_delete_click")
-                        .clickable { onDelete() }
+        // ---------- 删除胶囊：视觉与点击同一层，置于内容之上 ----------
+        // 旧版视觉在底层、另加透明点击层：点击层在 verticalScroll 的
+        // 无限高约束下 fillMaxHeight 测成 0 高，真机点删除没反应。
+        // 现在胶囊本身就是按钮：未展开时 alpha=0 且无 clickable，
+        // 不拦截内容点击；滑动中随进度淡入滑入；展开后直接可点。
+        // 高度按 onSizeChanged 实测行高定，不依赖 fillMaxHeight。
+        Row(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(actionWidth)
+                .height(
+                    if (rowHeightPx > 0) with(density) { rowHeightPx.toDp() }
+                    else 44.dp
                 )
-            }
+                .testTag("swipe_delete_action")
+                .graphicsLayer {
+                    val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)
+                    alpha = if (progress <= 0f) 0f else 0.35f + 0.65f * progress
+                    translationX = (1f - progress) * maxSwipePx * 0.35f
+                    val scale = 0.85f + 0.15f * progress
+                    scaleX = scale
+                    scaleY = scale
+                }
+                // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
+                .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            lerp(DeleteActionBg, Color.White, 0.14f),
+                            DeleteActionBg
+                        )
+                    )
+                )
+                .then(
+                    if (revealed) Modifier.clickable { onDelete() }
+                    else Modifier.clearAndSetSemantics {}
+                ),
+            // 横排居中：首页行高只有 44dp、餐详情约 36~44dp，竖排
+            // 图标+文字约 39dp 加上下留白必然溢出胶囊、文字被裁一半
+            // （真机截图根因）。横排高度只取图标 18dp，任何行高都装得下。
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Delete,
+                contentDescription = "删除",
+                tint = DeleteActionIcon,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = s("删除"),
+                fontSize = 13.sp,
+                maxLines = 1,
+                fontWeight = FontWeight.SemiBold,
+                color = DeleteActionText
+            )
         }
     }
 }

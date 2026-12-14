@@ -427,11 +427,11 @@ class SwipeToRevealDeleteUiTest {
         composeRule.waitForIdle()
         assertEquals(5L, expandedId)
 
-        val clickBounds = composeRule.onNodeWithTag("swipe_delete_click")
+        val clickBounds = composeRule.onNodeWithTag("swipe_delete_action")
             .fetchSemanticsNode().boundsInRoot
         assertTrue("点击层高度不能为 0，实际 $clickBounds", clickBounds.height > 0f)
 
-        val capsuleBounds = composeRule.onNodeWithTag("swipe_delete_capsule")
+        val capsuleBounds = composeRule.onNodeWithTag("swipe_delete_action")
             .fetchSemanticsNode().boundsInRoot
         val textBounds = composeRule.onNodeWithText("删除")
             .fetchSemanticsNode().boundsInRoot
@@ -442,7 +442,7 @@ class SwipeToRevealDeleteUiTest {
                 textBounds.bottom <= capsuleBounds.bottom - insetPx + 1f
         )
 
-        composeRule.onNodeWithTag("swipe_delete_click").performClick()
+        composeRule.onNodeWithTag("swipe_delete_action").performClick()
         assertEquals(1, deleteCount.get())
     }
 }
