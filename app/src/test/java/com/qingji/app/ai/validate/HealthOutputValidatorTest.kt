@@ -111,4 +111,50 @@ class HealthOutputValidatorTest {
         assertTrue(report.violations.isEmpty())
         assertTrue(report.appendix.isBlank())
     }
+
+    @Test
+    fun `校验明细不进用户可见appendix`() {
+        // 复盘截图回归：WARN 违规只有内部 warnings，appendix 必须为空，
+        // 不能把「校验提示/缺失不等于0」这类内部话术发给用户。
+        val report = HealthOutputValidator.validate(
+            result("今天饮水 0 毫升，睡眠 0.0 小时。"),
+            intent(HealthDomain.WATER)
+        )
+        assertTrue(report.violations.isNotEmpty())
+        assertTrue(report.warnings.isNotEmpty())
+        assertTrue(report.appendix.isBlank())
+    }
+
+    @Test
+    fun `安全话术保留但不带校验标题和违规明细`() {
+        val report = HealthOutputValidator.validate(
+            result("从你的心率看，你得了心律失常。"),
+            intent(HealthDomain.HEART_RATE)
+        )
+        assertTrue(report.appendix.contains("不构成诊断"))
+        assertFalse(report.appendix.contains("校验提示"))
+        assertFalse(report.appendix.contains("诊断式表述"))
+    }
+
+    @Test
+    fun `旧消息尾部校验段落展示前剥离且保留安全话术`() {
+        val legacy = "本周复盘正文。\n\n——\n【校验提示】" +
+            "\n· 回答用 0 表示「没有数据」；缺失不等于 0" +
+            "\n· 以上仅为健康管理参考，不构成诊断；如有不适请及时就医。"
+        val stripped = HealthOutputValidator.stripLegacyAppendix(legacy)
+        assertTrue(stripped.startsWith("本周复盘正文。"))
+        assertFalse(stripped.contains("校验提示"))
+        assertFalse(stripped.contains("缺失不等于"))
+        assertTrue(stripped.contains("不构成诊断"))
+        assertTrue(HealthOutputValidator.stripLegacyAppendix("普通回答") == "普通回答")
+    }
+
+    @Test
+    fun `气泡不渲染内部warnings`() {
+        val src = listOf(
+            java.io.File("src/main/java/com/qingji/app/ui/screen/aichat/ChatBubble.kt"),
+            java.io.File("app/src/main/java/com/qingji/app/ui/screen/aichat/ChatBubble.kt")
+        ).first { it.exists() }.readText()
+        assertFalse(src.contains("message.warnings"))
+    }
 }

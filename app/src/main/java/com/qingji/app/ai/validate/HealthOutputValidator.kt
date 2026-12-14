@@ -29,7 +29,7 @@ object HealthOutputValidator {
 
     data class Report(
         val violations: List<Violation>,
-        /** 需要追加到回答末尾的校验提示；没有违规就是空串。 */
+        /** 追加到回答末尾的用户可见安全话术；违规明细只进 warnings 内部留存，不展示。 */
         val appendix: String
     ) {
         val hasBlocking: Boolean get() = violations.any { it.severity == Severity.BLOCK }
@@ -150,17 +150,37 @@ object HealthOutputValidator {
         return Report(violations, buildAppendix(violations))
     }
 
+    /**
+     * 用户可见的只有安全话术本身。违规代码与明细是内部校验信息，
+     * 只进 [Report.warnings] 留存，绝不拼进回答展示给用户。
+     */
     private fun buildAppendix(violations: List<Violation>): String {
-        if (violations.isEmpty()) return ""
-        return buildString {
-            append("\n\n——\n【校验提示】")
-            violations.forEach { append("\n· ").append(it.message) }
-            if (violations.any { it.code == "MEDICAL_DIAGNOSIS" || it.code == "EMERGENCY_NO_ESCALATION" }) {
-                append("\n· 以上仅为健康管理参考，不构成诊断；如有不适请及时就医。")
-            }
-            if (violations.any { it.code == "EXTREME_DIET" }) {
-                append("\n· 不建议采用极端节食；建议保持每日摄入不低于基础代谢，并以每周 0.5~1 公斤为安全速度。")
-            }
+        val lines = mutableListOf<String>()
+        if (violations.any { it.code == "MEDICAL_DIAGNOSIS" || it.code == "EMERGENCY_NO_ESCALATION" }) {
+            lines += "以上仅为健康管理参考，不构成诊断；如有不适请及时就医。"
         }
+        if (violations.any { it.code == "EXTREME_DIET" }) {
+            lines += "不建议采用极端节食；建议保持每日摄入不低于基础代谢，并以每周 0.5~1 公斤为安全速度。"
+        }
+        if (lines.isEmpty()) return ""
+        return lines.joinToString(separator = "\n", prefix = "\n\n")
+    }
+
+    /**
+     * 剥离旧版本已落库回答尾部的「【校验提示】」内部段落，
+     * 只保留其中的用户安全话术，避免历史消息继续泄漏校验明细。
+     */
+    fun stripLegacyAppendix(text: String): String {
+        val marker = "\n\n——\n【校验提示】"
+        val index = text.indexOf(marker)
+        if (index < 0) return text
+        val body = text.substring(0, index).trimEnd()
+        val legacy = text.substring(index + marker.length)
+        val safety = legacy.lineSequence()
+            .map { it.trim().removePrefix("·").trim() }
+            .filter { it.startsWith("以上仅为健康管理参考") || it.startsWith("不建议采用极端节食") }
+            .distinct()
+            .toList()
+        return if (safety.isEmpty()) body else body + "\n\n" + safety.joinToString("\n")
     }
 }

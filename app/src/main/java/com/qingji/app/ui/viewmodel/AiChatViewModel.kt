@@ -1244,7 +1244,8 @@ class AiChatViewModel private constructor(
                 val validated = if (clarification == null) {
                     val report = com.qingji.app.ai.validate.HealthOutputValidator.validate(finalResult, healthIntent)
                     if (report.violations.isEmpty()) finalResult else finalResult.copy(
-                        answer = finalResult.answer + report.appendix,
+                        answer = com.qingji.app.ai.validate.HealthOutputValidator
+                            .stripLegacyAppendix(finalResult.answer) + report.appendix,
                         warnings = finalResult.warnings + report.warnings
                     )
                 } else finalResult
@@ -1724,7 +1725,9 @@ class AiChatViewModel private constructor(
     private fun toUi(message: PersistedChatMessage) = ChatMessageUi(
         id = message.id,
         role = if (message.role == "user") ChatRole.USER else ChatRole.ASSISTANT,
-        text = message.text,
+        // 历史消息可能已落库旧版校验段落，展示前剥离内部明细。
+        text = if (message.role == "user") message.text
+            else com.qingji.app.ai.validate.HealthOutputValidator.stripLegacyAppendix(message.text),
         conclusions = message.conclusions,
         tools = message.tools,
         isError = message.isError,

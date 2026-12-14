@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import coil.compose.AsyncImage
 import java.io.File
-import com.qingji.app.ai.agent.TrustLabel
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -110,15 +109,7 @@ fun ChatBubble(
                 )
             }
 
-            if (message.warnings.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = message.warnings.joinToString("；"),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    color = TextSecondary
-                )
-            }
+            // warnings 是内部校验/解析信息（FACT/UNKNOWN 降级等），只留存不展示。
 
             if (message.isError && canRetry) {
                 RetryAction(enabled = retryEnabled, onRetry = onRetry)
