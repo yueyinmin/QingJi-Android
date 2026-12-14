@@ -140,15 +140,33 @@ fun ImageRecordScreen(
     // 或者干脆读不了，就报「打不开这张图片」。
     // 现在只读 uri 一次，先抢成本地文件；压缩、预览、留档全部走文件。
     fun handleUri(uri: android.net.Uri) {
+        processImage(uri) { ImageRecorder.copyToStable(context, uri) }
+    }
+
+    // 应用内相机拍好的本来就是本地文件：直接走文件，不再绕 FileProvider Uri
+    // 复制一遍（绕行曾让相机图报「打不开这张图片」、预览却能显示）。
+    // 读之前等文件落盘完整，防回调时文件未写完读到截断 JPEG。
+    fun handleFile(file: java.io.File) {
+        processImage(android.net.Uri.fromFile(file)) {
+            if (ImageRecorder.awaitStableFile(file)) Result.success(file)
+            else Result.failure(IllegalStateException(sNow("拍照失败，再试一次或从相册选照片")))
+        }
+    }
+
+    fun processImage(
+        preview: android.net.Uri,
+        loadSource: suspend () -> Result<java.io.File>
+    ) {
         compressionGuard.cancel()
-        previewUri = uri
+        previewUri = preview
+        imageInfo = null
         errorText = ""
         perfId = com.qingji.app.data.remote.RecognitionPerf.start("image")
         val job = scope.launch {
             if (!compressionGuard.begin()) return@launch
             isLoading = true
             com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "copy_source")
-            ImageRecorder.copyToStable(context, uri).fold(
+            loadSource().fold(
                 onSuccess = { source ->
                     com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "decode_compress", "bytes=${source.length()}")
                     ImageRecorder.compressFileToBase64(context, source).fold(
@@ -497,7 +515,7 @@ fun ImageRecordScreen(
             createOutputFile = { ImageRecorder.createTempFile(context) },
             onCaptured = { file ->
                 showCamera = false
-                handleUri(ImageRecorder.uriFor(context, file))
+                handleFile(file)
             },
             onClose = { showCamera = false },
             onError = { message -> errorText = message }

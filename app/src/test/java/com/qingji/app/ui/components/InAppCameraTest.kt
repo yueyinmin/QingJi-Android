@@ -5,6 +5,8 @@ import androidx.camera.core.ImageCapture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
+import com.qingji.app.data.remote.ImageRecorder
 import java.io.File
 
 class InAppCameraTest {
@@ -50,5 +52,31 @@ class InAppCameraTest {
         val manifest = read("src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("android.permission.CAMERA"))
         assertTrue(manifest.contains("android.hardware.camera\" android:required=\"false\""))
+    }
+
+    @Test
+    fun `相机图直接走文件不等绕行且等落盘完整`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 回归：相机文件绕 FileProvider Uri 复制后报「打不开这张图片」，预览却能显示。
+        assertTrue(screen.contains("handleFile(file)"))
+        assertTrue(!screen.contains("handleUri(ImageRecorder.uriFor"))
+        assertTrue(screen.contains("awaitStableFile"))
+        val recorder = read("src/main/java/com/qingji/app/data/remote/ImageRecorder.kt")
+        // BitmapFactory 解不了的 HEIF/Ultra HDR 走 ImageDecoder 兜底，相册同类一并覆盖。
+        assertTrue(recorder.contains("decodeViaImageDecoder"))
+    }
+
+    @Test
+    fun `等文件落盘完整才放行`() = runBlocking {
+        val f = File.createTempFile("camera", ".jpg")
+        try {
+            f.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(ImageRecorder.awaitStableFile(f, timeoutMs = 1000))
+            val empty = File.createTempFile("camera_empty", ".jpg")
+            try {
+                assertTrue(!ImageRecorder.awaitStableFile(empty, timeoutMs = 300))
+            } finally { empty.delete() }
+        } finally { f.delete() }
     }
 }

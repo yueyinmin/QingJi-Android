@@ -3,9 +3,11 @@ package com.qingji.app.data.remote
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Build
 import android.util.Base64
 import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
@@ -16,12 +18,14 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.qingji.app.domain.ImageSizeCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
 
 /**
  * ============================================================
@@ -99,6 +103,24 @@ object ImageRecorder {
     fun createTempFile(context: Context): File {
         val dir = File(context.cacheDir, "images").apply { mkdirs() }
         return File(dir, "camera_${System.currentTimeMillis()}.jpg")
+    }
+
+    /**
+     * 等相机文件写完再读：部分机型 onImageSaved 回调时文件可能还没落盘完整，
+     * 立刻读会拿到截断的 JPEG，签名/尺寸解码失败报「打不开这张图片」，
+     * 而稍后预览却能显示。长度连续两次不变且非空才算写完，最多等 3 秒。
+     */
+    suspend fun awaitStableFile(file: File, timeoutMs: Long = 3000): Boolean {
+        var last = -1L
+        var waited = 0L
+        while (waited <= timeoutMs) {
+            val len = if (file.exists()) file.length() else 0L
+            if (len > 0 && len == last) return true
+            last = len
+            delay(100)
+            waited += 100
+        }
+        return file.exists() && file.length() > 0
     }
 
     /** 把私有文件包装成系统相机能写的 Uri，只授权这一个文件。 */
@@ -263,25 +285,29 @@ object ImageRecorder {
             // 第一遍只解尺寸，不把整张图读进内存
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                ?: return Result.failure(IllegalStateException("打不开这张图片"))
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return Result.failure(IllegalStateException("打不开这张图片"))
+
+            // BitmapFactory 解不了的格式（部分机型相机/相册的 HEIF、Ultra HDR 等）
+            // 预览走 Coil/ImageDecoder 能显示，识别却报「打不开」；这里同口径兜底。
+            // ImageDecoder 已按 EXIF 方向摆正像素，兜底时不再二次旋转。
+            var orientation = ExifInterface.ORIENTATION_NORMAL
+            val raw: Bitmap = if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                // 方向只读 EXIF 头，不读像素；读不到就按正常方向处理
+                orientation = runCatching {
+                    openStream()?.use { stream ->
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                        )
+                    }
+                }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+                val sample = ImageSizeCalculator.sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE)
+                val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample }
+                openStream()?.use { BitmapFactory.decodeStream(it, null, decodeOptions) }
+                    ?: decodeViaImageDecoder(openStream)
+                    ?: return Result.failure(IllegalStateException("打不开这张图片"))
+            } else {
+                decodeViaImageDecoder(openStream)
+                    ?: return Result.failure(IllegalStateException("打不开这张图片"))
             }
-
-            // 方向只读 EXIF 头，不读像素；读不到就按正常方向处理
-            val orientation = runCatching {
-                openStream()?.use { stream ->
-                    ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
-                    )
-                }
-            }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-
-            val sample = ImageSizeCalculator.sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE)
-            val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sample }
-            val raw = openStream()?.use {
-                BitmapFactory.decodeStream(it, null, decodeOptions)
-            } ?: return Result.failure(IllegalStateException("读取图片失败"))
             bitmaps += raw
 
             val oriented = applyOrientation(raw, orientation).also { bitmaps += it }
@@ -329,6 +355,36 @@ object ImageRecorder {
         } finally {
             bitmaps.distinct().forEach { runCatching { it.recycle() } }
         }
+    }
+
+    /**
+     * ImageDecoder 兜底解码（API 28+）：覆盖 BitmapFactory 不支持的
+     * HEIF/AVIF/Ultra HDR。只在主路径失败时走，字节读取封顶 48MB 防 OOM，
+     * 采样到长边约 MAX_EDGE，软件分配保证后续缩放/重编码可用。
+     */
+    private fun decodeViaImageDecoder(openStream: () -> InputStream?): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
+        return runCatching {
+            val bytes = openStream()?.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() > 48 * 1024 * 1024) return@runCatching null
+                }
+                out.toByteArray()
+            } ?: return@runCatching null
+            if (bytes.isEmpty()) return@runCatching null
+            val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSampleSize(
+                    ImageSizeCalculator.sampleSize(info.size.width, info.size.height, MAX_EDGE)
+                )
+            }
+        }.getOrNull()
     }
 
     /** 把 EXIF 方向烘焙进像素；正常方向原样返回（不复制）。 */
