@@ -89,6 +89,9 @@ fun ChatBubble(
             }
             if (message.pending && message.text.isBlank()) {
                 ThinkingDots()
+            } else if (!isUser && !message.isError) {
+                // AI 长文（复盘 / 问答）分节排版，与饮食解读共用一套，不再一堵墙。
+                FormattedAiText(text = message.text)
             } else {
                 Text(
                     text = message.text,

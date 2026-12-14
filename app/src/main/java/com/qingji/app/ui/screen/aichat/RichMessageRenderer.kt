@@ -10,7 +10,6 @@ import com.qingji.app.ui.screen.aichat.action.FoodLogActionCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -191,58 +190,9 @@ fun RichMessageRenderer(
                             fontWeight = FontWeight.Medium,
                             color = QingJiGreenDark
                         )
-                        // 解读按【标题】分节排版：标题加粗、编号要点成列表，长文不再一堵墙。
-                        com.qingji.app.domain.ai.ReviewTextFormatter.parse(payload.aiExplanation)
-                            .forEachIndexed { index, section ->
-                                Spacer(Modifier.height(if (index == 0) 6.dp else 12.dp))
-                                if (section.title != null) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            Modifier
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(QingJiGreenDark)
-                                                .padding(horizontal = 1.5.dp, vertical = 7.dp)
-                                        )
-                                        Spacer(Modifier.padding(horizontal = 4.dp))
-                                        Text(
-                                            text = section.title,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TextPrimary
-                                        )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                }
-                                section.lines.forEach { line ->
-                                    val numbered = line.firstOrNull() in '①'..'⑩'
-                                    if (numbered) {
-                                        Row(modifier = Modifier.padding(start = 2.dp, top = 2.dp)) {
-                                            Text(
-                                                text = "•",
-                                                fontSize = 14.sp,
-                                                lineHeight = 22.sp,
-                                                color = QingJiGreenDark,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(Modifier.padding(horizontal = 4.dp))
-                                            Text(
-                                                text = line.drop(1).trimStart(' ', '、', '：', ':'),
-                                                fontSize = 14.sp,
-                                                lineHeight = 22.sp,
-                                                color = TextPrimary,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = line,
-                                            fontSize = 14.sp,
-                                            lineHeight = 22.sp,
-                                            color = TextPrimary
-                                        )
-                                    }
-                                }
-                            }
+                        // 与普通气泡共用分节排版（标题条 + 列表 + 段距）。
+                        Spacer(Modifier.height(6.dp))
+                        FormattedAiText(text = payload.aiExplanation)
                     }
                 }
             }
