@@ -139,20 +139,6 @@ fun ImageRecordScreen(
     // v2.3.2 修：以前压缩和预览各自读一遍 uri，相册给的 uri 有时只能读一次
     // 或者干脆读不了，就报「打不开这张图片」。
     // 现在只读 uri 一次，先抢成本地文件；压缩、预览、留档全部走文件。
-    fun handleUri(uri: android.net.Uri) {
-        processImage(uri) { ImageRecorder.copyToStable(context, uri) }
-    }
-
-    // 应用内相机拍好的本来就是本地文件：直接走文件，不再绕 FileProvider Uri
-    // 复制一遍（绕行曾让相机图报「打不开这张图片」、预览却能显示）。
-    // 读之前等文件落盘完整，防回调时文件未写完读到截断 JPEG。
-    fun handleFile(file: java.io.File) {
-        processImage(android.net.Uri.fromFile(file)) {
-            if (ImageRecorder.awaitStableFile(file)) Result.success(file)
-            else Result.failure(IllegalStateException(sNow("拍照失败，再试一次或从相册选照片")))
-        }
-    }
-
     fun processImage(
         preview: android.net.Uri,
         loadSource: suspend () -> Result<java.io.File>
@@ -180,6 +166,20 @@ fun ImageRecordScreen(
             compressionGuard.end()
         }
         compressionGuard.attach(job)
+    }
+
+    fun handleUri(uri: android.net.Uri) {
+        processImage(uri) { ImageRecorder.copyToStable(context, uri) }
+    }
+
+    // 应用内相机拍好的本来就是本地文件：直接走文件，不再绕 FileProvider Uri
+    // 复制一遍（绕行曾让相机图报「打不开这张图片」、预览却能显示）。
+    // 读之前等文件落盘完整，防回调时文件未写完读到截断 JPEG。
+    fun handleFile(file: java.io.File) {
+        processImage(android.net.Uri.fromFile(file)) {
+            if (ImageRecorder.awaitStableFile(file)) Result.success(file)
+            else Result.failure(IllegalStateException(sNow("拍照失败，再试一次或从相册选照片")))
+        }
     }
 
     fun startRecognition(reSplit: Boolean) {
