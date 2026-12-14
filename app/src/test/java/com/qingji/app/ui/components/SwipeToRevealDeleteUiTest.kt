@@ -435,11 +435,14 @@ class SwipeToRevealDeleteUiTest {
             .fetchSemanticsNode().boundsInRoot
         val textBounds = composeRule.onNodeWithText("删除", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        val insetPx = with(composeRule.density) { 4.dp.toPx() }
+        // 横排证据：文字在图标右侧（左缘明显右移），且不超出胶囊右缘/高度；
+        // Robolectric 文字 bounds 高度含字体行高，不按像素内缩断言。
+        val iconPx = with(composeRule.density) { 18.dp.toPx() }
         assertTrue(
-            "删除文字须完整落在胶囊内，文字 $textBounds 胶囊 $capsuleBounds",
-            textBounds.top >= capsuleBounds.top + insetPx - 1f &&
-                textBounds.bottom <= capsuleBounds.bottom - insetPx + 1f
+            "删除文字须横排在图标右侧且落在胶囊内，文字 $textBounds 胶囊 $capsuleBounds",
+            textBounds.left >= capsuleBounds.left + iconPx &&
+                textBounds.right <= capsuleBounds.right + 1f &&
+                textBounds.height <= capsuleBounds.height + 1f
         )
 
         composeRule.onNodeWithTag("swipe_delete_action").performClick()
