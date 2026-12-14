@@ -514,6 +514,48 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun generate_disableThinking_deepseekKimiDoubaoSendThinkingDisabled() = runTest {
+        // 此前只覆盖 GLM/Qwen：DeepSeek/Kimi/豆包文字识别思考全程开启，
+        // 是用户反馈「文字识别三分钟」的主因之一。
+        for (model in listOf(
+            "deepseek-chat", "moonshot/kimi-k2.6", "doubao-seed-1-6-251015"
+        )) {
+            server.enqueue(MockResponse().setBody(successBody()))
+            val cfg = config().copy(textModel = model)
+            OpenAiCompatibleProvider().generate(
+                simpleRequest(cfg).copy(maxTokens = 2048, disableThinking = true)
+            )
+            val body = server.takeRequest().body.readUtf8()
+            assertTrue(model, body.contains("\"thinking\":{\"type\":\"disabled\"}"))
+        }
+    }
+
+    @Test
+    fun generate_disableThinking_thinkingOnlyModelsSendNoThinkingParam() = runTest {
+        // 思考不可关的型号发 disabled 可能整请求被拒，必须不发。
+        for (model in listOf("kimi-k3", "deepseek-reasoner", "kimi-k2-thinking")) {
+            server.enqueue(MockResponse().setBody(successBody()))
+            val cfg = config().copy(textModel = model)
+            OpenAiCompatibleProvider().generate(
+                simpleRequest(cfg).copy(maxTokens = 2048, disableThinking = true)
+            )
+            val body = server.takeRequest().body.readUtf8()
+            assertFalse(model, body.contains("\"thinking\""))
+        }
+    }
+
+    @Test
+    fun nonStreamClient_capsTotalCallTimeAndConnect() {
+        val cfg = config(timeoutSec = 30)
+        val client = OpenAiCompatibleProvider.nonStreamClient(
+            OpenAiCompatibleProvider.defaultClient(cfg), cfg
+        )
+        assertEquals(30_000, client.callTimeoutMillis)
+        assertEquals(10_000, client.connectTimeoutMillis)
+        assertEquals(30_000, client.readTimeoutMillis)
+    }
+
+    @Test
     fun generate_disableThinking_unknownModelSendsNoThinkingParam() = runTest {
         server.enqueue(MockResponse().setBody(successBody()))
         OpenAiCompatibleProvider().generate(
@@ -561,6 +603,14 @@ class OpenAiCompatibleProviderTest {
         assertEquals(1024, AiTokenBudget.truncationRetryMaxTokens(4096, "glm-4v-flash"))
         assertTrue(AiTokenBudget.TRUNCATION_ERROR_MESSAGE.contains("截断"))
         assertTrue(AiTokenBudget.TRUNCATION_ERROR_MESSAGE.contains("Token 上限"))
+    }
+
+    @Test
+    fun textRecognitionMaxTokens_shortInputCappedLongMenuFull() {
+        assertEquals(2048, AiTokenBudget.textRecognitionMaxTokens(20))
+        assertEquals(2048, AiTokenBudget.textRecognitionMaxTokens(120))
+        assertEquals(3072, AiTokenBudget.textRecognitionMaxTokens(200))
+        assertEquals(4096, AiTokenBudget.textRecognitionMaxTokens(800))
     }
 
     @Test

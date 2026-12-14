@@ -132,6 +132,18 @@ object AiTokenBudget {
     const val GLM_4V_MAX_TOKENS = 1024
 
     /**
+     * 文字识别按输入长度给预算：短句 JSON 本身只有几百 token，
+     * 一律 4096 会让关不掉思考的模型把预算耗在长思考上（用户反馈
+     * 文字识别三分钟）。短输入封顶 2048 仍留足思考+正文余量；
+     * 长菜单保持 4096。真截断时仍有翻倍重试兜底，不丢结果。
+     */
+    fun textRecognitionMaxTokens(inputLength: Int): Int = when {
+        inputLength <= 120 -> 2048
+        inputLength <= 300 -> 3072
+        else -> DEFAULT_MAX_TOKENS
+    }
+
+    /**
      * 重试仍截断时的可行动错误文案。必须含「截断 / Token 上限」，
      * HistoryCompactor.isTruncationError 靠它匹配、连续两次提醒开新对话。
      */

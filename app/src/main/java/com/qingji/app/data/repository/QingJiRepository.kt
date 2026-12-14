@@ -309,7 +309,13 @@ class QingJiRepository(
                 throw e
             } catch (e: AiError) {
                 lastFailure = Result.failure(e.toLegacy())
-                if (attempt == 0 && (e.retryable || e.message?.contains("JSON") == true)) continue
+                // 只重试「快失败」：断连/模型暂不可用/JSON 坏掉，再试一次代价小。
+                // 超时已等满配置时限、限流立刻重试只会再撞限流——此前两者都
+                // 自动重试，把一次慢识别翻倍成数分钟（用户反馈文字识别三分钟）。
+                val fastFailure = e is AiError.Network ||
+                    e is AiError.ModelUnavailable ||
+                    e.message?.contains("JSON") == true
+                if (attempt == 0 && fastFailure) continue
                 return lastFailure!!
             } catch (e: AiException) {
                 lastFailure = Result.failure(e)
@@ -1580,8 +1586,9 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = true,
             requestId = requestId,
-            // 思考型模型思考也占 max_tokens，800 必然截断；与图片识别同预算。
-            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
+            // 按输入长度给预算：短句封顶 2048，避免思考模型把 4096 全耗在
+            // 长思考上；长菜单 4096，截断仍有翻倍重试兜底。
+            maxTokens = AiTokenBudget.textRecognitionMaxTokens(input.trim().length)
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")

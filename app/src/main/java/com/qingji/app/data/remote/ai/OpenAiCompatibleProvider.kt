@@ -449,7 +449,10 @@ class OpenAiCompatibleProvider(
         key: String,
         bodyJson: String
     ): HttpResult = suspendCancellableCoroutine { continuation ->
-        val client = clientFactory(config)
+        // 非流式请求加总时限：此前 connect/read/write 各一份 timeoutSec，
+        // 叠加重试最坏能拖数分钟；callTimeout 把单次 HTTP 封顶在配置值。
+        // 流式聊天不走这里，长回复不受总时限误伤。
+        val client = nonStreamClient(clientFactory(config), config)
         val request = Request.Builder()
             .url(endpoint(config))
             .addHeader("Authorization", "Bearer $key")
@@ -579,15 +582,26 @@ class OpenAiCompatibleProvider(
      * 能关思考的模型关掉思考：思考型模型会把 max_tokens 耗在思考上，
      * 正文还没写完就 finish_reason=length（自助菜单/黄焖鸡文字识别截断）。
      * 只对已知支持关闭参数的模型发送，避免不支持的模型整请求被拒：
-     * GLM-4.5/4.6/5 系（5.3-flash 思考只能开启，已在上方单独处理）、Qwen 系。
+     * GLM-4.5/4.6/5 系（5.3-flash 思考只能开启，已在上方单独处理）、
+     * Qwen（enable_thinking）、DeepSeek / Kimi / 豆包（thinking.type=disabled，
+     * 均为各家官方参数）。此前只覆盖 GLM/Qwen，用户用 DeepSeek/Kimi/豆包
+     * 做文字识别时思考全程开启，是三分钟耗时的主因之一。
+     * 网关常带厂商前缀（moonshot/kimi-k2.6），故按包含匹配；
+     * 思考不可关的型号（kimi-k3、k2.7-code、deepseek-reasoner、
+     * 带 thinking 的专用思考型号）不发，避免整请求被拒。
      */
     private fun JSONObject.putDisableThinking(model: String) {
         val m = model.lowercase()
+        val thinkingOnly = "thinking" in m || "reasoner" in m ||
+            "kimi-k3" in m || "k2.7-code" in m
         when {
             m.startsWith("glm-4.5") || m.startsWith("glm-4.6") ||
                 (m.startsWith("glm-5") && !m.startsWith("glm-5.3-flash")) ->
                 put("thinking", JSONObject().put("type", "disabled"))
-            m.startsWith("qwen") -> put("enable_thinking", false)
+            m.startsWith("qwen") || "/qwen" in m -> put("enable_thinking", false)
+            !thinkingOnly && ("deepseek" in m || "kimi" in m ||
+                "moonshot" in m || "doubao" in m) ->
+                put("thinking", JSONObject().put("type", "disabled"))
         }
     }
 
@@ -694,11 +708,18 @@ class OpenAiCompatibleProvider(
         fun defaultClient(config: AiConfig): OkHttpClient {
             val seconds = config.timeoutSec.coerceIn(5, 120).toLong()
             return OkHttpClient.Builder()
-                .connectTimeout(seconds, TimeUnit.SECONDS)
+                // 连接不该等满整个超时：封顶 10 秒，连不上尽快失败走重试/报错。
+                .connectTimeout(minOf(seconds, 10L), TimeUnit.SECONDS)
                 .readTimeout(seconds, TimeUnit.SECONDS)
                 .writeTimeout(seconds, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
         }
+
+        /** 非流式单次调用总时限 = 配置超时（秒，钳 5..120）。 */
+        internal fun nonStreamClient(client: OkHttpClient, config: AiConfig): OkHttpClient =
+            client.newBuilder()
+                .callTimeout(config.timeoutSec.coerceIn(5, 120).toLong(), TimeUnit.SECONDS)
+                .build()
     }
 }

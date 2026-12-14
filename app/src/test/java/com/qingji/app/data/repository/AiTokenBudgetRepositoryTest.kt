@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.AiProvider
 import com.qingji.app.data.remote.ai.AiProviderCapabilities
 import com.qingji.app.data.remote.ai.AiRequest
@@ -72,6 +73,23 @@ class AiTokenBudgetRepositoryTest {
     fun tearDown() { db.close() }
 
     private fun repo(provider: QueueProvider) =
+        QingJiRepository(context, dbOverride = db, aiProvider = provider)
+
+    private class ThrowingProvider(
+        private val error: AiError
+    ) : AiProvider {
+        val requests = mutableListOf<AiRequest>()
+        override suspend fun generate(request: AiRequest): AiResponse {
+            requests.add(request)
+            throw error
+        }
+        override suspend fun testConnection(config: AiConfig, key: String): ConnectionResult =
+            ConnectionResult(true, "ok", capabilities(config))
+        override fun capabilities(config: AiConfig): AiProviderCapabilities =
+            AiProviderCapabilities(chat = true, imageInput = false)
+    }
+
+    private fun repo(provider: ThrowingProvider) =
         QingJiRepository(context, dbOverride = db, aiProvider = provider)
 
     @Test
@@ -154,5 +172,50 @@ class AiTokenBudgetRepositoryTest {
         assertEquals(4096, provider.requests[0].maxTokens)
         assertTrue(provider.requests[0].disableThinking)
         assertEquals(8192, provider.requests[1].maxTokens)
+    }
+
+    @Test
+    fun `文字识别短输入预算封顶2048且关思考`() = runBlocking {
+        val json = """{"meal_type":"lunch","items":[{"name":"米饭","grams":150,"kcal":174,""" +
+            """"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.9,""" +
+            """"nutrition_source":"estimate"}],"advice":"","need_clarify":false}"""
+        val provider = QueueProvider(listOf(AiResponse(json, finishReason = "stop")))
+
+        val result = repo(provider).recognizeText("中午吃了米饭", date)
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, provider.requests.size)
+        assertEquals(2048, provider.requests[0].maxTokens)
+        assertTrue(provider.requests[0].disableThinking)
+    }
+
+    @Test
+    fun `文字识别超时不自动重试避免等待翻倍`() = runBlocking {
+        val provider = ThrowingProvider(AiError.Timeout())
+
+        val result = repo(provider).recognizeText("中午吃了米饭", date)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
+    fun `文字识别限流不立刻重试`() = runBlocking {
+        val provider = ThrowingProvider(AiError.RateLimited(30))
+
+        val result = repo(provider).recognizeText("中午吃了米饭", date)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, provider.requests.size)
+    }
+
+    @Test
+    fun `文字识别断连仍重试一次`() = runBlocking {
+        val provider = ThrowingProvider(AiError.Network())
+
+        val result = repo(provider).recognizeText("中午吃了米饭", date)
+
+        assertTrue(result.isFailure)
+        assertEquals(2, provider.requests.size)
     }
 }
