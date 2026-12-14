@@ -73,6 +73,13 @@ object BackgroundRecognition {
             onFinish = { AiTaskService.stop(app) })
     }
 
+    /** 单测隔离：清掉上一个用例残留的 job 与状态。仅测试调用。 */
+    internal fun resetForTest() {
+        job?.cancel()
+        job = null
+        _state.value = State.Idle
+    }
+
     /** 单测入口：不碰 Context/前台服务/通知，只验状态机。 */
     internal fun startForTest(
         kind: Kind,
@@ -119,6 +126,9 @@ object BackgroundRecognition {
     /** 用户主动取消：停请求、停前台服务，不发通知、不留结果。 */
     fun cancel() {
         job?.cancel()
+        job = null
+        // 同步回到 Idle：UI 立即不再显示"识别中"，也不等协程调度到 catch 分支。
+        _state.value = State.Idle
     }
 
     /**

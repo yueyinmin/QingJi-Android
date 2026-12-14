@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -17,6 +18,11 @@ import org.junit.Test
  * 结果只被对应页面消费一次，同一时间只跑一个，取消不留结果。
  */
 class BackgroundRecognitionTest {
+
+    @Before
+    fun setUp() {
+        BackgroundRecognition.resetForTest()
+    }
 
     private fun result() = AiRecognitionResult(
         mealType = "lunch",
