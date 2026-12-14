@@ -90,9 +90,9 @@ class HomeMealCardUiTest {
         // 删除按钮是内嵌圆角胶囊，不再整块实红贴边
         assertTrue(source.contains("删除按钮是内嵌圆角胶囊"))
         assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
-        // 图标上、文字下：Column + verticalArrangement
-        assertTrue(source.contains("horizontalAlignment = Alignment.CenterHorizontally"))
-        assertTrue(source.contains("verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
+        // 图标与文字横排居中：44dp 行高下竖排会溢出胶囊裁切文字
+        assertTrue(source.contains("horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
+        assertTrue(source.contains("verticalAlignment = Alignment.CenterVertically"))
         // 圆角跟随主题 Token，不再写死 8dp
         assertTrue(cards.contains("cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner"))
         assertFalse("不应再写死 cornerRadius = 8.dp", cards.contains("cornerRadius = 8.dp"))

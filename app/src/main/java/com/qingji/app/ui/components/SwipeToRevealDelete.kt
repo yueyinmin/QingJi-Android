@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -155,9 +157,12 @@ fun SwipeToRevealDelete(
         }
     }
 
+    // 行高实测值：点击层按此定高（见下方点击层注释）。
+    var rowHeightPx by remember { mutableStateOf(0) }
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .onSizeChanged { rowHeightPx = it.height }
             // 容器只铺卡片底色：删除按钮是内嵌圆角胶囊（参考 iOS 邮件/微信
             // 左滑操作），不再整块实红贴边，胶囊与内容、卡片边缘都留呼吸感。
             .background(CardWhite, RoundedCornerShape(cornerRadius))
@@ -246,19 +251,17 @@ fun SwipeToRevealDelete(
         // graphicsLayer 的 translationX 不改命中区域，前景 Box 仍覆盖整行、
         // 会吞掉右侧点击；放最上层透明层专门接点击，视觉由底层删除区负责。
         if (revealed) {
-            // 必须 matchParentSize：首页/餐详情都在 verticalScroll 里，
+            // 必须按实测行高定高：首页/餐详情都在 verticalScroll 里，
             // 父级 maxHeight 无限，空 Box 的 fillMaxHeight 会测成 0 高，
             // 点击层实际不存在——真机「点删除没用」根因（单测根节点
-            // 高度有界所以一直测不出来）。matchParentSize 等父级按内容
-            // 定高后再量，点击区与行高一致。
-            Box(
-                modifier = Modifier.matchParentSize(),
-                contentAlignment = Alignment.CenterEnd
-            ) {
+            // 高度有界所以一直测不出来；matchParentSize 包裹实测同样
+            // 给不出高度）。onSizeChanged 量到行高后显式赋给点击层。
+            if (rowHeightPx > 0) {
                 Box(
                     modifier = Modifier
-                        .fillMaxHeight()
+                        .align(Alignment.CenterEnd)
                         .width(actionWidth)
+                        .height(with(density) { rowHeightPx.toDp() })
                         .testTag("swipe_delete_click")
                         .clickable { onDelete() }
                 )
