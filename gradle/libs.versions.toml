@@ -25,7 +25,7 @@ mockWebServer = "4.12.0"               # AI Provider 契约测试用的本地假
 zxing = "3.5.3"                        # 扫条码：纯 Java 解码，约 0.5MB（ML Kit 会让 APK 涨到 40MB，已弃用）
 glance = "1.1.1"
 camerax = "1.4.2"
-listenableFuture = "1.0"               # CameraX 的 ListenableFuture 编译期类型                       # 应用内相机（拍照识别不跳系统相机）；1.4.2 含 16KB 页对齐 native 库                       # Jetpack Glance：桌面小组件（M8）
+guava = "32.1.2-android"             # CameraX ListenableFuture 类型（listenablefuture 空包不含类）
 junit = "4.13.2"                       # 本地单元测试
 robolectric = "4.16"                 # 在电脑上「真运行」安卓界面，不需要手机/模拟器
 androidxTestCore = "1.6.1"             # Robolectric 配套的测试基础库
@@ -72,7 +72,7 @@ androidx-camera-core = { group = "androidx.camera", name = "camera-core", versio
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
-guava-listenablefuture = { group = "com.google.guava", name = "listenablefuture", version.ref = "listenableFuture" }
+guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }

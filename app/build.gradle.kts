@@ -249,7 +249,7 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
-    implementation(libs.guava.listenablefuture)
+    implementation(libs.guava)
 
     // 条码：ZXing 纯 Java 解码「拍好的照片」，不用 CameraX 预览。
     // 试过 ML Kit，会把 APK 从 18MB 撑到 40MB（超 PRD 的 25MB 红线），已换成 core 精简版。
