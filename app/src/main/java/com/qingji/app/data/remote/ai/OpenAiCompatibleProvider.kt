@@ -671,7 +671,19 @@ class OpenAiCompatibleProvider(
         is SocketException, is EOFException -> AiError.Network(
             e, "连接被服务端中途断开（模型长时间无响应时常见），请重试；反复出现可换非思考模型"
         )
-        is IOException -> AiError.Network(e)
+        // OkHttp 断流抛的是普通 IOException（unexpected end of stream），
+        // 不是 EOFException 子类，按消息兜底分类。
+        is IOException -> AiError.Network(
+            e,
+            if (e.message.orEmpty().contains("unexpected end of stream", ignoreCase = true) ||
+                e.message.orEmpty().contains("connection reset", ignoreCase = true) ||
+                e.message.orEmpty().contains("broken pipe", ignoreCase = true)
+            ) {
+                "连接被服务端中途断开（模型长时间无响应时常见），请重试；反复出现可换非思考模型"
+            } else {
+                ""
+            }
+        )
         is JSONException -> AiError.InvalidResponse(e.message.orEmpty())
         is AiError -> e
         else -> AiError.Unknown(e.message?.take(120).orEmpty())
