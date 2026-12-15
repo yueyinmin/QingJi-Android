@@ -50,6 +50,8 @@ class DiaryCalendarOrderTest {
             mood.indexOf("DiaryPrimaryButton(s(\"写一篇日记\"))") in 0 until calendar)
         assertTrue("月历应在本月心情总结之前",
             calendar < mood.indexOf("s(\"本月心情\")"))
+        assertTrue("今日心情轻量一行无重复保存按钮",
+            mood.contains("今日心情轻量一行") && !mood.contains("已记下今天心情"))
         assertTrue("五色图例应随月历一起在总结之前",
             mood.indexOf("MoodLegend(s(") in (calendar + 1) until mood.indexOf("s(\"本月心情\")"))
     }
