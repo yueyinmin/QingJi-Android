@@ -41,7 +41,7 @@ object AppErrorLog {
     fun record(source: String, message: String?, throwable: Throwable? = null) {
         val ctx = appContext
         if (ctx == null) {
-            Log.e("QingJiError", "$source: ${message ?: throwable?.message}")
+            runCatching { Log.e("QingJiError", "$source: ${message ?: throwable?.message}") }
             return
         }
         record(ctx, source, message, throwable)
@@ -60,15 +60,17 @@ object AppErrorLog {
             if (key == lastKey && now - lastAtMs < 3_000) return
             lastKey = key; lastAtMs = now
         }
-        val entry = formatEntry(now, source, message, throwable)
+        // 记录日志本身永不抛：它在各报错点的必经之路上，
+        // 若它抛了会把原报错的提示/状态一起挡掉（单测已抓到一次）。
         runCatching {
+            val entry = formatEntry(now, source, message, throwable)
             synchronized(lock) {
                 val file = logFile(context)
                 file.appendText(entry, Charsets.UTF_8)
                 trimIfNeeded(file)
             }
+            Log.e("QingJiError", entry)
         }
-        Log.e("QingJiError", entry)
     }
 
     /** 纯格式化（可单测）：时间/来源/信息/堆栈，整体脱敏防 Key 进日志。 */
