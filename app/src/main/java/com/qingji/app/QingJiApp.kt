@@ -93,13 +93,17 @@ class QingJiApp : Application() {
                     ).recoverExecuting()
                 }.onFailure { e ->
                     // 收尾失败不该拦着 App 启动，下次启动会再试一次
-                    android.util.Log.w("QingJiApp", "启动时收尾未完成的提案失败", e)
+                    com.qingji.app.util.AppErrorLog.record(
+                        this@QingJiApp, "启动/提案收尾", e.message, e
+                    )
                 }
             } catch (e: Exception) {
                 // 以前这里是裸协程，一旦写库失败（磁盘满、数据库损坏）异常没人接，
                 // 会直接抛到主线程把 App 干掉，表现就是「一打开就闪退」。
                 // 现在吞掉异常：标准库没读到顶多搜索列表空，不该让整个 App 起不来。
-                android.util.Log.e("QingJiApp", "初始化数据失败", e)
+                com.qingji.app.util.AppErrorLog.record(
+                    this@QingJiApp, "启动/初始化", e.message, e
+                )
             }
         }
     }

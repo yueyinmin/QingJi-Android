@@ -316,9 +316,16 @@ object ImageRecorder {
         // copyToStable 落本地文件）。视觉测试/聊天发图直接对 Uri 多次读，
         // 后面的读拿到空流就压缩失败。统一先单次读落本地文件再走文件压缩，
         // 用完删掉临时源文件，不留孤儿图。
-        val source = copyToStable(context, uri).getOrElse { return Result.failure(it) }
+        val source = copyToStable(context, uri).getOrElse {
+            com.qingji.app.util.AppErrorLog.record(context, "图片读取", it.message, it)
+            return Result.failure(it)
+        }
         return try {
-            compressFileToBase64(context, source, archive)
+            compressFileToBase64(context, source, archive).also { result ->
+                result.exceptionOrNull()?.let { e ->
+                    com.qingji.app.util.AppErrorLog.record(context, "图片压缩", e.message, e)
+                }
+            }
         } finally {
             runCatching { source.delete() }
         }

@@ -33,7 +33,11 @@ object BackupShare {
             file
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = if (file.extension == "csv") "text/csv" else "application/json"
+            type = when (file.extension) {
+                "csv" -> "text/csv"
+                "txt" -> "text/plain"
+                else -> "application/json"
+            }
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, file.name)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

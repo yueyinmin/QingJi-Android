@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.BuildConfig
 import com.qingji.app.R
 import com.qingji.app.ui.components.AppBottomSheet
+import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.FeatureIcon
 import com.qingji.app.ui.components.GroupDivider
@@ -276,6 +277,20 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
             color = TextSecondary,
             lineHeight = 20.sp
         )
+    }
+
+    Spacer(Modifier.height(20.dp))
+
+    // ---------- 故障排查：所有报错都能导出日志回传 ----------
+    GroupHeader(s("故障排查"))
+    SectionCard {
+        Text(
+            text = s("遇到报错时导出日志发给开发者，能更快定位问题。日志已脱敏，不含 API Key。"),
+            fontSize = 13.sp,
+            color = TextSecondary,
+            lineHeight = 20.sp
+        )
+        ExportLogButton()
     }
 
     Spacer(Modifier.height(20.dp))

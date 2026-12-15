@@ -20,7 +20,7 @@ object CrashLogStore {
             append("time=").append(time).append('\n')
             append("device=").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
             append("android=").append(Build.VERSION.SDK_INT).append('\n')
-            append("stack:/n")
+            append("stack:\n")
             append(android.util.Log.getStackTraceString(throwable))
         }
         runCatching {
@@ -28,15 +28,19 @@ object CrashLogStore {
             if (!dir.exists()) dir.mkdirs()
             File(dir, name).writeText(text, Charsets.UTF_8)
         }
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                saveToMediaStore(context, name, text)
-            } else {
-                saveToLegacyDownloads(name, text)
-            }
-        }
+        saveTextToDownloads(context, name, text)
         Log.e("QingJiCrash", text)
     }
+
+    /** 把文本存到 Download/QingJi（崩溃日志与错误日志导出共用）。 */
+    fun saveTextToDownloads(context: Context, name: String, text: String): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveToMediaStore(context, name, text)
+        } else {
+            saveToLegacyDownloads(name, text)
+        }
+        true
+    }.getOrDefault(false)
 
     private fun saveToMediaStore(context: Context, name: String, text: String) {
         val values = ContentValues().apply {

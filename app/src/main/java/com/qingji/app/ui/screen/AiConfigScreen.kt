@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
@@ -353,6 +354,11 @@ fun AiConfigScreen(
                                 // 压缩失败要把真实原因说出来；旧写法吞成空串再去
                                 // 测，只会报误导性的「没有可测试的图片」。
                                 isTesting = false
+                                com.qingji.app.util.AppErrorLog.record(
+                                    context, "AI服务配置/图片测试读图",
+                                    compressed.exceptionOrNull()?.message,
+                                    compressed.exceptionOrNull()
+                                )
                                 message = sNow("图片测试失败：") +
                                     (compressed.exceptionOrNull()?.message ?: sNow("打不开这张图片"))
                                 isError = true
@@ -363,7 +369,12 @@ fun AiConfigScreen(
                                 isTesting = false
                                 result.fold(
                                     onSuccess = { message = "✅ $it"; isError = false },
-                                    onFailure = { message = sNow("图片测试失败：") + (it.message); isError = true }
+                                    onFailure = {
+                                        com.qingji.app.util.AppErrorLog.record(
+                                            context, "AI服务配置/图片测试", it.message, it
+                                        )
+                                        message = sNow("图片测试失败：") + (it.message); isError = true
+                                    }
                                 )
                             }
                         }
@@ -399,7 +410,12 @@ fun AiConfigScreen(
                                         isTesting = false
                                         result.fold(
                                             onSuccess = { message = "✅ $it"; isError = false },
-                                            onFailure = { message = sNow("测试失败：") + (it.message); isError = true }
+                                            onFailure = {
+                                                com.qingji.app.util.AppErrorLog.record(
+                                                    context, "AI服务配置/连接测试", it.message, it
+                                                )
+                                                message = sNow("测试失败：") + (it.message); isError = true
+                                            }
                                         )
                                     }
                                 }, contentAlignment = Alignment.Center
@@ -439,6 +455,7 @@ fun AiConfigScreen(
 
             if (message.isNotBlank()) {
                 HintBox(text = message, isError = isError)
+                if (isError) ExportLogButton()
                 Spacer(Modifier.height(12.dp))
             }
 
