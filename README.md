@@ -9,7 +9,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green)
 ![APK 约 18 MB](https://img.shields.io/badge/APK-%E7%BA%A6%2018%20MB-lightgrey)
 
-> 当前版本 v1.5.0 · APK 约 18 MB · 支持 Android 8.0 及以上 · 全部功能免费
+> 当前版本 v1.5.1 · APK 约 19 MB · 支持 Android 8.0 及以上 · 全部功能免费
 
 ## 界面
 
@@ -100,7 +100,7 @@
 | 小组件 | Glance（快捷记录、今日概览、体重闪记） |
 | 条码 | ZXing（刻意不用 ML Kit，避免包体积膨胀） |
 | 打包 | R8 混淆 + 资源收缩，Release 约 18 MB（含本地动作/食物资源） |
-| 测试 | 1800+ 个 JVM 单元测试（v1.5.0） |
+| 测试 | 1800+ 个 JVM 单元测试（v1.5.1） |
 
 AI 识别结果会先跟本地食物库比对校正，再交给确认页，减少误认。
 
