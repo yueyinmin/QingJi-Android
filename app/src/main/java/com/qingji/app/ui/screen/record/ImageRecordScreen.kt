@@ -586,26 +586,35 @@ fun ImageRecordScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
             val dialogView = androidx.compose.ui.platform.LocalView.current
-            androidx.compose.runtime.SideEffect {
+            androidx.compose.runtime.DisposableEffect(dialogView) {
                 val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
                 window?.let {
-                    // 根因：Compose Dialog 窗口默认 wrap 高度 + 居中 + 带暗幕，
-                    // decorFitsSystemWindows=false 只关内边距，窗口仍被状态栏高度
-                    // 顶偏：顶部露出一截灰色暗幕（状态栏灰底），底部快门被裁。
-                    // 必须把窗口本身设成满屏、顶对齐、去暗幕，取景才真正铺满。
+                    // 根因：只设 MATCH_PARENT + statusBarColor 没用。Dialog 窗口
+                    // 仍被系统按状态栏高度顶偏（顶部露白、底部等高溢出裁快门），
+                    // 且 targetSdk 35 下 statusBarColor 被忽略，颜色靠内容铺到
+                    // 状态栏底下。必须 FLAG_LAYOUT_IN_SCREEN 让窗口真正占满
+                    // 含状态栏的整屏，黑底内容才与状态栏同色；宽高/位置/标志
+                    // 一次原子写入 attributes，避免 setLayout 后再改 attributes
+                    // 把尺寸覆盖回去。只在进入时设一次，不随重组反复改窗口。
                     androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, false)
-                    it.setLayout(
-                        android.view.WindowManager.LayoutParams.MATCH_PARENT,
-                        android.view.WindowManager.LayoutParams.MATCH_PARENT
+                    it.clearFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS or
+                            android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
                     )
-                    it.setGravity(android.view.Gravity.TOP or android.view.Gravity.START)
-                    it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    it.addFlags(
+                        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                            android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                    )
                     it.setDimAmount(0f)
                     it.setBackgroundDrawableResource(android.R.color.black)
                     it.statusBarColor = android.graphics.Color.BLACK
                     it.navigationBarColor = android.graphics.Color.BLACK
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                        it.attributes = it.attributes.apply {
+                    it.attributes = it.attributes.apply {
+                        width = android.view.WindowManager.LayoutParams.MATCH_PARENT
+                        height = android.view.WindowManager.LayoutParams.MATCH_PARENT
+                        gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                             layoutInDisplayCutoutMode =
                                 android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                         }
@@ -615,6 +624,7 @@ fun ImageRecordScreen(
                         isAppearanceLightNavigationBars = false
                     }
                 }
+                onDispose { }
             }
         InAppCamera(
             createOutputFile = { ImageRecorder.createTempFile(context) },

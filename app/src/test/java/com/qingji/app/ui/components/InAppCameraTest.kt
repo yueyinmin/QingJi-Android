@@ -172,6 +172,14 @@ class InAppCameraTest {
         assertTrue(screen.contains("it.statusBarColor = android.graphics.Color.BLACK"))
         assertTrue(screen.contains("it.navigationBarColor = android.graphics.Color.BLACK"))
         assertTrue(!screen.contains("statusBarColor = android.graphics.Color.TRANSPARENT"))
+        // 真机回归：只设 MATCH_PARENT+statusBarColor 时窗口仍被状态栏顶偏，
+        // 顶部露白、底部快门被裁。必须 FLAG_LAYOUT_IN_SCREEN 占满整屏，
+        // 且窗口属性一次原子写入、只在进入时设一次。
+        assertTrue(screen.contains("FLAG_LAYOUT_IN_SCREEN"))
+        assertTrue(screen.contains("FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS"))
+        assertTrue(screen.contains("FLAG_TRANSLUCENT_STATUS"))
+        assertTrue(screen.contains("DisposableEffect(dialogView)"))
+        assertTrue(!screen.contains("it.setLayout("))
     }
 
     @Test
