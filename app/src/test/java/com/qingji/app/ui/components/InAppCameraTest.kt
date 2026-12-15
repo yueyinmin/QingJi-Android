@@ -184,6 +184,13 @@ class InAppCameraTest {
         assertTrue(screen.contains("if (scanMode == mode) QingJiGreen"))
         assertTrue(screen.contains(".border(2.dp, Color.White, RoundedCornerShape(16.dp))"))
         assertTrue(screen.contains(".border(4.dp, Color.White, CircleShape)"))
+        // 识别设置与重新识别共用一套参数组件，留白按参考图加大。
+        assertTrue(screen.contains("RecognitionOptionGroup"))
+        assertTrue(screen.contains("Spacer(Modifier.height(22.dp))"))
+        val meal = read("src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
+        assertTrue(meal.contains("RecognitionOptionGroup"))
+        val params = read("src/main/java/com/qingji/app/ui/components/RecognitionParams.kt")
+        assertTrue(params.contains("height(48.dp)"))
     }
 
     @Test

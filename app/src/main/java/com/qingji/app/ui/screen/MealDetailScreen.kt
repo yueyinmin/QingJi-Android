@@ -767,33 +767,17 @@ private fun RefineDialog(
                 Spacer(Modifier.height(12.dp))
 
                 OptionGroup(s("含油量"), RefineOptions.OIL_OPTIONS, oil) { oil = it }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(16.dp))
                 OptionGroup(s("含糖量"), RefineOptions.SUGAR_OPTIONS, sugar) { sugar = it }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(16.dp))
                 OptionGroup(s("含盐量"), RefineOptions.SALT_OPTIONS, salt) { salt = it }
                 Spacer(Modifier.height(12.dp))
 
-                Text(text = s("烹饪方式"), fontSize = 13.sp, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RefineOptions.COOKING_OPTIONS.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { item ->
-                                val selected = item == cooking
-                                Text(
-                                    text = item,
-                                    fontSize = 12.sp,
-                                    color = if (selected) Color.White else TextSecondary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(Dimens.TinyCorner))
-                                        .background(if (selected) QingJiGreen else PageBackground)
-                                        .clickable { cooking = item }
-                                        .padding(horizontal = 10.dp, vertical = 7.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                com.qingji.app.ui.components.RecognitionOptionGroup(
+                    title = s("烹饪方式"),
+                    options = RefineOptions.COOKING_OPTIONS,
+                    selected = cooking
+                ) { cooking = it ?: cooking }
                 Spacer(Modifier.height(12.dp))
 
                 Row(
@@ -824,7 +808,7 @@ private fun RefineDialog(
         }
 }
 
-/** 一组单选项。 */
+/** 一组单选项：与相机识别设置共用 RecognitionOptionGroup。 */
 @Composable
 private fun OptionGroup(
     title: String,
@@ -832,23 +816,9 @@ private fun OptionGroup(
     selected: String,
     onSelect: (String) -> Unit
 ) {
-    Text(text = title, fontSize = 13.sp, color = TextSecondary)
-    Spacer(Modifier.height(6.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { item ->
-            val active = item == selected
-            Text(
-                text = item,
-                fontSize = 12.sp,
-                color = if (active) Color.White else TextSecondary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Dimens.PillCorner))
-                    .background(if (active) QingJiGreen else PageBackground)
-                    .clickable { onSelect(item) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-            )
-        }
-    }
+    com.qingji.app.ui.components.RecognitionOptionGroup(
+        title = title, options = options, selected = selected
+    ) { onSelect(it ?: selected) }
 }
 
 /**

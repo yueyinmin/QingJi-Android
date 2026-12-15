@@ -873,7 +873,7 @@ fun ImageRecordScreen(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                                 .background(CardWhite)
-                                .navigationBarsPadding().padding(16.dp)
+                                .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)
                                 .verticalScroll(rememberScrollState())
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -887,20 +887,20 @@ fun ImageRecordScreen(
                                         showRecSettings = false
                                     }.padding(6.dp))
                             }
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(18.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(s("特殊说明（可选）"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text("${draftSettings.note.length}/100", fontSize = 12.sp, color = TextSecondary)
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = draftSettings.note,
                                 onValueChange = { draftSettings = draftSettings.copy(note = it.take(100)) },
                                 placeholder = { Text(s("输入特殊说明，帮助 AI 更准确地识别（最多100字）"), fontSize = 13.sp) },
                                 modifier = Modifier.fillMaxWidth(),
-                                minLines = 2
+                                minLines = 3
                             )
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(20.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column {
@@ -910,12 +910,12 @@ fun ImageRecordScreen(
                                 Switch(checked = draftSettings.deep,
                                     onCheckedChange = { draftSettings = draftSettings.copy(deep = it) })
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                RecSettingChip(s("不吃配菜"), draftSettings.noSideDishes) {
+                            Spacer(Modifier.height(16.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                RecSettingChip(s("不吃配菜"), draftSettings.noSideDishes, Modifier.weight(1f)) {
                                     draftSettings = draftSettings.copy(noSideDishes = !draftSettings.noSideDishes)
                                 }
-                                RecSettingChip(s("已过水"), draftSettings.rinsed) {
+                                RecSettingChip(s("已过水"), draftSettings.rinsed, Modifier.weight(1f)) {
                                     draftSettings = draftSettings.copy(rinsed = !draftSettings.rinsed)
                                 }
                             }
@@ -1040,7 +1040,7 @@ private fun ScanIconButton(icon: ImageVector, description: String, onClick: () -
     ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
 
-/** 识别设置单选组：选项 + 不选，选中主题绿。 */
+/** 识别设置单选组：与重新识别共用 RecognitionOptionGroup，只多一个「不选」。 */
 @androidx.compose.runtime.Composable
 private fun RecSettingGroup(
     title: String,
@@ -1048,35 +1048,19 @@ private fun RecSettingGroup(
     selected: String?,
     onSelect: (String?) -> Unit
 ) {
-    Spacer(Modifier.height(14.dp))
-    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-    Spacer(Modifier.height(8.dp))
-    (options + listOf("不选")).chunked(4).forEach { rowOptions ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            rowOptions.forEach { option ->
-                val isSelected = if (option == "不选") selected == null else selected == option
-                Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) QingJiGreen else QingJiGreenLight)
-                        .clickable { onSelect(if (option == "不选") null else option) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(s(option), color = if (isSelected) Color.White else TextPrimary, fontSize = 13.sp)
-                }
-            }
-            repeat(4 - rowOptions.size) { Spacer(Modifier.weight(1f)) }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
+    Spacer(Modifier.height(22.dp))
+    com.qingji.app.ui.components.RecognitionOptionGroup(
+        title = title, options = options, selected = selected,
+        includeNone = true, onSelect = onSelect
+    )
 }
 
 @androidx.compose.runtime.Composable
-private fun RecSettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.clip(RoundedCornerShape(10.dp))
-            .background(if (selected) QingJiGreen else QingJiGreenLight)
-            .clickable { onClick() }
-            .padding(horizontal = 18.dp, vertical = 10.dp)
-    ) { Text(label, color = if (selected) Color.White else TextPrimary, fontSize = 13.sp) }
+private fun RecSettingChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    com.qingji.app.ui.components.RecognitionToggleChip(label, selected, modifier, onClick)
 }
