@@ -22,7 +22,7 @@ import java.io.File
  * 长边 1024、JPEG 重编码剥掉 EXIF（含 GPS），而不是原图全量直传。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [33])
+@Config(sdk = [33], application = Application::class) // 不跑 QingJiApp 启动清理，避免和用例显式清理抢文件计数
 class ImageRecorderTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
