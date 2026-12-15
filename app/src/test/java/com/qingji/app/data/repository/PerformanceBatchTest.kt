@@ -20,5 +20,11 @@ class PerformanceBatchTest {
         assertTrue(!cfg.contains("readBytes"))
         val recorder = File("src/main/java/com/qingji/app/data/remote/ImageRecorder.kt").readText()
         assertTrue(recorder.contains("Dispatchers.IO"))
+        // 视觉测试报「没有可测试的图片」回归：Uri 有的只能读一次，压缩核心
+        // 多次开流会失败；compressToBase64 必须先 copyToStable 单次读落
+        // 本地文件再走文件压缩，配置页不得把压缩失败吞成空串去测。
+        assertTrue(recorder.contains("copyToStable(context, uri)"))
+        assertTrue(recorder.contains("compressFileToBase64(context, source, archive)"))
+        assertTrue(!cfg.contains("getOrNull()?.base64.orEmpty()"))
     }
 }

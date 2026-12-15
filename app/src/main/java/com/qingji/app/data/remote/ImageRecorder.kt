@@ -310,8 +310,18 @@ object ImageRecorder {
         context: Context,
         uri: Uri,
         archive: Boolean = true
-    ): Result<ImageResult> = withContext(Dispatchers.IO) {
-        compress(context, archive) { context.contentResolver.openInputStream(uri) }
+    ): Result<ImageResult> {
+        // 根因：压缩核心要多次打开输入流（文件头/尺寸/EXIF/解码），而相册、
+        // 文件管理器、云盘给的 Uri 有的只能读一次（拍照识别早已因此先
+        // copyToStable 落本地文件）。视觉测试/聊天发图直接对 Uri 多次读，
+        // 后面的读拿到空流就压缩失败。统一先单次读落本地文件再走文件压缩，
+        // 用完删掉临时源文件，不留孤儿图。
+        val source = copyToStable(context, uri).getOrElse { return Result.failure(it) }
+        return try {
+            compressFileToBase64(context, source, archive)
+        } finally {
+            runCatching { source.delete() }
+        }
     }
 
     /**

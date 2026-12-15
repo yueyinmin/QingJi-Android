@@ -346,16 +346,26 @@ fun AiConfigScreen(
                             isTesting = true; message = ""
                             // P1-5：与聊天发图同一条压缩链路（长边 1024/JPEG 80
                             // 重编码去 EXIF），不把含 GPS 的原图直传、不全量读入。
-                            val base64 = com.qingji.app.data.remote.ImageRecorder
+                            val compressed = com.qingji.app.data.remote.ImageRecorder
                                 .compressToBase64(context, uri, archive = false)
-                                .getOrNull()?.base64.orEmpty()
-                            val mime = "image/jpeg"
-                            val result = vm.testVision(buildConfig(), keyInput, base64, mime)
-                            isTesting = false
-                            result.fold(
-                                onSuccess = { message = "✅ $it"; isError = false },
-                                onFailure = { message = sNow("图片测试失败：") + (it.message); isError = true }
-                            )
+                            val image = compressed.getOrNull()
+                            if (image == null) {
+                                // 压缩失败要把真实原因说出来；旧写法吞成空串再去
+                                // 测，只会报误导性的「没有可测试的图片」。
+                                isTesting = false
+                                message = sNow("图片测试失败：") +
+                                    (compressed.exceptionOrNull()?.message ?: sNow("打不开这张图片"))
+                                isError = true
+                            } else {
+                                val result = vm.testVision(
+                                    buildConfig(), keyInput, image.base64, "image/jpeg"
+                                )
+                                isTesting = false
+                                result.fold(
+                                    onSuccess = { message = "✅ $it"; isError = false },
+                                    onFailure = { message = sNow("图片测试失败：") + (it.message); isError = true }
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(6.dp))
