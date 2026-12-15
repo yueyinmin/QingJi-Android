@@ -191,6 +191,10 @@ class InAppCameraTest {
         assertTrue(meal.contains("RecognitionOptionGroup"))
         val params = read("src/main/java/com/qingji/app/ui/components/RecognitionParams.kt")
         assertTrue(params.contains("height(48.dp)"))
+        // 待核对小标签贴名字旁，整行进核对，保存清标记后消失。
+        assertTrue(meal.contains("needsVerify"))
+        assertTrue(meal.contains("pressable { if (needsVerify) onVerify(log) else onEdit() }"))
+        assertTrue(meal.contains("aiConfidence = null"))
     }
 
     @Test

@@ -570,10 +570,12 @@ private fun FoodLogRow(
     onEdit: () -> Unit,
     onVerify: (FoodLog) -> Unit
 ) {
+    // 待核对整行进核对修改，保存后清低置信标记、标签消失，不单独点标签。
+    val needsVerify = log.aiConfidence != null && log.aiConfidence < 0.6
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .pressable { onEdit() },
+            .pressable { if (needsVerify) onVerify(log) else onEdit() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -597,15 +599,18 @@ private fun FoodLogRow(
                         color = TextSecondary
                     )
                 }
-            }
-            if (log.aiConfidence != null && log.aiConfidence < 0.6) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = s("待核对 · 点击核对"),
-                    fontSize = 11.sp,
-                    color = QingJiGreenDark,
-                    modifier = Modifier.clickable { onVerify(log) }
-                )
+                if (needsVerify) {
+                    Spacer(Modifier.size(5.dp))
+                    Text(
+                        text = s("待核对"),
+                        fontSize = 9.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                            .background(QingJiGreenLight)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
             Spacer(Modifier.height(2.dp))
             Text(

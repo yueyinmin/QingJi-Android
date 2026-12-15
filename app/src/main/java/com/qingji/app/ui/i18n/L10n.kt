@@ -1038,6 +1038,7 @@ private val EN: Map<String, String> = mapOf(
     "份" to "serving",
     "录音出问题了，检查麦克风" to "Recording problem — check your microphone",
     "待核对 · 点击核对" to "Needs checking · Tap to check",
+    "待核对" to "To verify",
     "待识别的食物照片" to "Food photo to recognize",
     "总大卡 = (重量 × 千焦/100g) ÷ 100 ÷ 4.184" to "Total kcal = (weight × kJ/100g) ÷ 100 ÷ 4.184",
     "总热量" to "Total calories",
