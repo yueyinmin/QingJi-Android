@@ -152,7 +152,10 @@ class HealthConnectSyncEngine internal constructor(
                         }
                     }
 
-                    val sleep = hooks?.syncSleep?.invoke(date) ?: sleepImporter.syncDate(date)
+                    // 睡眠按整个同步窗口导入，不只今天：回填的历史睡眠也要进 sleep_record，
+                    // 否则没在起床当天同步的那一晚永远缺失。
+                    val sleep = hooks?.syncSleep?.invoke(date)
+                        ?: sleepImporter.syncRange(snapshotFrom, date)
                     importedSleeps = sleep.imported
                     if (sleep.error.isNotBlank()) {
                         errors += HealthSyncError.DbFailed("睡眠导入: ${sleep.error}")

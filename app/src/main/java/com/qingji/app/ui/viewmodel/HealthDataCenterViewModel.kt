@@ -223,10 +223,15 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
      * 系统授权页里每一项都可单独取消勾选。
      */
     fun permissionsForGroups(): Set<String> =
-        HealthConnectDataTypes.READ_GROUPS.values.flatten()
-            .filter { it !in _grantedTypes.value }
-            .flatMap { HealthConnectDataTypes.permissionsFor(it, includeWrite = false) }
-            .toSet()
+        HealthConnectDataTypes.ungrantedReadPermissions(
+            HealthConnectDataTypes.READ_GROUPS.values.flatten(), _grantedTypes.value
+        )
+
+    /** 单组补授权：只申请这一组还没授的（如只补睡眠），不连带其它组。 */
+    fun permissionsForGroup(name: String): Set<String> =
+        HealthConnectDataTypes.ungrantedReadPermissions(
+            HealthConnectDataTypes.READ_GROUPS[name].orEmpty(), _grantedTypes.value
+        )
 
     /** 没拉起授权页时的说明：已全授和 HC 不可用是两回事，别让用户以为点了没反应。 */
     fun onPermissionRequestSkipped(permissions: Set<String>) {
@@ -312,6 +317,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             if (result.importedSessions > 0) append(sNow("；导入运动 ") + (result.importedSessions) + sNow(" 条"))
             if (result.importedSleeps > 0) append(sNow("；导入睡眠 ") + (result.importedSleeps) + sNow(" 条"))
             if (result.backfilledDays > 0) append(sNow("；回填 ") + (result.backfilledDays) + sNow(" 个时间块"))
+            // 睡眠没授权时同步再成功也读不到睡眠，明说原因，别让用户以为是来源没数据。
+            if (HealthConnectDataTypes.SLEEP !in _grantedTypes.value) {
+                append(sNow("；睡眠未授权，点右上角授权勾选睡眠"))
+            }
         }
     }
 

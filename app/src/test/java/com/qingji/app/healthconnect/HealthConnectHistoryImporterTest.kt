@@ -33,6 +33,14 @@ class HealthConnectHistoryImporterTest {
     }
 
     @Test
+    fun `读取窗口向前扩一天覆盖跨午夜睡眠`() {
+        // 昨晚 23:00 入睡、今早起床：startTime 在块起点前一天，
+        // 窗口不扩一天整段睡眠读不到。
+        val chunk = HealthConnectHistoryImporter.Chunk(today.minusDays(6), today)
+        assertEquals(today.minusDays(7), importer.readFromFor(chunk))
+    }
+
+    @Test
     fun `已经覆盖过就跳过，不重复读`() {
         val range = importer.planRange(
             alreadyCoveredFrom = today.minusDays(120),

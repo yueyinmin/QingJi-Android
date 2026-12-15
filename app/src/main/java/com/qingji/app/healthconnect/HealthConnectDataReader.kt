@@ -58,7 +58,12 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
         val distances = readAll(client, DistanceRecord::class, filter)
         val active = readAll(client, ActiveCaloriesBurnedRecord::class, filter)
         val exercises = readAll(client, ExerciseSessionRecord::class, filter)
-        val sleeps = readAll(client, SleepSessionRecord::class, filter)
+        // 睡眠跨午夜：昨晚入睡的会话 startTime 在前一天，按 startTime 落窗会被
+        // 当天窗口漏掉。睡眠单独把窗口向前扩一天，再按起床日过滤（见下方）。
+        val sleepFilter = TimeRangeFilter.between(
+            date.minusDays(1).atStartOfDay(zone).toInstant(), end
+        )
+        val sleeps = readAll(client, SleepSessionRecord::class, sleepFilter)
         val nutrition = readAll(client, NutritionRecord::class, filter)
         val hydration = readAll(client, HydrationRecord::class, filter)
         val weights = readAll(client, WeightRecord::class, filter)

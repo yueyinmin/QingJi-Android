@@ -289,16 +289,36 @@ fun HealthDataCenterScreen(
                 Text(s("授权状态"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 vm.groupStatus().forEach { (name, all, any) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // 未全授的组整行可点，只补申请这一组（如只补睡眠），
+                    // 不必在全量授权页里逐项勾选。
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .then(
+                                if (all) Modifier else Modifier.clickable {
+                                    val permissions = vm.permissionsForGroup(name)
+                                    if (canLaunchHealthPermissionRequest(
+                                            availability == HealthConnectAvailability.AVAILABLE, permissions
+                                        )
+                                    ) {
+                                        runCatching { permissionLauncher.launch(permissions) }
+                                            .onFailure { vm.onPermissionLaunchFailed() }
+                                    } else {
+                                        vm.onPermissionRequestSkipped(permissions)
+                                    }
+                                }
+                            )
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(s(name), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                         Text(
                             text = when {
                                 all -> s("已授权 ") + (groupCount(name)) + s(" 项")
-                                any -> s("部分授权")
-                                else -> s("未授权")
+                                any -> s("部分授权") + s(" · 点按授权")
+                                else -> s("未授权") + s(" · 点按授权")
                             },
                             fontSize = 11.sp,
-                            color = if (all) QingJiGreenDark else TextSecondary
+                            color = if (all) QingJiGreenDark else QingJiGreenDark
                         )
                     }
                 }

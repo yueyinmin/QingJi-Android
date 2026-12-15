@@ -116,6 +116,16 @@ class HealthConnectHistoryImporter internal constructor(
         return targetFrom to alreadyCoveredFrom.minusDays(1)
     }
 
+    /**
+     * 实际读取窗口的起点：比块起点早一天。
+     *
+     * Health Connect 按记录的 startTime 落窗：昨晚 23:00 入睡、今早 07:00 起床的
+     * 睡眠会话，startTime 在前一天。窗口若从块起点 00:00 开始，这段跨午夜睡眠
+     * 整段读不到（三星官方睡眠接入文档明确要求多读前一天）。多读一天靠指纹去重，
+     * 日期归属仍按起床日，不会重复计入。
+     */
+    fun readFromFor(chunk: Chunk): LocalDate = chunk.from.minusDays(1)
+
     /** 分块：从新到旧，每块最多 chunkDays 天。 */
     fun planChunks(from: LocalDate, to: LocalDate, chunkDays: Int = CHUNK_DAYS): List<Chunk> {
         if (from.isAfter(to)) return emptyList()
@@ -214,7 +224,7 @@ class HealthConnectHistoryImporter internal constructor(
 
         do {
             pages++
-            val response = client.readPage(recordClass, chunk.from, chunk.to, pageToken)
+            val response = client.readPage(recordClass, readFromFor(chunk), chunk.to, pageToken)
             response.records.forEach { record ->
                 when (recordSink.save(record, zone)) {
                     ExternalHealthRepository.SaveOutcome.INSERTED -> inserted++

@@ -2790,6 +2790,8 @@ private val EN: Map<String, String> = mapOf(
     "读取每日步数（含手表等设备写入 Health Connect 的数据）" to "Reads daily steps (including watch and other device data in Health Connect)",
     "绑定后，活动水平将自动调整为「久坐」，自定义活动系数一并清除；运动消耗由 Health Connect 的实际数据提供，避免与活动水平系数重复计算。" to "After binding, activity level is set to Sedentary and any custom factor is cleared; exercise burn comes from actual Health Connect data to avoid double-counting with the activity factor.",
     "已关闭读取" to "Reading off",
+    "；睡眠未授权，点右上角授权勾选睡眠" to "; sleep is not authorized — tap Authorize and check Sleep",
+    " · 点按授权" to " · tap to authorize",
     " 步" to " steps",
     "距离" to "Distance",
     "%.1f 公里" to "%.1f km",

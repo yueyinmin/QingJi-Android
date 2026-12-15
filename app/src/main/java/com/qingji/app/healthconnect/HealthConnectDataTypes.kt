@@ -107,6 +107,15 @@ object HealthConnectDataTypes {
 
     fun supportsWrite(type: String): Boolean = type in WRITABLE_TYPES
 
+    /**
+     * 尚未授权类型的读权限集合（授权申请只申请没授的，已授的不重复弹）。
+     * 睡眠等单组补授权与全量申请共用这一份口径。
+     */
+    fun ungrantedReadPermissions(types: Collection<String>, grantedTypes: Set<String>): Set<String> =
+        types.filter { it !in grantedTypes }
+            .flatMap { permissionsFor(it, includeWrite = false) }
+            .toSet()
+
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> {
         val record = RECORDS[type] ?: return emptySet()
         return buildSet {
