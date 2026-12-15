@@ -295,8 +295,12 @@ fun MealDetailScreen(
                         color = TextSecondary
                     )
                 } else {
-                    state.logs.forEachIndexed { index, log ->
-                        if (index > 0) {
+                    state.logs.forEach { log ->
+                        // 稳定组合身份（与首页一致）：无 key 时按下标复用槽位，
+                        // 删掉已展开的第一条后，下一条会继承 Revealed 锚点状态，
+                        // 粉色删除胶囊随收回动画残影在剩余行上（真机视频根因）。
+                        androidx.compose.runtime.key(log.id) {
+                        if (log.id != state.logs.first().id) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -323,6 +327,7 @@ fun MealDetailScreen(
                                 }
                             )
                         }
+                        } // key(log.id)
                     }
                 }
             }
