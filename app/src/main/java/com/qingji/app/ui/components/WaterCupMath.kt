@@ -36,7 +36,9 @@ internal data class CupGeometry(
     /** 文字可用宽度（杯内壁在该高度的宽度 × 0.86）。 */
     val textAvailable: Float,
     /** 杯底玻璃高光可用的最大描边宽度（小尺寸自动收窄）。 */
-    val footHighlightWidth: Float
+    val footHighlightWidth: Float,
+    /** 杯底圆角半径：梯形杯身底部不再是尖角，贴近真实玻璃杯。 */
+    val cornerRadius: Float = 0f
 )
 
 internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeometry = with(density) {
@@ -46,7 +48,7 @@ internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeom
     val bottom = height - stroke * 2
     val centerX = width / 2f
     val topHalf = width / 2f - stroke
-    val bottomHalf = topHalf * 0.72f
+    val bottomHalf = topHalf * 0.68f
     val tText = 0.62f
     val textY = top + (bottom - top) * tText
     val textAvailable = (topHalf + (bottomHalf - topHalf) * tText) * 2 * 0.86f
@@ -54,7 +56,8 @@ internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeom
         width = width, height = height, stroke = stroke, mouth = mouth, top = top, bottom = bottom,
         centerX = centerX, topHalf = topHalf, bottomHalf = bottomHalf, waveLen = width * 0.7f,
         textY = textY, textAvailable = textAvailable,
-        footHighlightWidth = minOf(stroke * 1.4f, 3.dp.toPx())
+        footHighlightWidth = minOf(stroke * 1.4f, 3.dp.toPx()),
+        cornerRadius = minOf(width * 0.16f, 12.dp.toPx(), (bottom - top) * 0.08f)
     )
 }
 
@@ -73,14 +76,16 @@ internal fun measureCupText(
     measurer: TextMeasurer,
     capacityText: String?,
     g: CupGeometry,
-    density: Density
+    density: Density,
+    startSp: Float = 10f,
+    weight: FontWeight = FontWeight.Medium
 ): CupTextLayout? {
     if (capacityText.isNullOrBlank()) return null
-    // sp 起点必须是 10.sp，不能用 dp.toSp()（后者会随字体缩放策略失真）。
-    var fontSize: TextUnit = 10f.sp
+    // sp 起点必须是 sp，不能用 dp.toSp()（后者会随字体缩放策略失真）。
+    var fontSize: TextUnit = startSp.sp
     var layout = measurer.measure(
         capacityText,
-        style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Medium)
+        style = TextStyle(fontSize = fontSize, fontWeight = weight)
     )
     var guard = 0
     // guard 从原实现的 6 扩到 12：极长容量文字（如带单位的多段文本）在 7sp 前
@@ -89,7 +94,7 @@ internal fun measureCupText(
         fontSize = (fontSize.value - 1f).sp
         layout = measurer.measure(
             capacityText,
-            style = TextStyle(fontSize = fontSize, fontWeight = FontWeight.Medium)
+            style = TextStyle(fontSize = fontSize, fontWeight = weight)
         )
         guard++
     }
@@ -143,7 +148,8 @@ internal data class BubbleSpec(
     val speed: Int,          // 上浮速度倍率（整数 1~3，保证 phase 0→1 周期接缝连续）
     val swayPhase: Float,    // 水平摆动相位
     val swayAmp: Float,      // 摆动幅度（归一化）
-    val birth: Float         // 出生相位偏移，避免所有气泡同排出现
+    val birth: Float,        // 出生相位偏移，避免所有气泡同排出现
+    val alphaFactor: Float = 1f // 每颗气泡浓淡不同，避免整齐划一的圆点阵
 )
 
 /** 固定种子生成气泡规格；只在 bubbleLevel 变化时调用。 */
@@ -158,14 +164,22 @@ internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSp
     if (count == 0) return emptyList()
     val random = kotlin.random.Random(seed = seed)
     return List(count) {
+        // 不均匀分布：横向铺满杯宽但疏密不一，半径以小气泡为主、偶有大气泡，
+        // 速度慢的多快得少，浓淡各异——贴近真实水里气泡，而不是均匀圆点阵。
+        val radiusRoll = random.nextFloat()
         BubbleSpec(
-            xRatio = 0.32f + 0.4f * random.nextFloat(),
-            radiusDp = 2.0f + random.nextFloat() * 2.5f,
+            xRatio = 0.10f + 0.80f * random.nextFloat(),
+            radiusDp = 1.1f + radiusRoll * radiusRoll * 4.2f,
             // 整数倍率：phase 从 0 推进到 1 时 cycle 恰好走完整数个周期，无接缝跳变。
-            speed = 1 + random.nextInt(3),
+            speed = when (random.nextFloat()) {
+                in 0f..0.55f -> 1
+                in 0.55f..0.88f -> 2
+                else -> 3
+            },
             swayPhase = random.nextFloat(),
-            swayAmp = 0.10f + random.nextFloat() * 0.18f,
-            birth = random.nextFloat()
+            swayAmp = 0.06f + random.nextFloat() * 0.30f,
+            birth = random.nextFloat(),
+            alphaFactor = 0.45f + random.nextFloat() * 0.55f
         )
     }
 }
@@ -198,7 +212,7 @@ internal fun bubbleFrameAt(
     val y = geometry.bottom - cycle * travel
     // 生命周期两端都淡入/淡出：杯底生成时不突然 pop-in，水面消失时不硬切。
     // 气泡各自 birth 错开，不会在循环边界同时出现/消失。
-    val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f)
+    val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f) * spec.alphaFactor
     // 杯壁内半宽随高度线性收窄；摆幅再留出一个半径 + 描边余量
     val t = ((geometry.bottom - y) / (geometry.bottom - geometry.top)).coerceIn(0f, 1f)
     val innerHalf = geometry.bottomHalf + (geometry.topHalf - geometry.bottomHalf) * t
@@ -210,7 +224,8 @@ internal fun bubbleFrameAt(
         geometry.centerX - maxOffset,
         geometry.centerX + maxOffset
     )
-    BubbleFrame(x = x, y = y, radius = radius, alpha = alpha)
+    // 上浮中略微长大（水压变小），更自然；杯壁裁剪兜底不越界。
+    BubbleFrame(x = x, y = y, radius = radius * (0.82f + 0.36f * cycle), alpha = alpha)
 }
 
 /** 杯底玻璃高光的两个端点与透明度；小尺寸自动收窄，不画白色粗线。 */
@@ -233,3 +248,64 @@ internal fun footHighlight(
         alpha = tintAlpha
     )
 }
+
+/** 杯壁刻度：一根刻度线（右壁内侧，沿梯形斜壁定位）。 */
+internal data class CupTick(
+    val fraction: Float,
+    val startX: Float,
+    val endX: Float,
+    val y: Float,
+    val major: Boolean
+)
+
+/**
+ * 刻度：1/4、1/2、3/4 为长刻度，其间八分之一为短刻度。
+ * 刻度右端贴右壁内侧（随梯形斜壁收窄），向内延伸，不画数字避免窄杯拥挤。
+ */
+internal fun cupTicks(g: CupGeometry): List<CupTick> {
+    val fractions = listOf(0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f)
+    return fractions.map { fraction ->
+        val y = g.bottom - (g.bottom - g.top) * fraction
+        val half = g.bottomHalf + (g.topHalf - g.bottomHalf) * fraction
+        val major = fraction == 0.25f || fraction == 0.5f || fraction == 0.75f
+        val endX = g.centerX + half - g.stroke * 2f
+        val length = g.width * if (major) 0.17f else 0.10f
+        CupTick(fraction, endX - length, endX, y, major)
+    }
+}
+
+/** 左侧玻璃反光带：四边形，左右边都顺着梯形斜壁走。 */
+internal data class GlassReflection(
+    val topOuterX: Float, val topInnerX: Float,
+    val bottomInnerX: Float, val bottomOuterX: Float,
+    val topY: Float, val bottomY: Float
+)
+
+internal fun glassReflection(g: CupGeometry): GlassReflection {
+    val inset = g.stroke * 2.2f
+    return GlassReflection(
+        topOuterX = g.centerX - g.topHalf + inset,
+        topInnerX = g.centerX - g.topHalf + inset + g.width * 0.15f,
+        bottomInnerX = g.centerX - g.bottomHalf + inset + g.width * 0.13f,
+        bottomOuterX = g.centerX - g.bottomHalf + inset,
+        topY = g.top + g.mouth * 0.6f,
+        bottomY = g.bottom - g.cornerRadius * 0.7f
+    )
+}
+
+/**
+ * 百分比浮动位置：跟着水面走。低水位时浮在水面上方（杯内空白处，深色字），
+ * 水位升高后沉到水面下方（水中白字），中间平滑过渡不跳变；始终夹在杯内。
+ */
+internal fun percentFloatY(g: CupGeometry, level: Float): Float {
+    val safe = safeLevel(level)
+    val height = g.bottom - g.top
+    val t = ((safe - 0.12f) / 0.20f).coerceIn(0f, 1f)
+    val smooth = t * t * (3f - 2f * t)
+    val offset = (-0.075f + 0.165f * smooth) * height
+    return (waterTopY(g, safe) + offset).coerceIn(g.top + height * 0.09f, g.bottom - height * 0.07f)
+}
+
+/** 百分比轻微上下浮动：正弦一周期，phase 0 与 1 同值，无缝循环不跳。 */
+internal fun percentBobPx(phase: Float, amplitudePx: Float): Float =
+    sin(phase * 2.0 * PI).toFloat() * amplitudePx

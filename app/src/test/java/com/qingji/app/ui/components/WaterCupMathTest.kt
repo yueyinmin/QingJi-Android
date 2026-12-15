@@ -183,4 +183,67 @@ class WaterCupMathTest {
         assertEquals(waterTopY(geometry, 0.5f), waterTopY(geometry, 0.5f), 0f)
         assertTrue(waterTopY(geometry, 0.6f) < waterTopY(geometry, 0.5f))
     }
+
+    // ---------- 梯形杯身 / 刻度 / 反光 / 百分比浮动 ----------
+    @Test
+    fun `刻度贴右斜壁且长刻度更长`() {
+        val ticks = cupTicks(geometry)
+        assertEquals(7, ticks.size)
+        assertEquals(3, ticks.count { it.major })
+        ticks.forEach { tick ->
+            assertTrue(tick.startX < tick.endX)
+            assertTrue(tick.endX <= geometry.centerX + geometry.topHalf)
+            assertTrue(tick.y in geometry.top..geometry.bottom)
+        }
+        val majorLen = ticks.first { it.major }.let { it.endX - it.startX }
+        val minorLen = ticks.first { !it.major }.let { it.endX - it.startX }
+        assertTrue(majorLen > minorLen)
+        // 梯形：越靠杯底刻度右端越靠内
+        assertTrue(ticks.first().endX < ticks.last().endX)
+    }
+
+    @Test
+    fun `反光带顺梯形斜壁收窄`() {
+        val refl = glassReflection(geometry)
+        assertTrue(refl.topOuterX < refl.topInnerX)
+        assertTrue(refl.bottomOuterX < refl.bottomInnerX)
+        // 杯底比杯口窄，反光带下端整体向内移
+        assertTrue(refl.bottomOuterX > refl.topOuterX)
+        assertTrue(refl.topY < refl.bottomY)
+        assertTrue(geometry.bottomHalf < geometry.topHalf * 0.75f)
+        assertTrue(geometry.cornerRadius > 0f)
+    }
+
+    @Test
+    fun `百分比跟着水面浮动且不跳变不越杯`() {
+        val levels = listOf(0f, 0.1f, 0.2f, 0.3f, 0.5f, 0.8f, 1f)
+        val ys = levels.map { percentFloatY(geometry, it) }
+        assertTrue(ys.all { it in geometry.top..geometry.bottom })
+        // 水位升高百分比整体上移
+        assertTrue(ys.first() > ys.last())
+        // 相邻水位之间不出现突跳（平滑过渡）
+        val height = geometry.bottom - geometry.top
+        assertTrue(ys.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < height * 0.35f })
+        // 低水位在水面上方、高水位沉入水中
+        assertTrue(percentFloatY(geometry, 0.05f) < waterTopY(geometry, 0.05f))
+        assertTrue(percentFloatY(geometry, 0.8f) > waterTopY(geometry, 0.8f))
+    }
+
+    @Test
+    fun `百分比浮动正弦首尾同值无缝`() {
+        assertEquals(percentBobPx(0f, 10f), percentBobPx(1f, 10f), 0.001f)
+        assertTrue(kotlin.math.abs(percentBobPx(0.25f, 10f) - 10f) < 0.01f)
+    }
+
+    @Test
+    fun `气泡不均匀分布`() {
+        val specs = buildBubbleSpecs(3)
+        // 横向铺得比旧版居中带更宽
+        assertTrue(specs.minOf { it.xRatio } < 0.32f)
+        assertTrue(specs.maxOf { it.xRatio } > 0.72f)
+        // 半径有小有大、浓淡各异，不是均匀圆点阵
+        assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 1.5f)
+        assertTrue(specs.map { it.alphaFactor }.distinct().size > specs.size / 2)
+        assertTrue(specs.all { it.alphaFactor in 0.4f..1f })
+    }
 }
