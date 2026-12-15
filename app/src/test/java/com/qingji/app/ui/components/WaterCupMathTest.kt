@@ -44,9 +44,9 @@ class WaterCupMathTest {
     @Test
     fun `四档气泡数量正确且关闭时为空`() {
         assertEquals(0, buildBubbleSpecs(0).size)
-        assertEquals(4, buildBubbleSpecs(1).size)
-        assertEquals(9, buildBubbleSpecs(2).size)
-        assertEquals(16, buildBubbleSpecs(3).size)
+        assertEquals(3, buildBubbleSpecs(1).size)
+        assertEquals(6, buildBubbleSpecs(2).size)
+        assertEquals(10, buildBubbleSpecs(3).size)
     }
 
     @Test
@@ -117,9 +117,13 @@ class WaterCupMathTest {
 
     // ---------- 几何/文字 ----------
     @Test
-    fun `几何参数对称且锥形成立`() {
+    fun `几何参数对称且直筒成立`() {
         assertEquals(geometry.width / 2f, geometry.centerX, 0.01f)
-        assertTrue(geometry.topHalf > geometry.bottomHalf)
+        // 竞品直筒：上下同宽，不再梯形斜收
+        assertEquals(geometry.topHalf, geometry.bottomHalf, 0.01f)
+        assertTrue(geometry.waterInset > 0f)
+        // 椭圆杯口高度约为杯宽两成
+        assertTrue(geometry.mouth > geometry.width * 0.15f)
         assertTrue(geometry.top < geometry.bottom)
         assertTrue(geometry.textAvailable > 0f)
     }
@@ -184,49 +188,56 @@ class WaterCupMathTest {
         assertTrue(waterTopY(geometry, 0.6f) < waterTopY(geometry, 0.5f))
     }
 
-    // ---------- 梯形杯身 / 刻度 / 反光 / 百分比浮动 ----------
+    // ---------- 直筒杯身 / 刻度 / 反光 / 百分比胶囊 ----------
     @Test
-    fun `刻度贴右斜壁且长刻度更长`() {
+    fun `刻度在左壁内侧等长短横线`() {
         val ticks = cupTicks(geometry)
-        assertEquals(7, ticks.size)
-        assertEquals(3, ticks.count { it.major })
+        assertEquals(5, ticks.size)
         ticks.forEach { tick ->
             assertTrue(tick.startX < tick.endX)
-            assertTrue(tick.endX <= geometry.centerX + geometry.topHalf)
+            // 全部贴左壁，不再右壁贴斜边
+            assertTrue(tick.endX < geometry.centerX)
             assertTrue(tick.y in geometry.top..geometry.bottom)
         }
-        val majorLen = ticks.first { it.major }.let { it.endX - it.startX }
-        val minorLen = ticks.first { !it.major }.let { it.endX - it.startX }
-        assertTrue(majorLen > minorLen)
-        // 梯形：越靠杯底刻度右端越靠内
-        assertTrue(ticks.first().endX < ticks.last().endX)
+        val lengths = ticks.map { it.endX - it.startX }
+        assertTrue(lengths.all { kotlin.math.abs(it - lengths.first()) < 0.01f })
+        assertEquals(ticks.map { it.startX }.distinct().size, 1)
     }
 
     @Test
-    fun `反光带顺梯形斜壁收窄`() {
+    fun `反光带竖直上下同宽`() {
         val refl = glassReflection(geometry)
         assertTrue(refl.topOuterX < refl.topInnerX)
-        assertTrue(refl.bottomOuterX < refl.bottomInnerX)
-        // 杯底比杯口窄，反光带下端整体向内移
-        assertTrue(refl.bottomOuterX > refl.topOuterX)
+        // 直筒：反光带上下端 x 完全一致，不斜
+        assertEquals(refl.topOuterX, refl.bottomOuterX, 0.01f)
+        assertEquals(refl.topInnerX, refl.bottomInnerX, 0.01f)
         assertTrue(refl.topY < refl.bottomY)
-        assertTrue(geometry.bottomHalf < geometry.topHalf * 0.75f)
+        assertEquals(geometry.topHalf, geometry.bottomHalf, 0.01f)
         assertTrue(geometry.cornerRadius > 0f)
     }
 
     @Test
-    fun `百分比跟着水面浮动且不跳变不越杯`() {
-        val levels = listOf(0f, 0.1f, 0.2f, 0.3f, 0.5f, 0.8f, 1f)
-        val ys = levels.map { percentFloatY(geometry, it) }
-        assertTrue(ys.all { it in geometry.top..geometry.bottom })
-        // 水位升高百分比整体上移
-        assertTrue(ys.first() > ys.last())
-        // 相邻水位之间不出现突跳（平滑过渡）
-        val height = geometry.bottom - geometry.top
-        assertTrue(ys.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < height * 0.35f })
-        // 低水位在水面上方、高水位沉入水中
-        assertTrue(percentFloatY(geometry, 0.05f) < waterTopY(geometry, 0.05f))
-        assertTrue(percentFloatY(geometry, 0.8f) > waterTopY(geometry, 0.8f))
+    fun `百分比胶囊浮在水面上方且满水盖杯口`() {
+        fun capsule(level: Float) = percentCapsule(geometry, level, 60f, 36f, density)
+        val low = capsule(0.07f)
+        val mid = capsule(0.44f)
+        val full = capsule(1f)
+        // 胶囊底 + 尖角贴近水面，整体在水面上方
+        listOf(0.07f to low, 0.44f to mid).forEach { (level, cap) ->
+            val tipY = cap.centerY + cap.height / 2f + cap.pointerHeight
+            assertTrue("尖角应贴近水面", kotlin.math.abs(tipY - waterTopY(geometry, level)) < 4f)
+            assertTrue(cap.centerY < waterTopY(geometry, level))
+        }
+        // 水位升高胶囊整体上移
+        assertTrue(low.centerY > mid.centerY)
+        assertTrue(mid.centerY > full.centerY)
+        // 满水胶囊上探到杯口附近且不越出画布顶
+        assertTrue(full.centerY - full.height / 2f >= -8f)
+        assertTrue(full.centerY < geometry.top + geometry.height * 0.08f)
+        // 空杯胶囊整颗在杯内
+        val empty = capsule(0f)
+        assertTrue(empty.centerY + empty.height / 2f <= geometry.bottom + 0.01f)
+        assertTrue(mid.width <= geometry.width)
     }
 
     @Test
@@ -238,12 +249,12 @@ class WaterCupMathTest {
     @Test
     fun `气泡不均匀分布`() {
         val specs = buildBubbleSpecs(3)
-        // 横向铺得比旧版居中带更宽
-        assertTrue(specs.minOf { it.xRatio } < 0.32f)
-        assertTrue(specs.maxOf { it.xRatio } > 0.72f)
-        // 半径有小有大、浓淡各异，不是均匀圆点阵
-        assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 1.5f)
+        // 自然气泡：小、淡、慢、几乎不横摆，不再是卡通汽水珠
+        assertTrue(specs.all { it.radiusDp in 0.8f..2.7f })
+        assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 0.5f)
+        assertTrue(specs.all { it.alphaFactor in 0.3f..0.75f })
+        assertTrue(specs.all { it.swayAmp <= 0.12f })
+        assertTrue(specs.all { it.speed in 1..2 })
         assertTrue(specs.map { it.alphaFactor }.distinct().size > specs.size / 2)
-        assertTrue(specs.all { it.alphaFactor in 0.4f..1f })
     }
 }

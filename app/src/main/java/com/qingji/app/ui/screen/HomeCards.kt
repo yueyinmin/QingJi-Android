@@ -346,9 +346,10 @@ internal fun TodaySummaryCard(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
-                    // 紧凑写法，只写已喝/目标；带百分比会超出窄栏被截成「3200ml ·」
+                    // 竞品写法：已喝 / 目标ml（斜杠带空格）；不带百分比，
+                    // 百分比已在杯内胶囊里，窄栏再写会截断。
                     Text(
-                        text = "${state.waterMl}/${goalWater}ml",
+                        text = "${state.waterMl} / ${goalWater}ml",
                         fontSize = 10.sp,
                         color = TextSecondary,
                         maxLines = 1

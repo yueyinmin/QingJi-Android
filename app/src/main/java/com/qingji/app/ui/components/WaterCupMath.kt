@@ -37,27 +37,34 @@ internal data class CupGeometry(
     val textAvailable: Float,
     /** 杯底玻璃高光可用的最大描边宽度（小尺寸自动收窄）。 */
     val footHighlightWidth: Float,
-    /** 杯底圆角半径：梯形杯身底部不再是尖角，贴近真实玻璃杯。 */
-    val cornerRadius: Float = 0f
+    /** 杯底圆角半径：直筒杯身底部圆角，贴近竞品玻璃杯。 */
+    val cornerRadius: Float = 0f,
+    /** 水体相对杯壁的内缩：竞品水体与杯壁之间留一圈玻璃白边。 */
+    val waterInset: Float = 0f
 )
 
 internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeometry = with(density) {
-    val stroke = 1.5.dp.toPx()
-    val mouth = (width * 0.2f).coerceAtMost(10.dp.toPx())
+    val stroke = 1.1.dp.toPx()
+    // 竞品椭圆杯口：高度约为杯宽 19%，只画一圈浅椭圆，不做双层厚边。
+    val mouth = minOf(width * 0.19f, 13.dp.toPx())
     val top = mouth / 2 + stroke
     val bottom = height - stroke * 2
     val centerX = width / 2f
     val topHalf = width / 2f - stroke
-    val bottomHalf = topHalf * 0.68f
+    // 竞品直筒：上下同宽、杯壁竖直。旧梯形 bottomHalf=0.68*topHalf
+    // 在 70×168dp 窄高栏里收得过分，像扭曲的试管。
+    val bottomHalf = topHalf
+    val waterInset = minOf(3.dp.toPx(), width * 0.045f)
     val tText = 0.62f
     val textY = top + (bottom - top) * tText
-    val textAvailable = (topHalf + (bottomHalf - topHalf) * tText) * 2 * 0.86f
+    val textAvailable = (topHalf - waterInset) * 2 * 0.92f
     CupGeometry(
         width = width, height = height, stroke = stroke, mouth = mouth, top = top, bottom = bottom,
         centerX = centerX, topHalf = topHalf, bottomHalf = bottomHalf, waveLen = width * 0.7f,
         textY = textY, textAvailable = textAvailable,
         footHighlightWidth = minOf(stroke * 1.4f, 3.dp.toPx()),
-        cornerRadius = minOf(width * 0.16f, 12.dp.toPx(), (bottom - top) * 0.08f)
+        cornerRadius = minOf(width * 0.15f, 11.dp.toPx(), (bottom - top) * 0.07f),
+        waterInset = waterInset
     )
 }
 
@@ -154,32 +161,29 @@ internal data class BubbleSpec(
 
 /** 固定种子生成气泡规格；只在 bubbleLevel 变化时调用。 */
 internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSpec> {
+    // 竞品气泡很稀疏：标准档同屏约五六颗，多了就像汽水假气泡。
     val count = when (level) {
         0 -> 0
-        1 -> 4
-        2 -> 9
-        3 -> 16
-        else -> 9
+        1 -> 3
+        2 -> 6
+        3 -> 10
+        else -> 6
     }
     if (count == 0) return emptyList()
     val random = kotlin.random.Random(seed = seed)
     return List(count) {
-        // 不均匀分布：横向铺满杯宽但疏密不一，半径以小气泡为主、偶有大气泡，
-        // 速度慢的多快得少，浓淡各异——贴近真实水里气泡，而不是均匀圆点阵。
+        // 自然气泡：小而淡、疏密不一、几乎不横摆。旧版半径最大 5.3dp、
+        // 带描边和高光点，像卡通汽水珠；竞品只是几颗柔和的小白点。
         val radiusRoll = random.nextFloat()
         BubbleSpec(
-            xRatio = 0.10f + 0.80f * random.nextFloat(),
-            radiusDp = 1.1f + radiusRoll * radiusRoll * 4.2f,
-            // 整数倍率：phase 从 0 推进到 1 时 cycle 恰好走完整数个周期，无接缝跳变。
-            speed = when (random.nextFloat()) {
-                in 0f..0.55f -> 1
-                in 0.55f..0.88f -> 2
-                else -> 3
-            },
+            xRatio = 0.18f + 0.70f * random.nextFloat(),
+            radiusDp = 0.8f + radiusRoll * radiusRoll * 1.9f,
+            // 整数倍率保证气泡自身长周期首尾连续；绝大多数慢浮，少数稍快。
+            speed = if (random.nextFloat() < 0.78f) 1 else 2,
             swayPhase = random.nextFloat(),
-            swayAmp = 0.06f + random.nextFloat() * 0.30f,
+            swayAmp = 0.02f + random.nextFloat() * 0.10f,
             birth = random.nextFloat(),
-            alphaFactor = 0.45f + random.nextFloat() * 0.55f
+            alphaFactor = 0.30f + random.nextFloat() * 0.45f
         )
     }
 }
@@ -212,10 +216,9 @@ internal fun bubbleFrameAt(
     val y = geometry.bottom - cycle * travel
     // 生命周期两端都淡入/淡出：杯底生成时不突然 pop-in，水面消失时不硬切。
     // 气泡各自 birth 错开，不会在循环边界同时出现/消失。
-    val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f) * spec.alphaFactor
-    // 杯壁内半宽随高度线性收窄；摆幅再留出一个半径 + 描边余量
-    val t = ((geometry.bottom - y) / (geometry.bottom - geometry.top)).coerceIn(0f, 1f)
-    val innerHalf = geometry.bottomHalf + (geometry.topHalf - geometry.bottomHalf) * t
+    val alpha = minOf(cycle / 0.18f, (1f - cycle) / 0.22f).coerceIn(0f, 1f) * spec.alphaFactor
+    // 直筒杯壁上下同宽；气泡只在内缩后的水体内活动，不贴玻璃白边。
+    val innerHalf = geometry.topHalf - geometry.waterInset
     val maxOffset = (innerHalf - radius - geometry.stroke * 2f).coerceAtLeast(0f)
     val swayPhase = 2.0 * PI * (cycle + spec.swayPhase)
     val sway = sin(swayPhase).toFloat() * spec.swayAmp * maxOffset
@@ -225,7 +228,7 @@ internal fun bubbleFrameAt(
         geometry.centerX + maxOffset
     )
     // 上浮中略微长大（水压变小），更自然；杯壁裁剪兜底不越界。
-    BubbleFrame(x = x, y = y, radius = radius * (0.82f + 0.36f * cycle), alpha = alpha)
+    BubbleFrame(x = x, y = y, radius = radius * (0.92f + 0.16f * cycle), alpha = alpha)
 }
 
 /** 杯底玻璃高光的两个端点与透明度；小尺寸自动收窄，不画白色粗线。 */
@@ -249,7 +252,7 @@ internal fun footHighlight(
     )
 }
 
-/** 杯壁刻度：一根刻度线（右壁内侧，沿梯形斜壁定位）。 */
+/** 杯壁刻度：一根刻度线（左壁内侧，竞品式短横线）。 */
 internal data class CupTick(
     val fraction: Float,
     val startX: Float,
@@ -259,22 +262,20 @@ internal data class CupTick(
 )
 
 /**
- * 刻度：1/4、1/2、3/4 为长刻度，其间八分之一为短刻度。
- * 刻度右端贴右壁内侧（随梯形斜壁收窄），向内延伸，不画数字避免窄杯拥挤。
+ * 刻度：竞品左壁内侧 5 根等长短横线（20/35/50/65/80%），
+ * 不画数字、不分长短，避免窄杯里显得像量筒。
  */
 internal fun cupTicks(g: CupGeometry): List<CupTick> {
-    val fractions = listOf(0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f)
+    val fractions = listOf(0.20f, 0.35f, 0.50f, 0.65f, 0.80f)
     return fractions.map { fraction ->
         val y = g.bottom - (g.bottom - g.top) * fraction
-        val half = g.bottomHalf + (g.topHalf - g.bottomHalf) * fraction
-        val major = fraction == 0.25f || fraction == 0.5f || fraction == 0.75f
-        val endX = g.centerX + half - g.stroke * 2f
-        val length = g.width * if (major) 0.17f else 0.10f
-        CupTick(fraction, endX - length, endX, y, major)
+        val startX = g.centerX - g.topHalf + g.stroke * 2.2f
+        val length = g.width * 0.09f
+        CupTick(fraction, startX, startX + length, y, major = false)
     }
 }
 
-/** 左侧玻璃反光带：四边形，左右边都顺着梯形斜壁走。 */
+/** 左侧玻璃反光带：直筒内竖直的圆头高光条，上下同宽、不斜。 */
 internal data class GlassReflection(
     val topOuterX: Float, val topInnerX: Float,
     val bottomInnerX: Float, val bottomOuterX: Float,
@@ -282,28 +283,44 @@ internal data class GlassReflection(
 )
 
 internal fun glassReflection(g: CupGeometry): GlassReflection {
-    val inset = g.stroke * 2.2f
+    val outerX = g.centerX - g.topHalf + g.waterInset + g.width * 0.10f
+    val innerX = outerX + g.width * 0.11f
     return GlassReflection(
-        topOuterX = g.centerX - g.topHalf + inset,
-        topInnerX = g.centerX - g.topHalf + inset + g.width * 0.15f,
-        bottomInnerX = g.centerX - g.bottomHalf + inset + g.width * 0.13f,
-        bottomOuterX = g.centerX - g.bottomHalf + inset,
-        topY = g.top + g.mouth * 0.6f,
-        bottomY = g.bottom - g.cornerRadius * 0.7f
+        topOuterX = outerX,
+        topInnerX = innerX,
+        bottomInnerX = innerX,
+        bottomOuterX = outerX,
+        topY = g.top + g.mouth * 0.55f,
+        bottomY = g.bottom - g.cornerRadius * 0.9f
     )
 }
 
+/** 百分比胶囊：竞品式浅蓝圆角胶囊 + 底部小尖角，浮在水面上方。 */
+internal data class PercentCapsule(
+    val centerY: Float,
+    val width: Float,
+    val height: Float,
+    val pointerHeight: Float
+)
+
 /**
- * 百分比浮动位置：跟着水面走。低水位时浮在水面上方（杯内空白处，深色字），
- * 水位升高后沉到水面下方（水中白字），中间平滑过渡不跳变；始终夹在杯内。
+ * 胶囊定位：尖角尖端贴近水面（留 1dp），胶囊整体在水面上方；
+ * 满水时允许上探盖住椭圆杯口（竞品 100% 正是这样），
+ * 空杯时整颗落在杯底上方，不越出画布。
  */
-internal fun percentFloatY(g: CupGeometry, level: Float): Float {
-    val safe = safeLevel(level)
-    val height = g.bottom - g.top
-    val t = ((safe - 0.12f) / 0.20f).coerceIn(0f, 1f)
-    val smooth = t * t * (3f - 2f * t)
-    val offset = (-0.075f + 0.165f * smooth) * height
-    return (waterTopY(g, safe) + offset).coerceIn(g.top + height * 0.09f, g.bottom - height * 0.07f)
+internal fun percentCapsule(
+    g: CupGeometry,
+    level: Float,
+    textWidthPx: Float,
+    textHeightPx: Float,
+    density: Density
+): PercentCapsule = with(density) {
+    val height = textHeightPx + 10.dp.toPx()
+    val pointer = 5.dp.toPx()
+    val width = (textWidthPx + 18.dp.toPx()).coerceAtMost(g.width * 0.96f)
+    val desired = waterTopY(g, level) - 1.dp.toPx() - pointer - height / 2f
+    val centerY = desired.coerceIn(height / 2f - 4.dp.toPx(), g.bottom - height / 2f)
+    PercentCapsule(centerY = centerY, width = width, height = height, pointerHeight = pointer)
 }
 
 /** 百分比轻微上下浮动：正弦一周期，phase 0 与 1 同值，无缝循环不跳。 */

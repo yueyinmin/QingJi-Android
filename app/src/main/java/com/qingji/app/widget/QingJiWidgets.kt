@@ -421,8 +421,8 @@ class OverviewWidget : GlanceAppWidget() {
                                     .clickable(jumpAction(context, WidgetRefresher.TARGET_WATER))
                             )
                             Spacer(GlanceModifier.height(3.dp))
-                            Text("${data.waterMl}/${data.waterGoalMl}ml",
-                                style = TextStyle(color = textColor(palette.text), fontSize = 9.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                            Text("${data.waterMl} / ${data.waterGoalMl}ml",
+                                style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp), maxLines = 1)
                         }
                     }
                 }

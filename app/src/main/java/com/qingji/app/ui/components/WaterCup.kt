@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -46,8 +47,9 @@ import kotlin.math.sin
  * ============================================================
  * 饮水计量杯（QJ-WATERCUP-REFACTOR-V2 安全重构）
  * ------------------------------------------------------------
- * 梯形杯身（上宽下窄、杯底圆角）+ 左侧玻璃反光 + 右壁刻度 +
- * 不均匀气泡 + 跟着水面浮动的百分比；保留双层正弦波无限循环
+ * 竞品直筒杯身（上下同宽、杯壁竖直、杯底圆角、单圈椭圆杯口）+
+ * 左壁短刻度 + 水内竖直反光 + 不均匀气泡 + 浮在水面上方的百分比胶囊；
+ * 保留双层正弦波无限循环
  * （整数波长平移、相位归零无缝，当前页常驻、离屏/退后台暂停）与全部参数签名。
  * 本次按工单修正 5 类问题：
  *  1. P0 容量文字测量移出 Canvas 绘制帧，仅在文字/尺寸变化时重测；
@@ -114,7 +116,7 @@ fun WaterCup(
     val percentLayout = remember(percentInt, geometry, density, textMeasurer) {
         measureCupText(
             textMeasurer, "$percentInt%", geometry, density,
-            startSp = 13f, weight = androidx.compose.ui.text.font.FontWeight.Bold
+            startSp = 15f, weight = androidx.compose.ui.text.font.FontWeight.Bold
         )
     }
 
@@ -189,6 +191,26 @@ fun WaterCup(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val waveActive = animationEnabled && resumed
+    // 气泡独立慢周期：12 秒走完一轮上浮。旧版跟 2.8 秒波浪同相位，
+    // 气泡窜得太快像汽水；慢下来才像竞品水里自然漂浮的小气泡。
+    val bubblePhase = remember { Animatable(0f) }
+    LaunchedEffect(waveActive) {
+        if (waveActive) {
+            while (isActive) {
+                val remaining = (1f - bubblePhase.value).coerceIn(0f, 1f)
+                bubblePhase.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = (12000 * remaining).toInt().coerceAtLeast(1),
+                        easing = LinearEasing
+                    )
+                )
+                bubblePhase.snapTo(0f)
+            }
+        } else {
+            bubblePhase.stop()
+        }
+    }
     LaunchedEffect(waveActive) {
         if (waveActive) {
             while (isActive) {
@@ -249,22 +271,28 @@ fun WaterCup(
             cupGeometry(size.width, size.height, density)
         }
 
-        // 梯形杯身：斜壁微弯、杯底圆角，贴近真实玻璃杯的自然形态。
+        // 竞品直筒杯身：杯壁竖直、上下同宽，杯底圆角；不再斜收成梯形。
         val r = g.cornerRadius
         val cupPath = Path().apply {
             moveTo(g.centerX - g.topHalf, g.top)
             lineTo(g.centerX + g.topHalf, g.top)
-            quadraticBezierTo(
-                g.centerX + g.bottomHalf + (g.topHalf - g.bottomHalf) * 0.25f, (g.top + g.bottom) / 2f,
-                g.centerX + g.bottomHalf, g.bottom - r
-            )
-            quadraticBezierTo(g.centerX + g.bottomHalf, g.bottom, g.centerX + g.bottomHalf - r, g.bottom)
-            lineTo(g.centerX - g.bottomHalf + r, g.bottom)
-            quadraticBezierTo(g.centerX - g.bottomHalf, g.bottom, g.centerX - g.bottomHalf, g.bottom - r)
-            quadraticBezierTo(
-                g.centerX - g.bottomHalf - (g.topHalf - g.bottomHalf) * 0.25f, (g.top + g.bottom) / 2f,
-                g.centerX - g.topHalf, g.top
-            )
+            lineTo(g.centerX + g.topHalf, g.bottom - r)
+            quadraticBezierTo(g.centerX + g.topHalf, g.bottom, g.centerX + g.topHalf - r, g.bottom)
+            lineTo(g.centerX - g.topHalf + r, g.bottom)
+            quadraticBezierTo(g.centerX - g.topHalf, g.bottom, g.centerX - g.topHalf, g.bottom - r)
+            close()
+        }
+        // 水体内缩一圈：竞品水体与杯壁之间留玻璃白边，水不贴壁。
+        val innerHalf = g.topHalf - g.waterInset
+        val innerBottom = g.bottom - g.waterInset * 0.8f
+        val innerR = (r - g.waterInset * 0.5f).coerceAtLeast(2.dp.toPx())
+        val waterClipPath = Path().apply {
+            moveTo(g.centerX - innerHalf, g.top)
+            lineTo(g.centerX + innerHalf, g.top)
+            lineTo(g.centerX + innerHalf, innerBottom - innerR)
+            quadraticBezierTo(g.centerX + innerHalf, innerBottom, g.centerX + innerHalf - innerR, innerBottom)
+            lineTo(g.centerX - innerHalf + innerR, innerBottom)
+            quadraticBezierTo(g.centerX - innerHalf, innerBottom, g.centerX - innerHalf, innerBottom - innerR)
             close()
         }
 
@@ -281,21 +309,21 @@ fun WaterCup(
         fun wavePath(yTop: Float, amplitude: Float, sh: Float, len: Float, closeBottom: Boolean): Path {
             val p = Path()
             val n = 24
-            p.moveTo(g.centerX - g.topHalf, waveY(yTop, amplitude, g.centerX - g.topHalf, sh, len))
+            p.moveTo(g.centerX - innerHalf, waveY(yTop, amplitude, g.centerX - innerHalf, sh, len))
             for (i in 1..n) {
-                val x = g.centerX - g.topHalf + (g.topHalf * 2) * i / n
+                val x = g.centerX - innerHalf + (innerHalf * 2) * i / n
                 p.lineTo(x, waveY(yTop, amplitude, x, sh, len))
             }
             if (closeBottom) {
-                p.lineTo(g.centerX + g.topHalf, g.bottom)
-                p.lineTo(g.centerX - g.bottomHalf, g.bottom)
+                p.lineTo(g.centerX + innerHalf, innerBottom)
+                p.lineTo(g.centerX - innerHalf, innerBottom)
                 p.close()
             }
             return p
         }
 
-        // ---- 杯内：全部裁进锥形杯里 ----
-        clipPath(cupPath) {
+        // ---- 杯内：水体/气泡裁进内缩水区，留出玻璃白边 ----
+        clipPath(waterClipPath) {
             if (levelSafe > 0.02f) {
                 drawPath(
                     wavePath(waterTop - 2.5.dp.toPx(), amp * 1.15f, backShift, backWaveLen, true),
@@ -307,7 +335,7 @@ fun WaterCup(
                     brush = Brush.verticalGradient(
                         colors = listOf(surface.copy(alpha = 0.72f), waterFill, waterFill.copy(alpha = 0.94f)),
                         startY = waterTop,
-                        endY = g.bottom
+                        endY = innerBottom
                     )
                 )
                 drawPath(
@@ -324,138 +352,109 @@ fun WaterCup(
                     maxOf(2, (bubbleSpecs.size * levelSafe).toInt()).coerceAtMost(bubbleSpecs.size)
                 } else 0
                 repeat(count) { index ->
-                    val frame = bubbleFrameAt(bubbleSpecs[index], phase, g, waterTop, density) ?: return@repeat
-                    // 气泡不是实心圆点：半透明填充 + 细边 + 左上小高光。
+                    val frame = bubbleFrameAt(bubbleSpecs[index], bubblePhase.value, g, waterTop, density) ?: return@repeat
+                    // 自然气泡：只有一层柔和半透明白，不描边、不点高光，
+                    // 旧版三层画法（填充+细边+高光点）正是假感来源。
                     drawCircle(
-                        color = bubbleColor.copy(alpha = bubbleColor.alpha * frame.alpha * 0.55f),
+                        color = Color.White.copy(alpha = 0.42f * frame.alpha),
                         radius = frame.radius,
                         center = Offset(frame.x, frame.y)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.35f * frame.alpha),
-                        radius = frame.radius,
-                        center = Offset(frame.x, frame.y),
-                        style = Stroke(width = g.stroke * 0.55f)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.65f * frame.alpha),
-                        radius = frame.radius * 0.32f,
-                        center = Offset(frame.x - frame.radius * 0.35f, frame.y - frame.radius * 0.35f)
                     )
                 }
             }
 
-            // 右壁刻度：长刻度 1/4、1/2、3/4，短刻度八分之一，贴斜壁向内。
-            val tickColor = tickTint ?: outline
-            cupTicks(g).forEach { tick ->
-                drawLine(
-                    color = tickColor.copy(alpha = if (tick.major) 0.55f else 0.30f),
-                    start = Offset(tick.startX, tick.y),
-                    end = Offset(tick.endX, tick.y),
-                    strokeWidth = g.stroke * 0.85f,
-                    cap = StrokeCap.Round
-                )
+            // 左侧玻璃反光：水内竖直圆头高光条（竞品式），只在水里出现；
+            // 水位低时随水面缩短，不再整杯贴一条斜白带。
+            if (levelSafe > 0.02f) {
+                val refl = glassReflection(g)
+                val reflTop = maxOf(refl.topY, waterTop + 6.dp.toPx())
+                val reflBottom = minOf(refl.bottomY, innerBottom - 4.dp.toPx())
+                if (reflBottom > reflTop + 8.dp.toPx()) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.30f),
+                        topLeft = Offset(refl.topOuterX, reflTop),
+                        size = Size(refl.topInnerX - refl.topOuterX, reflBottom - reflTop),
+                        cornerRadius = CornerRadius((refl.topInnerX - refl.topOuterX) / 2f)
+                    )
+                }
             }
+        }
 
-            // 左侧玻璃反光：顺斜壁的竖向高光带，横向渐隐，不是贴上去的白条；
-            // 水上水下都可见，营造玻璃质感。右侧再补一条极淡的反射。
-            val refl = glassReflection(g)
-            val reflPath = Path().apply {
-                moveTo(refl.topOuterX, refl.topY)
-                lineTo(refl.topInnerX, refl.topY)
-                lineTo(refl.bottomInnerX, refl.bottomY)
-                lineTo(refl.bottomOuterX, refl.bottomY)
-                close()
-            }
-            drawPath(
-                reflPath,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0f)),
-                    startX = refl.topOuterX,
-                    endX = refl.topInnerX
-                )
-            )
+        // 左壁短刻度：画在玻璃白边上（水区之外），竞品式等长短横线。
+        val tickColor = tickTint ?: outline
+        cupTicks(g).forEach { tick ->
             drawLine(
-                color = Color.White.copy(alpha = 0.16f),
-                start = Offset(g.centerX + g.topHalf - g.stroke * 2.4f, refl.topY),
-                end = Offset(g.centerX + g.bottomHalf - g.stroke * 2.4f, refl.bottomY),
-                strokeWidth = g.stroke * 1.1f,
-                cap = StrokeCap.Round
-            )
-
-            // 杯底玻璃高光（P2）：用轮廓色半透明，不是白色粗线；小尺寸自动收窄。
-            val foot = footHighlight(g, tintAlpha = 0.5f)
-            drawLine(
-                color = outline.copy(alpha = foot.alpha),
-                start = Offset(foot.startX, foot.startY),
-                end = Offset(foot.endX, foot.endY),
-                strokeWidth = foot.width,
+                color = tickColor.copy(alpha = 0.45f),
+                start = Offset(tick.startX, tick.y),
+                end = Offset(tick.endX, tick.y),
+                strokeWidth = g.stroke * 0.85f,
                 cap = StrokeCap.Round
             )
         }
 
-        // ---- 杯口椭圆（带玻璃厚度感） + 梯形杯壁描边 ----
+        // ---- 杯口：单圈浅椭圆（不要内圈） + 直筒杯壁描边 ----
         drawOval(
-            color = Color.White.copy(alpha = 0.20f),
-            topLeft = Offset(g.centerX - g.topHalf, g.top - g.mouth / 2),
-            size = Size(g.topHalf * 2, g.mouth)
-        )
-        drawOval(
-            color = outline,
+            color = outline.copy(alpha = 0.55f),
             topLeft = Offset(g.centerX - g.topHalf, g.top - g.mouth / 2),
             size = Size(g.topHalf * 2, g.mouth),
             style = Stroke(width = g.stroke)
         )
-        drawOval(
-            color = outline.copy(alpha = 0.35f),
-            topLeft = Offset(g.centerX - g.topHalf + g.stroke * 2f, g.top - g.mouth / 2 + g.stroke),
-            size = Size(g.topHalf * 2 - g.stroke * 4f, (g.mouth - g.stroke * 2f).coerceAtLeast(1f)),
-            style = Stroke(width = g.stroke * 0.7f)
-        )
         val wallPath = Path().apply {
             moveTo(g.centerX - g.topHalf, g.top)
-            quadraticBezierTo(
-                g.centerX - g.bottomHalf - (g.topHalf - g.bottomHalf) * 0.25f, (g.top + g.bottom) / 2f,
-                g.centerX - g.bottomHalf, g.bottom - r
-            )
-            quadraticBezierTo(g.centerX - g.bottomHalf, g.bottom, g.centerX - g.bottomHalf + r, g.bottom)
-            lineTo(g.centerX + g.bottomHalf - r, g.bottom)
-            quadraticBezierTo(g.centerX + g.bottomHalf, g.bottom, g.centerX + g.bottomHalf, g.bottom - r)
-            quadraticBezierTo(
-                g.centerX + g.bottomHalf + (g.topHalf - g.bottomHalf) * 0.25f, (g.top + g.bottom) / 2f,
-                g.centerX + g.topHalf, g.top
-            )
+            lineTo(g.centerX - g.topHalf, g.bottom - r)
+            quadraticBezierTo(g.centerX - g.topHalf, g.bottom, g.centerX - g.topHalf + r, g.bottom)
+            lineTo(g.centerX + g.topHalf - r, g.bottom)
+            quadraticBezierTo(g.centerX + g.topHalf, g.bottom, g.centerX + g.topHalf, g.bottom - r)
+            lineTo(g.centerX + g.topHalf, g.top)
         }
-        drawPath(wallPath, color = outline, style = Stroke(width = g.stroke))
+        drawPath(wallPath, color = outline.copy(alpha = 0.65f), style = Stroke(width = g.stroke))
 
-        // ---- 百分比：跟着水面浮动（低水位在水面上方、高水位沉入水中），
-        // 随波浪相位轻微上下浮，正弦一周期首尾同值，无缝循环不跳。
+        // ---- 百分比胶囊：浅蓝圆角胶囊 + 底部小尖角，浮在水面上方，
+        // 随波浪相位轻微上下浮（正弦一周期首尾同值，无缝不跳）。
+        // 满水时胶囊上探盖住杯口，与竞品 100% 一致，所以不裁进杯身。
         val percent = percentLayout
         if (percent != null) {
-            val bob = if (animationEnabled) percentBobPx(phase, 1.6.dp.toPx()) else 0f
-            val percentY = percentFloatY(g, levelSafe) + bob
-            val inWater = percentY > waterTop && levelSafe > 0.02f
-            val color = if (inWater) Color.White.copy(alpha = 0.95f) else textNormal.copy(alpha = 0.9f)
-            clipPath(cupPath) {
-                if (inWater) {
-                    drawText(
-                        textLayoutResult = percent.layout,
-                        color = Color.Black.copy(alpha = 0.18f),
-                        topLeft = Offset(
-                            g.centerX - percent.layout.size.width / 2f,
-                            percentY - percent.layout.size.height / 2f + 1.dp.toPx()
-                        )
-                    )
-                }
-                drawText(
-                    textLayoutResult = percent.layout,
-                    color = color,
-                    topLeft = Offset(
-                        g.centerX - percent.layout.size.width / 2f,
-                        percentY - percent.layout.size.height / 2f
-                    )
-                )
+            val bob = if (animationEnabled) percentBobPx(phase, 1.2.dp.toPx()) else 0f
+            val capsule = percentCapsule(
+                g, levelSafe,
+                percent.layout.size.width.toFloat(),
+                percent.layout.size.height.toFloat(),
+                density
+            )
+            val centerY = capsule.centerY + bob
+            val left = g.centerX - capsule.width / 2f
+            val topY = centerY - capsule.height / 2f
+            val capsuleFill = Color.White.copy(alpha = 0.88f)
+            val capsuleStroke = surface.copy(alpha = 0.85f)
+            // 小尖角：胶囊底边中心向下的小三角，尖端指向水面。
+            val pointerPath = Path().apply {
+                moveTo(g.centerX - 5.dp.toPx(), topY + capsule.height - 1.dp.toPx())
+                lineTo(g.centerX + 5.dp.toPx(), topY + capsule.height - 1.dp.toPx())
+                lineTo(g.centerX, topY + capsule.height + capsule.pointerHeight)
+                close()
             }
+            drawPath(pointerPath, color = capsuleFill)
+            drawRoundRect(
+                color = capsuleFill,
+                topLeft = Offset(left, topY),
+                size = Size(capsule.width, capsule.height),
+                cornerRadius = CornerRadius(capsule.height * 0.38f)
+            )
+            drawRoundRect(
+                color = capsuleStroke,
+                topLeft = Offset(left, topY),
+                size = Size(capsule.width, capsule.height),
+                cornerRadius = CornerRadius(capsule.height * 0.38f),
+                style = Stroke(width = g.stroke)
+            )
+            drawText(
+                textLayoutResult = percent.layout,
+                color = waterFill.copy(alpha = 0.95f),
+                topLeft = Offset(
+                    g.centerX - percent.layout.size.width / 2f,
+                    centerY - percent.layout.size.height / 2f
+                )
+            )
         }
 
         // ---- 容量文字：用缓存好的布局，绘制帧不做任何 measure ----
