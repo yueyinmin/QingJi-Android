@@ -171,57 +171,40 @@ fun MoodDiaryContent(
             val today = com.qingji.app.domain.AppClock.today()
             val todayRating = ratingByDate[today] ?: 0
             var picked by remember(todayRating) { mutableStateOf(todayRating) }
-            SectionCard {
-                Text(s("今天心情"), fontSize = TextSizes.CardTitle,
+            // 今日心情轻量一行：标题 + 五档脸横排，点脸即存，
+            // 不再大卡 + 说明 + 按钮（点选即存，按钮是重复入口）。
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(com.qingji.app.ui.theme.CardWhite)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(s("今天心情"), fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.height(2.dp))
-                // 与「写一篇日记」区分：记录心情点一下就存，不用写正文
-                Text(s("记录心情点一下就存，不用写正文"), fontSize = TextSizes.Caption,
-                    color = TextSecondary)
-                Spacer(Modifier.height(10.dp))
-                Row(modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    val faces = listOf("😖", "🙁", "😐", "🙂", "😄")
-                    (1..5).forEach { rating ->
-                        val selected = picked == rating
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                // 五档柔和分色底（红→橙→黄→浅绿→绿，与像素月历同色系），
-                                // 不再五块灰底配黄脸；选中加深底色 + 同色描边，一眼分清。
-                                .background(moodTileColor(rating, selected))
-                                .then(
-                                    if (selected) Modifier.border(
-                                        1.5.dp, moodPixelColor(rating), RoundedCornerShape(12.dp)
-                                    ) else Modifier
-                                )
-                                // 点脸即存：旧版只改本地预选、还要再点「记下心情」，
-                                // 选中态看起来像已记录，本月统计却还是 0。
-                                .clickable { picked = rating; onQuickMood(rating) }
-                                .padding(vertical = 8.dp)
-                        ) {
-                            Text(faces[rating - 1], fontSize = 22.sp)
-                            Text(s(DiaryRules.moodLabelKey(rating)),
-                                fontSize = TextSizes.Tiny,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) moodPixelColor(rating) else TextSecondary)
-                        }
-                    }
+                Spacer(Modifier.weight(1f))
+                val faces = listOf("😖", "🙁", "😐", "🙂", "😄")
+                (1..5).forEach { rating ->
+                    val selected = picked == rating
+                    Box(
+                        modifier = Modifier.size(38.dp)
+                            .clip(CircleShape)
+                            .background(moodTileColor(rating, selected))
+                            .then(
+                                if (selected) Modifier.border(
+                                    1.5.dp, moodPixelColor(rating), CircleShape
+                                ) else Modifier
+                            )
+                            .clickable { picked = rating; onQuickMood(rating) },
+                        contentAlignment = Alignment.Center
+                    ) { Text(faces[rating - 1], fontSize = 19.sp) }
+                    if (rating < 5) Spacer(Modifier.size(6.dp))
                 }
-                ActivityTagRow(activityByDate[today])
-                DiaryRules.moodAdviceKey(picked, activityByDate[today])?.let { advice ->
-                    Spacer(Modifier.height(8.dp))
-                    Text(s(advice), fontSize = TextSizes.Caption, color = TextSecondary)
-                }
-                Spacer(Modifier.height(10.dp))
-                DiaryPrimaryButton(
-                    when {
-                        todayRating > 0 && picked == todayRating -> s("已记下今天心情")
-                        todayRating > 0 -> s("更新今天心情")
-                        else -> s("记下心情")
-                    }
-                ) { if (picked in 1..5) onQuickMood(picked) }
+            }
+            ActivityTagRow(activityByDate[today])
+            DiaryRules.moodAdviceKey(picked, activityByDate[today])?.let { advice ->
+                Spacer(Modifier.height(6.dp))
+                Text(s(advice), fontSize = TextSizes.Caption, color = TextSecondary)
             }
             Spacer(Modifier.height(12.dp))
 
