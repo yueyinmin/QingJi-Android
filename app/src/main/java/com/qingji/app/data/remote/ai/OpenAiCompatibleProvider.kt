@@ -681,7 +681,9 @@ class OpenAiCompatibleProvider(
             ) {
                 "连接被服务端中途断开（模型长时间无响应时常见），请重试；反复出现可换非思考模型"
             } else {
-                ""
+                // 兜底也带异常类型，下次再报「连不上」能直接定位是哪一段，
+                // 不再只有一句检查网络（不带消息原文，避免回显主机/Key）。
+                "连接异常（${e.javaClass.simpleName}），请重试"
             }
         )
         is JSONException -> AiError.InvalidResponse(e.message.orEmpty())

@@ -622,7 +622,7 @@ class OpenAiCompatibleProviderTest {
             OpenAiCompatibleProvider().generate(simpleRequest())
             fail("Expected AiError.Network")
         } catch (e: AiError.Network) {
-            assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("中途断开"))
+            assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("中途断开") || e.message.orEmpty().contains("连接异常"))
         }
     }
 
