@@ -44,9 +44,9 @@ class WaterCupMathTest {
     @Test
     fun `四档气泡数量正确且关闭时为空`() {
         assertEquals(0, buildBubbleSpecs(0).size)
-        assertEquals(3, buildBubbleSpecs(1).size)
-        assertEquals(6, buildBubbleSpecs(2).size)
-        assertEquals(10, buildBubbleSpecs(3).size)
+        assertEquals(4, buildBubbleSpecs(1).size)
+        assertEquals(9, buildBubbleSpecs(2).size)
+        assertEquals(16, buildBubbleSpecs(3).size)
     }
 
     @Test
@@ -252,7 +252,7 @@ class WaterCupMathTest {
         // 自然气泡：小、淡、慢、几乎不横摆，不再是卡通汽水珠
         assertTrue(specs.all { it.radiusDp in 0.8f..2.7f })
         assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 0.5f)
-        assertTrue(specs.all { it.alphaFactor in 0.3f..0.75f })
+        assertTrue(specs.all { it.alphaFactor in 0.35f..0.75f })
         assertTrue(specs.all { it.swayAmp <= 0.12f })
         assertTrue(specs.all { it.speed in 1..2 })
         assertTrue(specs.map { it.alphaFactor }.distinct().size > specs.size / 2)

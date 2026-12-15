@@ -353,10 +353,10 @@ fun WaterCup(
                 } else 0
                 repeat(count) { index ->
                     val frame = bubbleFrameAt(bubbleSpecs[index], bubblePhase.value, g, waterTop, density) ?: return@repeat
-                    // 自然气泡：只有一层柔和半透明白，不描边、不点高光，
-                    // 旧版三层画法（填充+细边+高光点）正是假感来源。
+                    // 2D 扁平气泡：单层与水色和谐的浅色圆，不描边、不点高光、
+                    // 不做立体感；旧版三层画法正是假感来源。数量不减少。
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.42f * frame.alpha),
+                        color = surface.copy(alpha = 0.55f * frame.alpha),
                         radius = frame.radius,
                         center = Offset(frame.x, frame.y)
                     )

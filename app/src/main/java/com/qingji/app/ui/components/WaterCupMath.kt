@@ -161,13 +161,13 @@ internal data class BubbleSpec(
 
 /** 固定种子生成气泡规格；只在 bubbleLevel 变化时调用。 */
 internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSpec> {
-    // 竞品气泡很稀疏：标准档同屏约五六颗，多了就像汽水假气泡。
+    // 数量保持原档位不减少；自然感靠 2D 扁平画法与淡色，不靠砍数量。
     val count = when (level) {
         0 -> 0
-        1 -> 3
-        2 -> 6
-        3 -> 10
-        else -> 6
+        1 -> 4
+        2 -> 9
+        3 -> 16
+        else -> 9
     }
     if (count == 0) return emptyList()
     val random = kotlin.random.Random(seed = seed)
@@ -183,7 +183,7 @@ internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSp
             swayPhase = random.nextFloat(),
             swayAmp = 0.02f + random.nextFloat() * 0.10f,
             birth = random.nextFloat(),
-            alphaFactor = 0.30f + random.nextFloat() * 0.45f
+            alphaFactor = 0.35f + random.nextFloat() * 0.40f
         )
     }
 }
