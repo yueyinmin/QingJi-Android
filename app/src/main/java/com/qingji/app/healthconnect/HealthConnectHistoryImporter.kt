@@ -46,7 +46,8 @@ class HealthConnectHistoryImporter internal constructor(
     context: Context,
     private val clientProviderOverride: (suspend () -> HealthConnectHistoryClient)? = null,
     private val stateStoreOverride: HealthConnectSyncStateStore? = null,
-    private val recordSinkOverride: HealthConnectRecordSink? = null
+    private val recordSinkOverride: HealthConnectRecordSink? = null,
+    private val earliestDateOverride: (suspend (String) -> LocalDate?)? = null
 ) {
 
     private val appContext = context.applicationContext
@@ -156,14 +157,25 @@ class HealthConnectHistoryImporter internal constructor(
 
         val today = LocalDate.now(zone)
         val targetFrom = today.minusDays((days - 1).toLong())
-        val coveredFrom = coveredFromDate()
 
         // 最近 7 天每次都重读：源端常在首次回填后才写入/更新近期数据，
         // 只补更早段会让今天永远是 0。指纹去重保证重复读不产生重复行。
         val recentFrom = maxOf(targetFrom, today.minusDays((CHUNK_DAYS - 1).toLong()))
-        val olderRange = planRange(coveredFrom, targetFrom, recentFrom.minusDays(1))
-        val chunks = planChunks(recentFrom, today) +
-            (olderRange?.let { planChunks(it.first, it.second) } ?: emptyList())
+        // 覆盖进度按类型分别算：某类型后授权（如睡眠晚于步数授权）时，
+        // 它自己的历史从未被读过，不能被其它类型先推进的覆盖标记挡住。
+        // 旧版把覆盖标记写给全部类型（含未授权的），后授权类型点回填 90 天
+        // 也只读近 7 天，历史永远补不进来——睡眠只有今天就是这么来的。
+        val typesByChunk = linkedMapOf<Chunk, MutableSet<String>>()
+        fun addChunk(chunk: Chunk, type: String) {
+            typesByChunk.getOrPut(chunk) { linkedSetOf() } += type
+        }
+        for (type in grantedTypes) {
+            planChunks(recentFrom, today).forEach { addChunk(it, type) }
+            val coveredFrom = trustedCoveredFrom(type)
+            val olderRange = planRange(coveredFrom, targetFrom, recentFrom.minusDays(1))
+            olderRange?.let { planChunks(it.first, it.second) }?.forEach { addChunk(it, type) }
+        }
+        val chunks = typesByChunk.keys.sortedByDescending { it.to }
         var inserted = 0
         var updated = 0
         var skipped = 0
@@ -171,7 +183,7 @@ class HealthConnectHistoryImporter internal constructor(
 
         chunks.forEachIndexed { index, chunk ->
             var chunkInserted = 0
-            for (type in grantedTypes) {
+            for (type in typesByChunk.getValue(chunk)) {
                 val recordClass = HealthConnectDataTypes.recordClassFor(type) ?: continue
                 try {
                     val stats = readChunkPaged(client, recordClass, chunk)
@@ -196,7 +208,8 @@ class HealthConnectHistoryImporter internal constructor(
                 )
             )
             // 中断保护：每块结束后把进度落盘，下次从这里往前补。
-            persistCoveredFrom(chunk.from)
+            // 只推进本块真正读过的类型，未授权/未读的类型不许被顺带标记已覆盖。
+            persistCoveredFrom(chunk.from, typesByChunk.getValue(chunk))
             if (chunkInserted == 0 && index == 0) {
                 // 第一块就一条没读到，不能算失败（可能确实没数据），继续走完
             }
@@ -239,22 +252,44 @@ class HealthConnectHistoryImporter internal constructor(
         return ChunkStats(inserted, updated, skipped)
     }
 
-    private suspend fun coveredFromDate(): LocalDate? {
-        val any = HealthConnectDataTypes.ALL
-            .mapNotNull { stateStore.get(it) }
-            .filter { it.historyStartTime > 0 }
-            .minByOrNull { it.historyStartTime }
-            ?: return null
-        return Instant.ofEpochMilli(any.historyStartTime).atZone(ZoneId.systemDefault()).toLocalDate()
+    /**
+     * 某类型可信的已覆盖起点。
+     *
+     * 存量自愈：旧版回填会把覆盖标记写给全部类型，包括当时还没授权的
+     * （如睡眠）。那种标记写下时该类型一条历史都没读过，却会永久挡住
+     * 后续回填。识别特征：标记声称覆盖到 90 天前，但本地该类型最早的
+     * 记录却在最近几天（授权后才进来），中间整段是空的。命中就不信任
+     * 该标记，按从未回填处理，真正把历史读一遍。源端确实没有更早数据
+     * 时，每次回填会多读几块空窗口——手动回填本就是用户明确要重读，
+     * 指纹去重保证不产生重复行，代价可接受；换来的是历史不再被假标记
+     * 永久封死。本地一条记录都没有时不自愈（无从判断，也没有可补的
+     * 可见缺口），等第一条记录进来后自然触发。
+     */
+    private suspend fun trustedCoveredFrom(type: String): LocalDate? {
+        val state = stateStore.get(type) ?: return null
+        if (state.historyStartTime <= 0) return null
+        val covered = Instant.ofEpochMilli(state.historyStartTime)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        val earliest = runCatching {
+            earliestDateOverride?.invoke(type) ?: externalRepo.earliestActiveDateOfType(type)
+        }.getOrNull()
+        if (earliest != null && earliest.isAfter(covered.plusDays(HEAL_GAP_DAYS))) {
+            return null
+        }
+        return covered
     }
 
-    private suspend fun persistCoveredFrom(date: LocalDate) {
+    private suspend fun persistCoveredFrom(date: LocalDate, types: Set<String>) {
         val now = System.currentTimeMillis()
         val epoch = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        HealthConnectDataTypes.ALL.forEach { type ->
+        types.forEach { type ->
             val prev = stateStore.get(type)
-            // 只往更早的方向推进，避免来回覆盖
-            if (prev != null && prev.historyStartTime in 1 until epoch) return@forEach
+            // 覆盖起点只往更早的方向推进，避免来回覆盖。
+            val coveredEpoch = if (prev != null && prev.historyStartTime in 1 until epoch) {
+                prev.historyStartTime
+            } else {
+                epoch
+            }
             stateStore.upsert(
                 HealthConnectSyncStateEntity(
                     recordType = type,
@@ -263,7 +298,7 @@ class HealthConnectHistoryImporter internal constructor(
                     lastSuccessfulSyncTime = prev?.lastSuccessfulSyncTime ?: 0,
                     lastSyncStatus = prev?.lastSyncStatus ?: "idle",
                     lastError = prev?.lastError ?: "",
-                    historyStartTime = epoch,
+                    historyStartTime = coveredEpoch,
                     createdAt = prev?.createdAt ?: now,
                     updatedAt = now
                 )
@@ -275,6 +310,8 @@ class HealthConnectHistoryImporter internal constructor(
         const val DEFAULT_DAYS = 90
         const val CHUNK_DAYS = 7
         const val PAGE_SIZE = 1000
+        /** 最早记录晚于覆盖标记超过这么多天，判定标记是旧版误写的。 */
+        const val HEAL_GAP_DAYS = 30L
         const val MAX_PAGES = 200
         val RANGE_OPTIONS = listOf(7, 30, 90, 365)
     }

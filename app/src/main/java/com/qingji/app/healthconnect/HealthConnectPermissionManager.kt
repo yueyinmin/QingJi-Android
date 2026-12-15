@@ -1,5 +1,6 @@
 package com.qingji.app.healthconnect
 
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
 
 /** QJ-NEXT-B：权限三态。NO_DATA 属于查询结果，不混进权限态。 */
@@ -47,6 +48,26 @@ class HealthConnectPermissionManager(
         val permission = HealthConnectDataTypes.permissionsFor(type, true)
             .firstOrNull { it.contains("WRITE") } ?: return false
         return permission in grantedPermissionKeysRaw()
+    }
+
+    /** 历史权限是否已授（不在类型映射里，单独查原始集合）。 */
+    suspend fun hasHistoryPermission(): Boolean =
+        HealthConnectDataTypes.HISTORY_PERMISSION in grantedPermissionKeysRaw()
+
+    /**
+     * 设备上的 Health Connect 是否支持历史权限特性。
+     * 不支持时申请它没有意义（系统不会给），回填只能读默认 30 天窗口，
+     * 界面要如实说明而不是假装回填了 90 天。
+     */
+    suspend fun historyFeatureAvailable(): Boolean {
+        val client = manager.clientOrNull() ?: return false
+        return try {
+            client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (e: Throwable) {
+            false
+        }
     }
 
     private suspend fun grantedPermissionKeysRaw(): Set<String> {

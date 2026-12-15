@@ -2,6 +2,7 @@ package com.qingji.app.healthconnect
 
 import android.content.Context
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Device
@@ -458,6 +459,75 @@ class HealthConnectHistoryImportSyncTest {
         }
         // 回填进度推进不能把已有游标弄丢。
         assertEquals("t-steps", store.token(HealthConnectDataTypes.STEPS))
+    }
+
+    @Test
+    fun `后授权的睡眠不被步数覆盖标记挡住回填90天读满历史`() = runTest {
+        val today = LocalDate.now()
+        // 步数已覆盖 90 天，睡眠刚授权、从未回填（无状态行）。
+        val store = coveredStore(today)
+        val client = FakeHistoryClient { _, _, _, _ ->
+            HealthConnectHistoryClient.Page(emptyList(), null)
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = store,
+            recordSinkOverride = FakeRecordSink(),
+            earliestDateOverride = { null }
+        )
+
+        importer.import(
+            linkedSetOf(HealthConnectDataTypes.STEPS, HealthConnectDataTypes.SLEEP),
+            days = 90
+        )
+
+        val sleepCalls = client.calls.filter { it.recordClass == SleepSessionRecord::class }
+        val stepsCalls = client.calls.filter { it.recordClass == StepsRecord::class }
+        // 睡眠读满 90 天：最老一块的读取窗口起点是目标日再往前一天（跨午夜扩窗）。
+        assertEquals(today.minusDays(90), sleepCalls.minOf { it.from })
+        assertTrue(sleepCalls.size > 1)
+        // 步数已覆盖，只重读近 7 天，不陪跑历史。
+        assertEquals(1, stepsCalls.size)
+        assertEquals(today.minusDays(7), stepsCalls.single().from)
+        // 覆盖标记只推进真正读过的类型：睡眠标记落到 90 天前。
+        val sleepCovered = store.states.getValue(HealthConnectDataTypes.SLEEP).historyStartTime
+        assertEquals(
+            today.minusDays(89).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            sleepCovered
+        )
+    }
+
+    @Test
+    fun `旧版误写覆盖标记时按最早记录自愈重读历史`() = runTest {
+        val today = LocalDate.now()
+        val coveredFrom = today.minusDays(89)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        // 存量毒标记：睡眠标记声称覆盖 90 天，但本地最早睡眠只有今天
+        // （旧版在睡眠未授权时就把标记写给了全部类型）。
+        val poisoned = FakeStateStore(
+            mapOf(
+                HealthConnectDataTypes.SLEEP to stateOf(
+                    HealthConnectDataTypes.SLEEP, "t-sleep", historyStartTime = coveredFrom
+                )
+            )
+        )
+        val client = FakeHistoryClient { _, _, _, _ ->
+            HealthConnectHistoryClient.Page(emptyList(), null)
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = poisoned,
+            recordSinkOverride = FakeRecordSink(),
+            earliestDateOverride = { today }
+        )
+
+        importer.import(setOf(HealthConnectDataTypes.SLEEP), days = 90)
+
+        // 不信任毒标记，真正把 90 天历史读一遍。
+        assertEquals(today.minusDays(90), client.calls.minOf { it.from })
+        assertTrue(client.calls.size > 1)
     }
 
     @Test

@@ -128,6 +128,9 @@ class ExternalHealthRepository(context: Context) {
 
     suspend fun countOfType(type: String): Long = withContext(Dispatchers.IO) { dao.activeCountOfType(type) }
 
+    suspend fun earliestActiveDateOfType(type: String): LocalDate? =
+        withContext(Dispatchers.IO) { dao.earliestActiveDateOfType(type) }
+
     /** 已软删超过 30 天的行物理清掉，防止表无限增长。 */
     suspend fun pruneOld() = withContext(Dispatchers.IO) {
         val before = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30)

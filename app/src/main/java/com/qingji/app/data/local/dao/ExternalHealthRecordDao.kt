@@ -111,6 +111,13 @@ interface ExternalHealthRecordDao {
     @Query("SELECT COUNT(*) FROM external_health_record WHERE deletedAt IS NULL AND recordType = :type")
     suspend fun activeCountOfType(type: String): Long
 
+    /** 某类型本地最早一条有效记录的日期；回填自愈判定用（见 HistoryImporter）。 */
+    @Query(
+        "SELECT recordDate FROM external_health_record " +
+            "WHERE deletedAt IS NULL AND recordType = :type ORDER BY recordDate ASC LIMIT 1"
+    )
+    suspend fun earliestActiveDateOfType(type: String): LocalDate?
+
     /** 硬删已软删超过保留期的行（防止无限增长）。 */
     @Query("DELETE FROM external_health_record WHERE deletedAt IS NOT NULL AND deletedAt < :before")
     suspend fun pruneDeleted(before: Long): Int

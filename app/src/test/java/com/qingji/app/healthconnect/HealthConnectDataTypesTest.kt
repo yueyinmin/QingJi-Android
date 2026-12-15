@@ -36,6 +36,19 @@ class HealthConnectDataTypesTest {
     }
 
     @Test
+    fun `回填超过30天且未授历史权限时需要先申请`() {
+        // 历史权限常量与清单声明一致，且此前从未被申请是回填截断的根因之一。
+        assertTrue(HealthConnectDataTypes.HISTORY_PERMISSION.contains("READ_HEALTH_DATA_HISTORY"))
+        assertTrue(HealthConnectDataTypes.needsHistoryPermission(90, granted = false, featureAvailable = true))
+        assertTrue(HealthConnectDataTypes.needsHistoryPermission(365, granted = false, featureAvailable = true))
+        // 30 天以内不用申请；已授不用再弹；设备不支持时申请也没用。
+        assertFalse(HealthConnectDataTypes.needsHistoryPermission(30, granted = false, featureAvailable = true))
+        assertFalse(HealthConnectDataTypes.needsHistoryPermission(7, granted = false, featureAvailable = true))
+        assertFalse(HealthConnectDataTypes.needsHistoryPermission(90, granted = true, featureAvailable = true))
+        assertFalse(HealthConnectDataTypes.needsHistoryPermission(90, granted = false, featureAvailable = false))
+    }
+
+    @Test
     fun `权限映射覆盖读写且能反查数据类型`() {
         val mapping = HealthConnectDataTypes.permissionToType()
         assertTrue(mapping.values.contains(HealthConnectDataTypes.STEPS))

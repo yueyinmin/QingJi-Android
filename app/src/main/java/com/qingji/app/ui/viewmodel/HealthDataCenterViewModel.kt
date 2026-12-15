@@ -117,6 +117,14 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val _backfillDays = MutableStateFlow(HealthConnectHistoryImporter.DEFAULT_DAYS)
     val backfillDays = _backfillDays.asStateFlow()
 
+    /** 历史权限（读 30 天以前的数据）是否已授 / 设备是否支持该特性。 */
+    private val _historyGranted = MutableStateFlow(false)
+    val historyGranted = _historyGranted.asStateFlow()
+    private val _historyAvailable = MutableStateFlow(false)
+
+    /** 点回填时先去申请历史权限，授权页回来后自动接着回填，不让用户再点一次。 */
+    private var pendingBackfill = false
+
     val rangeOptions = HealthConnectHistoryImporter.RANGE_OPTIONS
 
     fun setBackfillDays(days: Int) { _backfillDays.value = days }
@@ -125,6 +133,8 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         _availability.value = repo.availability()
         viewModelScope.launch {
             _grantedTypes.value = repo.grantedTypes()
+            _historyGranted.value = repo.permissions.hasHistoryPermission()
+            _historyAvailable.value = repo.permissions.historyFeatureAvailable()
             val todayDate = AppClock.today()
             val from = todayDate.minusDays(6)
             val records = externalRepo.inRange(from, todayDate)
@@ -271,6 +281,38 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 点「回填 N 天」时要先申请的权限：N 超过默认 30 天窗口且历史权限
+     * 未授时返回历史权限，否则空集（直接回填）。此前从不申请这个权限，
+     * 回填 90 天时 30 天以前的数据被系统静默截掉。
+     */
+    fun backfillPermissionsNeeded(): Set<String> =
+        if (HealthConnectDataTypes.needsHistoryPermission(
+                _backfillDays.value, _historyGranted.value, _historyAvailable.value
+            )
+        ) setOf(HealthConnectDataTypes.HISTORY_PERMISSION) else emptySet()
+
+    fun markPendingBackfill() {
+        pendingBackfill = true
+        _message.value = sNow("回填超过 30 天需要历史数据权限，请在授权页勾选")
+    }
+
+    /** 授权页回来：刷新权限状态；若是回填前申请的，接着把回填跑完。 */
+    fun onPermissionResult() {
+        if (!pendingBackfill) {
+            refresh()
+            return
+        }
+        pendingBackfill = false
+        viewModelScope.launch {
+            _grantedTypes.value = repo.grantedTypes()
+            _historyGranted.value = repo.permissions.hasHistoryPermission()
+            _historyAvailable.value = repo.permissions.historyFeatureAvailable()
+            backfill()
+            refresh()
+        }
+    }
+
     fun backfill() {
         if (_syncState.value == HealthSyncState.SYNCING) return
         _syncState.value = HealthSyncState.SYNCING
@@ -331,6 +373,12 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             // 睡眠没授权时同步再成功也读不到睡眠，明说原因，别让用户以为是来源没数据。
             if (HealthConnectDataTypes.SLEEP !in _grantedTypes.value) {
                 append(sNow("；睡眠未授权，点右上角授权勾选睡眠"))
+            }
+            // 回填天数超过默认窗口但历史权限没授：更早的数据读不到，如实说明。
+            if (_backfillDays.value > HealthConnectDataTypes.DEFAULT_HISTORY_DAYS &&
+                !_historyGranted.value
+            ) {
+                append(sNow("；未授历史权限，只能读到最近 30 天"))
             }
         }
     }

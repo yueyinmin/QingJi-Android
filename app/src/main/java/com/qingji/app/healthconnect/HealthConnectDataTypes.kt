@@ -140,4 +140,21 @@ object HealthConnectDataTypes {
 
     fun allPermissions(types: Collection<String> = ALL, includeWrite: Boolean = true): Set<String> =
         types.flatMap { permissionsFor(it, includeWrite) }.toSet()
+
+    /**
+     * 历史数据读权限。清单里一直声明了，但此前从没申请过：
+     * 没有它，Health Connect 只返回「首次授权前 30 天」以内的数据，
+     * 回填 90/365 天时更早的记录被系统静默截掉，看起来像回填没生效。
+     */
+    val HISTORY_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+    /** 默认可读窗口（天）：首次授权前 30 天，超出必须有历史权限。 */
+    const val DEFAULT_HISTORY_DAYS = 30
+
+    /**
+     * 本次回填是否需要先申请历史权限：回填天数超过默认窗口、
+     * 设备支持该特性、且还没授时才申请；已授或设备不支持都不弹。
+     */
+    fun needsHistoryPermission(days: Int, granted: Boolean, featureAvailable: Boolean): Boolean =
+        days > DEFAULT_HISTORY_DAYS && !granted && featureAvailable
 }

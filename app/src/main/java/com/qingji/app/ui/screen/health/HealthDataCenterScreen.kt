@@ -77,7 +77,7 @@ fun HealthDataCenterScreen(
     val notice by vm.notice.collectAsState()
     val today by vm.today.collectAsState()
 
-    val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.refresh() }
+    val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.onPermissionResult() }
     LaunchedEffect(Unit) { vm.refresh() }
 
     Column(Modifier.fillMaxSize().background(PageBackground)) {
@@ -137,7 +137,20 @@ fun HealthDataCenterScreen(
                     Text(
                         text = s("回填 ") + (backfillDays) + s(" 天"),
                         fontSize = 13.sp, color = QingJiGreenDark,
-                        modifier = Modifier.clickable(enabled = syncState != HealthSyncState.SYNCING) { vm.backfill() }
+                        modifier = Modifier.clickable(enabled = syncState != HealthSyncState.SYNCING) {
+                            // 回填超过 30 天先申请历史权限，授权回来自动接着回填。
+                            val historyPerms = vm.backfillPermissionsNeeded()
+                            if (canLaunchHealthPermissionRequest(
+                                    availability == HealthConnectAvailability.AVAILABLE, historyPerms
+                                )
+                            ) {
+                                vm.markPendingBackfill()
+                                runCatching { permissionLauncher.launch(historyPerms) }
+                                    .onFailure { vm.onPermissionLaunchFailed(); vm.backfill() }
+                            } else {
+                                vm.backfill()
+                            }
+                        }
                     )
                     Text(
                         text = s("系统设置"),
