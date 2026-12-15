@@ -1,7 +1,6 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,11 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -84,19 +87,45 @@ fun NumericKeypadInput(
     decimals: Int = 1,
     modifier: Modifier = Modifier
 ) {
-    val state = NumericInputState(
-        min = min,
-        max = max,
-        decimals = decimals,
-        emptyPolicy = NumericEmptyPolicy.NORMALIZE,
-        emptyFallback = min,
-        originalValue = min,
-        committedValue = min,
-        text = value
-    )
+    // 根因（按克只能输 1-9）：旧实现每次重组都新建 state，isEditing/
+    // pendingSelectAll 永远是初始值，每按一位都被当「全选后第一位」替换，
+    // 永远打不出第二位。内部状态必须 remember 住，外部值变化才同步。
+    var inner by remember {
+        mutableStateOf(
+            NumericInputState(
+                min = min,
+                max = max,
+                decimals = decimals,
+                emptyPolicy = NumericEmptyPolicy.NORMALIZE,
+                emptyFallback = min,
+                originalValue = value.toDoubleOrNull() ?: min,
+                committedValue = value.toDoubleOrNull() ?: min,
+                text = value
+            )
+        )
+    }
+    var lastEmitted by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        // 自己发出的值回流不重置；外部改值（切按个/按克、换食物）才同步。
+        if (value != lastEmitted && value != inner.text) {
+            val parsed = value.toDoubleOrNull() ?: min
+            inner = inner.copy(
+                text = value,
+                originalValue = parsed,
+                committedValue = parsed,
+                isEditing = false,
+                pendingSelectAll = false
+            )
+            lastEmitted = value
+        }
+    }
     NumericKeypadInputImpl(
-        state = state,
-        onStateChange = { onValueChange(it.text) },
+        state = inner,
+        onStateChange = {
+            inner = it
+            lastEmitted = it.text
+            onValueChange(it.text)
+        },
         unit = unit,
         min = min,
         max = max,
@@ -177,7 +206,6 @@ private fun NumericKeypadInputImpl(
                                     .fillMaxWidth()
                                     .height(50.dp)
                                     .background(QingJiGreenLight, RoundedCornerShape(12.dp))
-                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable { onStateChange(state.onBackspace()) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -193,7 +221,6 @@ private fun NumericKeypadInputImpl(
                                     .fillMaxWidth()
                                     .height(50.dp)
                                     .background(QingJiGreenLight, RoundedCornerShape(12.dp))
-                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable { onStateChange(state.onDot()) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -203,10 +230,9 @@ private fun NumericKeypadInputImpl(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp)
-                                    // 按键区分度：原 CardWhite 白底贴白抽屉、无描边，
-                                    // 只剩数字浮着看不出按键边界。改页面灰底 + 弱描边。
+                                    // 按键区分度：原 CardWhite 白底贴白抽屉，只剩数字浮着。
+                                    // 无边界设计：靠底色区分，不描边。
                                     .background(PageBackground, RoundedCornerShape(12.dp))
-                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable {
                                         // 还没进入编辑时，第一下按数字也按「替换」处理
                                         val effective = if (state.isEditing) state else state.beginEdit()
@@ -231,7 +257,6 @@ private fun KeypadSymbolButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .size(38.dp)
             .background(CardWhite, RoundedCornerShape(10.dp))
-            .border(1.dp, OutlineVariantColor, RoundedCornerShape(10.dp))
             .pressable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

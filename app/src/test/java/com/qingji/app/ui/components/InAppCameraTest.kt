@@ -159,12 +159,34 @@ class InAppCameraTest {
     }
 
     @Test
-    fun `份量键盘按键有底色描边区分`() {
+    fun `份量键盘按键无边界靠底色区分且能输多位`() {
         fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val keypad = read("src/main/java/com/qingji/app/ui/components/NumericKeypadInput.kt")
-        // 回归：按键 CardWhite 白底贴白抽屉无描边，只剩数字浮着。
+        // 回归：按键 CardWhite 白底贴白抽屉，只剩数字浮着；无边界靠底色区分。
         assertTrue(keypad.contains("background(PageBackground, RoundedCornerShape(12.dp))"))
-        assertTrue(keypad.contains("border(1.dp, OutlineVariantColor"))
         assertTrue(keypad.contains("background(QingJiGreenLight, RoundedCornerShape(12.dp))"))
+        assertTrue(!keypad.contains(".border("))
+        // 回归：String 版每次重组新建 state，每位都被当全选首位替换，只能输 1-9。
+        assertTrue(keypad.contains("var inner by remember"))
+        assertTrue(keypad.contains("lastEmitted"))
+    }
+
+    @Test
+    fun `按克多位与小数包数都能输`() {
+        // 按克：160 三位连续输入不被逐位替换。
+        var grams = com.qingji.app.domain.input.NumericInputState.of(100.0, 1.0, 3000.0, decimals = 1)
+            .beginEdit()
+        grams = grams.onDigit('1').onDigit('6').onDigit('0')
+        assertEquals("160", grams.text)
+        // 包数：0.5 / 0.3 这类小数能输（先 0 再小数点再 3）。
+        var packs = com.qingji.app.domain.input.NumericInputState.of(1.0, 0.5, 100.0, decimals = 2)
+            .beginEdit()
+        packs = packs.onDigit('0').onDot().onDigit('3')
+        assertEquals("0.3", packs.text)
+        assertEquals(0.3, packs.value!!, 0.0001)
+        // 步进能点到 0.5 包。
+        val half = com.qingji.app.domain.input.NumericInputState.of(1.0, 0.5, 100.0, decimals = 2)
+            .applyDelta(-0.5)
+        assertEquals("0.5", half.text)
     }
 }
