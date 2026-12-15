@@ -171,6 +171,16 @@ object AiTokenBudget {
     fun truncationError(): AiError.InvalidResponse =
         AiError.InvalidResponse(TRUNCATION_ERROR_MESSAGE)
 
+    /**
+     * 「快失败」重试的时间门槛：断连/模型暂不可用/JSON 坏此前无条件重试一次，
+     * 但慢断连（等了十几秒才被服务端断开）再重试等于把等待翻倍——用户
+     * 视频里 17 秒后报「连不上」正是这种叠加。只有真的快失败才值得重试。
+     */
+    const val FAST_FAILURE_RETRY_MAX_MS = 5_000L
+
+    fun shouldRetryFastFailure(elapsedMs: Long): Boolean =
+        elapsedMs < FAST_FAILURE_RETRY_MAX_MS
+
     /** 按模型硬限钳制 max_tokens（glm-4v 钳 1024，其余不钳）。 */
     fun cappedForModel(model: String, requested: Int): Int {
         val cap = if (model.lowercase().startsWith("glm-4v")) GLM_4V_MAX_TOKENS else Int.MAX_VALUE

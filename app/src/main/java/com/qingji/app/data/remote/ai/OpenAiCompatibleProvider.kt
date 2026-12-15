@@ -4,9 +4,14 @@ import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.data.local.entity.normalizeModelName
 import com.qingji.app.domain.privacy.SecretRedactor
+import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -275,7 +280,7 @@ class OpenAiCompatibleProvider(
                 put("model", model)
                 // GLM-5.3-Flash 思考不可关闭，300 token 会被思考吃完导致正文为空；
                 // 测试预算提高到 2048，并按官方推荐带 temperature/top_p/thinking。
-                putModelParams(model, temperature = 0.1, hasImage = true)
+                putModelParams(model, temperature = 0.1, hasImage = true, disableThinking = true)
                 put("max_tokens", cappedMaxTokens(model, 2048))
                 put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON，items 数组中给出食物名称。"))
@@ -569,19 +574,30 @@ class OpenAiCompatibleProvider(
         AiTokenBudget.cappedForModel(model, requested)
 
     private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false) {
-        val isGlm53Flash = model.lowercase().startsWith("glm-5.3-flash")
+        // 网关常带厂商前缀（zhipu/glm-5.3-flash），按尾段判定。
+        val tail = model.lowercase().substringAfterLast('/')
+        val isGlm53Flash = tail.startsWith("glm-5.3-flash")
+        // 官方文档：GLM-5.3 / 5.3-Flash(X) / 5.4 强制思考，thinking.type=disabled
+        // 会整请求报错，只能用 reasoning_effort 控制深度，且默认是 max（最深）。
+        // 此前识别请求只发 thinking=enabled、不发 reasoning_effort，等于让
+        // 「两个包子一个鸡蛋」按 max 深度思考——非流式下服务端长时间不回字节，
+        // 轻则十几秒，重则被网关/移动网络当空闲连接断开，报「连不上」。
+        // 识别类请求（disableThinking=true）改发 low；聊天不发，保持默认深度。
+        // clear_thinking=false 是保留式思考（须回传完整 reasoning_content），
+        // 识别是无状态单轮、不回传思考内容，发它没有意义，故不再发送。
+        val forcedThinking = tail.startsWith("glm-5.3") || tail.startsWith("glm-5.4")
         if (isGlm53Flash && hasImage) {
             put("temperature", 1.0)
             put("top_p", 0.95)
-            put("thinking", JSONObject().put("type", "enabled").put("clear_thinking", false))
         } else {
             put("temperature", temperature)
-            if (isGlm53Flash) {
-                put("top_p", 0.95)
-                put("thinking", JSONObject().put("type", "enabled").put("clear_thinking", false))
-            } else if (disableThinking) {
-                putDisableThinking(model)
-            }
+            if (isGlm53Flash) put("top_p", 0.95)
+        }
+        if (forcedThinking) {
+            put("thinking", JSONObject().put("type", "enabled"))
+            if (disableThinking) put("reasoning_effort", "low")
+        } else if (disableThinking) {
+            putDisableThinking(model)
         }
     }
 
@@ -603,7 +619,8 @@ class OpenAiCompatibleProvider(
             "kimi-k3" in m || "k2.7-code" in m
         when {
             m.startsWith("glm-4.5") || m.startsWith("glm-4.6") ||
-                (m.startsWith("glm-5") && !m.startsWith("glm-5.3-flash")) ->
+                (m.startsWith("glm-5") && !m.startsWith("glm-5.3") &&
+                    !m.startsWith("glm-5.4")) ->
                 put("thinking", JSONObject().put("type", "disabled"))
             m.startsWith("qwen") || "/qwen" in m -> put("enable_thinking", false)
             !thinkingOnly && ("deepseek" in m || "kimi" in m ||
@@ -645,6 +662,15 @@ class OpenAiCompatibleProvider(
 
     private fun mapThrowable(e: Throwable): AiError = when (e) {
         is SocketTimeoutException, is InterruptedIOException -> AiError.Timeout()
+        // 此前所有 IOException 都压成一句「连不上，请检查网络」，DNS 失败、
+        // 连接被拒、TLS 失败、服务端中途断开长得一模一样，用户和开发者都
+        // 无从判断。按异常类型说清是哪一段断的（不带 URL/Key）。
+        is UnknownHostException -> AiError.Network(e, "域名解析失败（DNS），请检查网络或 Base URL")
+        is ConnectException -> AiError.Network(e, "连接被拒绝或无法建立，请检查网络或 Base URL")
+        is SSLException -> AiError.Network(e, "TLS 握手失败，请检查网络或 Base URL 是否为 https")
+        is SocketException, is EOFException -> AiError.Network(
+            e, "连接被服务端中途断开（模型长时间无响应时常见），请重试；反复出现可换非思考模型"
+        )
         is IOException -> AiError.Network(e)
         is JSONException -> AiError.InvalidResponse(e.message.orEmpty())
         is AiError -> e

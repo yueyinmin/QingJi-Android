@@ -584,6 +584,58 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun generate_glm53FlashRecognition_sendsLowReasoningEffort() = runTest {
+        // 官方：glm-5.3-flash 强制思考、reasoning_effort 默认 max。
+        // 此前识别不发 effort，简单一餐也按最深思考，非流式长时间无字节
+        // 被断开报「连不上」。识别类（disableThinking）必须发 low。
+        for (model in listOf("glm-5.3-flash", "glm-5.3-flashx", "zhipu/glm-5.3-flash", "glm-5.3", "glm-5.4")) {
+            server.enqueue(MockResponse().setBody(successBody()))
+            val cfg = config().copy(textModel = model)
+            OpenAiCompatibleProvider().generate(
+                simpleRequest(cfg).copy(maxTokens = 2048, disableThinking = true)
+            )
+            val body = JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals(model, "enabled", body.getJSONObject("thinking").getString("type"))
+            assertEquals(model, "low", body.getString("reasoning_effort"))
+            assertFalse(model, body.getJSONObject("thinking").has("clear_thinking"))
+        }
+    }
+
+    @Test
+    fun generate_glm53FlashChat_keepsDefaultReasoningDepth() = runTest {
+        // 聊天（disableThinking=false）不降档：不发 reasoning_effort，
+        // 保持官方默认 max 深度，避免识别优化误伤管家回答质量。
+        server.enqueue(MockResponse().setBody(successBody()))
+        val cfg = config().copy(textModel = "glm-5.3-flash")
+        OpenAiCompatibleProvider().generate(simpleRequest(cfg))
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("enabled", body.getJSONObject("thinking").getString("type"))
+        assertFalse(body.has("reasoning_effort"))
+    }
+
+    @Test
+    fun generate_disconnect_messageNamesServerDrop() = runTest {
+        // 此前所有 IOException 都只显示「连不上，请检查网络」，
+        // 服务端中途断开与真没网无法区分。
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        try {
+            OpenAiCompatibleProvider().generate(simpleRequest())
+            fail("Expected AiError.Network")
+        } catch (e: AiError.Network) {
+            assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("中途断开"))
+        }
+    }
+
+    @Test
+    fun fastFailureRetry_onlyWhenAttemptWasFast() {
+        // 慢断连（17 秒量级）重试只会翻倍等待；真快失败才重试。
+        assertTrue(AiTokenBudget.shouldRetryFastFailure(800))
+        assertTrue(AiTokenBudget.shouldRetryFastFailure(4_999))
+        assertFalse(AiTokenBudget.shouldRetryFastFailure(5_000))
+        assertFalse(AiTokenBudget.shouldRetryFastFailure(17_000))
+    }
+
+    @Test
     fun generate_disableThinking_unknownModelSendsNoThinkingParam() = runTest {
         server.enqueue(MockResponse().setBody(successBody()))
         OpenAiCompatibleProvider().generate(

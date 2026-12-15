@@ -265,6 +265,7 @@ class QingJiRepository(
         var lastFailure: Result<AiRecognitionResult>? = null
         var currentMaxTokens = maxTokens
         for (attempt in 0 until 2) {
+            val attemptStartMs = System.currentTimeMillis()
             try {
                 val response = aiProvider.generate(
                     AiRequest(
@@ -315,7 +316,12 @@ class QingJiRepository(
                 val fastFailure = e is AiError.Network ||
                     e is AiError.ModelUnavailable ||
                     e.message?.contains("JSON") == true
-                if (attempt == 0 && fastFailure) continue
+                // 慢失败不重试：等了十几秒才断开/返回坏 JSON，再来一趟
+                // 只会把总等待翻倍（17 秒报连不上即此类叠加）。
+                val elapsedMs = System.currentTimeMillis() - attemptStartMs
+                if (attempt == 0 && fastFailure &&
+                    AiTokenBudget.shouldRetryFastFailure(elapsedMs)
+                ) continue
                 return lastFailure!!
             } catch (e: AiException) {
                 lastFailure = Result.failure(e)

@@ -22,9 +22,10 @@ sealed class AiError(
         retryable = false
     )
 
-    class Network(cause: Throwable? = null) : AiError(
+    class Network(cause: Throwable? = null, detail: String = "") : AiError(
         code = "NETWORK",
-        message = "连不上 AI 服务，请检查网络",
+        message = if (detail.isBlank()) "连不上 AI 服务，请检查网络"
+        else "连不上 AI 服务：$detail",
         retryable = true,
         cause = cause
     )
