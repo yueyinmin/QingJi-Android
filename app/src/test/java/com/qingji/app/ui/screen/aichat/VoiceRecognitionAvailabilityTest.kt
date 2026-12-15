@@ -167,7 +167,7 @@ class VoiceRecognitionAvailabilityTest {
         assertTrue(
             "应枚举全部已注册识别服务并逐个尝试",
             "queryIntentServices" in helper &&
-                "createSpeechRecognizer(appContext, component)" in helper
+                "createSpeechRecognizer(appContext, it)" in helper
         )
     }
 
