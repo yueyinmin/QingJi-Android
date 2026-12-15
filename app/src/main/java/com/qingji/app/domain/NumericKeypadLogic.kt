@@ -53,6 +53,7 @@ object NumericKeypadLogic {
         val scale = Math.pow(10.0, decimals.toDouble())
         val rounded = Math.round(value * scale) / scale
         return if (rounded % 1.0 == 0.0) rounded.toLong().toString()
-        else String.format("%.${decimals}f", rounded)
+        // 去尾零：0.5 包不要显示成 0.50，0.30 同理。
+        else String.format("%.${decimals}f", rounded).trimEnd('0').trimEnd('.')
     }
 }
