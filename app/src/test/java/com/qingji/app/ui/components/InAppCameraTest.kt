@@ -122,4 +122,49 @@ class InAppCameraTest {
             } finally { empty.delete() }
         } finally { f.delete() }
     }
+
+    @Test
+    fun `条码帧亮度按旋转角转正`() {
+        // 2x3 横躺帧转 90 度应成 3x2，内容逐点对应。
+        val data = byteArrayOf(1, 2, 3, 4, 5, 6)
+        val (out90, w90, h90) = InAppCameraRules.rotateLuminance(data, 3, 2, 90)
+        assertEquals(2, w90); assertEquals(3, h90)
+        assertTrue(out90.contentEquals(byteArrayOf(4, 1, 5, 2, 6, 3)))
+        val (out270, w270, h270) = InAppCameraRules.rotateLuminance(data, 3, 2, 270)
+        assertEquals(2, w270); assertEquals(3, h270)
+        assertTrue(out270.contentEquals(byteArrayOf(3, 6, 2, 5, 1, 4)))
+        val (out0, w0, h0) = InAppCameraRules.rotateLuminance(data, 3, 2, 0)
+        assertEquals(3, w0); assertEquals(2, h0)
+        assertTrue(out0.contentEquals(data))
+    }
+
+    @Test
+    fun `相机窗口满屏去暗幕且条码本地实时解码`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 回归：Dialog 窗口 wrap 高度被状态栏顶偏，顶部灰底、底部快门被裁。
+        assertTrue(screen.contains("WindowManager.LayoutParams.MATCH_PARENT"))
+        assertTrue(screen.contains("FLAG_DIM_BEHIND"))
+        assertTrue(screen.contains("setDecorFitsSystemWindows(it, false)"))
+        // 条码本地实时解码，不走 AI、不靠按快门拍静态图。
+        assertTrue(screen.contains("barcodeMode = scanMode == ScanMode.BARCODE"))
+        assertTrue(screen.contains("onBarcodeDetected"))
+        val camera = read("src/main/java/com/qingji/app/ui/components/InAppCamera.kt")
+        assertTrue(camera.contains("ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST"))
+        assertTrue(camera.contains("decodeBarcodeFrame"))
+        assertTrue(camera.contains("rotationDegrees"))
+        // 静态图（相册）解码先按 EXIF 转正再喂 ZXing。
+        val recorder = read("src/main/java/com/qingji/app/data/remote/ImageRecorder.kt")
+        assertTrue(recorder.contains("applyExifOrientation"))
+    }
+
+    @Test
+    fun `份量键盘按键有底色描边区分`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val keypad = read("src/main/java/com/qingji/app/ui/components/NumericKeypadInput.kt")
+        // 回归：按键 CardWhite 白底贴白抽屉无描边，只剩数字浮着。
+        assertTrue(keypad.contains("background(PageBackground, RoundedCornerShape(12.dp))"))
+        assertTrue(keypad.contains("border(1.dp, OutlineVariantColor"))
+        assertTrue(keypad.contains("background(QingJiGreenLight, RoundedCornerShape(12.dp))"))
+    }
 }

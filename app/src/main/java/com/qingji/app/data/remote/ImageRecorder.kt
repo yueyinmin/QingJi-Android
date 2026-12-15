@@ -150,29 +150,87 @@ object ImageRecorder {
      * 只解 EAN-13 / EAN-8 / UPC-A / Code128，够覆盖食品包装。
      */
     suspend fun decodeBarcode(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-        val bitmap = decodeBitmap(context, uri, 1600) ?: return@withContext null
+        val bitmap = decodeBitmap(context, uri, 2400) ?: return@withContext null
         try {
-            val w = bitmap.width
-            val h = bitmap.height
-            val pixels = IntArray(w * h)
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-            val source = RGBLuminanceSource(w, h, pixels)
-            val hints = mapOf<DecodeHintType, Any>(
-                DecodeHintType.POSSIBLE_FORMATS to listOf(
-                    BarcodeFormat.EAN_13, BarcodeFormat.EAN_8,
-                    BarcodeFormat.UPC_A, BarcodeFormat.CODE_128
-                ),
-                DecodeHintType.TRY_HARDER to true
-            )
-            val reader = MultiFormatReader()
-            val text = reader.decode(BinaryBitmap(HybridBinarizer(source)), hints).text
-            reader.reset()
-            text
+            // 根因：竖拍照片像素横躺、方向只写在 EXIF 里。旧实现不转正就喂
+            // ZXing，一维条码横条变竖条，按行扫不到，拍多少次都解不出。
+            val oriented = applyExifOrientation(context, uri, bitmap)
+            val candidates = mutableListOf(oriented)
+            // EXIF 缺失/被相册剥掉时，再试转 90/270 度兜底。
+            rotateBitmap(oriented, 90f)?.let { candidates.add(it) }
+            rotateBitmap(oriented, 270f)?.let { candidates.add(it) }
+            var result: String? = null
+            for (candidate in candidates) {
+                result = decodeBarcodeBitmap(candidate)
+                if (result != null) break
+            }
+            candidates.forEach { if (it !== bitmap) it.recycle() }
+            result
         } catch (e: Exception) {
             null
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun decodeBarcodeBitmap(bitmap: Bitmap): String? {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return null
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val source = RGBLuminanceSource(w, h, pixels)
+        val hints = mapOf<DecodeHintType, Any>(
+            DecodeHintType.POSSIBLE_FORMATS to listOf(
+                BarcodeFormat.EAN_13, BarcodeFormat.EAN_8,
+                BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
+                BarcodeFormat.CODE_128, BarcodeFormat.QR_CODE
+            ),
+            DecodeHintType.TRY_HARDER to true
+        )
+        val reader = MultiFormatReader()
+        return try {
+            reader.decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+        } catch (e: Exception) {
+            try {
+                reader.decode(
+                    BinaryBitmap(com.google.zxing.common.GlobalHistogramBinarizer(source)), hints
+                ).text
+            } catch (e2: Exception) {
+                null
+            }
+        } finally {
+            reader.reset()
+        }
+    }
+
+    private fun applyExifOrientation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
+        val orientation = try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        } catch (e: Exception) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        val transform = orientationTransform(orientation)
+        if (transform.rotationDegrees == 0 && !transform.flipHorizontal) return bitmap
+        val matrix = Matrix()
+        if (transform.flipHorizontal) matrix.postScale(-1f, 1f)
+        if (transform.rotationDegrees != 0) matrix.postRotate(transform.rotationDegrees.toFloat())
+        return try {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        } catch (e: Exception) {
+            bitmap
+        }
+    }
+
+    private fun rotateBitmap(bitmap: Bitmap, degrees: Float): Bitmap? = try {
+        val matrix = Matrix().apply { postRotate(degrees) }
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    } catch (e: Exception) {
+        null
     }
 
     /** 解码一张不太大的图给 ZXing 用，避免 4000px 大图把内存撑爆。 */

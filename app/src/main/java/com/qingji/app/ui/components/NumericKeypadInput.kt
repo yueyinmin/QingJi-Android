@@ -1,6 +1,7 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -172,8 +175,9 @@ private fun NumericKeypadInputImpl(
                             "back" -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
-                                    .background(CardWhite, RoundedCornerShape(10.dp))
+                                    .height(50.dp)
+                                    .background(QingJiGreenLight, RoundedCornerShape(12.dp))
+                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable { onStateChange(state.onBackspace()) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -187,8 +191,9 @@ private fun NumericKeypadInputImpl(
                             "." -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
-                                    .background(CardWhite, RoundedCornerShape(10.dp))
+                                    .height(50.dp)
+                                    .background(QingJiGreenLight, RoundedCornerShape(12.dp))
+                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable { onStateChange(state.onDot()) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -197,8 +202,11 @@ private fun NumericKeypadInputImpl(
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(46.dp)
-                                    .background(CardWhite, RoundedCornerShape(10.dp))
+                                    .height(50.dp)
+                                    // 按键区分度：原 CardWhite 白底贴白抽屉、无描边，
+                                    // 只剩数字浮着看不出按键边界。改页面灰底 + 弱描边。
+                                    .background(PageBackground, RoundedCornerShape(12.dp))
+                                    .border(1.dp, OutlineVariantColor, RoundedCornerShape(12.dp))
                                     .pressable {
                                         // 还没进入编辑时，第一下按数字也按「替换」处理
                                         val effective = if (state.isEditing) state else state.beginEdit()
@@ -206,7 +214,7 @@ private fun NumericKeypadInputImpl(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(key, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                                Text(key, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                             }
                         }
                     }
@@ -223,6 +231,7 @@ private fun KeypadSymbolButton(text: String, onClick: () -> Unit) {
         modifier = Modifier
             .size(38.dp)
             .background(CardWhite, RoundedCornerShape(10.dp))
+            .border(1.dp, OutlineVariantColor, RoundedCornerShape(10.dp))
             .pressable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

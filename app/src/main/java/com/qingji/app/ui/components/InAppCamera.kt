@@ -8,7 +8,9 @@ import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -51,7 +53,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 应用内相机（拍照识别专用入口，组件本身可复用）。
@@ -77,6 +88,29 @@ object InAppCameraRules {
         if (current == ImageCapture.FLASH_MODE_ON) ImageCapture.FLASH_MODE_OFF
         else ImageCapture.FLASH_MODE_ON
 
+    /**
+     * 把 Y 平面亮度按相机帧 rotationDegrees 转正，返回新数据与宽高。
+     * 条码是一维横条，帧没转正时 ZXing 按行扫不到，必然解不出。
+     */
+    fun rotateLuminance(data: ByteArray, width: Int, height: Int, degrees: Int): Triple<ByteArray, Int, Int> {
+        val d = ((degrees % 360) + 360) % 360
+        if (d == 0 || width <= 0 || height <= 0 || data.size < width * height) {
+            return Triple(data, width, height)
+        }
+        val out = ByteArray(width * height)
+        when (d) {
+            90 -> for (y in 0 until height) for (x in 0 until width) {
+                out[x * height + (height - 1 - y)] = data[y * width + x]
+            }
+            180 -> for (i in 0 until width * height) out[width * height - 1 - i] = data[i]
+            270 -> for (y in 0 until height) for (x in 0 until width) {
+                out[(width - 1 - x) * height + y] = data[y * width + x]
+            }
+            else -> return Triple(data, width, height)
+        }
+        return if (d == 180) Triple(out, width, height) else Triple(out, height, width)
+    }
+
     /** 翻转镜头：目标镜头不存在时保持当前，不绑一个不存在的镜头。 */
     fun toggledLens(current: Int, hasFront: Boolean, hasBack: Boolean): Int {
         val target = if (current == CameraSelector.LENS_FACING_BACK) {
@@ -97,6 +131,9 @@ fun InAppCamera(
     onError: (String) -> Unit,
     // 扫描食物全屏相机 overlay：调用方画顶部餐次/时间、缩略图、模式与快门行；
     // 相机本体仍只管取景/对焦/闪光/拍摄，拍完不自动关闭，由调用方决定。
+    // 条码模式：本地实时解码预览帧（ZXing，不走 AI、不拍照），扫到回调一次。
+    barcodeMode: Boolean = false,
+    onBarcodeDetected: (String) -> Unit = {},
     overlay: (@Composable (
         takePhoto: () -> Unit,
         capturing: Boolean,
@@ -117,6 +154,11 @@ fun InAppCamera(
     var hasBack by remember { mutableStateOf(false) }
     var hasFlash by remember { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
+    val barcodeCallback = androidx.compose.runtime.rememberUpdatedState(onBarcodeDetected)
+    val barcodeDetected = remember { AtomicBoolean(false) }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
+    LaunchedEffect(barcodeMode) { if (barcodeMode) barcodeDetected.set(false) }
 
     BackHandler { onClose() }
 
@@ -136,7 +178,7 @@ fun InAppCamera(
             .build()
     }
 
-    LaunchedEffect(previewView, lensFacing) {
+    LaunchedEffect(previewView, lensFacing, barcodeMode) {
         val view = previewView ?: return@LaunchedEffect
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -173,13 +215,41 @@ fun InAppCamera(
                     .setFlashMode(flashMode)
                     .build()
                 capture.targetRotation = view.display?.rotation ?: Surface.ROTATION_0
+                // 条码模式绑 ImageAnalysis 实时帧本地解码：对准即出码，
+                // 不用按快门拍静态图再猜。KEEP_ONLY_LATEST 防帧堆积。
+                val analysis = if (barcodeMode) {
+                    val lastAttempt = AtomicLong(0L)
+                    ImageAnalysis.Builder()
+                        .setTargetResolution(Size(1280, 720))
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { useCase ->
+                            useCase.setAnalyzer(analysisExecutor) { proxy ->
+                                try {
+                                    val now = System.currentTimeMillis()
+                                    if (!barcodeDetected.get() && now - lastAttempt.get() >= 120L) {
+                                        lastAttempt.set(now)
+                                        decodeBarcodeFrame(proxy)?.let { code ->
+                                            if (barcodeDetected.compareAndSet(false, true)) {
+                                                ContextCompat.getMainExecutor(context).execute {
+                                                    barcodeCallback.value(code)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    proxy.close()
+                                }
+                            }
+                        }
+                } else null
                 provider.unbindAll()
-                val bound = provider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.Builder().requireLensFacing(facing).build(),
-                    preview,
-                    capture
-                )
+                val selector = CameraSelector.Builder().requireLensFacing(facing).build()
+                val bound = if (analysis != null) {
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+                } else {
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                }
                 camera = bound
                 imageCapture = capture
                 hasFlash = bound.cameraInfo.hasFlashUnit()
@@ -325,6 +395,46 @@ fun InAppCamera(
             Box(Modifier.size(52.dp))
         }
         }
+    }
+}
+
+/** 从一帧 YUV 预览帧里本地解条码（ZXing），解不出返回 null。 */
+private fun decodeBarcodeFrame(proxy: ImageProxy): String? {
+    val plane = proxy.planes.firstOrNull() ?: return null
+    val buffer = plane.buffer.duplicate()
+    val width = proxy.width
+    val height = proxy.height
+    if (width <= 0 || height <= 0) return null
+    // Y 平面可能带行填充（rowStride > width），逐行拷成紧凑数组。
+    val packed = ByteArray(width * height)
+    val row = ByteArray(plane.rowStride)
+    for (y in 0 until height) {
+        val pos = y * plane.rowStride
+        if (pos + width > buffer.capacity()) return null
+        buffer.position(pos)
+        buffer.get(row, 0, minOf(plane.rowStride, buffer.remaining()))
+        System.arraycopy(row, 0, packed, y * width, width)
+    }
+    val (data, w, h) = InAppCameraRules.rotateLuminance(
+        packed, width, height, proxy.imageInfo.rotationDegrees
+    )
+    val hints = mapOf<DecodeHintType, Any>(
+        DecodeHintType.POSSIBLE_FORMATS to listOf(
+            BarcodeFormat.EAN_13, BarcodeFormat.EAN_8,
+            BarcodeFormat.UPC_A, BarcodeFormat.UPC_E,
+            BarcodeFormat.CODE_128, BarcodeFormat.QR_CODE
+        )
+    )
+    val reader = MultiFormatReader()
+    return try {
+        reader.decode(
+            BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false))),
+            hints
+        ).text
+    } catch (e: Exception) {
+        null
+    } finally {
+        reader.reset()
     }
 }
 

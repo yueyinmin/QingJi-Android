@@ -579,8 +579,27 @@ fun ImageRecordScreen(
             androidx.compose.runtime.SideEffect {
                 val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
                 window?.let {
+                    // 根因：Compose Dialog 窗口默认 wrap 高度 + 居中 + 带暗幕，
+                    // decorFitsSystemWindows=false 只关内边距，窗口仍被状态栏高度
+                    // 顶偏：顶部露出一截灰色暗幕（状态栏灰底），底部快门被裁。
+                    // 必须把窗口本身设成满屏、顶对齐、去暗幕，取景才真正铺满。
+                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(it, false)
+                    it.setLayout(
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT
+                    )
+                    it.setGravity(android.view.Gravity.TOP or android.view.Gravity.START)
+                    it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    it.setDimAmount(0f)
+                    it.setBackgroundDrawableResource(android.R.color.black)
                     it.statusBarColor = android.graphics.Color.TRANSPARENT
                     it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        it.attributes = it.attributes.apply {
+                            layoutInDisplayCutoutMode =
+                                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                    }
                     androidx.core.view.WindowInsetsControllerCompat(it, it.decorView).apply {
                         isAppearanceLightStatusBars = false
                         isAppearanceLightNavigationBars = false
@@ -589,6 +608,12 @@ fun ImageRecordScreen(
             }
         InAppCamera(
             createOutputFile = { ImageRecorder.createTempFile(context) },
+            // 条码本地实时解码（ZXing 扫预览帧），不用 AI、不用按快门。
+            barcodeMode = scanMode == ScanMode.BARCODE,
+            onBarcodeDetected = { raw ->
+                showCamera = false
+                onBarcode(com.qingji.app.domain.BarcodeRules.normalize(raw), mealType, recordDate)
+            },
             onCaptured = { file ->
                 if (scanMode == ScanMode.BARCODE) {
                     scope.launch {
@@ -653,6 +678,15 @@ fun ImageRecordScreen(
                         }
                     }
 
+                    // 条码取景框：告诉用户把码放哪，实时解码对准即出。
+                    if (scanMode == ScanMode.BARCODE) {
+                        Box(
+                            Modifier.align(Alignment.Center)
+                                .fillMaxWidth(0.78f).height(170.dp)
+                                .border(2.dp, QingJiGreen, RoundedCornerShape(16.dp))
+                        )
+                    }
+
                     // 底部：缩略图/开始识别 + 模式 + 闪光/快门/相册
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -665,7 +699,7 @@ fun ImageRecordScreen(
                             Spacer(Modifier.height(8.dp))
                         }
                         if (scanMode == ScanMode.BARCODE) {
-                            Text(s("将条码对准取景框"), color = Color.White, fontSize = 14.sp,
+                            Text(s("将条码对准取景框，自动识别"), color = Color.White, fontSize = 14.sp,
                                 modifier = Modifier.align(Alignment.CenterHorizontally))
                             Spacer(Modifier.height(10.dp))
                         } else if (photos.isNotEmpty() || pendingPhotos > 0 || scanMode == ScanMode.BEFORE_AFTER) {

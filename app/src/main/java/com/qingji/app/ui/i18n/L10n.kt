@@ -1045,6 +1045,7 @@ private val EN: Map<String, String> = mapOf(
     "饭后" to "After",
     "相册" to "Album",
     "将条码对准取景框" to "Align the barcode in the frame",
+    "将条码对准取景框，自动识别" to "Align the barcode in the frame to scan automatically",
     "最多拍 3 张，先删掉一张再拍" to "Up to 3 photos — delete one first",
     "翻转" to "Flip",
     "换日期" to "Change date",
