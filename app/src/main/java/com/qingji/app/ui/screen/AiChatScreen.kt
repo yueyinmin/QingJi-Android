@@ -134,6 +134,7 @@ fun AiChatScreen(
         }
     }
 
+    var showMicRationale by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -161,7 +162,6 @@ fun AiChatScreen(
     // Activity 处理者，但厂商语音服务可能只提供 RecognitionService。
     // 界面拉不起来时改走应用内 SpeechRecognizer（与语音记录页同一套），
     // 而不是直接判「没有语音识别」；错误只进提示行，不覆盖输入框草稿。
-    var showMicRationale by remember { mutableStateOf(false) }
     var fallbackRecognizer by remember { mutableStateOf<InAppVoiceRecognizer?>(null) }
     DisposableEffect(Unit) {
         onDispose { fallbackRecognizer?.destroy() }
