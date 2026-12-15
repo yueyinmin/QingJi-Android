@@ -1,5 +1,7 @@
 package com.qingji.app.ui.viewmodel
 
+import com.qingji.app.util.logFailure
+
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -106,7 +108,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                         _exportReport.value = report
                     }
                 }
-                .onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -121,7 +123,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     _lastFile.value = file
                     _message.value = UiMessage(sNow("已导出：") + (file.name))
                 }
-                .onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -138,7 +140,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     _importResult.value = summary
                     _message.value = UiMessage(sNow("导入完成"))
                 }
-                .onFailure {
+                .logFailure("备份").onFailure {
                     _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
                 }
             _busy.value = false
@@ -160,7 +162,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                         _preview.value = preview
                     }
                 }
-                .onFailure { _message.value = UiMessage(sNow("读不了这份备份：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("读不了这份备份：") + (it.message), long = true) }
             _busy.value = false
         }
     }
@@ -176,7 +178,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     _importResult.value = report.summary
                     _message.value = UiMessage(sNow("导入完成"))
                 }
-                .onFailure {
+                .logFailure("备份").onFailure {
                     _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
                 }
             _busy.value = false

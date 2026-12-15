@@ -129,7 +129,7 @@ fun AiChatScreen(
         pickScope.launch {
             ImageRecorder.compressToBase64(appContext, uri, archive = false).fold(
                 onSuccess = { vm.attachImage(it.base64, "image/jpeg") },
-                onFailure = { vm.onInputChange(sNow("图片读取失败，请换一张")) }
+                onFailure = { com.qingji.app.util.AppErrorLog.record("AI管家/图片读取", it.message, it); vm.onInputChange(sNow("图片读取失败，请换一张")) }
             )
         }
     }

@@ -121,6 +121,7 @@ class HealthConnectChangesSyncer internal constructor(
             val client = try {
                 clientProviderOverride?.invoke() ?: SdkChangesClient(manager.requireClient())
             } catch (e: Throwable) {
+                com.qingji.app.util.AppErrorLog.record("健康同步/增量", "Health Connect 不可用", e)
                 return@withContext Result(errors = listOf(HealthSyncError.ProviderUnavailable))
             }
 
@@ -160,6 +161,7 @@ class HealthConnectChangesSyncer internal constructor(
                         errors += HealthSyncError.ReadFailed("$type: 权限不足")
                     }
                 } catch (e: Throwable) {
+                    com.qingji.app.util.AppErrorLog.record("健康同步/增量", "$type 读取失败", e)
                     errors += HealthSyncError.ReadFailed("$type: ${e.message ?: e::class.simpleName}")
                 }
             }

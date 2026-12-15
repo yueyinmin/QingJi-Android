@@ -25,12 +25,42 @@ object AppErrorLog {
     private const val MAX_BYTES = 512 * 1024
     private val lock = Any()
 
+    // 启动时注入 applicationContext，之后任何层（ViewModel/数据层/工具类）
+    // 都能无 Context 记录报错，不用层层传 Context 才接得上日志。
+    @Volatile private var appContext: Context? = null
+    // 同一条报错短时间内只记一次：同一失败常在数据层和界面层各报一遍，
+    // 去重后日志里留一条带堆栈的，不刷屏也不丢。
+    @Volatile private var lastKey: String = ""
+    @Volatile private var lastAtMs: Long = 0L
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /** 无 Context 版：启动注入后全 App 通用。未注入时只打 logcat，不崩。 */
+    fun record(source: String, message: String?, throwable: Throwable? = null) {
+        val ctx = appContext
+        if (ctx == null) {
+            Log.e("QingJiError", "$source: ${message ?: throwable?.message}")
+            return
+        }
+        record(ctx, source, message, throwable)
+    }
+
     private fun logFile(context: Context): File =
         File(File(context.filesDir, "logs").apply { mkdirs() }, "app-error.log")
 
     /** 记录一条报错。source 写清哪条链路（如「AI服务配置/图片测试」）。 */
     fun record(context: Context, source: String, message: String?, throwable: Throwable? = null) {
-        val entry = formatEntry(System.currentTimeMillis(), source, message, throwable)
+        // 取消不是报错：用户主动取消识别/请求不该进错误日志冒充故障。
+        if (throwable is kotlinx.coroutines.CancellationException) return
+        val now = System.currentTimeMillis()
+        val key = source + "|" + (message ?: throwable?.message ?: "")
+        synchronized(lock) {
+            if (key == lastKey && now - lastAtMs < 3_000) return
+            lastKey = key; lastAtMs = now
+        }
+        val entry = formatEntry(now, source, message, throwable)
         runCatching {
             synchronized(lock) {
                 val file = logFile(context)
@@ -111,4 +141,9 @@ object AppErrorLog {
         val saved = CrashLogStore.saveTextToDownloads(context, name, text)
         ExportResult(file, saved)
     }
+}
+
+/** Result 失败自动进错误日志：报错点接日志的一行写法，成功原样透传。 */
+fun <T> Result<T>.logFailure(source: String): Result<T> = onFailure { e ->
+    AppErrorLog.record(source, e.message, e)
 }

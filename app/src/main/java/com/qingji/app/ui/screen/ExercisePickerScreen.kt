@@ -376,7 +376,7 @@ fun ExercisePickerScreen(
                             keyword = ""
                             onOpenCreatedExercise(entity)
                         },
-                        onFailure = { vm.showCustomMessage(it.message ?: sNow("添加失败")) }
+                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); vm.showCustomMessage(it.message ?: sNow("添加失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {

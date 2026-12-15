@@ -180,7 +180,7 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
                 "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='food_catalog'"
             ).use { c -> c.moveToFirst() && c.getInt(0) > 0 }
         } catch (e: Exception) {
-            android.util.Log.e("FoodCatalog", "标准库校验失败", e)
+            com.qingji.app.util.AppErrorLog.record("FoodCatalog", "标准库校验失败", e)
             false
         }
 
@@ -195,7 +195,7 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
                         context.applicationContext.assets.open(ASSET_PATH).close()
                         true
                     } catch (e: Exception) {
-                        android.util.Log.e("FoodCatalog", "预置食物库缺失，标准库为空", e)
+                        com.qingji.app.util.AppErrorLog.record("FoodCatalog", "预置食物库缺失，标准库为空", e)
                         false
                     }
 

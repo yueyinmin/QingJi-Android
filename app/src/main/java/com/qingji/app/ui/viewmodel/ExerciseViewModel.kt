@@ -1,4 +1,6 @@
 package com.qingji.app.ui.viewmodel
+
+import com.qingji.app.util.logFailure
 import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
@@ -99,7 +101,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.addExercise(log) }
                 .onSuccess { onDone() }
-                .onFailure { saveGuard.set(false); _isSaving.value = false }
+                .logFailure("运动保存").onFailure { saveGuard.set(false); _isSaving.value = false }
         }
     }
 
@@ -130,7 +132,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
                 // saveUnifiedSession：力量+有氧整场一条账本（有氧列表为空）
                 trainingRepo.saveUnifiedSession(session, listOf(item), emptyList(), weightKg)
             }.onSuccess { onDone() }
-                .onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(e.message ?: sNow("保存失败")) }
+                .logFailure("运动保存").onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(e.message ?: sNow("保存失败")) }
         }
     }
 
@@ -145,7 +147,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.updateExercise(log) }
                 .onSuccess { onDone() }
-                .onFailure { saveGuard.set(false); _isSaving.value = false }
+                .logFailure("运动保存").onFailure { saveGuard.set(false); _isSaving.value = false }
         }
     }
 

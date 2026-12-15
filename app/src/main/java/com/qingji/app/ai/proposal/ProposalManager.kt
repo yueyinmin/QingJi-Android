@@ -228,6 +228,7 @@ class ProposalManager(
                 updatedAt = clock()
             )
             displayDao.updateProposalStatus(proposalId, ProposalStatus.FAILED, clock())
+            com.qingji.app.util.AppErrorLog.record("AI提案执行", e.message, e)
             return ProposalResult.Error(ProposalStatus.FAILED, e.message ?: "执行失败")
         }
 

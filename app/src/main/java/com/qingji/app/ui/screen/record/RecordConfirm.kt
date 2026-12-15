@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.util.logFailure
+
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.AiItemSnapshot
 import com.qingji.app.domain.AiSaveGate
@@ -464,7 +466,7 @@ fun FoodRefinePanel(
                         putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说要补充修正什么"))
                     }
                     runCatching { voiceLauncher.launch(intent) }
-                        .onFailure { errorText = sNow("这台手机没有系统语音输入，请直接打字") }
+                        .logFailure("记录确认").onFailure { errorText = sNow("这台手机没有系统语音输入，请直接打字") }
                 }) {
                     Icon(Icons.Outlined.Mic, contentDescription = s("语音输入"), tint = QingJiGreenDark)
                 }
@@ -499,7 +501,7 @@ fun FoodRefinePanel(
                                 overwriteUserEdited = false
                                 preview = recompute(result.operations, false)
                             },
-                            onFailure = { e -> errorText = e.message ?: sNow("补充修正失败，请重试") }
+                            onFailure = { e -> com.qingji.app.util.AppErrorLog.record("补充修正", e.message, e); errorText = e.message ?: sNow("补充修正失败，请重试") }
                         )
                         refineGuard.end()
                     }

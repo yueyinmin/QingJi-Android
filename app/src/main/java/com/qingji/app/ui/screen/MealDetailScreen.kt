@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.util.logFailure
+
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -475,7 +477,7 @@ fun MealDetailScreen(
                             sNow("已按新条件重新算过"),
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
-                    }.onFailure { e ->
+                    }.logFailure("餐食详情/重新识别").onFailure { e ->
                         android.widget.Toast.makeText(
                             context,
                             e.message ?: sNow("识别失败，稍后再试"),

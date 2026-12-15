@@ -1,4 +1,6 @@
 package com.qingji.app.ui.viewmodel
+
+import com.qingji.app.util.logFailure
 import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
@@ -139,7 +141,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     say(sNow("已存为「") + name + sNow("」；") + missing.size + sNow(" 个动作在动作库找不到（") + missing.take(3).joinToString("、") + sNow("）已按名字保留"))
                 }
-            }.onFailure { say(sNow("保存失败：") + (it.message ?: sNow("未知错误"))) }
+            }.logFailure("训练计划").onFailure { say(sNow("保存失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -148,7 +150,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.renamePlan(uuid, name) }
                 .onSuccess { say(sNow("已改名为「") + name.trim() + sNow("」")) }
-                .onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
+                .logFailure("训练计划").onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -164,7 +166,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess { applied ->
                 if (applied <= 0) say(sNow("来源日没有动作，未复制"))
                 else say(sNow("已应用到 ") + applied + sNow(" 天，各天可独立修改"))
-            }.onFailure { say(sNow("复制失败：") + (it.message ?: sNow("未知错误"))) }
+            }.logFailure("训练计划").onFailure { say(sNow("复制失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -172,7 +174,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.renameTemplate(uuid, name) }
                 .onSuccess { say(sNow("模板已改名为「") + name.trim() + sNow("」")) }
-                .onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
+                .logFailure("训练计划").onFailure { say(sNow("改名失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -180,7 +182,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.saveTemplate(name, days) }
                 .onSuccess { say(sNow("已存为模板「") + name.trim() + sNow("」")) }
-                .onFailure { say(sNow("存模板失败：") + (it.message ?: sNow("未知错误"))) }
+                .logFailure("训练计划").onFailure { say(sNow("存模板失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -188,7 +190,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.applyTemplate(uuid) }
                 .onSuccess { say(sNow("已套用模板并启用新计划")) }
-                .onFailure { say(sNow("套用失败：") + (it.message ?: sNow("未知错误"))) }
+                .logFailure("训练计划").onFailure { say(sNow("套用失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 
@@ -196,7 +198,7 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { repo.deleteTemplate(uuid) }
                 .onSuccess { say(sNow("已删除模板")) }
-                .onFailure { say(sNow("删除失败：") + (it.message ?: sNow("未知错误"))) }
+                .logFailure("训练计划").onFailure { say(sNow("删除失败：") + (it.message ?: sNow("未知错误"))) }
         }
     }
 

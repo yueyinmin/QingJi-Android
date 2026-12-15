@@ -736,8 +736,8 @@ class AiChatViewModel private constructor(
             )
         }
         if (result.proposals.isNotEmpty() && structuredRaw.size < result.proposals.size) {
-            android.util.Log.w(
-                "QingJiProposalGate",
+            com.qingji.app.util.AppErrorLog.record(
+                "AI管家/提案门控",
                 "dropped structured proposals: total=${result.proposals.size} " +
                     "accepted=${structuredRaw.size} intent=${healthIntent.kind} " +
                     "actions=${healthIntent.proposedActions}"
@@ -1319,6 +1319,7 @@ class AiChatViewModel private constructor(
                 store.appendErrorMessage(pendingId, conversationId, sNow("已取消"))
             } catch (e: Throwable) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
+                com.qingji.app.util.AppErrorLog.record("AI管家", e.message, e)
                 val readable = readableError(e)
                 store.appendErrorMessage(pendingId, conversationId, readable)
                 // 连续截断：不静默失败，提醒开新对话窗口。
@@ -1545,6 +1546,7 @@ class AiChatViewModel private constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                com.qingji.app.util.AppErrorLog.record("AI管家/候选模型", e.message, e)
                 modelGateway.reportFailure(candidate.configId)
                 lastError = e
                 if (!isRetryableOnAnotherEndpoint(e)) throw e
@@ -1577,6 +1579,7 @@ class AiChatViewModel private constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) {
+                com.qingji.app.util.AppErrorLog.record("AI管家/候选模型", e.message, e)
                 modelGateway.reportFailure(candidate.configId)
                 lastError = e
                 // 已经吐出文本再换模型会重复输出同一段答案，不如如实报错让用户重试

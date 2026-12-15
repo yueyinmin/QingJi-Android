@@ -40,6 +40,7 @@ class HealthConnectExerciseImporter(context: Context) {
                     )
                 ).records
             } catch (e: Throwable) {
+                com.qingji.app.util.AppErrorLog.record("健康同步/运动导入", e.message, e)
                 return@withContext ImportResult(0, e.message ?: "读取运动记录失败")
             }
             var imported = 0

@@ -127,6 +127,7 @@ fun BarcodeScreen(
                     }
                 },
                 onFailure = {
+                    com.qingji.app.util.AppErrorLog.record("条码查询", it.message, it)
                     errorText = it.message ?: sNow("没查到这个条码")
                     showManual = true
                 }

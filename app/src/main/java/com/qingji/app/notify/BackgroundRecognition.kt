@@ -106,6 +106,7 @@ object BackgroundRecognition {
                         onDone(data)
                     },
                     onFailure = { e ->
+                        com.qingji.app.util.AppErrorLog.record("后台识别", e.message, e)
                         _state.value = State.Failed(kind, e.message ?: sNow("识别失败，请重试"))
                         onFailed()
                     }

@@ -429,7 +429,7 @@ fun TrainingActiveScreen(
                             vm.addExercise(entity)
                             customCreateKind = null
                         },
-                        onFailure = { exerciseVm.showCustomMessage(it.message ?: sNow("添加失败")) }
+                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); exerciseVm.showCustomMessage(it.message ?: sNow("添加失败")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.viewmodel
 
+import com.qingji.app.util.logFailure
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -158,7 +160,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess {
                 _editing.value = null
                 say(sNow("睡眠已记录"))
-            }.onFailure { say(sNow(it.message ?: "保存失败")) }
+            }.logFailure("睡眠").onFailure { say(sNow(it.message ?: "保存失败")) }
         }
     }
 

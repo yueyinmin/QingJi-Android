@@ -14,6 +14,7 @@ class QingJiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.qingji.app.util.AppErrorLog.init(this)
         installCrashLogger()
 
         // --------------------------------------------------------
@@ -113,6 +114,9 @@ class QingJiApp : Application() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             com.qingji.app.util.CrashLogStore.save(this@QingJiApp, thread, throwable)
+            com.qingji.app.util.AppErrorLog.record(
+                this@QingJiApp, "崩溃/${thread.name}", throwable.message, throwable
+            )
             previous?.uncaughtException(thread, throwable)
         }
     }

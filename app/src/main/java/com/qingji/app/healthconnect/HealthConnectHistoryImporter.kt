@@ -149,6 +149,7 @@ class HealthConnectHistoryImporter internal constructor(
         val client = try {
             clientProviderOverride?.invoke() ?: SdkHistoryClient(manager.requireClient())
         } catch (e: Throwable) {
+            com.qingji.app.util.AppErrorLog.record("健康同步/回填", "Health Connect 不可用", e)
             return@withContext Result(errors = listOf(HealthSyncError.ProviderUnavailable))
         }
         if (grantedTypes.isEmpty()) {
@@ -194,6 +195,7 @@ class HealthConnectHistoryImporter internal constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Throwable) {
+                    com.qingji.app.util.AppErrorLog.record("健康同步/回填", "$type ${chunk.from}~${chunk.to} 读取失败", e)
                     errors += HealthSyncError.ReadFailed("$type ${chunk.from}~${chunk.to}: ${e.message}")
                 }
             }

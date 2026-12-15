@@ -54,6 +54,7 @@ fun ExportLogButton(modifier: Modifier = Modifier) {
                                 runCatching { BackupShare.send(context, exported.file) }
                             },
                             onFailure = { e ->
+                                AppErrorLog.record("导出日志", e.message, e)
                                 resultText = sNow("日志导出失败：") + (e.message ?: sNow("未知错误"))
                             }
                         )

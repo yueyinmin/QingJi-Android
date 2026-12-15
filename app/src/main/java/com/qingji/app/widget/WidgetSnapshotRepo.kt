@@ -93,7 +93,7 @@ object WidgetSnapshotRepo {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.w("WidgetSnapshotRepo", "分项查询失败: $label", e)
+            com.qingji.app.util.AppErrorLog.record("WidgetSnapshotRepo", "分项查询失败: $label", e)
             return Outcome.fail()
         } finally {
             WidgetPerf.end(t)
@@ -278,7 +278,7 @@ object WidgetSnapshotRepo {
             fromJson(JSONObject(raw))
         } catch (e: Exception) {
             // W-01：解析失败 → 整份作废，记录日志但不覆盖业务数据
-            android.util.Log.w("WidgetSnapshotRepo", "快照损坏或版本不兼容，已作废", e)
+            com.qingji.app.util.AppErrorLog.record("WidgetSnapshotRepo", "快照损坏或版本不兼容，已作废", e)
             return null
         }
         if (d.dataDate == null || d.dataDate != AppClock.today() || d.zoneId != AppClock.zone.id) {
@@ -340,7 +340,7 @@ object WidgetSnapshotRepo {
                 throw e
             } catch (e: Exception) {
                 // 写失败保留上一份有效快照，不影响本次展示
-                android.util.Log.w("WidgetSnapshotRepo", "快照写入失败，保留上一份", e)
+                com.qingji.app.util.AppErrorLog.record("WidgetSnapshotRepo", "快照写入失败，保留上一份", e)
             }
         }
     }

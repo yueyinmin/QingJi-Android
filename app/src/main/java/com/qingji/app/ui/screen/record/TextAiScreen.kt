@@ -170,7 +170,7 @@ fun TextAiScreen(
                             vm.recognize(text, date, perfId).also { result ->
                                 result.fold(
                                     onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, it.items.size) },
-                                    onFailure = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
+                                    onFailure = { com.qingji.app.util.AppErrorLog.record("文字识别", it.message, it); com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
                                 )
                             }
                         }

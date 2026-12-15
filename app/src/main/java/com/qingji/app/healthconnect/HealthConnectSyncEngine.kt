@@ -171,6 +171,7 @@ class HealthConnectSyncEngine internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Throwable) {
+            com.qingji.app.util.AppErrorLog.record("健康同步", e.message, e)
             errors += HealthSyncError.ReadFailed(e.message ?: (e::class.simpleName ?: "未知错误"))
             if (hardError.isBlank()) hardError = e.message ?: "未知同步错误"
         }

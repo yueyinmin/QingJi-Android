@@ -1,5 +1,7 @@
 package com.qingji.app.data.backup
 
+import com.qingji.app.util.logFailure
+
 import android.net.Uri
 import androidx.room.withTransaction
 import com.qingji.app.data.local.AppDatabase
@@ -315,7 +317,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 val safe = File(a.sourcePath).name.replace(Regex("[^A-Za-z0-9._-]"), "_")
                     .ifBlank { "attachment" }
                 val target = File(dir, "qj_${UUID.randomUUID()}_$safe")
-                runCatching { target.writeBytes(bytes) }.onFailure {
+                runCatching { target.writeBytes(bytes) }.logFailure("备份归档").onFailure {
                     warnings += sNow("附件写入失败，该图降级为无图：") + (a.sourcePath)
                 }.onSuccess {
                     installed += target
@@ -348,7 +350,7 @@ internal class BackupArchive(private val manager: BackupManager) {
             // 阶段 4：事务外副作用逐项报告，不再静默吞错。
             warnings += manager.applySideEffects(sideEffects)
             val aiRestored = if (mode == RestoreMode.REPLACE) {
-                runCatching { manager.restoreAiData(parsed2, aiDb) }.onFailure { e ->
+                runCatching { manager.restoreAiData(parsed2, aiDb) }.logFailure("备份归档").onFailure { e ->
                     warnings += "AI 数据恢复失败：${e.message ?: "未知原因"}"
                 }.isSuccess
             } else {

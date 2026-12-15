@@ -142,6 +142,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 repo.saveProfile(profile)
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首次引导", e.message, e)
                 _error.value = "个人档案没存上，你填的内容都还在，再点一次「完成」试试"
                 return false
             }
@@ -162,6 +163,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首次引导", e.message, e)
                 _error.value = "第一条体重记录没存上，你填的内容都还在，再点一次「完成」试试"
                 return false
             }
@@ -178,6 +180,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 SettingsStore.saveOnboardingBasics(context, mode, nickname)
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首次引导", e.message, e)
                 _error.value = "设置没存上，你填的内容都还在，再点一次「完成」试试"
                 return false
             }
@@ -186,6 +189,7 @@ class OnboardingViewModel(app: Application) : AndroidViewModel(app) {
             SettingsStore.completeOnboarding(context)
             return true
         } catch (e: Exception) {
+            com.qingji.app.util.AppErrorLog.record("首次引导", e.message, e)
             _error.value = "保存没成功，再点一次「完成」试试"
             return false
         } finally {

@@ -94,6 +94,7 @@ class HealthConnectSleepImporter(context: Context) {
             } catch (e: SQLiteConstraintException) {
                 // 并发下唯一索引命中：已导入，幂等跳过
             } catch (e: Throwable) {
+                com.qingji.app.util.AppErrorLog.record("健康同步/睡眠导入", e.message, e)
                 error = e.message ?: "写入睡眠记录失败"
             }
         }

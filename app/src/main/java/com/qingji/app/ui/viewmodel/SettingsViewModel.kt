@@ -1,5 +1,7 @@
 package com.qingji.app.ui.viewmodel
 
+import com.qingji.app.util.logFailure
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -432,7 +434,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val report = runCatching { com.qingji.app.ai.privacy.AiPrivacyCleaner.clearAll(context) }
             report.onSuccess { toast("AI 数据已清除：${it.summary()}") }
-                .onFailure { toast("清除失败，请稍后再试") }
+                .logFailure("设置").onFailure { toast("清除失败，请稍后再试") }
             onDone()
         }
     }

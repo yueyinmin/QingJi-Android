@@ -219,6 +219,7 @@ fun SearchFoodScreen(
                         Toast.makeText(context, sNow("已记入") + sNow(MealRules.label(mealType)), Toast.LENGTH_SHORT).show()
                         onBack()
                     } catch (e: Exception) {
+                        com.qingji.app.util.AppErrorLog.record("食物记录保存", e.message, e)
                         errorText = sNow("保存失败：") + (e.message ?: sNow("未知原因")).toString() + sNow("，请再点一次")
                     }
                 }

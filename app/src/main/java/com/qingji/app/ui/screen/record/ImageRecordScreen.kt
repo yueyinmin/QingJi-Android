@@ -208,12 +208,14 @@ fun ImageRecordScreen(
                             }
                         },
                         onFailure = { e ->
+                            com.qingji.app.util.AppErrorLog.record("图片识别/处理图片", e.message, e)
                             errorText = e.message ?: sNow("处理图片失败")
                             cameraError = errorText
                         }
                     )
                 },
                 onFailure = { e ->
+                    com.qingji.app.util.AppErrorLog.record("图片识别/打开图片", e.message, e)
                     errorText = e.message ?: sNow("打不开这张图片")
                     cameraError = errorText
                 }
@@ -264,6 +266,7 @@ fun ImageRecordScreen(
                 result.fold(
                     onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(rid, it.items.size) },
                     onFailure = { e ->
+                        com.qingji.app.util.AppErrorLog.record("图片识别", e.message, e)
                         val kind = when {
                             e.message?.contains("JSON") == true -> "parse_failed"
                             e.message?.contains("额度") == true -> "quota_exceeded"

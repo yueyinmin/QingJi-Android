@@ -227,6 +227,7 @@ class InAppVoiceRecognizer(
             } else {
                 active = false
                 destroyRecognizerSafely()
+                com.qingji.app.util.AppErrorLog.record("语音识别", "全部服务失败，错误码 $error", null)
                 onUnavailable(error)
             }
         }
@@ -254,6 +255,7 @@ class InAppVoiceRecognizer(
                 tryNextOrUnavailable(error)
             } else {
                 active = false
+                com.qingji.app.util.AppErrorLog.record("语音识别", "错误码 $error", null)
                 onError(error)
             }
         }

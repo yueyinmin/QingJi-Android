@@ -634,7 +634,7 @@ class BackupManager(
             nudges = aiDb.aiNudgeDao().all()
         )
     }.map { it to (null as String?) }.getOrElse { e ->
-        Log.w(TAG, "AI 数据读取失败，本次备份不含 aiData 段内容", e)
+        com.qingji.app.util.AppErrorLog.record("备份", "AI 数据读取失败，本次备份不含 aiData 段内容", e)
         AiBackup() to (sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒：") +
             (e.message ?: sNow("未知原因")))
     }
@@ -686,7 +686,7 @@ class BackupManager(
             // AI 库失败不推翻已提交的业务恢复，但要如实告诉用户（摘要里加一句）。
             val aiRestored = runCatching { restoreAiData(parsed) }.onFailure { e ->
                 val reason = e.message ?: sNow("未知原因")
-                Log.w(TAG, "业务数据已恢复，AI 数据恢复失败（$reason）", e)
+                com.qingji.app.util.AppErrorLog.record("备份", "业务数据已恢复，AI 数据恢复失败（$reason）", e)
             }.isSuccess
 
             Result.success(
@@ -993,12 +993,12 @@ class BackupManager(
             sideEffects.aiActiveProviderId?.let { id -> aiSettingWriter(id) }
         }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
-            Log.w(TAG, "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
+            com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
             warnings += sNow("AI 激活服务设置写入失败：") + (reason) + sNow("，请手动检查 AI 设置")
         }
         runCatching { widgetRefresher() }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
-            Log.w(TAG, "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
+            com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
             warnings += sNow("桌面组件刷新失败：") + (reason) + sNow("，下次进入首页会自动刷新")
         }
         return warnings

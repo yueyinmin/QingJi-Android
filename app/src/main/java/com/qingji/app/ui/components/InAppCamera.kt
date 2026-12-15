@@ -1,5 +1,7 @@
 package com.qingji.app.ui.components
 
+import com.qingji.app.util.logFailure
+
 import android.util.Size
 import android.view.Surface
 import androidx.activity.compose.BackHandler
@@ -261,7 +263,7 @@ fun InAppCamera(
                 camera = bound
                 imageCapture = capture
                 hasFlash = bound.cameraInfo.hasFlashUnit()
-            }.onFailure {
+            }.logFailure("相机").onFailure {
                 onError(sNow("相机打开失败，可以从相册选照片"))
                 onClose()
             }

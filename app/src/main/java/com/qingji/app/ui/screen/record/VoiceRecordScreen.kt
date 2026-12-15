@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.util.logFailure
+
 import com.qingji.app.domain.AppClock
 import android.Manifest
 import android.speech.RecognizerIntent
@@ -156,7 +158,7 @@ fun VoiceRecordScreen(
 
     fun launchSystemVoice() {
         runCatching { systemVoiceLauncher.launch(systemVoiceIntent(sNow("说说你吃了什么"))) }
-            .onFailure {
+            .logFailure("语音记录").onFailure {
                 isListening = false
                 errorText = sNow("这台手机连系统的语音输入界面都没有，直接在下面打字就行，效果一样")
             }
@@ -308,7 +310,7 @@ fun VoiceRecordScreen(
                             vm.recognize(text, date, perfId).also { result ->
                                 result.fold(
                                     onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, it.items.size) },
-                                    onFailure = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
+                                    onFailure = { com.qingji.app.util.AppErrorLog.record("语音识别", it.message, it); com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
                                 )
                             }
                         }

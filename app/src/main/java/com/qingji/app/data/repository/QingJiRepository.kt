@@ -1110,7 +1110,7 @@ class QingJiRepository(
     suspend fun ensurePresetFoods(): Int = try {
         catalogDao.count()
     } catch (e: Exception) {
-        android.util.Log.e("QingJiRepository", "标准食物库读取失败", e)
+        com.qingji.app.util.AppErrorLog.record("QingJiRepository", "标准食物库读取失败", e)
         0
     }
 

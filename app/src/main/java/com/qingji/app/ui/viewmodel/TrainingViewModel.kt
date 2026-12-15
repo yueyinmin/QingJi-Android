@@ -1,4 +1,6 @@
 package com.qingji.app.ui.viewmodel
+
+import com.qingji.app.util.logFailure
 import com.qingji.app.ui.i18n.sNow
 
 import android.app.Application
@@ -447,7 +449,7 @@ class TrainingViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             runCatching { repo.updateSessionNote(uuid, note) }
                 .onSuccess { say(sNow("备注已保存")) }
-                .onFailure { say(sNow("备注保存失败，请重试")) }
+                .logFailure("训练").onFailure { say(sNow("备注保存失败，请重试")) }
         }
     }
 
@@ -611,6 +613,7 @@ class TrainingViewModel @JvmOverloads constructor(
                     throw c
                 } catch (e: Exception) {
                     // 数据库/事务失败：草稿一个字节都不动，回调 false 让用户重试。
+                    com.qingji.app.util.AppErrorLog.record("训练保存", e.message, e)
                     runCatching { say(sNow("保存失败，草稿已保留，请重试：") + (e.message ?: sNow("未知错误"))) }
                     runCatching { onDone(false) }
                     return@launch
@@ -656,6 +659,7 @@ class TrainingViewModel @JvmOverloads constructor(
                     throw c
                 } catch (e: Exception) {
                     // 草稿清理/提示异常：数据已落库，绝不误报保存失败，也不回滚数据库。
+                    com.qingji.app.util.AppErrorLog.record("训练保存/界面刷新", e.message, e)
                     runCatching { say(sNow("训练已保存，但界面刷新遇到问题")) }
                 }
                 completed = true

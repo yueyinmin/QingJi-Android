@@ -158,6 +158,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val ok = try {
                 repo.deleteFoodLog(id)
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首页/删除记录", e.message, e)
                 false
             }
             if (!ok) _deleteFailed.tryEmit(Unit)
