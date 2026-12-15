@@ -44,7 +44,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
     /** 昨晚（归属今天）的睡眠记录。首页摘要卡仍用它，口径不变。 */
     val lastNight: StateFlow<SleepRecordEntity?> =
         repo.observeByDate(AppClock.today())
-            .map { it.firstOrNull() }
+            .map { mainSleepOf(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -58,7 +58,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
     /** 选中那晚的记录（无记录 = null，UI 显示空态，不显示 0 分）。 */
     val selectedNight: StateFlow<SleepRecordEntity?> =
         _selectedDate.flatMapLatest { repo.observeByDate(it) }
-            .map { it.firstOrNull() }
+            .map { mainSleepOf(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 日期翻页：delta = -1 昨天 / +1 明天。到边界就停住。 */
@@ -152,6 +152,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
                 wakeCount = wakeCount,
                 napMinutes = napMinutes,
                 note = note,
+                sourceType = editingRecord?.sourceType ?: SleepRecordEntity.SOURCE_MANUAL,
                 externalId = editingRecord?.externalId.orEmpty()
             )
             result.onSuccess {
@@ -194,3 +195,7 @@ data class SleepTrendStats(
         }
     }
 }
+
+/** 主睡眠 = 当日最长一段（午睡/碎片段不能劫持首页与核心卡）；同长取结束最晚。 */
+internal fun mainSleepOf(records: List<SleepRecordEntity>): SleepRecordEntity? =
+    records.maxWithOrNull(compareBy({ it.durationMinutes }, { it.endTime }))

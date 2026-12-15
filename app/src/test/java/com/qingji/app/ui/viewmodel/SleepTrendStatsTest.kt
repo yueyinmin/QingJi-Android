@@ -115,3 +115,13 @@ class SleepTrendStatsTest {
         assertEquals(java.time.LocalDate.of(2026, 11, 18), attributedDate)
     }
 }
+// 主睡眠选取回归：导入多段时取最长一段，午睡不能劫持首页/核心卡
+class MainSleepOfTest {
+    private val today: LocalDate = LocalDate.of(2026, 12, 15)
+    @Test fun `主睡眠取最长一段而非最晚一段`() {
+        val main = SleepRecordEntity(date=today,startTime=1000L,endTime=2000L,durationMinutes=480)
+        val nap = SleepRecordEntity(date=today,startTime=9000L,endTime=9999L,durationMinutes=60)
+        assertEquals(480, mainSleepOf(listOf(nap, main))!!.durationMinutes)
+        assertNull(mainSleepOf(emptyList()))
+    }
+}

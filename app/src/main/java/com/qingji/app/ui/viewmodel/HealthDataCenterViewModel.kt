@@ -132,12 +132,23 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             val aggregates = days.map { d ->
                 ExternalHealthAggregator.aggregate(d, records.filter { it.recordDate == d })
             }
-            _today.value = aggregates.lastOrNull()
+            // 健康页原先只读外部表：睡眠已导入 sleep_record、但外部行被清/未同步时仍显示暂无。
+            // 外部无睡眠时回退读已导入的主睡眠（最长一段），与睡眠页同一口径。
+            val todayAgg = aggregates.lastOrNull()?.let { agg ->
+                if (agg.sleepMinutes > 0) agg else {
+                    val main = db.sleepDao().findRange(todayDate.toString(), todayDate.toString())
+                        .maxByOrNull { it.durationMinutes }
+                    if (main != null && main.durationMinutes > 0)
+                        agg.copy(sleepMinutes = main.durationMinutes.toDouble(), sleepSource = main.note)
+                    else agg
+                }
+            }
+            _today.value = todayAgg
             _week.value = aggregates
             _sources.value = externalRepo.activeSources()
             _sourceStats.value = runCatching { externalRepo.sourceStats() }.getOrDefault(emptyList())
             _recordCount.value = externalRepo.activeCount()
-            _metrics.value = buildMetrics(aggregates.lastOrNull())
+            _metrics.value = buildMetrics(todayAgg)
             val externalStats = _sourceStats.value.filterNot { it.sourcePackage.contains("qingji", ignoreCase = true) }
             _notice.value = healthSyncNotice(
                 available = _availability.value == HealthConnectAvailability.AVAILABLE,

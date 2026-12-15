@@ -154,8 +154,11 @@ class HealthConnectSyncEngine internal constructor(
 
                     // 睡眠按整个同步窗口导入，不只今天：回填的历史睡眠也要进 sleep_record，
                     // 否则没在起床当天同步的那一晚永远缺失。
+                    // 日常同步也要对账昨天：手表常次日才补写/修正昨晚睡眠，
+                    // 只导今天会让迟到数据永远进不了 sleep_record。
+                    val sleepFrom = minOf(snapshotFrom, date.minusDays(1))
                     val sleep = hooks?.syncSleep?.invoke(date)
-                        ?: sleepImporter.syncRange(snapshotFrom, date)
+                        ?: sleepImporter.syncRange(sleepFrom, date)
                     importedSleeps = sleep.imported
                     if (sleep.error.isNotBlank()) {
                         errors += HealthSyncError.DbFailed("睡眠导入: ${sleep.error}")

@@ -35,7 +35,9 @@ class HealthConnectSleepImporter(context: Context) {
      * 重复执行幂等（唯一索引 + 先删后插的对应关系）。
      */
     suspend fun syncDate(date: LocalDate): Result = withContext(Dispatchers.IO) {
-        val rows = externalRepo.forDate(date).filter { it.recordType == HealthConnectDataTypes.SLEEP }
+        val rows = externalRepo.forDate(date).filter {
+            it.recordType == HealthConnectDataTypes.SLEEP && it.sourcePackage != appContext.packageName
+        }
         val dao = db.sleepDao()
         var imported = 0
         var removed = 0
@@ -44,9 +46,12 @@ class HealthConnectSleepImporter(context: Context) {
         // 该日已有的 HC 来源记录（用于清理源端已删除的）
         val existing = dao.findRange(date.toString(), date.toString())
             .filter { it.sourceType == SleepRecordEntity.SOURCE_HEALTH_CONNECT }
-        val activeIds = rows.map { it.externalRecordId }.toSet()
+        fun stableId(row: com.qingji.app.data.local.entity.ExternalHealthRecordEntity) =
+            row.externalRecordId.ifBlank { "fp:" + row.fingerprint }
+        val activeIds = rows.map { stableId(it) }.toSet()
 
-        existing.filter { it.externalId !in activeIds }.forEach {
+        // 外部行全空可能是撤权/未授权被清理，不代表源端删除，不能连带删本地已导入睡眠。
+        if (rows.isNotEmpty()) existing.filter { it.externalId !in activeIds }.forEach {
             runCatching { dao.deleteByExternal(SleepRecordEntity.SOURCE_HEALTH_CONNECT, it.externalId) }
                 .onSuccess { removed++ }
         }
@@ -65,15 +70,29 @@ class HealthConnectSleepImporter(context: Context) {
                 napMinutes = 0,
                 note = "来自 ${row.sourcePackage}",
                 sourceType = SleepRecordEntity.SOURCE_HEALTH_CONNECT,
-                externalId = row.externalRecordId,
+                externalId = stableId(row),
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )
             try {
-                dao.insert(entity)
-                imported++
+                val old = existing.firstOrNull { it.externalId == entity.externalId }
+                if (old == null) {
+                    dao.insert(entity)
+                    imported++
+                } else if (old.startTime != entity.startTime || old.endTime != entity.endTime ||
+                    old.durationMinutes != entity.durationMinutes
+                ) {
+                    // 手表常先写粗略段、后修正起止；只 INSERT 会永远停在第一版，必须覆盖更新。
+                    // 保留用户补的质量/感受/备注，只刷设备给的时间与时长。
+                    dao.update(entity.copy(
+                        id = old.id, quality = old.quality, morningFeeling = old.morningFeeling,
+                        wakeCount = old.wakeCount, napMinutes = old.napMinutes,
+                        note = old.note, createdAt = old.createdAt
+                    ))
+                    imported++
+                }
             } catch (e: SQLiteConstraintException) {
-                // 唯一索引命中：这条已经导入过，幂等跳过
+                // 并发下唯一索引命中：已导入，幂等跳过
             } catch (e: Throwable) {
                 error = e.message ?: "写入睡眠记录失败"
             }
