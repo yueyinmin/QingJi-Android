@@ -42,9 +42,10 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         mealType: String = "",
         taskId: String = "",
         reSplit: Boolean = false,
-        beforeAfter: Boolean = false
+        beforeAfter: Boolean = false,
+        deepRecognition: Boolean = false
     ): Result<AiRecognitionResult> = repo.recognizeImages(
-        base64Images, date, requestId, userHint, mealType, taskId, reSplit, beforeAfter
+        base64Images, date, requestId, userHint, mealType, taskId, reSplit, beforeAfter, deepRecognition
     )
 
     suspend fun historyPhotos(): List<String> = repo.recentMealPhotoPaths()

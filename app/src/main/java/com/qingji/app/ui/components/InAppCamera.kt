@@ -23,6 +23,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -298,34 +306,52 @@ fun InAppCamera(
         )
     }
 
+    // 竞品式三段取景：顶部黑区（状态栏同色）+ 圆角取景卡 + 底部黑区。
+    // 不再让取景铺到状态栏底下硬凑沉浸：控件全部落在上下黑区，
+    // 不遮挡取景，底部快门也不被裁。上下预留高度与 overlay 的
+    // 顶部（关闭/历史 + 餐次行）/底部（模式 + 快门行）实际高度对齐；
+    // 缩略图托盘出现时向上叠在取景卡底部边缘，与竞品一致。
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).apply {
-                    scaleType = PreviewView.ScaleType.FILL_CENTER
-                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                }.also { previewView = it }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
-        // 点按对焦层：盖在取景上、按钮之下，坐标与 PreviewView 同尺寸。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(camera) {
-                    detectTapGestures { offset ->
-                        val view = previewView ?: return@detectTapGestures
-                        val point = view.meteringPointFactory.createPoint(offset.x, offset.y)
-                        camera?.cameraControl?.startFocusAndMetering(
-                            FocusMeteringAction.Builder(point).build()
-                        )
-                    }
-                }
-        )
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(statusTop + 103.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        PreviewView(ctx).apply {
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        }.also { previewView = it }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                // 点按对焦层：盖在取景卡上、按钮之下，坐标与 PreviewView 同尺寸。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(camera) {
+                            detectTapGestures { offset ->
+                                val view = previewView ?: return@detectTapGestures
+                                val point = view.meteringPointFactory.createPoint(offset.x, offset.y)
+                                camera?.cameraControl?.startFocusAndMetering(
+                                    FocusMeteringAction.Builder(point).build()
+                                )
+                            }
+                        }
+                )
+            }
+            Spacer(Modifier.height(navBottom + 166.dp))
+        }
 
         if (overlay != null) {
             overlay(

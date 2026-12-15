@@ -159,6 +159,50 @@ class InAppCameraTest {
     }
 
     @Test
+    fun `取景竞品式三段黑区圆角卡状态栏同色`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val camera = read("src/main/java/com/qingji/app/ui/components/InAppCamera.kt")
+        // 回归：取景铺到状态栏底下没铺满，顶部露灰/白、底部快门被裁。
+        // 改竞品式：顶部黑区 + 圆角取景卡 + 底部黑区，控件落在黑区不遮取景。
+        assertTrue(camera.contains("clip(RoundedCornerShape(24.dp))"))
+        assertTrue(camera.contains("statusTop + 103.dp"))
+        assertTrue(camera.contains("navBottom + 166.dp"))
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 状态栏与顶部黑区同为黑色，不再透明露底。
+        assertTrue(screen.contains("it.statusBarColor = android.graphics.Color.BLACK"))
+        assertTrue(screen.contains("it.navigationBarColor = android.graphics.Color.BLACK"))
+        assertTrue(!screen.contains("statusBarColor = android.graphics.Color.TRANSPARENT"))
+    }
+
+    @Test
+    fun `识别设置参数带入识别深度升档`() {
+        val settings = com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings(
+            note = "少放辣", deep = true, sugar = "偏高", oil = "正常", salt = "偏低",
+            cooking = "炒", sauce = true, state = "熟的", noSideDishes = true, rinsed = true
+        )
+        val hint = settings.toHint()
+        listOf("含糖量偏高", "含油量正常", "含盐量偏低", "烹饪方式炒", "添加了酱料",
+            "食物状态熟的", "不吃配菜", "已过水", "深度识别", "特殊说明：少放辣")
+            .forEach { assertTrue(hint.contains(it)) }
+        // 全不选不进提示词；设置经补充描述进入请求文本。
+        assertEquals("", com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings().toHint())
+        val text = com.qingji.app.domain.RecognitionRequestBuilder.visionText(
+            com.qingji.app.domain.RecognitionRequestBuilder.Context(
+                taskId = "t", date = "2026-12-15", mealType = "lunch", hint = hint
+            )
+        )
+        assertTrue(text.contains("含油量正常"))
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        assertTrue(screen.contains("Icons.Filled.Settings"))
+        assertTrue(screen.contains("recSettings.toHint()"))
+        assertTrue(screen.contains("recSettings.deep"))
+        // 深度识别升推理档 low -> medium，不是只改文案。
+        val provider = read("src/main/java/com/qingji/app/data/remote/ai/OpenAiCompatibleProvider.kt")
+        assertTrue(provider.contains("if (deepRecognition) \"medium\" else \"low\""))
+    }
+
+    @Test
     fun `份量键盘按键无边界靠底色区分且能输多位`() {
         fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val keypad = read("src/main/java/com/qingji/app/ui/components/NumericKeypadInput.kt")

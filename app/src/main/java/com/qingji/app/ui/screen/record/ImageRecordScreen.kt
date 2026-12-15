@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
@@ -31,11 +32,12 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -118,6 +120,14 @@ fun ImageRecordScreen(
     var pendingPhotos by remember { mutableStateOf(0) }
     var cameraError by remember { mutableStateOf("") }
     var showHistory by remember { mutableStateOf(false) }
+    // 识别设置抽屉：参数拼进补充描述带入识别，深度识别升推理档。
+    var recSettings by remember {
+        mutableStateOf(com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings())
+    }
+    var draftSettings by remember {
+        mutableStateOf(com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings())
+    }
+    var showRecSettings by remember { mutableStateOf(false) }
     var historyPaths by remember { mutableStateOf<List<String>>(emptyList()) }
     val selectedHistory = remember { mutableStateListOf<String>() }
     var previewUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -240,7 +250,7 @@ fun ImageRecordScreen(
         if (taskId.isBlank()) taskId = rid
         com.qingji.app.data.remote.RecognitionPerf.stage(rid, "request")
         val date = recordDate
-        val hint = userHint
+        val hint = listOf(recSettings.toHint(), userHint.trim()).filter { it.isNotBlank() }.joinToString("")
         val meal = mealType
         val tid = taskId
         isLoading = true
@@ -250,7 +260,7 @@ fun ImageRecordScreen(
             context, com.qingji.app.notify.BackgroundRecognition.Kind.IMAGE,
             imagePath = info.path
         ) {
-            vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter).also { result ->
+            vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter, recSettings.deep).also { result ->
                 result.fold(
                     onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(rid, it.items.size) },
                     onFailure = { e ->
@@ -569,8 +579,8 @@ fun ImageRecordScreen(
     }
 
     if (showCamera) {
-        // 全屏 Dialog 盖住 Scaffold 的状态栏内边距：取景铺到状态栏底下，
-        // 不再白底状态栏切一刀；状态栏透明、白字。
+        // 全屏 Dialog 盖住 Scaffold 的状态栏内边距：竞品式三段取景，
+        // 状态栏与顶部黑区同为黑色、白字，取景是中间的圆角卡片。
         Dialog(
             onDismissRequest = { if (cameraFromPage) showCamera = false else onBack() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -592,8 +602,8 @@ fun ImageRecordScreen(
                     it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                     it.setDimAmount(0f)
                     it.setBackgroundDrawableResource(android.R.color.black)
-                    it.statusBarColor = android.graphics.Color.TRANSPARENT
-                    it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    it.statusBarColor = android.graphics.Color.BLACK
+                    it.navigationBarColor = android.graphics.Color.BLACK
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
                         it.attributes = it.attributes.apply {
                             layoutInDisplayCutoutMode =
@@ -637,17 +647,23 @@ fun ImageRecordScreen(
                     // 顶部：关闭 + 餐次 + 日期时间（记到哪餐/哪天在相机里选好，不回页面再选）
                     Column(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
+                            .background(Color.Black)
                             .statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             ScanIconButton(Icons.Filled.Close, s("关闭")) {
                                 if (cameraFromPage) showCamera = false else onBack()
                             }
-                            ScanIconButton(Icons.Filled.History, s("拍照历史")) {
-                                scope.launch { historyPaths = vm.historyPhotos() }
-                                selectedHistory.clear()
-                                showHistory = true
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ScanIconButton(Icons.Filled.History, s("拍照历史")) {
+                                    scope.launch { historyPaths = vm.historyPhotos() }
+                                    selectedHistory.clear()
+                                    showHistory = true
+                                }
+                                ScanIconButton(Icons.Filled.Settings, s("识别设置")) {
+                                    draftSettings = recSettings
+                                    showRecSettings = true
+                                }
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -681,7 +697,7 @@ fun ImageRecordScreen(
                     // 条码取景框：告诉用户把码放哪，实时解码对准即出。
                     if (scanMode == ScanMode.BARCODE) {
                         Box(
-                            Modifier.align(Alignment.Center)
+                            Modifier.align(Alignment.Center).offset(y = (-32).dp)
                                 .fillMaxWidth(0.78f).height(170.dp)
                                 .border(2.dp, QingJiGreen, RoundedCornerShape(16.dp))
                         )
@@ -840,6 +856,81 @@ fun ImageRecordScreen(
                         }
                     }
 
+                    // 识别设置抽屉：特殊说明/深度/糖油盐/烹饪/酱料/状态，
+                    // 保存后参数拼进补充描述带入识别（深度识别升推理档）。
+                    if (showRecSettings) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                                .background(CardWhite)
+                                .navigationBarsPadding().padding(16.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(s("取消"), fontSize = 14.sp, color = TextSecondary,
+                                    modifier = Modifier.clickable { showRecSettings = false }.padding(6.dp))
+                                Text(s("识别设置"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(s("保存"), fontSize = 14.sp, color = QingJiGreenDark, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.clickable {
+                                        recSettings = draftSettings
+                                        showRecSettings = false
+                                    }.padding(6.dp))
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(s("特殊说明（可选）"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text("${draftSettings.note.length}/100", fontSize = 12.sp, color = TextSecondary)
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = draftSettings.note,
+                                onValueChange = { draftSettings = draftSettings.copy(note = it.take(100)) },
+                                placeholder = { Text(s("输入特殊说明，帮助 AI 更准确地识别（最多100字）"), fontSize = 13.sp) },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column {
+                                    Text(s("深度识别"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                    Text(s("更准确但识别更慢"), fontSize = 12.sp, color = TextSecondary)
+                                }
+                                Switch(checked = draftSettings.deep,
+                                    onCheckedChange = { draftSettings = draftSettings.copy(deep = it) })
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                RecSettingChip(s("不吃配菜"), draftSettings.noSideDishes) {
+                                    draftSettings = draftSettings.copy(noSideDishes = !draftSettings.noSideDishes)
+                                }
+                                RecSettingChip(s("已过水"), draftSettings.rinsed) {
+                                    draftSettings = draftSettings.copy(rinsed = !draftSettings.rinsed)
+                                }
+                            }
+                            RecSettingGroup(s("含糖量"), listOf("偏高", "正常", "偏低"), draftSettings.sugar) {
+                                draftSettings = draftSettings.copy(sugar = it)
+                            }
+                            RecSettingGroup(s("含油量"), listOf("偏高", "正常", "偏低"), draftSettings.oil) {
+                                draftSettings = draftSettings.copy(oil = it)
+                            }
+                            RecSettingGroup(s("含盐量"), listOf("偏高", "正常", "偏低"), draftSettings.salt) {
+                                draftSettings = draftSettings.copy(salt = it)
+                            }
+                            RecSettingGroup(s("烹饪方式"), listOf("炸", "炒", "蒸", "煮", "烤", "生食", "其他"), draftSettings.cooking) {
+                                draftSettings = draftSettings.copy(cooking = it)
+                            }
+                            RecSettingGroup(
+                                s("是否添加酱料"), listOf("是", "否"),
+                                when (draftSettings.sauce) { true -> "是"; false -> "否"; null -> null }
+                            ) { draftSettings = draftSettings.copy(sauce = when (it) { "是" -> true; "否" -> false; else -> null }) }
+                            RecSettingGroup(s("食物状态"), listOf("生的", "熟的"), draftSettings.state) {
+                                draftSettings = draftSettings.copy(state = it)
+                            }
+                        }
+                    }
+
                     // 历史抽屉：已保存餐食照片，只选不删（删照片去对应记录，免得记录缺图）。
                     if (showHistory) {
                         Column(
@@ -937,4 +1028,45 @@ private fun ScanIconButton(icon: ImageVector, description: String, onClick: () -
             .background(Color.Black.copy(alpha = 0.55f)).clickable { onClick() },
         contentAlignment = Alignment.Center
     ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp)) }
+}
+
+/** 识别设置单选组：选项 + 不选，选中主题绿。 */
+@androidx.compose.runtime.Composable
+private fun RecSettingGroup(
+    title: String,
+    options: List<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit
+) {
+    Spacer(Modifier.height(14.dp))
+    Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+    Spacer(Modifier.height(8.dp))
+    (options + listOf("不选")).chunked(4).forEach { rowOptions ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            rowOptions.forEach { option ->
+                val isSelected = if (option == "不选") selected == null else selected == option
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) QingJiGreen else QingJiGreenLight)
+                        .clickable { onSelect(if (option == "不选") null else option) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(s(option), color = if (isSelected) Color.White else TextPrimary, fontSize = 13.sp)
+                }
+            }
+            repeat(4 - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun RecSettingChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (selected) QingJiGreen else QingJiGreenLight)
+            .clickable { onClick() }
+            .padding(horizontal = 18.dp, vertical = 10.dp)
+    ) { Text(label, color = if (selected) Color.White else TextPrimary, fontSize = 13.sp) }
 }

@@ -338,7 +338,7 @@ class OpenAiCompatibleProvider(
         val model = modelFor(request)
         return JSONObject().apply {
             put("model", model)
-            putModelParams(model, request.temperature, request.messages.hasImagePart(), request.disableThinking)
+            putModelParams(model, request.temperature, request.messages.hasImagePart(), request.disableThinking, request.deepRecognition)
             request.maxTokens?.let { put("max_tokens", cappedMaxTokens(model, it)) }
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
@@ -573,7 +573,7 @@ class OpenAiCompatibleProvider(
     internal fun cappedMaxTokens(model: String, requested: Int): Int =
         AiTokenBudget.cappedForModel(model, requested)
 
-    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false) {
+    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false, deepRecognition: Boolean = false) {
         // 网关常带厂商前缀（zhipu/glm-5.3-flash），按尾段判定。
         val tail = model.lowercase().substringAfterLast('/')
         val isGlm53Flash = tail.startsWith("glm-5.3-flash")
@@ -595,7 +595,7 @@ class OpenAiCompatibleProvider(
         }
         if (forcedThinking) {
             put("thinking", JSONObject().put("type", "enabled"))
-            if (disableThinking) put("reasoning_effort", "low")
+            if (disableThinking) put("reasoning_effort", if (deepRecognition) "medium" else "low")
         } else if (disableThinking) {
             putDisableThinking(model)
         }

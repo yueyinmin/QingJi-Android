@@ -6,6 +6,41 @@ package com.qingji.app.domain
  */
 object RecognitionRequestBuilder {
 
+    /**
+     * 相机识别设置抽屉的参数。全部可选，不选就不进提示词；
+     * 选了就拼进用户补充描述随请求发给模型（优先采用），不是摆设。
+     */
+    data class RecognitionSettings(
+        val note: String = "",
+        val deep: Boolean = false,
+        val sugar: String? = null,
+        val oil: String? = null,
+        val salt: String? = null,
+        val cooking: String? = null,
+        val sauce: Boolean? = null,
+        val state: String? = null,
+        val noSideDishes: Boolean = false,
+        val rinsed: Boolean = false
+    ) {
+        /** 拼成给模型的设置说明；全不选返回空串。 */
+        fun toHint(): String {
+            val parts = mutableListOf<String>()
+            sugar?.let { parts += "含糖量$it" }
+            oil?.let { parts += "含油量$it" }
+            salt?.let { parts += "含盐量$it" }
+            cooking?.let { parts += "烹饪方式$it" }
+            sauce?.let { parts += if (it) "添加了酱料" else "未添加酱料" }
+            state?.let { parts += "食物状态$it" }
+            if (noSideDishes) parts += "不吃配菜（配菜不计入）"
+            if (rinsed) parts += "已过水（油盐按过水后估）"
+            if (deep) parts += "深度识别：更仔细分辨菜品种类、隐藏食材与份量"
+            val body = if (parts.isEmpty()) "" else "识别设置：" + parts.joinToString("、") + "。"
+            val n = note.trim().take(100)
+            return listOf(body, if (n.isBlank()) "" else "特殊说明：$n")
+                .filter { it.isNotBlank() }.joinToString("")
+        }
+    }
+
     data class Context(
         val taskId: String,
         val date: String,

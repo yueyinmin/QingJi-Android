@@ -260,7 +260,8 @@ class QingJiRepository(
         forceJsonObject: Boolean,
         requestId: String = "",
         // P1-2：默认就带预算，调用方漏传（如 refineMeal 曾漏传）也不再无上限。
-        maxTokens: Int? = AiTokenBudget.DEFAULT_MAX_TOKENS
+        maxTokens: Int? = AiTokenBudget.DEFAULT_MAX_TOKENS,
+        deepRecognition: Boolean = false
     ): Result<AiRecognitionResult> {
         var lastFailure: Result<AiRecognitionResult>? = null
         var currentMaxTokens = maxTokens
@@ -275,7 +276,8 @@ class QingJiRepository(
                         temperature = temperature,
                         maxTokens = currentMaxTokens,
                         forceJsonObject = forceJsonObject,
-                        disableThinking = true
+                        disableThinking = true,
+                        deepRecognition = deepRecognition
                     )
                 )
                 if (requestId.isNotBlank()) {
@@ -1672,7 +1674,8 @@ class QingJiRepository(
         mealType: String = "",
         taskId: String = "",
         reSplit: Boolean = false,
-        beforeAfter: Boolean = false
+        beforeAfter: Boolean = false,
+        deepRecognition: Boolean = false
     ): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
         val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
@@ -1686,7 +1689,7 @@ class QingJiRepository(
                         taskId = taskId.ifBlank { requestId },
                         date = date.toString(),
                         mealType = mealType,
-                        hint = userHint.take(300),
+                        hint = userHint.take(600),
                         reSplit = reSplit,
                         photoCount = base64Images.size,
                         beforeAfter = beforeAfter
@@ -1697,7 +1700,8 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = false,
             requestId = requestId,
-            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
+            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
+            deepRecognition = deepRecognition
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
