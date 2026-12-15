@@ -191,10 +191,15 @@ class InAppCameraTest {
         assertTrue(meal.contains("RecognitionOptionGroup"))
         val params = read("src/main/java/com/qingji/app/ui/components/RecognitionParams.kt")
         assertTrue(params.contains("height(48.dp)"))
-        // 待核对小标签贴名字旁，整行进核对，保存清标记后消失。
+        // 待核对按预览 B：名字独占一行，估算与待核对合并成橙点小字，
+        // 整行进核对、保存清标记后提示消失，右侧「修改」入口保留。
         assertTrue(meal.contains("needsVerify"))
         assertTrue(meal.contains("pressable { if (needsVerify) onVerify(log) else onEdit() }"))
         assertTrue(meal.contains("aiConfidence = null"))
+        assertTrue(meal.contains("isAiEstimate && needsVerify -> s(\"AI 估算\") + \" · \" + s(\"待核对\")"))
+        assertTrue(meal.contains("background(if (needsVerify) WarnOrange else TextSecondary)"))
+        assertTrue(meal.contains("text = s(\"修改\")"))
+        assertTrue(!meal.contains("text = s(\"估算\")"))
     }
 
     @Test

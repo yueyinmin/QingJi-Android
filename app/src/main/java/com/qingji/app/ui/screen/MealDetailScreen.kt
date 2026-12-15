@@ -69,6 +69,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.ui.viewmodel.MealDetailViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -572,8 +573,9 @@ private fun FoodLogRow(
     onEdit: () -> Unit,
     onVerify: (FoodLog) -> Unit
 ) {
-    // 待核对整行进核对修改，保存后清低置信标记、标签消失，不单独点标签。
+    // 待核对整行进核对修改，保存后清低置信标记、提示消失；右侧「修改」入口保留。
     val needsVerify = log.aiConfidence != null && log.aiConfidence < 0.6
+    val isAiEstimate = log.source == "text" || log.source == "image" || log.source == "voice"
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -591,29 +593,14 @@ private fun FoodLogRow(
         }
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = log.foodName, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (log.source == "text" || log.source == "image" || log.source == "voice") {
-                    Spacer(Modifier.size(5.dp))
-                    Text(
-                        text = s("估算"),
-                        fontSize = 9.sp,
-                        color = TextSecondary
-                    )
-                }
-                if (needsVerify) {
-                    Spacer(Modifier.size(5.dp))
-                    Text(
-                        text = s("待核对"),
-                        fontSize = 9.sp,
-                        color = QingJiGreenDark,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Dimens.PillCorner))
-                            .background(QingJiGreenLight)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-            }
+            // 预览 B：名字独占一行，不再被「估算 + 待核对」两个标记挤截断。
+            Text(
+                text = log.foodName,
+                fontSize = 14.sp,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = (log.grams.toInt()).toString() + s(" g · 蛋白 ") + (log.proteinG.toInt()).toString() + s("g · 碳水 ") + (log.carbG.toInt()).toString() + s("g · 脂肪 ") + (log.fatG.toInt()).toString() + "g",
@@ -622,6 +609,30 @@ private fun FoodLogRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            if (isAiEstimate || needsVerify) {
+                // 估算与待核对合并成一行小字，只说一次；待核对时橙点提醒，已核对只留灰字。
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                            .background(if (needsVerify) WarnOrange else TextSecondary)
+                    )
+                    Spacer(Modifier.size(5.dp))
+                    Text(
+                        text = when {
+                            isAiEstimate && needsVerify -> s("AI 估算") + " · " + s("待核对")
+                            needsVerify -> s("待核对")
+                            else -> s("AI 估算")
+                        },
+                        fontSize = 11.sp,
+                        color = if (needsVerify) WarnOrange else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
         Spacer(Modifier.size(8.dp))
         Column(horizontalAlignment = Alignment.End) {
