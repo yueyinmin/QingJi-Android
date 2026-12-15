@@ -49,6 +49,10 @@ object QingJiRoutes {
     const val ImageRecord = "image_record"
     const val VoiceRecord = "voice_record"
     const val Barcode = "barcode"
+    /** 扫描相机条码模式扫到码后直达，带码/餐次/日期，不让用户重输。 */
+    const val BarcodeWithCode = "barcode?code={code}&mealType={mealType}&date={date}"
+    fun barcode(code: String, mealType: String, date: java.time.LocalDate) =
+        "barcode?code=${java.net.URLEncoder.encode(code, "UTF-8")}&mealType=$mealType&date=$date"
     const val AiAnalysis = "ai_analysis"
     /**
      * QJ-AI-HISTORY-DATE-V1：带目标分析日期进入 AI 分析页。
@@ -170,7 +174,7 @@ object QingJiRoutes {
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile,
-        ImageRecord, VoiceRecord, Barcode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
+        ImageRecord, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮

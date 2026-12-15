@@ -11,7 +11,9 @@ object RecognitionRequestBuilder {
         val date: String,
         val mealType: String,
         val hint: String,
-        val reSplit: Boolean = false
+        val reSplit: Boolean = false,
+        val photoCount: Int = 1,
+        val beforeAfter: Boolean = false
     )
 
     fun visionText(ctx: Context): String = buildString {
@@ -20,6 +22,11 @@ object RecognitionRequestBuilder {
         append("taskId=").append(ctx.taskId.ifBlank { "unknown" }).append('\n')
         append("记录日期=").append(ctx.date.ifBlank { "unknown" }).append('\n')
         append("餐次=").append(ctx.mealType.ifBlank { "unknown" }).append('\n')
+        if (ctx.beforeAfter) {
+            append("这是饭前饭后两张图：第一张饭前、第二张饭后。只估算实际吃掉的差量，不要把饭前整份和饭后剩余重复相加。\n")
+        } else if (ctx.photoCount > 1) {
+            append("这是同一餐的").append(ctx.photoCount).append("张多角度照片：合并识别，不要把同一道菜在不同照片里重复计数。\n")
+        }
         if (ctx.reSplit) {
             append("这是重新拆分请求：请复用同一张图片和下面的用户描述，" +
                 "把可分辨的每一道独立菜分别输出，不要合并，也不要重新拍照。\n")

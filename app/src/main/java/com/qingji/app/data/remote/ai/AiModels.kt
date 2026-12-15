@@ -63,6 +63,13 @@ data class AiMessage(
             )
         )
 
+        /** 多图识别：同餐多角度/饭前饭后，一次请求带全部图片，不逐张重复计费。 */
+        fun userImages(text: String, base64Images: List<String>) = AiMessage(
+            role = "user",
+            parts = listOf(AiContentPart.Text(text)) +
+                base64Images.map { AiContentPart.ImageBase64(it) }
+        )
+
         /** 把助手侧 tool_calls 回传给模型，用于第二阶段生成最终答案。 */
         fun assistantToolCalls(calls: List<AiToolCall>) = AiMessage(
             role = "assistant",

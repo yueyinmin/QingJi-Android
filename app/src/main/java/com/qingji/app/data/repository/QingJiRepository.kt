@@ -1642,7 +1642,6 @@ class QingJiRepository(
         return config
     }
 
-    /** 图片识别（M3.2）。成功才计一次 AI 调用，失败不扣额度。 */
     suspend fun recognizeImage(
         base64Jpeg: String,
         date: LocalDate,
@@ -1651,6 +1650,19 @@ class QingJiRepository(
         mealType: String = "",
         taskId: String = "",
         reSplit: Boolean = false
+    ): Result<AiRecognitionResult> =
+        recognizeImages(listOf(base64Jpeg), date, requestId, userHint, mealType, taskId, reSplit)
+
+    /** 图片识别（M3.2）。多图一次请求；成功才计一次 AI 调用，失败不扣额度。 */
+    suspend fun recognizeImages(
+        base64Images: List<String>,
+        date: LocalDate,
+        requestId: String = "",
+        userHint: String = "",
+        mealType: String = "",
+        taskId: String = "",
+        reSplit: Boolean = false,
+        beforeAfter: Boolean = false
     ): Result<AiRecognitionResult> = try {
         val config = requireAi(date)
         val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
@@ -1658,17 +1670,19 @@ class QingJiRepository(
             config = config,
             key = getApiKeyFor(config.id),
             systemPrompt = rule,
-            userMessage = AiMessage.userImage(
+            userMessage = AiMessage.userImages(
                 com.qingji.app.domain.RecognitionRequestBuilder.visionText(
                     com.qingji.app.domain.RecognitionRequestBuilder.Context(
                         taskId = taskId.ifBlank { requestId },
                         date = date.toString(),
                         mealType = mealType,
                         hint = userHint.take(300),
-                        reSplit = reSplit
+                        reSplit = reSplit,
+                        photoCount = base64Images.size,
+                        beforeAfter = beforeAfter
                     )
                 ),
-                base64Jpeg
+                base64Images
             ),
             temperature = 0.1,
             forceJsonObject = false,

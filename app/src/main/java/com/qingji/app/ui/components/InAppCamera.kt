@@ -66,6 +66,12 @@ import java.io.File
  * 拍好的文件交给调用方，走既有压缩（长边 1024、EXIF 方向校正）与识别管线。
  */
 object InAppCameraRules {
+    /** 扫描食物最多 3 张同餐多角度，饭前饭后固定 2 张。 */
+    const val MAX_SCAN_PHOTOS = 3
+    const val MAX_BEFORE_AFTER_PHOTOS = 2
+    fun canAddPhoto(current: Int, beforeAfter: Boolean): Boolean =
+        current < if (beforeAfter) MAX_BEFORE_AFTER_PHOTOS else MAX_SCAN_PHOTOS
+
     /** 闪光灯两档切换：关 -> 开 -> 关。 */
     fun nextFlashMode(current: Int): Int =
         if (current == ImageCapture.FLASH_MODE_ON) ImageCapture.FLASH_MODE_OFF
@@ -88,7 +94,16 @@ fun InAppCamera(
     createOutputFile: () -> File,
     onCaptured: (File) -> Unit,
     onClose: () -> Unit,
-    onError: (String) -> Unit
+    onError: (String) -> Unit,
+    // 扫描食物全屏相机 overlay：调用方画顶部餐次/时间、缩略图、模式与快门行；
+    // 相机本体仍只管取景/对焦/闪光/拍摄，拍完不自动关闭，由调用方决定。
+    overlay: (@Composable (
+        takePhoto: () -> Unit,
+        capturing: Boolean,
+        flashOn: Boolean,
+        hasFlash: Boolean,
+        toggleFlash: () -> Unit
+    ) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -242,6 +257,15 @@ fun InAppCamera(
                 }
         )
 
+        if (overlay != null) {
+            overlay(
+                { takePhoto() },
+                capturing,
+                flashMode == ImageCapture.FLASH_MODE_ON,
+                hasFlash,
+                { flashMode = InAppCameraRules.nextFlashMode(flashMode) }
+            )
+        } else {
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -299,6 +323,7 @@ fun InAppCamera(
                 )
             }
             Box(Modifier.size(52.dp))
+        }
         }
     }
 }

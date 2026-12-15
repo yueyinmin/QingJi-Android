@@ -756,7 +756,10 @@ fun QingJiAppRoot(
                         ImageRecordScreen(
                             onBack = { navController.popBackStack() },
                             onFallback = { navController.navigate(QingJiRoutes.SearchFood) },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
+                            onBarcode = { code, meal, date ->
+                                navController.navigate(QingJiRoutes.barcode(code, meal, date))
+                            }
                         )
                     }
                     composable(QingJiRoutes.VoiceRecord) {
@@ -768,6 +771,21 @@ fun QingJiAppRoot(
                     }
                     composable(QingJiRoutes.Barcode) {
                         BarcodeScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable(
+                        route = QingJiRoutes.BarcodeWithCode,
+                        arguments = listOf(
+                            navArgument("code") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("mealType") { type = NavType.StringType; defaultValue = "" },
+                            navArgument("date") { type = NavType.StringType; defaultValue = "" }
+                        )
+                    ) { entry ->
+                        BarcodeScreen(
+                            onBack = { navController.popBackStack() },
+                            initialCode = entry.arguments?.getString("code").orEmpty(),
+                            initialMealType = entry.arguments?.getString("mealType").orEmpty(),
+                            initialDate = entry.arguments?.getString("date").orEmpty()
+                        )
                     }
                     // 阶段 D：AiAnalysisScreen 的独立路由已下线（文件保留备查）。
                     // 复盘任务改由进展页 context 进入统一 AI 管家，见 ProgressScreen 的 onOpenDailyReview / onOpenWeeklyReview。

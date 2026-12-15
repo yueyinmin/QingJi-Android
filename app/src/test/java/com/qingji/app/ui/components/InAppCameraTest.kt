@@ -68,6 +68,30 @@ class InAppCameraTest {
     }
 
     @Test
+    fun `扫描最多三张饭前饭后两张`() {
+        assertTrue(InAppCameraRules.canAddPhoto(2, beforeAfter = false))
+        assertTrue(!InAppCameraRules.canAddPhoto(3, beforeAfter = false))
+        assertTrue(InAppCameraRules.canAddPhoto(1, beforeAfter = true))
+        assertTrue(!InAppCameraRules.canAddPhoto(2, beforeAfter = true))
+    }
+
+    @Test
+    fun `扫描直进全屏相机且模式齐全`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 直进相机、顶部餐次、底部三模式、缩略图可删、开始识别走多图。
+        assertTrue(screen.contains("mutableStateOf(initiallyGranted)"))
+        assertTrue(screen.contains("MealRules.ALL.forEach"))
+        assertTrue(screen.contains("ScanMode.BEFORE_AFTER"))
+        assertTrue(screen.contains("ScanMode.BARCODE"))
+        assertTrue(screen.contains("photos.removeAt(index)"))
+        assertTrue(screen.contains("vm.recognize(images"))
+        val builder = read("src/main/java/com/qingji/app/domain/RecognitionRequestBuilder.kt")
+        assertTrue(builder.contains("不要把同一道菜在不同照片里重复计数"))
+        assertTrue(builder.contains("只估算实际吃掉的差量"))
+    }
+
+    @Test
     fun `等文件落盘完整才放行`() = runBlocking {
         val f = File.createTempFile("camera", ".jpg")
         try {

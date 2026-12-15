@@ -69,21 +69,24 @@ import com.qingji.app.ui.i18n.sNow
 @Composable
 fun BarcodeScreen(
     onBack: () -> Unit,
-    vm: BarcodeViewModel = viewModel()
+    vm: BarcodeViewModel = viewModel(),
+    initialCode: String = "",
+    initialMealType: String = "",
+    initialDate: String = ""
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var codeInput by remember { mutableStateOf("") }
+    var codeInput by remember { mutableStateOf(initialCode) }
     var cameraFile by remember { mutableStateOf<File?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     var infoText by remember { mutableStateOf("") }
     var food by remember { mutableStateOf<Food?>(null) }
     var gramsText by remember { mutableStateOf("100") }
-    var mealType by remember { mutableStateOf(MealRules.guess()) }
+    var mealType by remember { mutableStateOf(if (MealRules.isValid(initialMealType)) initialMealType else MealRules.guess()) }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
-    var recordDate by remember { mutableStateOf(AppClock.today()) }
+    var recordDate by remember { mutableStateOf(runCatching { java.time.LocalDate.parse(initialDate) }.getOrDefault(AppClock.today())) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     // 手动录入兜底表单（v1.5 阶段三：扩展为完整营养录入）
@@ -130,6 +133,10 @@ fun BarcodeScreen(
             )
             isLoading = false
         }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(initialCode) {
+        if (initialCode.isNotBlank()) resolve(initialCode)
     }
 
     val takePicture = rememberLauncherForActivityResult(

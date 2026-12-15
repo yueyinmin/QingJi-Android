@@ -34,6 +34,19 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         base64Jpeg, date, requestId, userHint, mealType, taskId, reSplit
     )
 
+    suspend fun recognize(
+        base64Images: List<String>,
+        date: java.time.LocalDate,
+        requestId: String = "",
+        userHint: String = "",
+        mealType: String = "",
+        taskId: String = "",
+        reSplit: Boolean = false,
+        beforeAfter: Boolean = false
+    ): Result<AiRecognitionResult> = repo.recognizeImages(
+        base64Images, date, requestId, userHint, mealType, taskId, reSplit, beforeAfter
+    )
+
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(
         logs: List<FoodLog>,

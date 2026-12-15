@@ -3,6 +3,7 @@ package com.qingji.app.ui.screen.record
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,9 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +50,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.InAppCamera
+import com.qingji.app.ui.components.InAppCameraRules
 import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.components.MealSelector
 import com.qingji.app.ui.components.PageTopBar
@@ -81,13 +87,25 @@ fun ImageRecordScreen(
     onBack: () -> Unit,
     onFallback: () -> Unit,
     onOpenAiConfig: () -> Unit,
+    onBarcode: (String, String, java.time.LocalDate) -> Unit = { _, _, _ -> },
     vm: ImageRecordViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var showCamera by remember { mutableStateOf(false) }
-    var showCameraRationale by remember { mutableStateOf(false) }
+    // 扫描食物直进全屏相机：已授权直接开相机，未授权先说明用途；拒绝才落回原页面选相册。
+    val initiallyGranted = remember {
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    var showCamera by remember { mutableStateOf(initiallyGranted) }
+    var showCameraRationale by remember { mutableStateOf(!initiallyGranted) }
+    var cameraFromPage by remember { mutableStateOf(false) }
+    var scanMode by remember { mutableStateOf(ScanMode.PHOTO) }
+    val photos = remember { mutableStateListOf<ImageRecorder.ImageResult>() }
+    var pendingPhotos by remember { mutableStateOf(0) }
+    var cameraError by remember { mutableStateOf("") }
     var previewUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var imageInfo by remember { mutableStateOf<ImageRecorder.ImageResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -143,29 +161,42 @@ fun ImageRecordScreen(
         preview: android.net.Uri,
         loadSource: suspend () -> Result<java.io.File>
     ) {
-        compressionGuard.cancel()
+        if (!InAppCameraRules.canAddPhoto(photos.size + pendingPhotos, scanMode == ScanMode.BEFORE_AFTER)) {
+            cameraError = sNow("最多拍 3 张，先删掉一张再拍")
+            return
+        }
         previewUri = preview
-        imageInfo = null
         errorText = ""
+        cameraError = ""
         perfId = com.qingji.app.data.remote.RecognitionPerf.start("image")
-        val job = scope.launch {
-            if (!compressionGuard.begin()) return@launch
-            isLoading = true
+        pendingPhotos++
+        isLoading = true
+        scope.launch {
             com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "copy_source")
             loadSource().fold(
                 onSuccess = { source ->
                     com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "decode_compress", "bytes=${source.length()}")
                     ImageRecorder.compressFileToBase64(context, source).fold(
-                        onSuccess = { imageInfo = it },
-                        onFailure = { e -> errorText = e.message ?: sNow("处理图片失败") }
+                        onSuccess = { result ->
+                            if (InAppCameraRules.canAddPhoto(photos.size, scanMode == ScanMode.BEFORE_AFTER)) {
+                                photos.add(result)
+                                imageInfo = photos.firstOrNull()
+                            }
+                        },
+                        onFailure = { e ->
+                            errorText = e.message ?: sNow("处理图片失败")
+                            cameraError = errorText
+                        }
                     )
                 },
-                onFailure = { e -> errorText = e.message ?: sNow("打不开这张图片") }
+                onFailure = { e ->
+                    errorText = e.message ?: sNow("打不开这张图片")
+                    cameraError = errorText
+                }
             )
-            isLoading = false
-            compressionGuard.end()
+            pendingPhotos = (pendingPhotos - 1).coerceAtLeast(0)
+            if (pendingPhotos == 0 && !busy) isLoading = false
         }
-        compressionGuard.attach(job)
     }
 
     fun handleUri(uri: android.net.Uri) {
@@ -183,7 +214,9 @@ fun ImageRecordScreen(
     }
 
     fun startRecognition(reSplit: Boolean) {
-        val info = imageInfo ?: return
+        val info = photos.firstOrNull() ?: imageInfo ?: return
+        val images = if (photos.isNotEmpty()) photos.map { it.base64 } else listOf(info.base64)
+        val beforeAfter = scanMode == ScanMode.BEFORE_AFTER && images.size >= 2
         if (!vm.beginRecognition()) return
         val rid = if (reSplit) {
             com.qingji.app.data.remote.RecognitionPerf.start("image_resplit")
@@ -203,7 +236,7 @@ fun ImageRecordScreen(
             context, com.qingji.app.notify.BackgroundRecognition.Kind.IMAGE,
             imagePath = info.path
         ) {
-            vm.recognize(info.base64, date, rid, hint, meal, tid, reSplit).also { result ->
+            vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter).also { result ->
                 result.fold(
                     onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(rid, it.items.size) },
                     onFailure = { e ->
@@ -234,6 +267,7 @@ fun ImageRecordScreen(
         else errorText = sNow("需要相机权限才能拍照，也可以从相册选照片")
     }
     fun openCamera() {
+        cameraFromPage = true
         val granted = androidx.core.content.ContextCompat.checkSelfPermission(
             context, android.Manifest.permission.CAMERA
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -242,7 +276,17 @@ fun ImageRecordScreen(
 
     val pickImage = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
-    ) { uri -> if (uri != null) handleUri(uri) }
+    ) { uri ->
+        if (uri != null) {
+            if (scanMode == ScanMode.BARCODE) {
+                scope.launch {
+                    val raw = ImageRecorder.decodeBarcode(context, uri)
+                    if (raw.isNullOrBlank()) cameraError = sNow("照片里没认出条码，对准一点再拍，或者直接手动输入数字")
+                    else onBarcode(com.qingji.app.domain.BarcodeRules.normalize(raw), mealType, recordDate)
+                }
+            } else handleUri(uri)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -514,11 +558,205 @@ fun ImageRecordScreen(
         InAppCamera(
             createOutputFile = { ImageRecorder.createTempFile(context) },
             onCaptured = { file ->
-                showCamera = false
-                handleFile(file)
+                if (scanMode == ScanMode.BARCODE) {
+                    scope.launch {
+                        val raw = ImageRecorder.decodeBarcode(context, android.net.Uri.fromFile(file))
+                        if (raw.isNullOrBlank()) {
+                            cameraError = sNow("照片里没认出条码，对准一点再拍，或者直接手动输入数字")
+                        } else {
+                            showCamera = false
+                            onBarcode(com.qingji.app.domain.BarcodeRules.normalize(raw), mealType, recordDate)
+                        }
+                    }
+                } else {
+                    // 拍完留在相机里可继续拍下一张，缩略图在底部预览、可删。
+                    handleFile(file)
+                }
             },
-            onClose = { showCamera = false },
-            onError = { message -> errorText = message }
+            onClose = { if (cameraFromPage) showCamera = false else onBack() },
+            onError = { message -> errorText = message; cameraError = message; showCamera = false },
+            overlay = { takePhoto, capturing, flashOn, hasFlash, toggleFlash ->
+                Box(Modifier.fillMaxSize()) {
+                    // 顶部：关闭 + 餐次 + 日期时间（记到哪餐/哪天在相机里选好，不回页面再选）
+                    Column(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            ScanRoundButton("×") { if (cameraFromPage) showCamera = false else onBack() }
+                            Box(Modifier.size(52.dp))
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            MealRules.ALL.forEach { type ->
+                                val selected = mealType == type
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) QingJiGreen else Color.Black.copy(alpha = 0.55f))
+                                        .clickable { mealType = type }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                                ) {
+                                    Text(s(MealRules.label(type)).take(1), color = Color.White, fontSize = 14.sp)
+                                }
+                            }
+                            val timeText = remember(recordDate) {
+                                val now = com.qingji.app.domain.AppClock.now()
+                                val day = if (recordDate == com.qingji.app.domain.AppClock.today()) sNow("今日")
+                                    else "${recordDate.monthValue}/${recordDate.dayOfMonth}"
+                                "$day ${"%02d:%02d".format(now.hour, now.minute)} ▾"
+                            }
+                            Box(
+                                Modifier.clip(RoundedCornerShape(10.dp))
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .clickable { showDatePicker = true }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) { Text(timeText, color = Color.White, fontSize = 14.sp) }
+                        }
+                    }
+
+                    // 底部：缩略图/开始识别 + 模式 + 闪光/快门/相册
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .navigationBarsPadding().padding(horizontal = 14.dp, vertical = 14.dp)
+                    ) {
+                        if (cameraError.isNotBlank()) {
+                            Text(cameraError, color = Color.White, fontSize = 13.sp,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                    .background(Color.Black.copy(alpha = 0.65f)).padding(8.dp))
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        if (scanMode == ScanMode.BARCODE) {
+                            Text(s("将条码对准取景框"), color = Color.White, fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.CenterHorizontally))
+                            Spacer(Modifier.height(10.dp))
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                    .background(Color.Black.copy(alpha = 0.45f)).padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val limit = if (scanMode == ScanMode.BEFORE_AFTER)
+                                    InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS else InAppCameraRules.MAX_SCAN_PHOTOS
+                                for (index in 0 until limit) {
+                                    val photo = photos.getOrNull(index)
+                                    Box(Modifier.size(56.dp)) {
+                                        if (photo != null) {
+                                            AsyncImage(
+                                                model = java.io.File(photo.path),
+                                                contentDescription = s("待识别的食物照片"),
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                            )
+                                            Box(
+                                                Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
+                                                    .background(Color(0xFFE5484D))
+                                                    .clickable {
+                                                        photos.removeAt(index)
+                                                        imageInfo = photos.firstOrNull()
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) { Text("×", color = Color.White, fontSize = 13.sp) }
+                                            if (scanMode == ScanMode.BEFORE_AFTER) {
+                                                Text(
+                                                    if (index == 0) s("饭前") else s("饭后"),
+                                                    color = Color.White, fontSize = 11.sp,
+                                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                                        .background(Color.Black.copy(alpha = 0.55f))
+                                                        .padding(horizontal = 4.dp)
+                                                )
+                                            }
+                                        } else {
+                                            Box(
+                                                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                                    .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(10.dp)),
+                                                contentAlignment = Alignment.BottomCenter
+                                            ) {
+                                                if (scanMode == ScanMode.BEFORE_AFTER) {
+                                                    Text(if (index == 0) s("饭前") else s("饭后"),
+                                                        color = Color.White, fontSize = 11.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                val canStart = photos.isNotEmpty() && pendingPhotos == 0 &&
+                                    (scanMode != ScanMode.BEFORE_AFTER || photos.size >= 2)
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(12.dp))
+                                        .background(if (canStart) Color.White else Color.White.copy(alpha = 0.45f))
+                                        .clickable(enabled = canStart) {
+                                            showCamera = false
+                                            startRecognition(false)
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 13.dp)
+                                ) {
+                                    Text(
+                                        if (pendingPhotos > 0) s("处理中…") else s("开始识别"),
+                                        color = QingJiGreenDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        Row(
+                            Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(24.dp))
+                                .background(Color.Black.copy(alpha = 0.55f)).padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            listOf(
+                                ScanMode.PHOTO to s("拍照"),
+                                ScanMode.BEFORE_AFTER to s("饭前饭后"),
+                                ScanMode.BARCODE to s("条码")
+                            ).forEach { (mode, label) ->
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(20.dp))
+                                        .background(if (scanMode == mode) Color.White.copy(alpha = 0.28f) else Color.Transparent)
+                                        .clickable {
+                                            scanMode = mode
+                                            cameraError = ""
+                                            if (mode == ScanMode.BEFORE_AFTER) {
+                                                while (photos.size > InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS) {
+                                                    photos.removeAt(photos.lastIndex)
+                                                }
+                                                imageInfo = photos.firstOrNull()
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                                ) { Text(label, color = Color.White, fontSize = 14.sp) }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (hasFlash) {
+                                ScanRoundButton(if (flashOn) s("闪光开") else s("闪光关")) { toggleFlash() }
+                            } else Box(Modifier.size(52.dp))
+                            Box(
+                                Modifier.size(76.dp).clip(CircleShape)
+                                    .border(4.dp, Color.White, CircleShape)
+                                    .clickable(enabled = !capturing) {
+                                        if (scanMode != ScanMode.BARCODE &&
+                                            !InAppCameraRules.canAddPhoto(photos.size + pendingPhotos, scanMode == ScanMode.BEFORE_AFTER)
+                                        ) {
+                                            cameraError = sNow("最多拍 3 张，先删掉一张再拍")
+                                        } else takePhoto()
+                                    }
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(Modifier.fillMaxSize().clip(CircleShape)
+                                    .background(if (capturing) Color.Gray else Color.White))
+                            }
+                            ScanRoundButton(s("相册")) { pickImage.launch("image/*") }
+                        }
+                    }
+                }
+            }
         )
     }
 
@@ -530,4 +768,16 @@ fun ImageRecordScreen(
             onDismiss = { showDatePicker = false }
         )
     }
+}
+
+/** 扫描相机模式：拍照（最多3张）/ 饭前饭后（2张）/ 条码。 */
+private enum class ScanMode { PHOTO, BEFORE_AFTER, BARCODE }
+
+@androidx.compose.runtime.Composable
+private fun ScanRoundButton(text: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.size(52.dp).clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.55f)).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = Color.White, fontSize = if (text.length > 2) 11.sp else 18.sp) }
 }
