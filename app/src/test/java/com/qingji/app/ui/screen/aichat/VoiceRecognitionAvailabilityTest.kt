@@ -129,4 +129,44 @@ class VoiceRecognitionAvailabilityTest {
                 "createSpeechRecognizer(appContext, component)" in helper
         )
     }
+
+    @Test
+    fun `默认服务不在册时不得排进候选 防bind失败闪退`() {
+        // Settings 里留着已卸载/已停用服务的旧值：直接 bind 必失败，
+        // 旧代码随后裸 destroy() 解绑未注册连接抛异常，点录音直接闪退。
+        assertEquals(
+            listOf("b/.Svc"),
+            VoiceRecognitionRules.orderCandidates("gone/.Svc", listOf("b/.Svc"))
+        )
+        assertTrue(
+            "服务忙（还没开始听）应换下一个服务",
+            VoiceRecognitionRules.shouldTryNextService(
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY, startedListening = false
+            )
+        )
+    }
+
+    @Test
+    fun `候选只留启用且导出 destroy必须兜底`() {
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertFalse(
+            "不得再用 MATCH_ALL 把已停用服务列为候选",
+            "PackageManager.MATCH_ALL" in helper
+        )
+        assertTrue(
+            "候选必须过滤未启用/未导出的服务",
+            "it.enabled && it.exported" in helper
+        )
+        assertTrue(
+            "destroy 必须 runCatching 兜底，bind 失败后解绑未注册连接会抛异常闪退",
+            "runCatching { old.destroy() }" in helper
+        )
+        assertFalse(
+            "不得裸调用 recognizer.destroy()",
+            "recognizer?.destroy()" in helper
+        )
+    }
 }
