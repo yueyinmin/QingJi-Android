@@ -164,6 +164,7 @@ class ImageRecorderTest {
         assertEquals(ImageRecorder.ARCHIVE_MAX_EDGE, bounds.outWidth)
         assertEquals(400, bounds.outHeight)
         archived.delete()
+        Unit
     }
 
     @Test
@@ -226,5 +227,6 @@ class ImageRecorderTest {
         assertEquals(1024, bounds.outWidth)
         assertEquals(smallBefore, small.length())
         big.delete(); small.delete()
+        Unit
     }
 }
