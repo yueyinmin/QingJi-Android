@@ -617,7 +617,11 @@ class OpenAiCompatibleProviderTest {
     fun generate_disconnect_messageNamesServerDrop() = runTest {
         // 此前所有 IOException 都只显示「连不上，请检查网络」，
         // 服务端中途断开与真没网无法区分。
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        // OkHttp retryOnConnectionFailure 会自动重连一次，只排一个断连
+        // 响应时第二趟可能拿到默认响应导致测试竞态；排两个确保真断。
+        repeat(2) {
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        }
         try {
             OpenAiCompatibleProvider().generate(simpleRequest())
             fail("Expected AiError.Network")
