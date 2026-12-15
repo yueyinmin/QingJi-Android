@@ -1261,7 +1261,10 @@ class QingJiRepository(
             temperature = 0.1,
             forceJsonObject = true,
             // P1-2：此前漏传 maxTokens，重新识别无预算、截断静默降级。
-            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS
+            // 与文字识别同口径按输入长度给预算，短描述不再一律 4096 喂长思考。
+            maxTokens = AiTokenBudget.textRecognitionMaxTokens(
+                description.trim().length + extraRule.trim().length
+            )
         )
         if (result.isSuccess) {
             db.usageStatDao().increment(date, "ai")
@@ -1295,8 +1298,8 @@ class QingJiRepository(
                 key = getApiKeyFor(config.id),
                 messages = listOf(AiMessage.system(AiPrompts.REFINE_FOOD_PROMPT), AiMessage.user(userMessage)),
                 temperature = 0.0,
-                // P1-2：与识别同预算，思考耗尽不再截断补丁 JSON。
-                maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
+                // P1-2：带预算防截断补丁 JSON；按条目数收紧，少条目不喂 4096 长思考。
+                maxTokens = AiTokenBudget.refineMaxTokens(currentItems.size),
                 forceJsonObject = true,
                 disableThinking = true
             )

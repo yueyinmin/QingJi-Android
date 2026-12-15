@@ -47,16 +47,21 @@ class OpenAiCompatibleProvider(
         val model = modelFor(request)
         validate(request.config, request.key, model)
 
+        // 不支持 response_format 的服务商此前每次识别都先吃一个 400 再整请求
+        // 重发（串行两趟）；降级成功后记住该 baseUrl+model，后续直接不带字段。
+        val formatKey = responseFormatKey(request.config, model)
+        val includeFormat = request.forceJsonObject && formatKey !in responseFormatUnsupported
         val body = buildBodyJson(
             request = request,
-            includeResponseFormat = request.forceJsonObject,
+            includeResponseFormat = includeFormat,
             stream = false
         )
         val http = call(
             config = request.config,
             key = request.key,
             bodyJson = body,
-            allowFallback = request.forceJsonObject
+            allowFallback = includeFormat,
+            responseFormatKey = formatKey
         )
         val parsed = parseResponse(http.body, requireJson = request.forceJsonObject)
         markCapability(request.config, model, request.messages.hasImagePart())
@@ -423,11 +428,13 @@ class OpenAiCompatibleProvider(
         config: AiConfig,
         key: String,
         bodyJson: String,
-        allowFallback: Boolean
+        allowFallback: Boolean,
+        responseFormatKey: String? = null
     ): HttpResult {
         var result = post(config, key, bodyJson)
 
         if (result.code == 400 && allowFallback && JSONObject(bodyJson).has("response_format")) {
+            if (responseFormatKey != null) responseFormatUnsupported.add(responseFormatKey)
             onResponseFormatFallback(config.textModel.trim())
             val withoutFormat = JSONObject(bodyJson).apply { remove("response_format") }.toString()
             result = post(config, key, withoutFormat)
@@ -699,6 +706,16 @@ class OpenAiCompatibleProvider(
     }
 
     companion object {
+        /** 已确认不支持 response_format 的 baseUrl+model，进程内记住免每次双请求。 */
+        private val responseFormatUnsupported: MutableSet<String> =
+            ConcurrentHashMap.newKeySet()
+
+        internal fun responseFormatKey(config: AiConfig, model: String): String =
+            config.baseUrl.trim().trimEnd('/') + "|" + model.trim().lowercase()
+
+        /** 按超时档位共享 OkHttpClient：此前每请求新建，连接池不复用、每次重走 TLS。 */
+        private val sharedClients = ConcurrentHashMap<Long, OkHttpClient>()
+
         /** 截断重试的预算：翻倍封顶 8192，glm-4v 的 1024 硬限由 cappedMaxTokens 兜底。 */
         internal fun truncationRetryMaxTokens(current: Int?): Int =
             AiTokenBudget.truncationRetryMaxTokens(current)
@@ -707,13 +724,15 @@ class OpenAiCompatibleProvider(
 
         fun defaultClient(config: AiConfig): OkHttpClient {
             val seconds = config.timeoutSec.coerceIn(5, 120).toLong()
-            return OkHttpClient.Builder()
-                // 连接不该等满整个超时：封顶 10 秒，连不上尽快失败走重试/报错。
-                .connectTimeout(minOf(seconds, 10L), TimeUnit.SECONDS)
-                .readTimeout(seconds, TimeUnit.SECONDS)
-                .writeTimeout(seconds, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(true)
-                .build()
+            return sharedClients.getOrPut(seconds) {
+                OkHttpClient.Builder()
+                    // 连接不该等满整个超时：封顶 10 秒，连不上尽快失败走重试/报错。
+                    .connectTimeout(minOf(seconds, 10L), TimeUnit.SECONDS)
+                    .readTimeout(seconds, TimeUnit.SECONDS)
+                    .writeTimeout(seconds, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build()
+            }
         }
 
         /** 非流式单次调用总时限 = 配置超时（秒，钳 5..120）。 */

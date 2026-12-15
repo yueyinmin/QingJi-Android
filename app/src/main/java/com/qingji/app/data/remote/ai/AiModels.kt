@@ -144,6 +144,16 @@ object AiTokenBudget {
     }
 
     /**
+     * 补充修正按条目数给预算：补丁 JSON 比整餐识别小得多，此前一律 4096，
+     * 关不掉思考的模型同样会把预算耗在长思考上。条目多时放宽，截断翻倍兜底。
+     */
+    fun refineMaxTokens(itemCount: Int): Int = when {
+        itemCount <= 3 -> 2048
+        itemCount <= 8 -> 3072
+        else -> DEFAULT_MAX_TOKENS
+    }
+
+    /**
      * 重试仍截断时的可行动错误文案。必须含「截断 / Token 上限」，
      * HistoryCompactor.isTruncationError 靠它匹配、连续两次提醒开新对话。
      */

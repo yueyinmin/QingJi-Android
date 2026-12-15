@@ -149,9 +149,10 @@ class AiTokenBudgetRepositoryTest {
 
         assertTrue(result.isSuccess)
         assertEquals(2, provider.requests.size)
-        assertEquals(4096, provider.requests[0].maxTokens)
+        // 1 条补丁按条目数收紧到 2048，截断翻倍到 4096 兜底。
+        assertEquals(2048, provider.requests[0].maxTokens)
         assertTrue(provider.requests[0].disableThinking)
-        assertEquals(8192, provider.requests[1].maxTokens)
+        assertEquals(4096, provider.requests[1].maxTokens)
     }
 
     @Test
@@ -169,9 +170,10 @@ class AiTokenBudgetRepositoryTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("截断") == true)
         assertEquals(2, provider.requests.size)
-        assertEquals(4096, provider.requests[0].maxTokens)
+        // 短描述与文字识别同口径封顶 2048，截断翻倍到 4096 兜底。
+        assertEquals(2048, provider.requests[0].maxTokens)
         assertTrue(provider.requests[0].disableThinking)
-        assertEquals(8192, provider.requests[1].maxTokens)
+        assertEquals(4096, provider.requests[1].maxTokens)
     }
 
     @Test

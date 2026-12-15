@@ -139,6 +139,34 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun generate_responseFormatUnsupported_rememberedAcrossCalls() = runTest {
+        // 首次 400 降级后记住：第二次识别直接不带 response_format，不再串行双请求。
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{\"error\":\"response_format unsupported\"}"))
+        server.enqueue(MockResponse().setBody(successBody()))
+        server.enqueue(MockResponse().setBody(successBody()))
+
+        val provider = OpenAiCompatibleProvider()
+        val request = simpleRequest().copy(forceJsonObject = true)
+        provider.generate(request)
+        provider.generate(request)
+
+        assertEquals(3, server.requestCount)
+        server.takeRequest(2, TimeUnit.SECONDS)
+        server.takeRequest(2, TimeUnit.SECONDS)
+        val third = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        assertFalse(third.has("response_format"))
+    }
+
+    @Test
+    fun defaultClient_sharedAcrossCallsForConnectionReuse() {
+        val cfg = config()
+        assertTrue(
+            OpenAiCompatibleProvider.defaultClient(cfg) ===
+                OpenAiCompatibleProvider.defaultClient(cfg)
+        )
+    }
+
+    @Test
     fun generate_401_throwsInvalidApiKey() = runTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("unauthorized"))
 
