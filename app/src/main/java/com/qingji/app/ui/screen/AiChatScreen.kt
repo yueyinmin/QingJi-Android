@@ -135,6 +135,7 @@ fun AiChatScreen(
     }
 
     var showMicRationale by remember { mutableStateOf(false) }
+    var voiceFallbackPending by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -146,9 +147,7 @@ fun AiChatScreen(
             com.qingji.app.util.AppErrorLog.record(
                 "语音识别", "AI管家系统语音界面返回错误码 ${result.resultCode}，转应用内识别", null
             )
-            if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-            ) startInAppVoice() else showMicRationale = true
+            voiceFallbackPending = true
         } else if (result.resultCode == Activity.RESULT_OK) {
             val text = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
@@ -191,6 +190,15 @@ fun AiChatScreen(
         ).also { fallbackRecognizer = it }
         voiceHint = sNow("正在打开语音识别…")
         recognizer.start(language = "zh-CN", partialResults = false)
+    }
+
+    androidx.compose.runtime.LaunchedEffect(voiceFallbackPending) {
+        if (voiceFallbackPending) {
+            voiceFallbackPending = false
+            if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            ) startInAppVoice() else showMicRationale = true
+        }
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
