@@ -249,12 +249,11 @@ class WaterCupMathTest {
     @Test
     fun `气泡不均匀分布`() {
         val specs = buildBubbleSpecs(3)
-        // 自然气泡：小、淡、慢、几乎不横摆，不再是卡通汽水珠
-        assertTrue(specs.all { it.radiusDp in 0.8f..2.7f })
-        assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 0.5f)
-        assertTrue(specs.all { it.alphaFactor in 0.35f..0.75f })
-        assertTrue(specs.all { it.swayAmp <= 0.12f })
-        assertTrue(specs.all { it.speed in 1..2 })
+        // 气泡规格保持原样（数量/大小/速度不改），只在绘制层变浅
+        assertTrue(specs.minOf { it.xRatio } < 0.32f)
+        assertTrue(specs.maxOf { it.xRatio } > 0.72f)
+        assertTrue(specs.maxOf { it.radiusDp } - specs.minOf { it.radiusDp } > 1.5f)
         assertTrue(specs.map { it.alphaFactor }.distinct().size > specs.size / 2)
+        assertTrue(specs.all { it.alphaFactor in 0.4f..1f })
     }
 }

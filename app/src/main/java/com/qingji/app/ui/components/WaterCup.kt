@@ -191,9 +191,6 @@ fun WaterCup(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val waveActive = animationEnabled && resumed
-    // 气泡独立慢周期：12 秒走完一轮上浮。旧版跟 2.8 秒波浪同相位，
-    // 气泡窜得太快像汽水；慢下来才像竞品水里自然漂浮的小气泡。
-    val bubblePhase = remember { Animatable(0f) }
     LaunchedEffect(waveActive) {
         if (waveActive) {
             while (isActive) {
@@ -352,13 +349,24 @@ fun WaterCup(
                     maxOf(2, (bubbleSpecs.size * levelSafe).toInt()).coerceAtMost(bubbleSpecs.size)
                 } else 0
                 repeat(count) { index ->
-                    val frame = bubbleFrameAt(bubbleSpecs[index], bubblePhase.value, g, waterTop, density) ?: return@repeat
-                    // 2D 扁平气泡：单层与水色和谐的浅色圆，不描边、不点高光、
-                    // 不做立体感；旧版三层画法正是假感来源。数量不减少。
+                    val frame = bubbleFrameAt(bubbleSpecs[index], phase, g, waterTop, density) ?: return@repeat
+                    // 气泡改回原画法（半透明填充 + 细边 + 左上小高光），
+                    // 只把三层颜色整体变浅，与直筒杯身更和谐。
                     drawCircle(
-                        color = surface.copy(alpha = 0.55f * frame.alpha),
+                        color = bubbleColor.copy(alpha = bubbleColor.alpha * frame.alpha * 0.32f),
                         radius = frame.radius,
                         center = Offset(frame.x, frame.y)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.20f * frame.alpha),
+                        radius = frame.radius,
+                        center = Offset(frame.x, frame.y),
+                        style = Stroke(width = g.stroke * 0.55f)
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.38f * frame.alpha),
+                        radius = frame.radius * 0.32f,
+                        center = Offset(frame.x - frame.radius * 0.35f, frame.y - frame.radius * 0.35f)
                     )
                 }
             }

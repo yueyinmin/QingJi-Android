@@ -161,7 +161,7 @@ internal data class BubbleSpec(
 
 /** 固定种子生成气泡规格；只在 bubbleLevel 变化时调用。 */
 internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSpec> {
-    // 数量保持原档位不减少；自然感靠 2D 扁平画法与淡色，不靠砍数量。
+    // 气泡数量与规格保持原样，只在绘制层把颜色变浅。
     val count = when (level) {
         0 -> 0
         1 -> 4
@@ -172,18 +172,20 @@ internal fun buildBubbleSpecs(level: Int, seed: Long = 20261108L): List<BubbleSp
     if (count == 0) return emptyList()
     val random = kotlin.random.Random(seed = seed)
     return List(count) {
-        // 自然气泡：小而淡、疏密不一、几乎不横摆。旧版半径最大 5.3dp、
-        // 带描边和高光点，像卡通汽水珠；竞品只是几颗柔和的小白点。
+        // 原气泡规格：不均匀分布、半径以小为主偶有大、速度慢多快少、浓淡各异。
         val radiusRoll = random.nextFloat()
         BubbleSpec(
-            xRatio = 0.18f + 0.70f * random.nextFloat(),
-            radiusDp = 0.8f + radiusRoll * radiusRoll * 1.9f,
-            // 整数倍率保证气泡自身长周期首尾连续；绝大多数慢浮，少数稍快。
-            speed = if (random.nextFloat() < 0.78f) 1 else 2,
+            xRatio = 0.10f + 0.80f * random.nextFloat(),
+            radiusDp = 1.1f + radiusRoll * radiusRoll * 4.2f,
+            speed = when (random.nextFloat()) {
+                in 0f..0.55f -> 1
+                in 0.55f..0.88f -> 2
+                else -> 3
+            },
             swayPhase = random.nextFloat(),
-            swayAmp = 0.02f + random.nextFloat() * 0.10f,
+            swayAmp = 0.06f + random.nextFloat() * 0.30f,
             birth = random.nextFloat(),
-            alphaFactor = 0.35f + random.nextFloat() * 0.40f
+            alphaFactor = 0.45f + random.nextFloat() * 0.55f
         )
     }
 }
@@ -216,7 +218,7 @@ internal fun bubbleFrameAt(
     val y = geometry.bottom - cycle * travel
     // 生命周期两端都淡入/淡出：杯底生成时不突然 pop-in，水面消失时不硬切。
     // 气泡各自 birth 错开，不会在循环边界同时出现/消失。
-    val alpha = minOf(cycle / 0.18f, (1f - cycle) / 0.22f).coerceIn(0f, 1f) * spec.alphaFactor
+    val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f) * spec.alphaFactor
     // 直筒杯壁上下同宽；气泡只在内缩后的水体内活动，不贴玻璃白边。
     val innerHalf = geometry.topHalf - geometry.waterInset
     val maxOffset = (innerHalf - radius - geometry.stroke * 2f).coerceAtLeast(0f)
@@ -228,7 +230,7 @@ internal fun bubbleFrameAt(
         geometry.centerX + maxOffset
     )
     // 上浮中略微长大（水压变小），更自然；杯壁裁剪兜底不越界。
-    BubbleFrame(x = x, y = y, radius = radius * (0.92f + 0.16f * cycle), alpha = alpha)
+    BubbleFrame(x = x, y = y, radius = radius * (0.82f + 0.36f * cycle), alpha = alpha)
 }
 
 /** 杯底玻璃高光的两个端点与透明度；小尺寸自动收窄，不画白色粗线。 */
