@@ -55,36 +55,77 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `默认服务启动即失败时换下一个服务 已开始听则不换`() {
-        // 真机根因：默认服务连不上/不支持中文，启动阶段回 SERVER/CLIENT/语言错误
+    fun `onReady后报服务器语言错误仍换下一个服务 已有partial才不换`() {
+        // 2026-12-16 真机仍不能识别根因：服务先回 onReady、开口后才回
+        // SERVER/NETWORK/LANGUAGE 错误，旧规则把 onReady 当已开始听就
+        // 不再换服务，厂商服务/兜底永远轮不到。
         for (error in listOf(
             SpeechRecognizer.ERROR_SERVER,
             SpeechRecognizer.ERROR_CLIENT,
             SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
             SpeechRecognizer.ERROR_NETWORK,
             SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+            SpeechRecognizer.ERROR_AUDIO
         )) {
             assertTrue(
-                "启动阶段错误 $error 应换下一个已注册服务重试",
-                VoiceRecognitionRules.shouldTryNextService(error, startedListening = false)
+                "错误 $error 应换下一个已注册服务重试（onReady 不算听进去）",
+                VoiceRecognitionRules.shouldTryNextService(
+                    error, hasPartialResult = false,
+                    elapsedSinceReadyMs = 3_000, beganSpeech = true
+                )
             )
             assertFalse(
-                "已开始听后错误 $error 不应自动换服务重录",
-                VoiceRecognitionRules.shouldTryNextService(error, startedListening = true)
+                "已有 partial 文字时错误 $error 不应自动换服务重录丢内容",
+                VoiceRecognitionRules.shouldTryNextService(
+                    error, hasPartialResult = true,
+                    elapsedSinceReadyMs = 3_000, beganSpeech = true
+                )
             )
         }
+        // 正常没听清不换服务；ready 后极快且没开口就 NO_MATCH 是占位服务，换
         assertFalse(
-            "没听清不是服务不可用，不换服务",
             VoiceRecognitionRules.shouldTryNextService(
-                SpeechRecognizer.ERROR_NO_MATCH, startedListening = false
+                SpeechRecognizer.ERROR_NO_MATCH, hasPartialResult = false,
+                elapsedSinceReadyMs = 4_000, beganSpeech = true
+            )
+        )
+        assertTrue(
+            VoiceRecognitionRules.shouldTryNextService(
+                SpeechRecognizer.ERROR_NO_MATCH, hasPartialResult = false,
+                elapsedSinceReadyMs = 300, beganSpeech = false
             )
         )
         assertFalse(
             "没权限换服务也没用",
             VoiceRecognitionRules.shouldTryNextService(
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, startedListening = false
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, hasPartialResult = false
             )
+        )
+        // 系统语音界面 RESULT_* 错误码须转应用内兜底，用户取消(-1/0)不转
+        for (code in 1..5) assertTrue(VoiceRecognitionRules.isSystemUiErrorResult(code))
+        assertFalse(VoiceRecognitionRules.isSystemUiErrorResult(0))
+        assertFalse(VoiceRecognitionRules.isSystemUiErrorResult(-1))
+    }
+
+    @Test
+    fun `识别Intent带calling package 且有离线识别兜底`() {
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue(
+            "缺 EXTRA_CALLING_PACKAGE 部分服务直接回 ERROR_CLIENT",
+            "EXTRA_CALLING_PACKAGE" in helper
+        )
+        assertTrue(
+            "云服务全失败后应试系统离线识别",
+            "createOnDeviceSpeechRecognizer" in helper &&
+                "isOnDeviceRecognitionAvailable" in helper
+        )
+        assertTrue(
+            "逐候选错误须进导出日志，不能再靠猜",
+            "candidateLabel()" in helper && "AppErrorLog.record" in helper
         )
     }
 
@@ -141,7 +182,7 @@ class VoiceRecognitionAvailabilityTest {
         assertTrue(
             "服务忙（还没开始听）应换下一个服务",
             VoiceRecognitionRules.shouldTryNextService(
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY, startedListening = false
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY, hasPartialResult = false
             )
         )
     }

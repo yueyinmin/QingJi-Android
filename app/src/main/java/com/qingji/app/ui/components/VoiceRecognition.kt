@@ -36,9 +36,33 @@ import android.speech.SpeechRecognizer
  */
 object VoiceRecognitionRules {
 
-    /** 还没开始听就失败、换个服务可能成功的错误。 */
-    fun shouldTryNextService(error: Int, startedListening: Boolean): Boolean {
-        if (startedListening) return false
+    /**
+     * 换个服务可能成功的错误。
+     *
+     * 2026-12-16 真机仍不能识别的根因：旧规则把 onReadyForSpeech 当
+     * 「已开始听」就不再换服务，但很多服务（尤其连不上服务端的默认
+     * 服务）是先回 onReady、用户开口后才回 ERROR_SERVER / NETWORK /
+     * LANGUAGE_*。于是第一个服务失败就直接判不可用，厂商服务和系统
+     * 界面兜底永远轮不到。onReady 只说明麦克风开了，不说明服务端通。
+     * 真正不该自动重录的只有已经拿到 partial 文字的情形（用户的话
+     * 已被听进去一半，换服务重录会丢内容）。
+     *
+     * NO_MATCH / SPEECH_TIMEOUT 正常是「听了但没听清」，不换服务；
+     * 但若 onReady 后极快（<1.2 秒）且没检测到说话就回这两个码，
+     * 说明该服务根本没真正采集（部分 ROM 占位服务如此），换下一个。
+     */
+    fun shouldTryNextService(
+        error: Int,
+        hasPartialResult: Boolean,
+        elapsedSinceReadyMs: Long = Long.MAX_VALUE,
+        beganSpeech: Boolean = false
+    ): Boolean {
+        if (hasPartialResult) return false
+        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+        ) {
+            return !beganSpeech && elapsedSinceReadyMs in 0 until 1_200L
+        }
         return error == SpeechRecognizer.ERROR_CLIENT ||
             error == SpeechRecognizer.ERROR_SERVER ||
             error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
@@ -47,8 +71,12 @@ object VoiceRecognitionRules {
             error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
             error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
             error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ||
-            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+            error == SpeechRecognizer.ERROR_AUDIO
     }
+
+    /** 系统语音界面返回的 RecognizerIntent.RESULT_* 错误码（1..5），应转应用内识别兜底。 */
+    fun isSystemUiErrorResult(resultCode: Int): Boolean = resultCode in 1..5
 
     /** 语言类错误：去掉指定语言、用服务默认语言重试。 */
     fun isLanguageError(error: Int): Boolean =
@@ -116,9 +144,14 @@ fun recognitionServiceCandidates(context: Context): List<ComponentName?> {
         .map { it?.let(ComponentName::unflattenFromString) }
 }
 
-/** 应用内识别 Intent；language 为 null 时不指定语言，用服务默认语言。 */
-fun inAppVoiceIntent(language: String?, partialResults: Boolean): Intent =
+/**
+ * 应用内识别 Intent；language 为 null 时不指定语言，用服务默认语言。
+ * 必须带 EXTRA_CALLING_PACKAGE：部分厂商/Google 识别服务没有它会
+ * 直接回 ERROR_CLIENT，表现为授权了也识别不了。
+ */
+fun inAppVoiceIntent(callingPackage: String, language: String?, partialResults: Boolean): Intent =
     Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, callingPackage)
         putExtra(
             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
@@ -153,11 +186,20 @@ class InAppVoiceRecognizer(
 ) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
-    private var candidates: List<ComponentName?> = emptyList()
+    // 候选：已注册服务依次尝试，全部失败后最后试系统离线识别
+    // （Android 12+ createOnDeviceSpeechRecognizer，云服务连不上时
+    // 本地语言包可能可用；没装语言包会回语言错误再判不可用）。
+    private sealed interface Candidate {
+        data class Service(val component: ComponentName?) : Candidate
+        data object OnDevice : Candidate
+    }
+    private var candidates: List<Candidate> = emptyList()
     private var candidateIndex = 0
     private var language: String? = "zh-CN"
     private var partialResults = true
-    private var startedListening = false
+    private var readyAtMs = 0L
+    private var beganSpeech = false
+    private var hasPartialResult = false
     private var destroyed = false
     private var active = false
     private var generation = 0
@@ -169,19 +211,35 @@ class InAppVoiceRecognizer(
         this.language = language
         this.partialResults = partialResults
         candidates = recognitionServiceCandidates(appContext)
+            .map { Candidate.Service(it) } +
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }
+                    .getOrDefault(false)
+            ) listOf(Candidate.OnDevice) else emptyList()
         candidateIndex = 0
         startCurrent()
     }
 
+    private fun candidateLabel(): String = when (val c = candidates.getOrNull(candidateIndex)) {
+        is Candidate.Service -> c.component?.flattenToShortString() ?: "系统默认服务"
+        Candidate.OnDevice -> "系统离线识别"
+        null -> "无候选"
+    }
+
     private fun startCurrent() {
-        startedListening = false
+        readyAtMs = 0L
+        beganSpeech = false
+        hasPartialResult = false
         destroyRecognizerSafely()
-        val component = candidates.getOrNull(candidateIndex)
+        val candidate = candidates.getOrNull(candidateIndex)
         val created = runCatching {
-            if (component == null) {
-                SpeechRecognizer.createSpeechRecognizer(appContext)
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(appContext, component)
+            when (candidate) {
+                is Candidate.Service -> candidate.component?.let {
+                    SpeechRecognizer.createSpeechRecognizer(appContext, it)
+                } ?: SpeechRecognizer.createSpeechRecognizer(appContext)
+                Candidate.OnDevice ->
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+                null -> null
             }
         }.getOrNull()
         if (created == null) {
@@ -192,7 +250,9 @@ class InAppVoiceRecognizer(
         val gen = ++generation
         runCatching {
             created.setRecognitionListener(listenerFor(gen))
-            created.startListening(inAppVoiceIntent(language, partialResults))
+            created.startListening(
+                inAppVoiceIntent(appContext.packageName, language, partialResults)
+            )
         }.onFailure { tryNextOrUnavailable(SpeechRecognizer.ERROR_CLIENT) }
     }
 
@@ -227,7 +287,11 @@ class InAppVoiceRecognizer(
             } else {
                 active = false
                 destroyRecognizerSafely()
-                com.qingji.app.util.AppErrorLog.record("语音识别", "全部服务失败，错误码 $error", null)
+                com.qingji.app.util.AppErrorLog.record(
+                    "语音识别",
+                    "全部候选失败，最后 ${candidateLabel()} 错误码 $error 语言 ${language ?: "默认"}",
+                    null
+                )
                 onUnavailable(error)
             }
         }
@@ -236,12 +300,13 @@ class InAppVoiceRecognizer(
     private fun listenerFor(gen: Int) = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
             if (gen != generation) return
-            startedListening = true
+            // onReady 只代表麦克风开了，不代表服务端通，不能据此放弃换服务
+            readyAtMs = android.os.SystemClock.elapsedRealtime()
             onReady()
         }
 
         override fun onBeginningOfSpeech() {
-            if (gen == generation) startedListening = true
+            if (gen == generation) beganSpeech = true
         }
 
         override fun onRmsChanged(rmsdB: Float) {}
@@ -251,11 +316,23 @@ class InAppVoiceRecognizer(
         override fun onError(error: Int) {
             // 已切到下一个服务的旧回调直接丢弃，别误触发再切一次/兜底界面
             if (destroyed || gen != generation) return
-            if (VoiceRecognitionRules.shouldTryNextService(error, startedListening)) {
+            val elapsed = if (readyAtMs == 0L) Long.MAX_VALUE
+                else android.os.SystemClock.elapsedRealtime() - readyAtMs
+            // 逐候选记日志（不记识别文字）：下次真机失败能从导出日志
+            // 看清是哪个服务、什么阶段、什么错误码，不再靠猜。
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别",
+                "${candidateLabel()} 错误码 $error ready后 ${elapsed}ms " +
+                    "已开口=$beganSpeech 已有partial=$hasPartialResult 语言=${language ?: "默认"}",
+                null
+            )
+            if (VoiceRecognitionRules.shouldTryNextService(
+                    error, hasPartialResult, elapsed, beganSpeech
+                )
+            ) {
                 tryNextOrUnavailable(error)
             } else {
                 active = false
-                com.qingji.app.util.AppErrorLog.record("语音识别", "错误码 $error", null)
                 onError(error)
             }
         }
@@ -275,7 +352,10 @@ class InAppVoiceRecognizer(
             val text = partialResultsBundle
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
-            if (!text.isNullOrEmpty()) onPartial(text)
+            if (!text.isNullOrEmpty()) {
+                hasPartialResult = true
+                onPartial(text)
+            }
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) {}

@@ -147,6 +147,12 @@ fun VoiceRecordScreen(
         if (!text.isNullOrBlank()) {
             recognizedText = text
             errorText = ""
+        } else if (VoiceRecognitionRules.isSystemUiErrorResult(result.resultCode)) {
+            // 系统语音界面内部失败：明说并记日志，不再静默无反应
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别", "语音记录系统语音界面返回错误码 ${result.resultCode}", null
+            )
+            errorText = sNow("系统语音服务没识别成功，可以直接在下面手打")
         } else if (result.resultCode == android.app.Activity.RESULT_OK) {
             errorText = sNow("没听清，可以直接在下面手打")
         }

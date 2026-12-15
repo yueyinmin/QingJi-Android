@@ -1125,6 +1125,7 @@ private val EN: Map<String, String> = mapOf(
     "碳水(g)" to "Carbs (g)",
     "系统将自动计算总卡路里" to "Total calories will be calculated automatically",
     "系统语音服务连不上，可以直接在下面手打" to "Can't connect to the system voice service. You can type below instead.",
+    "系统语音服务没识别成功，可以直接在下面手打" to "The system voice service couldn't recognize that. You can type below instead.",
     "约 " to "About ",
     "组成明细" to "Breakdown",
     "脂肪 g" to "Fat (g)",

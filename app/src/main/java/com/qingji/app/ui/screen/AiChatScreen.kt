@@ -138,7 +138,17 @@ fun AiChatScreen(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         voiceHint = null
-        if (result.resultCode == Activity.RESULT_OK) {
+        if (VoiceRecognitionRules.isSystemUiErrorResult(result.resultCode)) {
+            // 系统语音界面内部失败（连不上/不支持语言等 RESULT_* 错误码）：
+            // 旧代码只认 RESULT_OK，失败就静默清提示，用户只看到「没反应」。
+            // 转应用内识别逐个试已注册服务+离线识别，权限按需申请。
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别", "AI管家系统语音界面返回错误码 ${result.resultCode}，转应用内识别", null
+            )
+            if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            ) startInAppVoice() else showMicRationale = true
+        } else if (result.resultCode == Activity.RESULT_OK) {
             val text = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
