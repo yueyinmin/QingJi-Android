@@ -452,7 +452,8 @@ class HealthConnectHistoryImportSyncTest {
 
         assertEquals(3, client.calls.size)
         client.calls.forEach { call ->
-            assertEquals(today.minusDays(6), call.from)
+            // 读取窗口比近 7 天块起点早一天，覆盖跨午夜睡眠（startTime 在前一天）。
+            assertEquals(today.minusDays(7), call.from)
             assertEquals(today, call.to)
         }
         // 回填进度推进不能把已有游标弄丢。
