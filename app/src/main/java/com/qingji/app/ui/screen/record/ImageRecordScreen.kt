@@ -34,8 +34,8 @@ import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogPropertiesFieldDefaults
-import androidx.compose.material3.Text
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
