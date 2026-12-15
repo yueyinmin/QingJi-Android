@@ -194,23 +194,6 @@ fun WaterCup(
     LaunchedEffect(waveActive) {
         if (waveActive) {
             while (isActive) {
-                val remaining = (1f - bubblePhase.value).coerceIn(0f, 1f)
-                bubblePhase.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = (12000 * remaining).toInt().coerceAtLeast(1),
-                        easing = LinearEasing
-                    )
-                )
-                bubblePhase.snapTo(0f)
-            }
-        } else {
-            bubblePhase.stop()
-        }
-    }
-    LaunchedEffect(waveActive) {
-        if (waveActive) {
-            while (isActive) {
                 // 暂停后从冻结相位续跑到 1，不跳回起点；归零靠整数周期保证无缝。
                 val remaining = (1f - wavePhase.value).coerceIn(0f, 1f)
                 wavePhase.animateTo(

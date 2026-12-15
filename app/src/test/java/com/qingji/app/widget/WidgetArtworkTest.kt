@@ -45,8 +45,8 @@ class WidgetArtworkTest {
         listOf(0f, 0.5f, 1f).forEach { level ->
             val bmp = WidgetArtwork.waterCup(
                 156, 380, level,
-                Color.parseColor("#9FC9DA"), Color.parseColor("#7EC8E3"),
-                Color.parseColor("#AEDCEC"), Color.parseColor("#E6F4FA")
+                Color.parseColor("#BCDCEA"), Color.parseColor("#97D3EE"),
+                Color.parseColor("#C7EAF6"), Color.parseColor("#E6F4FA")
             )
             assertEquals(156, bmp.width); assertEquals(380, bmp.height)
             bmp.recycle()

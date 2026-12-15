@@ -248,9 +248,9 @@ val NormalGreen: Color get() = Success
  */
 object MultiColor {
     // 喝水：杯壁 / 水体 / 水面 / 数字
-    val WaterOutline = Color(0xFF9FC9DA)
-    val WaterFill = Color(0xFF7EC8E3)
-    val WaterSurface = Color(0xFFAEDCEC)
+    val WaterOutline = Color(0xFFBCDCEA)
+    val WaterFill = Color(0xFF97D3EE)
+    val WaterSurface = Color(0xFFC7EAF6)
     val WaterText = Color(0xFF3FA9C9)
 
     // 断食 / 连续天数：橙

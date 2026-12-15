@@ -731,9 +731,9 @@ private fun bodyFatSourceLabel(source: String) = when (source) {
 private fun waterCupBitmap(level: Float): android.graphics.Bitmap =
     WidgetArtwork.waterCup(
         widthPx = 156, heightPx = 380, level = level,
-        outline = android.graphics.Color.parseColor("#9FC9DA"),
-        fill = android.graphics.Color.parseColor("#7EC8E3"),
-        surface = android.graphics.Color.parseColor("#AEDCEC"),
+        outline = android.graphics.Color.parseColor("#BCDCEA"),
+        fill = android.graphics.Color.parseColor("#97D3EE"),
+        surface = android.graphics.Color.parseColor("#C7EAF6"),
         bubbleTint = android.graphics.Color.parseColor("#E6F4FA")
     )
 
