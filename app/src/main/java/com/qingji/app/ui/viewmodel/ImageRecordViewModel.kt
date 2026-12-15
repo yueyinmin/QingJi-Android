@@ -47,6 +47,8 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         base64Images, date, requestId, userHint, mealType, taskId, reSplit, beforeAfter
     )
 
+    suspend fun historyPhotos(): List<String> = repo.recentMealPhotoPaths()
+
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(
         logs: List<FoodLog>,

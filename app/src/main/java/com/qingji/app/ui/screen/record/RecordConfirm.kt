@@ -125,7 +125,10 @@ data class EditableItem(
     /** 初次识别营养来源：catalog / estimate / label。 */
     val nutritionSource: String = "estimate",
     /** 营养字段缺失，界面显示待补，保存门禁仍按当前值校验。 */
-    val nutritionUnknown: Boolean = false
+    val nutritionUnknown: Boolean = false,
+    /** 量词（piece/bowl/cup/plate/pack/serving）与每单位克数，AI 给、本地校验；空 = 只按克。 */
+    val unit: String = "",
+    val gramsPerUnit: Double = 0.0
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -143,7 +146,9 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         amountText = it.amountText,
         aiName = it.name,
         nutritionSource = it.nutritionSource,
-        nutritionUnknown = it.nutritionUnknown
+        nutritionUnknown = it.nutritionUnknown,
+        unit = it.unit,
+        gramsPerUnit = it.gramsPerUnit
     )
 }
 
@@ -792,6 +797,39 @@ private fun EditableFoodRow(
         if (item.nutritionUnknown) {
             Spacer(Modifier.height(2.dp))
             Text(s("营养字段未给全 · 请核对"), fontSize = 11.sp, color = TextSecondary)
+        }
+
+        // 份量抽屉：按个/碗/份或按克改，复用自绘键盘，不弹系统键盘。
+        Spacer(Modifier.height(8.dp))
+        var showPortionSheet by remember { mutableStateOf(false) }
+        val gramsNow = item.grams.toDoubleOrNull() ?: 0.0
+        val portionLabel = if (item.unit.isNotBlank() && item.gramsPerUnit > 0) {
+            val count = PortionRules.countForGrams(gramsNow, item.gramsPerUnit)
+            val countText = if (count == count.toInt().toDouble()) count.toInt().toString() else count.toString()
+            countText + s(com.qingji.app.ui.components.portionUnitLabel(item.unit)) + " · " +
+                gramsNow.toInt() + s(" 克")
+        } else gramsNow.toInt().toString() + s(" 克")
+        Box(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                .background(QingJiGreenLight).clickable { showPortionSheet = true }
+                .padding(vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(s("调整份量") + "（" + portionLabel + "）", fontSize = 13.sp, color = QingJiGreenDark)
+        }
+        if (showPortionSheet) {
+            com.qingji.app.ui.components.PortionEditSheet(
+                title = item.name,
+                unit = item.unit,
+                gramsPerUnit = item.gramsPerUnit,
+                initialGrams = gramsNow,
+                kcalAtInitial = item.kcal.toDoubleOrNull() ?: 0.0,
+                onDismiss = { showPortionSheet = false },
+                onConfirm = { newGrams ->
+                    onGramsChange(oneDecimal(newGrams))
+                    showPortionSheet = false
+                }
+            )
         }
 
         // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份

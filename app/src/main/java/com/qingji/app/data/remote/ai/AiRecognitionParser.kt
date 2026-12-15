@@ -5,6 +5,7 @@ import com.qingji.app.data.remote.AiFoodItem
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.domain.AiResultRules
 import com.qingji.app.domain.MealRules
+import com.qingji.app.domain.PortionRules
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,6 +73,10 @@ object AiRecognitionParser {
                 notes.add("「$name」重复出现，已只保留一条")
                 continue
             }
+            val (unit, unitCount, gramsPerUnit) = PortionRules.saneUnit(
+                item.optString("unit", ""), item.optDouble("unit_count", 0.0),
+                item.optDouble("grams_per_unit", 0.0), grams
+            )
             items.add(
                 AiFoodItem(
                     name = name,
@@ -83,7 +88,8 @@ object AiRecognitionParser {
                     fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0)),
                     confidence = confidence,
                     nutritionSource = nutritionSource,
-                    nutritionUnknown = nutritionUnknown
+                    nutritionUnknown = nutritionUnknown,
+                    unit = unit, unitCount = unitCount, gramsPerUnit = gramsPerUnit
                 )
             )
         }

@@ -369,6 +369,10 @@ class QingJiRepository(
     fun observeMealSummary(date: LocalDate): Flow<List<MealSummary>> = db.foodLogDao().observeMealSummary(date)
     fun observeFoodLogs(date: LocalDate): Flow<List<FoodLog>> = db.foodLogDao().observeByDate(date)
 
+    /** 相机历史：已保存餐食照片（去重、最近 30 张），文件已不存在的过滤掉。 */
+    suspend fun recentMealPhotoPaths(): List<String> =
+        db.foodLogDao().recentImagePaths().filter { java.io.File(it).exists() }
+
     /**
      * 阶段 H：一段日期内的饮食记录，供综合健康报告统计「记录完整度 / 蛋白达标天数」。
      * 只读、不分餐次，聚合放在规则层做，SQL 里不堆统计。

@@ -24,7 +24,11 @@ data class AiFoodItem(
     /** catalog=命中本地食物库；estimate=AI 估算；label=包装标签。 */
     val nutritionSource: String = "estimate",
     /** true = 模型未给出完整营养字段，值只是占位，需用户核对。 */
-    val nutritionUnknown: Boolean = false
+    val nutritionUnknown: Boolean = false,
+    /** 量词枚举 piece/bowl/cup/plate/pack/serving，空 = 只按克。AI 给、本地校验。 */
+    val unit: String = "",
+    val unitCount: Double = 0.0,
+    val gramsPerUnit: Double = 0.0
 )
 
 /** 一次识别的完整结果。 */

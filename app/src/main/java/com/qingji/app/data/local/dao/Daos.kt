@@ -199,6 +199,13 @@ interface FoodLogDao {
     @Query("SELECT * FROM food_log WHERE date = :date AND mealType = :mealType")
     suspend fun findByMeal(date: LocalDate, mealType: String): List<FoodLog>
 
+    /** 相机历史抽屉：已保存餐食照片去重、最近优先。只选不删，删照片去对应记录。 */
+    @Query(
+        "SELECT imagePath FROM food_log WHERE imagePath IS NOT NULL AND imagePath != '' " +
+        "GROUP BY imagePath ORDER BY MAX(createdAt) DESC LIMIT 30"
+    )
+    suspend fun recentImagePaths(): List<String>
+
     /** A2 图片引用检查：还有几条记录引用这张图。 */
     @Query("SELECT COUNT(*) FROM food_log WHERE imagePath = :path")
     suspend fun countByImagePath(path: String): Int

@@ -23,7 +23,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogPropertiesFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -106,6 +117,9 @@ fun ImageRecordScreen(
     val photos = remember { mutableStateListOf<ImageRecorder.ImageResult>() }
     var pendingPhotos by remember { mutableStateOf(0) }
     var cameraError by remember { mutableStateOf("") }
+    var showHistory by remember { mutableStateOf(false) }
+    var historyPaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    val selectedHistory = remember { mutableStateListOf<String>() }
     var previewUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var imageInfo by remember { mutableStateOf<ImageRecorder.ImageResult?>(null) }
     var isLoading by remember { mutableStateOf(false) }
@@ -555,6 +569,24 @@ fun ImageRecordScreen(
     }
 
     if (showCamera) {
+        // 全屏 Dialog 盖住 Scaffold 的状态栏内边距：取景铺到状态栏底下，
+        // 不再白底状态栏切一刀；状态栏透明、白字。
+        Dialog(
+            onDismissRequest = { if (cameraFromPage) showCamera = false else onBack() },
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            val dialogView = androidx.compose.ui.platform.LocalView.current
+            androidx.compose.runtime.SideEffect {
+                val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+                window?.let {
+                    it.statusBarColor = android.graphics.Color.TRANSPARENT
+                    it.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    androidx.core.view.WindowInsetsControllerCompat(it, it.decorView).apply {
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
+                }
+            }
         InAppCamera(
             createOutputFile = { ImageRecorder.createTempFile(context) },
             onCaptured = { file ->
@@ -580,11 +612,18 @@ fun ImageRecordScreen(
                     // 顶部：关闭 + 餐次 + 日期时间（记到哪餐/哪天在相机里选好，不回页面再选）
                     Column(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)))
                             .statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            ScanRoundButton("×") { if (cameraFromPage) showCamera = false else onBack() }
-                            Box(Modifier.size(52.dp))
+                            ScanIconButton(Icons.Filled.Close, s("关闭")) {
+                                if (cameraFromPage) showCamera = false else onBack()
+                            }
+                            ScanIconButton(Icons.Filled.History, s("拍照历史")) {
+                                scope.launch { historyPaths = vm.historyPhotos() }
+                                selectedHistory.clear()
+                                showHistory = true
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -594,9 +633,9 @@ fun ImageRecordScreen(
                                     Modifier.clip(RoundedCornerShape(10.dp))
                                         .background(if (selected) QingJiGreen else Color.Black.copy(alpha = 0.55f))
                                         .clickable { mealType = type }
-                                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                                        .padding(horizontal = 11.dp, vertical = 6.dp)
                                 ) {
-                                    Text(s(MealRules.label(type)).take(1), color = Color.White, fontSize = 14.sp)
+                                    Text(s(MealRules.label(type)).take(1), color = Color.White, fontSize = 13.sp)
                                 }
                             }
                             val timeText = remember(recordDate) {
@@ -609,8 +648,8 @@ fun ImageRecordScreen(
                                 Modifier.clip(RoundedCornerShape(10.dp))
                                     .background(Color.Black.copy(alpha = 0.55f))
                                     .clickable { showDatePicker = true }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                            ) { Text(timeText, color = Color.White, fontSize = 14.sp) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) { Text(timeText, color = Color.White, fontSize = 13.sp) }
                         }
                     }
 
@@ -629,14 +668,15 @@ fun ImageRecordScreen(
                             Text(s("将条码对准取景框"), color = Color.White, fontSize = 14.sp,
                                 modifier = Modifier.align(Alignment.CenterHorizontally))
                             Spacer(Modifier.height(10.dp))
-                        } else {
+                        } else if (photos.isNotEmpty() || pendingPhotos > 0 || scanMode == ScanMode.BEFORE_AFTER) {
+                            // 没照片时整条托盘隐藏：不摆空框、不摆灰掉的开始识别。
                             Row(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                     .background(Color.Black.copy(alpha = 0.45f)).padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val limit = if (scanMode == ScanMode.BEFORE_AFTER)
-                                    InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS else InAppCameraRules.MAX_SCAN_PHOTOS
+                                    InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS else photos.size
                                 for (index in 0 until limit) {
                                     val photo = photos.getOrNull(index)
                                     Box(Modifier.size(56.dp)) {
@@ -679,6 +719,13 @@ fun ImageRecordScreen(
                                         }
                                     }
                                     Spacer(Modifier.width(8.dp))
+                                }
+                                if (scanMode == ScanMode.PHOTO) {
+                                    Text(
+                                        s("已拍 ") + photos.size + s(" 张 · 还可拍 ") +
+                                            (InAppCameraRules.MAX_SCAN_PHOTOS - photos.size) + s(" 张"),
+                                        color = Color.White, fontSize = 12.sp
+                                    )
                                 }
                                 Spacer(Modifier.weight(1f))
                                 val canStart = photos.isNotEmpty() && pendingPhotos == 0 &&
@@ -734,8 +781,11 @@ fun ImageRecordScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (hasFlash) {
-                                ScanRoundButton(if (flashOn) s("闪光开") else s("闪光关")) { toggleFlash() }
-                            } else Box(Modifier.size(52.dp))
+                                ScanIconButton(
+                                    if (flashOn) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                                    if (flashOn) s("闪光开") else s("闪光关")
+                                ) { toggleFlash() }
+                            } else Box(Modifier.size(44.dp))
                             Box(
                                 Modifier.size(76.dp).clip(CircleShape)
                                     .border(4.dp, Color.White, CircleShape)
@@ -752,12 +802,85 @@ fun ImageRecordScreen(
                                 Box(Modifier.fillMaxSize().clip(CircleShape)
                                     .background(if (capturing) Color.Gray else Color.White))
                             }
-                            ScanRoundButton(s("相册")) { pickImage.launch("image/*") }
+                            ScanIconButton(Icons.Filled.PhotoLibrary, s("相册")) { pickImage.launch("image/*") }
+                        }
+                    }
+
+                    // 历史抽屉：已保存餐食照片，只选不删（删照片去对应记录，免得记录缺图）。
+                    if (showHistory) {
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                                .background(CardWhite)
+                                .navigationBarsPadding().padding(16.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(s("拍照历史"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(s("完成"), fontSize = 14.sp, color = QingJiGreenDark,
+                                    modifier = Modifier.clickable { showHistory = false }.padding(6.dp))
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            if (historyPaths.isEmpty()) {
+                                Text(s("还没有保存过的餐食照片"), fontSize = 13.sp, color = TextSecondary)
+                            } else {
+                                val limit = if (scanMode == ScanMode.BEFORE_AFTER)
+                                    InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS else InAppCameraRules.MAX_SCAN_PHOTOS
+                                historyPaths.chunked(3).take(4).forEach { rowPaths ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        rowPaths.forEach { path ->
+                                            val selected = path in selectedHistory
+                                            Box(
+                                                Modifier.weight(1f).height(84.dp).clip(RoundedCornerShape(10.dp))
+                                                    .clickable {
+                                                        if (selected) selectedHistory.remove(path)
+                                                        else if (photos.size + selectedHistory.size < limit) {
+                                                            selectedHistory.add(path)
+                                                        }
+                                                    }
+                                            ) {
+                                                AsyncImage(
+                                                    model = java.io.File(path),
+                                                    contentDescription = s("拍照历史"),
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                                if (selected) {
+                                                    Text(
+                                                        s("已选"), color = Color.White, fontSize = 11.sp,
+                                                        modifier = Modifier.align(Alignment.TopEnd)
+                                                            .background(QingJiGreen, RoundedCornerShape(8.dp))
+                                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        repeat(3 - rowPaths.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(if (selectedHistory.isEmpty()) QingJiGreenLight else QingJiGreen)
+                                    .clickable(enabled = selectedHistory.isNotEmpty()) {
+                                        selectedHistory.toList().forEach { handleFile(java.io.File(it)) }
+                                        selectedHistory.clear()
+                                        showHistory = false
+                                    }
+                                    .padding(vertical = 13.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(s("添加到本次"), color = Color.White, fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
             }
         )
+        }
     }
 
     // v3.5.0：日期/时/分三列滚轮（复用运动模块组件，最多回看最近 7 天）
@@ -774,10 +897,10 @@ fun ImageRecordScreen(
 private enum class ScanMode { PHOTO, BEFORE_AFTER, BARCODE }
 
 @androidx.compose.runtime.Composable
-private fun ScanRoundButton(text: String, onClick: () -> Unit) {
+private fun ScanIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
-        modifier = Modifier.size(52.dp).clip(CircleShape)
+        modifier = Modifier.size(44.dp).clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.55f)).clickable { onClick() },
         contentAlignment = Alignment.Center
-    ) { Text(text, color = Color.White, fontSize = if (text.length > 2) 11.sp else 18.sp) }
+    ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }

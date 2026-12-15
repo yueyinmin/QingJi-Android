@@ -28,6 +28,7 @@ object AiPrompts {
 6. confidence 是对「菜名+份量」的整体信心：0.85~1 高可信，0.60~0.84 中可信（标记估算），<0.60 低可信（advice 说明哪条不确定）；看不清/被遮挡/份量拿不准降到 0.5 以下。
 7. nutrition_source 只许填 "estimate" 或 "label"（用户明确给出包装标签数值时）。不要填 "catalog"：是否命中本地食物库由 App 本地判定，你无法自证。
 8. amount_text 填用户原始说法；total_kcal 等于各条 kcal 之和。
+9. 每条必须给 unit / unit_count / grams_per_unit：unit 只能从 piece（个：馒头、面包、包子、煎饺、鸡蛋、油条等可数食物）、bowl（碗：面条、水饺、米饭、粥、汤）、cup（杯：牛奶、豆浆、饮料）、plate（盘：一盘炒菜）、pack（包/袋：薯片、方便面等整包）、serving（份：拿不准量词时的兜底）里选，不许自创量词；unit_count 是有几个/几碗，grams_per_unit 是每个/每碗约多少克，必须满足 unit_count × grams_per_unit ≈ grams（误差不超过 10%）。用户明确给了重量（如 200g）时 unit 填 serving、unit_count 填 1、grams_per_unit 填 grams。
 
 【输出要求】
 9. 只输出 JSON，不要解释文字，不要 markdown 代码块。
@@ -38,6 +39,7 @@ object AiPrompts {
 { "meal_type": "breakfast|lunch|dinner|snack",
   "items": [{ "name": "", "amount_text": "", "grams": 0, "kcal": 0,
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
+              "unit": "piece|bowl|cup|plate|pack|serving", "unit_count": 0, "grams_per_unit": 0,
               "nutrition_source": "estimate|label" }],
   "total_kcal": 0, "advice": "", "need_clarify": false }
 """.trimIndent()

@@ -865,16 +865,18 @@ private fun FoodLogEditDialog(
     onSave: (FoodLog) -> Unit
 ) {
     var name by remember { mutableStateOf(log.foodName) }
-    var gramsText by remember { mutableStateOf(if (log.grams > 0) log.grams.toInt().toString() else "") }
-    val newGrams = gramsText.toDoubleOrNull()
-    val ratio = if (log.grams > 0 && newGrams != null && newGrams > 0) newGrams / log.grams else 1.0
-
-    com.qingji.app.ui.components.AppDialog(
+    // 份量抽屉（与识别结果共用）：按份/按克切换 + 自绘键盘，不再居中弹窗弹系统键盘。
+    // 记录只存总克数、不存个数，所以这里 1 份 = 当前克数。
+    com.qingji.app.ui.components.PortionEditSheet(
         title = if (verifying) s("核对这道菜") else s("修改这道菜"),
-        confirmText = if (verifying) s("确认无误") else s("保存"),
-        confirmEnabled = name.isNotBlank() && newGrams != null && newGrams > 0,
-        onConfirm = {
-            val g = newGrams ?: return@AppDialog
+        unit = "",
+        gramsPerUnit = 0.0,
+        initialGrams = if (log.grams > 0) log.grams else 100.0,
+        kcalAtInitial = log.kcal,
+        onDismiss = onDismiss,
+        onConfirm = { g ->
+            if (name.isBlank()) return@PortionEditSheet
+            val ratio = if (log.grams > 0) g / log.grams else 1.0
             onSave(
                 log.copy(
                     foodName = name.trim(),
@@ -890,44 +892,28 @@ private fun FoodLogEditDialog(
                 )
             )
         },
-        onDismiss = onDismiss
-    ) {
-        Column {
-            if (verifying) {
+        extraContent = {
+            Column {
+                if (verifying) {
+                    Text(
+                        text = s("AI 对这道菜把握不大，请确认名称和实际份量。"),
+                        fontSize = 12.sp, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                LabeledTextField(
+                    label = s("食物名称"),
+                    value = name,
+                    onValueChange = { name = it }
+                )
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = s("AI 对这道菜把握不大，请确认名称和实际份量。"),
-                    fontSize = 12.sp,
-                    color = TextSecondary
+                    text = if (log.grams > 0) s("营养素按份量比例自动换算，不用手改。")
+                    else s("原记录没有份量，营养数值保持不变。"),
+                    fontSize = 11.sp, color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
             }
-            LabeledTextField(
-                label = s("食物名称"),
-                value = name,
-                onValueChange = { name = it }
-            )
-            Spacer(Modifier.height(10.dp))
-            LabeledTextField(
-                label = s("份量（g）"),
-                value = gramsText,
-                onValueChange = { gramsText = it },
-                decimalOnly = true
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = s("热量 ") + (log.kcal * ratio).toInt() + s(" 千卡 · 蛋白 ") +
-                    (log.proteinG * ratio).toInt() + s("g · 碳水 ") +
-                    (log.carbG * ratio).toInt() + s("g · 脂肪 ") +
-                    (log.fatG * ratio).toInt() + "g",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-            Text(
-                text = if (log.grams > 0) s("营养素按份量比例自动换算，不用手改。")
-                else s("原记录没有份量，营养数值保持不变。"),
-                fontSize = 11.sp,
-                color = TextSecondary
-            )
         }
-    }
+    )
 }

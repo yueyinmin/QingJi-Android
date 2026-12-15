@@ -92,6 +92,25 @@ class InAppCameraTest {
     }
 
     @Test
+    fun `相机沉浸状态栏图标按钮空托盘隐藏有历史`() {
+        fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
+        val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
+        // 状态栏透明白字、全屏 Dialog 盖住 Scaffold 内边距
+        assertTrue(screen.contains("decorFitsSystemWindows = false"))
+        assertTrue(screen.contains("isAppearanceLightStatusBars = false"))
+        // 相机按钮用图标不用文字
+        assertTrue(screen.contains("Icons.Filled.Close"))
+        assertTrue(screen.contains("Icons.Filled.History"))
+        assertTrue(screen.contains("Icons.Filled.FlashOn"))
+        assertTrue(screen.contains("Icons.Filled.PhotoLibrary"))
+        assertTrue(!screen.contains("ScanRoundButton"))
+        // 没照片不摆空框托盘；历史抽屉只选已保存餐食照片
+        assertTrue(screen.contains("photos.isNotEmpty() || pendingPhotos > 0"))
+        assertTrue(screen.contains("vm.historyPhotos()"))
+        assertTrue(screen.contains("添加到本次"))
+    }
+
+    @Test
     fun `等文件落盘完整才放行`() = runBlocking {
         val f = File.createTempFile("camera", ".jpg")
         try {
