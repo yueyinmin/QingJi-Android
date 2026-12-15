@@ -133,7 +133,7 @@ class ExerciseEntryRoutingTest {
         assertTrue("待核对芯片点击后应进明细", cards.contains("lowConfidence") && cards.contains("onOpenDetail()"))
 
         val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
-        assertTrue("明细页应提供可点击的核对入口", detail.contains("待核对 · 点击核对"))
+        assertTrue("明细页待核对整行进核对", detail.contains("needsVerify") && detail.contains("onVerify(log)"))
         assertTrue("明细页应可直接修改条目", detail.contains("修改这道菜"))
         val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
         assertTrue("重新识别参数应带入 user 消息", repo.contains("用户确认的口味与做法") && repo.contains("AiMessage.user(userText)"))
