@@ -180,6 +180,10 @@ class InAppCameraTest {
         assertTrue(screen.contains("FLAG_TRANSLUCENT_STATUS"))
         assertTrue(screen.contains("DisposableEffect(dialogView)"))
         assertTrue(!screen.contains("it.setLayout("))
+        // 主题色只用选中态与开始识别；条码框白、快门保持白色。
+        assertTrue(screen.contains("if (scanMode == mode) QingJiGreen"))
+        assertTrue(screen.contains(".border(2.dp, Color.White, RoundedCornerShape(16.dp))"))
+        assertTrue(screen.contains(".border(4.dp, Color.White, CircleShape)"))
     }
 
     @Test

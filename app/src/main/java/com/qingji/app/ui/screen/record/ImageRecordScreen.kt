@@ -709,7 +709,7 @@ fun ImageRecordScreen(
                         Box(
                             Modifier.align(Alignment.Center).offset(y = (-32).dp)
                                 .fillMaxWidth(0.78f).height(170.dp)
-                                .border(2.dp, QingJiGreen, RoundedCornerShape(16.dp))
+                                .border(2.dp, Color.White, RoundedCornerShape(16.dp))
                         )
                     }
 
@@ -819,7 +819,7 @@ fun ImageRecordScreen(
                             ).forEach { (mode, label) ->
                                 Box(
                                     Modifier.clip(RoundedCornerShape(20.dp))
-                                        .background(if (scanMode == mode) Color.White.copy(alpha = 0.28f) else Color.Transparent)
+                                        .background(if (scanMode == mode) QingJiGreen else Color.Transparent)
                                         .clickable {
                                             scanMode = mode
                                             cameraError = ""
