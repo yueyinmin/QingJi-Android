@@ -146,4 +146,85 @@ class ImageRecorderTest {
         val result = ImageRecorder.compressFileToBase64(app, source, archive = false)
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun `留档图比上传图更小且长边封顶800`() = runBlocking {
+        val source = File.createTempFile("food-src", ".jpg").apply {
+            writeBytes(jpegWithExifMarker())
+            deleteOnExit()
+        }
+        val result = ImageRecorder.compressFileToBase64(app, source, archive = true).getOrThrow()
+        // 上传识别图仍是 1024，不牺牲识别质量
+        assertEquals(1024, result.width)
+        val archived = File(result.path)
+        assertTrue(archived.exists())
+        assertEquals(archived.length().toInt(), result.archiveBytes)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(result.path, bounds)
+        assertEquals(ImageRecorder.ARCHIVE_MAX_EDGE, bounds.outWidth)
+        assertEquals(400, bounds.outHeight)
+        archived.delete()
+    }
+
+    @Test
+    fun `临时原图与历史大图判定`() {
+        assertTrue(ImageRecorder.isLeakedTempImage("src_123.jpg"))
+        assertTrue(ImageRecorder.isLeakedTempImage("camera_123.jpg"))
+        assertFalse(ImageRecorder.isLeakedTempImage("food_123.jpg"))
+        assertTrue(
+            ImageRecorder.shouldRecompressStoredImage(
+                "diary_1.jpg", ImageRecorder.RECOMPRESS_THRESHOLD_BYTES + 1
+            )
+        )
+        assertFalse(
+            ImageRecorder.shouldRecompressStoredImage(
+                "food_1.jpg", ImageRecorder.RECOMPRESS_THRESHOLD_BYTES
+            )
+        )
+        // 临时原图走删除，不走重压
+        assertFalse(ImageRecorder.shouldRecompressStoredImage("src_1.jpg", 10_000_000L))
+    }
+
+    @Test
+    fun `启动清理删泄漏原图并原地重压历史大图`() = runBlocking {
+        val dir = File(app.filesDir, "images").apply { mkdirs() }
+        val old = System.currentTimeMillis() - 2 * 60 * 60 * 1000L
+        val leakedSrc = File(dir, "src_leaked.jpg").apply {
+            writeBytes(ByteArray(2_000_000)); setLastModified(old)
+        }
+        val leakedCamera = File(dir, "camera_leaked.jpg").apply {
+            writeBytes(ByteArray(1_000_000)); setLastModified(old)
+        }
+        // 造一张噪声大图模拟旧版日记原图（纯色图压完太小，测不出重压）
+        val bitmap = Bitmap.createBitmap(2000, 1500, Bitmap.Config.ARGB_8888)
+        val random = java.util.Random(42)
+        val pixels = IntArray(2000 * 1500) { random.nextInt() or (0xFF shl 24) }
+        bitmap.setPixels(pixels, 0, 2000, 0, 0, 2000, 1500)
+        val big = File(dir, "diary_big.jpg")
+        big.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        big.setLastModified(old)
+        val bigBefore = big.length()
+        assertTrue("噪声图应超过重压门槛", bigBefore > ImageRecorder.RECOMPRESS_THRESHOLD_BYTES)
+        val small = File(dir, "food_small.jpg").apply {
+            writeBytes(jpegWithExifMarker()); setLastModified(old)
+        }
+        val smallBefore = small.length()
+
+        val result = ImageRecorder.cleanupStoredImages(app)
+
+        assertFalse(leakedSrc.exists())
+        assertFalse(leakedCamera.exists())
+        assertTrue(result.deletedTempFiles >= 2)
+        assertTrue(result.recompressedFiles >= 1)
+        assertTrue(result.savedBytes > 0)
+        // 路径不变（数据库引用不受影响），体积明显变小且仍可解码
+        assertTrue(big.exists())
+        assertTrue(big.length() < bigBefore)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(big.absolutePath, bounds)
+        assertEquals(1024, bounds.outWidth)
+        assertEquals(smallBefore, small.length())
+        big.delete(); small.delete()
+    }
 }

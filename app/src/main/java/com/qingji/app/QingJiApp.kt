@@ -35,6 +35,25 @@ class QingJiApp : Application() {
                 // 工单 B2：小组件外观设置同样在 IO 线程预热，避免首次渲染主线程冷读 DataStore。
                 com.qingji.app.widget.WidgetSettingsCache.warmUp(this@QingJiApp)
 
+                // 历史图片存储清理：删旧版泄漏的临时原图、重压历史大图。
+                // 后台跑、失败不拦启动；幂等，每次启动都可跑。
+                runCatching {
+                    val cleanup = com.qingji.app.data.remote.ImageRecorder
+                        .cleanupStoredImages(this@QingJiApp)
+                    if (cleanup.savedBytes > 0) {
+                        com.qingji.app.util.AppErrorLog.record(
+                            this@QingJiApp, "图片存储清理",
+                            "删除临时原图 ${cleanup.deletedTempFiles} 张、重压 " +
+                                "${cleanup.recompressedFiles} 张，释放 ${cleanup.savedBytes / 1024} KB",
+                            null
+                        )
+                    }
+                }.onFailure { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        this@QingJiApp, "图片存储清理", e.message, e
+                    )
+                }
+
                 val repo = QingJiRepository(this@QingJiApp)
                 // 只是确认标准库能打开、顺便把实例预热好，不再写任何标准食物
                 repo.ensurePresetFoods()

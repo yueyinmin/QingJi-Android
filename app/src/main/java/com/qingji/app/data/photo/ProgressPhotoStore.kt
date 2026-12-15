@@ -3,6 +3,7 @@ package com.qingji.app.data.photo
 import android.content.Context
 import android.net.Uri
 import com.qingji.app.data.local.PhotoDirs
+import com.qingji.app.data.remote.ImageRecorder
 import java.io.File
 
 /**
@@ -32,14 +33,11 @@ class ProgressPhotoStore(private val context: Context) {
      * 把相册 / 相机的 Uri 拷成私有目录里的一个文件，返回绝对路径。
      * 任何一步失败（Uri 不可读、空间不足）都返回 null，由调用方决定提示文案。
      */
-    fun saveFromUri(uri: Uri): String? = runCatching {
-        val dir = directory()
-        val target = File(dir, "photo_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: return@runCatching null
-        target.absolutePath
-    }.getOrNull()
+    suspend fun saveFromUri(uri: Uri): String? =
+        // 压缩后留档（长边 1024），不再原图全量进存储
+        ImageRecorder.saveCompressed(
+            context, uri, PhotoDirs.PROGRESS_DIR, "photo_", ImageRecorder.MAX_EDGE, 75
+        )
 
     /** 删掉一张进度照片（记录里删图时用）；路径为空或文件不存在都当成功。 */
     fun delete(path: String?) {

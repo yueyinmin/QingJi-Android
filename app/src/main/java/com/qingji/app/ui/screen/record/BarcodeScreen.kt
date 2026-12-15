@@ -150,6 +150,7 @@ fun BarcodeScreen(
                 isLoading = true
                 // ZXing 在后台线程解照片，解不出来就让人手输
                 val raw = ImageRecorder.decodeBarcode(context, uri)
+                runCatching { file.delete() }
                 isLoading = false
                 if (raw.isNullOrBlank()) {
                     errorText = sNow("照片里没认出条码，对准一点再拍，或者直接手动输入数字")

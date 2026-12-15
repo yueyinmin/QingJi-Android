@@ -3,6 +3,7 @@ package com.qingji.app.data.photo
 import android.content.Context
 import android.net.Uri
 import com.qingji.app.data.local.PhotoDirs
+import com.qingji.app.data.remote.ImageRecorder
 import java.io.File
 
 /**
@@ -18,14 +19,12 @@ class FoodGroupCoverStore(private val context: Context) {
     fun directory(): File =
         File(context.filesDir, PhotoDirs.FOOD_GROUP_DIR).apply { mkdirs() }
 
-    /** 把相册 Uri 拷成私有目录文件，返回绝对路径；失败返回 null。 */
-    fun saveFromUri(uri: Uri): String? = runCatching {
-        val target = File(directory(), "cover_${System.currentTimeMillis()}.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: return@runCatching null
-        target.absolutePath
-    }.getOrNull()
+    /** 把相册 Uri 压缩后存成私有目录文件（封面显示小，长边 800 足够），失败返回 null。 */
+    suspend fun saveFromUri(uri: Uri): String? =
+        ImageRecorder.saveCompressed(
+            context, uri, PhotoDirs.FOOD_GROUP_DIR, "cover_",
+            ImageRecorder.ARCHIVE_MAX_EDGE, ImageRecorder.ARCHIVE_JPEG_QUALITY
+        )
 
     /** 删封面文件；空路径或不存在都当成功。 */
     fun delete(path: String?) {

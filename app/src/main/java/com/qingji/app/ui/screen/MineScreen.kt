@@ -732,16 +732,8 @@ private fun AchievementDialog(
     }
 }
 
-/** 把用户选的头像拷进 App 私有目录，返回文件路径。 */
-fun copyAvatarToPrivate(context: Context, uri: Uri): String? {
-    return try {
-        val dir = File(context.filesDir, "images").apply { mkdirs() }
-        val target = File(dir, "avatar.jpg")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        }
-        target.absolutePath
-    } catch (e: Exception) {
-        null
-    }
-}
+/** 把用户选的头像压缩后存进 App 私有目录（长边 512），返回文件路径。 */
+suspend fun copyAvatarToPrivate(context: Context, uri: Uri): String? =
+    com.qingji.app.data.remote.ImageRecorder.saveCompressed(
+        context, uri, "images", "avatar_", 512, 80
+    )

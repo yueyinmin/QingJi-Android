@@ -95,9 +95,9 @@ fun ProfileScreen(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val path = copyAvatarToPrivate(context, uri)
-            if (path != null) {
-                scope.launch {
+            scope.launch {
+                val path = copyAvatarToPrivate(context, uri)
+                if (path != null) {
                     SettingsStore.set(context, SettingsKeys.AVATAR_PATH, path)
                 }
             }

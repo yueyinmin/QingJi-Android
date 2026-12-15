@@ -118,7 +118,7 @@ fun CustomFoodLibraryScreen(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            coverStore.saveFromUri(uri)?.let { pendingCoverUri = it }
+            scope.launch { coverStore.saveFromUri(uri)?.let { pendingCoverUri = it } }
         }
     }
 

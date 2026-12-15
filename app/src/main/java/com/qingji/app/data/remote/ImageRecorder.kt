@@ -48,6 +48,16 @@ object ImageRecorder {
     const val JPEG_QUALITY = 80
 
     /**
+     * 本地留档图（餐食详情/缩略图回看）不用识别级清晰度：长边 800、JPEG 72，
+     * 一张约几十到一百多 KB。识别上传仍是 1024/80，不牺牲识别质量。
+     */
+    const val ARCHIVE_MAX_EDGE = 800
+    const val ARCHIVE_JPEG_QUALITY = 72
+
+    /** 历史大图重压门槛：超过这个体积才值得重编码（留档图正常远低于它）。 */
+    const val RECOMPRESS_THRESHOLD_BYTES = 350_000L
+
+    /**
      * EXIF 方向 → 像素变换（先水平翻转、再顺时针旋转）。
      * 重编码会剥掉全部 EXIF（含 GPS），所以方向必须先烘焙进像素，
      * 否则竖拍照片发给模型/存进聊天会横躺。纯逻辑，可单测。
@@ -96,7 +106,9 @@ object ImageRecorder {
         val path: String,
         val width: Int,
         val height: Int,
-        val bytes: Int
+        val bytes: Int,
+        /** 本地留档文件字节数（archive=false 时为 0）。 */
+        val archiveBytes: Int = 0
     )
 
     /** 给系统相机用的临时文件，放在 cache 里，用完系统会自动回收。 */
@@ -131,16 +143,30 @@ object ImageRecorder {
      * 日记选的照片：复制一份到 App 私有目录，返回路径。
      * 不复制的话，系统相册给的临时 Uri 重启后就失效了，日记里的图会丢。
      */
-    suspend fun copyToPrivate(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun copyToPrivate(context: Context, uri: Uri): String? =
+        saveCompressed(context, uri, "images", "diary_", MAX_EDGE, 75)
+
+    /**
+     * 相册图压缩后留档到指定私有目录（日记/进度/封面/头像共用）。
+     * 以前这些入口直接 copyTo 原图，一张手机照片 5~15MB 全量进 App 存储，
+     * 用十几次就是一百多 MB。显示尺寸最大不过全屏宽，长边封顶足够。
+     */
+    suspend fun saveCompressed(
+        context: Context,
+        uri: Uri,
+        dirName: String,
+        prefix: String,
+        maxEdge: Int,
+        quality: Int
+    ): String? = withContext(Dispatchers.IO) {
+        val source = copyToStable(context, uri).getOrNull() ?: return@withContext null
         try {
-            val dir = File(context.filesDir, "images").apply { mkdirs() }
-            val dest = File(dir, "diary_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(dest).use { output -> input.copyTo(output) }
-            } ?: return@withContext null
-            dest.absolutePath
-        } catch (e: Exception) {
-            null
+            compress(
+                context, archive = true, archiveDirName = dirName, archivePrefix = prefix,
+                archiveMaxEdge = maxEdge, archiveQuality = quality
+            ) { FileInputStream(source) }.getOrNull()?.path?.takeIf { it.isNotBlank() }
+        } finally {
+            runCatching { source.delete() }
         }
     }
 
@@ -260,8 +286,10 @@ object ImageRecorder {
      */
     suspend fun copyToStable(context: Context, uri: Uri): Result<File> = withContext(Dispatchers.IO) {
         try {
-            val dir = File(context.filesDir, "images").apply { mkdirs() }
-            val dest = File(dir, "src_${System.currentTimeMillis()}.jpg")
+            // 临时原图只作压缩输入，放 cache 且用完即删；以前放 filesDir
+            // 又没人删，相册原图一张几 MB 永久泄漏，是存储涨到 149MB 的主因。
+            val dir = File(context.cacheDir, "images").apply { mkdirs() }
+            val dest = File(dir, "src_${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
             val input: java.io.InputStream? = try {
                 context.contentResolver.openInputStream(uri)
             } catch (e: Exception) {
@@ -339,6 +367,10 @@ object ImageRecorder {
     private fun compress(
         context: Context,
         archive: Boolean,
+        archiveDirName: String = "images",
+        archivePrefix: String = "food_",
+        archiveMaxEdge: Int = ARCHIVE_MAX_EDGE,
+        archiveQuality: Int = ARCHIVE_JPEG_QUALITY,
         openStream: () -> InputStream?
     ): Result<ImageResult> {
         val bitmaps = mutableListOf<Bitmap>()
@@ -405,11 +437,31 @@ object ImageRecorder {
                 return Result.failure(IllegalStateException("处理图片失败"))
             }
 
-            // 留档到 App 私有目录（卸载 App 会一起删掉，不污染相册）
+            // 留档单独按更小的长边/质量编码（回看不用识别级清晰度），
+            // 与上传字节分开；卸载 App 会一起删掉，不污染相册。
+            var archiveBytes = 0
             val savedPath = if (archive) {
-                val dir = File(context.filesDir, "images").apply { mkdirs() }
-                File(dir, "food_${System.currentTimeMillis()}.jpg")
-                    .also { it.writeBytes(bytes) }.absolutePath
+                val archiveTarget = ImageSizeCalculator.scaled(
+                    oriented.width, oriented.height, archiveMaxEdge
+                )
+                val archiveBitmap = if (
+                    archiveTarget.width == oriented.width &&
+                    archiveTarget.height == oriented.height
+                ) {
+                    oriented
+                } else {
+                    Bitmap.createScaledBitmap(
+                        oriented, archiveTarget.width, archiveTarget.height, true
+                    ).also { bitmaps += it }
+                }
+                val encoded = ByteArrayOutputStream().use { out ->
+                    archiveBitmap.compress(Bitmap.CompressFormat.JPEG, archiveQuality, out)
+                    out.toByteArray()
+                }
+                archiveBytes = encoded.size
+                val dir = File(context.filesDir, archiveDirName).apply { mkdirs() }
+                File(dir, "$archivePrefix${System.currentTimeMillis()}_${(1000..9999).random()}.jpg")
+                    .also { it.writeBytes(encoded) }.absolutePath
             } else {
                 ""
             }
@@ -420,7 +472,8 @@ object ImageRecorder {
                     path = savedPath,
                     width = target.width,
                     height = target.height,
-                    bytes = bytes.size
+                    bytes = bytes.size,
+                    archiveBytes = archiveBytes
                 )
             )
         } catch (e: OutOfMemoryError) {
@@ -431,6 +484,92 @@ object ImageRecorder {
             bitmaps.distinct().forEach { runCatching { it.recycle() } }
         }
     }
+
+    /** 泄漏的临时原图文件名（压缩输入/相机原图），不应被任何记录引用。 */
+    fun isLeakedTempImage(name: String): Boolean =
+        name.startsWith("src_") || name.startsWith("camera_")
+
+    /** 历史图是否值得重压：体积超门槛且不是临时原图（临时图直接删）。 */
+    fun shouldRecompressStoredImage(name: String, sizeBytes: Long): Boolean =
+        !isLeakedTempImage(name) && sizeBytes > RECOMPRESS_THRESHOLD_BYTES
+
+    data class StorageCleanupResult(
+        val deletedTempFiles: Int,
+        val recompressedFiles: Int,
+        val savedBytes: Long
+    )
+
+    /**
+     * 启动时后台清理历史图片存储（幂等，可每次启动跑）：
+     * 1. 删泄漏的临时原图（旧版 src_ 相册原图、camera_ 相机原图从未清理，
+     *    是「用十几次 AI 识别存储涨到 149MB」的主因）；
+     * 2. 历史留档大图（旧版日记/进度/封面/头像存的是原图）原地重压到
+     *    长边 1024/JPEG 80，路径不变，数据库引用不受影响；只在新文件
+     *    明显更小时替换，失败保留原文件。近 1 小时改过的文件跳过，
+     *    避免和正在进行的识别/保存抢文件。
+     */
+    suspend fun cleanupStoredImages(context: Context): StorageCleanupResult =
+        withContext(Dispatchers.IO) {
+            var deleted = 0
+            var recompressed = 0
+            var saved = 0L
+            val imageDirs = listOf(
+                File(context.filesDir, "images"),
+                File(context.filesDir, "chat_images"),
+                File(context.filesDir, "progress"),
+                File(context.filesDir, "food_group_covers")
+            )
+            val tempDirs = listOf(File(context.filesDir, "images"), File(context.cacheDir, "images"))
+            tempDirs.forEach { dir ->
+                dir.listFiles()?.forEach { file ->
+                    if (file.isFile && isLeakedTempImage(file.name)) {
+                        val size = file.length()
+                        if (runCatching { file.delete() }.getOrDefault(false)) {
+                            deleted++
+                            saved += size
+                        }
+                    }
+                }
+            }
+            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+            imageDirs.forEach { dir ->
+                dir.listFiles()?.forEach { file ->
+                    if (!file.isFile || file.lastModified() > cutoff) return@forEach
+                    if (!shouldRecompressStoredImage(file.name, file.length())) return@forEach
+                    val before = file.length()
+                    val result = compress(context, archive = false) {
+                        FileInputStream(file)
+                    }.getOrNull() ?: return@forEach
+                    val encoded = runCatching {
+                        Base64.decode(result.base64, Base64.NO_WRAP)
+                    }.getOrNull() ?: return@forEach
+                    // 只在明显更小时替换，避免反复重压同一张图掉画质
+                    if (encoded.isEmpty() || encoded.size >= before * 4 / 5) return@forEach
+                    val tmp = File(dir, ".recompress_${file.name}.tmp")
+                    val replaced = runCatching {
+                        tmp.writeBytes(encoded)
+                        // 原文件已被删（用户刚删记录）就不复活它
+                        if (!file.exists()) {
+                            tmp.delete()
+                            false
+                        } else if (tmp.renameTo(file)) {
+                            true
+                        } else {
+                            file.writeBytes(encoded)
+                            tmp.delete()
+                            true
+                        }
+                    }.getOrDefault(false)
+                    if (replaced) {
+                        recompressed++
+                        saved += before - encoded.size
+                    } else {
+                        runCatching { tmp.delete() }
+                    }
+                }
+            }
+            StorageCleanupResult(deleted, recompressed, saved)
+        }
 
     /**
      * ImageDecoder 兜底解码（API 28+）：覆盖 BitmapFactory 不支持的

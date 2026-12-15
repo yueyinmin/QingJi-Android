@@ -26,6 +26,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,18 +135,21 @@ fun ProgressScreen(
     // TASK-06-B：照片存取统一走 ProgressPhotoStore，UI 不再直接做文件 IO。
     val photoContext = androidx.compose.ui.platform.LocalContext.current
     val photoStore = remember(photoContext) { ProgressPhotoStore(photoContext) }
+    val photoScope = rememberCoroutineScope()
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val path = photoStore.saveFromUri(uri)
-            if (path != null) {
-                vm.addPhoto(
-                    com.qingji.app.data.local.entity.ProgressPhoto(
-                        date = AppClock.today(),
-                        path = path
+            photoScope.launch {
+                val path = photoStore.saveFromUri(uri)
+                if (path != null) {
+                    vm.addPhoto(
+                        com.qingji.app.data.local.entity.ProgressPhoto(
+                            date = AppClock.today(),
+                            path = path
+                        )
                     )
-                )
+                }
             }
         }
     }

@@ -183,6 +183,9 @@ fun ImageRecordScreen(
     // 现在只读 uri 一次，先抢成本地文件；压缩、预览、留档全部走文件。
     fun processImage(
         preview: android.net.Uri,
+        // 相册原图/相机原图压缩完即删（以前从未删，一张几 MB 永久泄漏）；
+        // 历史照片是已保存餐食的留档图，绝不能删。
+        deleteSourceAfter: Boolean = true,
         loadSource: suspend () -> Result<java.io.File>
     ) {
         if (!InAppCameraRules.canAddPhoto(photos.size + pendingPhotos, scanMode == ScanMode.BEFORE_AFTER)) {
@@ -205,6 +208,8 @@ fun ImageRecordScreen(
                             if (InAppCameraRules.canAddPhoto(photos.size, scanMode == ScanMode.BEFORE_AFTER)) {
                                 photos.add(result)
                                 imageInfo = photos.firstOrNull()
+                            } else {
+                                runCatching { java.io.File(result.path).delete() }
                             }
                         },
                         onFailure = { e ->
@@ -213,6 +218,7 @@ fun ImageRecordScreen(
                             cameraError = errorText
                         }
                     )
+                    if (deleteSourceAfter) runCatching { source.delete() }
                 },
                 onFailure = { e ->
                     com.qingji.app.util.AppErrorLog.record("图片识别/打开图片", e.message, e)
@@ -232,8 +238,8 @@ fun ImageRecordScreen(
     // 应用内相机拍好的本来就是本地文件：直接走文件，不再绕 FileProvider Uri
     // 复制一遍（绕行曾让相机图报「打不开这张图片」、预览却能显示）。
     // 读之前等文件落盘完整，防回调时文件未写完读到截断 JPEG。
-    fun handleFile(file: java.io.File) {
-        processImage(android.net.Uri.fromFile(file)) {
+    fun handleFile(file: java.io.File, deleteSourceAfter: Boolean = true) {
+        processImage(android.net.Uri.fromFile(file), deleteSourceAfter) {
             if (ImageRecorder.awaitStableFile(file)) Result.success(file)
             else Result.failure(IllegalStateException(sNow("拍照失败，再试一次或从相册选照片")))
         }
@@ -641,6 +647,7 @@ fun ImageRecordScreen(
                 if (scanMode == ScanMode.BARCODE) {
                     scope.launch {
                         val raw = ImageRecorder.decodeBarcode(context, android.net.Uri.fromFile(file))
+                        runCatching { file.delete() }
                         if (raw.isNullOrBlank()) {
                             cameraError = sNow("照片里没认出条码，对准一点再拍，或者直接手动输入数字")
                         } else {
@@ -754,6 +761,7 @@ fun ImageRecordScreen(
                                                 Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape)
                                                     .background(Color(0xFFE5484D))
                                                     .clickable {
+                                                        runCatching { java.io.File(photo.path).delete() }
                                                         photos.removeAt(index)
                                                         imageInfo = photos.firstOrNull()
                                                     },
@@ -828,6 +836,9 @@ fun ImageRecordScreen(
                                             cameraError = ""
                                             if (mode == ScanMode.BEFORE_AFTER) {
                                                 while (photos.size > InAppCameraRules.MAX_BEFORE_AFTER_PHOTOS) {
+                                                    runCatching {
+                                                        java.io.File(photos.last().path).delete()
+                                                    }
                                                     photos.removeAt(photos.lastIndex)
                                                 }
                                                 imageInfo = photos.firstOrNull()
@@ -1003,7 +1014,7 @@ fun ImageRecordScreen(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                     .background(if (selectedHistory.isEmpty()) QingJiGreenLight else QingJiGreen)
                                     .clickable(enabled = selectedHistory.isNotEmpty()) {
-                                        selectedHistory.toList().forEach { handleFile(java.io.File(it)) }
+                                        selectedHistory.toList().forEach { handleFile(java.io.File(it), deleteSourceAfter = false) }
                                         selectedHistory.clear()
                                         showHistory = false
                                     }
