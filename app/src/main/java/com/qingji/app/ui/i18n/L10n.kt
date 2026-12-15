@@ -123,6 +123,8 @@ private val EN: Map<String, String> = mapOf(
     "自动识别餐次" to "Auto meal detection",
     "AI 按时间猜餐次，可以关掉" to "AI guesses the meal by time; turn off to pick manually",
     "估算偏保守" to "Conservative estimates",
+    "饮料和汤自动计入饮水" to "Count drinks and soups as water",
+    "记录饮料、汤时按含水量自动加一条饮水记录；关闭后只记饮食" to "Logging a drink or soup also adds a water entry by its water content; off logs food only",
     "拿不准时按低一点的热量算" to "Round calories down when uncertain",
     "AI 识别语言" to "AI reply language",
     "识别结果返回的语言" to "Language of AI recognition results",

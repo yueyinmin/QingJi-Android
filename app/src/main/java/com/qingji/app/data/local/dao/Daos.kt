@@ -188,7 +188,7 @@ interface FoodLogDao {
     suspend fun insert(log: FoodLog): Long
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(logs: List<FoodLog>)
+    suspend fun insertAll(logs: List<FoodLog>): List<Long>
 
     @Update
     suspend fun update(log: FoodLog)
@@ -284,6 +284,23 @@ interface WaterLogDao {
 
     @Query("DELETE FROM water_log")
     suspend fun clearAll()
+
+    /** 饮料/汤自动计入的那条饮水（按关联餐食查，改/删餐食时同步）。 */
+    @Query("SELECT * FROM water_log WHERE foodLogId = :foodLogId LIMIT 1")
+    suspend fun findByFoodLogId(foodLogId: Long): WaterLog?
+
+    @Query("DELETE FROM water_log WHERE foodLogId = :foodLogId")
+    suspend fun deleteByFoodLogId(foodLogId: Long)
+
+    @Query("DELETE FROM water_log WHERE foodLogId IN (:foodLogIds)")
+    suspend fun deleteByFoodLogIds(foodLogIds: List<Long>)
+
+    @Update
+    suspend fun update(log: WaterLog)
+
+    /** 整餐挪日期时，自动计入的饮水跟着挪到同一天。 */
+    @Query("UPDATE water_log SET date = :newDate WHERE foodLogId IN (:foodLogIds)")
+    suspend fun moveByFoodLogIds(foodLogIds: List<Long>, newDate: LocalDate)
 }
 
 /** 日记。 */

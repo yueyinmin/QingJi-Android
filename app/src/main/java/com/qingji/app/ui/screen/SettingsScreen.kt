@@ -608,7 +608,12 @@ fun SettingsScreen(
                 title = s("识别偏好"), subtitle = "",
                 items = listOf(
                     ToggleItem(s("自动识别餐次"), "", settings.autoMeal) { vm.setAutoMeal(it) },
-                    ToggleItem(s("估算偏保守"), "", settings.conservativeEstimate) { vm.setConservativeEstimate(it) }
+                    ToggleItem(s("估算偏保守"), "", settings.conservativeEstimate) { vm.setConservativeEstimate(it) },
+                    ToggleItem(
+                        s("饮料和汤自动计入饮水"),
+                        s("记录饮料、汤时按含水量自动加一条饮水记录；关闭后只记饮食"),
+                        settings.drinkWaterAuto
+                    ) { vm.setDrinkWaterAuto(it) }
                 ),
                 extra = {
                     DetailGroupTitle(s("AI 识别语言"))

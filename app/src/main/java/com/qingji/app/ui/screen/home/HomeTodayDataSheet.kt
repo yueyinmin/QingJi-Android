@@ -167,7 +167,10 @@ fun HomeTodayDataSheet(
                     val time = java.time.Instant.ofEpochMilli(log.createdAt)
                         .atZone(java.time.ZoneId.systemDefault()).toLocalTime()
                         .format(DateTimeFormatter.ofPattern("HH:mm"))
-                    DataRow(time, "+${log.ml} ml")
+                    DataRow(
+                        if (log.note.isNotBlank()) "$time · ${log.note}" else time,
+                        "+${log.ml} ml"
+                    )
                 }
             }
         }

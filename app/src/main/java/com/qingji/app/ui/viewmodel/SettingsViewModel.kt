@@ -173,6 +173,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setConservativeEstimate(enabled: Boolean) =
         put(SettingsKeys.CONSERVATIVE_ESTIMATE, enabled)
 
+    fun setDrinkWaterAuto(enabled: Boolean) =
+        put(SettingsKeys.DRINK_WATER_AUTO, enabled)
+
     fun setProgressAnimation(enabled: Boolean) = put(SettingsKeys.PROGRESS_ANIMATION, enabled)
 
     /** QJ-PROGRESS-V2：进度条特效样式（与 progressAnimation 补间开关互不覆盖）。 */

@@ -152,12 +152,16 @@ data class FoodLog(
 )
 
 /** 表 5：饮水记录。每喝一次加一条。 */
-@Entity(tableName = "water_log", indices = [Index("date")])
+@Entity(tableName = "water_log", indices = [Index("date"), Index("foodLogId")])
 data class WaterLog(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: LocalDate,
     val ml: Int,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** 来源餐食名（饮料/汤自动计入时写，如「汤面」）；手动饮水为空。 */
+    @ColumnInfo(defaultValue = "''") val note: String = "",
+    /** 自动计入时关联的 food_log.id，删/改餐食时同步这条饮水；手动为 null。 */
+    val foodLogId: Long? = null
 )
 
 /** 表 6：日记。一天可以写多篇。 */

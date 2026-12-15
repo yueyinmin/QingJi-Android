@@ -427,6 +427,27 @@ class AppDatabaseMigrationFullChainTest {
     }
 
     @Test
+    fun `29到30饮水加餐食名与关联老记录原样`() = stepTest(
+        from = 29,
+        seed = { db ->
+            db.execSQL("INSERT INTO water_log (date,ml,createdAt) VALUES ('2026-12-15',500,100)")
+        },
+        verify = { db ->
+            assertEquals(500L, harness.longValue(db, "SELECT ml FROM water_log"))
+            assertEquals("", harness.stringValue(db, "SELECT note FROM water_log"))
+            assertNull(harness.stringValue(db, "SELECT foodLogId FROM water_log"))
+            db.execSQL(
+                "INSERT INTO water_log (date,ml,createdAt,note,foodLogId) " +
+                    "VALUES ('2026-12-15',270,200,'汤面',42)"
+            )
+            assertEquals(
+                "汤面",
+                harness.stringValue(db, "SELECT note FROM water_log WHERE foodLogId=42")
+            )
+        }
+    )
+
+    @Test
     fun `28到29自律打卡加次数老记录默认1`() = stepTest(
         from = 28,
         seed = { db ->

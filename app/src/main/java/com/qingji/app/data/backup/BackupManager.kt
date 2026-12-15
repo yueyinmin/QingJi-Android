@@ -450,6 +450,7 @@ class BackupManager(
                         put("date", w.date.toString())
                         put("ml", w.ml)
                         put("createdAt", w.createdAt)
+                        put("note", w.note)
                     })
                 }
             }.toString()

@@ -391,8 +391,9 @@ internal class BackupArchive(private val manager: BackupManager) {
         }
         if (newFoodLogs.isNotEmpty()) target.foodLogDao().insertAll(newFoodLogs)
 
-        val waterKeys = target.waterLogDao().findAll().map { "${it.date}|${it.ml}" }.toSet()
-        p.waters.filterNot { "${it.date}|${it.ml}" in waterKeys }
+        val waterKeys = target.waterLogDao().findAll()
+            .map { "${it.date}|${it.ml}|${it.createdAt}|${it.note}" }.toSet()
+        p.waters.filterNot { "${it.date}|${it.ml}|${it.createdAt}|${it.note}" in waterKeys }
             .forEach { target.waterLogDao().insert(it) }
 
         val diaryKeys = target.diaryDao().findAll().map { it.date.toString() }.toSet()

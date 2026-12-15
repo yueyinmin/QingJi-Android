@@ -249,7 +249,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 29
+        const val SCHEMA_VERSION = 30
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -584,7 +584,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_25_26,
                 MIGRATION_26_27,
                 MIGRATION_27_28,
-                MIGRATION_28_29
+                MIGRATION_28_29,
+                MIGRATION_29_30
             )
         }
 
@@ -1235,6 +1236,18 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "ALTER TABLE `self_discipline_checkins` " +
                         "ADD COLUMN `count` INTEGER NOT NULL DEFAULT 1"
+                )
+            }
+        }
+
+        /** 29 → 30：饮水记录加来源餐食名与关联餐食 id（饮料/汤自动计入饮水）。 */
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `water_log` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `water_log` ADD COLUMN `foodLogId` INTEGER")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_water_log_foodLogId` " +
+                        "ON `water_log` (`foodLogId`)"
                 )
             }
         }

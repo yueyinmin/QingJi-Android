@@ -577,8 +577,12 @@ fun HomeScreen(
                         Text(
                             text = java.time.Instant.ofEpochMilli(log.createdAt)
                                 .atZone(AppClock.zone)
-                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) +
+                                // 饮料/汤自动计入的带餐食名，如「12:30 · 汤面」
+                                if (log.note.isNotBlank()) " · ${log.note}" else "",
                             fontSize = 13.sp, color = TextPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                         Text(text = "${log.ml} ml", fontSize = 13.sp,

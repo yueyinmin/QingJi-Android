@@ -1131,6 +1131,8 @@ class QingJiRepository(
     /** 记一条饮食。顺手把「今天用了几次某功能」+1，对应「我的」页八格统计。 */
     suspend fun addFoodLog(log: FoodLog) {
         val id = db.foodLogDao().insert(log)
+        // 饮料/汤自动计入饮水：食物库、AI 识别、手动记录都汇聚到这里，一处触发全覆盖。
+        maybeAutoWaterForFood(log.copy(id = id))
         com.qingji.app.healthconnect.HealthConnectWriteBack.food(context, log, id)
         db.usageStatDao().increment(log.date, log.source)
         // 首页数字变了，桌面小组件也要跟着变（不等系统 30 分钟周期刷新）
@@ -1191,7 +1193,59 @@ class QingJiRepository(
     /** 用户手动修正已识别饮食记录：保留原 id/日期/餐次，只更新可编辑字段。 */
     suspend fun updateFoodLog(log: FoodLog) {
         db.foodLogDao().update(log)
+        // 已有自动饮水才同步（改份量/改名后重算）；没有就不补建——
+        // 用户可能手动删过那条饮水，编辑餐食不该把它复活。
+        runCatching {
+            val existing = db.waterLogDao().findByFoodLogId(log.id)
+            if (existing != null) {
+                val ml = drinkWaterMlFor(log)
+                if (ml <= 0) {
+                    db.waterLogDao().deleteByFoodLogId(log.id)
+                } else {
+                    db.waterLogDao().update(
+                        existing.copy(date = log.date, ml = ml, note = log.foodName)
+                    )
+                }
+            }
+        }.onFailure {
+            com.qingji.app.util.AppErrorLog.record("饮料汤自动饮水", "编辑餐食同步饮水失败", it)
+        }
         refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    }
+
+    /** 按食物库分类（内部匹配）或名称兜底，算这条餐食应自动计入的饮水毫升。 */
+    private suspend fun drinkWaterMlFor(log: FoodLog): Int {
+        val catalog = runCatching { catalogDao.findByName(log.foodName.trim()) }.getOrNull()
+        val user = if (catalog == null) {
+            runCatching { userFoodDao.findByName(log.foodName.trim()) }.getOrNull()
+        } else null
+        return com.qingji.app.domain.DrinkWaterRules.waterMl(
+            name = log.foodName,
+            grams = log.grams,
+            category = catalog?.category ?: user?.category ?: "",
+            subcategory = catalog?.subcategory ?: ""
+        )
+    }
+
+    /**
+     * 识别偏好「饮料和汤自动计入饮水」开启时，保存饮料/汤顺带加一条饮水记录，
+     * note 带餐食名（如「汤面」）、foodLogId 关联餐食，删/改餐食时同步。
+     * 失败只记日志、不拖垮餐食保存本身。
+     */
+    private suspend fun maybeAutoWaterForFood(log: FoodLog) {
+        runCatching {
+            if (!SettingsStore.observe(context).first().drinkWaterAuto) return
+            val ml = drinkWaterMlFor(log)
+            if (ml <= 0) return
+            val row = WaterLog(
+                date = log.date, ml = ml, createdAt = log.createdAt,
+                note = log.foodName, foodLogId = log.id
+            )
+            db.waterLogDao().insert(row)
+            com.qingji.app.healthconnect.HealthConnectWriteBack.water(context, row)
+        }.onFailure {
+            com.qingji.app.util.AppErrorLog.record("饮料汤自动饮水", "自动计入饮水失败", it)
+        }
     }
 
     /**
@@ -1203,6 +1257,8 @@ class QingJiRepository(
         val imagePath = runCatching { db.foodLogDao().findById(id)?.imagePath }.getOrNull()
         val deleted = db.foodLogDao().deleteByIdCount(id)
         if (deleted > 0) {
+            // 自动计入的饮水跟着餐食一起删，不留无主饮水
+            runCatching { db.waterLogDao().deleteByFoodLogId(id) }
             // A2：删记录后安全删图（仍被消息/提案/其他记录引用则保留）
             ImageLifecycle.deleteIfUnreferenced(
                 context, imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
@@ -1218,6 +1274,7 @@ class QingJiRepository(
     suspend fun moveMeal(ids: List<Long>, newDate: LocalDate, newMealType: String) {
         if (ids.isEmpty()) return
         db.foodLogDao().moveLogs(ids, newDate, newMealType)
+        runCatching { db.waterLogDao().moveByFoodLogIds(ids, newDate) }
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
@@ -1229,10 +1286,16 @@ class QingJiRepository(
         val oldPaths = runCatching {
             db.foodLogDao().findByMeal(date, mealType).mapNotNull { it.imagePath }
         }.getOrDefault(emptyList())
-        db.withTransaction {
+        val oldIds = runCatching {
+            db.foodLogDao().findByMeal(date, mealType).map { it.id }
+        }.getOrDefault(emptyList())
+        val newIds = db.withTransaction {
             db.foodLogDao().deleteByMeal(date, mealType)
-            if (logs.isNotEmpty()) db.foodLogDao().insertAll(logs)
+            if (oldIds.isNotEmpty()) db.waterLogDao().deleteByFoodLogIds(oldIds)
+            if (logs.isNotEmpty()) db.foodLogDao().insertAll(logs) else emptyList()
         }
+        // 重新识别替换出的新餐食同样走自动饮水（开关关着时内部直接返回）
+        logs.zip(newIds).forEach { (log, id) -> maybeAutoWaterForFood(log.copy(id = id)) }
         // A2：重新识别替换后清理旧图（新记录仍引用或消息/提案引用则保留）
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
         oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }

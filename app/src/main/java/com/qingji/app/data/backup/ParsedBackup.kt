@@ -473,7 +473,11 @@ private fun parseWater(o: JSONObject): WaterLog? {
     val date = dateOrNull(o.optString("date", "")) ?: return null
     val ml = o.optInt("ml", 0)
     if (ml <= 0) return null
-    return WaterLog(date = date, ml = ml, createdAt = o.optLong("createdAt", System.currentTimeMillis()))
+    return WaterLog(
+        date = date, ml = ml,
+        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+        note = o.optString("note", "")
+    )
 }
 
 private fun parseDiary(o: JSONObject): Diary? {

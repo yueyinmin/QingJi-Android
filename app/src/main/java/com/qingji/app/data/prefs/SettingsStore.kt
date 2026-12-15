@@ -47,6 +47,8 @@ object SettingsKeys {
     val DIET_PREFERENCE = stringPreferencesKey("diet_preference")
     val AUTO_MEAL = booleanPreferencesKey("auto_meal")
     val CONSERVATIVE_ESTIMATE = booleanPreferencesKey("conservative_estimate")
+    /** 饮料和汤自动计入饮水（识别偏好，默认关，老用户行为不变） */
+    val DRINK_WATER_AUTO = booleanPreferencesKey("drink_water_auto")
     val WEIGH_REMINDER = booleanPreferencesKey("weigh_reminder")
     val FASTING_REMINDER = booleanPreferencesKey("fasting_reminder")
     /** 轻断食是否启用 */
@@ -173,6 +175,8 @@ data class QingJiSettings(
     val dietPreference: String = "",
     val autoMeal: Boolean = true,
     val conservativeEstimate: Boolean = true,
+    /** 饮料和汤自动计入饮水：默认关，开启后记录饮料/汤自动加一条带餐食名的饮水记录。 */
+    val drinkWaterAuto: Boolean = false,
     val weighReminder: Boolean = false,
     val fastingReminder: Boolean = false,
     val fastingEnabled: Boolean = false,
@@ -279,6 +283,7 @@ object SettingsStore {
                     dietPreference = p[SettingsKeys.DIET_PREFERENCE] ?: "",
                     autoMeal = p[SettingsKeys.AUTO_MEAL] ?: true,
                     conservativeEstimate = p[SettingsKeys.CONSERVATIVE_ESTIMATE] ?: true,
+                    drinkWaterAuto = p[SettingsKeys.DRINK_WATER_AUTO] ?: false,
                     weighReminder = p[SettingsKeys.WEIGH_REMINDER] ?: false,
                     fastingReminder = p[SettingsKeys.FASTING_REMINDER] ?: false,
                     fastingEnabled = p[SettingsKeys.FASTING_ENABLED] ?: false,
