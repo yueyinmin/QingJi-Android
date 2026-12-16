@@ -671,9 +671,15 @@ fun TrainingPlanScreen(
                                                 Triple(old.first, reps, old.third)
                                             }.let { customDays = it }
                                         }
-                                        TargetField("kg", if (preset.third == 0.0) "" else preset.third.toString(),
+                                        val weightUnit = com.qingji.app.ui.LocalAppSettings.current.unit
+                                        TargetField(
+                                            com.qingji.app.domain.WeightUnit.symbol(weightUnit),
+                                            if (preset.third == 0.0) "" else
+                                                com.qingji.app.domain.WeightUnit.format(preset.third, weightUnit),
                                             Modifier.weight(1f)) { v ->
-                                            val kg = v.toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                                            val kg = com.qingji.app.domain.WeightUnit.toKg(
+                                                v.toDoubleOrNull() ?: 0.0, weightUnit
+                                            ).coerceIn(0.0, 1000.0)
                                             updateCustomTarget(weekday, e.name, customDays) { old ->
                                                 Triple(old.first, old.second, kg)
                                             }.let { customDays = it }
@@ -728,13 +734,13 @@ fun PersonalBestScreen(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(s("最大重量"), fontSize = TextSizes.Tiny, color = TextSecondary)
-                                Text("%.1f kg".format(b.maxWeightKg), fontSize = 18.sp,
+                                Text(com.qingji.app.domain.WeightUnit.formatWithSymbol(b.maxWeightKg, com.qingji.app.ui.LocalAppSettings.current.unit), fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold, color = TextPrimary)
                                 Text("${b.repsAtMax}" + repsUnit(), fontSize = TextSizes.Tiny, color = TextSecondary)
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(s("估算 1RM"), fontSize = TextSizes.Tiny, color = TextSecondary)
-                                Text("%.1f kg".format(b.best1RM), fontSize = 18.sp,
+                                Text(com.qingji.app.domain.WeightUnit.formatWithSymbol(b.best1RM, com.qingji.app.ui.LocalAppSettings.current.unit), fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold, color = QingJiGreen)
                                 Text(s("估算"), fontSize = TextSizes.Tiny, color = QingJiGreen)
                             }

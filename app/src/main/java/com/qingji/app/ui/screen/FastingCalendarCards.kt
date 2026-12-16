@@ -96,7 +96,9 @@ internal fun FastingCalendarCard(
 
         // 星期表头
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(s("一"), s("二"), s("三"), s("四"), s("五"), s("六"), s("日")).forEach { label ->
+            com.qingji.app.domain.WeekStart.weekdayLabels(
+                com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+            ).forEach { label ->
                 Text(
                     text = s(label),
                     fontSize = 10.sp,
@@ -110,7 +112,9 @@ internal fun FastingCalendarCard(
 
         // 日期网格
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            FastingRules.monthCells(month).chunked(7).forEach { row ->
+            FastingRules.monthCells(
+                month, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+            ).chunked(7).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)

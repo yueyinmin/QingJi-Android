@@ -246,11 +246,11 @@ fun TrainingActiveScreen(
                 }
                 Spacer(Modifier.height(10.dp))
 
-                // kg / lb 只影响显示与输入，库里始终存 kg
+                // kg / 斤 / lb 与设置-单位同一口径，只影响显示与输入，库里始终存 kg
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(s("重量单位"), fontSize = TextSizes.Caption, color = TextSecondary,
                         modifier = Modifier.weight(1f))
-                    listOf(WorkoutDraftStore.UNIT_KG, WorkoutDraftStore.UNIT_LB).forEach { u ->
+                    listOf(WorkoutDraftStore.UNIT_KG, WorkoutDraftStore.UNIT_JIN, WorkoutDraftStore.UNIT_LB).forEach { u ->
                         Box(
                             modifier = Modifier
                                 .padding(start = 6.dp)
@@ -259,7 +259,7 @@ fun TrainingActiveScreen(
                                 .clickable { vm.setUnit(u) }
                                 .padding(horizontal = 14.dp, vertical = 6.dp)
                         ) {
-                            Text(u.uppercase(), fontSize = TextSizes.Caption,
+                            Text(if (u == WorkoutDraftStore.UNIT_JIN) s("斤") else u.uppercase(), fontSize = TextSizes.Caption,
                                 color = if (unit == u) CardWhite else QingJiGreen)
                         }
                     }
@@ -342,7 +342,7 @@ fun TrainingActiveScreen(
                         SessionCalorieCalculator.PreviewEntry(met.first, met.second, met.third, e.sets)
                     }
                     val previewKcal = SessionCalorieCalculator.previewSessionTotalKcal(previewEntries, settleWeight)
-                    Text("${d.exercises.size}" + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume),
+                    Text("${d.exercises.size}" + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume, unit),
                         fontSize = TextSizes.Body, color = TextPrimary)
                     if (allSets.any { it.reps > 0 || it.weightKg > 0.0 }) {
                         Spacer(Modifier.height(2.dp))

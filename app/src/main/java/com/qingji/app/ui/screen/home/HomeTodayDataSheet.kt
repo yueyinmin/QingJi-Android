@@ -120,7 +120,9 @@ fun HomeTodayDataSheet(
     val exactSleep = recentSleep.firstOrNull { it.date == selectedDate }
     val daySleep = exactSleep ?: sleep
     val sleepIsFallback = exactSleep == null && sleep != null
-    val weekStart = selectedDate.with(java.time.DayOfWeek.MONDAY)
+    val weekStart = com.qingji.app.domain.WeekStart.weekStart(
+        selectedDate, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+    )
     val weekLogs = exerciseLogs.filter { it.date in weekStart..weekStart.plusDays(6) }
 
     AppBottomSheet(

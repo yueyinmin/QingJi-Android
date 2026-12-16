@@ -441,8 +441,8 @@ fun TrainingDiaryContent(
                     Spacer(Modifier.height(4.dp))
                     TrainingMath.decodeSets(item.setsJson).forEachIndexed { i, set ->
                         val weightText = if (set.weightKg > 0.0) {
-                            val shown = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg
-                            "%.1f %s × ".format(shown, unit)
+                            val shown = com.qingji.app.domain.WeightUnit.toDisplay(set.weightKg, unit)
+                            "%.1f %s × ".format(shown, com.qingji.app.domain.WeightUnit.symbol(unit))
                         } else ""
                         Text(
                             s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + repsUnit() +
@@ -487,7 +487,7 @@ fun TrainingDiaryContent(
                 val summaryParts = listOfNotNull(
                     (session?.durationMinutes ?: 0).takeIf { it in 1..480 }?.let { s("总时长 ") + it + s(" 分钟") },
                     allSets.size.takeIf { it > 0 }?.let { s("总组数 ") + it + setsUnit() },
-                    if (volume > 0.0) s("训练量 ") + TrainingMath.formatVolume(volume) else null
+                    if (volume > 0.0) s("训练量 ") + TrainingMath.formatVolume(volume, unit) else null
                 )
                 if (summaryParts.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -582,7 +582,9 @@ private fun TrainingWeekCard(
     val ledger by remember(context) {
         com.qingji.app.data.repository.HealthRepository(context).observeAllLedger()
     }.collectAsState(initial = emptyList())
-    val weekStart = activeDate.minusDays((activeDate.dayOfWeek.value - 1).toLong())
+    val weekStart = com.qingji.app.domain.WeekStart.weekStart(
+        activeDate, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+    )
     val weekDates = (0L..6L).map { weekStart.plusDays(it) }
     val weekSessions = sessions.filter { it.date in weekDates }
     val weekMinutes = weekSessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
@@ -703,7 +705,7 @@ private fun SessionRow(
                         ?.let { "$it" + sNow(" 分钟") },
                     (exercises.size + extraItems.size).takeIf { it > 0 }?.let { "$it" + sNow(" 个动作") },
                     allSets.size.takeIf { it > 0 }?.let { "$it" + setsUnitNow() },
-                    if (volume > 0.0) sNow("训练量 ") + TrainingMath.formatVolume(volume) else null
+                    if (volume > 0.0) sNow("训练量 ") + TrainingMath.formatVolume(volume, unit) else null
                 )
                 Text(metaParts.joinToString(" · "),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
@@ -753,16 +755,16 @@ private fun SessionRow(
                 if (uniform) {
                     val w = sets.first().weightKg
                     val weightText = if (w > 0.0) {
-                        val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
-                        "%.1f %s × ".format(shown, unit)
+                        val shown = com.qingji.app.domain.WeightUnit.toDisplay(w, unit)
+                        "%.1f %s × ".format(shown, com.qingji.app.domain.WeightUnit.symbol(unit))
                     } else ""
                     Text("$weightText" + sets.size + setsUnit() + " × " + sets.first().reps + repsUnit(),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 } else {
                     sets.forEachIndexed { i, set ->
                         val weightText = if (set.weightKg > 0.0) {
-                            val shown = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg
-                            "%.1f %s × ".format(shown, unit)
+                            val shown = com.qingji.app.domain.WeightUnit.toDisplay(set.weightKg, unit)
+                            "%.1f %s × ".format(shown, com.qingji.app.domain.WeightUnit.symbol(unit))
                         } else ""
                         Text(s("  第 ") + (i + 1) + s(" 组：") + weightText + set.reps + repsUnit(),
                             fontSize = TextSizes.Tiny, color = TextSecondary)

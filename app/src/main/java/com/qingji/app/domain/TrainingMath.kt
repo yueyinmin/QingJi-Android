@@ -59,6 +59,11 @@ object TrainingMath {
         if (volumeKg >= 1000.0) "%.1f 吨".format(volumeKg / 1000.0)
         else "%.0f kg".format(volumeKg)
 
+    /** 按全局重量单位显示训练量：公斤保留吨口径，斤/磅直接换算带符号。 */
+    fun formatVolume(volumeKg: Double, unit: String): String =
+        if (WeightUnit.normalize(unit) == WeightUnit.KG) formatVolume(volumeKg)
+        else WeightUnit.formatWithSymbol(volumeKg, unit, 0)
+
     fun kgToLb(kg: Double): Double = kg * 2.20462
     fun lbToKg(lb: Double): Double = lb / 2.20462
 

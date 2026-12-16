@@ -134,7 +134,7 @@ private enum class DialogKind {
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
     PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
-    UI_LANG, TIMEZONE, UNIT, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD
+    UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -319,8 +319,8 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.UI_LANG)),
             EntryRow(s("记录时区"), s("决定「今天」从几点开始算"), Icons.Filled.Schedule, SettingsIconCyanSafe,
                 EntryDest.Dlg(DialogKind.TIMEZONE)),
-            EntryRow(s("体重单位"), s("公斤 / 斤，只改显示"), Icons.Filled.MonitorWeight, SettingsIconGreen,
-                EntryDest.Dlg(DialogKind.UNIT))
+            EntryRow(s("单位"), s("重量、每周开始"), Icons.Filled.MonitorWeight, SettingsIconGreen,
+                EntryDest.Dlg(DialogKind.UNIT_LIST))
         ),
         DialogKind.CAT_DISPLAY to listOf(
             EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
@@ -375,6 +375,13 @@ fun SettingsScreen(
             EntryDest.Dlg(DialogKind.GUIDE_HEALTH)))
         add(SettingIndexItem("guide_record", s("记录方式"), listOf("拍照", "语音", "文字", "食物库"), s("引导设置"), "",
             EntryDest.Dlg(DialogKind.GUIDE_RECORD)))
+        // 单位：一个入口进列表页，重量/每周开始两项都可搜到。
+        add(SettingIndexItem("unit_settings", s("单位"), listOf("单位", "重量", "公斤", "斤", "磅", "每周开始", "周一", "周日"),
+            s("通用设置"), s("单位"), EntryDest.Dlg(DialogKind.UNIT_LIST)))
+        add(SettingIndexItem("unit_weight", s("重量"), listOf("公斤", "kg", "斤", "磅", "lb", "体重单位"),
+            s("通用设置"), s("单位"), EntryDest.Dlg(DialogKind.UNIT)))
+        add(SettingIndexItem("unit_week_start", s("每周开始"), listOf("周一", "周日", "星期", "周起始"),
+            s("通用设置"), s("单位"), EntryDest.Dlg(DialogKind.WEEK_START)))
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"), s("水杯气泡量") to listOf("气泡", "水杯"))
@@ -720,11 +727,63 @@ fun SettingsScreen(
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 
+            DialogKind.UNIT_LIST -> {
+                // 单位列表页：重量/每周开始归到一列，右侧显示当前值。
+                Column(
+                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                                .clickableNoRipple { dialog = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"),
+                                tint = TextPrimary, modifier = Modifier.size(22.dp))
+                        }
+                        Text(s("单位"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SettingsCard {
+                        SettingIconRow(
+                            s("重量") + " · " + s(when (settings.unit) {
+                                "jin" -> "斤"; "lb" -> "磅"; else -> "公斤"
+                            }),
+                            Icons.Filled.MonitorWeight, SettingsIconGreen
+                        ) { dialog = DialogKind.UNIT }
+                        RowDivider()
+                        SettingIconRow(
+                            s("每周开始") + " · " + s(if (settings.weekStartDay == 7) "周日" else "周一"),
+                            Icons.Filled.Schedule, SettingsIconBlue
+                        ) { dialog = DialogKind.WEEK_START }
+                    }
+                }
+            }
+
             DialogKind.UNIT -> OptionDetailPage(
-                title = s("体重单位"), subtitle = s("只改显示，数据库里永远存公斤"),
-                options = listOf(OptionItem("kg", s("公斤（kg）")), OptionItem("jin", s("斤（500g）"))),
-                selectedKey = settings.unit, onPick = { vm.setUnit(it); dialog = null },
-                onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
+                title = s("重量"), subtitle = s("只改显示和输入，数据库里永远存公斤；体重、档案与训练负重一起变"),
+                options = listOf(
+                    OptionItem("kg", s("公斤（kg）")),
+                    OptionItem("jin", s("斤（500g）")),
+                    OptionItem("lb", s("磅（lb）"))
+                ),
+                selectedKey = settings.unit, onPick = { vm.setUnit(it); dialog = DialogKind.UNIT_LIST },
+                onBack = { dialog = DialogKind.UNIT_LIST }, useSheet = false
+            )
+
+            DialogKind.WEEK_START -> OptionDetailPage(
+                title = s("每周开始"), subtitle = s("首页周条、训练日记周视图、月历和周统计按这一天起算一周"),
+                options = listOf(
+                    OptionItem("1", s("周一")),
+                    OptionItem("7", s("周日"))
+                ),
+                selectedKey = settings.weekStartDay.toString(),
+                onPick = { vm.setWeekStartDay(it.toIntOrNull() ?: 1); dialog = DialogKind.UNIT_LIST },
+                onBack = { dialog = DialogKind.UNIT_LIST }, useSheet = false
             )
 
             DialogKind.WATER_GOAL -> NumberDetailPage(

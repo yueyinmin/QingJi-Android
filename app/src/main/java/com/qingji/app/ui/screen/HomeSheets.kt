@@ -340,8 +340,9 @@ internal fun DateStrip(
     state: HomeUiState,
     onSelect: (LocalDate) -> Unit
 ) {
-    val weekLabels = listOf(s("周一"), s("周二"), s("周三"), s("周四"), s("周五"), s("周六"), s("周日"))
-    val monday = state.date.minusDays((state.date.dayOfWeek.value - 1).toLong())
+    val weekStartDay = com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+    val weekLabels = com.qingji.app.domain.WeekStart.weekdayLongLabels(weekStartDay).map { s(it) }
+    val monday = com.qingji.app.domain.WeekStart.weekStart(state.date, weekStartDay)
     val today = AppClock.today()
 
     // drawBehind 的 lambda 不是 @Composable，颜色要在这里先取出来。

@@ -278,9 +278,9 @@ object FastingRules {
     // ============================================================
 
     /** 月历网格：[null] 表示补位空格。 */
-    fun monthCells(month: YearMonth): List<LocalDate?> {
+    fun monthCells(month: YearMonth, weekStartDay: Int = WeekStart.MONDAY): List<LocalDate?> {
         val days = month.lengthOfMonth()
-        val lead = month.atDay(1).dayOfWeek.value - 1   // 周一=1 … 周日=7
+        val lead = WeekStart.leadingOffset(month, weekStartDay)
         val cells = ArrayList<LocalDate?>(42)
         repeat(lead) { cells.add(null) }
         for (d in 1..days) cells.add(month.atDay(d))

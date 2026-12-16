@@ -298,7 +298,9 @@ fun DatePickerSheet(
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf(s("一"), s("二"), s("三"), s("四"), s("五"), s("六"), s("日")).forEach { d ->
+            com.qingji.app.domain.WeekStart.weekdayLabels(
+                com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+            ).forEach { d ->
                 Text(
                     text = s(d),
                     fontSize = TextSizes.Tiny,
@@ -310,8 +312,9 @@ fun DatePickerSheet(
         }
         Spacer(Modifier.height(6.dp))
 
-        val first = month.atDay(1)
-        val leading = (first.dayOfWeek.value - 1 + 7) % 7   // 周一 = 0
+        val leading = com.qingji.app.domain.WeekStart.leadingOffset(
+            month, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+        )
         val days = month.lengthOfMonth()
         val totalCells = ((leading + days + 6) / 7) * 7
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

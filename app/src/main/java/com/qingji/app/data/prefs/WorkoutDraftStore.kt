@@ -114,10 +114,11 @@ class WorkoutDraftStore(context: Context) {
         private val DRAFT_LOCK = Any()
 
         private const val KEY_DRAFT = "draft_json"
-        private const val KEY_UNIT = "weight_unit"   // kg / lb，纯显示层，不进备份
+        private const val KEY_UNIT = "weight_unit"   // kg / jin / lb，与全局重量单位同步，纯显示层，不进备份
         private const val KEY_REST_DEFAULT = "rest_default_sec"  // 组间休息默认时长（秒）
         private const val DEFAULT_REST_SEC = 90
         const val UNIT_KG = "kg"
+        const val UNIT_JIN = "jin"
         const val UNIT_LB = "lb"
     }
 
@@ -232,10 +233,10 @@ class WorkoutDraftStore(context: Context) {
     }
 
     /** kg/lb 只在显示层换算，库里永远存 kg。 */
-    fun unit(): String = sp.getString(KEY_UNIT, UNIT_KG) ?: UNIT_KG
+    fun unit(): String = com.qingji.app.domain.WeightUnit.normalize(sp.getString(KEY_UNIT, UNIT_KG))
 
     fun setUnit(unit: String) {
-        sp.edit().putString(KEY_UNIT, if (unit == UNIT_LB) UNIT_LB else UNIT_KG).apply()
+        sp.edit().putString(KEY_UNIT, com.qingji.app.domain.WeightUnit.normalize(unit)).apply()
     }
 
     /** 组间休息默认时长（秒）。勾选「完成此组」后按它自动开始倒计时。 */

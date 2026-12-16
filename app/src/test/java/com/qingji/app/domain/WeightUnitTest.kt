@@ -36,8 +36,19 @@ class WeightUnitTest {
     fun `单位符号对得上`() {
         assertEquals("kg", WeightUnit.symbol(WeightUnit.KG))
         assertEquals("斤", WeightUnit.symbol(WeightUnit.JIN))
+        assertEquals("lb", WeightUnit.symbol(WeightUnit.LB))
         // 传了不认识的单位当公斤处理，不能崩
-        assertEquals("kg", WeightUnit.symbol("lb"))
+        assertEquals("kg", WeightUnit.symbol("stone"))
+        assertEquals(WeightUnit.KG, WeightUnit.normalize(null))
+        assertEquals(WeightUnit.KG, WeightUnit.normalize(""))
+    }
+
+    @Test
+    fun `公斤转磅与磅输入换回公斤`() {
+        assertEquals(220.462, WeightUnit.toDisplay(100.0, WeightUnit.LB), 0.001)
+        assertEquals(100.0, WeightUnit.toKg(220.462, WeightUnit.LB), 0.001)
+        assertEquals(68.5, WeightUnit.parseToKg("151.0", WeightUnit.LB) ?: 0.0, 0.05)
+        assertEquals("220.5 lb", WeightUnit.formatWithSymbol(100.0, WeightUnit.LB))
     }
 
     @Test

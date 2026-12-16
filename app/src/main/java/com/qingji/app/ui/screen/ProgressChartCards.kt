@@ -454,7 +454,9 @@ fun DietHeatmapCard(
         Spacer(Modifier.height(10.dp))
 
         val cells = DiaryRules.cells(today, 30)
-        val leading = cells.first().dayOfWeek.value - 1
+        val weekStartDay = com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+        val leading = (cells.first().dayOfWeek.value -
+            com.qingji.app.domain.WeekStart.normalize(weekStartDay) + 7) % 7
         // v1.4：尾部也补齐到 7 的倍数。否则最后一行格子数不满 7 时，
         // weight(1f) 会把这几个格子拉宽，跟上面的行对不齐（工单 8.2 排列真实性问题）。
         val grid: List<LocalDate?> =
@@ -470,7 +472,7 @@ fun DietHeatmapCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                com.qingji.app.domain.WeekStart.weekdayLabels(weekStartDay).forEach { label ->
                     Text(
                         text = s(label),
                         fontSize = 10.sp,

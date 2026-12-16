@@ -313,15 +313,18 @@ fun TrainingCalendarCard(
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd)) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach { d ->
+            com.qingji.app.domain.WeekStart.weekdayLabels(
+                com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+            ).forEach { d ->
                 Text(s(d), fontSize = TextSizes.Tiny, color = TextSecondary,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
         Spacer(Modifier.height(6.dp))
 
-        val first = month.atDay(1)
-        val leading = (first.dayOfWeek.value - 1 + 7) % 7   // 周一=1
+        val leading = com.qingji.app.domain.WeekStart.leadingOffset(
+            month, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+        )
         val days = month.lengthOfMonth()
         val totalCells = ((leading + days + 6) / 7) * 7
         Column(
@@ -487,7 +490,7 @@ fun SetEditorCard(
         Spacer(Modifier.height(8.dp))
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(s("组"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(24.dp))
-            Text(s("重量(") + unit + ")", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(s("重量(") + com.qingji.app.domain.WeightUnit.symbol(unit) + ")", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Text(s("次数"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Text("RPE", fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Text(s("完成"), fontSize = TextSizes.Tiny, color = TextSecondary, modifier = Modifier.width(32.dp))
@@ -504,14 +507,14 @@ fun SetEditorCard(
                     modifier = Modifier.width(24.dp)
                 )
                 NumberField(
-                    value = if (unit == "lb") TrainingMath.kgToLb(set.weightKg) else set.weightKg,
+                    value = com.qingji.app.domain.WeightUnit.toDisplay(set.weightKg, unit),
                     isDecimal = true,
                     // QJ 训练联动：计划目标重量作为占位提示（实际值仍独立存 weightKg）
                     placeholder = (set.targetWeightKg?.takeIf { it > 0.0 }?.let {
-                        if (unit == "lb") "%.0f".format(TrainingMath.kgToLb(it)) else "${it.toInt()}"
+                        "%.0f".format(com.qingji.app.domain.WeightUnit.toDisplay(it, unit))
                     } ?: ""),
                     onValue = { raw ->
-                        val kg = if (unit == "lb") TrainingMath.lbToKg(raw) else raw
+                        val kg = com.qingji.app.domain.WeightUnit.toKg(raw, unit)
                         onUpdate(index, set.copy(weightKg = kg))
                     },
                     modifier = Modifier.weight(1f).padding(horizontal = 3.dp)

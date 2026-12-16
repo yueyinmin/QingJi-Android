@@ -302,9 +302,15 @@ fun CustomPlanEditor(
                                     val reps = v.toIntOrNull()?.coerceIn(1, 100) ?: return@PlanTargetField
                                     days = updatePlanTarget(weekday, opt.name, days) { Triple(it.first, reps, it.third) }
                                 }
-                                PlanTargetField("kg", if (preset.third == 0.0) "" else preset.third.toString(),
+                                val weightUnit = com.qingji.app.ui.LocalAppSettings.current.unit
+                                PlanTargetField(
+                                    com.qingji.app.domain.WeightUnit.symbol(weightUnit),
+                                    if (preset.third == 0.0) "" else
+                                        com.qingji.app.domain.WeightUnit.format(preset.third, weightUnit),
                                     Modifier.weight(1f)) { v ->
-                                    val kg = v.toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+                                    val kg = com.qingji.app.domain.WeightUnit.toKg(
+                                        v.toDoubleOrNull() ?: 0.0, weightUnit
+                                    ).coerceIn(0.0, 1000.0)
                                     days = updatePlanTarget(weekday, opt.name, days) { Triple(it.first, it.second, kg) }
                                 }
                             }

@@ -186,6 +186,15 @@ class TrainingViewModel @JvmOverloads constructor(
     fun setUnit(unit: String) {
         draftStore.setUnit(unit)
         _unit.value = draftStore.unit()
+        // 与设置-单位同一口径：训练页快捷切换同步写全局重量单位，
+        // 体重/档案/小组件随之一起变，不再各存一份。
+        viewModelScope.launch {
+            com.qingji.app.data.prefs.SettingsStore.set(
+                getApplication(),
+                com.qingji.app.data.prefs.SettingsKeys.UNIT,
+                _unit.value
+            )
+        }
     }
 
     /**

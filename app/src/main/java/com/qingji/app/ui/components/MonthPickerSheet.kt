@@ -196,7 +196,9 @@ fun MonthPickerSheet(
             } else {
                 // ---------- 星期表头 ----------
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                    com.qingji.app.domain.WeekStart.weekdayLabels(
+                        com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+                    ).forEach { label ->
                         Text(
                             text = com.qingji.app.ui.i18n.s(label),
                             fontSize = 11.sp,
@@ -210,7 +212,10 @@ fun MonthPickerSheet(
 
                 // ---------- 日期网格：6 行 × 7 列，前后月补位 ----------
                 val firstDay = LocalDate.of(viewYear, viewMonth, 1)
-                val startOffset = firstDay.dayOfWeek.value - 1   // 周一 = 0
+                val startOffset = com.qingji.app.domain.WeekStart.leadingOffset(
+                    java.time.YearMonth.from(firstDay),
+                    com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+                )
                 val startDate = firstDay.minusDays(startOffset.toLong())
 
                 repeat(6) { row ->

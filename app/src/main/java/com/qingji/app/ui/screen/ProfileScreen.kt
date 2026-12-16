@@ -122,8 +122,9 @@ fun ProfileScreen(
             gender = p.gender
             birthday = p.birthday?.toString().orEmpty()
             height = p.heightCm.toString()
-            startWeight = p.startWeight.toString()
-            targetWeight = p.targetWeight.toString()
+            // 档案存公斤，界面按全局重量单位显示；保存时再换回公斤
+            startWeight = com.qingji.app.domain.WeightUnit.format(p.startWeight, settings.unit)
+            targetWeight = com.qingji.app.domain.WeightUnit.format(p.targetWeight, settings.unit)
             activityLevel = p.activityLevel
             waterGoal = p.waterGoalMl.toString()
             loaded = true
@@ -144,7 +145,7 @@ fun ProfileScreen(
         gender = gender,
         age = age,
         heightCm = height.toDoubleOrNull() ?: 0.0,
-        weightKg = startWeight.toDoubleOrNull() ?: 0.0,
+        weightKg = com.qingji.app.domain.WeightUnit.toKg(startWeight.toDoubleOrNull() ?: 0.0, settings.unit),
         activityLevel = activityLevel,
         mode = mode
     )
@@ -221,14 +222,14 @@ fun ProfileScreen(
                 Text(text = s("目标"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = s("起始体重（kg）"),
+                    label = s("起始体重（") + com.qingji.app.domain.WeightUnit.symbol(settings.unit) + "）",
                     value = startWeight,
                     onValueChange = { startWeight = it },
                     decimalOnly = true
                 )
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
-                    label = s("目标体重（kg）"),
+                    label = s("目标体重（") + com.qingji.app.domain.WeightUnit.symbol(settings.unit) + "）",
                     value = targetWeight,
                     onValueChange = { targetWeight = it },
                     decimalOnly = true
@@ -313,8 +314,17 @@ fun ProfileScreen(
                     // 校验统一走 ProfileInputRules：和首次引导同一套范围、同一套文案。
                     // 目标体重在「保持」模式下允许留空，留空就按当前体重算。
                     val h = ProfileInputRules.parseHeight(height)
-                    val sw = ProfileInputRules.parseWeight(startWeight)
-                    val tw = ProfileInputRules.parseTargetWeight(mode, sw, targetWeight)
+                    val sw = ProfileInputRules.parseWeight(
+                        com.qingji.app.domain.WeightUnit.toKg(
+                            startWeight.toDoubleOrNull() ?: 0.0, settings.unit
+                        ).toString()
+                    )
+                    val tw = ProfileInputRules.parseTargetWeight(
+                        mode, sw,
+                        if (targetWeight.isBlank()) "" else com.qingji.app.domain.WeightUnit.toKg(
+                            targetWeight.toDoubleOrNull() ?: 0.0, settings.unit
+                        ).toString()
+                    )
                     when {
                         birthday.isNotBlank() && parsedBirthday == null ->
                             errorText = sNow("生日格式不对，要写成 2000-01-01")
@@ -342,7 +352,7 @@ fun ProfileScreen(
                                         carbGoalG = saved?.carbGoalG ?: 0,
                                         fatGoalG = saved?.fatGoalG ?: 0,
                                         waterGoalMl = waterGoal.toIntOrNull()?.coerceIn(200, 8000) ?: 2000,
-                                        unit = saved?.unit ?: "kg",
+                                        unit = settings.unit,
                                         // 不传会用「当前时间」当创建时间，导致「加入天数」每次保存都归 1
                                         createdAt = saved?.createdAt ?: System.currentTimeMillis()
                                     ),

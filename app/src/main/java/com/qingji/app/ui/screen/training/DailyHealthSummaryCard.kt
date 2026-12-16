@@ -139,7 +139,10 @@ internal fun DailyHealthSummaryCard(
                     "${summary.workoutCount}" + s(" 次 · ") + summary.workoutDurationMinutes + s(" 分钟")
                 else s("暂无"),
                 sub = if (summary.workoutVolumeKg > 0.0)
-                    s("容量 %.1f kg").format(summary.workoutVolumeKg)
+                    s("容量 ") + com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                        summary.workoutVolumeKg,
+                        com.qingji.app.ui.LocalAppSettings.current.unit
+                    )
                 else s("无记录（不代表未执行）"),
                 modifier = Modifier.weight(1f)
             )
@@ -186,8 +189,10 @@ internal fun DailyHealthSummaryCard(
             Column {
                 if (summary.workoutCount > 0) {
                     Text(
-                        s("训练容量 %.1f kg（=重量×次数，跟消耗分开算）")
-                            .format(summary.workoutVolumeKg),
+                        s("训练容量 ") + com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                            summary.workoutVolumeKg,
+                            com.qingji.app.ui.LocalAppSettings.current.unit
+                        ) + s("（=重量×次数，跟消耗分开算）"),
                         fontSize = TextSizes.Tiny, color = TextSecondary
                     )
                     Spacer(Modifier.height(8.dp))

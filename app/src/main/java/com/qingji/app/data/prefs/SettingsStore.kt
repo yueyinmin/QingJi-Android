@@ -36,7 +36,9 @@ object SettingsKeys {
     val THEME_MODE = stringPreferencesKey("theme_mode")            // light / dark / system
     /** QJ-HOME-UX-V2：首页显示模式 FULL / SIMPLE；空值或非法值回落 FULL */
     val HOME_DISPLAY_MODE = stringPreferencesKey("home_display_mode")
-    val UNIT = stringPreferencesKey("weight_unit")                 // kg / jin
+    val UNIT = stringPreferencesKey("weight_unit")                 // kg / jin / lb
+    /** 每周开始：1 周一（默认）/ 7 周日，只影响日历与周统计起算 */
+    val WEEK_START_DAY = intPreferencesKey("week_start_day")
     val WATER_GOAL = intPreferencesKey("water_goal_ml")
     val PROTEIN_PCT = intPreferencesKey("protein_pct")
     val CARB_PCT = intPreferencesKey("carb_pct")
@@ -169,6 +171,8 @@ data class QingJiSettings(
     /** QJ-HOME-UX-V2：FULL 完整 / SIMPLE 简洁，默认与老用户升级后均为 FULL */
     val homeDisplayMode: String = "FULL",
     val unit: String = "kg",
+    /** 每周开始：1 周一 / 7 周日 */
+    val weekStartDay: Int = 1,
     val waterGoalMl: Int = 3200,
     val proteinPct: Int = 25,
     val carbPct: Int = 50,
@@ -274,7 +278,8 @@ object SettingsStore {
                     // 非法值统一回落 FULL，老用户没有这个 key 时也拿 FULL
                     homeDisplayMode = p[SettingsKeys.HOME_DISPLAY_MODE]
                         ?.takeIf { it == "FULL" || it == "SIMPLE" } ?: "FULL",
-                    unit = p[SettingsKeys.UNIT] ?: "kg",
+                    unit = com.qingji.app.domain.WeightUnit.normalize(p[SettingsKeys.UNIT]),
+                    weekStartDay = com.qingji.app.domain.WeekStart.normalize(p[SettingsKeys.WEEK_START_DAY]),
                     waterGoalMl = p[SettingsKeys.WATER_GOAL] ?: 3200,
                     proteinPct = p[SettingsKeys.PROTEIN_PCT] ?: 25,
                     carbPct = p[SettingsKeys.CARB_PCT] ?: 50,

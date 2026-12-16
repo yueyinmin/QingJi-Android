@@ -18,17 +18,38 @@ object WeightUnit {
 
     const val KG = "kg"
     const val JIN = "jin"
+    const val LB = "lb"
 
-    /** 单位符号：kg 显示 kg，jin 显示 斤。 */
-    fun symbol(unit: String): String = if (unit == JIN) "斤" else "kg"
+    /** 1 公斤 = 2.20462 磅，与 TrainingMath 旧换算同一口径。 */
+    const val LB_PER_KG = 2.20462
+
+    /** 未知/空值回落公斤，老数据不崩。 */
+    fun normalize(unit: String?): String = when (unit) {
+        JIN -> JIN
+        LB -> LB
+        else -> KG
+    }
+
+    /** 单位符号：kg 显示 kg，jin 显示 斤，lb 显示 lb。 */
+    fun symbol(unit: String): String = when (normalize(unit)) {
+        JIN -> "斤"
+        LB -> "lb"
+        else -> "kg"
+    }
 
     /** 数据库里的公斤 → 界面上要显示的数字。 */
-    fun toDisplay(kg: Double, unit: String): Double =
-        if (unit == JIN) kg * 2 else kg
+    fun toDisplay(kg: Double, unit: String): Double = when (normalize(unit)) {
+        JIN -> kg * 2
+        LB -> kg * LB_PER_KG
+        else -> kg
+    }
 
     /** 界面上输入的数字 → 数据库要存的公斤。 */
-    fun toKg(value: Double, unit: String): Double =
-        if (unit == JIN) value / 2 else value
+    fun toKg(value: Double, unit: String): Double = when (normalize(unit)) {
+        JIN -> value / 2
+        LB -> value / LB_PER_KG
+        else -> value
+    }
 
     /** 格式化显示，默认一位小数（比如 68.5）。 */
     fun format(kg: Double, unit: String, decimals: Int = 1): String =

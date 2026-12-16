@@ -63,16 +63,24 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** V2.1阶段A：单位既写 DataStore（App UI 用），也写档案（Widget 读 profile.unit），并刷新体重组件。 */
     fun setUnit(unit: String) {
-        put(SettingsKeys.UNIT, unit)
+        val normalized = com.qingji.app.domain.WeightUnit.normalize(unit)
+        put(SettingsKeys.UNIT, normalized)
+        // 训练负重与全局重量单位同一口径：同步写训练草稿仓的单位，
+        // 训练页快捷切换与设置页改的是同一个值，不再各存一份对不上。
+        com.qingji.app.data.prefs.WorkoutDraftStore(context).setUnit(normalized)
         viewModelScope.launch {
             // 档案 unit 通过 Repository 写，触发 BODY_DATA + WEIGHT 定向刷新
             val current = repo.observeProfile().firstOrNull() ?: return@launch
-            if (current.unit != unit) repo.saveProfile(current.copy(unit = unit))
+            if (current.unit != normalized) repo.saveProfile(current.copy(unit = normalized))
             com.qingji.app.widget.WidgetRefresher.refresh(context,
                 setOf(com.qingji.app.widget.WidgetTarget.BODY_DATA,
                     com.qingji.app.widget.WidgetTarget.WEIGHT))
         }
     }
+
+    /** 每周开始：周一/周日，首页周条、训练日记周视图、月历与周统计随之起算。 */
+    fun setWeekStartDay(day: Int) =
+        put(SettingsKeys.WEEK_START_DAY, com.qingji.app.domain.WeekStart.normalize(day))
 
     fun setTimezone(zoneId: String) {
         viewModelScope.launch {
