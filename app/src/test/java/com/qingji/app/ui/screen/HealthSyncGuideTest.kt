@@ -3,6 +3,8 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.viewmodel.HealthSyncNotice
 import com.qingji.app.ui.viewmodel.canLaunchHealthPermissionRequest
 import com.qingji.app.ui.viewmodel.healthSyncNotice
+import com.qingji.app.ui.viewmodel.shouldAutoSyncHealth
+import com.qingji.app.ui.viewmodel.HEALTH_AUTO_SYNC_INTERVAL_MS
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,5 +56,17 @@ class HealthSyncGuideTest {
             healthSyncNotice(true, 16, true, false, true))
         assertEquals(HealthSyncNotice.NONE,
             healthSyncNotice(true, 16, true, true, true))
+    }
+
+    @Test
+    fun `明显同步按钮与进入自动同步节流`() {
+        val src = File("src/main/java/com/qingji/app/ui/screen/health/HealthDataCenterScreen.kt").readText()
+        assertTrue(src.contains("PrimaryButton("))
+        assertTrue(src.contains("同步手表数据"))
+        assertTrue(src.contains("vm.autoSyncOnEnter()"))
+        assertTrue(shouldAutoSyncHealth(0L, 1000L, false))
+        assertFalse(shouldAutoSyncHealth(1000L, 1000L + HEALTH_AUTO_SYNC_INTERVAL_MS - 1, false))
+        assertTrue(shouldAutoSyncHealth(1000L, 1000L + HEALTH_AUTO_SYNC_INTERVAL_MS, false))
+        assertFalse(shouldAutoSyncHealth(0L, 1000L, true))
     }
 }

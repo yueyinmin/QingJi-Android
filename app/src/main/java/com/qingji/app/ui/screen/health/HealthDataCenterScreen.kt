@@ -30,7 +30,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Sync
 import com.qingji.app.ui.components.PageTopBar
+import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
@@ -78,7 +81,7 @@ fun HealthDataCenterScreen(
     val today by vm.today.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.onPermissionResult() }
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) { vm.refresh(); vm.autoSyncOnEnter() }
 
     Column(Modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
@@ -127,13 +130,16 @@ fun HealthDataCenterScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(historyProgress, fontSize = 11.sp, color = QingJiGreenDark)
                 }
+                Spacer(Modifier.height(12.dp))
+                // 明显的主按钮：用户反馈找不到同步入口；进入本页也会自动同步一次。
+                PrimaryButton(
+                    text = if (syncState == HealthSyncState.SYNCING) s("同步中…") else s("同步手表数据"),
+                    onClick = { vm.syncNow() },
+                    enabled = syncState != HealthSyncState.SYNCING,
+                    icon = Icons.Filled.Sync
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = if (syncState == HealthSyncState.SYNCING) s("同步中…") else s("立即同步"),
-                        fontSize = 13.sp, color = QingJiGreenDark,
-                        modifier = Modifier.clickable(enabled = syncState != HealthSyncState.SYNCING) { vm.syncNow() }
-                    )
                     Text(
                         text = s("回填 ") + (backfillDays) + s(" 天"),
                         fontSize = 13.sp, color = QingJiGreenDark,
@@ -189,12 +195,12 @@ fun HealthDataCenterScreen(
                     Text(
                         s(when (notice) {
                             HealthSyncNotice.NO_PERMISSION ->
-                                "点右上角「授权」勾选要读取的类型，再点「立即同步」。"
+                                "点右上角「授权」勾选要读取的类型，再点「同步手表数据」。"
                             HealthSyncNotice.NO_SOURCE ->
                                 "三星健康 / 小米运动健康怎么同步？在三星健康 / 小米运动健康里开启与 Health Connect 的共享，" +
-                                    "再打开手表或健康 App 同步一次，回来点「立即同步」。"
+                                    "再打开手表或健康 App 同步一次，回来点「同步手表数据」。"
                             HealthSyncNotice.SOURCE_STALE ->
-                                "数据可能还没同步到 Health Connect，请打开手表/健康App同步后再回来立即同步。"
+                                "数据可能还没同步到 Health Connect，请打开手表/健康App同步后再回来点「同步手表数据」。"
                             else -> "请先在系统设置里启用或更新 Health Connect，再回来同步。"
                         }),
                         fontSize = 13.sp, color = TextSecondary
@@ -214,7 +220,7 @@ fun HealthDataCenterScreen(
                                 modifier = Modifier.padding(vertical = 2.dp))
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(s("开关开好后，先打开对应 App 让手表同步一次，再回这里点「立即同步」。"),
+                        Text(s("开关开好后，先打开对应 App 让手表同步一次，再回这里点「同步手表数据」。"),
                             fontSize = 11.sp, color = TextSecondary)
                     }
                 }

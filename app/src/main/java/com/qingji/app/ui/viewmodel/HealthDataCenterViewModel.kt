@@ -66,6 +66,12 @@ fun healthSyncNotice(
 fun canLaunchHealthPermissionRequest(available: Boolean, permissions: Set<String>): Boolean =
     available && permissions.isNotEmpty()
 
+/** 进入健康页自动同步的节流间隔：切页来回不反复读 Health Connect。 */
+const val HEALTH_AUTO_SYNC_INTERVAL_MS = 2 * 60 * 1000L
+
+fun shouldAutoSyncHealth(lastAutoSyncAtMs: Long, nowMs: Long, syncing: Boolean): Boolean =
+    !syncing && (lastAutoSyncAtMs <= 0L || nowMs - lastAutoSyncAtMs >= HEALTH_AUTO_SYNC_INTERVAL_MS)
+
 class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { HealthConnectRepository(app) }
     private val externalRepo by lazy { ExternalHealthRepository(app) }
@@ -269,6 +275,20 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
         _message.value = sNow("打开 Health Connect 授权页失败，请到系统设置里授权")
     }
 
+    /**
+     * 进入健康页自动填入手表数据：已授权才同步，未授权只刷新状态不弹授权页；
+     * 进程内节流 2 分钟，手动点「同步手表数据」不受节流限制。
+     */
+    fun autoSyncOnEnter(nowMs: Long = System.currentTimeMillis()) {
+        if (!shouldAutoSyncHealth(lastAutoSyncAtMs, nowMs, _syncState.value == HealthSyncState.SYNCING)) return
+        if (_availability.value != HealthConnectAvailability.AVAILABLE) return
+        viewModelScope.launch {
+            if (repo.grantedTypes().isEmpty()) return@launch
+            lastAutoSyncAtMs = nowMs
+            syncNow()
+        }
+    }
+
     fun syncNow() {
         if (_syncState.value == HealthSyncState.SYNCING) return
         _syncState.value = HealthSyncState.SYNCING
@@ -457,4 +477,8 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun todayDate(): LocalDate = AppClock.today()
+
+    companion object {
+        @Volatile private var lastAutoSyncAtMs: Long = 0L
+    }
 }

@@ -2833,6 +2833,7 @@ private val EN: Map<String, String> = mapOf(
     "上次同步 " to "Last synced ",
     "同步中…" to "Syncing…",
     "立即同步" to "Sync now",
+    "同步手表数据" to "Sync watch data",
     "回填 " to "Backfill ",
     "系统设置" to "System settings",
     "三星健康 / 小米运动健康怎么同步？" to "How do Samsung Health / Mi Fitness sync?",
