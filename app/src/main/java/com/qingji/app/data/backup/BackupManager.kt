@@ -245,6 +245,10 @@ class BackupManager(
         val exercises = db.exerciseLogDao().findAll()
         val fastings = db.fastingLogDao().findAll()
         // QJ-NEXT-A 遗留修复：睡眠与外部健康记录也是用户数据，v10 起整段带走
+        // v11：识别占位未终结任务 + 未确认候选（已确认走 foodLogs 段）
+        val recognition = RecognitionBackup.forExport(
+            db.recognitionDao().allTasks(), db.recognitionDao().allCandidates()
+        )
         val sleep = db.sleepDao().findAll()
         val externalHealthRecords = db.externalHealthRecordDao().findAll()
         // 只导用户自己新建的运动：预置那 30 条是 App 自带的，
@@ -612,6 +616,9 @@ class BackupManager(
             }.toString()
         ).append(",\n")
 
+        // ---------- v11 新增：识别占位任务 ----------
+        sb.append("  \"recognition\": ").append(recognition.toJson().toString()).append(",\n")
+
         // ---------- v9 新增：AI 数据（阶段 L）----------
         // 放在最后一段：上面所有段都以逗号收尾，这一段是唯一不带逗号的。
         val (aiBackup, aiWarning) = buildAiBackup()
@@ -938,6 +945,21 @@ class BackupManager(
             p.externalHealthRecords.forEach { target.externalHealthRecordDao().insertIgnore(it) }
         }
 
+        // ---------- v11 识别占位任务 ----------
+        // 老备份没有这段时一行不动本机任务；有段才整段覆盖。
+        // 恢复不自动执行：QUEUED/RUNNING 归一为 FAILED 等待手动重试。
+        if (p.version >= RecognitionBackup.VERSION && p.hasRecognition) {
+            val restored = RecognitionBackup.normalizedForRestore(
+                p.recognition, System.currentTimeMillis()
+            )
+            target.recognitionDao().clearAllCandidates()
+            target.recognitionDao().clearAllTasks()
+            restored.tasks.forEach { target.recognitionDao().insertTask(it) }
+            if (restored.candidates.isNotEmpty()) {
+                target.recognitionDao().insertCandidates(restored.candidates)
+            }
+        }
+
         // P1-01：备份恢复后清掉每日健康汇总缓存，否则下次查询仍读到恢复前的旧汇总。
         // 仍在调用方的 db.withTransaction 内，整份恢复失败时连带回滚。
         target.dailyHealthSummaryDao().clearAll()
@@ -990,6 +1012,9 @@ class BackupManager(
         if (p.aiData.memories.isNotEmpty()) parts.add(sNow("AI 记忆 ") + (p.aiData.memories.size) + sNow(" 条"))
         if (p.aiData.nudges.isNotEmpty()) parts.add(sNow("管家提醒 ") + (p.aiData.nudges.size) + sNow(" 条"))
         if (p.sleep.isNotEmpty()) parts.add(sNow("睡眠 ") + (p.sleep.size) + sNow(" 条"))
+        if (p.recognition.tasks.isNotEmpty()) {
+            parts.add(sNow("识别任务 ") + (p.recognition.tasks.size) + sNow(" 个"))
+        }
         if (p.externalHealthRecords.isNotEmpty()) {
             parts.add(sNow("外部健康记录 ") + (p.externalHealthRecords.size) + sNow(" 条"))
         }

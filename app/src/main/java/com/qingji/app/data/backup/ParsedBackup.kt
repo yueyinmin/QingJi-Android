@@ -97,7 +97,10 @@ data class ParsedBackup(
     val hasSleep: Boolean = false,
     val sleep: List<SleepRecordEntity> = emptyList(),
     val hasExternalHealthRecords: Boolean = false,
-    val externalHealthRecords: List<ExternalHealthRecordEntity> = emptyList()
+    val externalHealthRecords: List<ExternalHealthRecordEntity> = emptyList(),
+    // ---------- v11 新增：识别占位未终结任务 + 未确认候选 ----------
+    val hasRecognition: Boolean = false,
+    val recognition: RecognitionBackup = RecognitionBackup()
 ) {
     /** 有没有真的读到业务数据。全是空的时候导入没意义，界面上该给个提示。 */
     val isEmpty: Boolean
@@ -108,7 +111,8 @@ data class ParsedBackup(
             (selfDiscipline == null || selfDiscipline.isEmpty()) &&
             userBrands.isEmpty() && userBrandDishes.isEmpty() &&
             userFoodGroups.isEmpty() && userFoodGroupItems.isEmpty() &&
-            aiData.isEmpty() && sleep.isEmpty() && externalHealthRecords.isEmpty()
+            aiData.isEmpty() && sleep.isEmpty() && externalHealthRecords.isEmpty() &&
+            recognition.isEmpty()
 
     /**
      * QJ-NEXT-A：备份 V2 把附件实体迁到新设备后，用旧路径 → 新路径的映射重写引用。
@@ -131,7 +135,8 @@ data class ParsedBackup(
         userFoodGroups = userFoodGroups.map { group ->
             if (group.coverUri.isEmpty()) group else group.copy(coverUri = remap[group.coverUri] ?: group.coverUri)
         },
-        aiData = aiData.withRemappedAttachments(remap)
+        aiData = aiData.withRemappedAttachments(remap),
+        recognition = recognition.withRemappedAttachments(remap)
     )
 
     /**
@@ -157,6 +162,10 @@ data class ParsedBackup(
         photos.forEach { keep(it.path) }
         userFoodGroups.forEach { keep(it.coverUri) }
         aiData.messages.forEach { keep(it.imagePath) }
+        recognition.tasks.forEach { task ->
+            com.qingji.app.data.recognition.RecognitionImagePaths.decode(task.imagePathsJson)
+                .forEach { keep(it.archivePath); keep(it.uploadPath) }
+        }
         return withRestoredImages(existing)
     }
 
@@ -176,7 +185,8 @@ data class ParsedBackup(
             if (group.coverUri.isEmpty()) group
             else group.copy(coverUri = remap[group.coverUri] ?: "")
         },
-        aiData = aiData.withRestoredImages(remap)
+        aiData = aiData.withRestoredImages(remap),
+        recognition = recognition.withRestoredImages(remap)
     )
 }
 
@@ -243,7 +253,9 @@ fun parseBackup(text: String): Result<ParsedBackup> {
                 hasExternalHealthRecords = root.has("externalHealthRecords"),
                 externalHealthRecords = parseArray(root, "externalHealthRecords") {
                     HealthBackup.externalFromJson(it)
-                }
+                },
+                hasRecognition = root.has("recognition"),
+                recognition = RecognitionBackup.fromJson(root.optJSONObject("recognition"))
             )
         )
     } catch (e: Exception) {

@@ -139,18 +139,13 @@ fun ImageRecordScreen(
     val compressionGuard = remember { com.qingji.app.ui.viewmodel.RecognitionRequestGuard() }
     val busy by vm.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
-    var advice by remember { mutableStateOf("") }
-    var needClarify by remember { mutableStateOf(false) }
     var userHint by remember { mutableStateOf("") }
-    var taskId by remember { mutableStateOf("") }
-    var recognized by remember { mutableStateOf(false) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
-    val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
     // 阶段 1：识别走持久化任务（RecognitionExecutor），本页只负责提交，
-    // 结果在首页占位行/任务页确认，不再消费内存 BackgroundRecognition。
+    // 结果在首页占位行/任务页确认（阶段 4 已删旧内存识别与本页候选区）。
     var restoredImagePath by remember { mutableStateOf<String?>(null) }
 
     // 图片选好后统一走这里。
@@ -407,17 +402,7 @@ fun ImageRecordScreen(
                     enabled = !isLoading && !busy && imageInfo != null,
                     onClick = { startRecognition(false) }
                 )
-                if (recognized && (needClarify || items.size <= 1)) {
-                    Spacer(Modifier.height(8.dp))
-                    SecondaryButton(
-                        text = s("多道菜才用：重新拆分"),
-                        enabled = !isLoading && !busy && imageInfo != null,
-                        onClick = { startRecognition(true) }
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(s("整份菜不用点。只有画面里确实有多道独立菜时才用；会复用原图和原补充文字，不用重新拍照。"),
-                        fontSize = 11.sp, color = TextSecondary)
-                }
+
                 Spacer(Modifier.height(6.dp))
                 Text(s("提交后回首页，识别中占位会显示在对应餐次"), fontSize = 11.sp, color = TextSecondary)
             }
@@ -442,96 +427,9 @@ fun ImageRecordScreen(
                 }
             }
 
-            if (advice.isNotBlank()) {
-                Spacer(Modifier.height(12.dp))
-                HintBox(text = (if (needClarify) s("⚠ 信息不足：") else s("AI 说明：")) + advice, isError = needClarify)
-            }
 
-            if (items.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
 
-                // 识别结果上方留一枚缩略图：滚下来看结果时，
-                // 也能一眼确认「刚才估的是这张照片」，不会跟上一张搞混。
-                val thumbModel: Any? = imageInfo?.path?.let { java.io.File(it) } ?: previewUri
-                if (thumbModel != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(PageBackground)
-                            .padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = thumbModel,
-                            contentDescription = s("识别依据的照片"),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                        )
-                        Spacer(Modifier.size(10.dp))
-                        Column {
-                            Text(
-                                text = s("识别依据：这张照片"),
-                                fontSize = 12.sp,
-                                color = TextPrimary
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = s("不满意可以点上面的「重新拍」换一张"),
-                                fontSize = 10.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
 
-                FoodRefinePanel(
-                    items = items,
-                    refine = { text ->
-                        QingJiRepository(context).refineFoodRecognition(
-                            correctionText = text,
-                            currentItems = items.toRefineRequestItems(),
-                            baseRevision = items.refineBaseRevision(),
-                            date = recordDate
-                        )
-                    },
-                    onApply = { updated ->
-                        items.clear()
-                        items.addAll(updated)
-                    },
-                    refineGuard = vm.refineGuard
-                )
-                Spacer(Modifier.height(12.dp))
-                EditableFoodList(
-                    items = items,
-                    onUpdate = { index, value -> items[index] = value },
-                    onDelete = { index -> items.removeAt(index) },
-                    onScale = { index, multiplier -> items[index] = items[index].withMultiplier(multiplier) }
-                )
-                Spacer(Modifier.height(6.dp))
-                ConfirmSaveBar(
-                    items = items,
-                    onSave = {
-                        scope.launch {
-                            val logs = items.toFoodLogs(
-                                mealType = mealType,
-                                source = "image",
-                                date = recordDate,
-                                imagePath = imageInfo?.path ?: restoredImagePath
-                            )
-                            if (logs.isEmpty()) {
-                                errorText = sNow("每条都要有名字，克数要大于 0")
-                            } else {
-                                vm.save(logs, items.nameCorrections())
-                                onBack()
-                            }
-                        }
-                    }
-                )
-            }
 
             Spacer(Modifier.height(24.dp))
         }

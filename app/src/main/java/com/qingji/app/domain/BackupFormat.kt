@@ -44,8 +44,10 @@ object BackupFormat {
      *     免得导旧备份把现在的对话和记忆清空；version >= 9 才整段覆盖。
      * 10 = QJ-NEXT-A 遗留修复：多两段 sleep（睡眠记录）与 externalHealthRecords
      *     （Health Connect 外部记录级数据）。老备份没有这两段时不动本机对应表。
+     * 11 = 识别占位阶段 4：多一段 recognition（未终结识别任务 + 未确认候选）。
+     *     老备份没有这段时不动本机任务表；恢复不自动执行排队任务。
      */
-    const val VERSION = 10
+    const val VERSION = 11
 
     /** CSV 表头，顺序不能乱，Excel 里看到的列顺序就是它。 */
     val CSV_HEADER = listOf(

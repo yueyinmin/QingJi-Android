@@ -92,14 +92,9 @@ fun VoiceRecordScreen(
     var isListening by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
-    // 阶段 3：识别走持久化任务，提交即回首页，不再消费内存 BackgroundRecognition。
+    // 阶段 3：识别走持久化任务，提交即回首页（阶段 4 已删旧内存识别与本页候选区）。
     var errorText by remember { mutableStateOf("") }
-    // AI 专项：以前语音页完全不接 advice，低置信度 / 异常说明在这儿是哑的。
-    // 文字页和图片页都有，补齐同一套状态，仍只显示一条、不堆叠。
-    var advice by remember { mutableStateOf("") }
-    var needClarify by remember { mutableStateOf(false) }
     var mealType by remember { mutableStateOf(MealRules.guess()) }
-    val items = remember { mutableStateListOf<EditableItem>() }
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
@@ -285,7 +280,6 @@ fun VoiceRecordScreen(
                         val requestId = java.util.UUID.randomUUID().toString()
                         isLoading = true
                         errorText = ""
-                        advice = ""
                         scope.launch {
                             vm.submitTextTask(
                                 kind = "VOICE",
@@ -314,10 +308,7 @@ fun VoiceRecordScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            if (advice.isNotBlank()) {
-                HintBox(text = (if (needClarify) s("⚠ 信息不足：") else "") + advice, isError = needClarify)
-                Spacer(Modifier.height(8.dp))
-            }
+
             if (errorText.isNotBlank()) {
                 // 「这台手机不支持语音」不是错误，是设备能力问题——用中性提示别吓人
                 HintBox(
@@ -350,47 +341,7 @@ fun VoiceRecordScreen(
                 )
             }
 
-            if (items.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                FoodRefinePanel(
-                    items = items,
-                    refine = { text ->
-                        QingJiRepository(context).refineFoodRecognition(
-                            correctionText = text,
-                            currentItems = items.toRefineRequestItems(),
-                            baseRevision = items.refineBaseRevision(),
-                            date = recordDate
-                        )
-                    },
-                    onApply = { updated ->
-                        items.clear()
-                        items.addAll(updated)
-                    },
-                    refineGuard = vm.refineGuard
-                )
-                Spacer(Modifier.height(12.dp))
-                EditableFoodList(
-                    items = items,
-                    onUpdate = { index, value -> items[index] = value },
-                    onDelete = { index -> items.removeAt(index) },
-                    onScale = { index, multiplier -> items[index] = items[index].withMultiplier(multiplier) }
-                )
-                Spacer(Modifier.height(6.dp))
-                ConfirmSaveBar(
-                    items = items,
-                    onSave = {
-                        scope.launch {
-                            val logs = items.toFoodLogs(mealType, "voice", date = recordDate)
-                            if (logs.isEmpty()) {
-                                errorText = sNow("每条都要有名字，克数要大于 0")
-                            } else {
-                                vm.save(logs, items.nameCorrections())
-                                onBack()
-                            }
-                        }
-                    }
-                )
-            }
+
 
             Spacer(Modifier.height(24.dp))
         }

@@ -172,6 +172,20 @@ interface RecognitionDao {
     @Query("DELETE FROM recognition_task")
     suspend fun clearAllTasks()
 
+    /** 阶段 4 备份导出：全部任务/候选（筛选口径在 RecognitionBackup.forExport）。 */
+    @Query("SELECT * FROM recognition_task ORDER BY createdAt ASC")
+    suspend fun allTasks(): List<RecognitionTaskEntity>
+
+    @Query("SELECT * FROM recognition_candidate ORDER BY taskId ASC, generation ASC, candidateIndex ASC")
+    suspend fun allCandidates(): List<RecognitionCandidateEntity>
+
+    /** 阶段 4 合并恢复：已存在任务/候选跳过，不覆盖本机状态。 */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTaskIgnore(task: RecognitionTaskEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCandidatesIgnore(candidates: List<RecognitionCandidateEntity>)
+
     // ---------- 候选 ----------
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

@@ -18,7 +18,7 @@ import org.json.JSONArray
 /**
  * 识别占位链路阶段 0：持久化任务层（无 UI 接入，阶段 1 才接首页）。
  *
- * - Room 任务表是唯一业务事实来源，内存 BackgroundRecognition 只做执行协调；
+ * - Room 任务表是唯一业务事实来源，执行器只做协调（旧内存识别已于阶段 4 删除）；
  * - 认领/写结果/确认全部 CAS， 双执行器不双跑、迟到结果不覆盖、连点不重复入账；
  * - usageStat 口径（补充修订条款 3，已审计）：模型识别成功时
  *   QingJiRepository.recognizeText/recognizeImages 已 increment(date,"ai")，

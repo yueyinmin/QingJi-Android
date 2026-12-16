@@ -41,7 +41,9 @@ data class BackupPreview(
     val attachmentCount: Int,
     val checksumOk: Boolean,
     val warnings: List<String>,
-    val summary: String
+    val summary: String,
+    /** 阶段 4：待恢复识别任务数，确认导入前明示（恢复不自动执行）。 */
+    val recognitionTaskCount: Int = 0
 )
 
 /** 导入结果：逐项报告，失败项不伪装成成功。 */
@@ -125,6 +127,18 @@ internal class BackupArchive(private val manager: BackupManager) {
                         .forEach { add(it, "diary") }
                 }
                 db.userFoodGroupDao().backupGroups().forEach { add(it.coverUri, "food_group") }
+                // v11：未终结识别任务的留档图 + 上传图随包走（与 payload 筛选同口径）
+                val recognitionExport = RecognitionBackup.forExport(
+                    db.recognitionDao().allTasks(), db.recognitionDao().allCandidates()
+                )
+                recognitionExport.tasks.forEach { task ->
+                    com.qingji.app.data.recognition.RecognitionImagePaths
+                        .decode(task.imagePathsJson)
+                        .forEach { ref ->
+                            add(ref.archivePath, "recognition_task")
+                            add(ref.uploadPath, "recognition_task")
+                        }
+                }
                 // A3 隐私优先：AI 聊天附件默认不打包（manifest warnings 注明），
                 // 恢复时聊天消息图片引用清空降级，饮食/日记/进度/封面图随包走。
 
@@ -194,7 +208,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                         "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
                         "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
                         "exercisePresets", "training", "selfDiscipline", "userBrands",
-                        "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords"
+                        "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords", "recognition"
                     ),
                     payloadChecksum = BackupManifest.sha256(payload),
                     attachments = entries,
@@ -273,6 +287,10 @@ internal class BackupArchive(private val manager: BackupManager) {
                 warnings += aiBaseUrlChangeWarnings(
                     runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsed
                 )
+                if (parsed.recognition.tasks.isNotEmpty()) {
+                    warnings += sNow("含识别任务 ") + parsed.recognition.tasks.size +
+                        sNow(" 个：恢复后待确认可直接确认，排队/识别中的不会自动调用 AI，需手动重试")
+                }
                 BackupPreview(
                     isV2 = true,
                     version = manifest.formatVersion,
@@ -283,7 +301,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                     checksumOk = checksumOk,
                     warnings = warnings,
                     summary = sNow("V2 备份 · ") + (manifest.createdAt) + sNow(" · 附件 ") + (manifest.attachments.size) + sNow(" 个 · ") +
-                        (if (checksumOk) sNow("校验通过") else sNow("校验失败"))
+                        (if (parsed.recognition.tasks.isNotEmpty()) {
+                            sNow("识别任务 ") + parsed.recognition.tasks.size + sNow(" 个 · ")
+                        } else "") +
+                        (if (checksumOk) sNow("校验通过") else sNow("校验失败")),
+                    recognitionTaskCount = parsed.recognition.tasks.size
                 )
             } finally {
                 staging.deleteRecursively()
@@ -303,7 +325,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                     aiBaseUrlChangeWarnings(
                         runCatching { db.aiConfigDao().getAll() }.getOrDefault(emptyList()), parsed
                     ),
-                summary = sNow("旧版 JSON 备份 · v") + (parsed.version)
+                summary = sNow("旧版 JSON 备份 · v") + (parsed.version) +
+                    (if (parsed.recognition.tasks.isNotEmpty()) {
+                        sNow(" · 识别任务 ") + parsed.recognition.tasks.size + sNow(" 个")
+                    } else ""),
+                recognitionTaskCount = parsed.recognition.tasks.size
             )
         }
     }
@@ -420,7 +446,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 false
             }
             if (mode == RestoreMode.MERGE) {
-                warnings += sNow("合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状")
+                warnings += sNow("合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，识别任务只补本机没有的")
             }
             if (manifest != null && !partialFailure) {
                 val removed = deleteUnreferencedOldAttachments(manifest)
@@ -500,6 +526,24 @@ internal class BackupArchive(private val manager: BackupManager) {
         p.usage.filterNot { "${it.date}|${it.type}" in usageKeys }
             .forEach { target.usageStatDao().insertIfAbsent(it) }
 
+        // v11 合并：识别任务按 UUID 补不存在的，已存在不覆盖本机状态；
+        // 恢复归一化同覆盖口径，排队任务不自动执行。
+        if (p.version >= RecognitionBackup.VERSION && p.hasRecognition) {
+            val restored = RecognitionBackup.normalizedForRestore(
+                p.recognition, System.currentTimeMillis()
+            )
+            val insertedTaskIds = mutableSetOf<String>()
+            restored.tasks.forEach { task ->
+                if (target.recognitionDao().insertTaskIgnore(task) != -1L) {
+                    insertedTaskIds += task.id
+                }
+            }
+            val newCandidates = restored.candidates.filter { it.taskId in insertedTaskIds }
+            if (newCandidates.isNotEmpty()) {
+                target.recognitionDao().insertCandidatesIgnore(newCandidates)
+            }
+        }
+
         target.dailyHealthSummaryDao().clearAll()
         return RestoreSideEffects(null)
     }
@@ -518,6 +562,14 @@ internal class BackupArchive(private val manager: BackupManager) {
                 .forEach { referenced += it }
         }
         db.userFoodGroupDao().backupGroups().forEach { referenced += it.coverUri }
+        db.recognitionDao().allTasks().forEach { task ->
+            com.qingji.app.data.recognition.RecognitionImagePaths
+                .decode(task.imagePathsJson)
+                .forEach { ref ->
+                    if (ref.archivePath.isNotBlank()) referenced += ref.archivePath
+                    if (ref.uploadPath.isNotBlank()) referenced += ref.uploadPath
+                }
+        }
         aiDb.aiChatDao().conversations().forEach { c ->
             aiDb.aiChatDao().messages(c.id).forEach { m ->
                 if (m.imagePath.isNotEmpty()) referenced += m.imagePath
@@ -627,6 +679,7 @@ internal class BackupArchive(private val manager: BackupManager) {
         "progress" -> PhotoDirs.PROGRESS_DIR
         "food_group" -> PhotoDirs.FOOD_GROUP_DIR
         "food_log", "diary", "ai_message" -> PhotoDirs.IMAGES_DIR
+        "recognition_task" -> PhotoDirs.RECOGNITION_DIR
         else -> PhotoDirs.IMAGES_DIR
     }
 }

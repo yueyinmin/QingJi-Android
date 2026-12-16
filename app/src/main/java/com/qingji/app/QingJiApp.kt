@@ -60,6 +60,13 @@ class QingJiApp : Application() {
                 runCatching {
                     val tasks = QingJiRepository(this@QingJiApp).recognitionTasks
                     tasks.expireLeases()
+                    // 阶段 4 图片对账：孤儿上传图/失效 uploadPath 清理，
+                    // 引用扫描失败整轮不删（见 ImageLifecycle）。
+                    com.qingji.app.data.local.ImageLifecycle.reconcileRecognitionImages(
+                        this@QingJiApp,
+                        com.qingji.app.data.local.AppDatabase.get(this@QingJiApp),
+                        com.qingji.app.data.local.ai.AiDatabase.get(this@QingJiApp)
+                    )
                     if (tasks.hasClaimableWork()) {
                         com.qingji.app.notify.RecognitionRecoveryScheduler
                             .enqueue(this@QingJiApp)

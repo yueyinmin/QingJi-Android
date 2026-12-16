@@ -72,7 +72,7 @@ fun TextAiScreen(
     var mealType by remember { mutableStateOf(initialMealType.takeIf { MealRules.isValid(it) } ?: MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
-    // 阶段 3：识别走持久化任务，提交即回首页，不再消费内存 BackgroundRecognition。
+    // 阶段 3：识别走持久化任务，提交即回首页，候选在任务页确认，预填候选仍在本页。
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }

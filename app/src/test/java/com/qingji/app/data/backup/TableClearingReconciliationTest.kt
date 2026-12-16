@@ -131,7 +131,7 @@ class TableClearingReconciliationTest {
             TableClearing.BACKUP_REPLACE_PARTIAL,
             TableClearing.BACKUP_REPLACE_KEPT
         )
-        assertEquals(listOf(15, 26, 3, 4), backupParts.map { it.size })
+        assertEquals(listOf(15, 28, 3, 2), backupParts.map { it.size })
         assertEquals(TableClearing.MAIN_TABLES, backupParts.fold(emptySet<String>()) { a, b -> a + b })
         assertEquals(48, backupParts.sumOf { it.size })
     }
@@ -186,7 +186,7 @@ class TableClearingReconciliationTest {
             manager.restoreInto(
                 mainDb,
                 ParsedBackup(
-                    version = 10,
+                    version = 11,
                     hasProfile = true, profile = null,
                     hasAiConfigs = true, aiConfigs = emptyList(),
                     hasUserBrands = true,
@@ -194,7 +194,8 @@ class TableClearingReconciliationTest {
                     hasTraining = true, training = TrainingBackup(),
                     hasSelfDiscipline = true, selfDiscipline = SelfDisciplineBackup(),
                     hasSleep = true,
-                    hasExternalHealthRecords = true
+                    hasExternalHealthRecords = true,
+                    hasRecognition = true
                 )
             )
         }

@@ -15,13 +15,12 @@ import com.qingji.app.data.local.ai.AiDatabase
  *   exercise_calorie_config 的类型级 MET 种子行（exerciseId=''，
  *   App 自带参数，只清用户动作覆盖行；同 exercise_preset 清完
  *   重灌预置的口径，种子行删了没人重灌）。
- * - 备份覆盖恢复 REPLACE：无条件清 15、按段/版本条件清 26、
+ * - 备份覆盖恢复 REPLACE：无条件清 15、按段/版本条件清 28、
  *   部分合并 3（exercise_preset 只换自建、exercise 只合自建与
  *   收藏、exercise_calorie_config 只清孤儿覆盖行——有效覆盖与
  *   合并保留的自建动作配对，且它不进备份，清了就是丢用户 MET）、
- *   保留 4（food_search_history 不进备份、library_meta 是动作库
- *   版本标记；recognition_task/candidate 阶段 0 尚未进备份段，
- *   老备份恢复不动本机任务，阶段 4 加 v11 段后转条件清）。AI 库：aiData 段存在时 9 表
+ *   保留 2（food_search_history 不进备份、library_meta 是动作库
+ *   版本标记）。AI 库：aiData 段存在时 9 表
  *   全清再灌，段缺失（老备份）整库不动。
  *
  * 下面的集合不是装饰：TableClearingReconciliationTest 用它们和
@@ -104,7 +103,7 @@ object TableClearing {
     )
 
     /**
-     * 备份覆盖恢复按段/版本条件清的 26 张：段在备份里才整段覆盖，
+     * 备份覆盖恢复按段/版本条件清的 28 张：段在备份里才整段覆盖，
      * 老备份没有该段时一行不动，避免导旧备份清掉本机新数据。
      */
     val BACKUP_REPLACE_CONDITIONAL: Set<String> = setOf(
@@ -120,7 +119,8 @@ object TableClearing {
         "self_discipline_interventions",
         "sleep_record", "external_health_record",
         "health_connect_sync_record", "health_connect_sync_state",
-        "health_connect_sync_log", "health_connect_daily_snapshot"
+        "health_connect_sync_log", "health_connect_daily_snapshot",
+        "recognition_task", "recognition_candidate"
     )
 
     /** 备份覆盖恢复部分合并的 3 张（口径见类头）。 */
@@ -128,13 +128,9 @@ object TableClearing {
         "exercise_preset", "exercise", "exercise_calorie_config"
     )
 
-    /**
-     * 备份覆盖恢复保留的 4 张（不进备份、非覆盖范围，见类头）。
-     * recognition 两表阶段 4 进 v11 段后改归 BACKUP_REPLACE_CONDITIONAL。
-     */
+    /** 备份覆盖恢复保留的 2 张（不进备份、非覆盖范围，见类头）。 */
     val BACKUP_REPLACE_KEPT: Set<String> = setOf(
-        "food_search_history", "library_meta",
-        "recognition_task", "recognition_candidate"
+        "food_search_history", "library_meta"
     )
 
     /** AI 备份段存在时整库清的 9 表（段缺失时整库不动）。 */

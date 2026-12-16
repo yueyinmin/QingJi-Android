@@ -55,7 +55,7 @@ class AppErrorLogTest {
     fun `各报错汇聚点都接了错误日志且无散落logcat`() {
         val base = "src/main/java/com/qingji/app/"
         val chokepoints = listOf(
-            "QingJiApp.kt", "notify/BackgroundRecognition.kt",
+            "QingJiApp.kt",
             "ui/viewmodel/AiChatViewModel.kt", "ui/viewmodel/BackupViewModel.kt",
             "ui/viewmodel/TrainingPlanViewModel.kt", "ui/viewmodel/ExerciseViewModel.kt",
             "ui/viewmodel/OnboardingViewModel.kt", "ui/viewmodel/HomeViewModel.kt",
