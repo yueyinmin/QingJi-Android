@@ -141,6 +141,7 @@ fun TrainingDiaryContent(
     val unit by vm.unit.collectAsState()
     val message by vm.message.collectAsState()
 
+    var weekMode by remember { mutableStateOf(false) }
     var detailUuid by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     // QJ 日记日期查询：点「训练记录」旁的日期弹首页同款月历（不动外层月份/Tab 状态）
@@ -238,16 +239,42 @@ fun TrainingDiaryContent(
             }
             Spacer(Modifier.height(12.dp))
 
-            // 月历放页面上方（汇总之前）：先选日期，下面的训练记录与每日汇总随之切换，
-            // 不再沉到汇总下面要滚到底才够得着。
-            TrainingCalendarCard(
-                month = month,
-                trainingDates = trainingDates,
-                selectedDate = activeDate,
-                onPrevMonth = { onMonthChange(month.minusMonths(1)) },
-                onNextMonth = { onMonthChange(month.plusMonths(1)) },
-                onSelectDate = { pickDate(it) }
-            )
+            // 月/周切换（健身日历合并）：日历在上，每日健康汇总在日历下随选日期切换。
+            Row(
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenLight).padding(4.dp)
+            ) {
+                listOf(false to s("月视图"), true to s("周视图")).forEach { (week, label) ->
+                    Box(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                            .background(if (weekMode == week) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
+                            .dateClickable { weekMode = week }.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, fontSize = TextSizes.Body,
+                            fontWeight = if (weekMode == week) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (weekMode == week) QingJiGreen else TextSecondary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (weekMode) {
+                TrainingWeekCard(
+                    activeDate = activeDate,
+                    sessions = sessions,
+                    exercisesBySession = bySession,
+                    onSelectDate = { pickDate(it); onMonthChange(YearMonth.from(it)) }
+                )
+            } else {
+                TrainingCalendarCard(
+                    month = month,
+                    trainingDates = trainingDates,
+                    selectedDate = activeDate,
+                    onPrevMonth = { onMonthChange(month.minusMonths(1)) },
+                    onNextMonth = { onMonthChange(month.plusMonths(1)) },
+                    onSelectDate = { pickDate(it) }
+                )
+            }
             Spacer(Modifier.height(12.dp))
 
             // QJ 日记日期查询：标题行带日期入口（复用首页 MonthPickerSheet）+ 前后一天切换；
@@ -494,6 +521,98 @@ fun TrainingDiaryContent(
             },
             onDismiss = { showDatePicker = false }
         )
+    }
+}
+
+/** 周视图训练标签：限长截断，最多 2 个，超出 +N。 */
+internal fun weekTrainingLabels(raw: List<String>): List<String> {
+    val cleaned = raw.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        .map { if (it.length > 6) it.take(6) + "…" else it }
+    return if (cleaned.size <= 2) cleaned else cleaned.take(2) + "+${cleaned.size - 2}"
+}
+
+@Composable
+private fun TrainingWeekCard(
+    activeDate: java.time.LocalDate,
+    sessions: List<WorkoutSession>,
+    exercisesBySession: Map<String, List<WorkoutExercise>>,
+    onSelectDate: (java.time.LocalDate) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ledger by remember(context) {
+        com.qingji.app.data.repository.HealthRepository(context).observeAllLedger()
+    }.collectAsState(initial = emptyList())
+    val weekStart = activeDate.minusDays((activeDate.dayOfWeek.value - 1).toLong())
+    val weekDates = (0L..6L).map { weekStart.plusDays(it) }
+    val weekSessions = sessions.filter { it.date in weekDates }
+    val weekMinutes = weekSessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
+    // 千卡走热量账本（来源唯一去重），不与 exercise_log 镜像相加
+    val weekKcal = ledger.filter { it.date in weekDates }.sumOf { it.caloriesGross }
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = 20.sp, color = TextSecondary,
+                modifier = Modifier.dateClickable { onSelectDate(activeDate.minusDays(7)) }
+                    .padding(horizontal = 8.dp))
+            Text(
+                weekStart.toString() + " - " + weekDates.last().toString(),
+                fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
+                color = TextPrimary, modifier = Modifier.weight(1f)
+            )
+            Text("›", fontSize = 20.sp, color = TextSecondary,
+                modifier = Modifier.dateClickable { onSelectDate(activeDate.plusDays(7)) }
+                    .padding(horizontal = 8.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "${weekSessions.map { it.date }.distinct().size}" + s("天"),
+                "$weekMinutes" + s("分钟"),
+                "${weekKcal.toInt()}" + s("千卡")
+            ).forEach { text ->
+                Box(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                        .background(QingJiGreenLight).padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text, fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold, color = QingJiGreen)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekDates.forEach { date ->
+                val daySessions = sessions.filter { it.date == date }
+                val labels = weekTrainingLabels(daySessions.flatMap { session ->
+                    listOfNotNull(session.note.takeIf { it.isNotBlank() }) +
+                        exercisesBySession[session.uuid].orEmpty().map { it.exerciseNameSnapshot }
+                }.ifEmpty { if (daySessions.isNotEmpty()) listOf(s("力量训练")) else emptyList() })
+                val dayKcal = ledger.filter { it.date == date }.sumOf { it.caloriesGross }
+                val dayMinutes = daySessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
+                Column(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .dateClickable { onSelectDate(date) }.padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(s(listOf("一", "二", "三", "四", "五", "六", "日")[date.dayOfWeek.value - 1]),
+                        fontSize = TextSizes.Tiny, color = TextSecondary)
+                    Text(date.dayOfMonth.toString(), fontSize = TextSizes.Body,
+                        fontWeight = if (date == activeDate) FontWeight.Bold else FontWeight.Normal,
+                        color = if (date == activeDate) QingJiGreen else TextPrimary)
+                    if (dayKcal > 0) Text("${dayKcal.toInt()}" + s("千卡"),
+                        fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                    if (dayMinutes > 0) Text("$dayMinutes" + s("分钟"),
+                        fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 1)
+                    labels.forEach { label ->
+                        Box(
+                            modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp))
+                                .background(QingJiGreenLight).padding(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text(label, fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
