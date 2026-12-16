@@ -9,7 +9,7 @@ import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
-import com.qingji.app.domain.RefineOptions
+import com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -97,13 +97,52 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.updateFoodLog(log) }
     }
 
-    /** 带上「口味与做法」重新识别这一餐。description 为空时自动用现有条目拼一句。 */
-    suspend fun refine(description: String, options: RefineOptions): Result<AiRecognitionResult> {
-        val text = description.ifBlank { buildDescription() }
+    /**
+     * 带识别设置参数重新识别这一餐（与识别任务页同一套弹窗参数）。
+     * 本餐已有照片就直接用原图识别，用户后悔不用重新拍照录入；
+     * 没有照片才退回用现有条目拼文字描述。参数全部不选就不进提示词，
+     * 不再像旧弹窗那样默认塞「正常/家常炒」覆盖模型判断。
+     */
+    suspend fun refine(
+        settings: RecognitionSettings,
+        note: String
+    ): Result<RefinedMeal> {
+        val settingsHint = settings.copy(note = "").toHint()
+        val hint = listOf(settingsHint, note.trim())
+            .filter { it.isNotBlank() }.joinToString("")
+        val photoPaths = selectRefinePhotoPaths(
+            state.value.logs.mapNotNull { it.imagePath },
+            state.value.taskImagePaths
+        ) { java.io.File(it).exists() }
+        if (photoPaths.isNotEmpty()) {
+            return try {
+                val images = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    photoPaths.map { path ->
+                        android.util.Base64.encodeToString(
+                            java.io.File(path).readBytes(), android.util.Base64.NO_WRAP
+                        )
+                    }
+                }
+                repo.recognizeImages(
+                    base64Images = images,
+                    date = _date.value,
+                    requestId = java.util.UUID.randomUUID().toString(),
+                    userHint = hint,
+                    mealType = _mealType.value,
+                    deepRecognition = settings.deep
+                ).map { RefinedMeal(it, photoPaths) }
+            } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("餐食详情/重新识别", e.message, e)
+                Result.failure(e)
+            }
+        }
+        val base = buildDescription()
+        val text = listOf(base, note.trim()).filter { it.isNotBlank() }
+            .joinToString("。补充：")
         if (text.isBlank()) {
             return Result.failure(Exception("这一餐还没有食物，先记一笔再来识别"))
         }
-        return repo.refineMeal(text, options.toPrompt(), _date.value)
+        return repo.refineMeal(text, settingsHint, _date.value).map { RefinedMeal(it, emptyList()) }
     }
 
     /** 用现有的条目名和克数拼一句描述，作为重新识别的输入。 */
@@ -114,8 +153,16 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         return "${MealRules.label(state.value.mealType)}吃了：$foods"
     }
 
-    /** 把重新识别的结果整体覆盖到这一餐。 */
-    suspend fun applyRefined(items: List<AiFoodItem>, mealType: String) {
+    /**
+     * 把重新识别的结果整体覆盖到这一餐。
+     * 用原图识别时新条目继续绑定同一批照片（按 sourceImageIndex 对应），
+     * 替换清理旧图时因仍被引用而保留，详情大图不会识别完就消失。
+     */
+    suspend fun applyRefined(
+        items: List<AiFoodItem>,
+        mealType: String,
+        imagePaths: List<String> = emptyList()
+    ) {
         val date = _date.value
         val now = System.currentTimeMillis()
         val logs = items.map { item ->
@@ -128,8 +175,9 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 proteinG = item.proteinG,
                 carbG = item.carbG,
                 fatG = item.fatG,
-                source = "text",
+                source = if (imagePaths.isNotEmpty()) "image" else "text",
                 aiConfidence = item.confidence,
+                imagePath = refinedImagePath(imagePaths, item.sourceImageIndex),
                 createdAt = now
             )
         }
@@ -182,3 +230,26 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
     /** 供界面显示用：当前这一餐覆盖了哪些天（改日期时给快捷选项）。 */
     fun today(): LocalDate = AppClock.today()
 }
+
+/** 重新识别结果 + 本次实际用的原图路径（无照片走文字时为空）。 */
+data class RefinedMeal(
+    val result: AiRecognitionResult,
+    val imagePaths: List<String>
+)
+
+/**
+ * 重新识别用图：条目绑定图优先、已确认任务留档图补齐，去重、只留存在的，
+ * 最多 3 张与相机识别上限一致。纯函数便于单测锁住「不用重拍」的选图口径。
+ */
+internal fun selectRefinePhotoPaths(
+    logImagePaths: List<String>,
+    taskImagePaths: List<String>,
+    fileExists: (String) -> Boolean
+): List<String> = (logImagePaths + taskImagePaths)
+    .filter { it.isNotBlank() && fileExists(it) }
+    .distinct()
+    .take(3)
+
+/** 新条目绑图：模型给了来源图下标就绑那张，没给/越界绑第一张，无图返回 null。 */
+internal fun refinedImagePath(imagePaths: List<String>, sourceImageIndex: Int): String? =
+    imagePaths.getOrNull(sourceImageIndex) ?: imagePaths.firstOrNull()

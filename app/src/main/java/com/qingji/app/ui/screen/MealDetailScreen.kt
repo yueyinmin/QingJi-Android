@@ -56,7 +56,7 @@ import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
-import com.qingji.app.domain.RefineOptions
+import com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings
 import com.qingji.app.ui.components.FoodMacroLines
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -121,7 +121,9 @@ fun MealDetailScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showRefine by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
-    var refineSeed by remember { mutableStateOf("") }
+    // 重新识别参数与识别任务页共用同一套弹窗；本页内保留上次选择，语音转写填进补充说明。
+    var refineSettings by remember { mutableStateOf(RecognitionSettings()) }
+    var refineNote by remember { mutableStateOf("") }
     // 详情内修改单条；verifying=true 时是「待核对」流程，确认后清掉低置信标记
     var editingLog by remember { mutableStateOf<FoodLog?>(null) }
     var verifying by remember { mutableStateOf(false) }
@@ -139,7 +141,7 @@ fun MealDetailScreen(
                 ?.firstOrNull()
                 .orEmpty()
             if (text.isNotBlank()) {
-                refineSeed = text
+                refineNote = text
                 showRefine = true
             }
         }
@@ -192,7 +194,6 @@ fun MealDetailScreen(
                         }
                         MealMenuItem(Icons.Outlined.Refresh, s("重新识别这一餐")) {
                             showMenu = false
-                            refineSeed = ""
                             showRefine = true
                         }
                         MealMenuItem(
@@ -320,7 +321,7 @@ fun MealDetailScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(Dimens.TinyCorner))
                             .background(CardWhite)
-                            .pressable { refineSeed = ""; showRefine = true }
+                            .pressable { showRefine = true }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     )
                 }
@@ -448,7 +449,7 @@ fun MealDetailScreen(
                     .height(46.dp)
                     .clip(RoundedCornerShape(Dimens.ItemCorner))
                     .background(QingJiGreen)
-                    .pressable { refineSeed = ""; showRefine = true },
+                    .pressable { showRefine = true },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -487,19 +488,28 @@ fun MealDetailScreen(
         )
     }
 
-    // ---------- 重新识别 ----------
+    // ---------- 重新识别：与识别任务页同一套识别设置弹窗，本餐有照片直接用原图 ----------
     if (showRefine) {
-        RefineDialog(
-            initialText = refineSeed,
-            onDismiss = { showRefine = false },
-            onConfirm = { text, options ->
+        com.qingji.app.ui.components.RecognitionSettingsSheet(
+            settings = refineSettings,
+            note = refineNote,
+            retryLabel = s("重新识别这一餐"),
+            onSettingsChange = { refineSettings = it },
+            onNoteChange = { refineNote = it },
+            onReset = {
+                refineSettings = RecognitionSettings()
+                refineNote = ""
+            },
+            onRetry = {
                 showRefine = false
                 scope.launch {
                     // 识别成功就把这一餐整体换成新结果；失败一定要说话，
-                    // 不能像以前那样「点了没反应」。
-                    val result = vm.refine(text, options)
-                    result.onSuccess { r ->
-                        vm.applyRefined(r.items, state.mealType)
+                    // 不能像以前那样「点了没反应」。失败不覆盖原记录。
+                    val result = vm.refine(refineSettings, refineNote)
+                    result.onSuccess { refined ->
+                        vm.applyRefined(
+                            refined.result.items, state.mealType, refined.imagePaths
+                        )
                         android.widget.Toast.makeText(
                             context,
                             sNow("已按新条件重新算过"),
@@ -513,7 +523,8 @@ fun MealDetailScreen(
                         ).show()
                     }
                 }
-            }
+            },
+            onDismiss = { showRefine = false }
         )
     }
 }
@@ -768,104 +779,6 @@ private fun MoveMealDialog(
                 }
             }
         }
-}
-
-/** 重新识别：写说明 + 选口味做法。 */
-@Composable
-private fun RefineDialog(
-    initialText: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String, RefineOptions) -> Unit
-) {
-    var text by remember(initialText) { mutableStateOf(initialText) }
-    var sugar by remember { mutableStateOf(RefineOptions.SUGAR_NORMAL) }
-    var oil by remember { mutableStateOf(RefineOptions.OIL_NORMAL) }
-    var salt by remember { mutableStateOf(RefineOptions.SALT_NORMAL) }
-    var cooking by remember { mutableStateOf(RefineOptions.COOKING_STIR_FRY) }
-    var sauce by remember { mutableStateOf(false) }
-    var raw by remember { mutableStateOf(false) }
-
-    com.qingji.app.ui.components.AppBottomSheet(
-        title = s("重新识别这一餐"),
-        confirmText = s("开始识别"),
-        onConfirm = {
-            onConfirm(
-                text,
-                com.qingji.app.domain.RefineOptions(
-                    note = text,
-                    sugar = sugar,
-                    oil = oil,
-                    salt = salt,
-                    cooking = cooking,
-                    sauce = sauce,
-                    raw = raw
-                )
-            )
-        },
-        onDismiss = onDismiss
-    ) {
-        Column {
-                LabeledTextField(
-                    label = s("补充说明（可以不写）"),
-                    value = text,
-                    onValueChange = { text = it },
-                    hint = s("例如：米饭只吃了半碗，剩下了")
-                )
-                Spacer(Modifier.height(12.dp))
-
-                OptionGroup(s("含油量"), RefineOptions.OIL_OPTIONS, oil) { oil = it }
-                Spacer(Modifier.height(16.dp))
-                OptionGroup(s("含糖量"), RefineOptions.SUGAR_OPTIONS, sugar) { sugar = it }
-                Spacer(Modifier.height(16.dp))
-                OptionGroup(s("含盐量"), RefineOptions.SALT_OPTIONS, salt) { salt = it }
-                Spacer(Modifier.height(12.dp))
-
-                com.qingji.app.ui.components.RecognitionOptionGroup(
-                    title = s("烹饪方式"),
-                    options = RefineOptions.COOKING_OPTIONS,
-                    selected = cooking
-                ) { cooking = it ?: cooking }
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.TinyCorner))
-                        .clickable { sauce = !sauce }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = if (sauce) "☑" else "☐", fontSize = 15.sp, color = QingJiGreen)
-                    Spacer(Modifier.size(8.dp))
-                    Text(text = s("加了酱料（酱油/沙拉酱/辣椒酱等）"), fontSize = 13.sp, color = TextPrimary)
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.TinyCorner))
-                        .clickable { raw = !raw }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(text = if (raw) "☑" else "☐", fontSize = 15.sp, color = QingJiGreen)
-                    Spacer(Modifier.size(8.dp))
-                    Text(text = s("食物是生的（凉拌/刺身/沙拉）"), fontSize = 13.sp, color = TextPrimary)
-                }
-            }
-        }
-}
-
-/** 一组单选项：与相机识别设置共用 RecognitionOptionGroup。 */
-@Composable
-private fun OptionGroup(
-    title: String,
-    options: List<String>,
-    selected: String,
-    onSelect: (String) -> Unit
-) {
-    com.qingji.app.ui.components.RecognitionOptionGroup(
-        title = title, options = options, selected = selected
-    ) { onSelect(it ?: selected) }
 }
 
 /**
