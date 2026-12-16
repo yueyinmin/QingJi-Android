@@ -172,7 +172,7 @@ internal object WidgetArtwork {
         outline: Int,
         fill: Int,
         surface: Int,
-        style: com.qingji.app.ui.components.WaterCupStyle =
+        cupStyle: com.qingji.app.ui.components.WaterCupStyle =
             com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -190,7 +190,7 @@ internal object WidgetArtwork {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        val g = waterCupGeometry(widthPx, heightPx, level, textPaint.measureText(percentText), style)
+        val g = waterCupGeometry(widthPx, heightPx, level, textPaint.measureText(percentText), cupStyle)
         val cx = g.centerX
         val innerRadius = (g.radius - g.inset * 0.5f).coerceAtLeast(2f)
 

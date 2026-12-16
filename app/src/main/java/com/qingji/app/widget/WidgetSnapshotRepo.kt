@@ -238,7 +238,7 @@ object WidgetSnapshotRepo {
             goalConfigured = goalConfigured,
             profileState = profile.state,
             dietState = summary.state,
-            waterState = water.state, waterCupStyle = settings.waterCupStyle,
+            waterState = water.state,
             exerciseState = exercise.state,
             weightState = latest.state,
             hasSnapshot = true,
@@ -527,7 +527,7 @@ object WidgetSnapshotRepo {
             waterMl = water.value ?: 0,
             waterGoalMl = settings.waterGoalMl.takeIf { it > 0 }
                 ?: profile.value?.waterGoalMl?.takeIf { it > 0 } ?: 2000,
-            waterState = water.state,
+            waterState = water.state, waterCupStyle = settings.waterCupStyle,
             profileState = profile.state, dietState = summary.state, exerciseState = exercise.state,
             goalConfigured = goalConfigured,
             snapshotAt = System.currentTimeMillis(), hasSnapshot = true

@@ -725,7 +725,7 @@ private fun waterCupBitmap(level: Float, styleKey: String): android.graphics.Bit
         outline = android.graphics.Color.parseColor("#BCDCEA"),
         fill = android.graphics.Color.parseColor("#97D3EE"),
         surface = android.graphics.Color.parseColor("#C7EAF6"),
-        style = com.qingji.app.ui.components.WaterCupStyle.fromKey(styleKey)
+        cupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(styleKey)
     )
 
 /** Compose Color → Android ARGB Int（WidgetArtwork 用 Android Canvas 绘制需要）。 */
