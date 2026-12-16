@@ -235,28 +235,12 @@ fun ProgressCardRenderer(
 
         ProgressCardCatalog.NUTRITION -> NutritionWeekCard(foodWeek = data.foodWeek)
 
-        // 饮食近 30 天：默认折叠只留标题行，展开看热力图；显隐在管理卡片里开关
-        ProgressCardCatalog.DIET_HEATMAP -> {
-            var expanded by remember { mutableStateOf(false) }
-            Column {
-                Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                        .softRowClickable { expanded = !expanded }
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                ) {
-                    Text(s("饮食 · 近 30 天"), fontSize = TextSizes.CardTitle,
-                        fontWeight = FontWeight.SemiBold, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    Text(if (expanded) s("收起") else s("展开"),
-                        fontSize = TextSizes.Caption, color = QingJiGreen)
-                }
-                if (expanded) {
-                    Spacer(Modifier.height(8.dp))
-                    DietHeatmapCard(logs = data.foodMonth, dailyGoal = data.dailyKcalGoal)
-                }
-            }
-        }
+        // 饮食近 30 天：直接常显热力图卡，标题只留卡内一份；
+        // 不再套外层折叠标题行（重复标题 + 收起/展开），显隐在管理卡片里开关
+        ProgressCardCatalog.DIET_HEATMAP -> DietHeatmapCard(
+            logs = data.foodMonth,
+            dailyGoal = data.dailyKcalGoal
+        )
 
         ProgressCardCatalog.MEASURE -> BodyMeasureCard(
             latest = data.latestMeasure,
