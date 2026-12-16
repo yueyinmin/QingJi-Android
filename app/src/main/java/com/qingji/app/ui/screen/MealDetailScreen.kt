@@ -49,6 +49,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.RefineOptions
+import com.qingji.app.ui.components.FoodMacroLines
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
@@ -572,7 +573,7 @@ private fun NutrientRow(name: String, grams: Double, ratio: Double, color: Color
     }
 }
 
-/** 一条食物：图标 + 名字 + 克数/三大营养素单行 + 热量；删除走左滑（复用首页）。 */
+/** 一条食物：图标 + 名字 + 三大营养一排/份量下方 + 热量/修改；删除走左滑（复用首页）。 */
 @Composable
 private fun FoodLogRow(
     log: FoodLog,
@@ -608,13 +609,8 @@ private fun FoodLogRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = (log.grams.toInt()).toString() + s(" g · 蛋白 ") + (log.proteinG.toInt()).toString() + s("g · 碳水 ") + (log.carbG.toInt()).toString() + s("g · 脂肪 ") + (log.fatG.toInt()).toString() + "g",
-                fontSize = 11.sp,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            // 三大营养一排完整显示、份量下方；右侧「修改」入口保留。
+            FoodMacroLines(log.grams, log.proteinG, log.carbG, log.fatG)
             if (isAiEstimate || needsVerify) {
                 // 估算与待核对合并成一行小字，只说一次；待核对时橙点提醒，已核对只留灰字。
                 Spacer(Modifier.height(3.dp))

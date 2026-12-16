@@ -34,11 +34,21 @@ class MealDetailSwipeDeleteTest {
     }
 
     @Test
-    fun `三大营养素单行省略不换行`() {
-        val macro = detail.indexOf("g · 脂肪")
-        assertTrue("应有营养素行", macro >= 0)
-        assertTrue("营养素行应单行省略",
-            detail.substring(macro).contains("maxLines = 1"))
+    fun `三大营养一排份量下方首页详情共用`() {
+        // 2026-12-16 mulin 确认：旧排法份量与三大营养挤同一行，脂肪被截。
+        // 现三大营养固定一排、份量下方，首页与详情共用 FoodMacroLines。
+        assertTrue("详情应复用 FoodMacroLines", detail.contains("FoodMacroLines(log.grams"))
+        assertFalse("详情不应再把克数拼进营养行", detail.contains("g · 蛋白"))
+        assertTrue("详情保留修改入口", detail.contains("text = s(\"修改\")"))
+        val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        assertTrue("首页应复用 FoodMacroLines", home.contains("FoodMacroLines(log.grams"))
+        assertFalse("首页不应再拼 macroText 单行", home.contains("val macroText"))
+        val comp = sourceOf("app/src/main/java/com/qingji/app/ui/components/NutrientSummary.kt")
+        val macro = comp.indexOf("fun FoodMacroLines")
+        assertTrue("应有共用组件", macro >= 0)
+        val body = comp.substring(macro)
+        assertTrue("三大营养一排", body.contains("蛋白") && body.contains("碳水") && body.contains("脂肪"))
+        assertTrue("份量在营养下方", body.indexOf("脂肪") < body.indexOf("份量未知"))
     }
 
     @Test

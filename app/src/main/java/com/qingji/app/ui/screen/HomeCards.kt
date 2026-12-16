@@ -827,17 +827,8 @@ internal fun MealCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = log.foodName.ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        val macroText = buildString {
-                            append(if (log.grams > 0) "${log.grams.toInt()} g" else s("份量未知"))
-                            if (log.proteinG == 0.0 && log.carbG == 0.0 && log.fatG == 0.0) {
-                                append(s(" · 营养未填"))
-                            } else {
-                                append(s(" · 蛋白 ") + "${log.proteinG.toInt()}g")
-                                append(s(" · 碳水 ") + "${log.carbG.toInt()}g")
-                                append(s(" · 脂肪 ") + "${log.fatG.toInt()}g")
-                            }
-                        }
-                        Text(text = macroText, fontSize = 11.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // 三大营养一排完整显示、份量下方；整行进详情，无方向符号。
+                        com.qingji.app.ui.components.FoodMacroLines(log.grams, log.proteinG, log.carbG, log.fatG)
                     }
                     Text(
                         text = "${log.kcal.toInt()}" + s(" 千卡"),

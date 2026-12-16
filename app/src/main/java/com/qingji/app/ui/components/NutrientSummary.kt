@@ -58,3 +58,34 @@ private fun MacroColumn(
         Text(s("本餐摄入"), fontSize = 10.sp, color = TextSecondary)
     }
 }
+
+/**
+ * 单条食物营养两行（2026-12-16 mulin 确认）：三大营养固定一排完整显示，
+ * 份量单独放下方。旧排法份量与三大营养挤同一行、右侧热量抢宽，脂肪被截成「脂…」。
+ * 首页餐食行与餐食详情共用，改一处两处一致。
+ */
+@Composable
+fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
+    Column {
+        Text(
+            text = if (protein == 0.0 && carb == 0.0 && fat == 0.0) {
+                s("营养未填")
+            } else {
+                s("蛋白 ") + "${protein.toInt()}g" +
+                    s(" · 碳水 ") + "${carb.toInt()}g" +
+                    s(" · 脂肪 ") + "${fat.toInt()}g"
+            },
+            fontSize = 11.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = if (grams > 0) "${grams.toInt()} g" else s("份量未知"),
+            fontSize = 11.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
