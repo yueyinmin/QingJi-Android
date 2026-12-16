@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.UserProfile
+import com.qingji.app.data.local.entity.RecognitionTaskEntity
 import com.qingji.app.data.local.entity.WaterLog
 import com.qingji.app.domain.AppClock
 import java.time.LocalDate
@@ -21,5 +22,7 @@ data class HomeUiState(
     val waterLogs: List<WaterLog> = emptyList(),
     /** 当天运动消耗（计入热量缺口） */
     val exerciseKcal: Double = 0.0,
-    val logs: List<FoodLog> = emptyList()
+    val logs: List<FoodLog> = emptyList(),
+    /** 识别占位任务（未确认不计统计，首页餐卡内嵌占位行）。 */
+    val recognitionTasks: List<RecognitionTaskEntity> = emptyList()
 )

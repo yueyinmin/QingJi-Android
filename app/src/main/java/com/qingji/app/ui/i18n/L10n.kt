@@ -24,6 +24,28 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- 底部导航 / 通用 ----------
+    // ---------- 识别占位链路阶段 1 ----------
+    "图片识别" to "Photo recognition",
+    "排队中" to "Queued",
+    "部分待确认" to "Partly pending",
+    "识别任务" to "Recognition task",
+    "任务不存在或已被删除" to "Task not found or deleted",
+    "已全部处理" to "All handled",
+    "已放弃" to "Discarded",
+    "取消识别" to "Cancel recognition",
+    "退出本页也会继续识别，完成后在首页确认" to "Recognition continues after you leave; confirm it on Home",
+    "已取消，输入还在，可以重新识别" to "Cancelled. Your input is kept; you can re-recognize",
+    "确认后才写入记录，未确认不计入统计" to "Only confirmed items are recorded and counted",
+    "重试识别" to "Retry recognition",
+    "按新参数重新识别" to "Re-recognize with new settings",
+    "重新识别只替换尚未确认的候选，已记录的不受影响" to "Re-recognition only replaces unconfirmed candidates",
+    "放弃未确认" to "Discard unconfirmed",
+    "删除任务" to "Delete task",
+    "放弃未确认的候选？" to "Discard unconfirmed candidates?",
+    "已记录的餐食不受影响，未确认的候选将不再显示。" to "Recorded meals are kept; unconfirmed candidates will be hidden.",
+    "删除这个识别任务？" to "Delete this recognition task?",
+    "任务和未确认候选会被删除，已记录的餐食不受影响。" to "The task and unconfirmed candidates will be deleted; recorded meals are kept.",
+    "提交后回首页，识别中占位会显示在对应餐次" to "After submitting you return Home; the placeholder shows under its meal",
     "首页" to "Home",
     "进展" to "Progress",
     "日记" to "Diary",

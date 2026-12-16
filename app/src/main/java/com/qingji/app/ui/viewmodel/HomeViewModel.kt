@@ -73,8 +73,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     logs = logs
                 )
             },
-            repo.observeWaterLogs(d)
-        ) { base, waterLogs -> base.copy(waterLogs = waterLogs) }
+            repo.observeWaterLogs(d),
+            repo.recognitionTasks.observeTasksByDate(d)
+        ) { base, waterLogs, tasks ->
+            base.copy(
+                waterLogs = waterLogs,
+                // 已取消/已全部处理/已放弃的占位不再显示；失败保留可重试
+                recognitionTasks = tasks.filter {
+                    it.executionStatus != com.qingji.app.data.local.entity.RecognitionTaskStatus.CANCELLED &&
+                        it.reviewStatus != com.qingji.app.data.local.entity.RecognitionReviewStatus.COMPLETED &&
+                        it.reviewStatus != com.qingji.app.data.local.entity.RecognitionReviewStatus.DISMISSED
+                }
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     /**

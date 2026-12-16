@@ -33,6 +33,8 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
 
     data class NewTask(
         val requestId: String,
+        /** 调用方预生成（图片任务要先按任务 id 落上传图）；空则内部生成。 */
+        val id: String = "",
         val kind: String,
         val mealType: String,
         val mealDate: LocalDate,
@@ -75,6 +77,24 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
 
     suspend fun taskById(id: String): RecognitionTaskEntity? = dao.taskById(id)
 
+    fun observeTask(id: String): Flow<RecognitionTaskEntity?> = dao.observeTaskById(id)
+
+    /** 重新识别前保存新参数快照；不改执行状态，代次由 requeueTask 递增。 */
+    suspend fun updateSettings(
+        taskId: String,
+        settingsJson: String,
+        userHint: String,
+        reSplit: Boolean,
+        now: Long = System.currentTimeMillis()
+    ): Boolean = dao.updateSettings(taskId, settingsJson, userHint, reSplit, now) == 1
+
+    /** 上传图文件已清理后同步清掉失效 uploadPath（补充修订条款 5）。 */
+    suspend fun clearUploadPaths(taskId: String, now: Long = System.currentTimeMillis()) {
+        val task = dao.taskById(taskId) ?: return
+        val cleared = RecognitionImagePaths.withoutUploads(task.imagePathsJson)
+        if (cleared != task.imagePathsJson) dao.updateImagePaths(taskId, cleared, now)
+    }
+
     suspend fun candidates(taskId: String): List<RecognitionCandidateEntity> =
         dao.candidatesByTask(taskId)
 
@@ -88,7 +108,7 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
             throw QueueFullException("已有 $MAX_ACTIVE_QUEUE 个识别任务在排队，等它们完成后再提交")
         }
         val task = RecognitionTaskEntity(
-            id = UUID.randomUUID().toString(),
+            id = new.id.ifBlank { UUID.randomUUID().toString() },
             requestId = new.requestId,
             kind = new.kind,
             executionStatus = RecognitionTaskStatus.QUEUED,

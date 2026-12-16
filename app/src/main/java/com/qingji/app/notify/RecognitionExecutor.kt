@@ -1,0 +1,235 @@
+package com.qingji.app.notify
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.qingji.app.MainActivity
+import com.qingji.app.R
+import com.qingji.app.data.local.PhotoDirs
+import com.qingji.app.data.local.entity.RecognitionTaskEntity
+import com.qingji.app.data.recognition.RecognitionCandidatePayload
+import com.qingji.app.data.recognition.RecognitionImagePaths
+import com.qingji.app.data.recognition.RecognitionSettingsJson
+import com.qingji.app.data.repository.QingJiRepository
+import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.util.AppErrorLog
+import java.io.File
+import java.util.UUID
+import kotlin.math.round
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * 识别占位链路阶段 1：进程内执行器（单队列）。
+ *
+ * - Room 任务表是事实来源，本对象只负责「认领 → 调模型 → 写候选」；
+ * - 单队列 Mutex 串行执行，连续提交排队（不再像旧 BackgroundRecognition
+ *   直接拒绝第二个）；认领走阶段 0 的 CAS，阶段 2 Worker 接入后靠同一
+ *   认领防双跑；
+ * - 前台保活走 AiTaskService owner 集合（recognition:<taskId>），
+ *   finally 释放，取消/异常/超时都释放；
+ * - 取消 = 先落库 CANCELLED（代次 +1）再取消协程，迟到结果写不进去；
+ * - 完成/失败发通知（点击只回 App，任务直达是阶段 2），首页占位
+ *   本身是状态载体，通知只是提醒；
+ * - 杀进程恢复不在本阶段（阶段 2 Worker + 启动对账），进程被杀时
+ *   RUNNING 任务租约过期后，下一次提交触发的队列会重新认领它。
+ */
+object RecognitionExecutor {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val queueMutex = Mutex()
+    private val jobs = mutableMapOf<String, Job>()
+
+    /** 提交/重试后调用：任务已落库 QUEUED，这里只负责排队执行。重复调用不双跑。 */
+    fun submit(context: Context, taskId: String) {
+        val app = context.applicationContext
+        synchronized(jobs) {
+            if (jobs[taskId]?.isActive == true) return
+            jobs[taskId] = scope.launch {
+                try {
+                    queueMutex.withLock { execute(app, taskId) }
+                } catch (e: CancellationException) {
+                    // 用户取消：状态已由 cancel() 落库，不记故障、不发失败通知
+                    throw e
+                } catch (e: Exception) {
+                    AppErrorLog.record("识别任务", "执行器异常 taskId=$taskId stage=executor", e)
+                } finally {
+                    synchronized(jobs) { jobs.remove(taskId) }
+                }
+            }
+        }
+    }
+
+    /** 用户取消：先落库（代次失效）再停协程；排队中的任务认领时会直接跳过。 */
+    fun cancel(context: Context, taskId: String) {
+        val app = context.applicationContext
+        scope.launch {
+            runCatching { QingJiRepository(app).recognitionTasks.cancelTask(taskId) }
+                .onFailure {
+                    AppErrorLog.record("识别任务", "取消落库失败 taskId=$taskId stage=cancel", it)
+                }
+            synchronized(jobs) { jobs[taskId] }?.cancel()
+        }
+    }
+
+    private suspend fun execute(app: Context, taskId: String) {
+        val repo = QingJiRepository(app)
+        val tasks = repo.recognitionTasks
+        val queued = tasks.taskById(taskId) ?: return
+        if (!tasks.claimTask(taskId, queued.generation)) return
+        val task = tasks.taskById(taskId) ?: return
+        val generation = task.generation
+        val owner = "recognition:$taskId"
+        AiTaskService.acquire(app, owner)
+        // 执行中续租：防长请求被另一执行器误判租约过期重复认领
+        val renewJob = scope.launch {
+            while (isActive) {
+                delay(30_000)
+                if (!tasks.renewLease(taskId, generation)) break
+            }
+        }
+        try {
+            val refs = RecognitionImagePaths.decode(task.imagePathsJson)
+            val images = refs.map { ref ->
+                val file = File(ref.uploadPath.ifBlank { ref.archivePath })
+                if (!file.exists()) {
+                    throw IllegalStateException(sNow("识别图片已不存在，请重新拍照"))
+                }
+                Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            }
+            if (images.isEmpty()) {
+                throw IllegalStateException(sNow("没有可识别的图片，请重新拍照"))
+            }
+            val settings = RecognitionSettingsJson.decode(task.settingsJson)
+            val hint = listOf(settings.toHint(), task.userHint.trim())
+                .filter { it.isNotBlank() }.joinToString("")
+            val result = repo.recognizeImages(
+                base64Images = images,
+                date = task.mealDate,
+                requestId = "${task.requestId}-g$generation",
+                userHint = hint,
+                mealType = task.mealType,
+                taskId = task.id,
+                reSplit = task.reSplit,
+                beforeAfter = task.beforeAfter,
+                deepRecognition = settings.deep
+            )
+            result.fold(
+                onSuccess = { data ->
+                    val payloads = data.items.map { item ->
+                        RecognitionCandidatePayload(
+                            clientId = UUID.randomUUID().toString(),
+                            name = item.name,
+                            grams = oneDecimal(item.grams),
+                            kcal = oneDecimal(item.kcal),
+                            proteinG = oneDecimal(item.proteinG),
+                            carbG = oneDecimal(item.carbG),
+                            fatG = oneDecimal(item.fatG),
+                            confidence = item.confidence,
+                            amountText = item.amountText,
+                            aiName = item.name,
+                            nutritionSource = item.nutritionSource,
+                            nutritionUnknown = item.nutritionUnknown,
+                            unit = item.unit,
+                            gramsPerUnit = item.gramsPerUnit
+                        )
+                    }
+                    val written = tasks.completeWithCandidates(
+                        taskId = taskId,
+                        generation = generation,
+                        advice = data.advice,
+                        needClarify = data.needClarify,
+                        payloads = payloads
+                    )
+                    if (written) {
+                        notifyResult(
+                            app, task,
+                            sNow("AI 识别完成"),
+                            sNow("共 %d 条，点开确认后再保存").format(payloads.size)
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    val message = e.message ?: sNow("识别失败，请重试")
+                    if (tasks.failTask(taskId, generation, errorCode(message), message)) {
+                        notifyResult(app, task, sNow("AI 识别失败"), sNow("点开回到轻记重试"))
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = e.message ?: sNow("识别失败，请重试")
+            runCatching {
+                if (tasks.failTask(taskId, generation, errorCode(message), message)) {
+                    notifyResult(app, task, sNow("AI 识别失败"), sNow("点开回到轻记重试"))
+                }
+            }.onFailure {
+                AppErrorLog.record("识别任务", "标失败异常 taskId=$taskId stage=fail", it)
+            }
+        } finally {
+            renewJob.cancel()
+            AiTaskService.release(app, owner)
+        }
+    }
+
+    private fun errorCode(message: String): String = when {
+        message.contains("JSON") -> "parse_failed"
+        message.contains("额度") || message.contains("上限") -> "quota_exceeded"
+        message.contains("网络") || message.contains("连不上") -> "network_failed"
+        message.contains("不存在") -> "image_missing"
+        else -> "recognize_failed"
+    }
+
+    private fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
+
+    private fun notifyResult(context: Context, task: RecognitionTaskEntity, title: String, text: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, sNow("AI 识别结果"), NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        // 通知 id 按任务派生，多任务不互相覆盖；点击直达任务页是阶段 2
+        val notificationId = 4300 + (task.id.hashCode() and 0x3FF)
+        val pi = PendingIntent.getActivity(
+            context, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        } catch (e: SecurityException) {
+            // 没给通知权限时静默：首页占位就是状态载体
+        }
+    }
+
+    /** 任务上传图目录：filesDir/recognition/<taskId>/upload_<i>.jpg */
+    fun uploadDir(context: Context, taskId: String): File =
+        File(File(context.filesDir, PhotoDirs.RECOGNITION_DIR), taskId)
+
+    private const val CHANNEL_ID = "ai_result"
+}

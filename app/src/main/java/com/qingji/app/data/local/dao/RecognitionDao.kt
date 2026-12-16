@@ -26,6 +26,13 @@ interface RecognitionDao {
     @Query("SELECT * FROM recognition_task WHERE requestId = :requestId")
     suspend fun taskByRequestId(requestId: String): RecognitionTaskEntity?
 
+    @Query("SELECT * FROM recognition_task WHERE id = :id")
+    fun observeTaskById(id: String): Flow<RecognitionTaskEntity?>
+
+    /** 图片引用扫描：任务 imagePathsJson 里含该路径就算引用（instr 防 LIKE 通配符误判）。 */
+    @Query("SELECT COUNT(*) FROM recognition_task WHERE instr(imagePathsJson, :path) > 0")
+    suspend fun countTasksByImagePath(path: String): Int
+
     @Query(
         "SELECT * FROM recognition_task WHERE mealDate = :date " +
             "ORDER BY mealType ASC, createdAt ASC"
@@ -131,6 +138,19 @@ interface RecognitionDao {
 
     @Query("UPDATE recognition_task SET imagePathsJson = :json, updatedAt = :now WHERE id = :id")
     suspend fun updateImagePaths(id: String, json: String, now: Long): Int
+
+    /** 重新识别前更新参数快照与补充说明（代次由 requeue 递增）。 */
+    @Query(
+        "UPDATE recognition_task SET settingsJson = :settingsJson, userHint = :userHint, " +
+            "reSplit = :reSplit, updatedAt = :now WHERE id = :id"
+    )
+    suspend fun updateSettings(
+        id: String,
+        settingsJson: String,
+        userHint: String,
+        reSplit: Boolean,
+        now: Long
+    ): Int
 
     @Query("DELETE FROM recognition_task WHERE id = :id")
     suspend fun deleteTask(id: String): Int

@@ -101,6 +101,8 @@ fun ImageRecordScreen(
     onFallback: () -> Unit,
     onOpenAiConfig: () -> Unit,
     onBarcode: (String, String, java.time.LocalDate) -> Unit = { _, _, _ -> },
+    /** 阶段 1：提交建任务后回首页（带任务日期），占位行在首页显示识别中。 */
+    onSubmitted: (java.time.LocalDate) -> Unit = { _ -> },
     vm: ImageRecordViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -147,35 +149,9 @@ fun ImageRecordScreen(
     // v3.5.0：记到哪一天可选（默认今天），复用日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
-    // 后台识别：退出本页也继续，回来消费结果（见 BackgroundRecognition）
-    val bgState by com.qingji.app.notify.BackgroundRecognition.state.collectAsState()
-    val bgRunning = bgState is com.qingji.app.notify.BackgroundRecognition.State.Running &&
-        (bgState as com.qingji.app.notify.BackgroundRecognition.State.Running).kind ==
-        com.qingji.app.notify.BackgroundRecognition.Kind.IMAGE
-    // 离开页面后回来，imageInfo 已丢；后台结果带回原图路径，保存时仍绑照片
+    // 阶段 1：识别走持久化任务（RecognitionExecutor），本页只负责提交，
+    // 结果在首页占位行/任务页确认，不再消费内存 BackgroundRecognition。
     var restoredImagePath by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(bgState) {
-        when (val done = com.qingji.app.notify.BackgroundRecognition.consume(
-            com.qingji.app.notify.BackgroundRecognition.Kind.IMAGE)) {
-            is com.qingji.app.notify.BackgroundRecognition.State.Done -> {
-                isLoading = false
-                vm.endRecognition()
-                items.clear()
-                items.addAll(done.result.toEditableItems())
-                mealType = done.result.mealType
-                advice = done.result.advice
-                needClarify = done.result.needClarify
-                recognized = true
-                restoredImagePath = done.imagePath
-            }
-            is com.qingji.app.notify.BackgroundRecognition.State.Failed -> {
-                isLoading = false
-                vm.endRecognition()
-                errorText = done.message
-            }
-            else -> Unit
-        }
-    }
 
     // 图片选好后统一走这里。
     // v2.3.2 修：以前压缩和预览各自读一遍 uri，相册给的 uri 有时只能读一次
@@ -246,48 +222,41 @@ fun ImageRecordScreen(
     }
 
     fun startRecognition(reSplit: Boolean) {
-        val info = photos.firstOrNull() ?: imageInfo ?: return
-        val images = if (photos.isNotEmpty()) photos.map { it.base64 } else listOf(info.base64)
-        val beforeAfter = scanMode == ScanMode.BEFORE_AFTER && images.size >= 2
+        val selected = if (photos.isNotEmpty()) photos.toList()
+            else listOfNotNull(imageInfo)
+        if (selected.isEmpty()) return
         if (!vm.beginRecognition()) return
-        val rid = if (reSplit) {
-            com.qingji.app.data.remote.RecognitionPerf.start("image_resplit")
-        } else {
-            perfId.ifBlank { com.qingji.app.data.remote.RecognitionPerf.start("image_recognize") }
-        }
-        if (taskId.isBlank()) taskId = rid
-        com.qingji.app.data.remote.RecognitionPerf.stage(rid, "request")
+        val beforeAfter = scanMode == ScanMode.BEFORE_AFTER && selected.size >= 2
         val date = recordDate
-        val hint = listOf(recSettings.toHint(), userHint.trim()).filter { it.isNotBlank() }.joinToString("")
         val meal = mealType
-        val tid = taskId
+        val hint = userHint.trim()
+        val settings = recSettings
+        val requestId = java.util.UUID.randomUUID().toString()
         isLoading = true
         errorText = ""
-        // 挂应用级后台作用域：退出本页/切后台都继续，完成后通知+回来填候选
-        val started = com.qingji.app.notify.BackgroundRecognition.start(
-            context, com.qingji.app.notify.BackgroundRecognition.Kind.IMAGE,
-            imagePath = info.path
-        ) {
-            vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter, recSettings.deep).also { result ->
-                result.fold(
-                    onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(rid, it.items.size) },
-                    onFailure = { e ->
-                        com.qingji.app.util.AppErrorLog.record("图片识别", e.message, e)
-                        val kind = when {
-                            e.message?.contains("JSON") == true -> "parse_failed"
-                            e.message?.contains("额度") == true -> "quota_exceeded"
-                            e.message?.contains("网络") == true -> "network_failed"
-                            else -> "recognize_failed"
-                        }
-                        com.qingji.app.data.remote.RecognitionPerf.finish(rid, -1, kind)
-                    }
-                )
-            }
-        }
-        if (!started) {
-            isLoading = false
-            vm.endRecognition()
-            errorText = sNow("已有识别在后台进行，等它完成再试")
+        scope.launch {
+            vm.submitImageTask(
+                photos = selected,
+                date = date,
+                mealType = meal,
+                userHint = hint,
+                settings = settings,
+                beforeAfter = beforeAfter,
+                reSplit = reSplit,
+                requestId = requestId
+            ).fold(
+                onSuccess = {
+                    isLoading = false
+                    vm.endRecognition()
+                    onSubmitted(date)
+                },
+                onFailure = { e ->
+                    isLoading = false
+                    vm.endRecognition()
+                    errorText = e.message ?: sNow("提交识别失败，请重试")
+                    cameraError = errorText
+                }
+            )
         }
     }
 
@@ -434,8 +403,8 @@ fun ImageRecordScreen(
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading || bgRunning) s("处理中…") else s("开始识别"),
-                    enabled = !isLoading && !busy && !bgRunning && imageInfo != null,
+                    text = if (isLoading) s("处理中…") else s("开始识别"),
+                    enabled = !isLoading && !busy && imageInfo != null,
                     onClick = { startRecognition(false) }
                 )
                 if (recognized && (needClarify || items.size <= 1)) {
@@ -449,15 +418,8 @@ fun ImageRecordScreen(
                     Text(s("整份菜不用点。只有画面里确实有多道独立菜时才用；会复用原图和原补充文字，不用重新拍照。"),
                         fontSize = 11.sp, color = TextSecondary)
                 }
-                if (busy || bgRunning) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(s("取消"), fontSize = 12.sp, color = QingJiGreenDark,
-                        modifier = Modifier.clickable {
-                            com.qingji.app.notify.BackgroundRecognition.cancel()
-                            vm.cancelRecognition(); isLoading = false
-                        })
-                    Text(s("退出本页也会继续识别，完成后通知你"), fontSize = 11.sp, color = TextSecondary)
-                }
+                Spacer(Modifier.height(6.dp))
+                Text(s("提交后回首页，识别中占位会显示在对应餐次"), fontSize = 11.sp, color = TextSecondary)
             }
 
             if (errorText.isNotBlank()) {

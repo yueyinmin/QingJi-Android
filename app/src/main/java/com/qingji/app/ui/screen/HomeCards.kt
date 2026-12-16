@@ -47,6 +47,7 @@ import com.qingji.app.domain.ExerciseCompensation
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -55,7 +56,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.data.local.entity.RecognitionReviewStatus
+import com.qingji.app.data.local.entity.RecognitionTaskEntity
+import com.qingji.app.data.local.entity.RecognitionTaskStatus
+import com.qingji.app.data.recognition.RecognitionImagePaths
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.NutritionCalculator
@@ -506,6 +512,9 @@ internal fun NutrientColumn(
 internal fun MealCard(
     type: String,
     items: List<FoodLog>,
+    /** 识别占位任务：餐卡内嵌占位行，未确认不计小计/统计。 */
+    recognitionTasks: List<RecognitionTaskEntity> = emptyList(),
+    onOpenRecognitionTask: (String) -> Unit = {},
     onDelete: (Long) -> Unit,
     onOpenDetail: () -> Unit,
     /** P1-4：「+ 添加」带当前日期+餐次进记录页 */
@@ -663,6 +672,18 @@ internal fun MealCard(
             }
         }
 
+        // 识别占位行 v2（mulin 确认）：浅底 + 缩略图 + 右侧状态小字，
+        // 无彩色胶囊、无热量营养、不计统计，整行进任务页；失败仅小字标红。
+        if (recognitionTasks.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            recognitionTasks.forEach { task ->
+                androidx.compose.runtime.key(task.id) {
+                    RecognitionPlaceholderRow(task) { onOpenRecognitionTask(task.id) }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+
         // F 阶段：菜式摘要 chips（折叠/展开态都显示）。横滑不占主按钮宽度；
         // 每条显示 菜名 + 单项 kcal + 置信度状态，低置信度只用柔和颜色提示，普通列表不展示状态文字。
         if (!expanded && items.isNotEmpty()) {
@@ -720,7 +741,9 @@ internal fun MealCard(
         Spacer(Modifier.height(8.dp))
 
         if (items.isEmpty()) {
-            Text(text = s("暂无记录"), fontSize = 13.sp, color = TextSecondary)
+            if (recognitionTasks.isEmpty()) {
+                Text(text = s("暂无记录"), fontSize = 13.sp, color = TextSecondary)
+            }
         } else {
             // QJ 动态列表治理：默认显示前3条；超出时「查看全部」展开（300dp 内滚 + 收起 + 动画）。
             // 只约束展示层，食物删除 / 点击 / 营养统计全部保留，数据一条不删。
@@ -912,3 +935,74 @@ internal fun isAiGenerated(log: FoodLog): Boolean =
     log.source in setOf("text", "image", "voice")
 
 
+
+
+/** 首页识别占位行（v2 弱化版）：状态只留右侧小字，整行点进任务页。 */
+@Composable
+internal fun RecognitionPlaceholderRow(
+    task: RecognitionTaskEntity,
+    onClick: () -> Unit
+) {
+    val statusText = when (task.executionStatus) {
+        RecognitionTaskStatus.QUEUED -> s("排队中")
+        RecognitionTaskStatus.RUNNING -> s("识别中…")
+        RecognitionTaskStatus.FAILED -> s("识别失败")
+        else -> when (task.reviewStatus) {
+            RecognitionReviewStatus.PARTIAL -> s("部分待确认")
+            else -> s("待确认")
+        }
+    }
+    val thumbPath = RecognitionImagePaths.decode(task.imagePathsJson)
+        .firstOrNull()?.archivePath
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(PageBackground)
+            .pressable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (!thumbPath.isNullOrBlank()) {
+            AsyncImage(
+                model = java.io.File(thumbPath),
+                contentDescription = s("识别依据的照片"),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            )
+            Spacer(Modifier.size(10.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = s("图片识别") + if (task.photoCount > 1) {
+                    " · ${task.photoCount} " + s("张")
+                } else "",
+                fontSize = 13.sp,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (task.userHint.isNotBlank()) {
+                Text(
+                    text = task.userHint,
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Text(
+            text = statusText,
+            fontSize = 12.sp,
+            color = if (task.executionStatus == RecognitionTaskStatus.FAILED) {
+                DangerRed
+            } else {
+                TextSecondary
+            },
+            maxLines = 1
+        )
+    }
+}

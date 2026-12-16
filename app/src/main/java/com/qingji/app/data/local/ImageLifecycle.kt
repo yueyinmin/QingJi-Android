@@ -32,6 +32,7 @@ object ImageLifecycle {
         if (!PhotoDirs.isAllowedImagePath(path, allowedRoots)) return
         val referenced = runCatching {
             db.foodLogDao().countByImagePath(path) > 0 ||
+                db.recognitionDao().countTasksByImagePath(path) > 0 ||
                 aiDb.aiChatDao().countMessagesByImagePath(path) > 0 ||
                 aiDb.aiChatDao().countPendingProposalsByImagePath(path) > 0
         }.getOrDefault(true)

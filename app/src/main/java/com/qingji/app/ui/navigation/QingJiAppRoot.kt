@@ -85,6 +85,7 @@ import com.qingji.app.ui.screen.record.AddRecordSheet
 import com.qingji.app.ui.screen.record.ExerciseChoiceSheet
 import com.qingji.app.ui.screen.record.BarcodeScreen
 import com.qingji.app.ui.screen.record.ImageRecordScreen
+import com.qingji.app.ui.screen.record.RecognitionTaskScreen
 import com.qingji.app.ui.screen.record.SearchFoodScreen
 import com.qingji.app.ui.screen.record.TextAiScreen
 import com.qingji.app.ui.screen.record.VoiceRecordScreen
@@ -537,6 +538,9 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onOpenRecognitionTask = { taskId ->
+                                navController.navigate(QingJiRoutes.recognitionTask(taskId))
+                            },
                             onAddToMeal = { date, meal ->
                                 navController.navigate(QingJiRoutes.textAiContext(date, meal))
                             },
@@ -759,7 +763,27 @@ fun QingJiAppRoot(
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
                             onBarcode = { code, meal, date ->
                                 navController.navigate(QingJiRoutes.barcode(code, meal, date))
+                            },
+                            onSubmitted = { date ->
+                                // 提交即回首页并切到任务日期，占位行立即可见
+                                homeVm.selectDate(date)
+                                navController.navigate(QingJiTab.Home.route) {
+                                    popUpTo(QingJiTab.Home.route) { inclusive = false }
+                                    launchSingleTop = true
+                                }
                             }
+                        )
+                    }
+                    composable(
+                        route = QingJiRoutes.RecognitionTask,
+                        arguments = listOf(
+                            navArgument("taskId") { type = NavType.StringType }
+                        )
+                    ) { entry ->
+                        RecognitionTaskScreen(
+                            taskId = entry.arguments?.getString("taskId").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
                         )
                     }
                     composable(QingJiRoutes.VoiceRecord) {

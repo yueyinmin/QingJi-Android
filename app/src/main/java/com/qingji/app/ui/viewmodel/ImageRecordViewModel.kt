@@ -50,6 +50,75 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun historyPhotos(): List<String> = repo.recentMealPhotoPaths()
 
+    /**
+     * 识别占位链路阶段 1：提交即建持久化任务并回首页，不再停留在识别页等结果。
+     * 上传级图（1024）落任务专属目录，留档图（800）沿用压缩时已落盘的 path；
+     * 建任务失败（队列满等）清掉刚落的上传图，不留孤儿文件。
+     */
+    suspend fun submitImageTask(
+        photos: List<com.qingji.app.data.remote.ImageRecorder.ImageResult>,
+        date: java.time.LocalDate,
+        mealType: String,
+        userHint: String,
+        settings: com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings,
+        beforeAfter: Boolean,
+        reSplit: Boolean,
+        requestId: String
+    ): Result<com.qingji.app.data.local.entity.RecognitionTaskEntity> {
+        val app = getApplication<android.app.Application>()
+        val taskId = java.util.UUID.randomUUID().toString()
+        val uploadDir = com.qingji.app.notify.RecognitionExecutor.uploadDir(app, taskId)
+        return try {
+            val refs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                uploadDir.mkdirs()
+                photos.mapIndexed { index, photo ->
+                    val uploadFile = java.io.File(uploadDir, "upload_$index.jpg")
+                    uploadFile.writeBytes(
+                        android.util.Base64.decode(photo.base64, android.util.Base64.NO_WRAP)
+                    )
+                    com.qingji.app.data.recognition.RecognitionImageRef(
+                        archivePath = photo.path,
+                        uploadPath = uploadFile.absolutePath
+                    )
+                }
+            }
+            val task = repo.recognitionTasks.createTask(
+                com.qingji.app.data.recognition.RecognitionTaskRepository.NewTask(
+                    requestId = requestId,
+                    id = taskId,
+                    kind = "IMAGE",
+                    mealType = mealType,
+                    mealDate = date,
+                    source = "image",
+                    inputSummary = "图片识别",
+                    imagePathsJson =
+                        com.qingji.app.data.recognition.RecognitionImagePaths.encode(refs),
+                    photoCount = photos.size,
+                    beforeAfter = beforeAfter,
+                    userHint = userHint,
+                    settingsJson =
+                        com.qingji.app.data.recognition.RecognitionSettingsJson.encode(settings),
+                    reSplit = reSplit
+                )
+            )
+            // requestId 幂等命中旧任务时，本次落的上传图是重复的，清掉
+            if (task.id != taskId) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    uploadDir.deleteRecursively()
+                }
+            } else {
+                com.qingji.app.notify.RecognitionExecutor.submit(app, task.id)
+            }
+            Result.success(task)
+        } catch (e: Exception) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { uploadDir.deleteRecursively() }
+            }
+            com.qingji.app.util.AppErrorLog.record("图片识别/建任务", e.message, e)
+            Result.failure(e)
+        }
+    }
+
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(
         logs: List<FoodLog>,

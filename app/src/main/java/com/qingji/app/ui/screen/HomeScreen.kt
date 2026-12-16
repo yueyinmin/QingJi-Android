@@ -95,6 +95,8 @@ fun HomeScreen(
     onOpenImage: () -> Unit = {},
     /** 点某一餐卡片 → 进用餐详情（带那一天 + 餐次）。 */
     onOpenMealDetail: (java.time.LocalDate, String) -> Unit = { _, _ -> },
+    /** 点识别占位行 → 进识别任务页。 */
+    onOpenRecognitionTask: (String) -> Unit = {},
     /** 点断食条 → 进轻断食页 */
     onOpenFasting: () -> Unit = {},
     /** 点「食物库」→ 进食物库页 */
@@ -392,13 +394,16 @@ fun HomeScreen(
         // 四餐固定顺序：早 / 午 / 晚 / 加餐
         MealRules.ALL.forEachIndexed { index, type ->
             val items = state.logs.filter { it.mealType == type }
+            val tasks = state.recognitionTasks.filter { it.mealType == type }
             val expandKey = "${state.date}|$type"
-            val expanded = mealExpanded[expandKey] ?: items.isNotEmpty()
+            val expanded = mealExpanded[expandKey] ?: (items.isNotEmpty() || tasks.isNotEmpty())
             androidx.compose.runtime.key(expandKey) {
                 AppearItem(index = index + 2) {
                     MealCard(
                         type = type,
                         items = items,
+                        recognitionTasks = tasks,
+                        onOpenRecognitionTask = onOpenRecognitionTask,
                         onDelete = vm::deleteLog,
                         onOpenDetail = { onOpenMealDetail(state.date, type) },
                         onAdd = { onAddToMeal(state.date, type) },

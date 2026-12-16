@@ -24,6 +24,8 @@ object PhotoDirs {
     const val FOOD_GROUP_DIR = "food_group_covers"
     /** AI 管家聊天附件图。 */
     const val CHAT_IMAGES_DIR = "chat_images"
+    /** AI 识别任务上传级图（1024，任务专属，终结清理）。 */
+    const val RECOGNITION_DIR = "recognition"
 
     /**
      * 恢复出厂要整目录重建的图片目录清单，沿用 deleteRecursively() + mkdirs() 写法。
@@ -36,7 +38,8 @@ object PhotoDirs {
             // QJ-NEXT-A：自定义食物组封面也是图片附件，恢复出厂必须一起清
             File(context.filesDir, FOOD_GROUP_DIR),
             // A2：聊天附件图也是用户数据，恢复出厂必须一起清
-            File(context.filesDir, CHAT_IMAGES_DIR)
+            File(context.filesDir, CHAT_IMAGES_DIR),
+            File(context.filesDir, RECOGNITION_DIR)
         )
         if (includeProgress) dirs.add(File(context.filesDir, PROGRESS_DIR))
         dirs.forEach { dir ->
@@ -56,6 +59,7 @@ object PhotoDirs {
         File(context.filesDir, PROGRESS_DIR),
         File(context.filesDir, FOOD_GROUP_DIR),
         File(context.filesDir, CHAT_IMAGES_DIR),
+        File(context.filesDir, RECOGNITION_DIR),
         File(context.cacheDir, IMAGES_DIR)
     )
 
