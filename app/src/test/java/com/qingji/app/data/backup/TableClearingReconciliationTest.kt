@@ -186,7 +186,7 @@ class TableClearingReconciliationTest {
             manager.restoreInto(
                 mainDb,
                 ParsedBackup(
-                    version = 11,
+                    version = 12,
                     hasProfile = true, profile = null,
                     hasAiConfigs = true, aiConfigs = emptyList(),
                     hasUserBrands = true,
@@ -195,7 +195,8 @@ class TableClearingReconciliationTest {
                     hasSelfDiscipline = true, selfDiscipline = SelfDisciplineBackup(),
                     hasSleep = true,
                     hasExternalHealthRecords = true,
-                    hasRecognition = true
+                    hasRecognition = true,
+                    hasCycle = true
                 )
             )
         }

@@ -130,7 +130,7 @@ class BackupArchiveTest {
 
         val preview = archive.inspectFile(file).getOrThrow()
         assertFalse(preview.isV2)
-        assertEquals(11, preview.version)
+        assertEquals(12, preview.version)
         val report = archive.importFile(file, RestoreMode.REPLACE).getOrThrow()
         assertEquals(RestoreMode.REPLACE, report.mode)
         assertEquals(0, report.attachmentsInstalled)

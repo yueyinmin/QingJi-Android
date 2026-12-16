@@ -66,12 +66,13 @@ class BackupExportScopeTest {
                     "userBrands", "userBrandDishes", "userFoodGroups", "userFoodGroupItems",
                     "aiConfig", "aiConfigs", "aiData", // v7 单条兼容段 + 多服务数组；v9 AI 数据段
                     "sleep", "externalHealthRecords", // v10 睡眠 / 外部健康记录
-                    "recognition" // v11 识别占位任务
+                    "recognition", // v11 识别占位任务
+                    "cycle" // v12 生理周期
                 )
             )
         )
-        // v11 = 识别占位阶段 4：新增 recognition 段
-        assertEquals(11, root.getInt("version"))
+        // v12 = 生理周期一期：新增 cycle 段
+        assertEquals(12, root.getInt("version"))
         // 多服务数组不含任何 Key 字段
         val arr = root.getJSONArray("aiConfigs")
         for (i in 0 until arr.length()) {
