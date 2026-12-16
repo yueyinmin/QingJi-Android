@@ -238,7 +238,7 @@ fun HomeScreen(
                 val visible = healthSyncing || healthSyncDone || pullState.distanceFraction > 0f
                 if (visible) {
                     val breathing = androidx.compose.animation.core.rememberInfiniteTransition(label = "syncBreath")
-                    val breathAlpha by breathing.animateFloat(
+                    val breathAlpha: Float by breathing.animateFloat(
                         initialValue = 0.35f, targetValue = 1f,
                         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
                             androidx.compose.animation.core.tween(650),
