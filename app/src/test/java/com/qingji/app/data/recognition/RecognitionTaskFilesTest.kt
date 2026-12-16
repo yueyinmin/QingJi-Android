@@ -78,6 +78,25 @@ class RecognitionTaskFilesTest {
         assertTrue(taskScreen.contains("confirmCandidate"))
     }
 
+    @Test
+    fun textVoiceSubmitCreatesTaskAndExecutorBranches() {
+        val textScreen = source("ui/screen/record/TextAiScreen.kt")
+        val voiceScreen = source("ui/screen/record/VoiceRecordScreen.kt")
+        assertTrue(textScreen.contains("submitTextTask"))
+        assertTrue(textScreen.contains("onSubmitted(date)"))
+        assertFalse(textScreen.contains("BackgroundRecognition.consume"))
+        assertTrue(voiceScreen.contains("submitTextTask"))
+        assertTrue(voiceScreen.contains("\"VOICE\""))
+        assertFalse(voiceScreen.contains("BackgroundRecognition.consume"))
+        val executor = source("notify/RecognitionExecutor.kt")
+        assertTrue(executor.contains("recognizeText"))
+        assertTrue(executor.contains("task.textInput"))
+        val taskScreen = source("ui/screen/record/RecognitionTaskScreen.kt")
+        assertTrue(taskScreen.contains("current.textInput"))
+        val homeCards = source("ui/screen/HomeCards.kt")
+        assertTrue(homeCards.contains("task.inputSummary"))
+    }
+
     private fun source(relative: String): String {
         val candidates = listOf(
             File("app/src/main/java/com/qingji/app/$relative"),

@@ -61,6 +61,8 @@ fun TextAiScreen(
     /** P1-4：餐次卡带入的日期/餐次（空 = 今天+按钟点猜，旧入口行为不变） */
     initialDate: java.time.LocalDate? = null,
     initialMealType: String = "",
+    /** 阶段 3：提交建任务后回首页（带任务日期），占位行显示识别中。 */
+    onSubmitted: (java.time.LocalDate) -> Unit = { _ -> },
     vm: TextAiViewModel = viewModel()
 ) {
     val scope = rememberCoroutineScope()
@@ -70,11 +72,7 @@ fun TextAiScreen(
     var mealType by remember { mutableStateOf(initialMealType.takeIf { MealRules.isValid(it) } ?: MealRules.guess()) }
     var isLoading by remember { mutableStateOf(false) }
     val busy by vm.busy.collectAsState()
-    // 后台识别：退出本页也继续，回来消费结果（见 BackgroundRecognition）
-    val bgState by com.qingji.app.notify.BackgroundRecognition.state.collectAsState()
-    val bgRunning = bgState is com.qingji.app.notify.BackgroundRecognition.State.Running &&
-        (bgState as com.qingji.app.notify.BackgroundRecognition.State.Running).kind ==
-        com.qingji.app.notify.BackgroundRecognition.Kind.TEXT
+    // 阶段 3：识别走持久化任务，提交即回首页，不再消费内存 BackgroundRecognition。
     var errorText by remember { mutableStateOf("") }
     var advice by remember { mutableStateOf("") }
     var needClarify by remember { mutableStateOf(false) }
@@ -82,28 +80,6 @@ fun TextAiScreen(
     // v3.5.0：记到哪一天可选（默认今天），复用运动模块那套日期/时/分三列滚轮
     var recordDate by remember { mutableStateOf(initialDate ?: AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
-
-    // 后台识别完成（可能是在别的界面/后台跑完的）：回来就把候选条目填上
-    androidx.compose.runtime.LaunchedEffect(bgState) {
-        when (val done = com.qingji.app.notify.BackgroundRecognition.consume(
-            com.qingji.app.notify.BackgroundRecognition.Kind.TEXT)) {
-            is com.qingji.app.notify.BackgroundRecognition.State.Done -> {
-                isLoading = false
-                vm.endRecognition()
-                items.clear()
-                items.addAll(done.result.toEditableItems())
-                if (!MealRules.isValid(initialMealType)) mealType = done.result.mealType
-                advice = done.result.advice
-                needClarify = done.result.needClarify
-            }
-            is com.qingji.app.notify.BackgroundRecognition.State.Failed -> {
-                isLoading = false
-                vm.endRecognition()
-                errorText = done.message
-            }
-            else -> Unit
-        }
-    }
 
     androidx.compose.runtime.LaunchedEffect(prefillToken) {
         if (prefillToken.isBlank()) return@LaunchedEffect
@@ -153,43 +129,40 @@ fun TextAiScreen(
                 RecordDateRow(date = recordDate, onClick = { showDatePicker = true })
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (isLoading || bgRunning) s("识别中…") else s("开始识别"),
-                    enabled = !isLoading && !busy && !bgRunning && input.isNotBlank(),
+                    text = if (isLoading) s("提交中…") else s("开始识别"),
+                    enabled = !isLoading && !busy && input.isNotBlank(),
                     onClick = {
                         if (!vm.beginRecognition()) return@PrimaryButton
-                        val perfId = com.qingji.app.data.remote.RecognitionPerf.start("text")
                         val text = input.trim()
                         val date = recordDate
+                        val meal = mealType
+                        val requestId = java.util.UUID.randomUUID().toString()
                         isLoading = true
                         errorText = ""
-                        com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "request")
-                        // 挂应用级后台作用域：退出本页/切后台都继续，完成后通知+回来填候选
-                        val started = com.qingji.app.notify.BackgroundRecognition.start(
-                            context, com.qingji.app.notify.BackgroundRecognition.Kind.TEXT
-                        ) {
-                            vm.recognize(text, date, perfId).also { result ->
-                                result.fold(
-                                    onSuccess = { com.qingji.app.data.remote.RecognitionPerf.finish(perfId, it.items.size) },
-                                    onFailure = { com.qingji.app.util.AppErrorLog.record("文字识别", it.message, it); com.qingji.app.data.remote.RecognitionPerf.finish(perfId, -1, "recognize_failed") }
-                                )
-                            }
-                        }
-                        if (!started) {
-                            isLoading = false
-                            vm.endRecognition()
-                            errorText = sNow("已有识别在后台进行，等它完成再试")
+                        scope.launch {
+                            vm.submitTextTask(
+                                kind = "TEXT",
+                                text = text,
+                                date = date,
+                                mealType = meal,
+                                requestId = requestId
+                            ).fold(
+                                onSuccess = {
+                                    isLoading = false
+                                    vm.endRecognition()
+                                    onSubmitted(date)
+                                },
+                                onFailure = { e ->
+                                    isLoading = false
+                                    vm.endRecognition()
+                                    errorText = e.message ?: sNow("提交识别失败，请重试")
+                                }
+                            )
                         }
                     }
                 )
-                if (busy || bgRunning) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(s("取消"), fontSize = 12.sp, color = com.qingji.app.ui.theme.QingJiGreen,
-                        modifier = Modifier.clickable {
-                            com.qingji.app.notify.BackgroundRecognition.cancel()
-                            vm.cancelRecognition(); isLoading = false
-                        })
-                    Text(s("退出本页也会继续识别，完成后通知你"), fontSize = 11.sp, color = TextSecondary)
-                }
+                Spacer(Modifier.height(6.dp))
+                Text(s("提交后回首页，识别中可点占位行查看，完成后确认再保存"), fontSize = 11.sp, color = TextSecondary)
             }
 
             Spacer(Modifier.height(12.dp))

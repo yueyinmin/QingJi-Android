@@ -311,6 +311,14 @@ fun QingJiAppRoot(
     // 这里创建后传给页面，StateFlow 保留最后一次的值，切回来第一帧就是真数据。
     // VM 全是 WhileSubscribed(5_000) 且没有 init 副作用，常驻是安全的。
     val homeVm: HomeViewModel = viewModel()
+    // 识别任务提交后回首页并切到任务日期（图片/文字/语音同一口径）
+    val onRecognitionSubmitted: (java.time.LocalDate) -> Unit = { date ->
+        homeVm.selectDate(date)
+        navController.navigate(QingJiTab.Home.route) {
+            popUpTo(QingJiTab.Home.route) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
     // v8：本周小结数据在 HomeViewModel，进展页要展示，Root 收好传下去
     val weeklySummary by homeVm.weeklySummary.collectAsState()
     // V2：Root 级喝水弹层要显示「已喝 / 目标」，读的是首页同一份 state，不另查数据库
@@ -704,7 +712,8 @@ fun QingJiAppRoot(
                     composable(QingJiRoutes.TextAi) {
                         TextAiScreen(
                             onBack = { navController.popBackStack() },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
+                            onSubmitted = onRecognitionSubmitted
                         )
                     }
                     // 阶段 D：AI 管家「去记一笔」深链。仅预填输入，保存链路完全不变。
@@ -724,7 +733,8 @@ fun QingJiAppRoot(
                             initialInput = "",
                             prefillToken = prefill,
                             onBack = { navController.popBackStack() },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
+                            onSubmitted = onRecognitionSubmitted
                         )
                     }
                     // P1-4：餐次卡带 date+mealType 进入文字记录
@@ -741,7 +751,8 @@ fun QingJiAppRoot(
                             }.getOrNull(),
                             initialMealType = entry.arguments?.getString("mealType").orEmpty(),
                             onBack = { navController.popBackStack() },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
+                            onSubmitted = onRecognitionSubmitted
                         )
                     }
                     composable(QingJiRoutes.Weight) {
@@ -764,14 +775,7 @@ fun QingJiAppRoot(
                             onBarcode = { code, meal, date ->
                                 navController.navigate(QingJiRoutes.barcode(code, meal, date))
                             },
-                            onSubmitted = { date ->
-                                // 提交即回首页并切到任务日期，占位行立即可见
-                                homeVm.selectDate(date)
-                                navController.navigate(QingJiTab.Home.route) {
-                                    popUpTo(QingJiTab.Home.route) { inclusive = false }
-                                    launchSingleTop = true
-                                }
-                            }
+                            onSubmitted = onRecognitionSubmitted
                         )
                     }
                     composable(
@@ -790,7 +794,8 @@ fun QingJiAppRoot(
                         VoiceRecordScreen(
                             onBack = { navController.popBackStack() },
                             onFallback = { navController.navigate(QingJiRoutes.SearchFood) },
-                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) }
+                            onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
+                            onSubmitted = onRecognitionSubmitted
                         )
                     }
                     composable(QingJiRoutes.Barcode) {

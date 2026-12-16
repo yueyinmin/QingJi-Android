@@ -33,7 +33,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 识别占位链路阶段 1：进程内执行器（单队列）。
+ * 识别占位链路阶段 1/3：进程内执行器（图片/文字/语音同一队列）（单队列）。
  *
  * - Room 任务表是事实来源，本对象只负责「认领 → 调模型 → 写候选」；
  * - 单队列 Mutex 串行执行，连续提交排队（不再像旧 BackgroundRecognition
@@ -118,6 +118,22 @@ object RecognitionExecutor {
             }
         }
         try {
+            val settings = RecognitionSettingsJson.decode(task.settingsJson)
+            val hint = listOf(settings.toHint(), task.userHint.trim())
+                .filter { it.isNotBlank() }.joinToString("")
+            val result = if (task.kind == "TEXT" || task.kind == "VOICE") {
+                // 阶段 3：文字/语音同一队列；原文/转写落库，请求层仍截 800 字。
+                // 重试时任务页改的参数/补充说明拼在原文后，不覆盖原文。
+                val input = task.textInput?.trim().orEmpty()
+                if (input.isBlank()) {
+                    throw IllegalStateException(sNow("识别文字已不存在，请重新输入"))
+                }
+                repo.recognizeText(
+                    input = if (hint.isBlank()) input else input + "\n（补充：" + hint + "）",
+                    date = task.mealDate,
+                    requestId = "${task.requestId}-g$generation"
+                )
+            } else {
             val refs = RecognitionImagePaths.decode(task.imagePathsJson)
             val images = refs.map { ref ->
                 val file = File(ref.uploadPath.ifBlank { ref.archivePath })
@@ -129,10 +145,7 @@ object RecognitionExecutor {
             if (images.isEmpty()) {
                 throw IllegalStateException(sNow("没有可识别的图片，请重新拍照"))
             }
-            val settings = RecognitionSettingsJson.decode(task.settingsJson)
-            val hint = listOf(settings.toHint(), task.userHint.trim())
-                .filter { it.isNotBlank() }.joinToString("")
-            val result = repo.recognizeImages(
+            repo.recognizeImages(
                 base64Images = images,
                 date = task.mealDate,
                 requestId = "${task.requestId}-g$generation",
@@ -143,6 +156,7 @@ object RecognitionExecutor {
                 beforeAfter = task.beforeAfter,
                 deepRecognition = settings.deep
             )
+            }
             result.fold(
                 onSuccess = { data ->
                     val payloads = data.items.map { item ->
@@ -206,7 +220,7 @@ object RecognitionExecutor {
         message.contains("JSON") -> "parse_failed"
         message.contains("额度") || message.contains("上限") -> "quota_exceeded"
         message.contains("网络") || message.contains("连不上") -> "network_failed"
-        message.contains("不存在") -> "image_missing"
+        message.contains("不存在") -> if (message.contains("文字")) "text_missing" else "image_missing"
         else -> "recognize_failed"
     }
 

@@ -158,9 +158,13 @@ fun RecognitionTaskScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = s("图片识别") + if (current.photoCount > 1) {
-                        " · ${current.photoCount} " + s("张")
-                    } else "",
+                    text = when (current.kind) {
+                        "TEXT" -> s("文字识别")
+                        "VOICE" -> s("语音识别")
+                        else -> s("图片识别") + if (current.photoCount > 1) {
+                            " · ${current.photoCount} " + s("张")
+                        } else ""
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -198,6 +202,26 @@ fun RecognitionTaskScreen(
                             )
                         }
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            // 文字原文 / 语音转写：完整回显，确认/重试都以这份输入为准
+            if ((current.kind == "TEXT" || current.kind == "VOICE") &&
+                !current.textInput.isNullOrBlank()
+            ) {
+                SectionCard {
+                    Text(
+                        text = if (current.kind == "VOICE") s("语音转写") else s("识别原文"),
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = current.textInput.orEmpty(),
+                        fontSize = 14.sp,
+                        color = TextPrimary
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
             }

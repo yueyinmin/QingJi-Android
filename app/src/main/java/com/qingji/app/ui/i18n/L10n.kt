@@ -26,6 +26,12 @@ private val EN: Map<String, String> = mapOf(
     // ---------- 底部导航 / 通用 ----------
     // ---------- 识别占位链路阶段 1 ----------
     "图片识别" to "Photo recognition",
+    "提交中…" to "Submitting…",
+    "提交后回首页，识别中可点占位行查看，完成后确认再保存" to "Returns Home after submitting; tap the placeholder to view, confirm before saving",
+    "识别文字已不存在，请重新输入" to "Recognition text is missing; please enter it again",
+    "语音转写" to "Voice transcript",
+    "识别原文" to "Original text",
+    "提交识别失败，请重试" to "Failed to submit recognition; please retry",
     "排队中" to "Queued",
     "部分待确认" to "Partly pending",
     "识别任务" to "Recognition task",

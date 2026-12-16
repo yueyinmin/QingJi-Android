@@ -329,4 +329,47 @@ class RecognitionTaskRepositoryTest {
         )
         assertEquals(original, RecognitionCandidatePayload.fromJson(original.toJson()))
     }
+
+    @Test
+    fun `文字语音任务原文落库且确认来源不丢`() = runBlocking {
+        val longText = "中午吃了米饭和番茄炒蛋".repeat(80)
+        val voice = repo.createTask(
+            RecognitionTaskRepository.NewTask(
+                requestId = "req-voice",
+                kind = "VOICE",
+                mealType = "lunch",
+                mealDate = date,
+                source = "voice",
+                textInput = longText,
+                inputSummary = longText.take(30)
+            ), now = 1_000
+        )
+        assertEquals(longText, repo.taskById(voice.id)!!.textInput)
+        assertEquals("[]", repo.taskById(voice.id)!!.imagePathsJson)
+        assertTrue(repo.claimTask(voice.id, voice.generation, now = 2_000))
+        assertTrue(
+            repo.completeWithCandidates(
+                voice.id, voice.generation, "", false, listOf(payload("v1", "米饭")), now = 3_000
+            )
+        )
+        assertTrue(
+            repo.confirmCandidate("v1", now = 4_000)
+                is RecognitionTaskRepository.ConfirmResult.Confirmed
+        )
+        assertEquals("voice", db.foodLogDao().findByMeal(date, "lunch")[0].source)
+        val text = repo.createTask(
+            RecognitionTaskRepository.NewTask(
+                requestId = "req-text",
+                kind = "TEXT",
+                mealType = "dinner",
+                mealDate = date,
+                source = "text",
+                textInput = "一碗白粥",
+                inputSummary = "一碗白粥"
+            ), now = 5_000
+        )
+        assertEquals("text", repo.taskById(text.id)!!.source)
+        assertEquals("一碗白粥", repo.taskById(text.id)!!.textInput)
+        Unit
+    }
 }

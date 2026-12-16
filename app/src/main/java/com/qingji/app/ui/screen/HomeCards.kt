@@ -973,18 +973,46 @@ internal fun RecognitionPlaceholderRow(
                     .clip(RoundedCornerShape(8.dp))
             )
             Spacer(Modifier.size(10.dp))
+        } else if (task.kind == "TEXT" || task.kind == "VOICE") {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(QingJiGreenLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (task.kind == "VOICE") "🎤" else s("文"),
+                    fontSize = 15.sp,
+                    color = TextPrimary
+                )
+            }
+            Spacer(Modifier.size(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = s("图片识别") + if (task.photoCount > 1) {
-                    " · ${task.photoCount} " + s("张")
-                } else "",
+                text = when (task.kind) {
+                    "TEXT" -> s("文字识别")
+                    "VOICE" -> s("语音识别")
+                    else -> s("图片识别") + if (task.photoCount > 1) {
+                        " · ${task.photoCount} " + s("张")
+                    } else ""
+                },
                 fontSize = 13.sp,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (task.userHint.isNotBlank()) {
+            val summary = task.inputSummary.ifBlank { task.userHint }
+            if (summary.isNotBlank() && task.kind != "IMAGE") {
+                Text(
+                    text = summary,
+                    fontSize = 11.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else if (task.userHint.isNotBlank()) {
                 Text(
                     text = task.userHint,
                     fontSize = 11.sp,
