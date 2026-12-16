@@ -217,7 +217,7 @@ internal object WidgetArtwork {
                 style = Paint.Style.FILL
                 color = Color.argb(70, Color.red(surface), Color.green(surface), Color.blue(surface))
             }
-            canvas.drawPath(wavePath(g.waterTop - widthPx * 0.018f, widthPx * 0.014f, 1.4), backPaint)
+            canvas.drawPath(wavePath(g.waterTop - widthPx * 0.018f, widthPx * 0.014f, 1.4f), backPaint)
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 shader = LinearGradient(
@@ -231,7 +231,7 @@ internal object WidgetArtwork {
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawPath(wavePath(g.waterTop, widthPx * 0.011f, 0.0), fillPaint)
+            canvas.drawPath(wavePath(g.waterTop, widthPx * 0.011f, 0f), fillPaint)
             // 水面线：静态帧也有一条明确水面，不是一整块平蓝
             val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
