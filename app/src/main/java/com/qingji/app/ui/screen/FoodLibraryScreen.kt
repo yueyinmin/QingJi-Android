@@ -367,7 +367,8 @@ fun FoodLibraryScreen(
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
                                         onFavorite = { vm.toggleFavorite(food) },
-                                        onClick = { pick = food }
+                                        onClick = { pick = food },
+                                        onQuickAdd = { vm.addToMealAt(food.name, food.kcalPer100g, food.defaultGrams, com.qingji.app.domain.MealRules.guess(), java.time.LocalDate.now(), java.time.LocalTime.now(), food.proteinPer100g, food.carbPer100g, food.fatPer100g, food.nutritionBasis, food.defaultGrams) }
                                     )
                                 }
                                 if (searching && related.isNotEmpty()) {
@@ -393,7 +394,8 @@ fun FoodLibraryScreen(
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
                                         onFavorite = { vm.toggleFavorite(food) },
-                                        onClick = { pick = food }
+                                        onClick = { pick = food },
+                                        onQuickAdd = { vm.addToMealAt(food.name, food.kcalPer100g, food.defaultGrams, com.qingji.app.domain.MealRules.guess(), java.time.LocalDate.now(), java.time.LocalTime.now(), food.proteinPer100g, food.carbPer100g, food.fatPer100g, food.nutritionBasis, food.defaultGrams) }
                                     )
                                 }
                                 item { Spacer(Modifier.height(92.dp)) }
@@ -473,7 +475,8 @@ fun FoodLibraryScreen(
                             favorite = true,
                             risky = AllergenRules.isRisky(food.name, allergens),
                             onFavorite = { vm.toggleFavorite(food) },
-                            onClick = { pick = food }
+                            onClick = { pick = food },
+                            onQuickAdd = { vm.addToMealAt(food.name, food.kcalPer100g, food.defaultGrams, com.qingji.app.domain.MealRules.guess(), java.time.LocalDate.now(), java.time.LocalTime.now(), food.proteinPer100g, food.carbPer100g, food.fatPer100g, food.nutritionBasis, food.defaultGrams) }
                         )
                     }
                 }
@@ -597,7 +600,8 @@ private fun LibraryFoodRow(
     favorite: Boolean,
     risky: Boolean,
     onFavorite: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onQuickAdd: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -653,6 +657,12 @@ private fun LibraryFoodRow(
                 fontSize = 17.sp,
                 color = if (favorite) QingJiGreen else TextSecondary
             )
+        }
+        if (onQuickAdd != null) {
+            Spacer(Modifier.width(4.dp))
+            Box(modifier=Modifier.size(34.dp).clip(CircleShape).background(QingJiGreen).clickable{onQuickAdd()},contentAlignment=Alignment.Center){
+                Text(text="+",fontSize=20.sp,color=Color.White,fontWeight=FontWeight.Bold)
+            }
         }
     }
     Spacer(Modifier.height(6.dp))

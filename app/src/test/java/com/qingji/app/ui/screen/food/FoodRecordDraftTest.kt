@@ -61,6 +61,14 @@ class FoodRecordDraftTest {
     }
 
     @Test
+    fun servingsLinkWithGrams() {
+        val d = draft("100").copy(defaultGrams = 80.0)
+        assertEquals(1.25, d.servings, 0.001)
+        assertEquals("160", d.withServings(2.0).gramsText)
+        assertEquals("40", d.withServings(0.5).gramsText)
+    }
+
+    @Test
     fun submittedDraftCannotBeSavedTwice() {
         assertTrue(draft().canSubmit)
         assertFalse(draft().copy(submitted = true).canSubmit)

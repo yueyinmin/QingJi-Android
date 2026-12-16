@@ -102,6 +102,10 @@ data class FoodRecordDraft(
 
     val canSubmit: Boolean get() = gramsValid && !submitted
 
+    /** 份数与克数分开显示联动：1份=defaultGrams */
+    val servings: Double get() = if (defaultGrams>0) (grams?:0.0)/defaultGrams else 0.0
+    fun withServings(s:Double)=copy(gramsText=NumericInputState.formatValue((defaultGrams*s).coerceIn(1.0,3000.0),0),isEditing=false)
+
     /** 实时营养预览：与落库使用同一个折算函数，口径不会出现两套。 */
     fun previewKcal(): Double {
         val g = grams ?: return 0.0
@@ -296,6 +300,20 @@ fun FoodRecordSheet(
 
                 Spacer(Modifier.height(14.dp))
 
+                // ---------- 单独选份数 ----------
+                SheetSectionLabel(s("份数"))
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.5,1.0,1.5,2.0).forEach { sv ->
+                        val active = kotlin.math.abs(draft.servings-sv)<0.01
+                        Box(modifier=Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if(active) QingJiGreen else PageBackground).clickable{onDraftChange(draft.withServings(sv))}.padding(vertical=9.dp),contentAlignment=Alignment.Center){
+                            Text(text=(if(sv==1.0)"1" else sv.toString())+s(" 份"),fontSize=12.sp,color=if(active) Color.White else TextPrimary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(text=s("当前约 ")+String.format("%.2f",draft.servings).trimEnd('0').trimEnd('.')+s(" 份 · 1 份 ")+draft.defaultGrams.toInt()+s(" 克，自定义克数在下方改"),fontSize=11.sp,color=TextSecondary)
+                Spacer(Modifier.height(14.dp))
                 // ---------- 重量 ----------
                 SheetSectionLabel(
                     s("吃了多少（") + s(FoodNutritionCalculator.basisLabel(draft.basis)) + "）"
