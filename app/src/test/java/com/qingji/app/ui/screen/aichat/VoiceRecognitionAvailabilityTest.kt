@@ -210,4 +210,11 @@ class VoiceRecognitionAvailabilityTest {
             "recognizer?.destroy()" in helper
         )
     }
+
+    @Test
+    fun `录音权限声明保留 应用内识别必需`() {
+        val manifest = readSource("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
+        assertTrue("应用内 SpeechRecognizer 需要 RECORD_AUDIO，删声明语音直接失败",
+            "android.permission.RECORD_AUDIO" in manifest)
+    }
 }

@@ -3,7 +3,10 @@
 
     <!-- M1 文字识别要直连用户自己配置的 AI 服务商；不配 Key 时完全不联网 -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- M3 语音识别用系统自带的 SpeechRecognizer，只在按下录音时才申请 -->
+    <!-- 录音权限审计（2026-12-16）：应用内 SpeechRecognizer.startListening 必须有 RECORD_AUDIO，
+         系统语音界面 Intent 不需要但国产 ROM 常拉不起来、是兜底不是主路径。删声明会让语音记录/AI管家
+         应用内识别直接失败，故保留；只在用户点录音并确认用途后按需申请，不授权可手打。
+         安装时敏感权限提示含麦克风属此声明，无法靠删声明消除而不牺牲语音功能。 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 拍照识别用应用内相机（CameraX），只在点「拍照」时按需申请；
          不授权可从相册选。声明成「非必需」，没摄像头的设备也能装。 -->
