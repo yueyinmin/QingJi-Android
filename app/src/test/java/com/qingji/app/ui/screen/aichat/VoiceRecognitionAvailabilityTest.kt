@@ -142,15 +142,16 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `语音记录页全服务失败兜底系统界面且保留录音权限`() {
+    fun `语音记录页服务商转写为主系统界面兜底且保留录音权限`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
-        assertTrue("语音记录页应共用 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
+        assertTrue("语音记录页应走服务商转写", "ProviderVoiceRecorder" in screen &&
+            "transcribeSpeech" in screen)
         assertTrue(
-            "全部服务失败应兜底系统语音界面而不是直接判不可用",
-            "onUnavailable" in screen && "launchSystemVoice" in screen
+            "服务商不支持语音时应保留系统语音界面兜底",
+            "launchSystemVoice" in screen
         )
         val manifest = readSource(
             "src/main/AndroidManifest.xml",
