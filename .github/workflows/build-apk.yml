@@ -165,13 +165,17 @@ jobs:
               --notes "由 GitHub Actions 自动构建，未用正式密钥签名，安装前需本地重签。"
           fi
           gh release upload ci-latest "$APK" --clobber
-          # 把 Room 12 生成的 schema 一起挂出来，本地拿到后提交进仓库
-          SCHEMA1=$(find app/schemas -path '*AppDatabase/12.json' | head -1 || true)
-          SCHEMA2=$(find app/schemas -path '*FoodCatalogDatabase/3.json' | head -1 || true)
+          # 把当前 Room schema 一起挂出来，本地拿到后提交进仓库
+          SCHEMA1=$(find app/schemas -path '*AppDatabase/31.json' | head -1 || true)
+          SCHEMA2=$(find app/schemas -path '*FoodCatalogDatabase/6.json' | head -1 || true)
+          SCHEMA3=$(find app/schemas -path '*AiDatabase/6.json' | head -1 || true)
           if [ -n "$SCHEMA1" ]; then
-            gh release upload ci-latest "$SCHEMA1#AppDatabase-12.json" --clobber
+            gh release upload ci-latest "$SCHEMA1#AppDatabase-31.json" --clobber
           fi
           if [ -n "$SCHEMA2" ]; then
-            gh release upload ci-latest "$SCHEMA2#FoodCatalogDatabase-3.json" --clobber
+            gh release upload ci-latest "$SCHEMA2#FoodCatalogDatabase-6.json" --clobber
+          fi
+          if [ -n "$SCHEMA3" ]; then
+            gh release upload ci-latest "$SCHEMA3#AiDatabase-6.json" --clobber
           fi
           gh release view ci-latest --json assets --jq '.assets[].name'
