@@ -235,52 +235,37 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             state = pullState,
             indicator = {
-                // 胶囊版下拉：主题色小胶囊 + 叶子图标；同步中转圈呼吸点，完成对勾后自动收起。
+                // 圆圈版下拉：白底圆圈 + 主题色进度弧；下拉时弧随距离填充，
+                // 同步中转圈，完成对勾后自动收起。不再用胶囊，不挡日期。
                 val visible = healthSyncing || healthSyncDone || pullState.distanceFraction > 0f
                 if (visible) {
-                    val breathing = androidx.compose.animation.core.rememberInfiniteTransition(label = "syncBreath")
-                    val breathAlpha: Float by breathing.animateFloat(
-                        initialValue = 0.35f, targetValue = 1f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(650),
-                            androidx.compose.animation.core.RepeatMode.Reverse
-                        ), label = "syncBreathAlpha"
-                    )
-                    Row(
+                    val frac = pullState.distanceFraction.coerceIn(0f, 1f)
+                    Box(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .offset(y = (10 + pullState.distanceFraction.coerceIn(0f, 1f) * 18).dp)
+                            .offset(y = (8 + frac * 20).dp)
+                            .size(40.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreen)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(androidx.compose.ui.graphics.Color.White)
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        com.qingji.app.ui.components.LeafVeinMark(modifier = Modifier.width(16.dp))
-                        Spacer(Modifier.width(7.dp))
                         when {
-                            healthSyncDone -> {
-                                Icon(Icons.Filled.Check, contentDescription = null,
-                                    tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(s("已同步"), fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
-                            }
-                            healthSyncing -> {
-                                androidx.compose.material3.CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(s("同步中"), fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
-                                Spacer(Modifier.width(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    repeat(3) {
-                                        Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp))
-                                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = breathAlpha)))
-                                    }
-                                }
-                            }
-                            else -> Text(s("下拉同步健康数据"), fontSize = 12.sp,
-                                color = androidx.compose.ui.graphics.Color.White)
+                            healthSyncDone -> Icon(
+                                Icons.Filled.Check, contentDescription = s("已同步"),
+                                tint = QingJiGreen, modifier = Modifier.size(20.dp)
+                            )
+                            healthSyncing -> androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = QingJiGreen, strokeWidth = 2.5.dp
+                            )
+                            else -> androidx.compose.material3.CircularProgressIndicator(
+                                progress = { frac },
+                                modifier = Modifier.size(22.dp),
+                                color = QingJiGreen,
+                                trackColor = QingJiGreen.copy(alpha = 0.18f),
+                                strokeWidth = 2.5.dp
+                            )
                         }
                     }
                 }
