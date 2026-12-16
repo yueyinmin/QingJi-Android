@@ -3261,6 +3261,7 @@ private val EN: Map<String, String> = mapOf(
     "三步引导" to "3-step guide",
     "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant",
     "新手引导" to "Getting started",
+    "引导设置" to "Guide settings",
     "首次引导重看" to "Replay first-run guide",
     "API 填写引导" to "API key guide",
     "健康同步说明" to "Health sync guide",
