@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 今日剩余卡尺寸回归：水杯压低收窄、左侧间距收紧，整卡变矮不留大块空白。
+ * 今日剩余卡尺寸回归：水杯按原模样拉长与左侧数据协调、左侧间距收紧。
  * 沿用项目静态源码断言惯例。
  */
 class TodaySummaryCupSizeTest {
@@ -26,9 +26,9 @@ class TodaySummaryCupSizeTest {
     }
 
     @Test
-    fun `水杯压低收窄不再贯穿整卡`() {
-        assertTrue(cards.contains("Modifier.size(width = 70.dp, height = 168.dp)"))
-        assertFalse(cards.contains("height = 190.dp"))
+    fun `水杯按原模样拉长不加圆环`() {
+        assertTrue(cards.contains("Modifier.size(width = 70.dp, height = 216.dp)"))
+        assertFalse(cards.contains("height = 168.dp"))
         assertTrue(cards.contains("modifier = Modifier.width(84.dp)"))
         assertTrue(cards.contains("softWrap = false"))
     }

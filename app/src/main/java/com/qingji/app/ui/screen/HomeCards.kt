@@ -323,8 +323,8 @@ internal fun TodaySummaryCard(
 
             } // 左栏 Column 结束
 
-            // 右栏：水杯压低（190→168dp）并收窄，下面写「已喝/目标」；
-            // 左侧间距同步收紧，整卡变矮，水杯上下不留大块空白
+            // 右栏：水杯按原直筒模样拉长（168→216dp），与左侧今日剩余数据
+            // 高度协调，杯顶近标题行、杯底近营养素区；不加圆环，下面写「已喝/目标」。
             if (showWater) {
                 Spacer(Modifier.width(10.dp))
                 Column(
@@ -332,7 +332,7 @@ internal fun TodaySummaryCard(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.size(width = 70.dp, height = 168.dp),
+                        modifier = Modifier.size(width = 70.dp, height = 216.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
