@@ -25,6 +25,19 @@ object HealthDataQualityEvaluator {
     }
 
     /**
+     * 混合来源结果的新鲜度，按**实际贡献**算，不按「查到过外部行」算：
+     * 外部数据被本地同日记录覆盖、没有真正进入结果时，结果就是本地实时数据，FRESH；
+     * 只要有一天/一项真正用了外部数据，就按外部同步时间判，过期就是 STALE，
+     * 不能因为同时混了本地新数据就把整份结果标成最新。
+     */
+    fun contributedFreshness(
+        externalContributed: Boolean,
+        syncedAt: Instant?,
+        now: Instant
+    ): DataFreshness =
+        if (!externalContributed) DataFreshness.FRESH else freshness(syncedAt, now)
+
+    /**
      * @param hasData 是否有可用数据
      * @param completeness 0f~1f
      * @param conflicted 多来源对同一天给出明显不同数值
@@ -52,9 +65,9 @@ object HealthDataQualityEvaluator {
     }
 
     /** 过期提醒统一措辞，避免各工具各写一套。 */
-    fun staleWarning(syncedAt: Instant?): List<String> {
+    fun staleWarning(syncedAt: Instant?, now: Instant = Instant.now()): List<String> {
         if (syncedAt == null) return listOf("没有同步记录，来源未知")
-        val hours = Duration.between(syncedAt, Instant.now()).toHours()
+        val hours = Duration.between(syncedAt, now).toHours()
         return if (hours <= FRESH_HOURS) emptyList()
         else listOf("数据最近同步于 $hours 小时前，可能不是最新")
     }

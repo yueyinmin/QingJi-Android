@@ -73,6 +73,8 @@ class DefaultHealthDataRepository(
         val completeness = HealthDataQualityEvaluator.completeness(dates.size, days.size)
         val quality = if (fromExternal) DataQuality.PARTIAL else
             HealthDataQualityEvaluator.quality(true, completeness)
+        val syncedAt = if (fromExternal) external.lastSyncedAt() else null
+        if (fromExternal) warnings += HealthDataQualityEvaluator.staleWarning(syncedAt, now())
 
         return HealthDataResult(
             data = NutritionSummary(
@@ -90,7 +92,8 @@ class DefaultHealthDataRepository(
             },
             startTime = range.start,
             endTime = range.end,
-            freshness = DataFreshness.FRESH,
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(fromExternal, syncedAt, now()),
             quality = quality,
             completeness = completeness,
             warnings = warnings
@@ -122,8 +125,12 @@ class DefaultHealthDataRepository(
         ).toDays() else 0
         val weeklyRate = if (change != null && spanDays > 0) change / spanDays * 7 else null
 
+        val localDates = localPoints.map { it.date }.toSet()
+        val externalContributed = ext.keys.any { it !in localDates }
+        val syncedAt = if (externalContributed) external.lastSyncedAt() else null
         val warnings = mutableListOf<String>()
         if (points.size < 2) warnings += "区间内只有 1 次体重记录，无法给出变化趋势"
+        if (externalContributed) warnings += HealthDataQualityEvaluator.staleWarning(syncedAt, now())
 
         return HealthDataResult(
             data = WeightTrend(
@@ -136,11 +143,12 @@ class DefaultHealthDataRepository(
             ),
             source = buildList {
                 if (localPoints.isNotEmpty()) add(HealthDataSource.LOCAL_QINGJI)
-                if (ext.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
+                if (externalContributed) add(HealthDataSource.HEALTH_CONNECT)
             },
             startTime = range.start,
             endTime = range.end,
-            freshness = DataFreshness.FRESH,
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(externalContributed, syncedAt, now()),
             quality = HealthDataQualityEvaluator.quality(
                 hasData = true,
                 completeness = HealthDataQualityEvaluator.completeness(dates.size, points.size)
@@ -171,6 +179,8 @@ class DefaultHealthDataRepository(
             }
         }
 
+        val externalContributed = ext.keys.any { it !in localByDate.keys }
+        val syncedAt = if (externalContributed) external.lastSyncedAt() else null
         val goals = runCatching { local.profile() }.getOrNull()
         val goal = goals?.waterGoalMl?.takeIf { it > 0 }
         val avg = if (byDate.isEmpty()) null else byDate.values.average()
@@ -187,17 +197,19 @@ class DefaultHealthDataRepository(
             ),
             source = buildList {
                 if (localByDate.isNotEmpty()) add(HealthDataSource.LOCAL_QINGJI)
-                if (ext.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
+                if (externalContributed) add(HealthDataSource.HEALTH_CONNECT)
             },
             startTime = range.start,
             endTime = range.end,
-            freshness = DataFreshness.FRESH,
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(externalContributed, syncedAt, now()),
             quality = HealthDataQualityEvaluator.quality(
                 hasData = true,
                 completeness = HealthDataQualityEvaluator.completeness(dates.size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(dates.size, byDate.size),
-            warnings = if (goal == null) listOf("用户没有设置饮水目标，无法计算达标天数") else emptyList()
+            warnings = (if (goal == null) listOf("用户没有设置饮水目标，无法计算达标天数") else emptyList()) +
+                if (externalContributed) HealthDataQualityEvaluator.staleWarning(syncedAt, now()) else emptyList()
         )
     }
 
@@ -236,6 +248,8 @@ class DefaultHealthDataRepository(
             }
         }
 
+        val externalContributed = nights.any { it.source == HealthDataSource.HEALTH_CONNECT }
+        val syncedAt = if (externalContributed) external.lastSyncedAt() else null
         val avg = if (nights.isEmpty()) null else nights.map { it.totalMinutes }.average()
         val latest = nights.maxByOrNull { it.date }
         val missing = (dates.size - nights.size).coerceAtLeast(0)
@@ -250,21 +264,20 @@ class DefaultHealthDataRepository(
                 nights = nights
             ),
             source = buildList {
-                if (localByDate.isNotEmpty()) add(HealthDataSource.LOCAL_QINGJI)
-                if (ext.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
+                if (nights.any { it.source == HealthDataSource.LOCAL_QINGJI }) add(HealthDataSource.LOCAL_QINGJI)
+                if (nights.any { it.source == HealthDataSource.HEALTH_CONNECT }) add(HealthDataSource.HEALTH_CONNECT)
             },
             startTime = range.start,
             endTime = range.end,
-            syncedAt = external.lastSyncedAt(),
-            freshness = if (ext.isNotEmpty()) {
-                HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now())
-            } else DataFreshness.FRESH,
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(externalContributed, syncedAt, now()),
             quality = HealthDataQualityEvaluator.quality(
                 hasData = true,
                 completeness = HealthDataQualityEvaluator.completeness(dates.size, nights.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(dates.size, nights.size),
-            warnings = if (missing > 0) listOf("有 $missing 天没有睡眠记录，平均值只按有记录的天数计算") else emptyList()
+            warnings = (if (missing > 0) listOf("有 $missing 天没有睡眠记录，平均值只按有记录的天数计算") else emptyList()) +
+                if (externalContributed) HealthDataQualityEvaluator.staleWarning(syncedAt, now()) else emptyList()
         )
     }
 
@@ -284,6 +297,7 @@ class DefaultHealthDataRepository(
         var sessions = 0
         var activeKcal = 0.0
         var hasActive = false
+        var externalSessions = false
 
         dates.forEach { date ->
             val localOfDay = localSessions.filter { it.date == date }
@@ -293,6 +307,7 @@ class DefaultHealthDataRepository(
                 byDate[date] = localOfDay.size
             } else {
                 val agg = ext[date] ?: return@forEach
+                externalSessions = true
                 sessions += agg.exerciseSessions
                 minutes += agg.exerciseMinutes
                 byDate[date] = agg.exerciseSessions
@@ -313,18 +328,25 @@ class DefaultHealthDataRepository(
             ),
             source = buildList {
                 if (localSessions.isNotEmpty()) add(HealthDataSource.LOCAL_QINGJI)
-                if (ext.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
+                if (externalSessions || hasActive) add(HealthDataSource.HEALTH_CONNECT)
             },
             startTime = range.start,
             endTime = range.end,
-            syncedAt = external.lastSyncedAt(),
-            freshness = DataFreshness.FRESH,
+            syncedAt = if (externalSessions || hasActive) external.lastSyncedAt() else null,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(
+                externalSessions || hasActive,
+                if (externalSessions || hasActive) external.lastSyncedAt() else null,
+                now()
+            ),
             quality = HealthDataQualityEvaluator.quality(
                 hasData = true,
                 completeness = HealthDataQualityEvaluator.completeness(dates.size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(dates.size, byDate.size),
-            warnings = listOf("活动热量来自外部设备；与轻记自行结算的训练消耗分开统计，不合并")
+            warnings = listOf("活动热量来自外部设备；与轻记自行结算的训练消耗分开统计，不合并") +
+                if (externalSessions || hasActive) {
+                    HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now())
+                } else emptyList()
         )
     }
 
@@ -400,7 +422,7 @@ class DefaultHealthDataRepository(
                 completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now()),
             conflicts = conflictsFor(range)
         )
     }
@@ -442,7 +464,7 @@ class DefaultHealthDataRepository(
                 completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size)
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now()),
             conflicts = conflictsFor(range)
         )
     }
@@ -486,7 +508,7 @@ class DefaultHealthDataRepository(
             ),
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, byDate.size),
             warnings = listOf("心率是设备采样值，不是医疗诊断数据") +
-                HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+                HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now()),
             conflicts = conflictsFor(range)
         )
     }
@@ -515,15 +537,22 @@ class DefaultHealthDataRepository(
             ),
             source = buildList {
                 if (localKcal.isNotEmpty()) add(HealthDataSource.LOCAL_QINGJI)
-                if (activeByDate.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
+                if (activeByDate.isNotEmpty() || totalByDate.isNotEmpty()) add(HealthDataSource.HEALTH_CONNECT)
             },
             startTime = range.start,
             endTime = range.end,
-            syncedAt = external.lastSyncedAt(),
-            freshness = DataFreshness.FRESH,
+            syncedAt = if (activeByDate.isNotEmpty() || totalByDate.isNotEmpty()) external.lastSyncedAt() else null,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(
+                activeByDate.isNotEmpty() || totalByDate.isNotEmpty(),
+                if (activeByDate.isNotEmpty() || totalByDate.isNotEmpty()) external.lastSyncedAt() else null,
+                now()
+            ),
             quality = DataQuality.VERIFIED,
             completeness = HealthDataQualityEvaluator.completeness(range.dates().size, activeByDate.size),
-            warnings = listOf("活动热量与轻记训练结算分开呈现；基础代谢未计算，避免编造")
+            warnings = listOf("活动热量与轻记训练结算分开呈现；基础代谢未计算，避免编造") +
+                if (activeByDate.isNotEmpty() || totalByDate.isNotEmpty()) {
+                    HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now())
+                } else emptyList()
         )
     }
 
@@ -552,7 +581,7 @@ class DefaultHealthDataRepository(
             freshness = HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now()),
             quality = DataQuality.VERIFIED,
             completeness = 1f,
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()) +
+            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt(), now()) +
                 listOf("记录条数是原始观测数，不是业务合计；同一活动可能来自多个应用"),
             conflicts = conflictsFor(range)
         )
@@ -683,6 +712,8 @@ class DefaultHealthDataRepository(
             sources += it.source
         }
         val measuredDays = datesWithData.size
+        val externalContributed = HealthDataSource.HEALTH_CONNECT in sources
+        val syncedAt = if (externalContributed) external.lastSyncedAt() else null
         return HealthDataResult(
             data = VitalSummary(
                 heightCm = height,
@@ -695,11 +726,13 @@ class DefaultHealthDataRepository(
             source = sources.distinct(),
             startTime = range.start,
             endTime = range.end,
-            syncedAt = external.lastSyncedAt(),
-            freshness = HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now()),
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(externalContributed, syncedAt, now()),
             quality = if (unsupported.isEmpty()) DataQuality.VERIFIED else DataQuality.PARTIAL,
             completeness = HealthDataQualityEvaluator.completeness(4, points.size),
-            warnings = warnings + HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            warnings = warnings + if (externalContributed) {
+                HealthDataQualityEvaluator.staleWarning(syncedAt, now())
+            } else emptyList(),
             reason = ""
         )
     }
@@ -758,15 +791,23 @@ class DefaultHealthDataRepository(
         addPeriodic(HealthConnectDataTypes.BODY_FAT, ext.filter { it.recordType == HealthConnectDataTypes.BODY_FAT }.map { it.recordDate }.toSet())
 
         val overall = if (metrics.isEmpty()) 0f else metrics.map { it.coverage }.average().toFloat()
+        val externalContributed = ext.isNotEmpty()
+        val syncedAt = if (externalContributed) external.lastSyncedAt() else null
         return HealthDataResult(
             data = CompletenessSummary(metrics = metrics, overall = overall),
-            source = listOf(HealthDataSource.LOCAL_QINGJI, HealthDataSource.HEALTH_CONNECT),
+            source = buildList {
+                add(HealthDataSource.LOCAL_QINGJI)
+                if (externalContributed) add(HealthDataSource.HEALTH_CONNECT)
+            },
             startTime = range.start,
             endTime = range.end,
-            freshness = HealthDataQualityEvaluator.freshness(external.lastSyncedAt(), now()),
+            syncedAt = syncedAt,
+            freshness = HealthDataQualityEvaluator.contributedFreshness(externalContributed, syncedAt, now()),
             quality = if (overall < HealthDataQualityEvaluator.PARTIAL_THRESHOLD) DataQuality.PARTIAL else DataQuality.VERIFIED,
             completeness = overall,
-            warnings = HealthDataQualityEvaluator.staleWarning(external.lastSyncedAt()),
+            warnings = if (externalContributed) {
+                HealthDataQualityEvaluator.staleWarning(syncedAt, now())
+            } else emptyList(),
             reason = ""
         )
     }

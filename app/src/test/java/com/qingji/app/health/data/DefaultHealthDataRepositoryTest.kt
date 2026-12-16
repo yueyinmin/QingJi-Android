@@ -226,6 +226,120 @@ class DefaultHealthDataRepositoryTest {
         assertTrue(result.reason.contains("没有训练记录"))
     }
 
+    // ---------- 新鲜度：按实际贡献来源判，不许外部旧数据冒充最新 ----------
+
+    private val staleSync = Instant.parse("2026-12-04T12:00:00Z") // 距 now 72 小时
+
+    @Test
+    fun `外部体重三天没同步标 STALE 而不是 FRESH`() = runTest {
+        val external = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(ext(HealthConnectDataTypes.WEIGHT, today, 70.5))
+        )
+        val result = repo(external = external).getWeightTrend(range(7))
+
+        assertEquals(DataFreshness.STALE, result.freshness)
+        assertEquals(staleSync, result.syncedAt)
+        assertTrue(result.source.contains(HealthDataSource.HEALTH_CONNECT))
+        assertTrue("过期要提醒：${result.warnings}", result.warnings.any { it.contains("小时前") })
+    }
+
+    @Test
+    fun `外部体重被本地同日覆盖时不算外部贡献`() = runTest {
+        val local = FakeLocal(weights = listOf(LocalWeightPoint(today, 71.0)))
+        val external = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(ext(HealthConnectDataTypes.WEIGHT, today, 70.5))
+        )
+        val result = repo(local, external).getWeightTrend(range(7))
+
+        assertEquals(71.0, result.data!!.latestKg!!, 0.01)
+        assertEquals(DataFreshness.FRESH, result.freshness)
+        assertNull(result.syncedAt)
+        assertFalse(result.source.contains(HealthDataSource.HEALTH_CONNECT))
+    }
+
+    @Test
+    fun `外部营养过期标 STALE，本地营养仍 FRESH`() = runTest {
+        val staleExternal = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(ext(HealthConnectDataTypes.NUTRITION, today, 1800.0))
+        )
+        val extResult = repo(external = staleExternal).getNutrition(range(1))
+        assertEquals(DataFreshness.STALE, extResult.freshness)
+        assertEquals(staleSync, extResult.syncedAt)
+
+        val local = FakeLocal(food = listOf(LocalNutritionPoint(today, 1800.0, 90.0, 200.0, 60.0)))
+        val localResult = repo(local, staleExternal).getNutrition(range(1))
+        assertEquals(DataFreshness.FRESH, localResult.freshness)
+        assertNull(localResult.syncedAt)
+        assertFalse(localResult.source.contains(HealthDataSource.HEALTH_CONNECT))
+    }
+
+    @Test
+    fun `饮水外部补齐的那天过期则整份标 STALE`() = runTest {
+        val yesterday = today.minusDays(1)
+        val local = FakeLocal(waters = listOf(LocalWaterPoint(today, 1800)))
+        val external = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(ext(HealthConnectDataTypes.HYDRATION, yesterday, 1500.0))
+        )
+        val result = repo(local, external).getWaterSummary(range(2))
+
+        assertEquals(DataFreshness.STALE, result.freshness)
+        assertTrue(result.source.contains(HealthDataSource.HEALTH_CONNECT))
+    }
+
+    @Test
+    fun `睡眠全是本地时外部旧同步不拖累新鲜度`() = runTest {
+        val local = FakeLocal(sleeps = listOf(LocalSleepPoint(today, 420, 20)))
+        val external = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(ext(HealthConnectDataTypes.SLEEP, today, 300.0))
+        )
+        val result = repo(local, external).getSleepSummary(range(1))
+
+        assertEquals(DataFreshness.FRESH, result.freshness)
+        assertNull(result.syncedAt)
+        assertFalse(result.source.contains(HealthDataSource.HEALTH_CONNECT))
+    }
+
+    @Test
+    fun `外部运动与活动热量过期标 STALE`() = runTest {
+        val external = FakeExternal(
+            syncedAt = staleSync,
+            rows = listOf(
+                ext(HealthConnectDataTypes.EXERCISE, today, 30.0),
+                ext(HealthConnectDataTypes.ACTIVE_CALORIES, today, 320.0)
+            )
+        )
+        val exercise = repo(external = external).getExerciseSummary(range(1))
+        assertEquals(DataFreshness.STALE, exercise.freshness)
+
+        val energy = repo(external = external).getEnergySummary(range(1))
+        assertEquals(DataFreshness.STALE, energy.freshness)
+        assertEquals(staleSync, energy.syncedAt)
+    }
+
+    @Test
+    fun `生命体征只有手动身高时不因外部旧同步标过期`() = runTest {
+        val local = FakeLocal(
+            profile = LocalProfile(
+                gender = "male", birthday = null, heightCm = 175.0,
+                startWeightKg = 80.0, targetWeightKg = 70.0, activityLevel = 2,
+                dailyKcalGoal = 2000, proteinGoalG = 120, carbGoalG = 250, fatGoalG = 60,
+                waterGoalMl = 2000, fiberGoalG = 25, sodiumGoalMg = 2000,
+                calciumGoalMg = 800, goalVersion = 1
+            )
+        )
+        val external = FakeExternal(syncedAt = staleSync)
+        val result = repo(local, external).getVitalSummary(range(7))
+
+        assertEquals(DataFreshness.FRESH, result.freshness)
+        assertNull(result.syncedAt)
+        assertFalse(result.warnings.any { it.contains("小时前") })
+    }
+
     @Test
     fun `外部数据概况能说明有哪些类型`() = runTest {
         val external = FakeExternal(
