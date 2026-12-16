@@ -157,6 +157,8 @@ object SettingsKeys {
     val ACHIEVEMENT_CELEBRATED_IDS = stringPreferencesKey("achievement_celebrated_ids")
     /** QJ-ONBOARDING-3STEP-V1 三步引导状态；键不存在=老用户，不自动弹。 */
     val GUIDE_3STEP_STATE = stringPreferencesKey("guide_3step_state")
+    /** AI 服务配置页填写引导是否看过（首次进入自动展示，可跳过，页内可重看） */
+    val AI_CONFIG_GUIDE_SEEN = booleanPreferencesKey("ai_config_guide_seen")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -252,7 +254,9 @@ data class QingJiSettings(
     /** 已庆祝成就 id 串；null = 还没种子（与空串「种子过、当时一枚没解锁」严格区分）。 */
     val achievementCelebratedIds: String? = null,
     /** 三步引导状态；null=老用户未武装，不自动弹，只可设置重看。 */
-    val guide3StepState: String? = null
+    val guide3StepState: String? = null,
+    /** AI 配置填写引导是否看过；老用户升级后首次进配置页也会看到一次，可跳过。 */
+    val aiConfigGuideSeen: Boolean = false
 )
 
 object SettingsStore {
@@ -347,7 +351,8 @@ object SettingsStore {
                     fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L,
                     aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
                     achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
-                    guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE]
+                    guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE],
+                    aiConfigGuideSeen = p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] ?: false
                 )
             }
 

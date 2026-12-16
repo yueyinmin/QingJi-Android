@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +53,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.AiConfigViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
@@ -77,7 +79,10 @@ private data class Preset(
 )
 
 private val presets = listOf(
-    Preset("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", hint = "DeepSeek 目前没有视觉模型，拍照识别用不了"),
+    Preset(
+        "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash", "deepseek-flash",
+        hint = "deepseek-flash 原生多模态，文本和识图用同一个模型即可"
+    ),
     Preset("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-vl-plus"),
     Preset("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "moonshot-v1-8k-vision-preview"),
     Preset(
@@ -108,6 +113,21 @@ fun AiConfigScreen(
     var editing by remember { mutableStateOf<AiConfig?>(null) } // null=不显示表单
     var isNew by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AiConfig?>(null) }
+    // 填写引导：首次进入自动展示（很多人不知道 Key 怎么填），可跳过，页内「填写引导」可重看。
+    var showGuide by remember { mutableStateOf(false) }
+    var guideStep by remember { mutableStateOf(0) }
+    fun finishGuide() {
+        showGuide = false
+        scope.launch {
+            com.qingji.app.data.prefs.SettingsStore.set(
+                context, com.qingji.app.data.prefs.SettingsKeys.AI_CONFIG_GUIDE_SEEN, true
+            )
+        }
+    }
+    LaunchedEffect(Unit) {
+        val seen = com.qingji.app.data.prefs.SettingsStore.observe(context).first().aiConfigGuideSeen
+        if (!seen) { guideStep = 0; showGuide = true }
+    }
 
     // 表单状态
     var displayName by remember { mutableStateOf("") }
@@ -175,6 +195,72 @@ fun AiConfigScreen(
             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
+            if (showGuide) {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(sNow("API Key 怎么填"), fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                            modifier = Modifier.weight(1f))
+                        Text(sNow("跳过"), fontSize = 13.sp, color = TextSecondary,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable { finishGuide() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        sNow(
+                            when (guideStep) {
+                                0 -> "第 1 步：点下面的「＋ 添加 AI 服务」，展开新增服务表单。"
+                                1 -> "第 2 步：选你的服务商，接口地址和模型名会自动填好；" +
+                                    "服务名称只是给自己看的备注名，随便起。"
+                                else -> "第 3 步：把服务商后台复制的 API Key 粘贴进来，" +
+                                    "先点「测试连接」，成功了再点「保存」。Key 只加密存在本机，不会回显。" +
+                                    "视觉模型名可留空，原生多模态模型（如 deepseek-flash、glm-5.3-flash）" +
+                                    "用文本模型就能识图。"
+                            }
+                        ),
+                        fontSize = 13.sp, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)) {
+                            repeat(3) { i ->
+                                Box(
+                                    Modifier.height(6.dp)
+                                        .width(if (i == guideStep) 18.dp else 6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (i == guideStep) QingJiGreen
+                                            else QingJiGreen.copy(alpha = 0.25f)
+                                        )
+                                )
+                            }
+                        }
+                        if (guideStep > 0) {
+                            Text(sNow("上一步"), fontSize = 13.sp, color = TextSecondary,
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                    .clickable { guideStep-- }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp))
+                        }
+                        Box(
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                                .background(QingJiGreen)
+                                .clickable {
+                                    if (guideStep < 2) guideStep++
+                                    else { finishGuide(); openEditor(null, true) }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                if (guideStep < 2) sNow("下一步") else sNow("开始填写"),
+                                fontSize = 13.sp, color = Color.White
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             HintBox(
                 text = sNow("可保存多个服务（如公益站 A/B）。切换只改当前使用的服务，") +
                     sNow("每个服务各自记住地址、模型和加密 Key；Key 不进数据库和备份。")
@@ -271,6 +357,11 @@ fun AiConfigScreen(
 
             // ---------- 添加按钮 ----------
             PrimaryButton(text = sNow("＋ 添加 AI 服务"), onClick = { openEditor(null, true) })
+            Spacer(Modifier.height(6.dp))
+            Text(sNow("不知道 Key 怎么填？看填写引导"), fontSize = 13.sp, color = QingJiGreenDark,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable { guideStep = 0; showGuide = true }
+                    .padding(horizontal = 8.dp, vertical = 8.dp))
             Spacer(Modifier.height(12.dp))
 
             // ---------- 编辑表单 ----------
@@ -316,7 +407,7 @@ fun AiConfigScreen(
                         onValueChange = { baseUrl = it }, hint = "https://api.deepseek.com/v1")
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(label = sNow("文本模型名"), value = textModel,
-                        onValueChange = { textModel = it }, hint = "deepseek-chat")
+                        onValueChange = { textModel = it }, hint = "deepseek-flash")
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(label = sNow("视觉模型名（拍照识别用，可留空）"), value = visionModel,
                         onValueChange = { visionModel = it },
