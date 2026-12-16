@@ -5,7 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.LinearGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -74,10 +76,86 @@ internal object WidgetArtwork {
     }
 
     /**
+     * 小组件水杯几何（纯数学，可单测）：预览改版口径——
+     * 杯身比 Bitmap 窄、左右留边，刻度在杯外左侧；胶囊预留整颗头顶空间，
+     * 满水时胶囊+尖角整颗在杯口上方不裁、不扎进水里；低水位胶囊浮在水面上方。
+     */
+    internal data class WaterCupGeometry(
+        val stroke: Float,
+        val mouth: Float,
+        val top: Float,
+        val bottom: Float,
+        val centerX: Float,
+        val half: Float,
+        val radius: Float,
+        val inset: Float,
+        val innerHalf: Float,
+        val innerBottom: Float,
+        val waterTop: Float,
+        val capsuleWidth: Float,
+        val capsuleHeight: Float,
+        val capsuleCenterY: Float,
+        val pointer: Float,
+        val tickStartX: Float,
+        val tickEndX: Float
+    ) {
+        val mouthTop: Float get() = top - mouth / 2f
+        val capsuleTop: Float get() = capsuleCenterY - capsuleHeight / 2f
+        val capsuleBottom: Float get() = capsuleCenterY + capsuleHeight / 2f
+        val pointerTipY: Float get() = capsuleBottom + pointer
+    }
+
+    internal fun waterCupGeometry(
+        widthPx: Int,
+        heightPx: Int,
+        level: Float,
+        percentTextWidthPx: Float
+    ): WaterCupGeometry {
+        val w = widthPx.toFloat()
+        val safe = level.coerceIn(0f, 1f)
+        val stroke = (w * 0.017f).coerceAtLeast(2.2f)
+        val mouth = w * 0.17f
+        val capsuleHeight = w * 0.29f
+        val pointer = w * 0.05f
+        // 胶囊整颗 + 尖角 + 间隙都预留在杯口上方，满水不裁也不压杯口
+        val headroom = capsuleHeight + pointer + w * 0.035f
+        val top = headroom + mouth / 2f + stroke
+        val bottom = heightPx - stroke * 1.5f
+        val centerX = w / 2f
+        // 杯身收窄：左右留边给杯外刻度和描边，不再是一整块贴边蓝矩形
+        val half = w * 0.405f
+        val radius = w * 0.14f
+        val inset = w * 0.045f
+        val innerHalf = half - inset
+        val innerBottom = bottom - inset * 1.1f
+        // 满水水面停在杯口椭圆下沿附近，椭圆杯口仍看得见，不被水体盖住
+        val waterTop = maxOf(bottom - (bottom - top) * safe, top + mouth * 0.18f)
+            .coerceAtMost(innerBottom)
+        val capsuleWidth = (percentTextWidthPx + w * 0.20f).coerceAtMost(w * 0.92f)
+        // 尖角指向水面；接近满水时平滑抬到杯口上方，尖角贴杯口而不是扎进水里
+        val mouthTop = top - mouth / 2f
+        val blend = ((safe - 0.85f) / 0.15f).coerceIn(0f, 1f)
+        val smooth = blend * blend * (3f - 2f * blend)
+        val pointerTip = (waterTop - w * 0.015f) * (1f - smooth) + mouthTop * smooth
+        val capsuleCenterY = (pointerTip - pointer - capsuleHeight / 2f)
+            .coerceIn(capsuleHeight / 2f + stroke * 0.5f, bottom - capsuleHeight / 2f - pointer)
+        return WaterCupGeometry(
+            stroke = stroke, mouth = mouth, top = top, bottom = bottom,
+            centerX = centerX, half = half, radius = radius, inset = inset,
+            innerHalf = innerHalf, innerBottom = innerBottom, waterTop = waterTop,
+            capsuleWidth = capsuleWidth, capsuleHeight = capsuleHeight,
+            capsuleCenterY = capsuleCenterY, pointer = pointer,
+            tickStartX = centerX - half - w * 0.075f,
+            tickEndX = centerX - half - w * 0.025f
+        )
+    }
+
+    /**
      * 直筒水杯（静态帧，与首页竞品式 WaterCup 同形态）。
      * outline/fill/surface 为颜色 Int（App MultiColor 固定语义色，不随主题）。
-     * level 0..1；杯壁竖直、单圈椭圆杯口、水体内缩留玻璃白边、
-     * 左壁短刻度、百分比胶囊浮在水面上方。
+     * level 0..1（>1 时百分比照实显示、水位钳制）；杯壁竖直、单圈椭圆杯口、
+     * 水体内缩留玻璃白边、纵向渐变+静态水面线、杯外左刻度、百分比胶囊。
+     * Glance 无连续动画，故无气泡、无波浪动画，只留静态水面与收窄反光条。
      */
     fun waterCup(
         widthPx: Int,
@@ -90,23 +168,25 @@ internal object WidgetArtwork {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val safe = level.coerceIn(0f, 1f)
-        val stroke = (widthPx * 0.014f).coerceAtLeast(1f)
-        val mouth = widthPx * 0.19f
-        // 满水时百分比胶囊浮在杯口上方：预留胶囊头顶空间，避免胶囊被 Bitmap 顶边裁掉
-        val capsuleReserve = widthPx * 0.30f
-        val top = capsuleReserve + mouth / 2 + stroke
-        val bottom = heightPx - stroke * 2
-        val cx = widthPx / 2f
-        val half = widthPx / 2f - stroke - widthPx * 0.045f
-        val radius = widthPx * 0.15f
-        val inset = widthPx * 0.045f
-        val innerHalf = half - inset
-        val innerBottom = bottom - inset * 0.8f
-        val innerRadius = (radius - inset * 0.5f).coerceAtLeast(2f)
+        val percentText = "${(level.coerceAtLeast(0f) * 100f).toInt()}%"
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // 百分比文字用 fill 压深一档，与首页水蓝同系但在白胶囊上可读
+            color = Color.rgb(
+                (Color.red(fill) * 0.62f).toInt(),
+                (Color.green(fill) * 0.72f).toInt(),
+                (Color.blue(fill) * 0.82f).toInt()
+            )
+            textSize = widthPx * 0.175f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textAlign = Paint.Align.CENTER
+        }
+        val g = waterCupGeometry(widthPx, heightPx, level, textPaint.measureText(percentText))
+        val cx = g.centerX
+        val innerRadius = (g.radius - g.inset * 0.5f).coerceAtLeast(2f)
 
         fun cupPath(h: Float, b: Float, r: Float) = Path().apply {
-            moveTo(cx - h, top)
-            lineTo(cx + h, top)
+            moveTo(cx - h, g.top)
+            lineTo(cx + h, g.top)
             lineTo(cx + h, b - r)
             quadTo(cx + h, b, cx + h - r, b)
             lineTo(cx - h + r, b)
@@ -114,91 +194,126 @@ internal object WidgetArtwork {
             close()
         }
 
-        val waterTop = bottom - (bottom - top) * safe
         canvas.save()
-        canvas.clipPath(cupPath(innerHalf, innerBottom, innerRadius))
+        canvas.clipPath(cupPath(g.innerHalf, g.innerBottom, innerRadius))
         if (safe > 0.02f) {
-            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = fill }
-            canvas.drawRect(cx - innerHalf, waterTop, cx + innerHalf, innerBottom, fillPaint)
-            // 水内竖直反光条
-            val reflPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL; color = Color.argb(76, 255, 255, 255)
+            // 静态水面：一条轻微正弦线（不动画），水体纵向渐变与首页一致（面浅底深）
+            fun wavePath(yTop: Float, amplitude: Float, phase: Float): Path {
+                val path = Path()
+                val wavelength = widthPx * 0.72f
+                val steps = 24
+                for (i in 0..steps) {
+                    val x = cx - g.innerHalf + g.innerHalf * 2f * i / steps
+                    val y = yTop + amplitude *
+                        sin(2.0 * PI * (x - cx) / wavelength + phase).toFloat()
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.lineTo(cx + g.innerHalf, g.innerBottom)
+                path.lineTo(cx - g.innerHalf, g.innerBottom)
+                path.close()
+                return path
             }
-            val reflLeft = cx - innerHalf + widthPx * 0.10f
-            val reflWidth = widthPx * 0.11f
-            val reflTop = maxOf(top + mouth * 0.55f, waterTop + heightPx * 0.035f)
-            val reflBottom = innerBottom - heightPx * 0.025f
+            val backPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.argb(70, Color.red(surface), Color.green(surface), Color.blue(surface))
+            }
+            canvas.drawPath(wavePath(g.waterTop - widthPx * 0.018f, widthPx * 0.014f, 1.4), backPaint)
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                shader = LinearGradient(
+                    0f, g.waterTop, 0f, g.innerBottom,
+                    intArrayOf(
+                        Color.argb(184, Color.red(surface), Color.green(surface), Color.blue(surface)),
+                        fill,
+                        Color.argb(240, Color.red(fill), Color.green(fill), Color.blue(fill))
+                    ),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawPath(wavePath(g.waterTop, widthPx * 0.011f, 0.0), fillPaint)
+            // 水面线：静态帧也有一条明确水面，不是一整块平蓝
+            val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                color = Color.argb(215, Color.red(surface), Color.green(surface), Color.blue(surface))
+                strokeWidth = g.stroke * 0.9f
+                strokeCap = Paint.Cap.ROUND
+            }
+            val surfacePath = Path()
+            val wavelength = widthPx * 0.72f
+            for (i in 0..24) {
+                val x = cx - g.innerHalf + g.innerHalf * 2f * i / 24
+                val y = g.waterTop + widthPx * 0.011f *
+                    sin(2.0 * PI * (x - cx) / wavelength).toFloat()
+                if (i == 0) surfacePath.moveTo(x, y) else surfacePath.lineTo(x, y)
+            }
+            canvas.drawPath(surfacePath, surfacePaint)
+            // 水内竖直反光条：收窄变淡，只在水里出现
+            val reflPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL; color = Color.argb(64, 255, 255, 255)
+            }
+            val reflLeft = cx - g.innerHalf + widthPx * 0.09f
+            val reflWidth = widthPx * 0.07f
+            val reflTop = maxOf(g.top + g.mouth * 0.55f, g.waterTop + heightPx * 0.03f)
+            val reflBottom = g.innerBottom - heightPx * 0.022f
             if (reflBottom > reflTop + heightPx * 0.05f) {
                 canvas.drawRoundRect(
                     RectF(reflLeft, reflTop, reflLeft + reflWidth, reflBottom),
                     reflWidth / 2f, reflWidth / 2f, reflPaint
                 )
             }
-            // Glance/RemoteViews 无连续动画框架，静态气泡看着像脏点，故小组件不画气泡
         }
         canvas.restore()
 
-        // 左壁短刻度
+        // 杯外左侧短刻度：画在玻璃白边外，不再埋进水里看不见
         val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = outline; strokeWidth = stroke
-            alpha = 115; strokeCap = Paint.Cap.ROUND
+            style = Paint.Style.STROKE; color = outline; strokeWidth = g.stroke * 0.85f
+            alpha = 175; strokeCap = Paint.Cap.ROUND
         }
         listOf(0.20f, 0.35f, 0.50f, 0.65f, 0.80f).forEach { fraction ->
-            val y = bottom - (bottom - top) * fraction
-            val startX = cx - half + stroke * 2.2f
-            canvas.drawLine(startX, y, startX + widthPx * 0.09f, y, tickPaint)
+            val y = g.bottom - (g.bottom - g.top) * fraction
+            canvas.drawLine(g.tickStartX, y, g.tickEndX, y, tickPaint)
         }
 
-        // 单圈椭圆杯口（无内圈）+ 直筒杯壁
+        // 单圈椭圆杯口（无内圈）+ 直筒杯壁：描边加深一档，小尺寸也看得清杯形
         val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = outline; strokeWidth = stroke
+            style = Paint.Style.STROKE; color = outline; strokeWidth = g.stroke
         }
-        outlinePaint.alpha = 140
-        canvas.drawOval(RectF(cx - half, top - mouth / 2, cx + half, top + mouth / 2), outlinePaint)
-        outlinePaint.alpha = 166
+        outlinePaint.alpha = 195
+        canvas.drawOval(RectF(cx - g.half, g.top - g.mouth / 2, cx + g.half, g.top + g.mouth / 2), outlinePaint)
+        outlinePaint.alpha = 215
         val wall = Path().apply {
-            moveTo(cx - half, top)
-            lineTo(cx - half, bottom - radius)
-            quadTo(cx - half, bottom, cx - half + radius, bottom)
-            lineTo(cx + half - radius, bottom)
-            quadTo(cx + half, bottom, cx + half, bottom - radius)
-            lineTo(cx + half, top)
+            moveTo(cx - g.half, g.top)
+            lineTo(cx - g.half, g.bottom - g.radius)
+            quadTo(cx - g.half, g.bottom, cx - g.half + g.radius, g.bottom)
+            lineTo(cx + g.half - g.radius, g.bottom)
+            quadTo(cx + g.half, g.bottom, cx + g.half, g.bottom - g.radius)
+            lineTo(cx + g.half, g.top)
         }
         canvas.drawPath(wall, outlinePaint)
 
-        // 百分比胶囊：浮在水面上方，满水时盖住杯口
-        val percentText = "${(level.coerceAtLeast(0f) * 100f).toInt()}%"
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = fill; textSize = widthPx * 0.20f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textAlign = Paint.Align.CENTER
-        }
-        val textWidth = textPaint.measureText(percentText)
-        val capsuleWidth = (textWidth + widthPx * 0.24f).coerceAtMost(widthPx * 0.96f)
-        val capsuleHeight = widthPx * 0.34f
-        val pointer = widthPx * 0.07f
-        val desiredCenter = waterTop - pointer - capsuleHeight / 2f
-        val centerY = desiredCenter.coerceIn(capsuleHeight / 2f + stroke, bottom - capsuleHeight / 2f)
+        // 百分比胶囊：浮在水面上方；满水时整颗在杯口上方，尖角贴杯口
         val capsuleRect = RectF(
-            cx - capsuleWidth / 2f, centerY - capsuleHeight / 2f,
-            cx + capsuleWidth / 2f, centerY + capsuleHeight / 2f
+            cx - g.capsuleWidth / 2f, g.capsuleTop,
+            cx + g.capsuleWidth / 2f, g.capsuleBottom
         )
         val capsuleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL; color = Color.argb(224, 255, 255, 255)
+            style = Paint.Style.FILL; color = Color.argb(238, 255, 255, 255)
         }
         val pointerPath = Path().apply {
-            moveTo(cx - widthPx * 0.07f, capsuleRect.bottom - 1f)
-            lineTo(cx + widthPx * 0.07f, capsuleRect.bottom - 1f)
-            lineTo(cx, capsuleRect.bottom + pointer)
+            moveTo(cx - widthPx * 0.045f, capsuleRect.bottom - 1f)
+            lineTo(cx + widthPx * 0.045f, capsuleRect.bottom - 1f)
+            lineTo(cx, capsuleRect.bottom + g.pointer)
             close()
         }
         canvas.drawPath(pointerPath, capsuleFill)
-        canvas.drawRoundRect(capsuleRect, capsuleHeight * 0.38f, capsuleHeight * 0.38f, capsuleFill)
+        canvas.drawRoundRect(capsuleRect, g.capsuleHeight * 0.42f, g.capsuleHeight * 0.42f, capsuleFill)
         val capsuleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = surface; strokeWidth = stroke
+            style = Paint.Style.STROKE; color = surface; strokeWidth = g.stroke
+            alpha = 230
         }
-        canvas.drawRoundRect(capsuleRect, capsuleHeight * 0.38f, capsuleHeight * 0.38f, capsuleStroke)
-        val baseline = centerY - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawRoundRect(capsuleRect, g.capsuleHeight * 0.42f, g.capsuleHeight * 0.42f, capsuleStroke)
+        val baseline = g.capsuleCenterY - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(percentText, cx, baseline, textPaint)
         return bmp
     }

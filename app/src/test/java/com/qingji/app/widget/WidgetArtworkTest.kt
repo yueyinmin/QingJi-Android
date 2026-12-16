@@ -60,4 +60,33 @@ class WidgetArtworkTest {
         assertEquals(50f, pct, 0.001f)
         assertEquals(0.5f, pct / 100f, 0.001f) // 传给 waterCup 的 level
     }
+
+    @Test
+    fun `小组件水杯满水胶囊整颗在杯口上方不裁`() {
+        // 预览改版：100% 胶囊+尖角整颗抬到杯口上方，胶囊顶不越 Bitmap 顶边
+        val g = WidgetArtwork.waterCupGeometry(156, 380, 1f, percentTextWidthPx = 62f)
+        assertTrue("胶囊顶被裁: ${g.capsuleTop}", g.capsuleTop >= 0f)
+        assertTrue("尖角扎进杯口: tip=${g.pointerTipY} mouthTop=${g.mouthTop}",
+            g.pointerTipY <= g.mouthTop + 1f)
+        // 满水水面停在杯口椭圆下沿附近，椭圆不被水体盖住
+        assertTrue(g.waterTop > g.top)
+    }
+
+    @Test
+    fun `小组件水杯半水胶囊浮在水面上方`() {
+        val g = WidgetArtwork.waterCupGeometry(156, 380, 0.5f, percentTextWidthPx = 52f)
+        assertTrue("尖角应贴近水面: tip=${g.pointerTipY} waterTop=${g.waterTop}",
+            kotlin.math.abs(g.pointerTipY - g.waterTop) < 6f)
+        assertTrue(g.capsuleBottom < g.waterTop)
+    }
+
+    @Test
+    fun `小组件水杯空杯胶囊不越杯底且刻度在杯外`() {
+        val g = WidgetArtwork.waterCupGeometry(156, 380, 0f, percentTextWidthPx = 42f)
+        assertTrue(g.pointerTipY <= g.bottom + 1f)
+        // 杯身收窄左右留边，刻度整段在杯壁左侧之外
+        assertTrue(g.tickEndX < g.centerX - g.half)
+        assertTrue(g.tickStartX >= 0f)
+        assertTrue(g.half * 2f < 156f * 0.9f)
+    }
 }
