@@ -47,7 +47,7 @@ import kotlin.math.sin
  * ============================================================
  * 饮水计量杯（QJ-WATERCUP-REFACTOR-V2 安全重构）
  * ------------------------------------------------------------
- * 竞品直筒杯身（上下同宽、杯壁竖直、杯底圆角、单圈椭圆杯口）+
+ * 直筒杯身（上下同宽、杯壁竖直、杯底圆角、杯口只留一条线不画椭圆）+
  * 左壁短刻度 + 水内竖直反光 + 不均匀气泡 + 浮在水面上方的百分比胶囊；
  * 保留双层正弦波无限循环
  * （整数波长平移、相位归零无缝，当前页常驻、离屏/退后台暂停）与全部参数签名。
@@ -383,12 +383,13 @@ fun WaterCup(
             )
         }
 
-        // ---- 杯口：单圈浅椭圆（不要内圈） + 直筒杯壁描边 ----
-        drawOval(
+        // ---- 杯口：只留一条线（去掉椭圆） + 直筒杯壁描边 ----
+        drawLine(
             color = outline.copy(alpha = 0.55f),
-            topLeft = Offset(g.centerX - g.topHalf, g.top - g.mouth / 2),
-            size = Size(g.topHalf * 2, g.mouth),
-            style = Stroke(width = g.stroke)
+            start = Offset(g.centerX - g.topHalf, g.top),
+            end = Offset(g.centerX + g.topHalf, g.top),
+            strokeWidth = g.stroke,
+            cap = StrokeCap.Round
         )
         val wallPath = Path().apply {
             moveTo(g.centerX - g.topHalf, g.top)
@@ -402,7 +403,7 @@ fun WaterCup(
 
         // ---- 百分比胶囊：浅蓝圆角胶囊 + 底部小尖角，浮在水面上方，
         // 随波浪相位轻微上下浮（正弦一周期首尾同值，无缝不跳）。
-        // 满水时胶囊上探盖住杯口，与竞品 100% 一致，所以不裁进杯身。
+        // 满水/超量时整颗胶囊钳在杯内，不浮出杯口。
         val percent = percentLayout
         if (percent != null) {
             val bob = if (animationEnabled) percentBobPx(phase, 1.2.dp.toPx()) else 0f

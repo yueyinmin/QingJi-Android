@@ -122,8 +122,9 @@ class WaterCupMathTest {
         // 竞品直筒：上下同宽，不再梯形斜收
         assertEquals(geometry.topHalf, geometry.bottomHalf, 0.01f)
         assertTrue(geometry.waterInset > 0f)
-        // 椭圆杯口高度约为杯宽两成
-        assertTrue(geometry.mouth > geometry.width * 0.15f)
+        // 杯口去掉椭圆，只留一条线：mouth 恒为 0、杯顶贴画布顶
+        assertEquals(0f, geometry.mouth, 0.01f)
+        assertTrue(geometry.top < geometry.height * 0.05f)
         assertTrue(geometry.top < geometry.bottom)
         assertTrue(geometry.textAvailable > 0f)
     }
@@ -217,7 +218,7 @@ class WaterCupMathTest {
     }
 
     @Test
-    fun `百分比胶囊浮在水面上方且满水盖杯口`() {
+    fun `百分比胶囊浮在水面上方且满水整颗在杯内`() {
         fun capsule(level: Float) = percentCapsule(geometry, level, 60f, 36f, density)
         val low = capsule(0.07f)
         val mid = capsule(0.44f)
@@ -231,14 +232,14 @@ class WaterCupMathTest {
         // 水位升高胶囊整体上移
         assertTrue(low.centerY > mid.centerY)
         assertTrue(mid.centerY > full.centerY)
-        // 满水胶囊回到上一版位置：落在杯内上部压住杯口，不整颗在杯口上方
+        // 满水胶囊整颗在杯内：顶边不越杯口线，尖角落在杯内水里
         val fullTipY = full.centerY + full.height / 2f + full.pointerHeight
-        assertTrue("满水胶囊中心应在杯口下方（杯内）", full.centerY > geometry.top)
-        assertTrue("满水尖角应在杯内水面下", fullTipY > geometry.top)
-        assertTrue(full.centerY - full.height / 2f >= 0f)
-        // 超量（131%）与满水同位，不继续上移
+        assertTrue("满水胶囊顶边应在杯口线下方", full.centerY - full.height / 2f >= geometry.top)
+        assertTrue(fullTipY > geometry.top && fullTipY < geometry.bottom)
+        // 超量（131%）钳制在杯口，与满水同位，不继续上移
         val over = capsule(1.31f)
         assertEquals(full.centerY, over.centerY, 0.01f)
+        assertTrue(full.centerY < geometry.top + geometry.height * 0.12f)
         // 空杯胶囊整颗在杯内
         val empty = capsule(0f)
         assertTrue(empty.centerY + empty.height / 2f <= geometry.bottom + 0.01f)
