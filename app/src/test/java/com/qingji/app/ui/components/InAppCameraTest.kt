@@ -195,7 +195,12 @@ class InAppCameraTest {
         assertTrue(screen.contains("RecognitionOptionGroup"))
         assertTrue(screen.contains("Spacer(Modifier.height(22.dp))"))
         val meal = read("src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
-        assertTrue(meal.contains("RecognitionOptionGroup"))
+        // 餐详情重新识别与识别设置共用同一套弹窗组件，参数组在组件内
+        assertTrue(meal.contains("RecognitionSettingsSheet"))
+        val sheet = read(
+            "src/main/java/com/qingji/app/ui/components/RecognitionSettingsSheet.kt"
+        )
+        assertTrue(sheet.contains("RecognitionOptionGroup"))
         val params = read("src/main/java/com/qingji/app/ui/components/RecognitionParams.kt")
         assertTrue(params.contains("height(48.dp)"))
         // 待核对按预览 B：名字独占一行，估算与待核对合并成橙点小字，

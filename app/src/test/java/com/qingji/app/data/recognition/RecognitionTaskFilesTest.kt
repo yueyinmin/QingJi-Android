@@ -121,14 +121,16 @@ class RecognitionTaskFilesTest {
     @Test
     fun taskScreenSettingsLiveInSheetWithSingleNoteEntry() {
         val taskScreen = source("ui/screen/record/RecognitionTaskScreen.kt")
+        // 弹窗已抽为共用组件（任务页与餐详情重新识别同用一套），断言跟到组件文件
+        val sheet = source("ui/components/RecognitionSettingsSheet.kt")
         assertTrue(taskScreen.contains("RecognitionSettingsSheet"))
-        assertTrue(taskScreen.contains("ModalBottomSheet"))
-        assertTrue(taskScreen.contains("补充说明（可选）"))
+        assertTrue(sheet.contains("ModalBottomSheet"))
+        assertTrue(sheet.contains("补充说明（可选）"))
         // 两个旧文字入口不再同时出现；烹饪/酱料各只渲染一次
-        assertFalse(taskScreen.contains("特殊说明（可选）"))
-        assertFalse(taskScreen.contains("补充一句（可选）"))
-        assertEquals(1, taskScreen.split("s(\"烹饪方式\")").size - 1)
-        assertEquals(1, taskScreen.split("s(\"是否添加酱料\")").size - 1)
+        assertFalse(sheet.contains("特殊说明（可选）"))
+        assertFalse(sheet.contains("补充一句（可选）"))
+        assertEquals(1, sheet.split("s(\"烹饪方式\")").size - 1)
+        assertEquals(1, sheet.split("s(\"是否添加酱料\")").size - 1)
         // 重新拆分降为次要文字入口，不再是整宽 SecondaryButton
         assertTrue(taskScreen.contains("多道菜才用：重新拆分"))
         assertFalse(taskScreen.contains("SecondaryButton(\n                            text = s(\"多道菜才用：重新拆分\")"))
