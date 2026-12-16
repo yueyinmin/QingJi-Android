@@ -12,7 +12,7 @@
 | 相机 | CameraX 应用内相机，CAMERA 按需申请 | AndroidManifest / InAppCamera |
 | 动作库 | 302 条 | docs/exercise-library-302 |
 | AI 识别 | 拍照/文字/语音持久化任务占位，逐张确认后写入，未确认不计统计 | RecognitionTask/Candidate |
-| 测试 | 1900+ JVM 单元测试，以 CI 最新运行为准 | GitHub Actions |
+| 测试 | 1969 JVM 单元测试（2026-12-16 CI 口径） | GitHub Actions |
 
 ## 已完成（待真机/发版口径分开）
 - 十六项验收（FIX-01 健康同步、FIX-02 备份安全等）2026-12-16 真机全部通过。
