@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.Icon
@@ -179,9 +180,15 @@ fun HomeScreen(
     }
     // QJ-FOOD-LOG-SWIPE-V2：删除失败轻量提示（不阻塞页面）
     val healthSyncing by vm.healthSyncing.collectAsState()
+    var healthSyncDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         vm.healthSyncMessage.collect { msg ->
             android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+            if (msg.contains(com.qingji.app.ui.i18n.sNow("已同步健康数据"))) {
+                healthSyncDone = true
+                kotlinx.coroutines.delay(900)
+                healthSyncDone = false
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -220,10 +227,63 @@ fun HomeScreen(
                     )
                 )
         )
+        val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = healthSyncing,
             onRefresh = { vm.syncHealthManual() },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            state = pullState,
+            indicator = {
+                // 胶囊版下拉：主题色小胶囊 + 叶子图标；同步中转圈呼吸点，完成对勾后自动收起。
+                val visible = healthSyncing || healthSyncDone || pullState.distanceFraction > 0f
+                if (visible) {
+                    val breathing = androidx.compose.animation.core.rememberInfiniteTransition(label = "syncBreath")
+                    val breathAlpha by breathing.animateFloat(
+                        initialValue = 0.35f, targetValue = 1f,
+                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                            androidx.compose.animation.core.tween(650),
+                            androidx.compose.animation.core.RepeatMode.Reverse
+                        ), label = "syncBreathAlpha"
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (10 + pullState.distanceFraction.coerceIn(0f, 1f) * 18).dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreen)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        com.qingji.app.ui.components.LeafVeinMark(modifier = Modifier.width(16.dp))
+                        Spacer(Modifier.width(7.dp))
+                        when {
+                            healthSyncDone -> {
+                                Icon(Icons.Filled.Check, contentDescription = null,
+                                    tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(s("已同步"), fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
+                            }
+                            healthSyncing -> {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    color = androidx.compose.ui.graphics.Color.White, strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(s("同步中"), fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
+                                Spacer(Modifier.width(4.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    repeat(3) {
+                                        Box(Modifier.size(4.dp).clip(RoundedCornerShape(999.dp))
+                                            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = breathAlpha)))
+                                    }
+                                }
+                            }
+                            else -> Text(s("下拉同步健康数据"), fontSize = 12.sp,
+                                color = androidx.compose.ui.graphics.Color.White)
+                        }
+                    }
+                }
+            }
         ) {
         Column(
             modifier = Modifier

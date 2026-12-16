@@ -2834,6 +2834,8 @@ private val EN: Map<String, String> = mapOf(
     "同步中…" to "Syncing…",
     "立即同步" to "Sync now",
     "同步健康数据" to "Sync health data",
+    "下拉同步健康数据" to "Pull to sync health data",
+    "已同步" to "Synced",
     "同步失败：未知原因，下拉可重试" to "Sync failed: unknown reason, pull to retry",
     "，下拉可重试" to ", pull to retry",
     "还没授权健康数据，去健康页授权后再同步" to "Health data not authorized yet; authorize on the Health page first",
