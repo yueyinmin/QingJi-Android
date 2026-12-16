@@ -112,6 +112,8 @@ object QingJiRoutes {
     const val OneRepMax = "one_rep_max"
     const val PlateCalculator = "plate_calculator"
     const val NavyBodyFat = "navy_body_fat"
+    /** 生理周期一期：工具独立页，双 Tab 月历/分析，隐私门覆盖。 */
+    const val Cycle = "cycle"
 
     /** 用餐详情：某一天某一餐。日期用 2026-11-08 这种格式传。 */
     const val MealDetail = "meal_detail/{date}/{mealType}"
@@ -179,7 +181,7 @@ object QingJiRoutes {
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile,
         ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
-        Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat,
+        Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, Cycle,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingActive, TrainingHistory,
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,
@@ -198,6 +200,7 @@ object QingJiRoutes {
         QingJiTab.Diary.route,
         QingJiTab.Progress.route,
         DiaryEdit,
-        Sleep
+        Sleep,
+        Cycle
     )
 }

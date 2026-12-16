@@ -249,6 +249,8 @@ class BackupManager(
         val recognition = RecognitionBackup.forExport(
             db.recognitionDao().allTasks(), db.recognitionDao().allCandidates()
         )
+        // v12：生理周期整段带走（敏感健康数据，恢复预览明示）
+        val cycle = CycleBackup(db.cycleDao().allPeriods(), db.cycleDao().allDayLogs())
         val sleep = db.sleepDao().findAll()
         val externalHealthRecords = db.externalHealthRecordDao().findAll()
         // 只导用户自己新建的运动：预置那 30 条是 App 自带的，
@@ -618,6 +620,7 @@ class BackupManager(
 
         // ---------- v11 新增：识别占位任务 ----------
         sb.append("  \"recognition\": ").append(recognition.toJson().toString()).append(",\n")
+        sb.append("  \"cycle\": ").append(cycle.toJson().toString()).append(",\n")
 
         // ---------- v9 新增：AI 数据（阶段 L）----------
         // 放在最后一段：上面所有段都以逗号收尾，这一段是唯一不带逗号的。
@@ -960,6 +963,15 @@ class BackupManager(
             }
         }
 
+        // ---------- v12 生理周期 ----------
+        // 老备份没有这段时一行不动本机周期数据；有段才整段覆盖。
+        if (p.version >= CycleBackup.VERSION && p.hasCycle) {
+            target.cycleDao().clearDayLogs()
+            target.cycleDao().clearPeriods()
+            p.cycle.periods.forEach { target.cycleDao().insertPeriod(it.copy(id = 0)) }
+            p.cycle.dayLogs.forEach { target.cycleDao().upsertDayLog(it) }
+        }
+
         // P1-01：备份恢复后清掉每日健康汇总缓存，否则下次查询仍读到恢复前的旧汇总。
         // 仍在调用方的 db.withTransaction 内，整份恢复失败时连带回滚。
         target.dailyHealthSummaryDao().clearAll()
@@ -1014,6 +1026,9 @@ class BackupManager(
         if (p.sleep.isNotEmpty()) parts.add(sNow("睡眠 ") + (p.sleep.size) + sNow(" 条"))
         if (p.recognition.tasks.isNotEmpty()) {
             parts.add(sNow("识别任务 ") + (p.recognition.tasks.size) + sNow(" 个"))
+        }
+        if (p.cycle.periods.isNotEmpty() || p.cycle.dayLogs.isNotEmpty()) {
+            parts.add(sNow("生理周期 ") + (p.cycle.periods.size) + sNow(" 段"))
         }
         if (p.externalHealthRecords.isNotEmpty()) {
             parts.add(sNow("外部健康记录 ") + (p.externalHealthRecords.size) + sNow(" 条"))

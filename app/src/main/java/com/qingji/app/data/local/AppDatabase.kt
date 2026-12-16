@@ -100,6 +100,9 @@ import com.qingji.app.data.local.entity.HealthConnectSyncLogEntity
 import com.qingji.app.data.local.entity.AiOperationLogEntity
 import com.qingji.app.data.local.entity.RecognitionCandidateEntity
 import com.qingji.app.data.local.entity.RecognitionTaskEntity
+import com.qingji.app.data.local.entity.CycleDayLogEntity
+import com.qingji.app.data.local.entity.CyclePeriodEntity
+import com.qingji.app.data.local.dao.CycleDao
 import java.time.LocalDate
 
 /**
@@ -192,7 +195,10 @@ class Converters {
         ExternalHealthRecordEntity::class,
         // AI 识别占位链路阶段 0（Room 30→31）：持久化识别任务 + 候选卡，旧表一列不动
         RecognitionTaskEntity::class,
-        RecognitionCandidateEntity::class
+        RecognitionCandidateEntity::class,
+        // 生理周期一期（Room 31→32）：经期区间 + 每日记录，旧表一列不动
+        CyclePeriodEntity::class,
+        CycleDayLogEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -253,10 +259,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun dailyHealthSummaryDao(): DailyHealthSummaryDao
     abstract fun aiProposalDao(): AiProposalDao
     abstract fun recognitionDao(): RecognitionDao
+    abstract fun cycleDao(): CycleDao
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 31
+        const val SCHEMA_VERSION = 32
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -593,7 +600,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_27_28,
                 MIGRATION_28_29,
                 MIGRATION_29_30,
-                MIGRATION_30_31
+                MIGRATION_30_31,
+                MIGRATION_31_32
             )
         }
 
@@ -1318,6 +1326,31 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_recognition_candidate_foodLogId` " +
                         "ON `recognition_candidate` (`foodLogId`)"
+                )
+            }
+        }
+
+        /** 31 → 32：生理周期一期新增 cycle_period / cycle_day_log，旧表一列不动。 */
+        internal val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cycle_period` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`startDate` TEXT NOT NULL, `endDate` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0, " +
+                        "`updatedAt` INTEGER NOT NULL DEFAULT 0)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_cycle_period_startDate` " +
+                        "ON `cycle_period` (`startDate`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `cycle_day_log` (" +
+                        "`date` TEXT NOT NULL, `flow` TEXT NOT NULL DEFAULT '', " +
+                        "`feelings` TEXT NOT NULL DEFAULT '', " +
+                        "`note` TEXT NOT NULL DEFAULT '', " +
+                        "`createdAt` INTEGER NOT NULL DEFAULT 0, " +
+                        "`updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`date`))"
                 )
             }
         }

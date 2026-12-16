@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.qingji.app.ui.components.GroupCard
@@ -30,6 +31,7 @@ fun ToolsScreen(
     onOpenOneRepMax: () -> Unit = {},
     onOpenPlateCalculator: () -> Unit = {},
     onOpenNavyBodyFat: () -> Unit = {},
+    onOpenCycle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
@@ -65,6 +67,14 @@ fun ToolsScreen(
                 tone = IconTones.Pink,
                 subtitle = "海军围度法，按颈腰围估算",
                 onClick = onOpenNavyBodyFat
+            )
+            GroupDivider()
+            SettingsRow(
+                title = "生理周期",
+                icon = Icons.Outlined.CalendarMonth,
+                tone = IconTones.Pink,
+                subtitle = "经期记录、预测与周期分析，只存本机",
+                onClick = onOpenCycle
             )
         }
     }

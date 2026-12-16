@@ -100,7 +100,10 @@ data class ParsedBackup(
     val externalHealthRecords: List<ExternalHealthRecordEntity> = emptyList(),
     // ---------- v11 新增：识别占位未终结任务 + 未确认候选 ----------
     val hasRecognition: Boolean = false,
-    val recognition: RecognitionBackup = RecognitionBackup()
+    val recognition: RecognitionBackup = RecognitionBackup(),
+    // ---------- v12 新增：生理周期 ----------
+    val hasCycle: Boolean = false,
+    val cycle: CycleBackup = CycleBackup()
 ) {
     /** 有没有真的读到业务数据。全是空的时候导入没意义，界面上该给个提示。 */
     val isEmpty: Boolean
@@ -112,7 +115,7 @@ data class ParsedBackup(
             userBrands.isEmpty() && userBrandDishes.isEmpty() &&
             userFoodGroups.isEmpty() && userFoodGroupItems.isEmpty() &&
             aiData.isEmpty() && sleep.isEmpty() && externalHealthRecords.isEmpty() &&
-            recognition.isEmpty()
+            recognition.isEmpty() && cycle.isEmpty()
 
     /**
      * QJ-NEXT-A：备份 V2 把附件实体迁到新设备后，用旧路径 → 新路径的映射重写引用。
@@ -255,7 +258,9 @@ fun parseBackup(text: String): Result<ParsedBackup> {
                     HealthBackup.externalFromJson(it)
                 },
                 hasRecognition = root.has("recognition"),
-                recognition = RecognitionBackup.fromJson(root.optJSONObject("recognition"))
+                recognition = RecognitionBackup.fromJson(root.optJSONObject("recognition")),
+                hasCycle = root.has("cycle"),
+                cycle = CycleBackup.fromJson(root.optJSONObject("cycle"))
             )
         )
     } catch (e: Exception) {

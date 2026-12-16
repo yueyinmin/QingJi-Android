@@ -40,12 +40,13 @@ class PrivacyAreaRoutesTest {
     @Test
     fun `所有挂隐私门的页面路由都被覆盖`() {
         // DiaryScreen(Diary tab) / DiaryEditScreen(DiaryEdit) /
-        // ProgressCardRenderer 三卡(Progress tab) / SleepScreen(Sleep) —— 逐一核对
+        // ProgressCardRenderer 三卡(Progress tab) / SleepScreen(Sleep) / CycleScreen(Cycle) —— 逐一核对
         val required = setOf(
             QingJiTab.Diary.route,
             QingJiRoutes.DiaryEdit,
             QingJiTab.Progress.route,
-            QingJiRoutes.Sleep
+            QingJiRoutes.Sleep,
+            QingJiRoutes.Cycle
         )
         assertTrue(required.all { it in QingJiRoutes.privacyAreaRoutes })
     }

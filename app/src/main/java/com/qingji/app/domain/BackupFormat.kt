@@ -46,8 +46,10 @@ object BackupFormat {
      *     （Health Connect 外部记录级数据）。老备份没有这两段时不动本机对应表。
      * 11 = 识别占位阶段 4：多一段 recognition（未终结识别任务 + 未确认候选）。
      *     老备份没有这段时不动本机任务表；恢复不自动执行排队任务。
+     * 12 = 生理周期一期：多一段 cycle（经期区间 + 每日记录，敏感健康数据）。
+     *     老备份没有这段时不动本机周期数据。
      */
-    const val VERSION = 11
+    const val VERSION = 12
 
     /** CSV 表头，顺序不能乱，Excel 里看到的列顺序就是它。 */
     val CSV_HEADER = listOf(

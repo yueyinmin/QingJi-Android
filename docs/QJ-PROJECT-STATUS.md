@@ -6,8 +6,8 @@
 |---|---|---|
 | 版本 | v1.5.1 / versionCode 151（main 开发状态，不等于已正式发版） | app/build.gradle.kts |
 | compileSdk / targetSdk / minSdk | 36 / 35 / 26（Android 8.0+） | app/build.gradle.kts |
-| 主数据库 / 食物库 / AI 数据库 | Room 31 / 6 / 6 | app/schemas/ 最新 schema |
-| 备份 | ZIP V2，payload v11（含识别任务段），兼容旧 JSON 导入 | BackupArchive |
+| 主数据库 / 食物库 / AI 数据库 | Room 32 / 6 / 6 | app/schemas/ 最新 schema |
+| 备份 | ZIP V2，payload v12（含识别任务段与生理周期段），兼容旧 JSON 导入 | BackupArchive |
 | 系统备份 | 云备份全关；换机直传带主库+照片，AI 对话与 Key 不直传 | data_extraction_rules / backup_rules |
 | 相机 | CameraX 应用内相机，CAMERA 按需申请 | AndroidManifest / InAppCamera |
 | 动作库 | 302 条 | docs/exercise-library-302 |

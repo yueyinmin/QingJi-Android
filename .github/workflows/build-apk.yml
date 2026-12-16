@@ -166,11 +166,11 @@ jobs:
           fi
           gh release upload ci-latest "$APK" --clobber
           # 把当前 Room schema 一起挂出来，本地拿到后提交进仓库
-          SCHEMA1=$(find app/schemas -path '*AppDatabase/31.json' | head -1 || true)
+          SCHEMA1=$(find app/schemas -path '*AppDatabase/32.json' | head -1 || true)
           SCHEMA2=$(find app/schemas -path '*FoodCatalogDatabase/6.json' | head -1 || true)
           SCHEMA3=$(find app/schemas -path '*AiDatabase/6.json' | head -1 || true)
           if [ -n "$SCHEMA1" ]; then
-            gh release upload ci-latest "$SCHEMA1#AppDatabase-31.json" --clobber
+            gh release upload ci-latest "$SCHEMA1#AppDatabase-32.json" --clobber
           fi
           if [ -n "$SCHEMA2" ]; then
             gh release upload ci-latest "$SCHEMA2#FoodCatalogDatabase-6.json" --clobber

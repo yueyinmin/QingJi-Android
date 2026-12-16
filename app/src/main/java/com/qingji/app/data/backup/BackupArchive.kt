@@ -208,7 +208,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                         "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
                         "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
                         "exercisePresets", "training", "selfDiscipline", "userBrands",
-                        "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords", "recognition"
+                        "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords", "recognition", "cycle"
                     ),
                     payloadChecksum = BackupManifest.sha256(payload),
                     attachments = entries,
@@ -290,6 +290,10 @@ internal class BackupArchive(private val manager: BackupManager) {
                 if (parsed.recognition.tasks.isNotEmpty()) {
                     warnings += sNow("含识别任务 ") + parsed.recognition.tasks.size +
                         sNow(" 个：恢复后待确认可直接确认，排队/识别中的不会自动调用 AI，需手动重试")
+                }
+                if (parsed.cycle.periods.isNotEmpty() || parsed.cycle.dayLogs.isNotEmpty()) {
+                    warnings += sNow("含生理周期数据 ") + parsed.cycle.periods.size +
+                        sNow(" 段（敏感健康数据，只存本机）")
                 }
                 BackupPreview(
                     isV2 = true,
@@ -542,6 +546,12 @@ internal class BackupArchive(private val manager: BackupManager) {
             if (newCandidates.isNotEmpty()) {
                 target.recognitionDao().insertCandidatesIgnore(newCandidates)
             }
+        }
+
+        // v12 合并：周期按开始日/日期补不存在的，已存在不覆盖本机记录。
+        if (p.version >= CycleBackup.VERSION && p.hasCycle) {
+            p.cycle.periods.forEach { target.cycleDao().insertPeriodIgnore(it.copy(id = 0)) }
+            p.cycle.dayLogs.forEach { target.cycleDao().insertDayLogIgnore(it) }
         }
 
         target.dailyHealthSummaryDao().clearAll()

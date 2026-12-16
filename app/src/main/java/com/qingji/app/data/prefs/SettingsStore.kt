@@ -163,6 +163,11 @@ object SettingsKeys {
     val GUIDE_3STEP_STATE = stringPreferencesKey("guide_3step_state")
     /** AI 服务配置页填写引导是否看过（首次进入自动展示，可跳过，页内可重看） */
     val AI_CONFIG_GUIDE_SEEN = booleanPreferencesKey("ai_config_guide_seen")
+    /** 生理周期：完整引导是否看过 / 当前阶段 regular·perimenopause·postmenopause / 平常周期天数 / 暂停预测 */
+    val CYCLE_GUIDE_SEEN = booleanPreferencesKey("cycle_guide_seen")
+    val CYCLE_STAGE = stringPreferencesKey("cycle_stage")
+    val CYCLE_TYPICAL_DAYS = intPreferencesKey("cycle_typical_days")
+    val CYCLE_PAUSE_PREDICTION = booleanPreferencesKey("cycle_pause_prediction")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -263,7 +268,11 @@ data class QingJiSettings(
     /** 三步引导状态；null=老用户未武装，不自动弹，只可设置重看。 */
     val guide3StepState: String? = null,
     /** AI 配置填写引导是否看过；老用户升级后首次进配置页也会看到一次，可跳过。 */
-    val aiConfigGuideSeen: Boolean = false
+    val aiConfigGuideSeen: Boolean = false,
+    val cycleGuideSeen: Boolean = false,
+    val cycleStage: String = "regular",
+    val cycleTypicalDays: Int = 29,
+    val cyclePausePrediction: Boolean = false
 )
 
 object SettingsStore {
@@ -363,7 +372,13 @@ object SettingsStore {
                     aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
                     achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
                     guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE],
-                    aiConfigGuideSeen = p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] ?: false
+                    aiConfigGuideSeen = p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] ?: false,
+                    cycleGuideSeen = p[SettingsKeys.CYCLE_GUIDE_SEEN] ?: false,
+                    cycleStage = p[SettingsKeys.CYCLE_STAGE]
+                        ?.takeIf { it in setOf("regular", "perimenopause", "postmenopause") }
+                        ?: "regular",
+                    cycleTypicalDays = (p[SettingsKeys.CYCLE_TYPICAL_DAYS] ?: 29).coerceIn(15, 60),
+                    cyclePausePrediction = p[SettingsKeys.CYCLE_PAUSE_PREDICTION] ?: false
                 )
             }
 
