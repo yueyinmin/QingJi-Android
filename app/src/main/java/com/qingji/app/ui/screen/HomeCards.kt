@@ -328,7 +328,7 @@ internal fun TodaySummaryCard(
             if (showWater) {
                 Spacer(Modifier.width(10.dp))
                 Column(
-                    modifier = Modifier.width(76.dp),
+                    modifier = Modifier.width(84.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
@@ -355,10 +355,13 @@ internal fun TodaySummaryCard(
                     // 竞品写法：已喝 / 目标ml（斜杠带空格）；不带百分比，
                     // 百分比已在杯内胶囊里，窄栏再写会截断。
                     Text(
-                        text = "${state.waterMl} / ${goalWater}ml",
-                        fontSize = 10.sp,
+                        text = "${state.waterMl}/${goalWater}ml",
+                        fontSize = 9.sp,
                         color = TextSecondary,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

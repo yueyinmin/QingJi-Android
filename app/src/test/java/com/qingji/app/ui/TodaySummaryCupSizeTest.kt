@@ -29,7 +29,8 @@ class TodaySummaryCupSizeTest {
     fun `水杯压低收窄不再贯穿整卡`() {
         assertTrue(cards.contains("Modifier.size(width = 70.dp, height = 168.dp)"))
         assertFalse(cards.contains("height = 190.dp"))
-        assertTrue(cards.contains("modifier = Modifier.width(76.dp)"))
+        assertTrue(cards.contains("modifier = Modifier.width(84.dp)"))
+        assertTrue(cards.contains("softWrap = false"))
     }
 
     @Test

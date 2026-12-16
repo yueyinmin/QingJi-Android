@@ -322,21 +322,12 @@ class OverviewWidget : GlanceAppWidget() {
             ) {
                 Row(modifier = GlanceModifier.fillMaxSize()) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
-                        // 标题行（4×2 起就带目标胶囊）
+                        // 标题行（目标胶囊已去掉：小组件里两字挤在角落显丑，目标模式在首页看）
                         Row(modifier = GlanceModifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Vertical.CenterVertically) {
                             Text(sNow(WidgetSpec.LABEL_REMAINING),
                                 style = TextStyle(color = textColor(palette.text),
                                     fontSize = if (tiny) 11.sp else 12.sp, fontWeight = FontWeight.Medium))
-                            Spacer(GlanceModifier.defaultWeight())
-                            if (!tiny) {
-                                Box(modifier = GlanceModifier.background(ColorProvider(palette.greenLight))
-                                    .cornerRadius(999.dp).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                    Text(when (data.goalMode) {
-                                        "gain" -> sNow("增肌"); "keep" -> sNow("保持"); else -> sNow("减脂")
-                                    }, style = TextStyle(color = textColor(palette.green), fontSize = 8.sp))
-                                }
-                            }
                         }
                         if (data.stale && !tiny) {
                             Spacer(GlanceModifier.height(2.dp))
@@ -411,17 +402,17 @@ class OverviewWidget : GlanceAppWidget() {
                     if (withWater && data.hasSnapshot && data.waterState != ItemState.FAILED) {
                         Spacer(GlanceModifier.width(6.dp))
                         // 水量字 1600/3200ml 在 58dp 栏里被截成省略号，放宽到 64dp 整串显示
-                        Column(modifier = GlanceModifier.width(64.dp),
+                        Column(modifier = GlanceModifier.width(68.dp),
                             horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                             Image(
                                 provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f)),
                                 contentDescription = sNow("饮水 ") + (data.waterMl) + "/" + (data.waterGoalMl) + sNow(" 毫升"),
-                                modifier = GlanceModifier.size(width = 54.dp, height = 130.dp)
+                                modifier = GlanceModifier.size(width = 52.dp, height = 124.dp)
                                     // V3.0：改为进入首页并打开记录饮水弹窗（原静默+200ml 用户以为没反应）
                                     .clickable(jumpAction(context, WidgetRefresher.TARGET_WATER))
                             )
                             Spacer(GlanceModifier.height(3.dp))
-                            Text("${data.waterMl} / ${data.waterGoalMl}ml",
+                            Text("${data.waterMl}/${data.waterGoalMl}ml",
                                 style = TextStyle(color = textColor(palette.sub), fontSize = 8.sp), maxLines = 1)
                         }
                     }
@@ -727,14 +718,13 @@ private fun bodyFatSourceLabel(source: String) = when (source) {
     else -> sNow("完善资料后估算")
 }
 
-/** V2.3 高保真：生成水杯静态帧（与首页 WaterCup 同形状/配色，固定语义色不随主题）。 */
+/** 生成水杯静态帧。Glance 无连续动画（RemoteViews 静态渲染，靠定时刷新逐帧会耗电且被启动器限流），故不画气泡，只留反光。 */
 private fun waterCupBitmap(level: Float): android.graphics.Bitmap =
     WidgetArtwork.waterCup(
         widthPx = 156, heightPx = 380, level = level,
         outline = android.graphics.Color.parseColor("#BCDCEA"),
         fill = android.graphics.Color.parseColor("#97D3EE"),
-        surface = android.graphics.Color.parseColor("#C7EAF6"),
-        bubbleTint = android.graphics.Color.parseColor("#E6F4FA")
+        surface = android.graphics.Color.parseColor("#C7EAF6")
     )
 
 /** Compose Color → Android ARGB Int（WidgetArtwork 用 Android Canvas 绘制需要）。 */

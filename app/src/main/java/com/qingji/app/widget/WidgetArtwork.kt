@@ -85,18 +85,19 @@ internal object WidgetArtwork {
         level: Float,
         outline: Int,
         fill: Int,
-        surface: Int,
-        bubbleTint: Int
+        surface: Int
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val safe = level.coerceIn(0f, 1f)
         val stroke = (widthPx * 0.014f).coerceAtLeast(1f)
         val mouth = widthPx * 0.19f
-        val top = mouth / 2 + stroke
+        // 满水时百分比胶囊浮在杯口上方：预留胶囊头顶空间，避免胶囊被 Bitmap 顶边裁掉
+        val capsuleReserve = widthPx * 0.30f
+        val top = capsuleReserve + mouth / 2 + stroke
         val bottom = heightPx - stroke * 2
         val cx = widthPx / 2f
-        val half = widthPx / 2f - stroke
+        val half = widthPx / 2f - stroke - widthPx * 0.045f
         val radius = widthPx * 0.15f
         val inset = widthPx * 0.045f
         val innerHalf = half - inset
@@ -133,18 +134,7 @@ internal object WidgetArtwork {
                     reflWidth / 2f, reflWidth / 2f, reflPaint
                 )
             }
-            // 稀疏不均匀气泡（静态帧固定位置）
-            val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL; color = bubbleTint; alpha = 130
-            }
-            listOf(
-                0.62f to 0.78f, 0.38f to 0.88f, 0.70f to 0.62f, 0.30f to 0.70f
-            ).forEachIndexed { i, (xr, yr) ->
-                val y = top + (bottom - top) * yr
-                if (y > waterTop + heightPx * 0.04f) {
-                    canvas.drawCircle(cx - innerHalf + innerHalf * 2 * xr, y, widthPx * (0.018f + i * 0.006f), bubblePaint)
-                }
-            }
+            // Glance/RemoteViews 无连续动画框架，静态气泡看着像脏点，故小组件不画气泡
         }
         canvas.restore()
 
@@ -188,7 +178,7 @@ internal object WidgetArtwork {
         val capsuleHeight = widthPx * 0.34f
         val pointer = widthPx * 0.07f
         val desiredCenter = waterTop - pointer - capsuleHeight / 2f
-        val centerY = desiredCenter.coerceIn(capsuleHeight / 2f - widthPx * 0.05f, bottom - capsuleHeight / 2f)
+        val centerY = desiredCenter.coerceIn(capsuleHeight / 2f + stroke, bottom - capsuleHeight / 2f)
         val capsuleRect = RectF(
             cx - capsuleWidth / 2f, centerY - capsuleHeight / 2f,
             cx + capsuleWidth / 2f, centerY + capsuleHeight / 2f
