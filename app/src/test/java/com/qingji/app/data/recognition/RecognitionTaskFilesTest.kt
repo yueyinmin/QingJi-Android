@@ -65,6 +65,9 @@ class RecognitionTaskFilesTest {
         val homeCards = source("ui/screen/HomeCards.kt")
         assertTrue(homeCards.contains("RecognitionPlaceholderRow"))
         assertTrue(homeCards.contains("recognitionTasks"))
+        // 占位行不显示热量/营养，未确认不计统计
+        val placeholder = homeCards.substringAfter("fun RecognitionPlaceholderRow")
+        assertFalse(placeholder.contains("千卡"))
         val executor = source("notify/RecognitionExecutor.kt")
         assertTrue(executor.contains("claimTask"))
         assertTrue(executor.contains("completeWithCandidates"))
