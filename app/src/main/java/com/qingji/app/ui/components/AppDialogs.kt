@@ -74,11 +74,11 @@ fun AppBottomSheet(
     closeOnConfirm: Boolean = true,
     /**
      * 是否跳过「半屏」这一档，一打开就展开到内容需要的高度。
-     * 设置里的二级表单（营养素、通知提醒）底部带「保存」按钮，
-     * 默认半屏会把主按钮挤到屏幕外，所以 SettingsDetailSheet 传 true；
-     * 轻断食设置等普通弹层保持默认 false，行为不变。
+     * 默认 true（2026-12-17）：半屏档会把保存按钮和下半截表单藏起来，
+     * 用户每次都要再上滑一次（如记一组围度）；所有底部弹窗默认全展开，
+     * 内容超屏时靠弹层内滚动，不靠半屏档。特殊场景才显式传 false。
      */
-    skipPartiallyExpanded: Boolean = false,
+    skipPartiallyExpanded: Boolean = true,
     /** 紧凑形态（份量抽屉）：标题与副标题一行、间距收紧、保存按钮做薄。 */
     compact: Boolean = false,
     onDismiss: () -> Unit,

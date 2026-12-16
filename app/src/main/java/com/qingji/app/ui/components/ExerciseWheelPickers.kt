@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -255,6 +256,8 @@ fun ExerciseNumberWheelSheet(
     var pickedIndex by remember { mutableStateOf(safeInitial) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // 默认全展开，不停在半屏档（同 AppBottomSheet 口径）
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = CardWhite,
         contentColor = TextPrimary,
         scrimColor = Color.Black.copy(alpha = 0.28f),
@@ -344,6 +347,8 @@ fun ExerciseDateTimeWheelSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // 默认全展开，不停在半屏档（同 AppBottomSheet 口径）
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = CardWhite,
         contentColor = TextPrimary,
         scrimColor = Color.Black.copy(alpha = 0.28f),

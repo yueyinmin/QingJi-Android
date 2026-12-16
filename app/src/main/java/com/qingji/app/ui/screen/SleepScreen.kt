@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -892,6 +893,8 @@ private fun SleepFormSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // 默认全展开到 0.9 屏，不停在半屏档还要上滑（同 AppBottomSheet 口径）
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = CardWhite
     ) {
         // 固定高度比例（0.9 屏）：内容区可滚动 + 保存栏固定，手势下拉关闭仍由 ModalBottomSheet 提供
