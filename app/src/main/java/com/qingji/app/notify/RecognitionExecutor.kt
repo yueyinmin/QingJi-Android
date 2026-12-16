@@ -42,10 +42,10 @@ import kotlinx.coroutines.sync.withLock
  * - 前台保活走 AiTaskService owner 集合（recognition:<taskId>），
  *   finally 释放，取消/异常/超时都释放；
  * - 取消 = 先落库 CANCELLED（代次 +1）再取消协程，迟到结果写不进去；
- * - 完成/失败发通知（点击只回 App，任务直达是阶段 2），首页占位
+ * - 完成/失败发通知（带 taskId，点击直达任务页），首页占位
  *   本身是状态载体，通知只是提醒；
- * - 杀进程恢复不在本阶段（阶段 2 Worker + 启动对账），进程被杀时
- *   RUNNING 任务租约过期后，下一次提交触发的队列会重新认领它。
+ * - 阶段 2：提交时同时入队 WorkManager 恢复保险，进程内完成主动唤醒
+ *   队列；杀进程后 Worker 靠同一 CAS 认领恢复，不双跑不重扣额度。
  */
 object RecognitionExecutor {
 
@@ -56,6 +56,8 @@ object RecognitionExecutor {
     /** 提交/重试后调用：任务已落库 QUEUED，这里只负责排队执行。重复调用不双跑。 */
     fun submit(context: Context, taskId: String) {
         val app = context.applicationContext
+        // 恢复保险：进程被杀后由 Worker 接手（唯一队列 KEEP，不重复建）
+        RecognitionRecoveryScheduler.enqueue(app)
         synchronized(jobs) {
             if (jobs[taskId]?.isActive == true) return
             jobs[taskId] = scope.launch {
@@ -68,6 +70,8 @@ object RecognitionExecutor {
                     AppErrorLog.record("识别任务", "执行器异常 taskId=$taskId stage=executor", e)
                 } finally {
                     synchronized(jobs) { jobs.remove(taskId) }
+                    // 进程内完成主动唤醒恢复队列：退避中的 Worker 下轮能看到剩余任务
+                    RecognitionRecoveryScheduler.enqueue(app)
                 }
             }
         }
@@ -82,15 +86,27 @@ object RecognitionExecutor {
                     AppErrorLog.record("识别任务", "取消落库失败 taskId=$taskId stage=cancel", it)
                 }
             synchronized(jobs) { jobs[taskId] }?.cancel()
+            RecognitionRecoveryScheduler.enqueue(app)
         }
     }
 
     private suspend fun execute(app: Context, taskId: String) {
-        val repo = QingJiRepository(app)
-        val tasks = repo.recognitionTasks
+        val tasks = QingJiRepository(app).recognitionTasks
         val queued = tasks.taskById(taskId) ?: return
         if (!tasks.claimTask(taskId, queued.generation)) return
         val task = tasks.taskById(taskId) ?: return
+        executeClaimed(app, task)
+    }
+
+    /**
+     * 执行已认领任务（进程内与恢复 Worker 共用同一条执行路径）。
+     * 调用方必须已 CAS 认领成功；取消协程时迟到结果靠代次校验丢弃，
+     * 被系统停止时不标失败，租约过期后可重新认领。
+     */
+    internal suspend fun executeClaimed(app: Context, task: RecognitionTaskEntity) {
+        val repo = QingJiRepository(app)
+        val tasks = repo.recognitionTasks
+        val taskId = task.id
         val generation = task.generation
         val owner = "recognition:$taskId"
         AiTaskService.acquire(app, owner)
@@ -205,8 +221,11 @@ object RecognitionExecutor {
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(RecognitionNotificationTarget.EXTRA_TASK_ID, task.id)
+            // data 区分 PendingIntent，多任务通知点击各进各的任务页
+            data = android.net.Uri.parse("qingji://recognition_task/${task.id}")
         }
-        // 通知 id 按任务派生，多任务不互相覆盖；点击直达任务页是阶段 2
+        // 通知 id 按任务派生，多任务不互相覆盖；点击直达任务页
         val notificationId = 4300 + (task.id.hashCode() and 0x3FF)
         val pi = PendingIntent.getActivity(
             context, notificationId, intent,

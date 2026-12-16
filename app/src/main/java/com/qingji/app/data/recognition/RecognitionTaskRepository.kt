@@ -254,6 +254,14 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
     suspend fun expireLeases(now: Long = System.currentTimeMillis()): Int =
         dao.expireLeases(now)
 
+    /** 是否有执行器持有效租约在跑（恢复 Worker 据此退避，不并行抢跑）。 */
+    suspend fun hasValidLeaseRunning(now: Long = System.currentTimeMillis()): Boolean =
+        dao.countValidLeaseRunning(now) > 0
+
+    /** 是否还有可认领任务（QUEUED 或租约过期 RUNNING）。 */
+    suspend fun hasClaimableWork(now: Long = System.currentTimeMillis()): Boolean =
+        dao.countClaimable(now) > 0
+
     suspend fun updateMealSlot(
         taskId: String,
         mealType: String,

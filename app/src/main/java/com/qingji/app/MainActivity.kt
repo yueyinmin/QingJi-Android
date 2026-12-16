@@ -175,6 +175,20 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun readTarget(intent: Intent?) {
+        // 识别完成/失败通知直达任务页（冷启动 onCreate 与热启动 onNewIntent 同入口）
+        val recognitionRoute = com.qingji.app.notify.RecognitionNotificationTarget.routeFor(
+            intent?.getStringExtra(
+                com.qingji.app.notify.RecognitionNotificationTarget.EXTRA_TASK_ID
+            )
+        )
+        if (recognitionRoute != null) {
+            pendingTarget = recognitionRoute
+            requestId += 1
+            intent?.removeExtra(
+                com.qingji.app.notify.RecognitionNotificationTarget.EXTRA_TASK_ID
+            )
+            return
+        }
         val target = intent?.getStringExtra(WidgetRefresher.EXTRA_TARGET)
         if (!target.isNullOrBlank()) {
             pendingTarget = target

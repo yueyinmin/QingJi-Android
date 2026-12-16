@@ -54,6 +54,22 @@ class QingJiApp : Application() {
                     )
                 }
 
+                // 识别占位阶段 2 启动对账：过期租约 RUNNING 回 QUEUED，
+                // 有可认领任务就入队恢复 Worker（杀进程/强停后重开状态真实，
+                // 已出结果的待确认任务不重跑、不重复扣额度）。
+                runCatching {
+                    val tasks = QingJiRepository(this@QingJiApp).recognitionTasks
+                    tasks.expireLeases()
+                    if (tasks.hasClaimableWork()) {
+                        com.qingji.app.notify.RecognitionRecoveryScheduler
+                            .enqueue(this@QingJiApp)
+                    }
+                }.onFailure { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        this@QingJiApp, "启动/识别任务对账", e.message, e
+                    )
+                }
+
                 val repo = QingJiRepository(this@QingJiApp)
                 // 只是确认标准库能打开、顺便把实例预热好，不再写任何标准食物
                 repo.ensurePresetFoods()

@@ -120,6 +120,20 @@ interface RecognitionDao {
     )
     suspend fun requeue(id: String, now: Long): Int
 
+    /** 有效租约 RUNNING 数：进程内执行器正在跑，恢复 Worker 应退避不抢跑。 */
+    @Query(
+        "SELECT COUNT(*) FROM recognition_task " +
+            "WHERE executionStatus = 'RUNNING' AND leaseUntil IS NOT NULL AND leaseUntil >= :now"
+    )
+    suspend fun countValidLeaseRunning(now: Long): Int
+
+    /** 可认领数：QUEUED 或租约过期 RUNNING（与 nextClaimable 同口径）。 */
+    @Query(
+        "SELECT COUNT(*) FROM recognition_task WHERE executionStatus = 'QUEUED' " +
+            "OR (executionStatus = 'RUNNING' AND (leaseUntil IS NULL OR leaseUntil < :now))"
+    )
+    suspend fun countClaimable(now: Long): Int
+
     /** 启动对账：过期租约 RUNNING 回 QUEUED，返回回收条数。 */
     @Query(
         "UPDATE recognition_task SET executionStatus = 'QUEUED', leaseUntil = NULL, updatedAt = :now " +
