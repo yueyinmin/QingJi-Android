@@ -231,8 +231,13 @@ class WaterCupMathTest {
         // 水位升高胶囊整体上移
         assertTrue(low.centerY > mid.centerY)
         assertTrue(mid.centerY > full.centerY)
-        // 满水胶囊上探到杯口附近且不越出画布顶
-        assertTrue(full.centerY - full.height / 2f >= -8f)
+        // 满水胶囊落在顶部预留区，尖角贴杯口且不越出画布顶
+        val fullTipY = full.centerY + full.height / 2f + full.pointerHeight
+        assertTrue("满水尖角应贴杯口", kotlin.math.abs(fullTipY - geometry.top) < 4f)
+        assertTrue(full.centerY - full.height / 2f >= 0f)
+        // 超量（131%）钳制在杯口，与满水同位，不继续上移
+        val over = capsule(1.31f)
+        assertEquals(full.centerY, over.centerY, 0.01f)
         assertTrue(full.centerY < geometry.top + geometry.height * 0.08f)
         // 空杯胶囊整颗在杯内
         val empty = capsule(0f)

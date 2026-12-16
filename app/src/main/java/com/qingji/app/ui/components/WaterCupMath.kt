@@ -47,7 +47,10 @@ internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeom
     val stroke = 1.1.dp.toPx()
     // 竞品椭圆杯口：高度约为杯宽 19%，只画一圈浅椭圆，不做双层厚边。
     val mouth = minOf(width * 0.19f, 13.dp.toPx())
-    val top = mouth / 2 + stroke
+    // 顶部预留百分比胶囊空间：满水/超量时胶囊整颗在杯口上方、尖角贴杯口，
+    // 不再被画布顶钳住导致尖角扎进水里指错位置。小尺寸按比例收窄。
+    val capsuleHeadroom = minOf(28.dp.toPx(), height * 0.16f)
+    val top = capsuleHeadroom + mouth / 2 + stroke
     val bottom = height - stroke * 2
     val centerX = width / 2f
     val topHalf = width / 2f - stroke
@@ -306,8 +309,9 @@ internal data class PercentCapsule(
 )
 
 /**
- * 胶囊定位：尖角尖端贴近水面（留 1dp），胶囊整体在水面上方；
- * 满水时允许上探盖住椭圆杯口（竞品 100% 正是这样），
+ * 胶囊定位：尖角尖端按水位比例贴近水面（留 1dp），胶囊整体在水面上方；
+ * 超过 100% 时水位钳制在杯口，尖角贴杯口、胶囊落在顶部预留区，
+ * 不随超量比例继续上移，也不被画布顶钳住脱离水面；
  * 空杯时整颗落在杯底上方，不越出画布。
  */
 internal fun percentCapsule(
@@ -321,7 +325,7 @@ internal fun percentCapsule(
     val pointer = 5.dp.toPx()
     val width = (textWidthPx + 18.dp.toPx()).coerceAtMost(g.width * 0.96f)
     val desired = waterTopY(g, level) - 1.dp.toPx() - pointer - height / 2f
-    val centerY = desired.coerceIn(height / 2f - 4.dp.toPx(), g.bottom - height / 2f)
+    val centerY = desired.coerceIn(height / 2f, g.bottom - height / 2f)
     PercentCapsule(centerY = centerY, width = width, height = height, pointerHeight = pointer)
 }
 
