@@ -59,4 +59,16 @@ class MealDetailSwipeDeleteTest {
         assertTrue("食物行应以 log.id 作 key", detail.contains("key(log.id)"))
         assertFalse("不应再用下标身份遍历食物行", detail.contains("state.logs.forEachIndexed"))
     }
+
+    @Test
+    fun `更多是带图标下拉菜单不是居中确认弹窗`() {
+        // 2026-12-17 mulin：更多操作只有字体、还带无对应选择的「确定」，改右上角下拉+图标。
+        assertTrue("应锚定下拉菜单", detail.contains("DropdownMenu("))
+        assertTrue("改餐次和日期配日历图标", detail.contains("Icons.Outlined.CalendarMonth"))
+        assertTrue("写日记配 EditNote", detail.contains("Icons.Outlined.EditNote"))
+        assertTrue("重新识别配 Refresh", detail.contains("Icons.Outlined.Refresh"))
+        assertTrue("存食物库配 MenuBook", detail.contains("Icons.AutoMirrored.Outlined.MenuBook"))
+        assertFalse("不应再弹更多操作居中弹窗", detail.contains("title = s(\"更多操作\")"))
+        assertFalse("不应再有纯文字 MenuRow", detail.contains("private fun MenuRow"))
+    }
 }

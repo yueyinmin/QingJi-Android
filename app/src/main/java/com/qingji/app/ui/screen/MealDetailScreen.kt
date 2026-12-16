@@ -23,7 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -157,8 +165,57 @@ fun MealDetailScreen(
         PageTopBar(
             title = s(MealRules.label(state.mealType)) + s("详情"),
             onBack = onBack,
-            actionText = s("更多"),
-            onAction = { showMenu = true }
+            // 「更多」是点一项就执行的菜单，锚定右上角下拉，不再弹居中确认型弹窗。
+            actionContent = {
+                Box {
+                    Text(
+                        text = s("更多"),
+                        fontSize = 14.sp,
+                        color = QingJiGreenDark,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showMenu = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        containerColor = SurfaceElevated
+                    ) {
+                        MealMenuItem(Icons.Outlined.CalendarMonth, s("改餐次和日期")) {
+                            showMenu = false; showMove = true
+                        }
+                        MealMenuItem(Icons.Outlined.EditNote, s("写日记")) {
+                            showMenu = false
+                            onOpenDiary(0L)
+                        }
+                        MealMenuItem(Icons.Outlined.Refresh, s("重新识别这一餐")) {
+                            showMenu = false
+                            refineSeed = ""
+                            showRefine = true
+                        }
+                        MealMenuItem(
+                            Icons.AutoMirrored.Outlined.MenuBook,
+                            s("把这一餐存进我的食物库")
+                        ) {
+                            showMenu = false
+                            scope.launch {
+                                val (added, skipped, invalid) = vm.saveToFoodLibrary()
+                                val msg = when {
+                                    added > 0 && skipped == 0 && invalid == 0 -> sNow("已存 ") + (added).toString() + sNow(" 条到自定义食物库")
+                                    added > 0 -> sNow("已存 ") + (added).toString() + sNow(" 条；") + (skipped).toString() + sNow(" 条库里已有同名跳过，") + (invalid).toString() + sNow(" 条没记克数存不了")
+                                    skipped > 0 -> sNow("这餐的食物自定义库里都有了，没有新增")
+                                    else -> sNow("这一餐没有可存的食物")
+                                }
+                                android.widget.Toast.makeText(
+                                    context, msg, android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
+            }
         )
 
         Text(
@@ -417,43 +474,6 @@ fun MealDetailScreen(
         )
     }
 
-    // ---------- 更多菜单 ----------
-    if (showMenu) {
-        com.qingji.app.ui.components.AppDialog(
-            title = s("更多操作"),
-            dismissText = "",
-            onDismiss = { showMenu = false }
-        ) {
-            Column {
-                    MenuRow(s("改餐次和日期")) { showMenu = false; showMove = true }
-                    MenuRow(s("写日记")) {
-                        showMenu = false
-                        onOpenDiary(0L)
-                    }
-                    MenuRow(s("重新识别这一餐")) {
-                        showMenu = false
-                        refineSeed = ""
-                        showRefine = true
-                    }
-                    MenuRow(s("把这一餐存进我的食物库")) {
-                        showMenu = false
-                        scope.launch {
-                            val (added, skipped, invalid) = vm.saveToFoodLibrary()
-                            val msg = when {
-                                added > 0 && skipped == 0 && invalid == 0 -> sNow("已存 ") + (added).toString() + sNow(" 条到自定义食物库")
-                                added > 0 -> sNow("已存 ") + (added).toString() + sNow(" 条；") + (skipped).toString() + sNow(" 条库里已有同名跳过，") + (invalid).toString() + sNow(" 条没记克数存不了")
-                                skipped > 0 -> sNow("这餐的食物自定义库里都有了，没有新增")
-                                else -> sNow("这一餐没有可存的食物")
-                            }
-                            android.widget.Toast.makeText(
-                                context, msg, android.widget.Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            }
-    }
-
     // ---------- 改餐次 / 改日期 ----------
     if (showMove) {
         MoveMealDialog(
@@ -655,17 +675,24 @@ private fun FoodLogRow(
     }
 }
 
+/** 餐详情「更多」下拉项：图标与动作一一对应，不再是纯文字行。 */
 @Composable
-private fun MenuRow(text: String, onClick: () -> Unit) {
-    Text(
-        text = text,
-        fontSize = 15.sp,
-        color = TextPrimary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.TinyCorner))
-            .clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 4.dp)
+private fun MealMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = { Text(text, fontSize = 14.sp, color = TextPrimary) },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = QingJiGreenDark,
+                modifier = Modifier.size(20.dp)
+            )
+        },
+        onClick = onClick
     )
 }
 

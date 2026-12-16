@@ -68,7 +68,9 @@ fun PageTopBar(
     onBack: () -> Unit,
     actionText: String? = null,
     onAction: () -> Unit = {},
-    showBack: Boolean = true
+    showBack: Boolean = true,
+    // 右上角需要锚定下拉菜单等复合控件时用插槽；为空时保持原来的文字按钮。
+    actionContent: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -107,7 +109,9 @@ fun PageTopBar(
             modifier = Modifier.padding(start = 4.dp)
         )
         Spacer(Modifier.weight(1f))
-        if (actionText != null) {
+        if (actionContent != null) {
+            actionContent()
+        } else if (actionText != null) {
             Text(
                 text = actionText,
                 fontSize = 14.sp,
