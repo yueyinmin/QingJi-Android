@@ -130,7 +130,11 @@ data class EditableItem(
     val nutritionUnknown: Boolean = false,
     /** 量词（piece/bowl/cup/plate/pack/serving）与每单位克数，AI 给、本地校验；空 = 只按克。 */
     val unit: String = "",
-    val gramsPerUnit: Double = 0.0
+    val gramsPerUnit: Double = 0.0,
+    val sourceImageIndex: Int = -1,
+    val beforeGrams: Double = 0.0,
+    val afterGrams: Double = 0.0,
+    val eatenGrams: Double = 0.0
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -150,7 +154,11 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         nutritionSource = it.nutritionSource,
         nutritionUnknown = it.nutritionUnknown,
         unit = it.unit,
-        gramsPerUnit = it.gramsPerUnit
+        gramsPerUnit = it.gramsPerUnit,
+        sourceImageIndex = it.sourceImageIndex,
+        beforeGrams = it.beforeGrams,
+        afterGrams = it.afterGrams,
+        eatenGrams = it.eatenGrams
     )
 }
 

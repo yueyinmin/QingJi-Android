@@ -265,9 +265,9 @@ fun RecognitionTaskScreen(
 
             if (current.advice.isNotBlank()) {
                 HintBox(
-                    text = (if (current.needClarify) s("⚠ 信息不足：") else s("AI 说明：")) +
+                    text = (if (current.needClarify && items.isEmpty()) s("⚠ 信息不足：") else s("AI 说明：")) +
                         current.advice,
-                    isError = current.needClarify
+                    isError = current.needClarify && items.isEmpty()
                 )
                 Spacer(Modifier.height(12.dp))
             }

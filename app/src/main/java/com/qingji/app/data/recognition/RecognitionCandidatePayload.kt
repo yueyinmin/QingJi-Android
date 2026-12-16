@@ -37,7 +37,11 @@ data class RecognitionCandidatePayload(
     val nutritionSource: String = "estimate",
     val nutritionUnknown: Boolean = false,
     val unit: String = "",
-    val gramsPerUnit: Double = 0.0
+    val gramsPerUnit: Double = 0.0,
+    val sourceImageIndex: Int = -1,
+    val beforeGrams: Double = 0.0,
+    val afterGrams: Double = 0.0,
+    val eatenGrams: Double = 0.0
 ) {
     fun toJson(): String = JSONObject().apply {
         put("clientId", clientId)
@@ -65,6 +69,10 @@ data class RecognitionCandidatePayload(
         put("nutritionUnknown", nutritionUnknown)
         put("unit", unit)
         put("gramsPerUnit", gramsPerUnit)
+        put("sourceImageIndex", sourceImageIndex)
+        put("beforeGrams", beforeGrams)
+        put("afterGrams", afterGrams)
+        put("eatenGrams", eatenGrams)
     }.toString()
 
     /**
@@ -153,7 +161,11 @@ data class RecognitionCandidatePayload(
                 nutritionSource = str("nutritionSource", "estimate"),
                 nutritionUnknown = o.optBoolean("nutritionUnknown", false),
                 unit = str("unit"),
-                gramsPerUnit = o.optDouble("gramsPerUnit", 0.0)
+                gramsPerUnit = o.optDouble("gramsPerUnit", 0.0),
+                sourceImageIndex = o.optInt("sourceImageIndex", -1),
+                beforeGrams = o.optDouble("beforeGrams", 0.0),
+                afterGrams = o.optDouble("afterGrams", 0.0),
+                eatenGrams = o.optDouble("eatenGrams", 0.0)
             )
         }
     }

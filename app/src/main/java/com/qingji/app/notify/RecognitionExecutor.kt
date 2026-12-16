@@ -157,6 +157,7 @@ object RecognitionExecutor {
                 deepRecognition = settings.deep
             )
             }
+            val imageCount = RecognitionImagePaths.decode(task.imagePathsJson).size
             result.fold(
                 onSuccess = { data ->
                     val payloads = data.items.map { item ->
@@ -174,7 +175,11 @@ object RecognitionExecutor {
                             nutritionSource = item.nutritionSource,
                             nutritionUnknown = item.nutritionUnknown,
                             unit = item.unit,
-                            gramsPerUnit = item.gramsPerUnit
+                            gramsPerUnit = item.gramsPerUnit,
+                            sourceImageIndex = item.sourceImageIndex.takeIf { it in 0 until imageCount } ?: -1,
+                            beforeGrams = item.beforeGrams,
+                            afterGrams = item.afterGrams,
+                            eatenGrams = item.eatenGrams
                         )
                     }
                     val written = tasks.completeWithCandidates(

@@ -654,7 +654,7 @@ fun ImageRecordScreen(
                                 if (scanMode == ScanMode.PHOTO) {
                                     Text(
                                         s("已拍 ") + photos.size + s(" 张 · 还可拍 ") +
-                                            (InAppCameraRules.MAX_SCAN_PHOTOS - photos.size) + s(" 张"),
+                                            (InAppCameraRules.MAX_SCAN_PHOTOS - photos.size) + s(" 张 · 多角度或每道菜一张都行"),
                                         color = Color.White, fontSize = 12.sp
                                     )
                                 }

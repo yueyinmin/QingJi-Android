@@ -1057,6 +1057,7 @@ private val EN: Map<String, String> = mapOf(
     "已拍 " to "Taken ",
     " 张 · 还可拍 " to " · up to ",
     " 张" to " more",
+    " 张 · 多角度或每道菜一张都行" to " more · angles or one per dish",
     "调整份量" to "Adjust portion",
     "按" to "By ",
     "按克" to "By grams",

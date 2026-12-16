@@ -32,7 +32,11 @@ fun RecognitionCandidatePayload.toEditableItem(): EditableItem = EditableItem(
     nutritionSource = nutritionSource,
     nutritionUnknown = nutritionUnknown,
     unit = unit,
-    gramsPerUnit = gramsPerUnit
+    gramsPerUnit = gramsPerUnit,
+    sourceImageIndex = sourceImageIndex,
+    beforeGrams = beforeGrams,
+    afterGrams = afterGrams,
+    eatenGrams = eatenGrams
 )
 
 fun EditableItem.toCandidatePayload(): RecognitionCandidatePayload = RecognitionCandidatePayload(
@@ -60,5 +64,9 @@ fun EditableItem.toCandidatePayload(): RecognitionCandidatePayload = Recognition
     nutritionSource = nutritionSource,
     nutritionUnknown = nutritionUnknown,
     unit = unit,
-    gramsPerUnit = gramsPerUnit
+    gramsPerUnit = gramsPerUnit,
+    sourceImageIndex = sourceImageIndex,
+    beforeGrams = beforeGrams,
+    afterGrams = afterGrams,
+    eatenGrams = eatenGrams
 )

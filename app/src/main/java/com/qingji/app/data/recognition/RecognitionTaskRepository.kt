@@ -324,7 +324,7 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
                     mealType = task.mealType,
                     source = task.source,
                     date = task.mealDate,
-                    imagePath = firstArchivePath(task.imagePathsJson)
+                    imagePath = archivePathAt(task.imagePathsJson, payload.sourceImageIndex)
                 ) ?: return@withTransaction ConfirmResult.GateRejected(
                     candidateId,
                     payload.gateIssue()
@@ -377,7 +377,7 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
                         mealType = task.mealType,
                         source = task.source,
                         date = task.mealDate,
-                        imagePath = firstArchivePath(task.imagePathsJson)
+                        imagePath = archivePathAt(task.imagePathsJson, payload.sourceImageIndex)
                     ) ?: throw GateRejectedException(candidate.id, payload.gateIssue())
                     val foodLogId = db.foodLogDao().insert(log)
                     check(dao.markCandidateConfirmed(candidate.id, foodLogId, now) == 1) {
@@ -429,10 +429,13 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
         dao.updateReviewStatus(taskId, status, now)
     }
 
-    private fun firstArchivePath(imagePathsJson: String): String? = runCatching {
+    /** 按候选来源图下标绑留档图；无下标/越界回退首图（旧候选兼容）。 */
+    private fun archivePathAt(imagePathsJson: String, index: Int): String? = runCatching {
         val array = JSONArray(imagePathsJson)
         if (array.length() == 0) null
-        else array.optJSONObject(0)?.optString("archivePath")?.ifBlank { null }
+        else array.optJSONObject(index.takeIf { it in 0 until array.length() } ?: 0)
+            ?.optString("archivePath")?.ifBlank { null }
+            ?: array.optJSONObject(0)?.optString("archivePath")?.ifBlank { null }
     }.getOrNull()
 
     private class GateRejectedException(val candidateId: String, val reason: String) :

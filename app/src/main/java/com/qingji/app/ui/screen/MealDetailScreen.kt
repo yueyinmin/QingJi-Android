@@ -178,8 +178,9 @@ fun MealDetailScreen(
             Spacer(Modifier.height(Dimens.Gap))
 
             // 顶部大图：本餐所有存在的识别照片去重；单图保持原样，多图横向滑动轮播
-            val heroPaths = remember(state.logs.map { it.imagePath }) {
-                state.logs.mapNotNull { it.imagePath?.takeIf { p -> p.isNotBlank() && java.io.File(p).exists() } }
+            val heroPaths = remember(state.logs.map { it.imagePath }, state.taskImagePaths) {
+                (state.logs.mapNotNull { it.imagePath } + state.taskImagePaths)
+                    .filter { it.isNotBlank() && java.io.File(it).exists() }
                     .distinct()
             }
             if (heroPaths.size == 1) {

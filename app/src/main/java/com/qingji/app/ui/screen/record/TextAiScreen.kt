@@ -183,8 +183,8 @@ fun TextAiScreen(
 
             if (advice.isNotBlank()) {
                 HintBox(
-                    text = (if (needClarify) s("⚠ 信息不足：") else s("AI 建议：")) + advice,
-                    isError = needClarify
+                    text = (if (needClarify && items.isEmpty()) s("⚠ 信息不足：") else s("AI 建议：")) + advice,
+                    isError = needClarify && items.isEmpty()
                 )
                 Spacer(Modifier.height(12.dp))
             }

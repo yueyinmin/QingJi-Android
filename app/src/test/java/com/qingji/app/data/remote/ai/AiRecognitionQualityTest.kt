@@ -259,4 +259,29 @@ class AiRecognitionQualityTest {
         assertTrue(models.contains("DEFAULT_MAX_TOKENS = 4096"))
         assertTrue(models.contains("换非思考模型"))
     }
+
+    @Test
+    fun `多图来源下标与饭前饭后差量解析且needClarify降级`() {
+        val json = """{"meal_type":"lunch","items":[
+          {"name":"饭团","grams":300,"kcal":355,"protein_g":7,"carb_g":77,"fat_g":3,"confidence":0.8,"source_image_index":0},
+          {"name":"炸里脊","grams":50,"kcal":148,"protein_g":8,"carb_g":8,"fat_g":9,"confidence":0.8,"source_image_index":1},
+          {"name":"白米饭","grams":200,"kcal":232,"protein_g":5,"carb_g":52,"fat_g":1,"confidence":0.55,"source_image_index":0,"before_grams":200,"after_grams":100,"eaten_grams":100}
+        ],"advice":"剩余量不确定","need_clarify":true}"""
+        val result = AiRecognitionParser.parse(json)
+        assertEquals(listOf(0, 1, 0), result.items.map { it.sourceImageIndex })
+        assertEquals(100.0, result.items[2].grams, 0.01)
+        assertEquals(116.0, result.items[2].kcal, 0.01)
+        assertEquals(100.0, result.items[2].eatenGrams, 0.01)
+        assertFalse(result.needClarify)
+    }
+
+    @Test
+    fun `饭前饭后重复条目只保留一条`() {
+        val item = """{"name":"白米饭","grams":100,"kcal":118.5,"protein_g":3,"carb_g":26,"fat_g":0.5,"confidence":0.55}"""
+        val result = AiRecognitionParser.parse(
+            """{"meal_type":"lunch","items":[$item,$item],"advice":"","need_clarify":true}"""
+        )
+        assertEquals(1, result.items.size)
+        assertFalse(result.needClarify)
+    }
 }

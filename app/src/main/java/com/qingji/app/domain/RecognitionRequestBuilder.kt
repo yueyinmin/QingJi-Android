@@ -58,9 +58,9 @@ object RecognitionRequestBuilder {
         append("记录日期=").append(ctx.date.ifBlank { "unknown" }).append('\n')
         append("餐次=").append(ctx.mealType.ifBlank { "unknown" }).append('\n')
         if (ctx.beforeAfter) {
-            append("这是饭前饭后两张图：第一张饭前、第二张饭后。只估算实际吃掉的差量，不要把饭前整份和饭后剩余重复相加。\n")
+            append("这是饭前饭后两张图：第一张饭前（source_image_index=0）、第二张饭后（source_image_index=1）。每道菜只输出一条差量结果：before_grams=饭前克数、after_grams=饭后剩余克数、eaten_grams=before_grams-after_grams，grams 必须等于 eaten_grams，营养按 eaten_grams 算。不要把饭前整份和饭后剩余各输出一条，也不要重复相加。看不清剩余量就保守估差量并降 confidence，不要 need_clarify=true。\n")
         } else if (ctx.photoCount > 1) {
-            append("这是同一餐的").append(ctx.photoCount).append("张多角度照片：合并识别，不要把同一道菜在不同照片里重复计数。\n")
+            append("共").append(ctx.photoCount).append("张照片，按顺序编号 source_image_index=0..").append(ctx.photoCount-1).append("。两种拍法都可能：同一餐多角度（合并识别，同一道菜只输出一条）或每道菜一张特写（逐道输出）。每条必须填 source_image_index=这道菜主要出现的那张图编号；多角度同一道菜填最清楚的一张。不要把同一道菜在不同照片里重复计数，也不要把不同特写里的菜合并掉。\n")
         }
         if (ctx.reSplit) {
             append("这是重新拆分请求：请复用同一张图片和下面的用户描述，" +

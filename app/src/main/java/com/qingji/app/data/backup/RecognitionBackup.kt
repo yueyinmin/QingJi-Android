@@ -72,7 +72,9 @@ data class RecognitionBackup(
                     RecognitionTaskStatus.FAILED -> true
                     RecognitionTaskStatus.SUCCEEDED ->
                         task.reviewStatus == RecognitionReviewStatus.PENDING ||
-                            task.reviewStatus == RecognitionReviewStatus.PARTIAL
+                            task.reviewStatus == RecognitionReviewStatus.PARTIAL ||
+                            // 已确认多图保全：多张留档图随包，恢复后详情轮播仍全
+                            RecognitionImagePaths.decode(task.imagePathsJson).size > 1
                     else -> false
                 }
             }

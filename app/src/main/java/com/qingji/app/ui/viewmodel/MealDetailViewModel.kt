@@ -28,7 +28,9 @@ import java.time.LocalDate
 data class MealDetailState(
     val date: LocalDate = AppClock.today(),
     val mealType: String = MealRules.BREAKFAST,
-    val logs: List<FoodLog> = emptyList()
+    val logs: List<FoodLog> = emptyList(),
+    /** 已确认识别任务的全部留档图（多角度/多菜特写保全，详情轮播合并）。 */
+    val taskImagePaths: List<String> = emptyList()
 ) {
     val kcal: Double get() = logs.sumOf { it.kcal }
     val protein: Double get() = logs.sumOf { it.proteinG }
@@ -62,11 +64,17 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<MealDetailState> = combine(_date, _mealType) { date, meal ->
         date to meal
     }.flatMapLatest { (date, meal) ->
-        repo.observeFoodLogs(date).map { list ->
+        combine(repo.observeFoodLogs(date), repo.recognitionTasks.observeTasksByDate(date)) { list, tasks ->
             MealDetailState(
                 date, meal,
-                // 按 id 升序 = 识别/录入顺序，避免 DAO 返回顺序变化导致菜品乱跳。
-                list.filter { it.mealType == meal }.sortedBy { it.id }
+                list.filter { it.mealType == meal }.sortedBy { it.id },
+                tasks.filter {
+                    it.mealType == meal &&
+                        it.executionStatus == com.qingji.app.data.local.entity.RecognitionTaskStatus.SUCCEEDED
+                }.flatMap { task ->
+                    com.qingji.app.data.recognition.RecognitionImagePaths
+                        .decode(task.imagePathsJson).map { it.archivePath }
+                }.filter { it.isNotBlank() }.distinct()
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MealDetailState())

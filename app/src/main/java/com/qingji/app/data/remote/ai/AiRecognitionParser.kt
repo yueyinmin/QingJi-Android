@@ -47,8 +47,24 @@ object AiRecognitionParser {
             if (nutritionUnknown) notes.add("「$name」营养字段不完整，已标记为待补")
             val rawKcal = item.optDouble("kcal", 0.0)
             if (rawGrams <= 0.0) notes.add("「$name」没有份量，已按常见份量估算，请核对")
+            // 饭前饭后差量：本地校验 eaten=before-after，grams 以差量为准，
+            // 营养若是按饭前整份给的（rawGrams≈before）按差量比例缩放。
+            val beforeGrams = item.optDouble("before_grams", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
+            val afterGrams = item.optDouble("after_grams", 0.0).takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            var eatenGrams = item.optDouble("eaten_grams", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
+            if (eatenGrams <= 0.0 && beforeGrams > afterGrams) eatenGrams = beforeGrams - afterGrams
+            if (beforeGrams > 0.0 && eatenGrams > beforeGrams) eatenGrams = beforeGrams
+            val nutritionScale = if (eatenGrams > 0.0 && rawGrams > 0.0 &&
+                beforeGrams > 0.0 && kotlin.math.abs(rawGrams - beforeGrams) <= beforeGrams * 0.2 &&
+                kotlin.math.abs(rawGrams - eatenGrams) > eatenGrams * 0.1
+            ) eatenGrams / rawGrams else 1.0
+            if (eatenGrams > 0.0) notes.add("「$name」饭前${beforeGrams.toInt()}g、饭后剩${afterGrams.toInt()}g，按吃掉${eatenGrams.toInt()}g记录")
             val grams = AiResultRules.saneGrams(
-                if (rawGrams > 0.0) rawGrams else AiResultRules.DEFAULT_GRAMS
+                when {
+                    eatenGrams > 0.0 -> eatenGrams
+                    rawGrams > 0.0 -> rawGrams
+                    else -> AiResultRules.DEFAULT_GRAMS
+                }
             )
             var confidence = AiResultRules.saneConfidence(
                 item.optDouble("confidence", if (rawGrams <= 0.0) 0.4 else 0.5)
@@ -69,7 +85,7 @@ object AiRecognitionParser {
 
             // 一菜一卡去重：同名同份量同热量的完全重复只保留一条，防同一份食物被重复计算；
             // 同名不同份量视为两份，保留。
-            if (items.any { it.name == name && it.grams == grams && it.kcal == AiResultRules.saneKcal(rawKcal, grams) }) {
+            if (items.any { it.name == name && kotlin.math.abs(it.grams - grams) <= 1.0 && kotlin.math.abs(it.kcal - AiResultRules.saneKcal(rawKcal * nutritionScale, grams)) <= 1.0 }) {
                 notes.add("「$name」重复出现，已只保留一条")
                 continue
             }
@@ -82,14 +98,17 @@ object AiRecognitionParser {
                     name = name,
                     amountText = item.optString("amount_text", ""),
                     grams = grams,
-                    kcal = AiResultRules.saneKcal(rawKcal, grams),
-                    proteinG = AiResultRules.saneMacro(item.optDouble("protein_g", 0.0)),
-                    carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0)),
-                    fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0)),
+                    kcal = AiResultRules.saneKcal(rawKcal * nutritionScale, grams),
+                    proteinG = AiResultRules.saneMacro(item.optDouble("protein_g", 0.0) * nutritionScale),
+                    carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0) * nutritionScale),
+                    fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0) * nutritionScale),
                     confidence = confidence,
                     nutritionSource = nutritionSource,
                     nutritionUnknown = nutritionUnknown,
-                    unit = unit, unitCount = unitCount, gramsPerUnit = gramsPerUnit
+                    unit = unit, unitCount = unitCount, gramsPerUnit = gramsPerUnit,
+                    sourceImageIndex = item.optInt("source_image_index", item.optInt("sourceImageIndex", -1))
+                        .takeIf { it >= 0 } ?: -1,
+                    beforeGrams = beforeGrams, afterGrams = afterGrams, eatenGrams = eatenGrams
                 )
             )
         }
@@ -153,7 +172,8 @@ object AiRecognitionParser {
             items = items,
             totalKcal = items.sumOf { it.kcal },
             advice = advice,
-            needClarify = needClarify,
+            // 已有可确认条目时 need_clarify 只作说明，不再红字报「信息不足」
+            needClarify = false,
             failureReason = null
         )
     }

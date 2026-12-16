@@ -40,7 +40,8 @@ object AiPrompts {
   "items": [{ "name": "", "amount_text": "", "grams": 0, "kcal": 0,
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
               "unit": "piece|bowl|cup|plate|pack|serving", "unit_count": 0, "grams_per_unit": 0,
-              "nutrition_source": "estimate|label" }],
+              "nutrition_source": "estimate|label", "source_image_index": -1,
+              "before_grams": 0, "after_grams": 0, "eaten_grams": 0 }],
   "total_kcal": 0, "advice": "", "need_clarify": false }
 """.trimIndent()
 
@@ -57,6 +58,8 @@ object AiPrompts {
 - 参照碗盘筷子比例估可食部分；看不清的菜给保守名称和低置信度。
 - 先数清有几个盘/碗：每个独立容器通常一道菜，逐道输出；同一盘里的混合食材是一道菜，不要按食材拆。
 - 照片里没有食物时 items 空数组、need_clarify=true。
+- 多图时每条填 source_image_index（0 起）：多角度同一道菜只一条、填最清楚的一张；每道菜一张特写时逐道输出并填各自图号。
+- 饭前饭后两张图时每道菜只一条差量：before_grams/after_grams/eaten_grams 齐全且 grams=eaten_grams，禁止饭前饭后各一条。
 """.trimIndent()
 
     /**
