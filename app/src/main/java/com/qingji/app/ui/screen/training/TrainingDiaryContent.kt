@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.data.local.TrainingSeed
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.WorkoutExercise
 import com.qingji.app.data.local.entity.WorkoutSession
@@ -136,6 +137,11 @@ fun TrainingDiaryContent(
 ) {
     val sessions by vm.sessions.collectAsState()
     val allExercises by vm.allWorkoutExercises.collectAsState()
+    // 分类标签取数：复用动作库流（种子 + 自定义），按 exerciseUuid 查 category，不改数据库
+    val libraryExercises by vm.exercises.collectAsState()
+    val categoryByExerciseUuid = remember(libraryExercises) {
+        libraryExercises.associate { it.uuid to it.category }
+    }
     // B1.1：历史展示的统一数据源（力量 + 有氧 + HIIT/柔韧/其他）
     val allItems by vm.allSessionItems.collectAsState()
     val unit by vm.unit.collectAsState()
@@ -263,6 +269,7 @@ fun TrainingDiaryContent(
                     activeDate = activeDate,
                     sessions = sessions,
                     exercisesBySession = bySession,
+                    categoryByExerciseUuid = categoryByExerciseUuid,
                     onSelectDate = { pickDate(it); onMonthChange(YearMonth.from(it)) }
                 )
             } else {
@@ -324,6 +331,7 @@ fun TrainingDiaryContent(
                             SessionRow(
                                 session = s,
                                 exercises = bySession[s.uuid].orEmpty(),
+                                categoryByExerciseUuid = categoryByExerciseUuid,
                                 extraItems = byItemSession[s.uuid].orEmpty()
                                     .filter { it !is com.qingji.app.domain.WorkoutItem.Strength },
                                 unit = unit,
@@ -524,11 +532,42 @@ fun TrainingDiaryContent(
     }
 }
 
-/** 周视图训练标签：限长截断，最多 2 个，超出 +N。 */
+/**
+ * 标签限长兜底：限长截断，最多 2 个，超出 +N。
+ * 分类标签本身只有 4 字（背部训练等），限长只作兜底；英文在展示层走 s() 短词，不经这里截断。
+ */
 internal fun weekTrainingLabels(raw: List<String>): List<String> {
     val cleaned = raw.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         .map { if (it.length > 6) it.take(6) + "…" else it }
     return if (cleaned.size <= 2) cleaned else cleaned.take(2) + "+${cleaned.size - 2}"
+}
+
+/**
+ * 训练分类标签（2026-12-16 mulin 口径）：不是给动作库贴标签，而是训练后按
+ * 当天/该次训练动作在动作库里的分类自动给那次训练打标签，如背部动作多标「背部训练」；
+ * 动作库标了分类就按分类来，不拿训练备注和动作名当标签。
+ * [categories] 与动作同序（通过 exerciseUuid 查动作库 category，种子 + 自定义同表）；
+ * 查不到分类的动作（老记录/动作已删）传空串或未知值，不产生标签；
+ * 有训练但全查不到时兜底「力量训练」。
+ * 去重后按该分类当天动作数降序、同数按首次出现，最多 2 个、超出 +N。
+ * 返回中文标签，展示层再走 s() 翻译成英文短词。
+ */
+internal fun trainingCategoryLabels(
+    categories: List<String>,
+    hasTraining: Boolean = false
+): List<String> {
+    val labelByCategory = TrainingSeed.CATEGORY_LABELS.toMap()
+    val counts = LinkedHashMap<String, Int>()
+    categories.forEach { category ->
+        if (category in labelByCategory) {
+            counts[category] = (counts[category] ?: 0) + 1
+        }
+    }
+    // LinkedHashMap 保留首次出现序，sortedByDescending 为稳定排序，同数保持首次出现序
+    val ordered = counts.entries.sortedByDescending { it.value }
+        .map { labelByCategory.getValue(it.key) + "训练" }
+    if (ordered.isEmpty()) return if (hasTraining) listOf("力量训练") else emptyList()
+    return weekTrainingLabels(ordered)
 }
 
 @Composable
@@ -536,6 +575,7 @@ private fun TrainingWeekCard(
     activeDate: java.time.LocalDate,
     sessions: List<WorkoutSession>,
     exercisesBySession: Map<String, List<WorkoutExercise>>,
+    categoryByExerciseUuid: Map<String, String>,
     onSelectDate: (java.time.LocalDate) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -582,10 +622,15 @@ private fun TrainingWeekCard(
         Row(modifier = Modifier.fillMaxWidth()) {
             weekDates.forEach { date ->
                 val daySessions = sessions.filter { it.date == date }
-                val labels = weekTrainingLabels(daySessions.flatMap { session ->
-                    listOfNotNull(session.note.takeIf { it.isNotBlank() }) +
-                        exercisesBySession[session.uuid].orEmpty().map { it.exerciseNameSnapshot }
-                }.ifEmpty { if (daySessions.isNotEmpty()) listOf(s("力量训练")) else emptyList() })
+                // 标签按当天动作的分类自动打（如背部动作多标「背部训练」），
+                // 不拿训练备注和动作名当标签；查不到分类的动作不产生标签。
+                val labels = trainingCategoryLabels(
+                    categories = daySessions.flatMap { session ->
+                        exercisesBySession[session.uuid].orEmpty()
+                            .map { categoryByExerciseUuid[it.exerciseUuid].orEmpty() }
+                    },
+                    hasTraining = daySessions.isNotEmpty()
+                )
                 val dayKcal = ledger.filter { it.date == date }.sumOf { it.caloriesGross }
                 val dayMinutes = daySessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
                 Column(
@@ -607,7 +652,7 @@ private fun TrainingWeekCard(
                             modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp))
                                 .background(QingJiGreenLight).padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
-                            Text(label, fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                            Text(s(label), fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
                         }
                     }
                 }
@@ -620,6 +665,7 @@ private fun TrainingWeekCard(
 private fun SessionRow(
     session: WorkoutSession,
     exercises: List<WorkoutExercise>,
+    categoryByExerciseUuid: Map<String, String> = emptyMap(),
     extraItems: List<com.qingji.app.domain.WorkoutItem> = emptyList(),
     unit: String,
     onDetail: () -> Unit,
@@ -661,6 +707,27 @@ private fun SessionRow(
                 )
                 Text(metaParts.joinToString(" · "),
                     fontSize = TextSizes.Tiny, color = TextSecondary)
+                // 分类标签：与周视图同一口径，按该次训练动作的分类自动打；
+                // 放在标题/meta 下方一小行，不挤动作图和组数。
+                val categoryLabels = trainingCategoryLabels(
+                    categories = exercises.map { categoryByExerciseUuid[it.exerciseUuid].orEmpty() },
+                    hasTraining = exercises.isNotEmpty()
+                )
+                if (categoryLabels.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        categoryLabels.forEach { label ->
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .background(QingJiGreenLight)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text(s(label), fontSize = TextSizes.Tiny,
+                                    color = QingJiGreen, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
             Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clickable { onDetail() }.padding(6.dp))
