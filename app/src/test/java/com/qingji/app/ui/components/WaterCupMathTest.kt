@@ -206,7 +206,10 @@ class WaterCupMathTest {
         }
         val lengths = ticks.map { it.endX - it.startX }
         assertTrue(lengths.all { kotlin.math.abs(it - lengths.first()) < 0.01f })
-        assertEquals(ticks.map { it.startX }.distinct().size, 1)
+        // 梯形斜壁：刻度起点随高度贴左壁，越靠下越靠中
+        ticks.forEach { tick ->
+            assertEquals(geometry.centerX - cupHalfAt(geometry, tick.y) + geometry.stroke * 2.2f, tick.startX, 0.01f)
+        }
     }
 
     @Test
