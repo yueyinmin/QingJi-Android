@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.remote.ImageRecorder
 import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.ui.components.InAppVoiceRecognizer
+import com.qingji.app.ui.components.ProviderVoiceRecorder
 import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import com.qingji.app.ui.components.systemVoiceIntent
@@ -201,34 +202,66 @@ fun AiChatScreen(
         }
     }
 
+    var voiceRecorder by remember { mutableStateOf<ProviderVoiceRecorder?>(null) }
+    var isTranscribingVoice by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { voiceRecorder?.destroy() } }
+
+    fun transcribeVoice(wav: ByteArray) {
+        isTranscribingVoice = true
+        voiceHint = sNow("转写中…")
+        pickScope.launch {
+            runCatching {
+                com.qingji.app.data.repository.QingJiRepository(appContext)
+                    .transcribeSpeech(wav)
+            }.onSuccess { text ->
+                voiceHint = null
+                vm.onVoiceResult(text)
+            }.onFailure { e ->
+                com.qingji.app.util.AppErrorLog.record(
+                    appContext, "语音识别/服务商转写", e.message, e
+                )
+                voiceHint = e.message ?: sNow("语音转写失败，请手动输入")
+            }
+            isTranscribingVoice = false
+        }
+    }
+
+    fun toggleProviderVoice() {
+        if (isTranscribingVoice) return
+        val existing = voiceRecorder
+        if (existing != null && existing.isRecording) {
+            existing.stop()?.let { transcribeVoice(it) }
+            return
+        }
+        val recorder = ProviderVoiceRecorder(
+            onAutoStop = { wav -> transcribeVoice(wav) },
+            onError = { msg ->
+                voiceHint = sNow(msg)
+                runCatching { voiceLauncher.launch(systemVoiceIntent(sNow("说出你想问的，识别后可修改"))) }
+            }
+        )
+        voiceRecorder = recorder
+        if (recorder.start()) voiceHint = sNow("● 正在录音，再点一下结束")
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startInAppVoice()
+        if (granted) toggleProviderVoice()
         else voiceHint = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
     }
 
     fun startVoice() {
-        voiceHint = sNow("正在打开语音识别…")
-        runCatching { voiceLauncher.launch(systemVoiceIntent(sNow("说出你想问的，识别后可修改"))) }
-            .onFailure {
-                // 没有系统识别界面不等于没有识别服务：先走应用内兜底，
-                // 麦克风权限按需申请（先说明用途，与语音记录页一致）。
-                if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    startInAppVoice()
-                } else {
-                    voiceHint = null
-                    showMicRationale = true
-                }
-            }
+        // 语音走用户配置的 AI 服务商转写；系统语音只在录音启动失败时兜底。
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) toggleProviderVoice() else showMicRationale = true
     }
 
     if (showMicRationale) {
         PermissionRationaleDialog(
             title = "用麦克风说一句",
-            body = "只在你点录音按钮说话时用麦克风，由手机系统转成文字，轻记不保存录音。不授权也可以直接在下面手打，效果一样。",
+            body = "只在你点录音按钮说话时用麦克风，录音发给你配置的 AI 服务商转成文字，轻记不保存录音。不授权也可以直接在下面手打，效果一样。",
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false

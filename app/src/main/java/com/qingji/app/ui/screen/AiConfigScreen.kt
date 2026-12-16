@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.capabilities
+import com.qingji.app.data.local.entity.classifyModel
 import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.ExportLogButton
@@ -75,24 +77,48 @@ private data class Preset(
     val baseUrl: String,
     val model: String,
     val visionModel: String = "",
+    val speechModel: String = "",
     val hint: String = ""
 )
 
 private val presets = listOf(
+    // 能力口径：全模态=同模型吃文本+图片+音频；文本+识图只是多模态，
+    // 语音另走服务商转写模型/端点。预设语音模型与 classifyModel 默认一致。
     Preset(
         "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash", "deepseek-flash",
-        hint = "deepseek-flash 原生多模态，文本和识图用同一个模型即可"
+        hint = "deepseek-flash 文本+识图（非全模态）；语音走 DeepSeek 转写接口，无需填语音模型"
     ),
-    Preset("通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-vl-plus"),
-    Preset("Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "moonshot-v1-8k-vision-preview"),
+    Preset(
+        "通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-vl-plus",
+        speechModel = "qwen3-asr-flash",
+        hint = "qwen-plus 纯文本、qwen-vl-plus 识图，均非全模态；语音用 qwen3-asr-flash 转写。" +
+            "换 qwen3-omni-flash 才是全模态"
+    ),
+    Preset(
+        "Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "moonshot-v1-8k-vision-preview",
+        hint = "Kimi 托管 API 无语音转写接口（非全模态），语音输入会兜底系统语音/手打"
+    ),
     Preset(
         "智谱", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", "glm-5.3-flash",
-        hint = "glm-5.3-flash 原生多模态，文本和识图用同一个模型即可；" +
+        speechModel = "glm-asr-2512",
+        hint = "glm-5.3-flash 文本+识图（非全模态），语音用 glm-asr-2512 转写；" +
             "想省钱识图可把视觉模型改成 glm-4v-flash（免费但估算较粗）"
     ),
-    Preset("硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2-VL-7B-Instruct"),
-    Preset("豆包", "https://ark.cn-beijing.volces.com/api/v3", ""),
-    Preset("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "gpt-4o-mini"),
+    Preset(
+        "硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2-VL-7B-Instruct",
+        speechModel = "FunAudioLLM/SenseVoiceSmall",
+        hint = "文本/识图为两个模型（非全模态），语音用 SenseVoiceSmall 转写"
+    ),
+    Preset(
+        "豆包", "https://ark.cn-beijing.volces.com/api/v3", "",
+        speechModel = "doubao-seed-2-0-lite",
+        hint = "豆包需在火山方舟开通模型后填模型名；doubao-seed-2-0-lite 支持文本+图片+音频（全模态），语音直接用它"
+    ),
+    Preset(
+        "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "gpt-4o-mini",
+        speechModel = "gpt-4o-mini-transcribe",
+        hint = "gpt-4o-mini 文本+识图（非全模态），语音用 gpt-4o-mini-transcribe 转写"
+    ),
     Preset("自定义", "", "")
 )
 
@@ -135,6 +161,7 @@ fun AiConfigScreen(
     var baseUrl by remember { mutableStateOf("") }
     var textModel by remember { mutableStateOf("") }
     var visionModel by remember { mutableStateOf("") }
+    var speechModel by remember { mutableStateOf("") }
     var presetHint by remember { mutableStateOf("") }
     var keyInput by remember { mutableStateOf("") }
     var timeout by remember { mutableStateOf("30") }
@@ -161,6 +188,7 @@ fun AiConfigScreen(
         baseUrl = config?.baseUrl.orEmpty()
         textModel = config?.textModel.orEmpty()
         visionModel = config?.visionModel.orEmpty()
+        speechModel = config?.speechModel.orEmpty()
         timeout = (config?.timeoutSec ?: 30).toString()
         dailyLimit = (config?.dailyLimit ?: 100).toString()
         enabled = config?.enabled ?: true
@@ -177,6 +205,7 @@ fun AiConfigScreen(
         baseUrl = baseUrl.trim(),
         textModel = textModel.trim(),
         visionModel = visionModel.trim(),
+        speechModel = speechModel.trim(),
         temperature = editing?.temperature ?: 0.2,
         timeoutSec = timeout.toIntOrNull()?.coerceIn(5, 120) ?: 30,
         dailyLimit = dailyLimit.toIntOrNull()?.coerceIn(1, 10000) ?: 100,
@@ -277,6 +306,8 @@ fun AiConfigScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(sNow("服务商 ") + (providerName(active!!.provider)) + sNow(" · 文本 ") + (active!!.textModel),
                         fontSize = 12.sp, color = TextSecondary)
+                    Text(s(active!!.capabilities().summary),
+                        fontSize = 12.sp, color = TextSecondary)
                     Text(
                         s("识图模型 ") + active!!.effectiveVisionModel().ifBlank { s("未配置") } + " · " +
                             "Key ${if (keyStatus[active!!.id] == true) "已保存" else "未保存"} · " +
@@ -324,6 +355,8 @@ fun AiConfigScreen(
                                 Text("${providerName(c.provider)} · ${c.textModel}" +
                                     " · Key ${if (keyStatus[c.id] == true) "已保存" else "未保存"}" +
                                     " · ${if (c.enabled) "启用" else "停用"}",
+                                    fontSize = 12.sp, color = TextSecondary)
+                                Text(s(c.capabilities().summary),
                                     fontSize = 12.sp, color = TextSecondary)
                                 if (test != null) {
                                     Spacer(Modifier.height(2.dp))
@@ -389,7 +422,8 @@ fun AiConfigScreen(
                                         .clickable {
                                             provider = p.key(); baseUrl = p.baseUrl
                                             if (p.model.isNotBlank()) textModel = p.model
-                                            visionModel = p.visionModel; presetHint = p.hint
+                                            visionModel = p.visionModel
+                                            speechModel = p.speechModel; presetHint = p.hint
                                         }.padding(vertical = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -412,6 +446,13 @@ fun AiConfigScreen(
                     LabeledTextField(label = sNow("视觉模型名（拍照识别用，可留空）"), value = visionModel,
                         onValueChange = { visionModel = it },
                         hint = sNow("留空则用文本模型识图（需原生多模态，如 glm-5.3-flash）；也可填 glm-4v-flash"))
+                    Spacer(Modifier.height(10.dp))
+                    LabeledTextField(label = sNow("语音模型名（语音转文字用，可留空）"), value = speechModel,
+                        onValueChange = { speechModel = it },
+                        hint = sNow("留空按服务商默认（如 glm-asr-2512）；全模态模型可直接填它自己"))
+                    Spacer(Modifier.height(6.dp))
+                    Text(s(classifyModel(provider, textModel, visionModel, speechModel).summary),
+                        fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
                         label = if (hasKeyInForm) sNow("API Key（已保存，留空表示不改）") else "API Key",

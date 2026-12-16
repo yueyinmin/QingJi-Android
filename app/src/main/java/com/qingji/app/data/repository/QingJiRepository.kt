@@ -1507,6 +1507,18 @@ class QingJiRepository(
     }
 
     /**
+     * 语音转写走用户配置的 AI 服务商（录音不落盘）。
+     * 与识别共用配置闸门和单日上限；成功记一次 ai 调用。
+     */
+    suspend fun transcribeSpeech(wav: ByteArray): String {
+        val config = ensureAiAvailable(AppClock.today())
+        val key = getActiveApiKey()
+        val text = com.qingji.app.data.remote.ai.SpeechTranscriber.transcribe(config, key, wav)
+        recordAiCall(AppClock.today())
+        return text
+    }
+
+    /**
      * v3.4.0：把用户在确认页改过的名字记下来，下次识别到同样的 AI 原名自动套用。
      * 存的是 DataStore 里一个字符串，不建表、不升 Room 版本。
      */

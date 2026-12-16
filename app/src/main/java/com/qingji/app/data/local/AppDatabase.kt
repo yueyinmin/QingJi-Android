@@ -263,7 +263,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 32
+        const val SCHEMA_VERSION = 33
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -601,7 +601,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_28_29,
                 MIGRATION_29_30,
                 MIGRATION_30_31,
-                MIGRATION_31_32
+                MIGRATION_31_32,
+                MIGRATION_32_33
             )
         }
 
@@ -1351,6 +1352,15 @@ abstract class AppDatabase : RoomDatabase() {
                         "`note` TEXT NOT NULL DEFAULT '', " +
                         "`createdAt` INTEGER NOT NULL DEFAULT 0, " +
                         "`updatedAt` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`date`))"
+                )
+            }
+        }
+
+        /** 32 → 33：ai_config 增加 speechModel（语音转写模型，空=服务商默认）。 */
+        internal val MIGRATION_32_33 = object : Migration(32, 33) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `ai_config` ADD COLUMN `speechModel` TEXT NOT NULL DEFAULT ''"
                 )
             }
         }

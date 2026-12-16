@@ -505,6 +505,7 @@ class BackupManager(
             put("baseUrl", c.baseUrl)
             put("textModel", c.textModel)
             put("visionModel", c.visionModel)
+            put("speechModel", c.speechModel)
             put("temperature", c.temperature)
             put("timeoutSec", c.timeoutSec)
             put("dailyLimit", c.dailyLimit)

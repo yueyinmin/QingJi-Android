@@ -196,7 +196,8 @@ fun normalizeModelName(raw: String): String {
 fun looksMultimodalModel(raw: String): Boolean {
     val name = normalizeModelName(raw).lowercase()
     return listOf(
-        "glm-5.3-flash", "glm-4v", "qwen-vl", "qwen2-vl", "qwen2.5-vl",
+        "deepseek-flash", "glm-5.3-flash", "glm-4v", "qwen-vl", "qwen2-vl", "qwen2.5-vl",
+        "omni", "seed-2-0-lite", "seed-2-1-lite", "seed-2-2",
         "gpt-4o", "gpt-4.1", "gemini", "claude", "vision", "-vl", "vl-",
         "multimodal", "pixtral", "llava"
     ).any { name.contains(it) }
@@ -235,6 +236,7 @@ data class AiConfig(
     val baseUrl: String = "",            // 例如 https://api.deepseek.com/v1
     val textModel: String = "",          // 纯文字识别用的模型名
     val visionModel: String = "",        // 图片识别用的模型名
+    @androidx.room.ColumnInfo(defaultValue = "") val speechModel: String = "", // 语音转写模型名，空=按服务商默认
     val temperature: Double = 0.2,
     val timeoutSec: Int = 30,
     val dailyLimit: Int = 100,           // 单日调用上限，防止费用失控
