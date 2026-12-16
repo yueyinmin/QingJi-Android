@@ -85,6 +85,11 @@ class InAppCameraTest {
         assertTrue(screen.contains("ScanMode.BEFORE_AFTER"))
         assertTrue(screen.contains("ScanMode.BARCODE"))
         assertTrue(screen.contains("photos.removeAt(index)"))
+        // 回归：已拍 2 张时长说明把托盘右侧开始识别挤没；说明只留张数并占剩余宽。
+        assertTrue(screen.contains("s(\"已拍 \") + photos.size + s(\" 张\")"))
+        assertTrue(!screen.contains("还可拍"))
+        assertTrue(!screen.contains("多角度或每道菜一张都行"))
+        assertTrue(screen.contains("modifier = Modifier.weight(1f)"))
         assertTrue(screen.contains("vm.submitImageTask("))
         val builder = read("src/main/java/com/qingji/app/domain/RecognitionRequestBuilder.kt")
         assertTrue(builder.contains("不要把同一道菜在不同照片里重复计数"))

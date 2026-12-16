@@ -652,13 +652,15 @@ fun ImageRecordScreen(
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 if (scanMode == ScanMode.PHOTO) {
+                                    // 说明只留张数并占满剩余宽，右侧开始识别不被长文案挤出托盘。
                                     Text(
-                                        s("已拍 ") + photos.size + s(" 张 · 还可拍 ") +
-                                            (InAppCameraRules.MAX_SCAN_PHOTOS - photos.size) + s(" 张 · 多角度或每道菜一张都行"),
-                                        color = Color.White, fontSize = 12.sp
+                                        s("已拍 ") + photos.size + s(" 张"),
+                                        color = Color.White, fontSize = 12.sp, maxLines = 1,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                } else {
+                                    Spacer(Modifier.weight(1f))
                                 }
-                                Spacer(Modifier.weight(1f))
                                 val canStart = photos.isNotEmpty() && pendingPhotos == 0 &&
                                     (scanMode != ScanMode.BEFORE_AFTER || photos.size >= 2)
                                 Box(
@@ -672,7 +674,8 @@ fun ImageRecordScreen(
                                 ) {
                                     Text(
                                         if (pendingPhotos > 0) s("处理中…") else s("开始识别"),
-                                        color = QingJiGreenDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                                        color = QingJiGreenDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1, softWrap = false
                                     )
                                 }
                             }
