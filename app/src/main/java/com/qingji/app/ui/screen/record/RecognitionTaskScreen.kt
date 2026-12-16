@@ -477,6 +477,17 @@ fun RecognitionTaskScreen(
                         },
                         onClick = { vm.retry(settings, userHint) }
                     )
+                    // 阶段 4：重新拆分入口随结果移到任务页（旧拍照页入口
+                    // 在占位链路下永远不可达，已随死候选区删除）。
+                    if (current.kind == "IMAGE" &&
+                        current.executionStatus == RecognitionTaskStatus.SUCCEEDED
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton(
+                            text = s("多道菜才用：重新拆分"),
+                            onClick = { vm.retry(settings, userHint, reSplit = true) }
+                        )
+                    }
                     if (items.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
