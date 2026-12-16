@@ -678,6 +678,8 @@ private fun AchievementDialog(
 
     com.qingji.app.ui.components.AppBottomSheet(
         title = s("我的成就（") + (unlocked) + "/" + (achievements.size) + "）",
+        // 成就列表可能超屏：限高滚动，不撑满也不藏下半截
+        scrollableContent = true,
         onDismiss = onDismiss
     ) {
         Column {

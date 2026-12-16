@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -73,12 +77,19 @@ fun AppBottomSheet(
     /** 校验失败不关弹窗的场景传 false（例如填错日期要用户改完再关） */
     closeOnConfirm: Boolean = true,
     /**
-     * 是否跳过「半屏」这一档，一打开就展开到内容需要的高度。
-     * 默认 true（2026-12-17）：半屏档会把保存按钮和下半截表单藏起来，
-     * 用户每次都要再上滑一次（如记一组围度）；所有底部弹窗默认全展开，
-     * 内容超屏时靠弹层内滚动，不靠半屏档。特殊场景才显式传 false。
+     * 是否跳过「半屏」这一档。默认 true（2026-12-17 纠正口径）：
+     * 不是所有弹窗都撑满全屏，而是展开到内容需要的高度——
+     * 内容一屏放得下（如记一组围度）就直接全显示，不用再上滑；
+     * 内容超屏时弹层只到屏幕上限，靠弹层内滚动看完（见 scrollableContent），
+     * 不靠半屏档藏下半截。特殊场景才显式传 false。
      */
     skipPartiallyExpanded: Boolean = true,
+    /**
+     * 内容可能超屏且自身没有滚动区时传 true：内容区限高并可上下滑，
+     * 标题与底部主按钮固定不被挤出屏幕。内容自带 LazyColumn/verticalScroll
+     * 的不要传（嵌套滚动会测高无限）；一屏放得下的短内容也不用传。
+     */
+    scrollableContent: Boolean = false,
     /** 紧凑形态（份量抽屉）：标题与副标题一行、间距收紧、保存按钮做薄。 */
     compact: Boolean = false,
     onDismiss: () -> Unit,
@@ -142,7 +153,20 @@ fun AppBottomSheet(
                 }
             }
             Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
-            content()
+            if (scrollableContent) {
+                // 超屏内容：限高滚动，短内容仍按实际高度展开、不撑满
+                val maxContentHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxContentHeight)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
             if (confirmText != null && onConfirm != null) {
                 Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
                 Box(

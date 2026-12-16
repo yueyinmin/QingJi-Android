@@ -201,6 +201,8 @@ private fun DayDetailSheet(
         },
         confirmText = s("知道了"),
         onConfirm = {},
+        // 当天记录多时可能超屏：限高滚动，知道了按钮固定
+        scrollableContent = true,
         onDismiss = onDismiss
     ) {
         if (checkin == null && urgesOfDay.isEmpty() && remediesOfDay.isEmpty() && deviationPeriods.isEmpty()) {

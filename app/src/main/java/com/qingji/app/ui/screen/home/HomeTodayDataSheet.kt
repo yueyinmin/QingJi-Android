@@ -128,6 +128,8 @@ fun HomeTodayDataSheet(
     AppBottomSheet(
         title = s("今日数据"),
         subtitle = dateText,
+        // 今日数据多段列表可能超屏：限高滚动
+        scrollableContent = true,
         onDismiss = onDismiss
     ) {
         // ---------- A 热量预算 ----------

@@ -586,6 +586,8 @@ fun HomeScreen(
             title = s("今日饮水"),
             subtitle = s("水和饮食一样，记了才有趋势"),
             confirmText = s("知道了"),
+            // 逐笔饮水多时可能超屏：限高滚动
+            scrollableContent = true,
             onDismiss = { showCupDetail = false }
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
