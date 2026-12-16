@@ -146,7 +146,7 @@ class HomeDualModeTest {
         assertTrue(home.contains("selectedDate = state.date"))
         assertFalse(sheet.contains("LocalDate.now()"))
         assertTrue(sheet.contains("fullDateLabel(selectedDate)"))
-        assertTrue(sheet.contains("weekStart = selectedDate.with(java.time.DayOfWeek.MONDAY)"))
+        assertTrue(sheet.contains("WeekStart.weekStart("))
     }
 
     @Test
