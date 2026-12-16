@@ -666,9 +666,18 @@ private fun SessionRow(
                 modifier = Modifier.clickable { onDetail() }.padding(6.dp))
         }
         // 动作内容直接展示：按 orderInSession 原始顺序（DAO 已排序），快照名，逐组准确渲染。
+        // 每条带具体动作图：复用明细弹层同款 TrainingExerciseThumbnail（无图首字兜底）。
         exercises.forEach { item ->
             val sets = TrainingMath.decodeSets(item.setsJson)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.qingji.app.ui.components.TrainingExerciseThumbnail(
+                    exerciseUuid = item.exerciseUuid,
+                    fallbackName = item.exerciseNameSnapshot.ifBlank { s("未命名动作") },
+                    size = 40.dp
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
             Text(item.exerciseNameSnapshot.ifBlank { s("未命名动作") }.let { exerciseSnapshotDisplayName(it) },
                 fontSize = TextSizes.Body, color = TextPrimary)
             if (sets.isNotEmpty()) {
@@ -680,7 +689,7 @@ private fun SessionRow(
                         val shown = if (unit == "lb") TrainingMath.kgToLb(w) else w
                         "%.1f %s × ".format(shown, unit)
                     } else ""
-                    Text("  $weightText" + sets.size + setsUnit() + " × " + sets.first().reps + repsUnit(),
+                    Text("$weightText" + sets.size + setsUnit() + " × " + sets.first().reps + repsUnit(),
                         fontSize = TextSizes.Tiny, color = TextSecondary)
                 } else {
                     sets.forEachIndexed { i, set ->
@@ -693,9 +702,11 @@ private fun SessionRow(
                     }
                 }
             }
+                }
+            }
         }
         extraItems.sortedBy { it.order }.forEach { item ->
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             val label = when (item) {
                 is com.qingji.app.domain.WorkoutItem.Cardio -> s("有氧")
                 is com.qingji.app.domain.WorkoutItem.Hiit -> "HIIT"
@@ -716,8 +727,17 @@ private fun SessionRow(
                     if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else ""
                 else -> ""
             }
-            Text(if (sub.isBlank()) "$label · ${item.name}" else "$label · ${item.name} · $sub",
-                fontSize = TextSizes.Tiny, color = TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.qingji.app.ui.components.TrainingExerciseThumbnail(
+                    exerciseUuid = item.exerciseUuid,
+                    fallbackName = item.name,
+                    size = 40.dp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(if (sub.isBlank()) "$label · ${item.name}" else "$label · ${item.name} · $sub",
+                    fontSize = TextSizes.Body, color = TextPrimary,
+                    modifier = Modifier.weight(1f))
+            }
         }
         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
             var menuOpen by remember { mutableStateOf(false) }
