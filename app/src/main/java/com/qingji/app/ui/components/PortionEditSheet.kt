@@ -71,7 +71,9 @@ fun PortionEditSheet(
 
     AppBottomSheet(
         title = s("调整份量"),
-        subtitle = title,
+        // 标题与食物信息并一行：食物名 · 每X约N克（副标题不再单独占行）
+        subtitle = title + " · " + s("每") + s(unitLabel) + s("约 ") + fmt(perUnit) + s(" 克"),
+        compact = true,
         confirmText = s("保存"),
         confirmEnabled = grams > 0,
         skipPartiallyExpanded = true,
@@ -80,11 +82,6 @@ fun PortionEditSheet(
     ) {
         Column {
             extraContent()
-            Text(
-                text = s("每") + s(unitLabel) + s("约 ") + fmt(perUnit) + s(" 克"),
-                fontSize = 12.sp, color = TextSecondary
-            )
-            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(PageBackground).padding(4.dp),
@@ -95,7 +92,7 @@ fun PortionEditSheet(
                         modifier = Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
                             .background(if (byUnit == isUnit) QingJiGreen else Color.Transparent)
                             .clickable { byUnit = isUnit }
-                            .padding(vertical = 9.dp),
+                            .padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -106,7 +103,7 @@ fun PortionEditSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             if (byUnit) {
                 NumericKeypadInput(
                     value = fmt(PortionRules.countForGrams(grams, perUnit)),
@@ -124,7 +121,7 @@ fun PortionEditSheet(
                     unit = s("克"), min = 1.0, max = 3000.0, step = 10.0, decimals = 1
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             val kcalText = if (kcalAtInitial > 0 && initialGrams > 0) {
                 s("约 ") + (kcalAtInitial * grams / initialGrams).toInt() + s(" 千卡 · ")
             } else ""

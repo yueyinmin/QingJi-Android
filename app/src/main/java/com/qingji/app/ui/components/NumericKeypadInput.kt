@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -30,9 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
-import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
-import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -148,11 +147,11 @@ private fun NumericKeypadInputImpl(
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         // ---------- 数量显示区：−  数字+单位  + ----------
+        // 步进区不铺大青色块：只留 − 数值 +，数值居中（份量抽屉预览确认形态）。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(QingJiGreenLight, RoundedCornerShape(Dimens.ItemCorner))
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -161,14 +160,14 @@ private fun NumericKeypadInputImpl(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (state.isEditing) CardWhite else Color.Transparent)
+                    .background(if (state.isEditing) QingJiGreenLight else Color.Transparent)
                     .pressable { onStateChange(state.beginEdit()) }
                     .padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = state.text.ifEmpty { "0" },
-                        fontSize = 34.sp,
+                        fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         color = QingJiGreenDark
                     )
@@ -184,9 +183,9 @@ private fun NumericKeypadInputImpl(
             KeypadSymbolButton(text = "+") { onStateChange(state.applyDelta(step)) }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // ---------- 三列四行数字键盘 ----------
+        // ---------- 三列四行数字键盘：灰色键面保留，键高压矮、间距收紧 ----------
         val keys = listOf(
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
@@ -196,7 +195,7 @@ private fun NumericKeypadInputImpl(
         keys.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 row.forEach { key ->
                     Box(modifier = Modifier.weight(1f)) {
@@ -204,8 +203,8 @@ private fun NumericKeypadInputImpl(
                             "back" -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
-                                    .background(QingJiGreenLight, RoundedCornerShape(12.dp))
+                                    .height(44.dp)
+                                    .background(PageBackground, RoundedCornerShape(10.dp))
                                     .pressable { onStateChange(state.onBackspace()) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -213,26 +212,26 @@ private fun NumericKeypadInputImpl(
                                     Icons.AutoMirrored.Filled.Backspace,
                                     contentDescription = "退格",
                                     tint = TextPrimary,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             "." -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
-                                    .background(QingJiGreenLight, RoundedCornerShape(12.dp))
+                                    .height(44.dp)
+                                    .background(PageBackground, RoundedCornerShape(10.dp))
                                     .pressable { onStateChange(state.onDot()) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("·", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text("·", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                             }
                             else -> Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(50.dp)
+                                    .height(44.dp)
                                     // 按键区分度：原 CardWhite 白底贴白抽屉，只剩数字浮着。
                                     // 无边界设计：靠底色区分，不描边。
-                                    .background(PageBackground, RoundedCornerShape(12.dp))
+                                    .background(PageBackground, RoundedCornerShape(10.dp))
                                     .pressable {
                                         // 还没进入编辑时，第一下按数字也按「替换」处理
                                         val effective = if (state.isEditing) state else state.beginEdit()
@@ -240,13 +239,13 @@ private fun NumericKeypadInputImpl(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(key, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(key, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                             }
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
@@ -255,8 +254,8 @@ private fun NumericKeypadInputImpl(
 private fun KeypadSymbolButton(text: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .background(CardWhite, RoundedCornerShape(10.dp))
+            .size(36.dp)
+            .background(PageBackground, CircleShape)
             .pressable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

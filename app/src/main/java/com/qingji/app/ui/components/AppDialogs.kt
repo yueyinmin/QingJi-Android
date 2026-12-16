@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.DangerRed
@@ -76,6 +79,8 @@ fun AppBottomSheet(
      * 轻断食设置等普通弹层保持默认 false，行为不变。
      */
     skipPartiallyExpanded: Boolean = false,
+    /** 紧凑形态（份量抽屉）：标题与副标题一行、间距收紧、保存按钮做薄。 */
+    compact: Boolean = false,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -102,22 +107,44 @@ fun AppBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp)
+                .padding(bottom = if (compact) 16.dp else 28.dp)
         ) {
-            Text(
-                text = com.qingji.app.ui.i18n.s(title),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(text = com.qingji.app.ui.i18n.s(subtitle), fontSize = 12.sp, color = TextSecondary)
+            if (compact && !subtitle.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = com.qingji.app.ui.i18n.s(title),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = com.qingji.app.ui.i18n.s(subtitle),
+                        fontSize = 12.sp, color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = com.qingji.app.ui.i18n.s(title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(text = com.qingji.app.ui.i18n.s(subtitle), fontSize = 12.sp, color = TextSecondary)
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
             content()
             if (confirmText != null && onConfirm != null) {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -127,7 +154,7 @@ fun AppBottomSheet(
                             onConfirm()
                             if (closeOnConfirm) onDismiss()
                         }
-                        .padding(vertical = 13.dp),
+                        .padding(vertical = if (compact) 10.dp else 13.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

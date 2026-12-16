@@ -238,8 +238,10 @@ class InAppCameraTest {
         fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val keypad = read("src/main/java/com/qingji/app/ui/components/NumericKeypadInput.kt")
         // 回归：按键 CardWhite 白底贴白抽屉，只剩数字浮着；无边界靠底色区分。
-        assertTrue(keypad.contains("background(PageBackground, RoundedCornerShape(12.dp))"))
-        assertTrue(keypad.contains("background(QingJiGreenLight, RoundedCornerShape(12.dp))"))
+        assertTrue(keypad.contains("background(PageBackground, RoundedCornerShape(10.dp))"))
+        // 份量抽屉形态：灰色键面保留、键高压矮、步进区不铺大青色块
+        assertTrue(keypad.contains(".height(44.dp)"))
+        assertTrue(!keypad.contains("background(QingJiGreenLight, RoundedCornerShape(Dimens.ItemCorner))"))
         assertTrue(!keypad.contains(".border("))
         // 回归：String 版每次重组新建 state，每位都被当全选首位替换，只能输 1-9。
         assertTrue(keypad.contains("var inner by remember"))
