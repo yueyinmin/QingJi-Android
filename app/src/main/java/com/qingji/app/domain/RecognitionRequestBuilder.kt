@@ -41,6 +41,28 @@ object RecognitionRequestBuilder {
         }
     }
 
+    /**
+     * 任务页只有一个「补充说明」入口：旧任务的 settings.note（相机抽屉的
+     * 特殊说明）与 userHint（补充一句）合并回显，相同内容只留一份，
+     * 重新识别时统一走 userHint，避免同一句话在提示词里出现两次。
+     */
+    fun mergeNote(note: String, userHint: String): String =
+        listOf(note.trim(), userHint.trim())
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString("；")
+
+    /** 快捷词点一下填入补充说明，再点一次移除；填入后仍可手改。 */
+    fun toggleQuickWord(note: String, word: String): String {
+        val current = note.trim()
+        if (!current.contains(word)) {
+            return if (current.isBlank()) word else "$current、$word"
+        }
+        return current.replace(word, "")
+            .replace(Regex("[、，,；;]{2,}"), "、")
+            .trim('、', '，', ',', '；', ';', ' ')
+    }
+
     data class Context(
         val taskId: String,
         val date: String,

@@ -1,5 +1,6 @@
 package com.qingji.app.data.recognition
 
+import com.qingji.app.domain.RecognitionRequestBuilder
 import com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -95,6 +96,42 @@ class RecognitionTaskFilesTest {
         assertTrue(taskScreen.contains("current.textInput"))
         val homeCards = source("ui/screen/HomeCards.kt")
         assertTrue(homeCards.contains("task.inputSummary"))
+    }
+
+    @Test
+    fun mergedNoteKeepsBothLegacyEntriesOnce() {
+        // 任务页只留一个补充说明：旧特殊说明与补充一句合并，相同内容不重复
+        assertEquals(
+            "不吃配菜；上面是鸡肉",
+            RecognitionRequestBuilder.mergeNote("不吃配菜", "上面是鸡肉")
+        )
+        assertEquals("不吃配菜", RecognitionRequestBuilder.mergeNote("不吃配菜", "不吃配菜"))
+        assertEquals("上面是鸡肉", RecognitionRequestBuilder.mergeNote("", "上面是鸡肉"))
+        assertEquals("", RecognitionRequestBuilder.mergeNote(" ", ""))
+        // 快捷词点一下填入、再点移除，填入后可手改
+        assertEquals("不吃配菜", RecognitionRequestBuilder.toggleQuickWord("", "不吃配菜"))
+        assertEquals(
+            "少饭、不吃配菜",
+            RecognitionRequestBuilder.toggleQuickWord("少饭", "不吃配菜")
+        )
+        assertEquals("少饭", RecognitionRequestBuilder.toggleQuickWord("少饭、不吃配菜", "不吃配菜"))
+        assertEquals("", RecognitionRequestBuilder.toggleQuickWord("不吃配菜", "不吃配菜"))
+    }
+
+    @Test
+    fun taskScreenSettingsLiveInSheetWithSingleNoteEntry() {
+        val taskScreen = source("ui/screen/record/RecognitionTaskScreen.kt")
+        assertTrue(taskScreen.contains("RecognitionSettingsSheet"))
+        assertTrue(taskScreen.contains("ModalBottomSheet"))
+        assertTrue(taskScreen.contains("补充说明（可选）"))
+        // 两个旧文字入口不再同时出现；烹饪/酱料各只渲染一次
+        assertFalse(taskScreen.contains("特殊说明（可选）"))
+        assertFalse(taskScreen.contains("补充一句（可选）"))
+        assertEquals(1, taskScreen.split("s(\"烹饪方式\")").size - 1)
+        assertEquals(1, taskScreen.split("s(\"是否添加酱料\")").size - 1)
+        // 重新拆分降为次要文字入口，不再是整宽 SecondaryButton
+        assertTrue(taskScreen.contains("多道菜才用：重新拆分"))
+        assertFalse(taskScreen.contains("SecondaryButton(\n                            text = s(\"多道菜才用：重新拆分\")"))
     }
 
     private fun source(relative: String): String {
