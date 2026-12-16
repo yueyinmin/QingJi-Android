@@ -217,4 +217,22 @@ class VoiceRecognitionAvailabilityTest {
         assertTrue("应用内 SpeechRecognizer 需要 RECORD_AUDIO，删声明语音直接失败",
             "android.permission.RECORD_AUDIO" in manifest)
     }
+
+    @Test
+    fun `监听器onError不得裸调用自己 防StackOverflow递归`() {
+        // RecognitionListener.onError(Int) 成员函数遮蔽构造参数 onError，
+        // 裸写 onError(error) 是递归调用自己，真机崩溃堆栈全是同一行。
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue(
+            "终局错误必须回调外层 onError",
+            "this@InAppVoiceRecognizer.onError(error)" in helper
+        )
+        assertFalse(
+            "不得在监听器内裸写 onError(error)（递归自己）",
+            Regex("""(?m)^\s+onError\(error\)\s*$""").containsMatchIn(helper)
+        )
+    }
 }

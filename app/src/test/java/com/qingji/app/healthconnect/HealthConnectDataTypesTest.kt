@@ -49,10 +49,10 @@ class HealthConnectDataTypesTest {
     }
 
     @Test
-    fun `权限映射覆盖读写且能反查数据类型`() {
+    fun `权限映射只认读权限 写权限不能算可读`() {
         val mapping = HealthConnectDataTypes.permissionToType()
         assertTrue(mapping.values.contains(HealthConnectDataTypes.STEPS))
-        assertTrue(mapping.keys.any { it.contains("WRITE") })
+        assertTrue("写权限不得映射成可读类型，否则只授写没授读时同步反复读运动抛 SecurityException 刷日志", mapping.keys.none { it.contains("WRITE") })
         assertTrue(HealthConnectDataTypes.allPermissions().isNotEmpty())
     }
 }

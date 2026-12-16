@@ -333,7 +333,10 @@ class InAppVoiceRecognizer(
                 tryNextOrUnavailable(error)
             } else {
                 active = false
-                onError(error)
+                // 必须限定外层回调：监听器自身的 onError(Int) 成员函数会遮蔽
+                // 构造参数 onError，裸写 onError(error) 是在递归调用自己，
+                // 真机日志 StackOverflowError 堆栈全是同一行 onError。
+                this@InAppVoiceRecognizer.onError(error)
             }
         }
 

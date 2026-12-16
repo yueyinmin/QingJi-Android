@@ -124,12 +124,15 @@ object HealthConnectDataTypes {
         }
     }
 
-    fun permissionToType(): Map<String, String> = ALL.flatMap { type ->
-        listOfNotNull(
-            RECORDS[type]?.let { HealthPermission.getReadPermission(it) to type },
-            RECORDS[type]?.takeIf { supportsWrite(type) }
-                ?.let { HealthPermission.getWritePermission(it) to type }
-        )
+    /**
+     * 已授权权限 → 可读数据类型。只映射读权限：写权限绝不能算成可读。
+     * 旧实现把 WRITE_* 也映射到同一类型，用户只授了运动写回、没授运动
+     * 读取时 grantedTypes 仍含 exercise，同步每轮都去读 ExerciseSession，
+     * 系统抛 SecurityException 并反复写错误日志（真机日志 2026-12-16）。
+     * 写权限是否已授走 PermissionManager.hasWrite 单独查原始集合。
+     */
+    fun permissionToType(): Map<String, String> = ALL.mapNotNull { type ->
+        RECORDS[type]?.let { HealthPermission.getReadPermission(it) to type }
     }.toMap()
 
     /** 只写权限（开写回开关时按需申请，不连带读权限）。 */

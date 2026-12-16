@@ -39,6 +39,11 @@ class HealthConnectExerciseImporter(context: Context) {
                         timeRangeFilter = TimeRangeFilter.between(start, end)
                     )
                 ).records
+            } catch (e: SecurityException) {
+                // 权限在查询与读取之间被撤、或只授了写没授读：这是未授权，
+                // 不是故障。每轮自动同步都会走到这里，记错误日志只会刷屏；
+                // 返回「未授予」让同步引擎按部分权限口径处理、不报硬错误。
+                return@withContext ImportResult(0, "未授予运动读取权限")
             } catch (e: Throwable) {
                 com.qingji.app.util.AppErrorLog.record("健康同步/运动导入", e.message, e)
                 return@withContext ImportResult(0, e.message ?: "读取运动记录失败")
