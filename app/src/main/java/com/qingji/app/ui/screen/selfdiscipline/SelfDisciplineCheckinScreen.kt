@@ -3,12 +3,15 @@ package com.qingji.app.ui.screen.selfdiscipline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +78,8 @@ fun SelfDisciplineCheckinScreen(
     var showDateSheet by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf(0) }
+    val totalSteps = if (habit) 2 else 3
 
     // 换日期就重新读那天的记录（没有就清空成默认值）
     LaunchedEffect(goalId, date) {
@@ -146,9 +151,20 @@ fun SelfDisciplineCheckinScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
+            // C 分步填写：主题色进度点 + 步数
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                repeat(totalSteps) { i ->
+                    Box(Modifier.size(if (i == step) 10.dp else 8.dp).clip(RoundedCornerShape(50)).background(if (i <= step) QingJiGreen else QingJiGreenLight))
+                    if (i < totalSteps - 1) Spacer(Modifier.width(6.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text((step + 1).toString() + " / " + totalSteps, fontSize = TextSizes.Tiny, color = TextSecondary)
+            }
+            Spacer(Modifier.height(12.dp))
 
             // 详细打卡
             SectionCard {
+                if (step == 0) {
                 Text(
                     s("今日状态"),
                     fontSize = TextSizes.CardTitle,
@@ -196,9 +212,10 @@ fun SelfDisciplineCheckinScreen(
                     single = true,
                     addLabel = s("新增情绪")
                 )
+                }
+                if (step == 1 && !habit) {
                 Spacer(Modifier.height(16.dp))
 
-                if (!habit) {
                 Text(s("冲动程度（可选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 LevelPicker(
@@ -220,6 +237,8 @@ fun SelfDisciplineCheckinScreen(
                 )
                 Spacer(Modifier.height(16.dp))
 
+                }
+                if (step == totalSteps - 1 && !habit) {
                 Text(s("应对方式（可选，多选）"), fontSize = TextSizes.Body, color = TextPrimary)
                 Spacer(Modifier.height(8.dp))
                 EditableChips(
@@ -231,8 +250,8 @@ fun SelfDisciplineCheckinScreen(
                     addLabel = s("新增应对方式")
                 )
                 Spacer(Modifier.height(16.dp))
-
                 }
+                if (step == totalSteps - 1) {
                 LabeledTextField(
                     label = s("备注（可选）"),
                     value = note,
@@ -241,14 +260,24 @@ fun SelfDisciplineCheckinScreen(
                     singleLine = false,
                     minLines = 3
                 )
+                }
             }
 
             Spacer(Modifier.height(14.dp))
-            PrimaryButton(
-                text = if (saving) s("保存中…") else s("保存打卡"),
-                enabled = !saving,
-                onClick = { save() }
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (step > 0) {
+                    Text(s("上一步"), fontSize = TextSizes.Body, color = QingJiGreen,
+                        modifier = Modifier.clip(RoundedCornerShape(Dimens.ItemCorner)).background(QingJiGreenLight)
+                            .clickable { step-- }.padding(horizontal = 20.dp, vertical = 14.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    PrimaryButton(
+                        text = if (step < totalSteps - 1) s("下一步") else if (saving) s("保存中…") else s("保存打卡"),
+                        enabled = !saving,
+                        onClick = { if (step < totalSteps - 1) step++ else save() }
+                    )
+                }
+            }
 
             if (hasExisting) {
                 Spacer(Modifier.height(10.dp))
