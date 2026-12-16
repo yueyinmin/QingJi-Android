@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
@@ -268,6 +269,11 @@ fun TrainingCalendarCard(
      */
     dateColors: Map<LocalDate, Color>? = null,
     /**
+     * A 版 emoji 心情月历：传这个则格子改成「日期在上、emoji 脸在下」，
+     * 没记录的日子是空心圆圈占位；不传时训练/自律月历原样不变。
+     */
+    dateEmojis: Map<LocalDate, String>? = null,
+    /**
      * 训练日记传当前选中日期：格子显示主题色胶囊 + 高对比文字 + 轻微缩放动画。
      * 默认 null = 不显示选中态——心情日记 / 自律历史页沿用原来的颜色表达，零影响。
      * 工单要求「不改变布局结构」：只在既有 36dp 格子上加背景/缩放，不动行列排布。
@@ -342,6 +348,7 @@ fun TrainingCalendarCard(
                             dayNumber = dayNumber,
                             trainingDates = trainingDates,
                             dateColors = dateColors,
+                            dateEmojis = dateEmojis,
                             selectedDate = selectedDate,
                             onSelectDate = onSelectDate,
                             modifier = Modifier.weight(1f)
@@ -367,6 +374,7 @@ private fun CalendarDayCell(
     dayNumber: Int,
     trainingDates: Set<LocalDate>,
     dateColors: Map<LocalDate, Color>?,
+    dateEmojis: Map<LocalDate, String>? = null,
     selectedDate: LocalDate?,
     onSelectDate: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
@@ -400,7 +408,7 @@ private fun CalendarDayCell(
 
     Box(
         modifier = modifier
-            .height(36.dp)
+            .height(if (dateEmojis != null) 54.dp else 36.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             // 去掉 Material 灰色 ripple：点击时出现灰色圆形涟漪压在选中格子上，
@@ -413,7 +421,32 @@ private fun CalendarDayCell(
         contentAlignment = Alignment.Center
     ) {
         if (date != null) {
-            if (!isTrainingMode) {
+            if (dateEmojis != null) {
+                // A 版 emoji 原生：日期小字在上（今天写「今日」），emoji 直接露脸、无圆底；
+                // 没记录的日子空心圆圈占位，不铺色块。
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val isToday = date == com.qingji.app.domain.AppClock.today()
+                    Text(
+                        text = if (isToday) s("今日") else dayNumber.toString(),
+                        fontSize = TextSizes.Tiny,
+                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isToday) TextPrimary else TextSecondary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    val emoji = dateEmojis[date]
+                    if (emoji != null) {
+                        Text(emoji, fontSize = 22.sp)
+                    } else {
+                        Box(
+                            Modifier.size(28.dp)
+                                .border(1.dp, DividerColor, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("·", fontSize = TextSizes.Tiny, color = TextSecondary)
+                        }
+                    }
+                }
+            } else if (!isTrainingMode) {
                 // 心情 / 自律历史：颜色已铺在格子上，只留日期数字（原有行为不变）
                 Text(text = dayNumber.toString(), fontSize = TextSizes.Tiny, color = TextPrimary)
             } else {

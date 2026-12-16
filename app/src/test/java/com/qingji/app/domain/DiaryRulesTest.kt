@@ -88,6 +88,19 @@ class DiaryRulesTest {
     }
 
     @Test
+    fun `A版emoji心情十二种映射五档且旧记录兜底`() {
+        assertEquals(12, DiaryRules.MOOD_CHOICES.size)
+        assertTrue(DiaryRules.MOOD_CHOICES.all { it.rating in 1..5 && it.emoji.isNotBlank() })
+        assertEquals(12, DiaryRules.MOOD_CHOICES.map { it.labelKey }.toSet().size)
+        assertEquals("😊", DiaryRules.moodChoiceFor("开心", 5)?.emoji)
+        assertEquals(1, DiaryRules.moodChoiceFor("生气", 1)?.rating)
+        // 旧五档标签按评分给代表 emoji，未评分不伪造心情
+        assertEquals("平静", DiaryRules.moodChoiceFor("不错", 4)?.labelKey)
+        assertEquals("难过", DiaryRules.moodChoiceFor("很糟", 1)?.labelKey)
+        assertEquals(null, DiaryRules.moodChoiceFor("", 0))
+    }
+
+    @Test
     fun `心情建议非医疗且低心情优先`() {
         assertTrue(DiaryRules.moodAdviceKey(1, null)!!.contains("散步"))
         assertTrue(

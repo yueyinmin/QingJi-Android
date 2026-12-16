@@ -75,6 +75,40 @@ object DiaryRules {
     fun moodLabelKey(rating: Int): String =
         if (rating in 1..5) MOOD_LABEL_KEYS[rating - 1] else "未评分"
 
+    /**
+     * A 版 emoji 心情（2026-12-16 mulin 选定）：12 种具体心情直接露 emoji，
+     * 无圆底、无吉祥物。每种映射回既有 1-5 档评分，月历/本月统计/建议口径不变；
+     * 标签存进 Diary.mood（既有字段、已进备份），不改数据库。
+     */
+    data class MoodChoice(val labelKey: String, val emoji: String, val rating: Int)
+
+    val MOOD_CHOICES = listOf(
+        MoodChoice("开心", "😊", 5),
+        MoodChoice("心动", "🥰", 5),
+        MoodChoice("兴奋", "🤩", 5),
+        MoodChoice("平静", "😌", 4),
+        MoodChoice("焦虑", "😰", 2),
+        MoodChoice("心累", "😩", 2),
+        MoodChoice("颓废", "😞", 2),
+        MoodChoice("难以描述", "🤔", 3),
+        MoodChoice("难过", "😢", 1),
+        MoodChoice("孤独", "😔", 2),
+        MoodChoice("委屈", "🥺", 2),
+        MoodChoice("生气", "😡", 1)
+    )
+
+    /** 按存下的标签找回具体心情；旧记录只有五档标签时按评分给代表 emoji，未评分返回 null。 */
+    fun moodChoiceFor(moodLabel: String, rating: Int): MoodChoice? =
+        MOOD_CHOICES.firstOrNull { it.labelKey == moodLabel.trim() }
+            ?: when (rating) {
+                1 -> MOOD_CHOICES.first { it.labelKey == "难过" }
+                2 -> MOOD_CHOICES.first { it.labelKey == "心累" }
+                3 -> MOOD_CHOICES.first { it.labelKey == "难以描述" }
+                4 -> MOOD_CHOICES.first { it.labelKey == "平静" }
+                5 -> MOOD_CHOICES.first { it.labelKey == "开心" }
+                else -> null
+            }
+
     /** 本月心情统计：只算已评分（1-5）的记录，未评分日记不进篇数/平均/连续天数。 */
     data class MoodStats(val monthCount: Int, val monthAvg: Double?, val streak: Int)
 

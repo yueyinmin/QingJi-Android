@@ -2174,9 +2174,10 @@ class QingJiRepository(
     }
 
     /** 两点完成快捷心情：选五档之一即存当天最新一篇（没有则新建），不强迫写正文。 */
-    suspend fun recordMoodRating(date: java.time.LocalDate, rating: Int) {
+    suspend fun recordMoodRating(date: java.time.LocalDate, rating: Int, moodLabel: String = "") {
         val safe = rating.coerceIn(1, 5)
-        val label = com.qingji.app.domain.DiaryRules.moodLabelKey(safe)
+        // A 版 emoji 心情传具体标签（开心/焦虑…）；不传时沿用五档标签，旧调用不变。
+        val label = moodLabel.ifBlank { com.qingji.app.domain.DiaryRules.moodLabelKey(safe) }
         val dao = db.diaryDao()
         val latest = dao.findLatestByDate(date)
         if (latest != null) {

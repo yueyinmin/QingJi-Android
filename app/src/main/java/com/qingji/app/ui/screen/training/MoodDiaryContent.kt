@@ -105,8 +105,8 @@ fun MoodDiaryContent(
     onMonthChange: (YearMonth) -> Unit,
     /** 自动活动标签（饮食/训练/睡眠按天汇总），由 DiaryViewModel 提供。 */
     activityByDate: Map<LocalDate, DiaryRules.DayActivity> = emptyMap(),
-    /** 两点完成快捷心情：选五档 + 点记下。 */
-    onQuickMood: (Int) -> Unit = {},
+    /** 点选即存：选一种 emoji 心情即存今天。 */
+    onQuickMood: (DiaryRules.MoodChoice) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier
 ) {
@@ -128,12 +128,19 @@ fun MoodDiaryContent(
         )
     }
 
-    // 主人 2026-11-13 要求：日历里的灰色块去掉。没写日记的日子不再铺灰色底，
-    // 只给当天真的有记录的日子着色；没记录的日子就是透明底 + 普通数字。
-    val dateColors = remember(month, ratingByDate) {
-        ratingByDate
-            .filterKeys { YearMonth.from(it) == month }
-            .mapValues { (date, rating) -> moodPixelColor(rating) }
+    // A 版 emoji 月历（2026-12-16 mulin 选定）：格子直接露当天心情 emoji 脸，
+    // 不再铺五色色块、不用图例；一天多篇取评分最高、最新的一篇，
+    // 旧五档记录按评分给代表 emoji。没记录的日子空心圆圈占位（组件内处理）。
+    val dateEmojis = remember(month, diaries) {
+        diaries.filter { it.rating in 1..5 && YearMonth.from(it.date) == month }
+            .groupBy { it.date }
+            .mapValues { (_, list) ->
+                val best = list.maxWithOrNull(
+                    compareBy<Diary> { it.rating }.thenBy { it.updatedAt }
+                )!!
+                DiaryRules.moodChoiceFor(best.mood, best.rating)?.emoji ?: ""
+            }
+            .filterValues { it.isNotEmpty() }
     }
 
     Box(modifier = modifier.fillMaxSize().background(PageBackground)) {
@@ -154,55 +161,127 @@ fun MoodDiaryContent(
             TrainingCalendarCard(
                 month = month,
                 trainingDates = emptySet(),
-                dateColors = dateColors,
+                dateEmojis = dateEmojis,
                 onPrevMonth = { onMonthChange(month.minusMonths(1)) },
                 onNextMonth = { onMonthChange(month.plusMonths(1)) },
                 onSelectDate = { detailDate = it }
             )
-            Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                (1..5).forEach { rating ->
-                    MoodLegend(s(DiaryRules.moodLabelKey(rating)), moodPixelColor(rating))
-                }
-            }
             Spacer(Modifier.height(12.dp))
 
-            // ---------- 记录心情（月历下方）：点五档即存，活动标签自动关联 ----------
+            // ---------- 此刻的心情是？（月历下方）：紧凑5快捷 + 更多12种 ----------
             val today = com.qingji.app.domain.AppClock.today()
-            val todayRating = ratingByDate[today] ?: 0
-            var picked by remember(todayRating) { mutableStateOf(todayRating) }
-            // 今日心情轻量一行：标题 + 五档脸横排，点脸即存，
-            // 不再大卡 + 说明 + 按钮（点选即存，按钮是重复入口）。
-            Row(
+            val todayDiary = diaries.filter { it.date == today && it.rating in 1..5 }
+                .maxWithOrNull(compareBy<Diary> { it.rating }.thenBy { it.updatedAt })
+            val todayChoice = todayDiary?.let { DiaryRules.moodChoiceFor(it.mood, it.rating) }
+            var picked by remember(todayChoice?.labelKey) {
+                mutableStateOf(todayChoice?.labelKey ?: "")
+            }
+            val pickedRating = DiaryRules.MOOD_CHOICES
+                .firstOrNull { it.labelKey == picked }?.rating ?: (todayDiary?.rating ?: 0)
+            // 紧凑版（2026-12-16 mulin 定）：默认一行 5 个快捷 emoji +「更多」，
+            // 点更多展开 12 种网格；无圆底、无吉祥物，emoji 直接露脸，
+            // 选中才有主题色描边，点选即存，不加重复的保存按钮。
+            var showAllMoods by remember { mutableStateOf(false) }
+            val quickMoods = listOf("开心", "平静", "焦虑", "难过", "生气")
+                .mapNotNull { label -> DiaryRules.MOOD_CHOICES.firstOrNull { it.labelKey == label } }
+            Column(
                 modifier = Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(com.qingji.app.ui.theme.CardWhite)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Text(s("今天心情"), fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                Spacer(Modifier.weight(1f))
-                val faces = listOf("😖", "🙁", "😐", "🙂", "😄")
-                (1..5).forEach { rating ->
-                    val selected = picked == rating
-                    Box(
-                        modifier = Modifier.size(38.dp)
-                            .clip(CircleShape)
-                            .background(moodTileColor(rating, selected))
-                            .then(
-                                if (selected) Modifier.border(
-                                    1.5.dp, moodPixelColor(rating), CircleShape
-                                ) else Modifier
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(s("此刻的心情是？"), fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        s(if (showAllMoods) "收起" else "更多"),
+                        fontSize = TextSizes.Caption, color = QingJiGreen,
+                        modifier = Modifier.clickable { showAllMoods = !showAllMoods }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                if (!showAllMoods) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        quickMoods.forEach { choice ->
+                            val selected = picked == choice.labelKey
+                            Column(
+                                modifier = Modifier.weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (selected) QingJiGreenLight else Color.Transparent
+                                    )
+                                    .then(
+                                        if (selected) Modifier.border(
+                                            1.5.dp, QingJiGreen, RoundedCornerShape(12.dp)
+                                        ) else Modifier
+                                    )
+                                    .clickable {
+                                        picked = choice.labelKey
+                                        onQuickMood(choice)
+                                    }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(choice.emoji, fontSize = 28.sp)
+                                Spacer(Modifier.height(2.dp))
+                                Text(s(choice.labelKey), fontSize = TextSizes.Tiny,
+                                    color = TextSecondary, maxLines = 1)
+                            }
+                        }
+                    }
+                    // 今天选的是快捷五种之外的心情时，紧凑行下方明示当前选择，不藏起来。
+                    if (picked.isNotEmpty() && quickMoods.none { it.labelKey == picked }) {
+                        val current = DiaryRules.MOOD_CHOICES
+                            .firstOrNull { it.labelKey == picked }
+                        if (current != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "${current.emoji} ${s(current.labelKey)}",
+                                fontSize = TextSizes.Caption, color = QingJiGreen
                             )
-                            .clickable { picked = rating; onQuickMood(rating) },
-                        contentAlignment = Alignment.Center
-                    ) { Text(faces[rating - 1], fontSize = 19.sp) }
-                    if (rating < 5) Spacer(Modifier.size(6.dp))
+                        }
+                    }
+                } else {
+                    Text(s("每一刻都值得被记录"), fontSize = TextSizes.Caption,
+                        color = TextSecondary)
+                    Spacer(Modifier.height(8.dp))
+                    DiaryRules.MOOD_CHOICES.chunked(3).forEach { rowChoices ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            rowChoices.forEach { choice ->
+                                val selected = picked == choice.labelKey
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) QingJiGreenLight else Color.Transparent
+                                        )
+                                        .then(
+                                            if (selected) Modifier.border(
+                                                1.5.dp, QingJiGreen, RoundedCornerShape(14.dp)
+                                            ) else Modifier
+                                        )
+                                        .clickable {
+                                            picked = choice.labelKey
+                                            onQuickMood(choice)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(choice.emoji, fontSize = 34.sp)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(s(choice.labelKey), fontSize = TextSizes.Caption,
+                                        color = TextSecondary, maxLines = 1)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
             }
             ActivityTagRow(activityByDate[today])
-            DiaryRules.moodAdviceKey(picked, activityByDate[today])?.let { advice ->
+            DiaryRules.moodAdviceKey(pickedRating, activityByDate[today])?.let { advice ->
                 Spacer(Modifier.height(6.dp))
                 Text(s(advice), fontSize = TextSizes.Caption, color = TextSecondary)
             }
@@ -278,7 +357,7 @@ fun MoodDiaryContent(
                                     fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 2)
                             }
                             Spacer(Modifier.size(8.dp))
-                            Text(moodLabel(diary.rating), fontSize = TextSizes.Caption, color = QingJiGreen)
+                            Text(moodLabel(diary), fontSize = TextSizes.Caption, color = QingJiGreen)
                         }
                         ActivityTagRow(activityByDate[diary.date])
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -320,7 +399,7 @@ fun MoodDiaryContent(
                     }
                 } else {
                     sameDay.forEach { d ->
-                        Text(moodLabel(d.rating) + "  " + "★".repeat(d.rating.coerceIn(0, 5)),
+                        Text(moodLabel(d) + "  " + "★".repeat(d.rating.coerceIn(0, 5)),
                             fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold, color = QingJiGreen)
                         ActivityTagRow(activityByDate[d.date])
@@ -356,35 +435,12 @@ fun MoodDiaryContent(
     }
 }
 
+/** 列表/明细的心情文案：emoji + 具体标签；旧五档记录按评分兜底，未评分显示未评分。 */
 @Composable
-private fun MoodLegend(label: String, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-        Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.size(4.dp))
-        Text(label, fontSize = TextSizes.Tiny, color = TextSecondary)
-    }
-}
-
-/** 像素月历五色：1 红 → 5 绿，一天一格看全月心情。 */
-private fun moodPixelColor(rating: Int): Color = when (rating) {
-    1 -> Color(0xFFD64545)
-    2 -> Color(0xFFF0A04B)
-    3 -> Color(0xFFF2D16B)
-    4 -> QingJiGreen.copy(alpha = 0.55f)
-    5 -> QingJiGreen
-    else -> DividerColor
-}
-
-@Composable
-private fun moodLabel(rating: Int): String = s(DiaryRules.moodLabelKey(rating))
-
-/** 五档柔和分色底：未选中淡一档，选中加深；色相与像素月历 moodPixelColor 一致。 */
-private fun moodTileColor(rating: Int, selected: Boolean): Color = when (rating) {
-    1 -> if (selected) Color(0xFFFADDDD) else Color(0xFFFDF0F0)
-    2 -> if (selected) Color(0xFFFBE3C8) else Color(0xFFFDF4E7)
-    3 -> if (selected) Color(0xFFF7EBC0) else Color(0xFFFBF6E0)
-    4 -> if (selected) Color(0xFFD9EEDD) else Color(0xFFEFF7F0)
-    else -> if (selected) QingJiGreenLight else Color(0xFFF2F8F2)
+private fun moodLabel(diary: Diary): String {
+    val choice = DiaryRules.moodChoiceFor(diary.mood, diary.rating)
+    return if (choice != null) "${choice.emoji} ${s(choice.labelKey)}"
+    else s(DiaryRules.moodLabelKey(diary.rating))
 }
 
 /** 自动活动标签行：复用现有淡底芯片样式，饮食/训练/睡眠有记录才显示。 */

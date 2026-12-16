@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * 日记两个月历放页面上方、汇总之前（2026-12-13 mulin 反馈）：
- * 训练日记月历在每日汇总/本月训练之前，心情日记月历（含图例）在本月心情之前，
+ * 训练日记月历在每日汇总/本月训练之前，心情日记月历（emoji 脸）在本月心情之前，
  * 不再沉到汇总下面要滚到底才够得着。沿用项目静态源码断言惯例。
  */
 class DiaryCalendarOrderTest {
@@ -41,18 +41,18 @@ class DiaryCalendarOrderTest {
     }
 
     @Test
-    fun `心情日记月历与图例在本月总结之前`() {
+    fun `心情日记emoji月历与此刻心情在本月总结之前`() {
         val calendar = mood.indexOf("TrainingCalendarCard(")
         assertTrue("心情日记应有月历", calendar >= 0)
-        assertTrue("记录心情应在月历下方",
-            mood.indexOf("s(\"今天心情\")") > calendar)
+        assertTrue("此刻的心情应在月历下方",
+            mood.indexOf("s(\"此刻的心情是？\")") > calendar)
         assertTrue("写一篇日记应在最上方、月历之前",
             mood.indexOf("DiaryPrimaryButton(s(\"写一篇日记\"))") in 0 until calendar)
         assertTrue("月历应在本月心情总结之前",
             calendar < mood.indexOf("s(\"本月心情\")"))
-        assertTrue("今日心情轻量一行无重复保存按钮",
-            mood.contains("今日心情轻量一行") && !mood.contains("已记下今天心情"))
-        assertTrue("五色图例应随月历一起在总结之前",
-            mood.indexOf("MoodLegend(s(") in (calendar + 1) until mood.indexOf("s(\"本月心情\")"))
+        assertTrue("A版emoji月历传dateEmojis且无五色图例",
+            mood.contains("dateEmojis = dateEmojis") && !mood.contains("MoodLegend"))
+        assertTrue("紧凑5快捷加更多12emoji点选即存无重复保存按钮",
+            mood.contains("quickMoods") && mood.contains("MOOD_CHOICES.chunked(3)") && !mood.contains("已记下今天心情"))
     }
 }

@@ -61,9 +61,11 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 
-    /** 两点完成：选五档心情即存今天，不强迫写正文。 */
-    fun quickMood(rating: Int) {
-        viewModelScope.launch { repo.recordMoodRating(AppClock.today(), rating) }
+    /** 点选即存：选一种 emoji 心情即存今天（标签+映射评分），不强迫写正文。 */
+    fun quickMood(choice: DiaryRules.MoodChoice) {
+        viewModelScope.launch {
+            repo.recordMoodRating(AppClock.today(), choice.rating, choice.labelKey)
+        }
     }
 
     /** 快捷按钮「水」：日记页也能直接记一杯。 */
