@@ -3257,6 +3257,16 @@ private val EN: Map<String, String> = mapOf(
     "使用指南" to "User guide",
     "三步引导" to "3-step guide",
     "记一笔、看进展、AI 管家" to "Log it, track progress, AI assistant",
+    "新手引导" to "Getting started",
+    "首次引导重看" to "Replay first-run guide",
+    "API 填写引导" to "API key guide",
+    "健康同步说明" to "Health sync guide",
+    "记录方式" to "Ways to log",
+    "去健康数据中心" to "Open health data center",
+    "打开 App 会自动同步一次健康数据，首页下拉也能手动同步，同步完底部会提示。数据来自 Health Connect，可来自手表、手机或其他健康 App，不一定是手表。还没授权时，先去健康数据中心授权并选择要同步的数据。" to
+        "Health data syncs once when you open the app; pull down on Home to sync manually, with a confirmation at the bottom. Data comes from Health Connect and may come from a watch, phone, or another health app. If not authorized yet, grant access in the health data center first.",
+    "四种记法：拍照识别、打字描述、语音说一句、食物库选现成的。AI 只生成候选卡，你确认后才写入记录；没确认的不计入统计。" to
+        "Four ways to log: photo recognition, typing, voice, or picking from the food library. AI only drafts candidate cards; nothing is saved or counted until you confirm.",
     // ---------- 英文界面全面修复：品牌 / 预设目标 / 默认名 ----------
     "老乡鸡" to "Lao Xiang Ji",
     "肯德基" to "KFC",

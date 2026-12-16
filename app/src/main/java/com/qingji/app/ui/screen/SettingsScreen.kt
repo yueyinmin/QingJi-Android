@@ -58,7 +58,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,7 +134,7 @@ private enum class DialogKind {
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
     PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
-    UI_LANG, TIMEZONE, UNIT, CACHE, ICON, GUIDE
+    UI_LANG, TIMEZONE, UNIT, CACHE, ICON, GUIDE, GUIDE_HEALTH, GUIDE_RECORD
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -189,6 +191,7 @@ fun SettingsScreen(
     privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsState()
     val profile by vm.profile.collectAsState()
     val message by vm.message.collectAsState()
@@ -317,9 +320,7 @@ fun SettingsScreen(
             EntryRow(s("记录时区"), s("决定「今天」从几点开始算"), Icons.Filled.Schedule, SettingsIconCyanSafe,
                 EntryDest.Dlg(DialogKind.TIMEZONE)),
             EntryRow(s("体重单位"), s("公斤 / 斤，只改显示"), Icons.Filled.MonitorWeight, SettingsIconGreen,
-                EntryDest.Dlg(DialogKind.UNIT)),
-            EntryRow(s("使用指南"), s("记一笔、看进展、AI 管家"), Icons.Filled.Info, SettingsIconPink,
-                EntryDest.Dlg(DialogKind.GUIDE))
+                EntryDest.Dlg(DialogKind.UNIT))
         ),
         DialogKind.CAT_DISPLAY to listOf(
             EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
@@ -363,6 +364,15 @@ fun SettingsScreen(
         // 「关于轻记」与「隐私与安全」都从 categoryRows 取，搜索入口与分类落地页保持一致。
         // 分类卡本身已在上方 categories.forEach 注册，这里只补行级入口。
         addRows(DialogKind.CAT_ABOUT, s("关于轻记"))
+        // 新手引导分组（设置页顶部）：四项都可搜到，API 引导直达配置页重看。
+        add(SettingIndexItem("guide_first", s("首次引导重看"), listOf("新手", "引导", "三步"), s("新手引导"), "",
+            EntryDest.Dlg(DialogKind.GUIDE)))
+        add(SettingIndexItem("guide_api", s("API 填写引导"), listOf("api", "key", "密钥", "填写"), s("新手引导"), "",
+            EntryDest.Page(PageRoute.AI_CONFIG)))
+        add(SettingIndexItem("guide_health", s("健康同步说明"), listOf("同步", "手表", "下拉"), s("新手引导"), "",
+            EntryDest.Dlg(DialogKind.GUIDE_HEALTH)))
+        add(SettingIndexItem("guide_record", s("记录方式"), listOf("拍照", "语音", "文字", "食物库"), s("新手引导"), "",
+            EntryDest.Dlg(DialogKind.GUIDE_RECORD)))
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"), s("水杯气泡量") to listOf("气泡", "水杯"))
@@ -446,6 +456,34 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(28.dp))
             } else {
+                // ---- 新手引导：所有引导归到设置页顶部一处 ----
+                GroupTitle(s("新手引导"))
+                Spacer(Modifier.height(10.dp))
+                SettingsCard {
+                    SettingIconRow(s("首次引导重看"), Icons.Filled.Explore, SettingsIconPink) {
+                        dialog = DialogKind.GUIDE
+                    }
+                    RowDivider()
+                    SettingIconRow(s("API 填写引导"), Icons.Filled.SmartToy, SettingsIconCyanSafe) {
+                        // 重置已看标记，配置页打开即重现三步填写引导。
+                        scope.launch {
+                            com.qingji.app.data.prefs.SettingsStore.set(
+                                context,
+                                com.qingji.app.data.prefs.SettingsKeys.AI_CONFIG_GUIDE_SEEN,
+                                false
+                            )
+                            onOpenAiConfig()
+                        }
+                    }
+                    RowDivider()
+                    SettingIconRow(s("健康同步说明"), Icons.Filled.MonitorHeart, SettingsIconGreen) {
+                        dialog = DialogKind.GUIDE_HEALTH
+                    }
+                    RowDivider()
+                    SettingIconRow(s("记录方式"), Icons.Filled.Restaurant, SettingsIconOrange) {
+                        dialog = DialogKind.GUIDE_RECORD
+                    }
+                }
                 // ---- 6 个一级分类卡片：点击就地展开，不再弹 bottom sheet ----
                 GroupTitle(s("设置分类"))
                 categories.forEach { cat ->
@@ -726,6 +764,20 @@ fun SettingsScreen(
                     )
                 }
             }
+
+            DialogKind.GUIDE_HEALTH -> InfoDetailPage(
+                title = s("健康同步说明"),
+                body = s("打开 App 会自动同步一次健康数据，首页下拉也能手动同步，同步完底部会提示。数据来自 Health Connect，可来自手表、手机或其他健康 App，不一定是手表。还没授权时，先去健康数据中心授权并选择要同步的数据。"),
+                actionText = s("去健康数据中心"),
+                onAction = { dialog = null; onOpenHealthData() },
+                onBack = { dialog = null }, useSheet = false
+            )
+
+            DialogKind.GUIDE_RECORD -> InfoDetailPage(
+                title = s("记录方式"),
+                body = s("四种记法：拍照识别、打字描述、语音说一句、食物库选现成的。AI 只生成候选卡，你确认后才写入记录；没确认的不计入统计。"),
+                onBack = { dialog = null }, useSheet = false
+            )
 
             else -> Unit
         }
