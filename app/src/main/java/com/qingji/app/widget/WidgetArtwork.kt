@@ -87,6 +87,7 @@ internal object WidgetArtwork {
         val bottom: Float,
         val centerX: Float,
         val half: Float,
+        val bottomHalf: Float,
         val radius: Float,
         val inset: Float,
         val innerHalf: Float,
@@ -103,13 +104,19 @@ internal object WidgetArtwork {
         val capsuleTop: Float get() = capsuleCenterY - capsuleHeight / 2f
         val capsuleBottom: Float get() = capsuleCenterY + capsuleHeight / 2f
         val pointerTipY: Float get() = capsuleBottom + pointer
+        fun halfAt(y: Float): Float {
+            val t = ((y - top) / (bottom - top).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            return half + (bottomHalf - half) * t
+        }
     }
 
     internal fun waterCupGeometry(
         widthPx: Int,
         heightPx: Int,
         level: Float,
-        percentTextWidthPx: Float
+        percentTextWidthPx: Float,
+        style: com.qingji.app.ui.components.WaterCupStyle =
+            com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID
     ): WaterCupGeometry {
         val w = widthPx.toFloat()
         val safe = level.coerceIn(0f, 1f)
@@ -124,6 +131,7 @@ internal object WidgetArtwork {
         val centerX = w / 2f
         // 杯身收窄：左右留边给杯外刻度和描边，不再是一整块贴边蓝矩形
         val half = w * 0.405f
+        val bottomHalf = if (style == com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID) half * 0.68f else half
         val radius = w * 0.14f
         val inset = w * 0.045f
         val innerHalf = half - inset
@@ -141,7 +149,7 @@ internal object WidgetArtwork {
             .coerceIn(capsuleHeight / 2f + stroke * 0.5f, bottom - capsuleHeight / 2f - pointer)
         return WaterCupGeometry(
             stroke = stroke, mouth = mouth, top = top, bottom = bottom,
-            centerX = centerX, half = half, radius = radius, inset = inset,
+            centerX = centerX, half = half, bottomHalf = bottomHalf, radius = radius, inset = inset,
             innerHalf = innerHalf, innerBottom = innerBottom, waterTop = waterTop,
             capsuleWidth = capsuleWidth, capsuleHeight = capsuleHeight,
             capsuleCenterY = capsuleCenterY, pointer = pointer,
@@ -163,7 +171,9 @@ internal object WidgetArtwork {
         level: Float,
         outline: Int,
         fill: Int,
-        surface: Int
+        surface: Int,
+        style: com.qingji.app.ui.components.WaterCupStyle =
+            com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID
     ): Bitmap {
         val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -180,36 +190,37 @@ internal object WidgetArtwork {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             textAlign = Paint.Align.CENTER
         }
-        val g = waterCupGeometry(widthPx, heightPx, level, textPaint.measureText(percentText))
+        val g = waterCupGeometry(widthPx, heightPx, level, textPaint.measureText(percentText), style)
         val cx = g.centerX
         val innerRadius = (g.radius - g.inset * 0.5f).coerceAtLeast(2f)
 
-        fun cupPath(h: Float, b: Float, r: Float) = Path().apply {
-            moveTo(cx - h, g.top)
-            lineTo(cx + h, g.top)
-            lineTo(cx + h, b - r)
-            quadTo(cx + h, b, cx + h - r, b)
-            lineTo(cx - h + r, b)
-            quadTo(cx - h, b, cx - h, b - r)
+        fun cupPath(hTop: Float, hBottom: Float, b: Float, r: Float) = Path().apply {
+            moveTo(cx - hTop, g.top)
+            lineTo(cx + hTop, g.top)
+            lineTo(cx + hBottom, b - r)
+            quadTo(cx + hBottom, b, cx + hBottom - r, b)
+            lineTo(cx - hBottom + r, b)
+            quadTo(cx - hBottom, b, cx - hBottom, b - r)
             close()
         }
 
         canvas.save()
-        canvas.clipPath(cupPath(g.innerHalf, g.innerBottom, innerRadius))
+        canvas.clipPath(cupPath(g.innerHalf, g.bottomHalf - g.inset, g.innerBottom, innerRadius))
         if (safe > 0.02f) {
             // 静态水面：一条轻微正弦线（不动画），水体纵向渐变与首页一致（面浅底深）
             fun wavePath(yTop: Float, amplitude: Float, phase: Float): Path {
                 val path = Path()
                 val wavelength = widthPx * 0.72f
                 val steps = 24
+                val halfAtSurface = (g.halfAt(yTop) - g.inset).coerceAtLeast(1f)
                 for (i in 0..steps) {
-                    val x = cx - g.innerHalf + g.innerHalf * 2f * i / steps
+                    val x = cx - halfAtSurface + halfAtSurface * 2f * i / steps
                     val y = yTop + amplitude *
                         sin(2.0 * PI * (x - cx) / wavelength + phase).toFloat()
                     if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
-                path.lineTo(cx + g.innerHalf, g.innerBottom)
-                path.lineTo(cx - g.innerHalf, g.innerBottom)
+                path.lineTo(cx + g.bottomHalf - g.inset, g.innerBottom)
+                path.lineTo(cx - g.bottomHalf + g.inset, g.innerBottom)
                 path.close()
                 return path
             }
@@ -241,8 +252,9 @@ internal object WidgetArtwork {
             }
             val surfacePath = Path()
             val wavelength = widthPx * 0.72f
+            val halfAtSurface = (g.halfAt(g.waterTop) - g.inset).coerceAtLeast(1f)
             for (i in 0..24) {
-                val x = cx - g.innerHalf + g.innerHalf * 2f * i / 24
+                val x = cx - halfAtSurface + halfAtSurface * 2f * i / 24
                 val y = g.waterTop + widthPx * 0.011f *
                     sin(2.0 * PI * (x - cx) / wavelength).toFloat()
                 if (i == 0) surfacePath.moveTo(x, y) else surfacePath.lineTo(x, y)
@@ -272,7 +284,8 @@ internal object WidgetArtwork {
         }
         listOf(0.20f, 0.35f, 0.50f, 0.65f, 0.80f).forEach { fraction ->
             val y = g.bottom - (g.bottom - g.top) * fraction
-            canvas.drawLine(g.tickStartX, y, g.tickEndX, y, tickPaint)
+            val tickEnd = cx - g.halfAt(y) - widthPx * 0.025f
+            canvas.drawLine(tickEnd - widthPx * 0.05f, y, tickEnd, y, tickPaint)
         }
 
         // 单圈椭圆杯口（无内圈）+ 直筒杯壁：描边加深一档，小尺寸也看得清杯形
@@ -284,10 +297,10 @@ internal object WidgetArtwork {
         outlinePaint.alpha = 215
         val wall = Path().apply {
             moveTo(cx - g.half, g.top)
-            lineTo(cx - g.half, g.bottom - g.radius)
-            quadTo(cx - g.half, g.bottom, cx - g.half + g.radius, g.bottom)
-            lineTo(cx + g.half - g.radius, g.bottom)
-            quadTo(cx + g.half, g.bottom, cx + g.half, g.bottom - g.radius)
+            lineTo(cx - g.bottomHalf, g.bottom - g.radius)
+            quadTo(cx - g.bottomHalf, g.bottom, cx - g.bottomHalf + g.radius, g.bottom)
+            lineTo(cx + g.bottomHalf - g.radius, g.bottom)
+            quadTo(cx + g.bottomHalf, g.bottom, cx + g.bottomHalf, g.bottom - g.radius)
             lineTo(cx + g.half, g.top)
         }
         canvas.drawPath(wall, outlinePaint)

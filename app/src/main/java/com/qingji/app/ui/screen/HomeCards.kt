@@ -109,6 +109,8 @@ internal fun TodaySummaryCard(
     waterCupAnimation: Boolean = true,
     /** 水杯气泡量（设置里可调）：0 关 / 1 少 / 2 标准 / 3 多 */
     waterBubbles: Int = 2,
+    waterCupStyle: com.qingji.app.ui.components.WaterCupStyle =
+        com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID,
     /** v3.4.0 R5：关掉后运动消耗不计入预计热量缺口 */
     exerciseCompensation: Boolean = false,
     /** v1.0.7：补偿比例 0-100（默认 50），设备普遍高估消耗，全额加回会放大误差 */
@@ -348,6 +350,7 @@ internal fun TodaySummaryCard(
                             bubbleTint = MultiColor.WaterSurface.copy(alpha = 0.9f),
                             // QJ-WATERCUP-V2：独立开关控制水杯动效
                             animationEnabled = waterCupAnimation,
+                            style = waterCupStyle,
                             // v1.5：杯内容量数字整个去掉（主人不要杯内计量数字）
                         )
                     }

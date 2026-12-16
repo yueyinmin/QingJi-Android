@@ -29,6 +29,7 @@ data class TodayRemainingWidgetData(
     val waterMl: Int = 0,
     val waterGoalMl: Int = 0,
     val waterPercent: Float = 0f,
+    val waterCupStyle: String = com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID.key,
     val waterState: ItemState = ItemState.FAILED,
     val profileState: ItemState = ItemState.FAILED,
     val dietState: ItemState = ItemState.FAILED,
@@ -45,6 +46,6 @@ data class TodayRemainingWidgetData(
             dietState != ItemState.FAILED && exerciseState != ItemState.FAILED
 
     companion object {
-        const val SCHEMA_VERSION = 2 // V2.3 加水杯字段
+        const val SCHEMA_VERSION = 3 // 加水杯样式字段
     }
 }

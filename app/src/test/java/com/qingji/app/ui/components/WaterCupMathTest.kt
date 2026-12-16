@@ -117,10 +117,15 @@ class WaterCupMathTest {
 
     // ---------- 几何/文字 ----------
     @Test
-    fun `几何参数对称且直筒成立`() {
+    fun `几何参数对称且默认梯形成立`() {
         assertEquals(geometry.width / 2f, geometry.centerX, 0.01f)
-        // 竞品直筒：上下同宽，不再梯形斜收
-        assertEquals(geometry.topHalf, geometry.bottomHalf, 0.01f)
+        // 默认梯形（旧版）：底宽 0.68×顶宽
+        assertEquals(geometry.topHalf * 0.68f, geometry.bottomHalf, 0.01f)
+        // 直筒可选：上下同宽
+        val straight = cupGeometry(156f, 380f, density, WaterCupStyle.STRAIGHT)
+        assertEquals(straight.topHalf, straight.bottomHalf, 0.01f)
+        assertEquals(WaterCupStyle.TRAPEZOID, WaterCupStyle.fromKey(null))
+        assertEquals(WaterCupStyle.TRAPEZOID, WaterCupStyle.fromKey("unknown"))
         assertTrue(geometry.waterInset > 0f)
         // 椭圆杯口高度约为杯宽两成
         assertTrue(geometry.mouth > geometry.width * 0.15f)
@@ -212,7 +217,7 @@ class WaterCupMathTest {
         assertEquals(refl.topOuterX, refl.bottomOuterX, 0.01f)
         assertEquals(refl.topInnerX, refl.bottomInnerX, 0.01f)
         assertTrue(refl.topY < refl.bottomY)
-        assertEquals(geometry.topHalf, geometry.bottomHalf, 0.01f)
+        assertEquals(geometry.topHalf * 0.68f, geometry.bottomHalf, 0.01f)
         assertTrue(geometry.cornerRadius > 0f)
     }
 

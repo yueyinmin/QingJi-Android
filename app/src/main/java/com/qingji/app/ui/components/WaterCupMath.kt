@@ -19,6 +19,16 @@ import kotlin.math.sin
  * 这里不依赖 Compose UI 树，只依赖 [Density] / [TextMeasurer]。
  */
 
+/** 水杯样式：梯形为旧版默认（底宽 0.68×顶宽），直筒为竞品式上下同宽。 */
+enum class WaterCupStyle(val key: String, val label: String) {
+    TRAPEZOID("trapezoid", "梯形"),
+    STRAIGHT("straight", "直筒");
+    companion object {
+        fun fromKey(key: String?): WaterCupStyle =
+            entries.firstOrNull { it.key == key } ?: TRAPEZOID
+    }
+}
+
 /** 水杯几何：所有像素值在尺寸变化时算一次，绘制帧直接复用。 */
 internal data class CupGeometry(
     val width: Float,
@@ -43,7 +53,7 @@ internal data class CupGeometry(
     val waterInset: Float = 0f
 )
 
-internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeometry = with(density) {
+internal fun cupGeometry(width: Float, height: Float, density: Density, style: WaterCupStyle = WaterCupStyle.TRAPEZOID): CupGeometry = with(density) {
     val stroke = 1.1.dp.toPx()
     // 竞品椭圆杯口：高度约为杯宽 19%，只画一圈浅椭圆，不做双层厚边。
     val mouth = minOf(width * 0.19f, 13.dp.toPx())
@@ -53,13 +63,13 @@ internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeom
     val bottom = height - stroke * 2
     val centerX = width / 2f
     val topHalf = width / 2f - stroke
-    // 竞品直筒：上下同宽、杯壁竖直。旧梯形 bottomHalf=0.68*topHalf
-    // 在 70×168dp 窄高栏里收得过分，像扭曲的试管。
-    val bottomHalf = topHalf
+    // 梯形（旧版默认）：底宽 0.68×顶宽；直筒：上下同宽、杯壁竖直。
+    val bottomHalf = if (style == WaterCupStyle.TRAPEZOID) topHalf * 0.68f else topHalf
     val waterInset = minOf(3.dp.toPx(), width * 0.045f)
     val tText = 0.62f
     val textY = top + (bottom - top) * tText
-    val textAvailable = (topHalf - waterInset) * 2 * 0.92f
+    val halfAtText = topHalf + (bottomHalf - topHalf) * tText
+    val textAvailable = (halfAtText - waterInset) * 2 * 0.92f
     CupGeometry(
         width = width, height = height, stroke = stroke, mouth = mouth, top = top, bottom = bottom,
         centerX = centerX, topHalf = topHalf, bottomHalf = bottomHalf, waveLen = width * 0.7f,
@@ -68,6 +78,12 @@ internal fun cupGeometry(width: Float, height: Float, density: Density): CupGeom
         cornerRadius = minOf(width * 0.15f, 11.dp.toPx(), (bottom - top) * 0.07f),
         waterInset = waterInset
     )
+}
+
+/** 某高度处杯身半宽（梯形线性收窄，直筒恒定）。 */
+internal fun cupHalfAt(g: CupGeometry, y: Float): Float {
+    val t = ((y - g.top) / (g.bottom - g.top).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    return g.topHalf + (g.bottomHalf - g.topHalf) * t
 }
 
 /** 文字测量+自适应字号的最终结果，仅在内容/尺寸/样式变化时重算。 */
@@ -221,8 +237,8 @@ internal fun bubbleFrameAt(
     // 生命周期两端都淡入/淡出：杯底生成时不突然 pop-in，水面消失时不硬切。
     // 气泡各自 birth 错开，不会在循环边界同时出现/消失。
     val alpha = minOf(cycle / 0.10f, (1f - cycle) / 0.14f).coerceIn(0f, 1f) * spec.alphaFactor
-    // 直筒杯壁上下同宽；气泡只在内缩后的水体内活动，不贴玻璃白边。
-    val innerHalf = geometry.topHalf - geometry.waterInset
+    // 气泡只在内缩后的水体内活动；梯形按所在高度的杯宽约束，不贴玻璃白边。
+    val innerHalf = cupHalfAt(geometry, y) - geometry.waterInset
     val maxOffset = (innerHalf - radius - geometry.stroke * 2f).coerceAtLeast(0f)
     val swayPhase = 2.0 * PI * (cycle + spec.swayPhase)
     val sway = sin(swayPhase).toFloat() * spec.swayAmp * maxOffset
@@ -273,7 +289,7 @@ internal fun cupTicks(g: CupGeometry): List<CupTick> {
     val fractions = listOf(0.20f, 0.35f, 0.50f, 0.65f, 0.80f)
     return fractions.map { fraction ->
         val y = g.bottom - (g.bottom - g.top) * fraction
-        val startX = g.centerX - g.topHalf + g.stroke * 2.2f
+        val startX = g.centerX - cupHalfAt(g, y) + g.stroke * 2.2f
         val length = g.width * 0.09f
         CupTick(fraction, startX, startX + length, y, major = false)
     }

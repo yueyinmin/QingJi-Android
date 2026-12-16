@@ -84,7 +84,9 @@ fun WaterCup(
      * 关闭时：停止无限波浪、取消脉冲、停止按压缩放；水位直接 snap 到目标。
      * 与设置项 progressAnimation（进度条动效）语义不同，二者互不覆盖。
      */
-    animationEnabled: Boolean = true
+    animationEnabled: Boolean = true,
+    /** 水杯样式：默认梯形（旧版），可切直筒。 */
+    style: WaterCupStyle = WaterCupStyle.TRAPEZOID
 ) {
     val safe = safeLevel(ratio)
 
@@ -101,8 +103,8 @@ fun WaterCup(
     // ---------- 几何：尺寸变化才算一次，绘制帧只读 ----------
     var cupWidth by remember { mutableStateOf(0f) }
     var cupHeight by remember { mutableStateOf(0f) }
-    val geometry = remember(cupWidth, cupHeight, density) {
-        cupGeometry(cupWidth, cupHeight, density)
+    val geometry = remember(cupWidth, cupHeight, density, style) {
+        cupGeometry(cupWidth, cupHeight, density, style)
     }
 
     // ---------- 容量文字：真正缓存（P0） ----------
@@ -248,31 +250,32 @@ fun WaterCup(
         val g = if (geometry.width > 0f && geometry.height > 0f) {
             geometry
         } else {
-            cupGeometry(size.width, size.height, density)
+            cupGeometry(size.width, size.height, density, style)
         }
 
-        // 竞品直筒杯身：杯壁竖直、上下同宽，杯底圆角；不再斜收成梯形。
+        // 杯身：梯形斜收（底宽 0.68×顶宽）或直筒上下同宽，杯底圆角。
         val r = g.cornerRadius
         val cupPath = Path().apply {
             moveTo(g.centerX - g.topHalf, g.top)
             lineTo(g.centerX + g.topHalf, g.top)
-            lineTo(g.centerX + g.topHalf, g.bottom - r)
-            quadraticBezierTo(g.centerX + g.topHalf, g.bottom, g.centerX + g.topHalf - r, g.bottom)
-            lineTo(g.centerX - g.topHalf + r, g.bottom)
-            quadraticBezierTo(g.centerX - g.topHalf, g.bottom, g.centerX - g.topHalf, g.bottom - r)
+            lineTo(g.centerX + g.bottomHalf, g.bottom - r)
+            quadraticBezierTo(g.centerX + g.bottomHalf, g.bottom, g.centerX + g.bottomHalf - r, g.bottom)
+            lineTo(g.centerX - g.bottomHalf + r, g.bottom)
+            quadraticBezierTo(g.centerX - g.bottomHalf, g.bottom, g.centerX - g.bottomHalf, g.bottom - r)
             close()
         }
-        // 水体内缩一圈：竞品水体与杯壁之间留玻璃白边，水不贴壁。
-        val innerHalf = g.topHalf - g.waterInset
+        // 水体内缩一圈：水体与杯壁之间留玻璃白边，水不贴壁。
+        val innerTopHalf = g.topHalf - g.waterInset
+        val innerBottomHalf = g.bottomHalf - g.waterInset
         val innerBottom = g.bottom - g.waterInset * 0.8f
         val innerR = (r - g.waterInset * 0.5f).coerceAtLeast(2.dp.toPx())
         val waterClipPath = Path().apply {
-            moveTo(g.centerX - innerHalf, g.top)
-            lineTo(g.centerX + innerHalf, g.top)
-            lineTo(g.centerX + innerHalf, innerBottom - innerR)
-            quadraticBezierTo(g.centerX + innerHalf, innerBottom, g.centerX + innerHalf - innerR, innerBottom)
-            lineTo(g.centerX - innerHalf + innerR, innerBottom)
-            quadraticBezierTo(g.centerX - innerHalf, innerBottom, g.centerX - innerHalf, innerBottom - innerR)
+            moveTo(g.centerX - innerTopHalf, g.top)
+            lineTo(g.centerX + innerTopHalf, g.top)
+            lineTo(g.centerX + innerBottomHalf, innerBottom - innerR)
+            quadraticBezierTo(g.centerX + innerBottomHalf, innerBottom, g.centerX + innerBottomHalf - innerR, innerBottom)
+            lineTo(g.centerX - innerBottomHalf + innerR, innerBottom)
+            quadraticBezierTo(g.centerX - innerBottomHalf, innerBottom, g.centerX - innerBottomHalf, innerBottom - innerR)
             close()
         }
 
@@ -289,14 +292,16 @@ fun WaterCup(
         fun wavePath(yTop: Float, amplitude: Float, sh: Float, len: Float, closeBottom: Boolean): Path {
             val p = Path()
             val n = 24
-            p.moveTo(g.centerX - innerHalf, waveY(yTop, amplitude, g.centerX - innerHalf, sh, len))
+            // 水面宽度按所在高度的杯宽（梯形越低越窄），不超出斜壁。
+            val halfAtSurface = (cupHalfAt(g, yTop) - g.waterInset).coerceAtLeast(1f)
+            p.moveTo(g.centerX - halfAtSurface, waveY(yTop, amplitude, g.centerX - halfAtSurface, sh, len))
             for (i in 1..n) {
-                val x = g.centerX - innerHalf + (innerHalf * 2) * i / n
+                val x = g.centerX - halfAtSurface + (halfAtSurface * 2) * i / n
                 p.lineTo(x, waveY(yTop, amplitude, x, sh, len))
             }
             if (closeBottom) {
-                p.lineTo(g.centerX + innerHalf, innerBottom)
-                p.lineTo(g.centerX - innerHalf, innerBottom)
+                p.lineTo(g.centerX + innerBottomHalf, innerBottom)
+                p.lineTo(g.centerX - innerBottomHalf, innerBottom)
                 p.close()
             }
             return p
@@ -392,10 +397,10 @@ fun WaterCup(
         )
         val wallPath = Path().apply {
             moveTo(g.centerX - g.topHalf, g.top)
-            lineTo(g.centerX - g.topHalf, g.bottom - r)
-            quadraticBezierTo(g.centerX - g.topHalf, g.bottom, g.centerX - g.topHalf + r, g.bottom)
-            lineTo(g.centerX + g.topHalf - r, g.bottom)
-            quadraticBezierTo(g.centerX + g.topHalf, g.bottom, g.centerX + g.topHalf, g.bottom - r)
+            lineTo(g.centerX - g.bottomHalf, g.bottom - r)
+            quadraticBezierTo(g.centerX - g.bottomHalf, g.bottom, g.centerX - g.bottomHalf + r, g.bottom)
+            lineTo(g.centerX + g.bottomHalf - r, g.bottom)
+            quadraticBezierTo(g.centerX + g.bottomHalf, g.bottom, g.centerX + g.bottomHalf, g.bottom - r)
             lineTo(g.centerX + g.topHalf, g.top)
         }
         drawPath(wallPath, color = outline.copy(alpha = 0.65f), style = Stroke(width = g.stroke))

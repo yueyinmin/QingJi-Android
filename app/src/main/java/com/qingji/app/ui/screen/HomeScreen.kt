@@ -386,6 +386,7 @@ fun HomeScreen(
             progressBarStyle = com.qingji.app.ui.components.ProgressBarStyle.fromKey(settings.progressBarStyle),
             waterCupAnimation = settings.waterCupAnimation,
             waterBubbles = settings.waterBubbles,
+            waterCupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(settings.waterCupStyle),
             exerciseCompensation = settings.exerciseCompensation,
             exerciseCompensationPct = settings.exerciseCompensationPct,
             goalMode = settings.goalMode,

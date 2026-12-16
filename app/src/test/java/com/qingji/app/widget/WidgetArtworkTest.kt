@@ -89,4 +89,13 @@ class WidgetArtworkTest {
         assertTrue(g.tickStartX >= 0f)
         assertTrue(g.half * 2f < 156f * 0.9f)
     }
+
+    @Test
+    fun `小组件水杯默认梯形直筒可选`() {
+        val trap = WidgetArtwork.waterCupGeometry(156, 380, 0.5f, 52f)
+        assertEquals(trap.half * 0.68f, trap.bottomHalf, 0.01f)
+        val straight = WidgetArtwork.waterCupGeometry(
+            156, 380, 0.5f, 52f, com.qingji.app.ui.components.WaterCupStyle.STRAIGHT)
+        assertEquals(straight.half, straight.bottomHalf, 0.01f)
+    }
 }

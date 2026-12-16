@@ -405,7 +405,7 @@ class OverviewWidget : GlanceAppWidget() {
                         Column(modifier = GlanceModifier.width(68.dp),
                             horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {
                             Image(
-                                provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f)),
+                                provider = ImageProvider(waterCupBitmap(data.waterPercent / 100f, data.waterCupStyle)),
                                 contentDescription = sNow("饮水 ") + (data.waterMl) + "/" + (data.waterGoalMl) + sNow(" 毫升"),
                                 modifier = GlanceModifier.size(width = 52.dp, height = 124.dp)
                                     // V3.0：改为进入首页并打开记录饮水弹窗（原静默+200ml 用户以为没反应）
@@ -719,12 +719,13 @@ private fun bodyFatSourceLabel(source: String) = when (source) {
 }
 
 /** 生成水杯静态帧。Glance 无连续动画（RemoteViews 静态渲染，靠定时刷新逐帧会耗电且被启动器限流），故不画气泡，只留反光。 */
-private fun waterCupBitmap(level: Float): android.graphics.Bitmap =
+private fun waterCupBitmap(level: Float, styleKey: String): android.graphics.Bitmap =
     WidgetArtwork.waterCup(
         widthPx = 156, heightPx = 380, level = level,
         outline = android.graphics.Color.parseColor("#BCDCEA"),
         fill = android.graphics.Color.parseColor("#97D3EE"),
-        surface = android.graphics.Color.parseColor("#C7EAF6")
+        surface = android.graphics.Color.parseColor("#C7EAF6"),
+        style = com.qingji.app.ui.components.WaterCupStyle.fromKey(styleKey)
     )
 
 /** Compose Color → Android ARGB Int（WidgetArtwork 用 Android Canvas 绘制需要）。 */

@@ -604,6 +604,35 @@ fun SettingsScreen(
                     ToggleItem(s("水杯动效"), s("关掉水杯波浪/气泡/按压动画"), settings.waterCupAnimation) { vm.setWaterCupAnimation(it) }
                 ),
                 extra = {
+                    // 水杯样式紧凑选择：一行两选项小预览，梯形默认，不占大地方
+                    DetailGroupTitle(s("水杯样式"))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                        com.qingji.app.ui.components.WaterCupStyle.entries.forEach { style ->
+                            val selected = com.qingji.app.ui.components.WaterCupStyle
+                                .fromKey(settings.waterCupStyle) == style
+                            Column(
+                                modifier = Modifier.weight(1f)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .background(if (selected) QingJiGreenDark.copy(alpha = 0.10f) else Color.Transparent)
+                                    .clickableNoRipple { vm.setWaterCupStyle(style) }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                com.qingji.app.ui.components.WaterCup(
+                                    ratio = 0.65f, bubbleLevel = 0,
+                                    modifier = Modifier.size(width = 30.dp, height = 58.dp),
+                                    animationEnabled = false, style = style
+                                )
+                                Text(
+                                    (if (selected) "✓ " else "") + s(style.label),
+                                    fontSize = 13.sp,
+                                    color = if (selected) QingJiGreenDark else TextPrimary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
                     // QJ-PROGRESS-V2：七种特效预览与选择（复用 StyledProgressBar）
                     com.qingji.app.ui.components.ProgressBarStylePicker(
                         current = com.qingji.app.ui.components.ProgressBarStyle.fromKey(settings.progressBarStyle),

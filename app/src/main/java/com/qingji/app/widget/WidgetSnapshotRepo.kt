@@ -238,7 +238,7 @@ object WidgetSnapshotRepo {
             goalConfigured = goalConfigured,
             profileState = profile.state,
             dietState = summary.state,
-            waterState = water.state,
+            waterState = water.state, waterCupStyle = settings.waterCupStyle,
             exerciseState = exercise.state,
             weightState = latest.state,
             hasSnapshot = true,
@@ -598,7 +598,7 @@ object WidgetSnapshotRepo {
         put("proteinCurrent", d.proteinCurrent); put("proteinGoal", d.proteinGoal)
         put("carbCurrent", d.carbCurrent); put("carbGoal", d.carbGoal)
         put("fatCurrent", d.fatCurrent); put("fatGoal", d.fatGoal)
-        put("waterMl", d.waterMl); put("waterGoalMl", d.waterGoalMl)
+        put("waterMl", d.waterMl); put("waterGoalMl", d.waterGoalMl); put("waterCupStyle", d.waterCupStyle)
         put("waterPercent", d.waterPercent); put("waterState", d.waterState.name)
         put("profileState", d.profileState.name); put("dietState", d.dietState.name)
         put("exerciseState", d.exerciseState.name)
@@ -759,6 +759,7 @@ object WidgetSnapshotRepo {
         carbCurrent = o.getInt("carbCurrent"), carbGoal = o.getInt("carbGoal"),
         fatCurrent = o.getInt("fatCurrent"), fatGoal = o.getInt("fatGoal"),
         waterMl = o.optInt("waterMl", 0), waterGoalMl = o.optInt("waterGoalMl", 2000),
+        waterCupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(o.optString("waterCupStyle")).key,
         waterPercent = o.optDouble("waterPercent", 0.0).toFloat().coerceIn(0f, 100f),
         waterState = runCatching { ItemState.valueOf(o.getString("waterState")) }.getOrDefault(ItemState.FAILED),
         profileState = ItemState.valueOf(o.getString("profileState")),
