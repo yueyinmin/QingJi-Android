@@ -133,7 +133,7 @@ fun HealthDataCenterScreen(
                 Spacer(Modifier.height(12.dp))
                 // 明显的主按钮：用户反馈找不到同步入口；进入本页也会自动同步一次。
                 PrimaryButton(
-                    text = if (syncState == HealthSyncState.SYNCING) s("同步中…") else s("同步手表数据"),
+                    text = if (syncState == HealthSyncState.SYNCING) s("同步中…") else s("同步健康数据"),
                     onClick = { vm.syncNow() },
                     enabled = syncState != HealthSyncState.SYNCING,
                     icon = Icons.Filled.Sync
@@ -195,12 +195,12 @@ fun HealthDataCenterScreen(
                     Text(
                         s(when (notice) {
                             HealthSyncNotice.NO_PERMISSION ->
-                                "点右上角「授权」勾选要读取的类型，再点「同步手表数据」。"
+                                "点右上角「授权」勾选要读取的类型，再点「同步健康数据」。"
                             HealthSyncNotice.NO_SOURCE ->
                                 "三星健康 / 小米运动健康怎么同步？在三星健康 / 小米运动健康里开启与 Health Connect 的共享，" +
-                                    "再打开手表或健康 App 同步一次，回来点「同步手表数据」。"
+                                    "再打开手表或健康 App 同步一次，回来点「同步健康数据」。"
                             HealthSyncNotice.SOURCE_STALE ->
-                                "数据可能还没同步到 Health Connect，请打开手表/健康App同步后再回来点「同步手表数据」。"
+                                "数据可能还没同步到 Health Connect，请打开手表/健康App同步后再回来点「同步健康数据」。"
                             else -> "请先在系统设置里启用或更新 Health Connect，再回来同步。"
                         }),
                         fontSize = 13.sp, color = TextSecondary
@@ -220,7 +220,7 @@ fun HealthDataCenterScreen(
                                 modifier = Modifier.padding(vertical = 2.dp))
                         }
                         Spacer(Modifier.height(4.dp))
-                        Text(s("开关开好后，先打开对应 App 让手表同步一次，再回这里点「同步手表数据」。"),
+                        Text(s("开关开好后，先打开对应 App 让手表同步一次，再回这里点「同步健康数据」。"),
                             fontSize = 11.sp, color = TextSecondary)
                     }
                 }

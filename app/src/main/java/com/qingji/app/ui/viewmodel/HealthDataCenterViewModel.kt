@@ -72,6 +72,15 @@ const val HEALTH_AUTO_SYNC_INTERVAL_MS = 2 * 60 * 1000L
 fun shouldAutoSyncHealth(lastAutoSyncAtMs: Long, nowMs: Long, syncing: Boolean): Boolean =
     !syncing && (lastAutoSyncAtMs <= 0L || nowMs - lastAutoSyncAtMs >= HEALTH_AUTO_SYNC_INTERVAL_MS)
 
+/** 首页打开自动同步与健康页自动同步共用节流，避免两处各跑一次。 */
+object HealthAutoSyncThrottle {
+    @Volatile private var lastAtMs: Long = 0L
+    @Synchronized fun tryAcquire(nowMs: Long): Boolean {
+        if (!shouldAutoSyncHealth(lastAtMs, nowMs, false)) return false
+        lastAtMs = nowMs; return true
+    }
+}
+
 class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { HealthConnectRepository(app) }
     private val externalRepo by lazy { ExternalHealthRepository(app) }
@@ -277,14 +286,14 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * 进入健康页自动填入手表数据：已授权才同步，未授权只刷新状态不弹授权页；
-     * 进程内节流 2 分钟，手动点「同步手表数据」不受节流限制。
+     * 进程内节流 2 分钟，手动点「同步健康数据」不受节流限制。
      */
     fun autoSyncOnEnter(nowMs: Long = System.currentTimeMillis()) {
-        if (!shouldAutoSyncHealth(lastAutoSyncAtMs, nowMs, _syncState.value == HealthSyncState.SYNCING)) return
+        if (_syncState.value == HealthSyncState.SYNCING) return
         if (_availability.value != HealthConnectAvailability.AVAILABLE) return
         viewModelScope.launch {
             if (repo.grantedTypes().isEmpty()) return@launch
-            lastAutoSyncAtMs = nowMs
+            if (!HealthAutoSyncThrottle.tryAcquire(nowMs)) return@launch
             syncNow()
         }
     }
@@ -478,7 +487,4 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
 
     fun todayDate(): LocalDate = AppClock.today()
 
-    companion object {
-        @Volatile private var lastAutoSyncAtMs: Long = 0L
-    }
 }

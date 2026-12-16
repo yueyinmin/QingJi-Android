@@ -29,7 +29,49 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     /** v1.4 健康体系：统一运动消耗账本（含力量训练结算 + 独立运动镜像）。 */
     private val healthRepo = com.qingji.app.data.repository.HealthRepository(app)
 
+    private val _healthSyncing = MutableStateFlow(false)
+    val healthSyncing: StateFlow<Boolean> = _healthSyncing.asStateFlow()
+    private val _healthSyncMessage = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val healthSyncMessage: kotlinx.coroutines.flow.SharedFlow<String> = _healthSyncMessage.asSharedFlow()
+
+    /** 首页下拉手动同步：不受自动节流限制。 */
+    fun syncHealthManual() = syncHealth(manual = true)
+
+    private fun syncHealth(manual: Boolean) {
+        if (_healthSyncing.value) return
+        _healthSyncing.value = true
+        viewModelScope.launch {
+            try {
+                val hc = com.qingji.app.healthconnect.HealthConnectRepository(getApplication())
+                if (hc.availability() != com.qingji.app.healthconnect.HealthConnectAvailability.AVAILABLE) {
+                    if (manual) _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("同步失败：Health Connect 不可用，下拉可重试"))
+                    return@launch
+                }
+                if (hc.grantedTypes().isEmpty()) {
+                    if (manual) _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("还没授权健康数据，去健康页授权后再同步"))
+                    return@launch
+                }
+                if (!manual && !HealthAutoSyncThrottle.tryAcquire(System.currentTimeMillis())) return@launch
+                val result = com.qingji.app.healthconnect.HealthConnectSyncEngine(getApplication())
+                    .syncAll(days = 7, includeHistory = true, today = AppClock.today())
+                _healthSyncMessage.tryEmit(
+                    if (result.success) com.qingji.app.ui.i18n.sNow("已同步健康数据 · 刚刚")
+                    else com.qingji.app.ui.i18n.sNow("同步失败：") +
+                        com.qingji.app.ui.i18n.sNow(result.errors.firstOrNull()?.uiLabel ?: "未知原因") +
+                        com.qingji.app.ui.i18n.sNow("，下拉可重试")
+                )
+            } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首页/健康同步", e.message, e)
+                _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("同步失败：未知原因，下拉可重试"))
+            } finally {
+                _healthSyncing.value = false
+            }
+        }
+    }
+
     init {
+        // 打开 App 进首页自动同步一次（节流与健康页共用，未授权静默不打扰）。
+        syncHealth(manual = false)
         // 历史数据补算进账本（幂等可重跑）：老用户的训练场次、独立运动记录都要进来，
         // 否则升级后首页运动消耗会「少一块」。失败不阻塞首页，账本读到的就是 0。
         viewModelScope.launch {

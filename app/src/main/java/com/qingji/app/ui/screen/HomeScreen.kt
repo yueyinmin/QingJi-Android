@@ -178,6 +178,12 @@ fun HomeScreen(
         expandedFoodLogId = null
     }
     // QJ-FOOD-LOG-SWIPE-V2：删除失败轻量提示（不阻塞页面）
+    val healthSyncing by vm.healthSyncing.collectAsState()
+    LaunchedEffect(Unit) {
+        vm.healthSyncMessage.collect { msg ->
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     LaunchedEffect(Unit) {
         vm.deleteFailed.collect {
             android.widget.Toast.makeText(context, com.qingji.app.ui.i18n.sNow("删除失败，记录已保留"), android.widget.Toast.LENGTH_SHORT).show()
@@ -214,6 +220,11 @@ fun HomeScreen(
                     )
                 )
         )
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = healthSyncing,
+            onRefresh = { vm.syncHealthManual() },
+            modifier = Modifier.fillMaxSize()
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -465,6 +476,7 @@ fun HomeScreen(
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
         Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else 88.dp))
+        }
         }
 
         // ---------- 实时刷新率徽章（主题与显示里开关，平时关掉） ----------
