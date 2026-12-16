@@ -60,6 +60,7 @@ private val EN: Map<String, String> = mapOf(
     "绝经后期" to "Postmenopause",
     "月经停止已满 12 个月，只记录不预测" to "12+ months since last period; logging only",
     "上次经期开始日" to "Last period start",
+    "点选日期" to "Tap to pick a date",
     "填了就能开始初步预测；记不清可以跳过这一项，之后在月历上标记。" to "Fill this in for a preliminary prediction, or skip and mark it on the calendar later.",
     "平常周期多少天？" to "Usual cycle length?",
     "两次经期开始日之间相隔的天数。记录满 3 个完整周期后，会改用你自己的数据预测。预测不能作避孕或医疗依据。" to "Days between period starts. After 3 full cycles, prediction uses your own data. Not for contraception or medical use.",

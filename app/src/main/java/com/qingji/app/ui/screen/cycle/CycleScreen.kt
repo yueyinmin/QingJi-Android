@@ -58,6 +58,7 @@ import com.qingji.app.domain.CyclePrediction
 import com.qingji.app.domain.CyclePredictor
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.DiaryPrivacyGate
+import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
@@ -266,6 +267,11 @@ private fun CycleGuide(
     var lastStartOffset by remember { mutableIntStateOf(-3) }
     var useLastStart by remember { mutableStateOf(true) }
     var typicalDays by remember { mutableIntStateOf(CyclePredictor.DEFAULT_CYCLE_DAYS) }
+    // 引导第 2 页的出血/感受芯片是可点的示例选择（单选出血、多选感受），
+    // 不能长得像按钮却点了没反应；示例选择不落库，正式记录在月历下方的当日卡。
+    var guideFlow by remember { mutableIntStateOf(2) }
+    var guideFeelings by remember { mutableStateOf(setOf(0, 4)) }
+    var showDatePicker by remember { mutableStateOf(false) }
     val pageCount = 6
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -305,9 +311,18 @@ private fun CycleGuide(
                 title = "记录出血与感受",
                 body = "记录出血量、腹痛、腹胀、疲惫和食欲变化，帮助追踪经期期间的身体变化。"
             ) {
-                ChipRow(CycleFlow.ALL.map { CycleFlow.label(it) }, selected = setOf(2)) {}
+                ChipRow(
+                    CycleFlow.ALL.map { CycleFlow.label(it) },
+                    selected = setOf(guideFlow)
+                ) { guideFlow = it }
                 Spacer(Modifier.height(8.dp))
-                ChipRow(CycleFeeling.ALL.map { CycleFeeling.label(it) }, selected = setOf(0, 4)) {}
+                ChipRow(
+                    CycleFeeling.ALL.map { CycleFeeling.label(it) },
+                    selected = guideFeelings
+                ) { index ->
+                    guideFeelings =
+                        if (index in guideFeelings) guideFeelings - index else guideFeelings + index
+                }
             }
             2 -> GuidePage(
                 title = "了解周期规律",
@@ -348,18 +363,26 @@ private fun CycleGuide(
                 body = "填了就能开始初步预测；记不清可以跳过这一项，之后在月历上标记。"
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        today.plusDays(lastStartOffset.toLong()).toString(),
-                        fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
+                    // 日期本身可点开月历直接选（复用首页 MonthPickerSheet），
+                    // 下面的 -7/-1/+1/+7 只是微调，不能只有微调没有点选。
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .clickable { showDatePicker = true }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Text(
+                            today.plusDays(lastStartOffset.toLong()).toString(),
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                        )
+                        Text(s("点选日期"), fontSize = 11.sp, color = QingJiGreenDark)
+                    }
                     Switch(checked = useLastStart, onCheckedChange = { useLastStart = it })
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(-7, -1, 1, 7).forEach { delta ->
                         OutlinedButton(
-                            onClick = { lastStartOffset = (lastStartOffset + delta).coerceIn(-90, 0) },
+                            onClick = { lastStartOffset = (lastStartOffset + delta).coerceAtMost(0) },
                             modifier = Modifier.weight(1f)
                         ) { Text(if (delta > 0) "+$delta" else "$delta", fontSize = 12.sp) }
                     }
@@ -408,6 +431,17 @@ private fun CycleGuide(
         }
         Spacer(Modifier.height(16.dp))
     }
+    if (showDatePicker) {
+        MonthPickerSheet(
+            selected = today.plusDays(lastStartOffset.toLong()),
+            onSelect = { date ->
+                lastStartOffset =
+                    ChronoUnit.DAYS.between(today, date).toInt().coerceAtMost(0)
+                useLastStart = true
+            },
+            onDismiss = { showDatePicker = false }
+        )
+    }
 }
 
 @Composable
@@ -441,24 +475,35 @@ private fun LegendRow() {
 
 @Composable
 private fun ChipRow(labels: List<String>, selected: Set<Int>, onToggle: (Int) -> Unit) {
+    // 等宽三列网格：芯片按内容自然宽度排会长短不一、第二行错位看着乱；
+    // 每格同宽同高、文字居中，不满一行用等宽空位补齐（出血量第 4 个不拉满整行）。
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.chunked(3).forEachIndexed { rowIndex, rowLabels ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 rowLabels.forEachIndexed { colIndex, label ->
                     val index = rowIndex * 3 + colIndex
                     val isSelected = index in selected
                     Box(
-                        Modifier.clip(RoundedCornerShape(50))
+                        Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(50))
                             .background(if (isSelected) QingJiGreen else PageBackground)
-                            .clickable { onToggle(index) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .clickable { onToggle(index) },
+                        contentAlignment = Alignment.Center
                     ) {
+                        val text = s(label)
                         Text(
-                            s(label), fontSize = 13.sp,
+                            text,
+                            // 英文长词（Strong appetite）在等宽格里缩小一号防截断
+                            fontSize = if (text.length > 10) 11.sp else 13.sp,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
                             color = if (isSelected) Color.White else TextPrimary
                         )
                     }
                 }
+                repeat(3 - rowLabels.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -554,7 +599,7 @@ private fun CycleCalendarTab(
                                     onClick = { selected = date }
                                 )
                             } else {
-                                Spacer(Modifier.size(40.dp))
+                                Spacer(Modifier.size(42.dp))
                             }
                         }
                     }
@@ -666,45 +711,55 @@ private fun CycleDayCell(
     onClick: () -> Unit
 ) {
     val color = phaseColor(phase)
+    // 选中态跟首页一样变圆角方形并实心填充，一眼能看出选的是哪天；
+    // 之前只是给圆圈加一圈黑边，压在粉色经期上又怪又不明显。
+    // 「今日」不再把小字塞进格子挤日期，改成日期下方一个小圆点。
+    val shape = if (selected) RoundedCornerShape(12.dp) else CircleShape
     Box(
-        Modifier.size(40.dp).clip(CircleShape)
+        Modifier.size(42.dp).clip(shape)
             .background(
                 when {
                     actual -> PeriodPink
+                    selected -> QingJiGreen
                     inWindow -> PeriodPinkSoft
                     else -> Color.Transparent
                 }
             )
             .border(
                 width = when {
-                    selected -> 2.dp
+                    selected -> 0.dp
                     date == today -> 2.dp
                     predicted || phase != CyclePhase.UNKNOWN -> 1.5.dp
                     else -> 0.dp
                 },
                 color = when {
-                    selected -> TextPrimary
                     date == today -> QingJiGreen
                     predicted -> PeriodPink
                     else -> color.copy(alpha = 0.65f)
                 },
-                shape = CircleShape
+                shape = shape
             )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (date == today) {
-                Text(s("今日"), fontSize = 7.sp, color = if (actual) Color.White else QingJiGreenDark)
+        Text(
+            "${date.dayOfMonth}", fontSize = 14.sp,
+            fontWeight = if (actual || selected || date == today) {
+                FontWeight.Bold
+            } else {
+                FontWeight.Normal
+            },
+            color = when {
+                actual || selected -> Color.White
+                phase == CyclePhase.UNKNOWN -> TextPrimary
+                else -> color
             }
-            Text(
-                "${date.dayOfMonth}", fontSize = 14.sp,
-                fontWeight = if (actual || date == today) FontWeight.Bold else FontWeight.Normal,
-                color = when {
-                    actual -> Color.White
-                    phase == CyclePhase.UNKNOWN -> TextPrimary
-                    else -> color
-                }
+        )
+        if (date == today) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    .size(4.dp).clip(CircleShape)
+                    .background(if (actual || selected) Color.White else QingJiGreen)
             )
         }
     }
