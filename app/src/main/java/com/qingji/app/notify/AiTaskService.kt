@@ -13,9 +13,46 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 
 /**
+ * 前台服务 owner 集合（补充修订条款 6）：同一 owner 重复 acquire 不增加、
+ * 重复 release 不产生负计数；集合非空服务保持，空了才停。
+ * 纯逻辑可单测，进程重建后是新集合，不沿用旧内存 owner。
+ */
+internal class AiServiceOwners {
+    private val owners = mutableSetOf<String>()
+
+    /** 返回 true = 第一个 owner，调用方需要真正启动服务。 */
+    @Synchronized
+    fun acquire(owner: String): Boolean {
+        val wasEmpty = owners.isEmpty()
+        owners += owner
+        return wasEmpty
+    }
+
+    /** 返回 true = 最后一个 owner 已释放，调用方需要真正停止服务。 */
+    @Synchronized
+    fun release(owner: String): Boolean {
+        owners -= owner
+        return owners.isEmpty()
+    }
+
+    @Synchronized
+    fun clear() = owners.clear()
+
+    @Synchronized
+    fun isEmpty(): Boolean = owners.isEmpty()
+
+    @Synchronized
+    fun snapshot(): Set<String> = owners.toSet()
+}
+
+/**
  * AI 识别前台服务：用户切后台时保住进程与网络连接，
- * 让流式识别继续跑完并生成候选卡。只挂通知，不持有业务状态；
- * 任务结束由 AiChatViewModel 停止，启动失败静默降级为原来的自动重试。
+ * 让流式识别继续跑完并生成候选卡。只挂通知，不持有业务状态。
+ *
+ * 所有权走 owner 集合（recognition:<taskId> / ai_chat:<sessionId>）：
+ * 识别与 AI 管家并发时任一方结束都不停另一方的保活；每个执行任务
+ * 在 finally 里 release 自己的 owner。启动失败记日志并清 owner，
+ * 不静默伪装成已获得前台保活。
  */
 class AiTaskService : Service() {
 
@@ -23,8 +60,11 @@ class AiTaskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // 还有 owner 在用就不停（release 与新 acquire 竞态时以集合为准）
+            if (owners.isEmpty()) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
         ensureChannel(this)
@@ -43,6 +83,10 @@ class AiTaskService : Service() {
                 } else 0
             )
         } catch (e: Exception) {
+            com.qingji.app.util.AppErrorLog.record(
+                "AI前台服务", "startForeground 失败，保活未生效", e
+            )
+            owners.clear()
             stopSelf()
         }
         return START_NOT_STICKY
@@ -53,6 +97,8 @@ class AiTaskService : Service() {
         private const val NOTIFICATION_ID = 4207
         private const val ACTION_STOP = "com.qingji.app.ai.STOP"
 
+        internal val owners = AiServiceOwners()
+
         private fun ensureChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
@@ -62,13 +108,26 @@ class AiTaskService : Service() {
             }
         }
 
-        fun start(context: Context) {
-            runCatching {
+        /**
+         * 申请保活。返回 false = 服务没能启动（后台启动限制等），
+         * 调用方不得假设已获得前台保活；owner 已回滚。
+         */
+        fun acquire(context: Context, owner: String): Boolean {
+            if (!owners.acquire(owner)) return true
+            val started = runCatching {
                 context.startForegroundService(Intent(context, AiTaskService::class.java))
-            }
+            }.onFailure {
+                com.qingji.app.util.AppErrorLog.record(
+                    "AI前台服务", "启动失败 owner=$owner，保活未生效", it
+                )
+            }.isSuccess
+            if (!started) owners.release(owner)
+            return started
         }
 
-        fun stop(context: Context) {
+        /** 释放保活；最后一个 owner 释放时才真正停服务。重复 release 无副作用。 */
+        fun release(context: Context, owner: String) {
+            if (!owners.release(owner)) return
             runCatching {
                 context.startService(
                     Intent(context, AiTaskService::class.java).setAction(ACTION_STOP)

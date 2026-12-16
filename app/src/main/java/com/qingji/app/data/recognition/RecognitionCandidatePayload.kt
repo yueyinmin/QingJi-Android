@@ -1,0 +1,160 @@
+package com.qingji.app.data.recognition
+
+import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.domain.AiItemSnapshot
+import com.qingji.app.domain.AiSaveGate
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 候选卡持久化载荷：字段与界面 EditableItem 一一对应（含用户编辑态/基准/
+ * unit 等），阶段 1 由界面层做 EditableItem ↔ 本载荷转换。
+ * 数据层不反向依赖 UI 包，所以不在这里直接序列化 EditableItem。
+ */
+data class RecognitionCandidatePayload(
+    val clientId: String,
+    val name: String,
+    val grams: String,
+    val kcal: String,
+    val proteinG: String,
+    val carbG: String,
+    val fatG: String,
+    val confidence: Double,
+    val amountText: String = "",
+    val aiName: String = name,
+    val baseGrams: String = grams,
+    val baseKcal: String = kcal,
+    val baseProteinG: String = proteinG,
+    val baseCarbG: String = carbG,
+    val baseFatG: String = fatG,
+    val multiplier: Double = 1.0,
+    val userEdited: Boolean = false,
+    val baseRevision: Int = 0,
+    val editedFields: Set<String> = emptySet(),
+    val sourceClientIds: List<String> = emptyList(),
+    val changeReason: String = "",
+    val nutritionSource: String = "estimate",
+    val nutritionUnknown: Boolean = false,
+    val unit: String = "",
+    val gramsPerUnit: Double = 0.0
+) {
+    fun toJson(): String = JSONObject().apply {
+        put("clientId", clientId)
+        put("name", name)
+        put("grams", grams)
+        put("kcal", kcal)
+        put("proteinG", proteinG)
+        put("carbG", carbG)
+        put("fatG", fatG)
+        put("confidence", confidence)
+        put("amountText", amountText)
+        put("aiName", aiName)
+        put("baseGrams", baseGrams)
+        put("baseKcal", baseKcal)
+        put("baseProteinG", baseProteinG)
+        put("baseCarbG", baseCarbG)
+        put("baseFatG", baseFatG)
+        put("multiplier", multiplier)
+        put("userEdited", userEdited)
+        put("baseRevision", baseRevision)
+        put("editedFields", JSONArray(editedFields.toList()))
+        put("sourceClientIds", JSONArray(sourceClientIds))
+        put("changeReason", changeReason)
+        put("nutritionSource", nutritionSource)
+        put("nutritionUnknown", nutritionUnknown)
+        put("unit", unit)
+        put("gramsPerUnit", gramsPerUnit)
+    }.toString()
+
+    /**
+     * 候选 → 正式记录。过 AiSaveGate 最后一道闸，不过返回 null，
+     * 调用方保持候选 PENDING 并把原因给用户，不静默少存。
+     */
+    fun toFoodLog(
+        mealType: String,
+        source: String,
+        date: LocalDate,
+        imagePath: String?
+    ): FoodLog? {
+        val g = grams.toDoubleOrNull() ?: return null
+        val k = kcal.toDoubleOrNull() ?: return null
+        val p = proteinG.toDoubleOrNull() ?: return null
+        val c = carbG.toDoubleOrNull() ?: return null
+        val f = fatG.toDoubleOrNull() ?: return null
+        if (g <= 0 || name.isBlank()) return null
+        if (!AiSaveGate.check(listOf(AiItemSnapshot(name, g, k, p, c, f))).canSave) return null
+        return FoodLog(
+            date = date,
+            mealType = mealType,
+            foodName = name.trim(),
+            grams = g,
+            kcal = k,
+            proteinG = p,
+            carbG = c,
+            fatG = f,
+            source = source,
+            aiConfidence = confidence,
+            imagePath = imagePath
+        )
+    }
+
+    /** 保存闸门不通过时的人话原因；通过返回空串。 */
+    fun gateIssue(): String = AiSaveGate.check(
+        listOf(
+            AiItemSnapshot(
+                name,
+                grams.toDoubleOrNull(),
+                kcal.toDoubleOrNull(),
+                proteinG.toDoubleOrNull(),
+                carbG.toDoubleOrNull(),
+                fatG.toDoubleOrNull()
+            )
+        )
+    ).summary
+
+    companion object {
+        fun fromJson(json: String): RecognitionCandidatePayload {
+            val o = JSONObject(json)
+            fun str(key: String, fallback: String = ""): String =
+                if (o.has(key) && !o.isNull(key)) o.optString(key, fallback) else fallback
+            fun strList(key: String): List<String> {
+                val arr = o.optJSONArray(key) ?: return emptyList()
+                return List(arr.length()) { arr.optString(it) }
+            }
+            val name = str("name")
+            val grams = str("grams")
+            val kcal = str("kcal")
+            val protein = str("proteinG")
+            val carb = str("carbG")
+            val fat = str("fatG")
+            return RecognitionCandidatePayload(
+                clientId = str("clientId"),
+                name = name,
+                grams = grams,
+                kcal = kcal,
+                proteinG = protein,
+                carbG = carb,
+                fatG = fat,
+                confidence = o.optDouble("confidence", 0.0),
+                amountText = str("amountText"),
+                aiName = str("aiName", name),
+                baseGrams = str("baseGrams", grams),
+                baseKcal = str("baseKcal", kcal),
+                baseProteinG = str("baseProteinG", protein),
+                baseCarbG = str("baseCarbG", carb),
+                baseFatG = str("baseFatG", fat),
+                multiplier = o.optDouble("multiplier", 1.0),
+                userEdited = o.optBoolean("userEdited", false),
+                baseRevision = o.optInt("baseRevision", 0),
+                editedFields = strList("editedFields").toSet(),
+                sourceClientIds = strList("sourceClientIds"),
+                changeReason = str("changeReason"),
+                nutritionSource = str("nutritionSource", "estimate"),
+                nutritionUnknown = o.optBoolean("nutritionUnknown", false),
+                unit = str("unit"),
+                gramsPerUnit = o.optDouble("gramsPerUnit", 0.0)
+            )
+        }
+    }
+}

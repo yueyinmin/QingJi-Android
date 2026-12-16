@@ -1131,13 +1131,54 @@ class QingJiRepository(
     /** 记一条饮食。顺手把「今天用了几次某功能」+1，对应「我的」页八格统计。 */
     suspend fun addFoodLog(log: FoodLog) {
         val id = db.foodLogDao().insert(log)
+        afterFoodLogInserted(log.copy(id = id))
+    }
+
+    /**
+     * food_log 已落库后的副作用：自动饮水 / HC 写回 / source 计数 / 小组件。
+     * 注意 usageStat 口径：这里计的是 log.source（image/text/voice/manual，
+     * 「我的」页记录统计），不是 "ai" 调用次数——"ai" 在识别成功时已计
+     * （recognizeText/recognizeImages），确认候选不得重复计。
+     */
+    private suspend fun afterFoodLogInserted(log: FoodLog) {
         // 饮料/汤自动计入饮水：食物库、AI 识别、手动记录都汇聚到这里，一处触发全覆盖。
-        maybeAutoWaterForFood(log.copy(id = id))
-        com.qingji.app.healthconnect.HealthConnectWriteBack.food(context, log, id)
+        maybeAutoWaterForFood(log)
+        com.qingji.app.healthconnect.HealthConnectWriteBack.food(context, log, log.id)
         db.usageStatDao().increment(log.date, log.source)
         // 首页数字变了，桌面小组件也要跟着变（不等系统 30 分钟周期刷新）
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
+
+    /** 识别占位链路阶段 0：持久化任务层（阶段 1 接首页占位与任务页）。 */
+    val recognitionTasks: com.qingji.app.data.recognition.RecognitionTaskRepository by lazy {
+        com.qingji.app.data.recognition.RecognitionTaskRepository(db)
+    }
+
+    /** 逐张确认候选：事务幂等写入 + 事务后副作用 + 名字纠错。 */
+    suspend fun confirmRecognitionCandidate(
+        candidateId: String
+    ): com.qingji.app.data.recognition.RecognitionTaskRepository.ConfirmResult =
+        recognitionTasks.confirmCandidate(candidateId) { log, payload ->
+            afterFoodLogInserted(log)
+            if (payload.aiName.trim().isNotEmpty() &&
+                payload.aiName.trim() != payload.name.trim()
+            ) {
+                rememberAiNameCorrections(listOf(payload.aiName.trim() to payload.name.trim()))
+            }
+        }
+
+    /** 确认全部待确认候选：同一事务，任一不过闸整批回滚。 */
+    suspend fun confirmAllRecognitionCandidates(
+        taskId: String
+    ): com.qingji.app.data.recognition.RecognitionTaskRepository.ConfirmAllResult =
+        recognitionTasks.confirmAllCandidates(taskId) { log, payload ->
+            afterFoodLogInserted(log)
+            if (payload.aiName.trim().isNotEmpty() &&
+                payload.aiName.trim() != payload.name.trim()
+            ) {
+                rememberAiNameCorrections(listOf(payload.aiName.trim() to payload.name.trim()))
+            }
+        }
 
     suspend fun addFoodLogs(logs: List<FoodLog>) {
         logs.forEach { addFoodLog(it) }

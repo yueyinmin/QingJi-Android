@@ -6,12 +6,12 @@ import com.qingji.app.data.local.ai.AiDatabase
  * ============================================================
  * 清表对账清单（审计 P1-7，2026-12-13）
  * ------------------------------------------------------------
- * 主库 46 表 + AI 库 9 表，每张表在三种操作下清不清，必须在这里
+ * 主库 48 表 + AI 库 9 表，每张表在三种操作下清不清，必须在这里
  * 有明确归类，不许再出现「新表加了、清表清单忘了跟」：
  *
- * - 清除记录 clearRecords：清记录类（28），留档案/配置/自建资产（18）；
+ * - 清除记录 clearRecords：清记录类（30），留档案/配置/自建资产（18）；
  *   AI 库整库不动（对话/记忆不是「记录」，恢复出厂才清）。
- * - 恢复出厂 factoryReset：主库 46 + AI 库 9 全清。唯一例外是
+ * - 恢复出厂 factoryReset：主库 48 + AI 库 9 全清。唯一例外是
  *   exercise_calorie_config 的类型级 MET 种子行（exerciseId=''，
  *   App 自带参数，只清用户动作覆盖行；同 exercise_preset 清完
  *   重灌预置的口径，种子行删了没人重灌）。
@@ -19,8 +19,9 @@ import com.qingji.app.data.local.ai.AiDatabase
  *   部分合并 3（exercise_preset 只换自建、exercise 只合自建与
  *   收藏、exercise_calorie_config 只清孤儿覆盖行——有效覆盖与
  *   合并保留的自建动作配对，且它不进备份，清了就是丢用户 MET）、
- *   保留 2（food_search_history 不进备份、library_meta 是动作库
- *   版本标记，均非备份覆盖范围）。AI 库：aiData 段存在时 9 表
+ *   保留 4（food_search_history 不进备份、library_meta 是动作库
+ *   版本标记；recognition_task/candidate 阶段 0 尚未进备份段，
+ *   老备份恢复不动本机任务，阶段 4 加 v11 段后转条件清）。AI 库：aiData 段存在时 9 表
  *   全清再灌，段缺失（老备份）整库不动。
  *
  * 下面的集合不是装饰：TableClearingReconciliationTest 用它们和
@@ -30,7 +31,7 @@ import com.qingji.app.data.local.ai.AiDatabase
  */
 object TableClearing {
 
-    /** 主库全部表（AppDatabase，Room v28）。 */
+    /** 主库全部表（AppDatabase，Room v31）。 */
     val MAIN_TABLES: Set<String> = setOf(
         "user_profile", "weight_log", "food_log", "water_log", "diary",
         "ai_config", "usage_stat", "body_measure", "progress_photo",
@@ -48,7 +49,8 @@ object TableClearing {
         "ai_proposal_execution", "ai_operation_log",
         "health_connect_sync_record", "health_connect_sync_state",
         "health_connect_sync_log", "health_connect_daily_snapshot",
-        "external_health_record"
+        "external_health_record",
+        "recognition_task", "recognition_candidate"
     )
 
     /** AI 库全部表（AiDatabase，Room v6）。 */
@@ -58,7 +60,7 @@ object TableClearing {
         "ai_agent_task", "ai_agent_task_proposal"
     )
 
-    /** 清除记录要清的 28 张：一切「记下来的事」+ 由记录派生的缓存/账本/同步游标。 */
+    /** 清除记录要清的 30 张：一切「记下来的事」+ 由记录派生的缓存/账本/同步游标/识别任务。 */
     val CLEAR_RECORDS_CLEARED: Set<String> = setOf(
         "food_log", "water_log", "weight_log", "diary", "body_measure",
         "progress_photo", "exercise_log", "fasting_log", "usage_stat",
@@ -71,7 +73,8 @@ object TableClearing {
         "sleep_record", "exercise_session_calorie", "daily_health_summary",
         "external_health_record",
         "health_connect_sync_record", "health_connect_sync_state",
-        "health_connect_sync_log", "health_connect_daily_snapshot"
+        "health_connect_sync_log", "health_connect_daily_snapshot",
+        "recognition_task", "recognition_candidate"
     )
 
     /**
@@ -83,7 +86,7 @@ object TableClearing {
      */
     val CLEAR_RECORDS_KEPT: Set<String> = MAIN_TABLES - CLEAR_RECORDS_CLEARED
 
-    /** 恢复出厂：主库 46 表全清（exercise_calorie_config 只清用户覆盖行，见类头）。 */
+    /** 恢复出厂：主库 48 表全清（exercise_calorie_config 只清用户覆盖行，见类头）。 */
     val FACTORY_RESET_CLEARED: Set<String> = MAIN_TABLES
 
     /** 恢复出厂：AI 库 9 表全清。 */
@@ -125,9 +128,13 @@ object TableClearing {
         "exercise_preset", "exercise", "exercise_calorie_config"
     )
 
-    /** 备份覆盖恢复保留的 2 张（不进备份、非覆盖范围，见类头）。 */
+    /**
+     * 备份覆盖恢复保留的 4 张（不进备份、非覆盖范围，见类头）。
+     * recognition 两表阶段 4 进 v11 段后改归 BACKUP_REPLACE_CONDITIONAL。
+     */
     val BACKUP_REPLACE_KEPT: Set<String> = setOf(
-        "food_search_history", "library_meta"
+        "food_search_history", "library_meta",
+        "recognition_task", "recognition_candidate"
     )
 
     /** AI 备份段存在时整库清的 9 表（段缺失时整库不动）。 */
@@ -173,10 +180,13 @@ object TableClearing {
         db.healthConnectSyncStateDao().clearAll()
         db.healthConnectSyncLogDao().clearAll()
         db.healthConnectDailySnapshotDao().clearAll()
+        // 识别任务/候选：先候选后任务（外键）
+        db.recognitionDao().clearAllCandidates()
+        db.recognitionDao().clearAllTasks()
     }
 
     /**
-     * 恢复出厂的主库清表（调用方保证在事务里）：46 表全清，
+     * 恢复出厂的主库清表（调用方保证在事务里）：48 表全清，
      * exercise_calorie_config 只清用户覆盖行、保留类型级 MET 种子。
      */
     suspend fun factoryResetTables(db: AppDatabase) {
@@ -231,6 +241,8 @@ object TableClearing {
         // 提案执行台账 + 审计
         db.aiProposalDao().clearExecutions()
         db.aiProposalDao().clearLogs()
+        db.recognitionDao().clearAllCandidates()
+        db.recognitionDao().clearAllTasks()
     }
 
     /** AI 库整库清表（调用方保证在事务里）：9 表全清。恢复出厂与「清除全部 AI 数据」共用。 */

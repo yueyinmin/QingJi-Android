@@ -15,6 +15,7 @@ import com.qingji.app.data.local.dao.HealthConnectSyncRecordDao
 import com.qingji.app.data.local.dao.HealthConnectSyncStateDao
 import com.qingji.app.data.local.dao.HealthConnectSyncLogDao
 import com.qingji.app.data.local.dao.AiProposalDao
+import com.qingji.app.data.local.dao.RecognitionDao
 import com.qingji.app.data.local.dao.BodyMeasureDao
 import com.qingji.app.data.local.dao.DiaryDao
 import com.qingji.app.data.local.dao.ExerciseLogDao
@@ -97,6 +98,8 @@ import com.qingji.app.data.local.entity.HealthConnectSyncRecordEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncStateEntity
 import com.qingji.app.data.local.entity.HealthConnectSyncLogEntity
 import com.qingji.app.data.local.entity.AiOperationLogEntity
+import com.qingji.app.data.local.entity.RecognitionCandidateEntity
+import com.qingji.app.data.local.entity.RecognitionTaskEntity
 import java.time.LocalDate
 
 /**
@@ -186,7 +189,10 @@ class Converters {
         HealthConnectSyncLogEntity::class,
         HealthConnectDailySnapshotEntity::class,
         // QJ-HEALTH-PLATFORM-V3（Room 26→27）：外部健康记录级存储，旧表一列不动
-        ExternalHealthRecordEntity::class
+        ExternalHealthRecordEntity::class,
+        // AI 识别占位链路阶段 0（Room 30→31）：持久化识别任务 + 候选卡，旧表一列不动
+        RecognitionTaskEntity::class,
+        RecognitionCandidateEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true
@@ -246,10 +252,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sleepDao(): SleepDao
     abstract fun dailyHealthSummaryDao(): DailyHealthSummaryDao
     abstract fun aiProposalDao(): AiProposalDao
+    abstract fun recognitionDao(): RecognitionDao
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 30
+        const val SCHEMA_VERSION = 31
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -585,7 +592,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_26_27,
                 MIGRATION_27_28,
                 MIGRATION_28_29,
-                MIGRATION_29_30
+                MIGRATION_29_30,
+                MIGRATION_30_31
             )
         }
 
@@ -1248,6 +1256,68 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_water_log_foodLogId` " +
                         "ON `water_log` (`foodLogId`)"
+                )
+            }
+        }
+
+        /** 30 → 31：AI 识别占位链路阶段 0，新增识别任务/候选两表，旧表一列不动。 */
+        internal val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recognition_task` (" +
+                        "`id` TEXT NOT NULL, `requestId` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`executionStatus` TEXT NOT NULL, `reviewStatus` TEXT NOT NULL, " +
+                        "`mealType` TEXT NOT NULL, `mealDate` TEXT NOT NULL, `textInput` TEXT, " +
+                        "`inputSummary` TEXT NOT NULL DEFAULT '', " +
+                        "`imagePathsJson` TEXT NOT NULL DEFAULT '[]', " +
+                        "`photoCount` INTEGER NOT NULL DEFAULT 0, " +
+                        "`beforeAfter` INTEGER NOT NULL DEFAULT 0, " +
+                        "`userHint` TEXT NOT NULL DEFAULT '', " +
+                        "`settingsJson` TEXT NOT NULL DEFAULT '{}', " +
+                        "`reSplit` INTEGER NOT NULL DEFAULT 0, " +
+                        "`advice` TEXT NOT NULL DEFAULT '', " +
+                        "`needClarify` INTEGER NOT NULL DEFAULT 0, " +
+                        "`generation` INTEGER NOT NULL DEFAULT 1, " +
+                        "`attemptCount` INTEGER NOT NULL DEFAULT 0, " +
+                        "`leaseUntil` INTEGER, `lastErrorCode` TEXT, `lastErrorMessage` TEXT, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "`startedAt` INTEGER, `finishedAt` INTEGER, `source` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_recognition_task_requestId` " +
+                        "ON `recognition_task` (`requestId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recognition_task_mealDate_mealType_createdAt` " +
+                        "ON `recognition_task` (`mealDate`, `mealType`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recognition_task_executionStatus_createdAt` " +
+                        "ON `recognition_task` (`executionStatus`, `createdAt`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `recognition_candidate` (" +
+                        "`id` TEXT NOT NULL, `taskId` TEXT NOT NULL, " +
+                        "`candidateIndex` INTEGER NOT NULL, `reviewStatus` TEXT NOT NULL, " +
+                        "`editableJson` TEXT NOT NULL, `generation` INTEGER NOT NULL, " +
+                        "`foodLogId` INTEGER, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`taskId`) REFERENCES `recognition_task`(`id`) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                        "`index_recognition_candidate_taskId_generation_candidateIndex` " +
+                        "ON `recognition_candidate` (`taskId`, `generation`, `candidateIndex`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recognition_candidate_taskId` " +
+                        "ON `recognition_candidate` (`taskId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_recognition_candidate_foodLogId` " +
+                        "ON `recognition_candidate` (`foodLogId`)"
                 )
             }
         }

@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * P1-7 表数对账：主库 46 表 + AI 库 9 表逐表归类，防再漏。
+ * P1-7 表数对账：主库 48 表 + AI 库 9 表逐表归类，防再漏。
  *
  * 三层验证：
  * 1. TableClearing 清单与 sqlite_master 实际表清单逐一对账
@@ -31,7 +31,7 @@ import org.robolectric.annotation.Config
  * 2. 每张表塞一行，真跑清除记录 / 恢复出厂 / 备份覆盖恢复 /
  *    AI 备份恢复 / 清除全部 AI 数据，逐表断言清了还是留了
  *    （清单写了但清除调用漏了，这里红）；
- * 3. 各操作分类集合互斥且并集 = 46。
+ * 3. 各操作分类集合互斥且并集 = 48。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -104,8 +104,8 @@ class TableClearingReconciliationTest {
     // ---------- 1. 清单与实际表对账 ----------
 
     @Test
-    fun `主库46表与AI库9表清单和实际库对账`() {
-        assertEquals(46, TableClearing.MAIN_TABLES.size)
+    fun `主库48表与AI库9表清单和实际库对账`() {
+        assertEquals(48, TableClearing.MAIN_TABLES.size)
         assertEquals(9, TableClearing.AI_TABLES.size)
         assertEquals(
             "主库实际表与 TableClearing.MAIN_TABLES 不一致，新增表必须先归类",
@@ -118,8 +118,8 @@ class TableClearingReconciliationTest {
     }
 
     @Test
-    fun `各操作分类互斥且并集为46`() {
-        assertEquals(28, TableClearing.CLEAR_RECORDS_CLEARED.size)
+    fun `各操作分类互斥且并集为48`() {
+        assertEquals(30, TableClearing.CLEAR_RECORDS_CLEARED.size)
         assertEquals(18, TableClearing.CLEAR_RECORDS_KEPT.size)
         assertTrue(
             TableClearing.CLEAR_RECORDS_CLEARED
@@ -131,15 +131,15 @@ class TableClearingReconciliationTest {
             TableClearing.BACKUP_REPLACE_PARTIAL,
             TableClearing.BACKUP_REPLACE_KEPT
         )
-        assertEquals(listOf(15, 26, 3, 2), backupParts.map { it.size })
+        assertEquals(listOf(15, 26, 3, 4), backupParts.map { it.size })
         assertEquals(TableClearing.MAIN_TABLES, backupParts.fold(emptySet<String>()) { a, b -> a + b })
-        assertEquals(46, backupParts.sumOf { it.size })
+        assertEquals(48, backupParts.sumOf { it.size })
     }
 
     // ---------- 2. 逐表真跑清除 ----------
 
     @Test
-    fun `清除记录清28表留18表`() = runBlocking {
+    fun `清除记录清30表留18表`() = runBlocking {
         seedAll(mainDb, TableClearing.MAIN_TABLES)
         mainDb.withTransaction { TableClearing.clearRecordTables(mainDb) }
         assertCounts(
@@ -151,7 +151,7 @@ class TableClearingReconciliationTest {
     }
 
     @Test
-    fun `恢复出厂主库46表与AI库9表全清只留MET类型种子`() = runBlocking {
+    fun `恢复出厂主库48表与AI库9表全清只留MET类型种子`() = runBlocking {
         seedAll(mainDb, TableClearing.MAIN_TABLES)
         seedAll(aiDb, TableClearing.AI_TABLES)
         // 类型级 MET 种子行（exerciseId=''）：App 自带参数，出厂也要留

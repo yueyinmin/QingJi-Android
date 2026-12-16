@@ -64,13 +64,13 @@ object BackgroundRecognition {
     ): Boolean {
         val app = context.applicationContext
         return launch(kind, imagePath, block,
-            onStart = { AiTaskService.start(app) },
+            onStart = { AiTaskService.acquire(app, "recognition:background") },
             onDone = { data ->
                 notifyResult(app, sNow("AI 识别完成"),
                     sNow("共 %d 条，点开确认后再保存").format(data.items.size))
             },
             onFailed = { notifyResult(app, sNow("AI 识别失败"), sNow("点开回到轻记重试")) },
-            onFinish = { AiTaskService.stop(app) })
+            onFinish = { AiTaskService.release(app, "recognition:background") })
     }
 
     /** 单测隔离：清掉上一个用例残留的 job 与状态。仅测试调用。 */
