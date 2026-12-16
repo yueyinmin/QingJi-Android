@@ -15,12 +15,23 @@ class HealthConnectPermissionManager(
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> =
         HealthConnectDataTypes.permissionsFor(type, includeWrite)
 
-    suspend fun grantedPermissionKeys(): Set<String> {
-        val client = manager.clientOrNull() ?: return emptySet()
+    suspend fun grantedPermissionKeys(): Set<String> =
+        grantedPermissionKeysOrNull() ?: emptySet()
+
+    /**
+     * 与 [grantedPermissionKeys] 的区别：查询本身失败（client 不可用 / RPC 异常）
+     * 返回 null，而不是空集。同步引擎据此区分「真的一项权限都没有（全撤权，
+     * 可以清理外部记录）」与「没查清（绝不能按全撤权清理，会误删）」。
+     */
+    suspend fun grantedPermissionKeysOrNull(): Set<String>? {
+        val client = manager.clientOrNull() ?: return null
         val granted = try {
             client.permissionController.getGrantedPermissions()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Throwable) {
-            return emptySet()
+            com.qingji.app.util.AppErrorLog.record("健康同步/权限", "已授权权限查询失败", e)
+            return null
         }
         val mapping = HealthConnectDataTypes.permissionToType()
         return granted.mapNotNull { mapping[it] }.toSet()

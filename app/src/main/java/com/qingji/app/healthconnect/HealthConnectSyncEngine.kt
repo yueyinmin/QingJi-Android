@@ -16,7 +16,9 @@ import java.time.ZoneId
  * 一次同步的完整链路：
  *   1. 可用性与权限检查（不可用/未授权 → 类型化错误，不再「0 步」冒充成功）
  *   2. 撤权清理（只清其它 App 写的，自己写回的不动）
- *   3. Changes API 增量（按类型独立游标）
+ *   3. Changes API 增量（按类型独立游标）；游标过期的类型先做有限窗口
+ *      历史补偿（强制重读、指纹去重），补偿成功才 drain 新游标，补偿
+ *      失败如实报失败且下轮重试，绝不把缺口盖成完整成功
  *   4. 历史回填（仅在需要时、按 7 天窗口）
  *   5. 日聚合（按类型选主导来源，不跨来源相加）
  *   6. 业务整合：运动 → workout_session，睡眠 → sleep_record
@@ -33,10 +35,10 @@ class HealthConnectSyncEngine internal constructor(
      */
     internal class Hooks(
         val availability: (() -> HealthConnectAvailability)? = null,
-        val grantedTypes: (suspend () -> Set<String>)? = null,
+        val grantedTypes: (suspend () -> Set<String>?)? = null,
         val cleanupRevoked: (suspend (Set<String>) -> Unit)? = null,
-        val syncChanges: (suspend (Set<String>) -> HealthConnectChangesSyncer.Result)? = null,
-        val importHistory: (suspend (Set<String>, Int) -> HealthConnectHistoryImporter.Result)? = null,
+        val syncChanges: (suspend (Set<String>, Boolean) -> HealthConnectChangesSyncer.Result)? = null,
+        val importHistory: (suspend (Set<String>, Int, Boolean) -> HealthConnectHistoryImporter.Result)? = null,
         val refreshSnapshots: (suspend (LocalDate, LocalDate) -> Unit)? = null,
         val importExercise: (suspend (LocalDate) -> HealthConnectExerciseImporter.ImportResult)? = null,
         val syncSleep: (suspend (LocalDate) -> HealthConnectSleepImporter.Result)? = null,
@@ -105,8 +107,21 @@ class HealthConnectSyncEngine internal constructor(
                 errors += HealthSyncError.ProviderUnavailable
                 hardError = HealthSyncError.ProviderUnavailable.message
             } else {
-                val granted = hooks?.grantedTypes?.invoke() ?: repo.grantedTypes()
-                if (granted.isEmpty()) {
+                // 钩子返回 null 是「查询失败」的合法值，不能用 ?: 兜底成真实查询。
+                val granted = if (hooks?.grantedTypes != null) {
+                    hooks.grantedTypes.invoke()
+                } else {
+                    repo.grantedTypesOrNull()
+                }
+                if (granted == null) {
+                    // 权限状态没查清（查询失败）：如实失败，绝不能按全撤权
+                    // 清理外部记录——一次 RPC 抖动不该删掉已同步的健康数据。
+                    errors += HealthSyncError.ReadFailed("健康数据权限状态读取失败")
+                    hardError = "健康数据权限状态读取失败"
+                } else if (granted.isEmpty()) {
+                    // 真的一项权限都没有（全撤权/从未授权）：与部分撤权同口径，
+                    // 只忘掉其它 App 写的外部记录，自己写回的本地数据不动。
+                    hooks?.cleanupRevoked?.invoke(granted) ?: externalRepo.cleanupRevokedTypes(granted)
                     errors += HealthSyncError.PermissionDenied
                     hardError = HealthSyncError.PermissionDenied.message
                 } else {
@@ -122,25 +137,86 @@ class HealthConnectSyncEngine internal constructor(
                     hooks?.cleanupRevoked?.invoke(granted) ?: externalRepo.cleanupRevokedTypes(granted)
 
                     // 3. 增量
-                    val changes = hooks?.syncChanges?.invoke(granted) ?: changesSyncer.syncChanges(granted)
+                    val changes = hooks?.syncChanges?.invoke(granted, false)
+                        ?: changesSyncer.syncChanges(granted)
                     readCount += changes.readCount
                     inserted += changes.inserted
                     updated += changes.updated
                     deleted += changes.deleted
                     errors += changes.errors.filter { it !is HealthSyncError.NoData }
 
-                    // 4. 历史回填
-                    if (historyDays > 0) {
-                        val history = hooks?.importHistory?.invoke(granted, historyDays)
-                            ?: historyImporter.import(granted, historyDays)
-                        inserted += history.imported
-                        updated += history.updated
-                        backfilledDays = history.chunks
-                        errors += history.errors.filter { it !is HealthSyncError.NoData }
+                    // 3b. 游标过期补偿：日常同步 historyDays=0 也必须补，
+                    // 否则过期期间源端的变化永远进不来、还报完整成功。
+                    // 只补受影响类型，强制重读有限窗口（指纹去重、本地优先
+                    // 合并规则不变）；补偿成功才 drain 已领好的新游标，失败
+                    // 如实报失败且 pending 状态保留，下轮同步自动重试。
+                    val expiredTypes = changes.expiredTypes intersect granted
+                    var compensationDays = 0
+                    if (expiredTypes.isNotEmpty()) {
+                        compensationDays = maxOf(TOKEN_EXPIRED_COMPENSATION_DAYS, historyDays)
+                        val compensation = hooks?.importHistory?.invoke(
+                            expiredTypes, compensationDays, true
+                        ) ?: historyImporter.import(
+                            expiredTypes, compensationDays, forceFullWindow = true
+                        )
+                        inserted += compensation.imported
+                        updated += compensation.updated
+                        backfilledDays += compensation.chunks
+                        val compensationErrors = compensation.errors
+                            .filter { it !is HealthSyncError.NoData }
+                        errors += compensationErrors
+                        val compensationFailed = compensationErrors.any {
+                            it is HealthSyncError.ReadFailed ||
+                                it is HealthSyncError.DbFailed ||
+                                it is HealthSyncError.ProviderUnavailable ||
+                                it is HealthSyncError.PermissionDenied
+                        }
+                        if (compensationFailed) {
+                            com.qingji.app.util.AppErrorLog.record(
+                                "健康同步/游标补偿",
+                                "类型 ${expiredTypes.joinToString()} 近 $compensationDays 天补偿失败，下轮重试",
+                                null
+                            )
+                            errors += HealthSyncError.ReadFailed(
+                                "健康数据游标过期，历史补偿未完成，下次同步自动重试"
+                            )
+                        } else {
+                            // 补偿成功：drain 新游标，把补偿期间源端新写的
+                            // 变更也收进来，状态由 pending 转 synced。
+                            val drain = hooks?.syncChanges?.invoke(expiredTypes, true)
+                                ?: changesSyncer.syncChanges(expiredTypes, drainPendingExpired = true)
+                            readCount += drain.readCount
+                            inserted += drain.inserted
+                            updated += drain.updated
+                            deleted += drain.deleted
+                            errors += drain.errors.filter {
+                                it !is HealthSyncError.NoData &&
+                                    it !is HealthSyncError.TokenExpired
+                            }
+                            if (drain.expiredTypes.isNotEmpty()) {
+                                errors += HealthSyncError.ReadFailed(
+                                    "健康数据游标重建后再次失效，下次同步自动重试"
+                                )
+                            }
+                        }
                     }
 
-                    // 5-6. 聚合与业务整合
-                    val snapshotFrom = date.minusDays((historyDays.coerceAtLeast(1) - 1).toLong())
+                    // 4. 历史回填（已补偿的类型本轮不再陪跑，避免重复读）
+                    if (historyDays > 0) {
+                        val historyTypes = granted - expiredTypes
+                        if (historyTypes.isNotEmpty()) {
+                            val history = hooks?.importHistory?.invoke(historyTypes, historyDays, false)
+                                ?: historyImporter.import(historyTypes, historyDays)
+                            inserted += history.imported
+                            updated += history.updated
+                            backfilledDays += history.chunks
+                            errors += history.errors.filter { it !is HealthSyncError.NoData }
+                        }
+                    }
+
+                    // 5-6. 聚合与业务整合（补偿窗口内的快照也要重算）
+                    val snapshotDays = maxOf(historyDays, compensationDays)
+                    val snapshotFrom = date.minusDays((snapshotDays.coerceAtLeast(1) - 1).toLong())
                     hooks?.refreshSnapshots?.invoke(snapshotFrom, date)
                         ?: refreshSnapshots(from = snapshotFrom, to = date)
 
@@ -177,7 +253,9 @@ class HealthConnectSyncEngine internal constructor(
         }
 
         val success = hardError.isBlank() && errors.none {
-            it is HealthSyncError.ReadFailed || it is HealthSyncError.DbFailed
+            it is HealthSyncError.ReadFailed || it is HealthSyncError.DbFailed ||
+                it is HealthSyncError.ProviderUnavailable ||
+                it is HealthSyncError.PermissionDenied
         }
         writeLog(started, readCount, inserted, updated, deleted, errors)
 
@@ -244,6 +322,13 @@ class HealthConnectSyncEngine internal constructor(
     }
 
     companion object {
+        /**
+         * 游标过期补偿窗口（天）。Health Connect 变更保留期与无历史权限的
+         * 默认可读窗口都是 30 天，补偿取 30 天整段强制重读；更早的缺口
+         * 靠用户手动回填（90/365 天，需历史权限），不在日常同步里擅自扩窗。
+         */
+        const val TOKEN_EXPIRED_COMPENSATION_DAYS = 30
+
         fun zone(): ZoneId = ZoneId.systemDefault()
     }
 }

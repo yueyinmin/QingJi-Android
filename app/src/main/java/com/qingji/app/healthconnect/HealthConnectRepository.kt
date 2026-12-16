@@ -13,6 +13,9 @@ class HealthConnectRepository(context: Context) {
 
     suspend fun grantedTypes(): Set<String> = permissions.grantedPermissionKeys()
 
+    /** null = 权限状态没查清（查询失败），空集 = 真的一项都没授。同步引擎用这个。 */
+    suspend fun grantedTypesOrNull(): Set<String>? = permissions.grantedPermissionKeysOrNull()
+
     fun requestContract() = permissions.requestContract()
 
     fun permissionsFor(type: String, includeWrite: Boolean = false): Set<String> =

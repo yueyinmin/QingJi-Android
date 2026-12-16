@@ -140,10 +140,17 @@ class HealthConnectHistoryImporter internal constructor(
         return chunks
     }
 
+    /**
+     * @param forceFullWindow true 时无视已覆盖标记、把 [days] 窗口整段重读。
+     * 游标过期补偿必须用它：覆盖标记只说明以前读过，过期期间源端改了什么
+     * 并不知道，只重读近 7 天会把更早的缺口留住。指纹去重保证不重复落库，
+     * 本地优先的合并规则不变（外部记录只进 external 表，统计层本地优先）。
+     */
     suspend fun import(
         grantedTypes: Set<String>,
         days: Int = DEFAULT_DAYS,
         zone: ZoneId = ZoneId.systemDefault(),
+        forceFullWindow: Boolean = false,
         onProgress: (Progress) -> Unit = {}
     ): Result = withContext(Dispatchers.IO) {
         val client = try {
@@ -171,10 +178,14 @@ class HealthConnectHistoryImporter internal constructor(
             typesByChunk.getOrPut(chunk) { linkedSetOf() } += type
         }
         for (type in grantedTypes) {
-            planChunks(recentFrom, today).forEach { addChunk(it, type) }
-            val coveredFrom = trustedCoveredFrom(type)
-            val olderRange = planRange(coveredFrom, targetFrom, recentFrom.minusDays(1))
-            olderRange?.let { planChunks(it.first, it.second) }?.forEach { addChunk(it, type) }
+            if (forceFullWindow) {
+                planChunks(targetFrom, today).forEach { addChunk(it, type) }
+            } else {
+                planChunks(recentFrom, today).forEach { addChunk(it, type) }
+                val coveredFrom = trustedCoveredFrom(type)
+                val olderRange = planRange(coveredFrom, targetFrom, recentFrom.minusDays(1))
+                olderRange?.let { planChunks(it.first, it.second) }?.forEach { addChunk(it, type) }
+            }
         }
         val chunks = typesByChunk.keys.sortedByDescending { it.to }
         var inserted = 0
@@ -184,6 +195,7 @@ class HealthConnectHistoryImporter internal constructor(
 
         chunks.forEachIndexed { index, chunk ->
             var chunkInserted = 0
+            val failedTypes = mutableSetOf<String>()
             for (type in typesByChunk.getValue(chunk)) {
                 val recordClass = HealthConnectDataTypes.recordClassFor(type) ?: continue
                 try {
@@ -195,6 +207,7 @@ class HealthConnectHistoryImporter internal constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Throwable) {
+                    failedTypes += type
                     com.qingji.app.util.AppErrorLog.record("健康同步/回填", "$type ${chunk.from}~${chunk.to} 读取失败", e)
                     errors += HealthSyncError.ReadFailed("$type ${chunk.from}~${chunk.to}: ${e.message}")
                 }
@@ -210,8 +223,9 @@ class HealthConnectHistoryImporter internal constructor(
                 )
             )
             // 中断保护：每块结束后把进度落盘，下次从这里往前补。
-            // 只推进本块真正读过的类型，未授权/未读的类型不许被顺带标记已覆盖。
-            persistCoveredFrom(chunk.from, typesByChunk.getValue(chunk))
+            // 只推进本块真正读成功过的类型：未授权/未读/读失败的类型不许被
+            // 顺带标记已覆盖，否则失败那段会被覆盖标记永久挡住再也补不回来。
+            persistCoveredFrom(chunk.from, typesByChunk.getValue(chunk) - failedTypes)
             if (chunkInserted == 0 && index == 0) {
                 // 第一块就一条没读到，不能算失败（可能确实没数据），继续走完
             }

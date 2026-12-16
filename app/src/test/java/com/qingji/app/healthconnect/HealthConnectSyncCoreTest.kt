@@ -219,7 +219,7 @@ class HealthConnectChangesSyncerTest {
     }
 
     @Test
-    fun `token失效清游标且下次同步自动重建`() = runTest {
+    fun `token失效立刻领新游标标待补偿且不消费`() = runTest {
         val store = FakeStateStore(mapOf(HealthConnectDataTypes.STEPS to stateOf(HealthConnectDataTypes.STEPS, "stale")))
         val client = FakeChangesClient(
             createdToken = "rebuilt",
@@ -233,18 +233,116 @@ class HealthConnectChangesSyncerTest {
         )
         val syncer = syncer(client, store, FakeRecordSink())
 
+        // 过期当轮：先领新 token（补偿期间的变更才不丢），标记待补偿，
+        // 把过期类型报给上层；新 token 本轮不消费。
         val first = syncer.syncChanges(setOf(HealthConnectDataTypes.STEPS))
         assertEquals(listOf(HealthSyncError.TokenExpired), first.errors)
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), first.expiredTypes)
+        assertTrue(first.syncedTypes.isEmpty())
         assertFalse(first.hasFatal)
-        assertEquals("", store.token(HealthConnectDataTypes.STEPS))
-        assertEquals("token_expired", store.states[HealthConnectDataTypes.STEPS]?.lastSyncStatus)
-        assertEquals(0, client.createCalls)
-
-        val second = syncer.syncChanges(setOf(HealthConnectDataTypes.STEPS))
+        assertEquals("rebuilt", store.token(HealthConnectDataTypes.STEPS))
+        assertEquals(
+            HealthConnectChangesSyncer.STATUS_TOKEN_EXPIRED_PENDING,
+            store.states[HealthConnectDataTypes.STEPS]?.lastSyncStatus
+        )
         assertEquals(1, client.createCalls)
-        assertEquals(1, second.inserted)
+        assertEquals(listOf("stale"), client.requestedTokens)
+
+        // 补偿没成功前再同步：仍报过期、不消费新 token、不重复领 token，
+        // 缺口不会被新 token 盖住。
+        val retry = syncer.syncChanges(setOf(HealthConnectDataTypes.STEPS))
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), retry.expiredTypes)
+        assertEquals(1, client.createCalls)
+        assertEquals(listOf("stale"), client.requestedTokens)
+        assertEquals("rebuilt", store.token(HealthConnectDataTypes.STEPS))
+    }
+
+    @Test
+    fun `补偿成功后drain消费新游标转synced`() = runTest {
+        val store = FakeStateStore(
+            mapOf(
+                HealthConnectDataTypes.STEPS to stateOf(
+                    HealthConnectDataTypes.STEPS, "rebuilt"
+                ).copy(
+                    lastSyncStatus =
+                        HealthConnectChangesSyncer.STATUS_TOKEN_EXPIRED_PENDING
+                )
+            )
+        )
+        val client = FakeChangesClient(
+            pages = mutableMapOf(
+                "rebuilt" to changesPage(
+                    changes = listOf(HealthConnectChangesClient.Change.Upsert(stepsRecord())),
+                    nextToken = "rebuilt-next"
+                )
+            )
+        )
+        val syncer = syncer(client, store, FakeRecordSink())
+
+        val result = syncer.syncChanges(
+            setOf(HealthConnectDataTypes.STEPS), drainPendingExpired = true
+        )
+
+        assertTrue(result.expiredTypes.isEmpty())
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), result.syncedTypes)
+        assertEquals(1, result.inserted)
         assertEquals("rebuilt-next", store.token(HealthConnectDataTypes.STEPS))
-        assertTrue(second.errors.isEmpty())
+        assertEquals("synced", store.states[HealthConnectDataTypes.STEPS]?.lastSyncStatus)
+    }
+
+    @Test
+    fun `旧版空游标过期状态先领新游标再报过期`() = runTest {
+        // 旧版过期后把 token 清空只留 token_expired：升级后第一次同步要
+        // 先领新 token 再报过期补偿，不能直接当新用户领完就走。
+        val store = FakeStateStore(
+            mapOf(
+                HealthConnectDataTypes.STEPS to stateOf(
+                    HealthConnectDataTypes.STEPS, ""
+                ).copy(lastSyncStatus = HealthConnectChangesSyncer.STATUS_TOKEN_EXPIRED)
+            )
+        )
+        val client = FakeChangesClient(createdToken = "rebuilt")
+        val syncer = syncer(client, store, FakeRecordSink())
+
+        val result = syncer.syncChanges(setOf(HealthConnectDataTypes.STEPS))
+
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), result.expiredTypes)
+        assertEquals("rebuilt", store.token(HealthConnectDataTypes.STEPS))
+        assertEquals(
+            HealthConnectChangesSyncer.STATUS_TOKEN_EXPIRED_PENDING,
+            store.states[HealthConnectDataTypes.STEPS]?.lastSyncStatus
+        )
+        assertTrue(client.requestedTokens.isEmpty())
+    }
+
+    @Test
+    fun `单类型游标过期其它类型照常增量不受影响`() = runTest {
+        val store = FakeStateStore(
+            mapOf(
+                HealthConnectDataTypes.STEPS to stateOf(HealthConnectDataTypes.STEPS, "stale"),
+                HealthConnectDataTypes.WEIGHT to stateOf(HealthConnectDataTypes.WEIGHT, "t-weight")
+            )
+        )
+        val client = FakeChangesClient(
+            createdToken = "rebuilt",
+            pages = mutableMapOf(
+                "stale" to changesPage(nextToken = null, tokenExpired = true),
+                "t-weight" to changesPage(
+                    changes = listOf(HealthConnectChangesClient.Change.Upsert(weightRecord())),
+                    nextToken = "w-next"
+                )
+            )
+        )
+
+        val result = syncer(client, store, FakeRecordSink()).syncChanges(
+            linkedSetOf(HealthConnectDataTypes.STEPS, HealthConnectDataTypes.WEIGHT)
+        )
+
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), result.expiredTypes)
+        assertEquals(setOf(HealthConnectDataTypes.WEIGHT), result.syncedTypes)
+        assertEquals(1, result.inserted)
+        assertEquals("w-next", store.token(HealthConnectDataTypes.WEIGHT))
+        assertEquals("synced", store.states[HealthConnectDataTypes.WEIGHT]?.lastSyncStatus)
     }
 
     @Test
@@ -554,6 +652,80 @@ class HealthConnectHistoryImportSyncTest {
     }
 
     @Test
+    fun `强制窗口无视已覆盖标记整段重读且重复不重复`() = runTest {
+        // 游标过期补偿：覆盖标记声称已覆盖 90 天，普通回填只重读近 7 天，
+        // 强制窗口必须把近 30 天整段重读，过期期间的改动才补得回来。
+        val today = LocalDate.now()
+        val store = coveredStore(today)
+        val sink = FakeRecordSink()
+        val client = FakeHistoryClient { _, from, _, _ ->
+            // 只在最老一块返回一条记录，证明确实读到了 30 天前那段。
+            if (from == today.minusDays(30)) {
+                HealthConnectHistoryClient.Page(listOf(stepsRecord()), null)
+            } else {
+                HealthConnectHistoryClient.Page(emptyList(), null)
+            }
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = store,
+            recordSinkOverride = sink
+        )
+
+        val first = importer.import(
+            setOf(HealthConnectDataTypes.STEPS), days = 30, forceFullWindow = true
+        )
+        assertEquals(1, first.imported)
+        assertEquals(today.minusDays(30), client.calls.minOf { it.from })
+        assertTrue(client.calls.size > 1)
+
+        // 补偿重试/重复执行：指纹去重，不产生重复行。
+        val second = importer.import(
+            setOf(HealthConnectDataTypes.STEPS), days = 30, forceFullWindow = true
+        )
+        assertEquals(0, second.imported)
+        assertEquals(1, second.skipped)
+        assertEquals(1, sink.storedCount)
+        // 补偿不能把已有游标弄丢。
+        assertEquals("t-steps", store.token(HealthConnectDataTypes.STEPS))
+    }
+
+    @Test
+    fun `回填读失败的类型不推进覆盖标记`() = runTest {
+        val today = LocalDate.now()
+        val store = FakeStateStore()
+        val client = FakeHistoryClient { recordClass, _, _, _ ->
+            if (recordClass == StepsRecord::class) throw RuntimeException("boom")
+            HealthConnectHistoryClient.Page(listOf(weightRecord()), null)
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = store,
+            recordSinkOverride = FakeRecordSink(),
+            earliestDateOverride = { null }
+        )
+
+        val result = importer.import(
+            linkedSetOf(HealthConnectDataTypes.STEPS, HealthConnectDataTypes.WEIGHT),
+            days = 7
+        )
+
+        assertTrue(result.errors.any { it is HealthSyncError.ReadFailed })
+        // 步数读失败：覆盖标记不许推进，否则失败段被永久挡住。
+        val stepsCovered = store.states[HealthConnectDataTypes.STEPS]?.historyStartTime ?: 0L
+        assertEquals(0L, stepsCovered)
+        // 体重读成功：标记正常推进。
+        assertTrue(
+            (store.states[HealthConnectDataTypes.WEIGHT]?.historyStartTime ?: 0L) > 0L
+        )
+        assertEquals(today.minusDays(6).atStartOfDay(ZoneId.systemDefault())
+            .toInstant().toEpochMilli(),
+            store.states.getValue(HealthConnectDataTypes.WEIGHT).historyStartTime)
+    }
+
+    @Test
     fun `无权限回填报PermissionDenied且不读数据`() = runTest {
         val client = FakeHistoryClient { _, _, _, _ ->
             HealthConnectHistoryClient.Page(emptyList(), null)
@@ -615,13 +787,20 @@ class HealthConnectHistoryImportSyncTest {
 class HealthConnectSyncEngineTest {
 
     private class Harness(
-        val granted: Set<String>,
+        val granted: Set<String>?,
         val availability: HealthConnectAvailability = HealthConnectAvailability.AVAILABLE,
         val changes: HealthConnectChangesSyncer.Result = HealthConnectChangesSyncer.Result(),
-        val history: HealthConnectHistoryImporter.Result = HealthConnectHistoryImporter.Result()
+        val history: HealthConnectHistoryImporter.Result = HealthConnectHistoryImporter.Result(),
+        val drainChanges: HealthConnectChangesSyncer.Result =
+            HealthConnectChangesSyncer.Result()
     ) {
         val calls = mutableListOf<String>()
         var changesGranted: Set<String>? = null
+        var drainGranted: Set<String>? = null
+        var historyGranted: Set<String>? = null
+        var historyDays: Int? = null
+        var historyForce: Boolean? = null
+        private var changesCalls = 0
 
         fun engine() = HealthConnectSyncEngine(
             testContext(),
@@ -629,13 +808,24 @@ class HealthConnectSyncEngineTest {
                 availability = { availability },
                 grantedTypes = { granted },
                 cleanupRevoked = { calls += "cleanup" },
-                syncChanges = { types ->
-                    calls += "changes"
-                    changesGranted = types
-                    changes
+                syncChanges = { types, drain ->
+                    assertEquals(changesCalls > 0, drain)
+                    changesCalls++
+                    if (changesCalls == 1) {
+                        calls += "changes"
+                        changesGranted = types
+                        changes
+                    } else {
+                        calls += "drain"
+                        drainGranted = types
+                        drainChanges
+                    }
                 },
-                importHistory = { _, _ ->
+                importHistory = { types, days, force ->
                     calls += "history"
+                    historyGranted = types
+                    historyDays = days
+                    historyForce = force
                     history
                 },
                 refreshSnapshots = { _, _ -> calls += "snapshots" },
@@ -678,6 +868,19 @@ class HealthConnectSyncEngineTest {
         assertFalse(summary.success)
         assertEquals(listOf(HealthSyncError.PermissionDenied), summary.errors)
         assertEquals(0, summary.readCount)
+        // 真全撤权：与部分撤权同口径先清理其它 App 写的外部记录，再如实失败。
+        assertEquals(listOf("cleanup", "log"), harness.calls)
+    }
+
+    @Test
+    fun `权限状态查询失败不按全撤权清理`() = runTest {
+        // granted=null 表示查询本身失败：绝不能清理外部记录冒充全撤权。
+        val harness = Harness(granted = null)
+
+        val summary = harness.engine().syncAll()
+
+        assertFalse(summary.success)
+        assertTrue(summary.errors.single() is HealthSyncError.ReadFailed)
         assertEquals(listOf("log"), harness.calls)
     }
 
@@ -776,5 +979,95 @@ class HealthConnectSyncEngineTest {
 
         assertFalse(summary.success)
         assertTrue(summary.errors.any { it is HealthSyncError.ReadFailed })
+    }
+
+    @Test
+    fun `日常同步游标过期自动补偿受影响类型并drain新游标`() = runTest {
+        // syncDay 的 historyDays=0：旧实现过期只记一条非致命错误、报完整
+        // 成功，过期期间的变化永远补不回来。现必须自动补偿。
+        val harness = Harness(
+            granted = HealthConnectDataTypes.ALL.toSet(),
+            changes = HealthConnectChangesSyncer.Result(
+                errors = listOf(HealthSyncError.TokenExpired),
+                expiredTypes = setOf(HealthConnectDataTypes.STEPS)
+            ),
+            history = HealthConnectHistoryImporter.Result(imported = 5, chunks = 5),
+            drainChanges = HealthConnectChangesSyncer.Result(
+                readCount = 1, inserted = 1,
+                syncedTypes = setOf(HealthConnectDataTypes.STEPS)
+            )
+        )
+
+        val summary = harness.engine().syncDay()
+
+        assertTrue(summary.success)
+        // 只补受影响类型、强制重读 30 天窗口，其它类型不陪跑。
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), harness.historyGranted)
+        assertEquals(
+            HealthConnectSyncEngine.TOKEN_EXPIRED_COMPENSATION_DAYS, harness.historyDays
+        )
+        assertEquals(true, harness.historyForce)
+        // 补偿成功后 drain 新游标。
+        assertEquals(setOf(HealthConnectDataTypes.STEPS), harness.drainGranted)
+        assertEquals(6, summary.inserted)
+        assertEquals(
+            listOf(
+                "cleanup", "changes", "history", "drain",
+                "snapshots", "exercise", "sleep", "prune", "log"
+            ),
+            harness.calls
+        )
+    }
+
+    @Test
+    fun `游标过期补偿失败不报完整成功且不drain`() = runTest {
+        val harness = Harness(
+            granted = HealthConnectDataTypes.ALL.toSet(),
+            changes = HealthConnectChangesSyncer.Result(
+                errors = listOf(HealthSyncError.TokenExpired),
+                expiredTypes = setOf(HealthConnectDataTypes.STEPS)
+            ),
+            history = HealthConnectHistoryImporter.Result(
+                errors = listOf(HealthSyncError.ReadFailed("steps: rpc"))
+            )
+        )
+
+        val summary = harness.engine().syncDay()
+
+        assertFalse(summary.success)
+        assertTrue(summary.errors.any { it is HealthSyncError.ReadFailed })
+        // 补偿失败不 drain：pending 状态保留，下轮同步重试补偿。
+        assertFalse("drain" in harness.calls)
+    }
+
+    @Test
+    fun `完整同步过期类型补偿后不再陪跑普通回填`() = runTest {
+        val harness = Harness(
+            granted = setOf(HealthConnectDataTypes.STEPS, HealthConnectDataTypes.WEIGHT),
+            changes = HealthConnectChangesSyncer.Result(
+                errors = listOf(HealthSyncError.TokenExpired),
+                expiredTypes = setOf(HealthConnectDataTypes.STEPS)
+            ),
+            history = HealthConnectHistoryImporter.Result(imported = 2, chunks = 5),
+            drainChanges = HealthConnectChangesSyncer.Result(
+                syncedTypes = setOf(HealthConnectDataTypes.STEPS)
+            )
+        )
+
+        val summary = harness.engine().syncAll(days = 90)
+
+        assertTrue(summary.success)
+        // 补偿窗口取 max(30, 90)=90 且强制重读；普通回填只跑未过期类型
+        // （本 harness 的 history 钩子记录最后一次调用）。
+        assertEquals(setOf(HealthConnectDataTypes.WEIGHT), harness.historyGranted)
+        assertEquals(90, harness.historyDays)
+        assertEquals(false, harness.historyForce)
+        assertEquals(
+            listOf(
+                "cleanup", "changes", "history", "drain", "history",
+                "snapshots", "exercise", "sleep", "prune", "log"
+            ),
+            harness.calls
+        )
     }
 }

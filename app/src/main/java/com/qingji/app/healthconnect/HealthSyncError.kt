@@ -23,8 +23,11 @@ sealed class HealthSyncError(private val rawMessage: String) {
     /** 未安装 / 需更新 / 系统版本过低。 */
     data object ProviderUnavailable : HealthSyncError("这台设备没有可用的 Health Connect")
 
-    /** token 失效，已内部重建；本次可能少了增量，只记录不报错。 */
-    data object TokenExpired : HealthSyncError("健康数据变更游标已失效，已自动重建")
+    /**
+     * token 失效：新游标已领、等历史补偿。补偿成功时只作记录不算失败；
+     * 补偿失败时引擎另加 ReadFailed 如实报失败，不会只剩这一条冒充成功。
+     */
+    data object TokenExpired : HealthSyncError("健康数据变更游标已失效，正在自动补偿历史数据")
 
     /** App 不在前台且未授后台读取：增量跳过，回填/前台同步不受影响。 */
     data object BackgroundReadDenied :
