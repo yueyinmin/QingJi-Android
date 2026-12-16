@@ -12,11 +12,12 @@
 | 相机 | CameraX 应用内相机，CAMERA 按需申请 | AndroidManifest / InAppCamera |
 | 动作库 | 302 条 | docs/exercise-library-302 |
 | AI 识别 | 拍照/文字/语音持久化任务占位，逐张确认后写入，未确认不计统计 | RecognitionTask/Candidate |
-| 测试 | 1978 JVM 单元测试（2026-12-16 CI 口径） | GitHub Actions |
+| 测试 | 2006 JVM 单元测试（2026-12-16 CI 口径） | GitHub Actions |
 
 ## 已完成（待真机/发版口径分开）
 - 十六项验收（FIX-01 健康同步、FIX-02 备份安全等）2026-12-16 真机全部通过。
 - 识别占位链路阶段 0–4 代码完成、CI 绿，待真机验收（杀进程恢复、备份恢复须真机）。
+- 生理周期一期代码完成（工具入口、完整引导、双 Tab 月历/分析、统计预测、隐私门、备份 v12），待真机验收。
 
 ## 未完成
 - FIX-04 本批：README/状态文档收敛；CI Schema 上传仍写死旧版（12/3），需改 workflow（见下）。
