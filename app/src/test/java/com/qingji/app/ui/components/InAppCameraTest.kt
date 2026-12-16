@@ -85,7 +85,7 @@ class InAppCameraTest {
         assertTrue(screen.contains("ScanMode.BEFORE_AFTER"))
         assertTrue(screen.contains("ScanMode.BARCODE"))
         assertTrue(screen.contains("photos.removeAt(index)"))
-        assertTrue(screen.contains("vm.recognize(images"))
+        assertTrue(screen.contains("vm.submitImageTask("))
         val builder = read("src/main/java/com/qingji/app/domain/RecognitionRequestBuilder.kt")
         assertTrue(builder.contains("不要把同一道菜在不同照片里重复计数"))
         assertTrue(builder.contains("只估算实际吃掉的差量"))
@@ -223,8 +223,11 @@ class InAppCameraTest {
         fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         assertTrue(screen.contains("Icons.Filled.Settings"))
-        assertTrue(screen.contains("recSettings.toHint()"))
-        assertTrue(screen.contains("recSettings.deep"))
+        // 阶段 1：设置快照随任务落库，执行器解码后 toHint + deep 升档
+        assertTrue(screen.contains("settings = settings"))
+        val executor = read("src/main/java/com/qingji/app/notify/RecognitionExecutor.kt")
+        assertTrue(executor.contains("settings.toHint()"))
+        assertTrue(executor.contains("deepRecognition = settings.deep"))
         // 深度识别升推理档 low -> medium，不是只改文案。
         val provider = read("src/main/java/com/qingji/app/data/remote/ai/OpenAiCompatibleProvider.kt")
         assertTrue(provider.contains("if (deepRecognition) \"medium\" else \"low\""))

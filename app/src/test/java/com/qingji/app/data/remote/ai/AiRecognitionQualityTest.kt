@@ -102,7 +102,10 @@ class AiRecognitionQualityTest {
         val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         assertTrue(vm.contains("userHint"))
         assertTrue(repo.contains("RecognitionRequestBuilder.visionText"))
-        assertTrue(screen.contains("vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter, recSettings.deep)"))
+        // 阶段 1：补充描述随任务落库，执行器读任务参数再调仓储识别
+        assertTrue(screen.contains("vm.submitImageTask("))
+        assertTrue(screen.contains("userHint = hint"))
+        assertTrue(vm.contains("RecognitionSettingsJson.encode(settings)"))
     }
 
     @Test

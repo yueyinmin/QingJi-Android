@@ -194,7 +194,10 @@ class ExerciseEntryRoutingTest {
         val image = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         val voice = sourceOf("app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt")
         assertTrue(text.contains("vm.recognize(text, date, perfId)"))
-        assertTrue(image.contains("vm.recognize(images, date, rid, hint, meal, tid, reSplit, beforeAfter, recSettings.deep)"))
+        // 阶段 1：图片提交建持久化任务（日期/餐次随任务），不再页面内直调识别
+        assertTrue(image.contains("vm.submitImageTask("))
+        assertTrue(image.contains("date = date"))
+        assertTrue(image.contains("mealType = meal"))
         assertTrue(voice.contains("vm.recognize(text, date, perfId)"))
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         assertTrue(root.contains("AiAnalysisLauncher.contextFor(target)"))
