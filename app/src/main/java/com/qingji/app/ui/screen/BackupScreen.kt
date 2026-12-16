@@ -171,6 +171,12 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
+                Text(
+                    text = s("系统云备份已关闭，记录不会自动上传。换机直传只带记录与照片，AI 对话与 Key 不走；卸载重装请用上面的备份包恢复。"),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    lineHeight = 17.sp
+                )
             }
 
             Spacer(Modifier.height(12.dp))

@@ -11,6 +11,7 @@ import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.BackupAttachment
+import com.qingji.app.domain.BackupExportBudget
 import com.qingji.app.domain.BackupFormat
 import com.qingji.app.domain.BackupManifest
 import com.qingji.app.domain.BackupManifestSpec
@@ -49,7 +50,12 @@ data class RestoreReport(
     val mode: RestoreMode,
     val attachmentsInstalled: Int,
     val warnings: List<String>,
-    val aiRestored: Boolean
+    val aiRestored: Boolean,
+    /**
+     * 跨库部分失败：主库已提交、AI 库没恢复。两个库没有共同事务，
+     * 这种状态必须明示为「部分完成」，不能只靠 warnings 里一行带过。
+     */
+    val partialFailure: Boolean = false
 )
 
 /** P1-8：导出结果。warnings 非空 = 备份不完整，UI 必须明示，不能只弹文件名。 */
@@ -69,6 +75,12 @@ private data class Unpacked(val manifest: BackupManifest?, val payload: String?)
  * 事务失败时新附件还没被任何记录引用，直接删掉即可完整回滚。
  */
 internal class BackupArchive(private val manager: BackupManager) {
+
+    /**
+     * FIX-02：导出 staging 建好后的测试钩子，生产为空操作。仅测试注入
+     * 异常，验证导出中途失败时 staging/临时包被 finally 清理干净。
+     */
+    internal var exportStagingHook: () -> Unit = {}
 
     private val context = manager.appContext
     private val db: AppDatabase = manager.database
@@ -90,103 +102,143 @@ internal class BackupArchive(private val manager: BackupManager) {
         runCatching {
             val exported = manager.exportJsonWithWarnings()
             val payload = exported.text.toByteArray(Charsets.UTF_8)
+            // 导入侧单条目上限同样卡 payload：超了就明确失败，
+            // 不生成一个自己都导不回来的包。
+            require(payload.size.toLong() <= BackupManifestSpec.MAX_SINGLE_BYTES) {
+                sNow("备份数据过大，超过单文件上限，无法导出可恢复的备份包")
+            }
             val staging = File(stagingBase(), "export_${UUID.randomUUID()}")
-            staging.mkdirs()
-            val attachmentsDir = File(staging, BackupManifestSpec.ATTACHMENTS_ROOT).apply { mkdirs() }
-
-            val warnings = exported.warnings.toMutableList()
-            val sources = mutableListOf<AttachmentSource>()
-            fun add(path: String?, domain: String) {
-                if (!path.isNullOrBlank()) sources += AttachmentSource(domain, path)
-            }
-
-            db.progressPhotoDao().findAll().forEach { add(it.path, "progress") }
-            db.foodLogDao().findAll().forEach { add(it.imagePath, "food_log") }
-            db.diaryDao().findAll().forEach { d ->
-                d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                    .forEach { add(it, "diary") }
-            }
-            db.userFoodGroupDao().backupGroups().forEach { add(it.coverUri, "food_group") }
-            // A3 隐私优先：AI 聊天附件默认不打包（manifest warnings 注明），
-            // 恢复时聊天消息图片引用清空降级，饮食/日记/进度/封面图随包走。
-
-            val entries = mutableListOf<BackupAttachment>()
-            sources.distinctBy { it.path }.forEachIndexed { index, source ->
-                val file = runCatching { File(source.path) }.getOrNull()
-                if (file == null || !file.exists() || !file.isFile) {
-                    warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
-                    return@forEachIndexed
+            var tmpOut: File? = null
+            try {
+                staging.mkdirs()
+                exportStagingHook()
+                val warnings = exported.warnings.toMutableList()
+                val sources = mutableListOf<AttachmentSource>()
+                fun add(path: String?, domain: String) {
+                    if (!path.isNullOrBlank()) sources += AttachmentSource(domain, path)
                 }
-                // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
-                if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
-                    warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
-                    return@forEachIndexed
+
+                db.progressPhotoDao().findAll().forEach { add(it.path, "progress") }
+                db.foodLogDao().findAll().forEach { add(it.imagePath, "food_log") }
+                db.diaryDao().findAll().forEach { d ->
+                    d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                        .forEach { add(it, "diary") }
                 }
-                val bytes = file.readBytes()
-                if (bytes.size > BackupManifestSpec.MAX_SINGLE_BYTES) {
-                    warnings += sNow("附件超过单文件上限，未写入包内：") + (source.path)
-                    return@forEachIndexed
+                db.userFoodGroupDao().backupGroups().forEach { add(it.coverUri, "food_group") }
+                // A3 隐私优先：AI 聊天附件默认不打包（manifest warnings 注明），
+                // 恢复时聊天消息图片引用清空降级，饮食/日记/进度/封面图随包走。
+
+                val entries = mutableListOf<BackupAttachment>()
+                var acceptedBytes = 0L
+                sources.distinctBy { it.path }.forEachIndexed { index, source ->
+                    val file = runCatching { File(source.path) }.getOrNull()
+                    if (file == null || !file.exists() || !file.isFile) {
+                        warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
+                        return@forEachIndexed
+                    }
+                    // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
+                    if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
+                        warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
+                        return@forEachIndexed
+                    }
+                    // FIX-02：先用 length 过导出预算（单文件/总量/条目数，
+                    // 与导入上限同口径），超限跳过并明示，不先把大文件读进内存。
+                    when (BackupExportBudget.decide(
+                        attachmentBytes = file.length(),
+                        acceptedCount = entries.size,
+                        acceptedBytes = acceptedBytes,
+                        payloadBytes = payload.size.toLong()
+                    )) {
+                        BackupExportBudget.Decision.SKIP_SINGLE_TOO_LARGE -> {
+                            warnings += sNow("附件超过单文件上限，未写入包内：") + (source.path)
+                            return@forEachIndexed
+                        }
+                        BackupExportBudget.Decision.SKIP_TOTAL_TOO_LARGE -> {
+                            warnings += sNow("附件会使备份包超过总容量上限，未写入包内：") +
+                                (source.path)
+                            return@forEachIndexed
+                        }
+                        BackupExportBudget.Decision.SKIP_TOO_MANY_ENTRIES -> {
+                            warnings += sNow("附件数量超过备份包条目上限，未写入包内：") +
+                                (source.path)
+                            return@forEachIndexed
+                        }
+                        BackupExportBudget.Decision.ACCEPT -> Unit
+                    }
+                    val bytes = file.readBytes()
+                    val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
+                    val relative = "${BackupManifestSpec.ATTACHMENTS_ROOT}/${source.domain}/${index}-$safeName"
+                    val target = File(staging, relative)
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(bytes)
+                    acceptedBytes += bytes.size
+                    entries += BackupAttachment(
+                        relativePath = relative,
+                        sizeBytes = bytes.size.toLong(),
+                        sha256 = BackupManifest.sha256(bytes),
+                        sourcePath = source.path,
+                        domain = source.domain
+                    )
                 }
-                val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "attachment" }
-                val relative = "${BackupManifestSpec.ATTACHMENTS_ROOT}/${source.domain}/${index}-$safeName"
-                val target = File(staging, relative)
-                target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
-                entries += BackupAttachment(
-                    relativePath = relative,
-                    sizeBytes = bytes.size.toLong(),
-                    sha256 = BackupManifest.sha256(bytes),
-                    sourcePath = source.path,
-                    domain = source.domain
+
+                val manifest = BackupManifest(
+                    appVersionName = com.qingji.app.BuildConfig.VERSION_NAME,
+                    appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE,
+                    dbSchemas = mapOf(
+                        "main" to AppDatabase.SCHEMA_VERSION,
+                        "ai" to AiDatabase.SCHEMA_VERSION,
+                        "catalog" to FoodCatalogDatabase.SCHEMA_VERSION
+                    ),
+                    createdAt = Instant.now().toString(),
+                    exportedDomains = listOf(
+                        "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
+                        "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
+                        "exercisePresets", "training", "selfDiscipline", "userBrands",
+                        "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords"
+                    ),
+                    payloadChecksum = BackupManifest.sha256(payload),
+                    attachments = entries,
+                    warnings = warnings + sNow("AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示")
                 )
-            }
+                val manifestBytes = manifest.toJson().toString().toByteArray(Charsets.UTF_8)
+                // 预算已预留 manifest 空间，这里再兜底核对一次真实总量。
+                require(
+                    payload.size.toLong() + manifestBytes.size + acceptedBytes <=
+                        BackupManifestSpec.MAX_TOTAL_BYTES
+                ) { sNow("备份包超过总容量上限，无法导出可恢复的备份包") }
 
-            val manifest = BackupManifest(
-                appVersionName = com.qingji.app.BuildConfig.VERSION_NAME,
-                appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE,
-                dbSchemas = mapOf(
-                    "main" to AppDatabase.SCHEMA_VERSION,
-                    "ai" to AiDatabase.SCHEMA_VERSION,
-                    "catalog" to FoodCatalogDatabase.SCHEMA_VERSION
-                ),
-                createdAt = Instant.now().toString(),
-                exportedDomains = listOf(
-                    "profile", "weights", "foods", "foodFavorites", "foodLogs", "water",
-                    "diaries", "usage", "bodyMeasures", "photos", "exercises", "fastings",
-                    "exercisePresets", "training", "selfDiscipline", "userBrands",
-                    "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords"
-                ),
-                payloadChecksum = BackupManifest.sha256(payload),
-                attachments = entries,
-                warnings = warnings + sNow("AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示")
-            )
-
-            val out = File(
-                backupDir(),
-                BackupFormat.backupFileName(
-                    "backup-v2", "qjbackup", BackupFormat.stamp(AppClock.now())
+                val out = File(
+                    backupDir(),
+                    BackupFormat.backupFileName(
+                        "backup-v2", "qjbackup", BackupFormat.stamp(AppClock.now())
+                    )
                 )
-            )
-            val tmpOut = File(backupDir(), out.name + ".tmp")
-            ZipOutputStream(FileOutputStream(tmpOut)).use { zip ->
-                zip.putNextEntry(ZipEntry(BackupManifestSpec.MANIFEST_FILE))
-                zip.write(manifest.toJson().toString().toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
-                zip.putNextEntry(ZipEntry(BackupManifestSpec.PAYLOAD_FILE))
-                zip.write(payload)
-                zip.closeEntry()
-                entries.forEach { a ->
-                    val file = File(staging, a.relativePath)
-                    zip.putNextEntry(ZipEntry(a.relativePath))
-                    zip.write(file.readBytes())
+                val tmp = File(backupDir(), out.name + ".tmp")
+                tmpOut = tmp
+                ZipOutputStream(FileOutputStream(tmp)).use { zip ->
+                    zip.putNextEntry(ZipEntry(BackupManifestSpec.MANIFEST_FILE))
+                    zip.write(manifestBytes)
                     zip.closeEntry()
+                    zip.putNextEntry(ZipEntry(BackupManifestSpec.PAYLOAD_FILE))
+                    zip.write(payload)
+                    zip.closeEntry()
+                    entries.forEach { a ->
+                        val file = File(staging, a.relativePath)
+                        zip.putNextEntry(ZipEntry(a.relativePath))
+                        file.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
                 }
+                if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
+                // warnings 只含「不完整」项（AI 读失败/附件丢失或超限）；
+                // 「AI 聊天附件未打包」是既定隐私策略、导出页已明示，只写 manifest 不弹警告。
+                ExportReport(out, warnings)
+            } finally {
+                // FIX-02：成功失败都清 staging 与临时包，旧实现只在成功
+                // 路径删，导出中途失败会把整份附件副本残留在私有目录。
+                staging.deleteRecursively()
+                tmpOut?.delete()
             }
-            if (!tmpOut.renameTo(out)) { tmpOut.copyTo(out, overwrite = true); tmpOut.delete() }
-            staging.deleteRecursively()
-            // warnings 只含「不完整」项（AI 读失败/附件丢失或超限）；
-            // 「AI 聊天附件未打包」是既定隐私策略、导出页已明示，只写 manifest 不弹警告。
-            ExportReport(out, warnings)
         }
     }
 
@@ -349,27 +401,44 @@ internal class BackupArchive(private val manager: BackupManager) {
 
             // 阶段 4：事务外副作用逐项报告，不再静默吞错。
             warnings += manager.applySideEffects(sideEffects)
+            // 跨库部分失败：主库事务已提交、AI 库是独立事务，没有共同
+            // 回滚。AI 恢复失败必须明示「部分完成」并保留旧附件供重试，
+            // 不能把整单说成成功，也不能假装主库没恢复。
+            var partialFailure = false
             val aiRestored = if (mode == RestoreMode.REPLACE) {
-                runCatching { manager.restoreAiData(parsed2, aiDb) }.logFailure("备份归档").onFailure { e ->
-                    warnings += "AI 数据恢复失败：${e.message ?: "未知原因"}"
-                }.isSuccess
+                val result = runCatching { manager.restoreAiData(parsed2, aiDb) }
+                    .logFailure("备份归档")
+                result.onSuccess { aiWarnings -> warnings += aiWarnings }
+                result.onFailure { e ->
+                    partialFailure = true
+                    warnings += sNow("部分完成：业务数据已恢复，AI 对话与记忆未恢复（") +
+                        (e.message ?: sNow("未知原因")) +
+                        sNow("）。重试前请先导出当前数据保底，再重新导入同一备份包。")
+                }
+                result.isSuccess
             } else {
                 false
             }
             if (mode == RestoreMode.MERGE) {
                 warnings += sNow("合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，这些域保持本机现状")
             }
-            if (manifest != null) {
+            if (manifest != null && !partialFailure) {
                 val removed = deleteUnreferencedOldAttachments(manifest)
                 warnings += sNow("已清理 ") + (removed) + sNow(" 个不再被任何记录引用的旧附件文件")
+            } else if (manifest != null && partialFailure) {
+                warnings += sNow("部分失败状态下保留旧附件文件，未做清理")
             }
 
             RestoreReport(
-                summary = manager.restoreSummary(parsed2, aiRestored),
+                // 合并模式不恢复 AI 是既定语义，摘要不许误报 AI 恢复失败。
+                summary = manager.restoreSummary(
+                    parsed2, aiRestored || mode == RestoreMode.MERGE
+                ),
                 mode = mode,
                 attachmentsInstalled = installed.size,
                 warnings = warnings,
-                aiRestored = aiRestored
+                aiRestored = aiRestored,
+                partialFailure = partialFailure
             )
         } finally {
             staging.deleteRecursively()

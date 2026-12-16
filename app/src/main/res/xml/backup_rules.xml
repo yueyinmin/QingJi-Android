@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  阶段 K：系统自动备份（Android 11 及以下的 full backup）只保留业务数据库。
-  - include 只写 database：只要没有 include，sharedpref / file / root / external
-    这几个域天然就不在备份范围内 —— 这本身就是「不备份」的最强写法；
-  - 因此下面不能再给这些域写 exclude：lint 会报「. 不在已 include 的路径里」，
-    因为 exclude 只对 include 覆盖的域生效；
-  - database 域里单独排除 AI 库：chat 原文与长期记忆属于「用户无感上传」的范围之外，
-    要带走请走 App 内的主动导出（知情、可控）。
+  FIX-02 · Android 11 及以下系统备份策略，与 data_extraction_rules 同口径：
+  include 全部带 requireFlags="deviceToDeviceTransfer"，即只有用户换机
+  直传时才带主库 + 图片目录，系统云备份（无此 flag）什么都不带。
+  AI 库单独排除；设置/API Key/聊天图片不在 include 内，天然不走。
 -->
 <full-backup-content>
-    <include domain="database" path="." />
+    <include domain="database" path="." requireFlags="deviceToDeviceTransfer" />
     <exclude domain="database" path="qingji_ai.db" />
     <exclude domain="database" path="qingji_ai.db-shm" />
     <exclude domain="database" path="qingji_ai.db-wal" />
+    <include domain="file" path="images/" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="progress/" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="food_group_covers/" requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

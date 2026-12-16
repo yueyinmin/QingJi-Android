@@ -10,6 +10,7 @@ import com.qingji.app.data.local.entity.ExternalHealthRecordEntity
 import com.qingji.app.data.local.entity.ProgressPhoto
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.WeightLog
+import com.qingji.app.domain.BackupExportBudget
 import com.qingji.app.domain.BackupManifest
 import com.qingji.app.domain.BackupManifestSpec
 import kotlinx.coroutines.runBlocking
@@ -254,5 +255,191 @@ class BackupArchiveTest {
         )
         val preview = brokenArchive.inspectFile(report.file).getOrThrow()
         assertTrue(preview.warnings.any { it.contains("AI 数据读取失败") })
+    }
+
+    @Test
+    fun `导出预算与导入上限同口径`() {
+        val mb = 1024L * 1024
+        // 单文件超限
+        assertEquals(
+            BackupExportBudget.Decision.SKIP_SINGLE_TOO_LARGE,
+            BackupExportBudget.decide(51 * mb, 0, 0, 1024)
+        )
+        // 总量：payload + manifest 预留 + 已接受 + 本附件超过 500MB
+        assertEquals(
+            BackupExportBudget.Decision.SKIP_TOTAL_TOO_LARGE,
+            BackupExportBudget.decide(
+                attachmentBytes = 10 * mb,
+                acceptedCount = 10,
+                acceptedBytes = 495 * mb,
+                payloadBytes = 1024
+            )
+        )
+        // 条目数：manifest + payload 占 2 个，附件到上限就跳过
+        assertEquals(
+            BackupExportBudget.Decision.SKIP_TOO_MANY_ENTRIES,
+            BackupExportBudget.decide(
+                attachmentBytes = 1024,
+                acceptedCount = BackupManifestSpec.MAX_ENTRIES - 2,
+                acceptedBytes = 0,
+                payloadBytes = 1024
+            )
+        )
+        // 正常附件接受
+        assertEquals(
+            BackupExportBudget.Decision.ACCEPT,
+            BackupExportBudget.decide(1024, 0, 0, 1024)
+        )
+    }
+
+    @Test
+    fun `导出中途失败清理staging不残留附件副本`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.filesDir, PhotoDirs.PROGRESS_DIR).apply { mkdirs() }
+        val image = File(dir, "staging-photo.txt").apply { writeText("photo-bytes") }
+        db.progressPhotoDao().insert(
+            ProgressPhoto(date = LocalDate.of(2026, 1, 4), path = image.absolutePath, note = "t")
+        )
+        archive.exportStagingHook = { throw IllegalStateException("disk full") }
+
+        val result = archive.exportV2()
+
+        assertTrue(result.isFailure)
+        val stagingBase = File(context.filesDir, "backup_staging")
+        val leftovers = stagingBase.listFiles()
+            ?.filter { it.name.startsWith("export_") }
+            .orEmpty()
+        assertTrue("导出失败后 staging 不许残留: $leftovers", leftovers.isEmpty())
+        Unit
+    }
+
+    @Test
+    fun `单附件超限跳过并明示不生成坏包`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.filesDir, PhotoDirs.PROGRESS_DIR).apply { mkdirs() }
+        val big = File(dir, "big-photo.bin")
+        java.io.RandomAccessFile(big, "rw").use {
+            it.setLength(BackupManifestSpec.MAX_SINGLE_BYTES + 1)
+        }
+        db.progressPhotoDao().insert(
+            ProgressPhoto(date = LocalDate.of(2026, 1, 5), path = big.absolutePath, note = "big")
+        )
+
+        val report = archive.exportV2().getOrThrow()
+
+        assertTrue(
+            "超限附件必须进导出警告，实际 warnings=${report.warnings}",
+            report.warnings.any { it.contains("附件超过单文件上限") }
+        )
+        // 包本身仍可预览导入（不含超限附件），不是注定失败的坏包。
+        val preview = archive.inspectFile(report.file).getOrThrow()
+        assertEquals(0, preview.attachmentCount)
+        big.delete()
+        Unit
+    }
+
+    @Test
+    fun `主库已提交AI库失败报部分完成且保留旧附件`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = File(context.filesDir, PhotoDirs.PROGRESS_DIR).apply { mkdirs() }
+        val image = File(dir, "partial-photo.txt").apply { writeText("photo-bytes") }
+        db.progressPhotoDao().insert(
+            ProgressPhoto(date = LocalDate.of(2026, 1, 6), path = image.absolutePath, note = "t")
+        )
+        val exported = archive.exportV2().getOrThrow().file
+
+        // 主库恢复会成功，AI 库恢复注入失败：跨库没有共同事务，
+        // 必须明示部分完成，旧附件不许在部分失败状态下被清理。
+        manager.aiRestoreHook = { throw IllegalStateException("ai db broken") }
+        val report = archive.importFile(exported, RestoreMode.REPLACE).getOrThrow()
+
+        assertFalse(report.aiRestored)
+        assertTrue("跨库部分失败必须明示", report.partialFailure)
+        assertTrue(
+            "警告要说清业务已恢复、AI 未恢复，实际 warnings=${report.warnings}",
+            report.warnings.any { it.contains("部分完成") && it.contains("AI") }
+        )
+        assertTrue("部分失败保留旧附件供重试", image.exists())
+        // 主库确实已恢复（不是整单失败）。
+        assertEquals(1, db.progressPhotoDao().findAll().size)
+        Unit
+    }
+
+    @Test
+    fun `系统云备份全关换机直传带主库和图片不带AI库`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        fun rules(resId: Int): List<Triple<String, String, String>> {
+            val parser = context.resources.getXml(resId)
+            val out = mutableListOf<Triple<String, String, String>>()
+            var section = ""
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (event == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                    when (parser.name) {
+                        "cloud-backup", "device-transfer", "full-backup-content" ->
+                            section = parser.name
+                        "include", "exclude" -> out += Triple(
+                            section,
+                            parser.name + ":" + parser.getAttributeValue(null, "domain") +
+                                ":" + parser.getAttributeValue(null, "path"),
+                            parser.getAttributeValue(null, "requireFlags") ?: ""
+                        )
+                    }
+                }
+                event = parser.next()
+            }
+            return out
+        }
+
+        val extraction = rules(com.qingji.app.R.xml.data_extraction_rules)
+        // 云备份：所有域全排除，健康主库不上云。
+        listOf("root", "file", "database", "sharedpref", "external").forEach { domain ->
+            assertTrue(
+                "cloud-backup 必须排除 $domain: $extraction",
+                extraction.any { it.first == "cloud-backup" && it.second == "exclude:$domain:." }
+            )
+        }
+        assertFalse(
+            "cloud-backup 不许有任何 include",
+            extraction.any { it.first == "cloud-backup" && it.second.startsWith("include:") }
+        )
+        // 换机直传：主库 + 图片目录一起走，AI 库排除，聊天图片不走。
+        assertTrue(extraction.any {
+            it.first == "device-transfer" && it.second == "include:database:."
+        })
+        listOf("images/", "progress/", "food_group_covers/").forEach { dir ->
+            assertTrue(
+                "device-transfer 必须带图片目录 $dir",
+                extraction.any { it.first == "device-transfer" && it.second == "include:file:$dir" }
+            )
+        }
+        assertTrue(extraction.any {
+            it.first == "device-transfer" && it.second == "exclude:database:qingji_ai.db"
+        })
+        assertFalse(extraction.any { it.second.contains("chat_images") })
+
+        // Android 11 及以下：include 全部只限换机直传，云备份什么都不带。
+        val legacy = rules(com.qingji.app.R.xml.backup_rules)
+        assertTrue(legacy.isNotEmpty())
+        legacy.filter { it.second.startsWith("include:") }.forEach {
+            assertEquals(
+                "旧版规则 include 必须只限直传: $it",
+                "deviceToDeviceTransfer", it.third
+            )
+        }
+        assertTrue(legacy.any { it.second == "exclude:database:qingji_ai.db" })
+    }
+
+    @Test
+    fun `合并导入不误报AI恢复失败`() = runBlocking {
+        val exported = archive.exportV2().getOrThrow().file
+        val report = archive.importFile(exported, RestoreMode.MERGE).getOrThrow()
+        assertFalse(report.partialFailure)
+        assertFalse(
+            "合并模式不恢复 AI 是既定语义，摘要不许说 AI 没能恢复: ${report.summary}",
+            report.summary.contains("AI 对话与记忆这次没能恢复")
+        )
+        Unit
     }
 }

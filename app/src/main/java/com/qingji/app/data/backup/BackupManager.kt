@@ -133,6 +133,12 @@ class BackupManager(
      */
     internal var aiBackupHook: suspend () -> Unit = {}
 
+    /**
+     * FIX-02：AI 库恢复钩子，生产为空操作。仅测试注入异常，验证主库已
+     * 提交、AI 库失败时如实报跨库部分完成，而不是整单成功/整单失败。
+     */
+    internal var aiRestoreHook: suspend () -> Unit = {}
+
     /** 备份目录：App 私有外部目录，卸载 App 会被清掉，所以务必先分享出去。 */
     private fun backupDir(): File {
         val base = context.getExternalFilesDir(null) ?: context.filesDir
@@ -685,13 +691,16 @@ class BackupManager(
             // 顺序刻意放在最后：主库先提交成功，才写 AI 库。
             // 反过来如果 AI 库先写、主库回滚，会出现「对话指向一套已经不存在的记录」的错位。
             // AI 库失败不推翻已提交的业务恢复，但要如实告诉用户（摘要里加一句）。
-            val aiRestored = runCatching { restoreAiData(parsed) }.onFailure { e ->
+            val aiResult = runCatching { restoreAiData(parsed) }.onFailure { e ->
                 val reason = e.message ?: sNow("未知原因")
                 com.qingji.app.util.AppErrorLog.record("备份", "业务数据已恢复，AI 数据恢复失败（$reason）", e)
-            }.isSuccess
+            }
+            val aiRestored = aiResult.isSuccess
+            val aiWarnings = aiResult.getOrDefault(emptyList())
 
             Result.success(
                 summaryText(parsed, aiRestored) +
+                    (if (aiWarnings.isEmpty()) "" else "\n" + aiWarnings.joinToString("\n")) +
                     (if (baseUrlWarnings.isEmpty()) "" else "\n" + baseUrlWarnings.joinToString("\n"))
             )
         } catch (e: Exception) {
@@ -709,20 +718,38 @@ class BackupManager(
      *
      * internal + 可注入 aiDb：单测用内存库验证，不碰真实文件库。
      */
+    /**
+     * @return 收尾警告（可空）。AI 库事务本身失败抛异常，调用方按跨库
+     * 部分失败报告；事务已提交后的收尾（台账标 STALE / 记忆来源自检）
+     * 失败只警告不抛——数据已经恢复了，不能误报成整段 AI 恢复失败。
+     */
     internal suspend fun restoreAiData(
         p: ParsedBackup,
         aiDb: com.qingji.app.data.local.ai.AiDatabase = this.aiDb
-    ) {
-        if (p.version < AiBackup.VERSION || !p.hasAiData) return
+    ): List<String> {
+        if (p.version < AiBackup.VERSION || !p.hasAiData) return emptyList()
+        aiRestoreHook()
         val now = System.currentTimeMillis()
         aiDb.withTransaction { p.aiData.restoreInto(aiDb) }
-        db.aiProposalDao().markExecutingStale(
-            status = com.qingji.app.ai.proposal.ProposalStatus.STALE,
-            errorCode = "RESTORED",
-            errorMessage = sNow("恢复了备份，这条执行记录已作废"),
-            updatedAt = now
-        )
-        aiDb.aiMemoryDao().invalidateDanglingSourceRefs(now)
+        val warnings = mutableListOf<String>()
+        runCatching {
+            db.aiProposalDao().markExecutingStale(
+                status = com.qingji.app.ai.proposal.ProposalStatus.STALE,
+                errorCode = "RESTORED",
+                errorMessage = sNow("恢复了备份，这条执行记录已作废"),
+                updatedAt = now
+            )
+        }.onFailure { e ->
+            com.qingji.app.util.AppErrorLog.record("备份", "AI 数据已恢复，执行台账收尾失败", e)
+            warnings += sNow("AI 数据已恢复，旧执行记录收尾失败，不影响对话与记忆")
+        }
+        runCatching {
+            aiDb.aiMemoryDao().invalidateDanglingSourceRefs(now)
+        }.onFailure { e ->
+            com.qingji.app.util.AppErrorLog.record("备份", "AI 数据已恢复，记忆来源自检失败", e)
+            warnings += sNow("AI 数据已恢复，记忆来源自检失败，不影响对话与记忆")
+        }
+        return warnings
     }
 
     /**

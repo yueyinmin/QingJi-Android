@@ -1,21 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  阶段 K：Android 12+ 的云备份与换机直传规则。原则同 backup_rules.xml：
-  - 只 include database，其它域（sharedpref / file / root / external）不 include
-    就等于不备份，不能再写 exclude（lint 会报路径不在 included path 里）；
-  - database 里排除 AI 库：聊天原文与长期记忆不进系统备份，也不随换机直传。
+  FIX-02 · Android 12+ 系统备份策略，与「纯本地、不上云」定位一致：
+  - cloud-backup：全关。健康主库不再进 Google Drive 系统云备份
+    （旧规则只备主库不备图片，恢复后记录在、图片引用失效，且与不上云
+    的产品说法矛盾）。要带走数据走 App 内主动导出备份包（知情、可控）。
+  - device-transfer：用户换机直传（线缆/近场，用户在场发起）保留主库 +
+    饮食/日记/进度/封面图片目录，记录与图片一起走、引用不断；
+    AI 库（聊天原文/长期记忆）、聊天图片、设置与 API Key 不直传，
+    换机后重新设置，与主动备份包的边界一致。
+  代价：卸载重装/恢复出厂后系统云备份不再自动恢复记录，必须用备份包；
+  这是纯本地定位的明确取舍，备份页已向用户说明。
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="." />
-        <exclude domain="database" path="qingji_ai.db" />
-        <exclude domain="database" path="qingji_ai.db-shm" />
-        <exclude domain="database" path="qingji_ai.db-wal" />
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
         <exclude domain="database" path="qingji_ai.db" />
         <exclude domain="database" path="qingji_ai.db-shm" />
         <exclude domain="database" path="qingji_ai.db-wal" />
+        <include domain="file" path="images/" />
+        <include domain="file" path="progress/" />
+        <include domain="file" path="food_group_covers/" />
     </device-transfer>
 </data-extraction-rules>

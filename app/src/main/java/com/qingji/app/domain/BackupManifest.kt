@@ -23,6 +23,45 @@ object BackupManifestSpec {
     const val MAX_ENTRIES = 5000
     const val MAX_SINGLE_BYTES = 50L * 1024 * 1024
     const val MAX_TOTAL_BYTES = 500L * 1024 * 1024
+
+    /** manifest.json 本身的预留量（条目上限时约 1.5MB，取 2MB 留余量）。 */
+    const val MANIFEST_RESERVE_BYTES = 2L * 1024 * 1024
+}
+
+/**
+ * FIX-02 · 导出侧容量预算，与导入侧 unpack 的三重上限同口径。
+ *
+ * 旧导出只查单文件、且读进内存后才查：附件总量可以超过导入的 500MB
+ * 总上限，导出的包自己都导不回来，还不报警告。现在导出前逐个附件过
+ * 预算：单文件 / 条目数 / 总量（含 payload 与 manifest 预留）任一超限
+ * 就跳过该附件并进 warnings 明示，绝不生成注定导入失败的包。
+ */
+object BackupExportBudget {
+
+    enum class Decision { ACCEPT, SKIP_SINGLE_TOO_LARGE, SKIP_TOTAL_TOO_LARGE, SKIP_TOO_MANY_ENTRIES }
+
+    /**
+     * @param attachmentBytes 待加入附件的字节数（用 File.length 预判，不先读内存）
+     * @param acceptedCount 已接受附件数（manifest + payload 另占 2 个条目）
+     * @param acceptedBytes 已接受附件总字节
+     * @param payloadBytes payload.json 字节数
+     */
+    fun decide(
+        attachmentBytes: Long,
+        acceptedCount: Int,
+        acceptedBytes: Long,
+        payloadBytes: Long,
+        maxSingleBytes: Long = BackupManifestSpec.MAX_SINGLE_BYTES,
+        maxTotalBytes: Long = BackupManifestSpec.MAX_TOTAL_BYTES,
+        maxEntries: Int = BackupManifestSpec.MAX_ENTRIES,
+        manifestReserveBytes: Long = BackupManifestSpec.MANIFEST_RESERVE_BYTES
+    ): Decision {
+        if (attachmentBytes > maxSingleBytes) return Decision.SKIP_SINGLE_TOO_LARGE
+        if (acceptedCount + 2 >= maxEntries) return Decision.SKIP_TOO_MANY_ENTRIES
+        val projected = payloadBytes + manifestReserveBytes + acceptedBytes + attachmentBytes
+        if (projected > maxTotalBytes) return Decision.SKIP_TOTAL_TOO_LARGE
+        return Decision.ACCEPT
+    }
 }
 
 data class BackupAttachment(
