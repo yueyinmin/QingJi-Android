@@ -88,7 +88,9 @@ class InAppCameraTest {
         assertTrue(screen.contains("vm.submitImageTask("))
         val builder = read("src/main/java/com/qingji/app/domain/RecognitionRequestBuilder.kt")
         assertTrue(builder.contains("不要把同一道菜在不同照片里重复计数"))
-        assertTrue(builder.contains("只估算实际吃掉的差量"))
+        assertTrue(builder.contains("eaten_grams"))
+        assertTrue(builder.contains("每道菜一张特写"))
+        assertTrue(builder.contains("source_image_index"))
     }
 
     @Test
