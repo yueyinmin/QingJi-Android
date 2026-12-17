@@ -36,11 +36,10 @@ import com.qingji.app.ui.theme.TextSizes
  */
 
 /**
- * 日记双 Tab 日历上方一行统一高度（2026-12-17 mulin 真机反馈切换上下跳）：
- * 训练页是月/周切换条、心情页是「写一篇日记」主按钮（PrimaryButton 固定 48dp），
- * 两行同高 + 上下同为 12dp 间距，日历卡从同一 Y 开始。
+ * 日记双 Tab 日历上方一行统一高度（2026-12-17 mulin）：训练页「开始训练」
+ * 与心情页「写一篇日记」同为 DiaryPrimaryButton（PrimaryButton 固定 48dp），
+ * 上下同为 12dp 间距，日历卡从同一 Y 开始、切换不上下跳。
  */
-val DiaryHeaderRowHeight = 48.dp
 
 /** 双 Tab 月历格统一高度：训练绿点格与心情 emoji 格同高，日历卡总高一致。 */
 val DiaryCalendarCellHeight = 48.dp

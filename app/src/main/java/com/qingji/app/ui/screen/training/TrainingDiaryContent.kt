@@ -120,9 +120,9 @@ fun TrainingDiaryContent(
     /** 2026-11-18：补记一次力量训练（先进补记模式再跳进行中页）。 */
     onBackfill: () -> Unit = {},
     /**
-     * 日记页把开始/补记收进标题右上角加号下拉，这里不再画两颗整宽按钮，
-     * 传 false；「我的 → 训练记录」全屏页没有日记标题栏，保持默认 true，
-     * 入口不丢。
+     * 日记页传 false：顶部只画整宽「开始训练」主按钮（与心情页「写一篇日记」
+     * 同位置同高），补记走标题右上角加号直达；「我的 → 训练记录」全屏页
+     * 没有日记标题栏，保持默认 true，开始 + 补记两颗都画，入口不丢。
      */
     showStartActions: Boolean = true,
     modifier: Modifier = Modifier,
@@ -238,11 +238,13 @@ fun TrainingDiaryContent(
                 Spacer(Modifier.height(8.dp))
             }
 
-            // 开始/补记：日记页在标题右上角加号下拉（showStartActions=false，
-            // 月历直接上移，与心情页主按钮高度接近、切换不跳）；
-            // 全屏训练记录页无标题栏，仍在这里显示两颗按钮。
+            // 开始训练回到顶部整宽主按钮（2026-12-17 mulin）：与心情页
+            // 「写一篇日记」同为 DiaryPrimaryButton、同位置同高（48dp），
+            // 日历卡仍从同一 Y 开始、切 Tab 不上下跳。日记页补记走右上角
+            // 加号直达，这里不再叠补记按钮、也不再画顶部「本月训练」汇总行
+            // （本月总结卡在页面下方保留）；全屏页无标题栏，补记按钮保留。
+            DiaryPrimaryButton(s("开始训练"), onStartTraining)
             if (showStartActions) {
-                DiaryPrimaryButton(s("开始训练"), onStartTraining)
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
@@ -253,27 +255,9 @@ fun TrainingDiaryContent(
                 ) {
                     Text(s("补记一次（昨天忘了记？点这里）"), fontSize = TextSizes.Body)
                 }
-                Spacer(Modifier.height(12.dp))
             }
+            Spacer(Modifier.height(12.dp))
 
-            // 周视图已取消（周历并入进展页运动日记）：日记页保留与心情页主按钮
-            // 同高的本月汇总行，日历卡仍从同一 Y 开始、切 Tab 不上下跳；
-            // 全屏训练记录页上方已有开始/补记按钮，不再叠这一行。
-            if (!showStartActions) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(DiaryHeaderRowHeight)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(s("本月训练"), fontSize = TextSizes.Body,
-                        fontWeight = FontWeight.SemiBold, color = QingJiGreen)
-                    Spacer(Modifier.weight(1f))
-                    Text("${monthSessions.size}" + s("次") + " · $monthMinutes" + s("分钟"),
-                        fontSize = TextSizes.Body, color = TextSecondary)
-                }
-                Spacer(Modifier.height(12.dp))
-            }
             TrainingCalendarCard(
                 month = month,
                 trainingDates = trainingDates,
@@ -386,7 +370,7 @@ fun TrainingDiaryContent(
         val items = bySession[uuid].orEmpty()
         val sessionItems = byItemSession[uuid].orEmpty()
         val nonStrengthItems = sessionItems.filter { it !is com.qingji.app.domain.WorkoutItem.Strength }
-        val sheetTitle = session?.note?.takeIf { it.isNotBlank() }
+        val sheetTitle = session?.note?.takeIf { it.isNotBlank() }?.let { com.qingji.app.healthconnect.HealthExerciseNames.displayName(it) }
             ?: items.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }?.let { exerciseSnapshotDisplayName(it) }
             ?: when {
                 items.isEmpty() -> s("训练记录")
@@ -409,7 +393,7 @@ fun TrainingDiaryContent(
                     Spacer(Modifier.height(8.dp))
                 }
                 // 标题 / 速记：历史会话也能补/改，走 note 单列更新，不重算消耗。
-                var noteDraft by remember(uuid) { mutableStateOf(session?.note.orEmpty()) }
+                var noteDraft by remember(uuid) { mutableStateOf(session?.note?.let { com.qingji.app.healthconnect.HealthExerciseNames.displayName(it) }.orEmpty()) }
                 OutlinedTextField(
                     value = noteDraft,
                     onValueChange = { noteDraft = it },
@@ -422,7 +406,7 @@ fun TrainingDiaryContent(
                 Spacer(Modifier.height(6.dp))
                 TextButton(
                     onClick = { vm.updateSessionNote(uuid, noteDraft) },
-                    enabled = noteDraft != session?.note.orEmpty()
+                    enabled = noteDraft != session?.note?.let { com.qingji.app.healthconnect.HealthExerciseNames.displayName(it) }.orEmpty()
                 ) {
                     Text(s("保存备注"), fontSize = TextSizes.Caption, color = QingJiGreen)
                 }
@@ -478,7 +462,7 @@ fun TrainingDiaryContent(
                         else -> s("未知") to s("保留原始数据")
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("$label · ${item.name}", fontSize = TextSizes.CardTitle,
+                    Text(if (com.qingji.app.healthconnect.HealthExerciseNames.displayName(item.name) == sheetTitle) label else "$label · ${com.qingji.app.healthconnect.HealthExerciseNames.displayName(item.name)}", fontSize = TextSizes.CardTitle,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     if (detail.isNotBlank()) Text("  $detail", fontSize = TextSizes.Body, color = TextPrimary)
                 }
@@ -589,8 +573,11 @@ private fun SessionRow(
         Column {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                // 单动作场次直接显示动作原名（如八部金刚功），不再只写大类
-                Text(session.note.takeIf { it.isNotBlank() }?.let { s(it) }
+                // 单动作场次直接显示动作原名（如八部金刚功），不再只写大类；
+                // 健康同步老记录标题是「Health Connect 运动 编号」，展示清洗成人话
+                val cleanNote = session.note.takeIf { it.isNotBlank() }
+                    ?.let { com.qingji.app.healthconnect.HealthExerciseNames.displayName(it) }
+                Text(cleanNote?.let { s(it) }
                     ?: exercises.singleOrNull()?.exerciseNameSnapshot?.takeIf { it.isNotBlank() }?.let { exerciseSnapshotDisplayName(it) }
                     ?: if (extraItems.isEmpty()) s("力量训练") else s("混合训练"),
                     fontSize = TextSizes.CardTitle,
@@ -606,11 +593,19 @@ private fun SessionRow(
                         else -> false
                     }
                 }
+                val isHealthSync = session.source == WorkoutSession.SOURCE_HEALTH_CONNECT
+                // 健康同步老记录场次时长向上取整、明细向下取整，会出现
+                // 场次 16 分钟、明细 15 分钟对不上；单条有氧时 meta 跟明细走。
+                val singleCardioSec = (extraItems.singleOrNull()
+                    as? com.qingji.app.domain.WorkoutItem.Cardio)?.durationSec ?: 0L
+                val shownMinutes = if (isHealthSync && singleCardioSec >= 60)
+                    (singleCardioSec / 60).toInt() else session.durationMinutes
                 val metaParts = listOfNotNull(
                     session.date.toString(),
-                    session.durationMinutes.takeIf { it in 1..240 || (it in 241..480 && hasDetail) }
+                    shownMinutes.takeIf { it in 1..240 || (it in 241..480 && hasDetail) }
                         ?.let { "$it" + sNow(" 分钟") },
-                    (exercises.size + extraItems.size).takeIf { it > 0 }?.let { "$it" + sNow(" 个动作") },
+                    if (isHealthSync) sNow("健康同步")
+                    else (exercises.size + extraItems.size).takeIf { it > 0 }?.let { "$it" + sNow(" 个动作") },
                     allSets.size.takeIf { it > 0 }?.let { "$it" + setsUnitNow() },
                     if (volume > 0.0) sNow("训练量 ") + TrainingMath.formatVolume(volume, unit) else null
                 )
@@ -703,14 +698,21 @@ private fun SessionRow(
                     if (item.durationSec > 0) formatWorkoutItemDurationSec(item.durationSec) else ""
                 else -> ""
             }
+            // 明细名与场次标题同名时不再重复一遍（健康同步场次标题就是
+            // 这条有氧的名字）：只留「有氧 · 15 分钟」。
+            val cleanItemName = com.qingji.app.healthconnect.HealthExerciseNames.displayName(item.name)
+            val cleanSessionNote = session.note.takeIf { it.isNotBlank() }
+                ?.let { com.qingji.app.healthconnect.HealthExerciseNames.displayName(it) }
+            val itemTitle = if (cleanItemName == cleanSessionNote) label
+                else "$label · ${s(cleanItemName)}"
             Row(verticalAlignment = Alignment.CenterVertically) {
                 com.qingji.app.ui.components.TrainingExerciseThumbnail(
                     exerciseUuid = item.exerciseUuid,
-                    fallbackName = item.name,
+                    fallbackName = cleanItemName,
                     size = 40.dp
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(if (sub.isBlank()) "$label · ${item.name}" else "$label · ${item.name} · $sub",
+                Text(if (sub.isBlank()) itemTitle else "$itemTitle · $sub",
                     fontSize = TextSizes.Body, color = TextPrimary,
                     modifier = Modifier.weight(1f))
             }

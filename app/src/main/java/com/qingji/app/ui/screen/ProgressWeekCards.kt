@@ -624,7 +624,10 @@ internal fun sessionDisplayTitle(
     exerciseNames: List<String>,
     fallback: String
 ): String {
-    val names = exerciseNames.map { it.trim() }
+    // 健康同步老记录名是「Health Connect 运动 编号」，先清洗成人话再拼标题
+    val names = exerciseNames.map {
+            com.qingji.app.healthconnect.HealthExerciseNames.displayName(it.trim())
+        }
         .filter { it.isNotEmpty() && it != "轻记训练" }
         .distinct()
     val namesTitle = when {
@@ -632,7 +635,8 @@ internal fun sessionDisplayTitle(
         names.size <= 3 -> names.joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) }
         else -> names.take(3).joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) } + sNow(" 等") + " " + names.size + sNow(" 个动作")
     }
-    val cleanNote = note.trim().takeIf { it.isNotEmpty() && it != "轻记训练" }
+    val cleanNote = com.qingji.app.healthconnect.HealthExerciseNames.displayName(note.trim())
+        .takeIf { it.isNotEmpty() && it != "轻记训练" }
     return when {
         cleanNote != null && namesTitle != null && cleanNote !in names ->
             "$cleanNote · $namesTitle"

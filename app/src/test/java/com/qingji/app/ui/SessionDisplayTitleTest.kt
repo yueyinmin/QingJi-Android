@@ -24,6 +24,19 @@ class SessionDisplayTitleTest {
     }
 
     @Test
+    fun healthConnectLegacyNameCleaned() {
+        // 老记录标题/明细名是「Health Connect 运动 编号」，展示清洗成人话且不重复
+        assertEquals(
+            "其他运动",
+            sessionDisplayTitle("Health Connect 运动 0", listOf("Health Connect 运动 0"), "训练")
+        )
+        assertEquals(
+            "跑步",
+            sessionDisplayTitle("Health Connect 运动 56", listOf("Health Connect 运动 56"), "训练")
+        )
+    }
+
+    @Test
     fun noteKeptAndFallbackWhenNoDetail() {
         assertEquals(
             "背部强化 · 坐姿绳索划船、面拉",

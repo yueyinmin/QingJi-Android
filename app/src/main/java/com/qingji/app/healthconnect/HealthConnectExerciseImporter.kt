@@ -59,14 +59,19 @@ class HealthConnectExerciseImporter(context: Context) {
                 val started = record.startTime.toEpochMilli()
                 val ended = record.endTime.toEpochMilli()
                 val durationSec = ((ended - started).coerceAtLeast(0) / 1000).coerceAtMost(24 * 3600)
+                // 无标题按官方运动类型给人话名（0=通用运动→「其他运动」），
+                // 不再拼「Health Connect 运动 编号」露给用户；来源在展示层
+                // 以「健康同步」小字标明，不占标题。
                 val title = record.title?.takeIf { it.isNotBlank() }
-                    ?: "Health Connect 运动 ${record.exerciseType}"
+                    ?: HealthExerciseNames.nameForType(record.exerciseType)
                 val session = WorkoutSession(
                     uuid = uuid,
                     date = record.startTime.atZone(zone).toLocalDate(),
                     startedAt = started,
                     endedAt = ended,
-                    durationMinutes = ((durationSec + 59) / 60).toInt(),
+                    // 四舍五入到分钟，不再向上取整：15 分 20 秒记 15 分钟，
+                    // 与明细时长口径接近，不再出现场次 16、明细 15 对不上。
+                    durationMinutes = ((durationSec + 30) / 60).toInt().coerceAtLeast(1),
                     note = title,
                     source = WorkoutSession.SOURCE_HEALTH_CONNECT,
                     createdAt = System.currentTimeMillis()

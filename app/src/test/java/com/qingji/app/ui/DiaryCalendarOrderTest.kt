@@ -43,12 +43,16 @@ class DiaryCalendarOrderTest {
         assertTrue("训练日记应有月历", calendar >= 0)
         assertTrue("全屏页开始/补记按钮仍在月历之前",
             calendar > training.indexOf("补记一次（昨天忘了记？点这里）"))
-        assertTrue("日记页开始/补记收进右上角加号下拉、不再画整宽按钮",
+        assertTrue("开始训练回顶部整宽主按钮、右上角加号直达补记、无下拉无顶部本月汇总行",
             diaryScreen.contains("Icons.Filled.Add") &&
-                diaryScreen.contains("showTrainingMenu") &&
+                !diaryScreen.contains("showTrainingMenu") &&
+                diaryScreen.contains("contentDescription = s(\"补记训练\")") &&
                 diaryScreen.contains("trainingVm.startBackfill()") &&
                 diaryScreen.split("showStartActions = false").size - 1 == 2 &&
-                training.contains("if (showStartActions)"))
+                training.contains("DiaryPrimaryButton(s(\"开始训练\"), onStartTraining)") &&
+                training.indexOf("DiaryPrimaryButton(s(\"开始训练\"), onStartTraining)") <
+                    training.indexOf("TrainingCalendarCard(") &&
+                !training.contains("height(DiaryHeaderRowHeight)"))
         assertTrue("月历应在每日汇总之前",
             calendar < training.indexOf("DailyHealthSummaryCard("))
         assertTrue("月历应在本月训练总结之前",
@@ -69,10 +73,10 @@ class DiaryCalendarOrderTest {
             mood.contains("dateEmojis = dateEmojis") && !mood.contains("MoodLegend"))
         assertTrue("紧凑5快捷加更多12emoji点选即存无重复保存按钮",
             mood.contains("quickMoods") && mood.contains("MOOD_CHOICES.chunked(3)") && !mood.contains("已记下今天心情"))
-        assertTrue("双Tab日历上方一行同高，日历同Y开始不上下跳",
-            shared.contains("val DiaryHeaderRowHeight = 48.dp") &&
-                training.contains("height(DiaryHeaderRowHeight)") &&
-                training.contains("if (!showStartActions)"))
+        assertTrue("双Tab顶部同为整宽主按钮同高，日历同Y开始不上下跳",
+            training.contains("DiaryPrimaryButton(s(\"开始训练\"), onStartTraining)") &&
+                mood.contains("DiaryPrimaryButton(s(\"写一篇日记\"))") &&
+                shared.contains("fun DiaryPrimaryButton"))
         assertTrue("双Tab月历格同高，日历卡总高一致",
             shared.contains("val DiaryCalendarCellHeight = 48.dp") &&
                 components.contains("cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight") &&
