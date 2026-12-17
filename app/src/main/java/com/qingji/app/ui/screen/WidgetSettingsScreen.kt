@@ -189,13 +189,13 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             ) {
                 // V2 阶段5：预览与真实 Glance 同款「图标+短标签」轻量入口
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickCell(WidgetSpec.LABEL_DIET, R.drawable.ic_widget_diet, QingJiGreen)
-                    QuickCell(WidgetSpec.LABEL_WEIGHT, R.drawable.ic_widget_weight, WarnOrange)
+                    QuickCell(WidgetSpec.LABEL_DIET, R.drawable.ic_widget_diet, WidgetSpec.QUICK_DIET_BG, settings.widgetAlpha / 100f)
+                    QuickCell(WidgetSpec.LABEL_WEIGHT, R.drawable.ic_widget_weight, WidgetSpec.QUICK_WEIGHT_BG, settings.widgetAlpha / 100f)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickCell(WidgetSpec.LABEL_WATER, R.drawable.ic_widget_water, MacroProtein)
-                    QuickCell(WidgetSpec.LABEL_PHOTO, R.drawable.ic_widget_camera, MacroFat)
+                    QuickCell(WidgetSpec.LABEL_WATER, R.drawable.ic_widget_water, WidgetSpec.QUICK_WATER_BG, settings.widgetAlpha / 100f)
+                    QuickCell(WidgetSpec.LABEL_PHOTO, R.drawable.ic_widget_camera, WidgetSpec.QUICK_PHOTO_BG, settings.widgetAlpha / 100f)
                 }
             }
 
@@ -461,21 +461,28 @@ private fun WidgetCard(
 
 /** V2 阶段5：预览入口与真实 Glance 同款「图标+短标签」，图标资源也共用。 */
 @Composable
-private fun QuickCell(label: String, iconRes: Int, tint: androidx.compose.ui.graphics.Color = QingJiGreen) {
+private fun QuickCell(
+    label: String,
+    iconRes: Int,
+    tileBg: androidx.compose.ui.graphics.Color,
+    alphaFactor: Float
+) {
     Column(
         modifier = Modifier
-            .size(width = 74.dp, height = 52.dp),
+            .size(width = 74.dp, height = 52.dp)
+            .clip(RoundedCornerShape(WidgetSpec.QUICK_TILE_CORNER_DP.dp))
+            // 与真实 Glance 一致：粉彩底半透明，透明度跟随背景不透明度滑杆
+            .background(tileBg.copy(alpha = WidgetSpec.QUICK_TILE_ALPHA * alphaFactor.coerceIn(0f, 1f))),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        // 与真实 Glance QuickTile 一致：去白底/彩底，图标放大（tint 参数保留兼容调用点）。
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(iconRes),
             contentDescription = label,
             modifier = Modifier.size(WidgetSpec.QUICK_ICON_DP.dp)
         )
         Spacer(Modifier.height(WidgetSpec.QUICK_ICON_LABEL_GAP_DP.dp))
-        Text(text = label, fontSize = WidgetSpec.QUICK_LABEL_SP.sp, color = TextPrimary)
+        Text(text = label, fontSize = WidgetSpec.QUICK_LABEL_SP.sp, color = WidgetSpec.QUICK_LABEL_COLOR)
     }
 }
 

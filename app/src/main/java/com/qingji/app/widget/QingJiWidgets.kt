@@ -28,6 +28,7 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -168,67 +169,72 @@ class QuickRecordWidget : GlanceAppWidget() {
         val appearance = loadWidgetAppearance(context)
         WidgetPerf.end(trace, cache = "appearance")
         provideContent {
-            val palette = WidgetTheme.of(context)
             val size = LocalSize.current
             // 横向被拉宽（≥200dp）时切换为一排四栏；默认 2×2 用两行两列，
             // 保证 2×2 下每个入口仍有足够触控面积（工单 V2.0 §2.3）。
             val wide = size.width >= 200.dp
+            // A 版柔和多彩半透明：外框全透明融进壁纸，只剩标题小胶囊 + 四格粉彩半透明。
+            // 格子透明度跟随「背景不透明度」滑杆（100% 时 82% 半透），不再铺整块白卡。
+            val tileAlpha = WidgetSpec.QUICK_TILE_ALPHA *
+                (appearance.alphaPercent.coerceIn(WidgetSpec.ALPHA_MIN, WidgetSpec.ALPHA_MAX) /
+                    WidgetSpec.ALPHA_MAX.toFloat())
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(cardBg(appearance.alphaPercent, palette))
-                    .cornerRadius(WidgetSpec.CORNER_CARD_DP.dp)
-                    .padding(10.dp)
+                    .padding(6.dp)
             ) {
                 Column(modifier = GlanceModifier.fillMaxSize()) {
-                    Text(
-                        text = sNow(WidgetSpec.LABEL_QUICK_TITLE),
-                        style = TextStyle(
-                            color = textColor(palette.sub),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    )
-                    Spacer(GlanceModifier.height(4.dp))
-                    // 统一弱底色容器：四个入口不再各自铺高饱和色块
-                    Column(
+                    Box(
                         modifier = GlanceModifier
-                            .fillMaxSize()
-                            .background(ColorProvider(palette.greenLight.copy(alpha = 0.45f)))
-                            .cornerRadius(12.dp)
-                            .padding(4.dp)
+                            .background(ColorProvider(
+                                WidgetSpec.QUICK_TITLE_BG.copy(alpha = tileAlpha * 0.85f)))
+                            .cornerRadius(999.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = sNow(WidgetSpec.LABEL_QUICK_TITLE),
+                            style = TextStyle(
+                                color = textColor(WidgetSpec.QUICK_LABEL_COLOR),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                    }
+                    Spacer(GlanceModifier.height(6.dp))
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize()
                     ) {
                         // C2：四个入口统一同一个 QuickTile（同一图标尺寸/圆角/底色/标签基线），
                         // 只注入不同的 Action —— 跳转入口与喝水直写入口不再各写一套布局。
                         if (wide) {
                             Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                                 QuickTile(R.drawable.ic_widget_diet, WidgetSpec.LABEL_DIET,
-                                    jumpAction(context, WidgetRefresher.TARGET_TEXT_AI), GlanceModifier.defaultWeight(), palette, palette.green)
+                                    jumpAction(context, WidgetRefresher.TARGET_TEXT_AI), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_DIET_BG, tileAlpha)
                                 Spacer(GlanceModifier.width(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                                 QuickTile(R.drawable.ic_widget_weight, WidgetSpec.LABEL_WEIGHT,
-                                    jumpAction(context, WidgetRefresher.TARGET_WEIGHT), GlanceModifier.defaultWeight(), palette, palette.warnOrange)
+                                    jumpAction(context, WidgetRefresher.TARGET_WEIGHT), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_WEIGHT_BG, tileAlpha)
                                 Spacer(GlanceModifier.width(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                                 QuickTile(R.drawable.ic_widget_water, WidgetSpec.LABEL_WATER,
-                                    jumpAction(context, WidgetRefresher.TARGET_WATER), GlanceModifier.defaultWeight(), palette, palette.macroProtein)
+                                    jumpAction(context, WidgetRefresher.TARGET_WATER), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_WATER_BG, tileAlpha)
                                 Spacer(GlanceModifier.width(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                                 QuickTile(R.drawable.ic_widget_camera, WidgetSpec.LABEL_PHOTO,
-                                    jumpAction(context, WidgetRefresher.TARGET_IMAGE), GlanceModifier.defaultWeight(), palette, palette.macroFat)
+                                    jumpAction(context, WidgetRefresher.TARGET_IMAGE), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_PHOTO_BG, tileAlpha)
                             }
                         } else {
                             Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                                 QuickTile(R.drawable.ic_widget_diet, WidgetSpec.LABEL_DIET,
-                                    jumpAction(context, WidgetRefresher.TARGET_TEXT_AI), GlanceModifier.defaultWeight(), palette, palette.green)
+                                    jumpAction(context, WidgetRefresher.TARGET_TEXT_AI), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_DIET_BG, tileAlpha)
                                 Spacer(GlanceModifier.width(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                                 QuickTile(R.drawable.ic_widget_weight, WidgetSpec.LABEL_WEIGHT,
-                                    jumpAction(context, WidgetRefresher.TARGET_WEIGHT), GlanceModifier.defaultWeight(), palette, palette.warnOrange)
+                                    jumpAction(context, WidgetRefresher.TARGET_WEIGHT), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_WEIGHT_BG, tileAlpha)
                             }
                             Spacer(GlanceModifier.height(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                             Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
                                 QuickTile(R.drawable.ic_widget_water, WidgetSpec.LABEL_WATER,
-                                    jumpAction(context, WidgetRefresher.TARGET_WATER), GlanceModifier.defaultWeight(), palette, palette.macroProtein)
+                                    jumpAction(context, WidgetRefresher.TARGET_WATER), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_WATER_BG, tileAlpha)
                                 Spacer(GlanceModifier.width(WidgetSpec.QUICK_TILE_GAP_DP.dp))
                                 QuickTile(R.drawable.ic_widget_camera, WidgetSpec.LABEL_PHOTO,
-                                    jumpAction(context, WidgetRefresher.TARGET_IMAGE), GlanceModifier.defaultWeight(), palette, palette.macroFat)
+                                    jumpAction(context, WidgetRefresher.TARGET_IMAGE), GlanceModifier.defaultWeight(), WidgetSpec.QUICK_PHOTO_BG, tileAlpha)
                             }
                         }
                     }
@@ -253,18 +259,21 @@ private fun QuickTile(
     label: String,
     action: Action,
     modifier: GlanceModifier,
-    palette: WidgetPalette,
-    /** V3.0：圆形彩底颜色（对齐「记一笔」面板彩色圆形图标观感）。 */
-    tint: Color = Color.Unspecified
+    /** A 版粉彩格底色（暖杏/雾蓝紫/浅天蓝/浅薄荷），半透明透一点壁纸。 */
+    tileBg: Color,
+    tileAlpha: Float
 ) {
     Column(
         modifier = modifier
-            .clickable(action),
+            .fillMaxHeight()
+            .background(ColorProvider(tileBg.copy(alpha = tileAlpha)))
+            .cornerRadius(WidgetSpec.QUICK_TILE_CORNER_DP.dp)
+            .clickable(action)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally
     ) {
-        // 用户要求：去掉白色格子底与淡绿图标彩底，图标本身放大成为主视觉。
-        // tint 参数保留兼容调用点，但不再绘制彩底。
+        // 整格可点（不只图标）；图标细线同色系深一号，颜色在矢量资源里。
         Image(
             provider = ImageProvider(iconRes),
             contentDescription = label,
@@ -274,7 +283,7 @@ private fun QuickTile(
         Text(
             text = sNow(label),
             style = TextStyle(
-                color = textColor(palette.text),
+                color = textColor(WidgetSpec.QUICK_LABEL_COLOR),
                 fontSize = WidgetSpec.QUICK_LABEL_SP.sp
             )
         )

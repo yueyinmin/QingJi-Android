@@ -1,15 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 小组件快捷入口：体重秤，统一主题绿描边风格 -->
+<!-- 小组件快捷入口：体重（带表盘指针的秤，与相机彻底分开），A 版雾蓝紫底配同色系深一号细线 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:tint="#1F8A70">
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M5,4h14c1.1,0 2,0.9 2,2v12c0,1.1 -0.9,2 -2,2H5c-1.1,0 -2,-0.9 -2,-2V6c0,-1.1 0.9,-2 2,-2zM6,7v9h12V7H6z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FF6B5CA5"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:pathData="M6,3.5h12c1.4,0 2.5,1.1 2.5,2.5v12c0,1.4 -1.1,2.5 -2.5,2.5H6c-1.4,0 -2.5,-1.1 -2.5,-2.5V6c0,-1.4 1.1,-2.5 2.5,-2.5z" />
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M12,8.5c-1.9,0 -3.5,1.6 -3.5,3.5s1.6,3.5 3.5,3.5 3.5,-1.6 3.5,-3.5 -1.6,-3.5 -3.5,-3.5zM12,13.2c-0.7,0 -1.2,-0.6 -1.2,-1.2s0.6,-1.2 1.2,-1.2 1.2,0.6 1.2,1.2 -0.6,1.2 -1.2,1.2z" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FF6B5CA5"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:pathData="M8,11.5a4,4 0 0,1 8,0" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF6B5CA5"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:pathData="M12,11.5l2.2,-2.4" />
+    <path
+        android:fillColor="#FF6B5CA5"
+        android:pathData="M12,10.6a0.95,0.95 0 1,0 0.01,0z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF6B5CA5"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:pathData="M8.5,16.8h7" />
 </vector>

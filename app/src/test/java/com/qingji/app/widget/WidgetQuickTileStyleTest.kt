@@ -24,6 +24,20 @@ class WidgetQuickTileStyleTest {
     }
 
     @Test
+    fun `A版柔和多彩四格粉彩半透明`() {
+        // 外框透明、四格粉彩半透明：82% 透一点壁纸但不糊，滑杆再按比例缩放
+        assertEquals(0.82f, WidgetSpec.QUICK_TILE_ALPHA)
+        assert(WidgetSpec.QUICK_TILE_ALPHA in 0.5f..0.95f)
+        // 四格底色互不相同，一眼能区分饮食/体重/喝水/拍照
+        val bgs = setOf(
+            WidgetSpec.QUICK_DIET_BG, WidgetSpec.QUICK_WEIGHT_BG,
+            WidgetSpec.QUICK_WATER_BG, WidgetSpec.QUICK_PHOTO_BG
+        )
+        assertEquals(4, bgs.size)
+        assertEquals(14, WidgetSpec.QUICK_TILE_CORNER_DP)
+    }
+
+    @Test
     fun `饮食图标资源独立于旧早餐图标`() {
         // 两个不同的 drawable 资源名，保证确实换了图
         val diet = com.qingji.app.R.drawable.ic_widget_diet
