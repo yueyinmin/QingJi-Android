@@ -173,6 +173,29 @@ fun systemVoiceIntent(prompt: String): Intent =
     }
 
 /**
+ * 结构化诊断摘要（不含识别文字/录音/Key）：真机失败时进可导出日志，
+ * 区分服务不存在、默认服务不在册、离线不可用等分支，不再靠猜。
+ */
+fun voiceDiagnosticSummary(context: Context): String {
+    val available = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }
+        .getOrDefault(false)
+    val onDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }
+            .getOrDefault(false)
+    } else false
+    val candidates = recognitionServiceCandidates(context)
+        .map { it?.flattenToShortString() ?: "系统默认服务" }
+    val activityResolvable = runCatching {
+        context.packageManager.queryIntentActivities(
+            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0
+        ).isNotEmpty()
+    }.getOrDefault(false)
+    return "isRecognitionAvailable=$available onDevice=$onDevice " +
+        "candidates=$candidates recognizeSpeechActivity=$activityResolvable " +
+        "sdk=${Build.VERSION.SDK_INT}"
+}
+
+/**
  * 应用内语音识别器：逐个尝试已注册识别服务，启动阶段失败自动换下一个。
  * 必须在主线程创建/调用（Compose 页面内满足），用完 destroy()。
  */
@@ -363,6 +386,21 @@ class InAppVoiceRecognizer(
 
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
+
+    fun stop() {
+        if (!active) return
+        runCatching { recognizer?.stopListening() }
+    }
+
+    fun cancel() {
+        if (!active) return
+        active = false
+        generation++
+        runCatching { recognizer?.cancel() }
+        destroyRecognizerSafely()
+    }
+
+    val isActive: Boolean get() = active
 
     fun destroy() {
         destroyed = true

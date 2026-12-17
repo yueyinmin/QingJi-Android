@@ -142,16 +142,21 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `语音记录页服务商转写为主系统界面兜底且保留录音权限`() {
+    fun `语音记录页系统识别优先 AI转写显式可选且保留录音权限`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
-        assertTrue("语音记录页应走服务商转写", "ProviderVoiceRecorder" in screen &&
-            "transcribeSpeech" in screen)
+        assertTrue("主按钮应走系统 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
+        assertTrue("AI 转写保留为显式可选入口", "ProviderVoiceRecorder" in screen &&
+            "transcribeSpeech" in screen && "使用 AI 转写" in screen)
         assertTrue(
-            "服务商不支持语音时应保留系统语音界面兜底",
-            "launchSystemVoice" in screen
+            "系统语音界面只作用户主动选择的次入口",
+            "launchSystemVoice" in screen && "改用系统语音输入界面" in screen
+        )
+        assertTrue(
+            "主路径不得默认调用服务商转写",
+            screen.index("fun startListening()") < screen.index("InAppVoiceRecognizer(")
         )
         val manifest = readSource(
             "src/main/AndroidManifest.xml",
@@ -235,5 +240,16 @@ class VoiceRecognitionAvailabilityTest {
             "不得在监听器内裸写 onError(error)（递归自己）",
             Regex("""(?m)^\s+onError\(error\)\s*$""").containsMatchIn(helper)
         )
+    }
+
+    @Test
+    fun `诊断摘要与停止取消齐全 不含识别文字`() {
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue("voiceDiagnosticSummary" in helper)
+        assertTrue("isOnDeviceRecognitionAvailable" in helper)
+        assertTrue("fun stop()" in helper && "fun cancel()" in helper)
     }
 }

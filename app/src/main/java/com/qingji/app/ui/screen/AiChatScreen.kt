@@ -136,6 +136,7 @@ fun AiChatScreen(
     }
 
     var showMicRationale by remember { mutableStateOf(false) }
+    var pendingAiTranscribe by remember { mutableStateOf(false) }
     var voiceFallbackPending by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -198,7 +199,7 @@ fun AiChatScreen(
             voiceFallbackPending = false
             if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
-            ) startInAppVoice() else showMicRationale = true
+            ) startInAppVoice() else { pendingAiTranscribe = false; showMicRationale = true }
         }
     }
 
@@ -235,10 +236,7 @@ fun AiChatScreen(
         }
         val recorder = ProviderVoiceRecorder(
             onAutoStop = { wav -> transcribeVoice(wav) },
-            onError = { msg ->
-                voiceHint = sNow(msg)
-                runCatching { voiceLauncher.launch(systemVoiceIntent(sNow("说出你想问的，识别后可修改"))) }
-            }
+            onError = { msg -> voiceHint = sNow(msg) }
         )
         voiceRecorder = recorder
         if (recorder.start()) voiceHint = sNow("● 正在录音，再点一下结束")
@@ -247,12 +245,23 @@ fun AiChatScreen(
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) toggleProviderVoice()
-        else voiceHint = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
+        if (granted) {
+            if (pendingAiTranscribe) toggleProviderVoice() else startInAppVoice()
+        } else voiceHint = sNow("需要麦克风权限才能语音输入，也可以直接在下面手打")
+        pendingAiTranscribe = false
     }
 
     fun startVoice() {
-        // 语音走用户配置的 AI 服务商转写；系统语音只在录音启动失败时兜底。
+        // 主路径：系统 SpeechRecognizer，不消耗 AI 额度。
+        pendingAiTranscribe = false
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) startInAppVoice() else showMicRationale = true
+    }
+
+    fun startAiTranscribe() {
+        // 显式可选：录音发给已配置 AI 服务商，会消耗 AI 调用额度。
+        pendingAiTranscribe = true
         if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) toggleProviderVoice() else showMicRationale = true
@@ -261,7 +270,7 @@ fun AiChatScreen(
     if (showMicRationale) {
         PermissionRationaleDialog(
             title = "用麦克风说一句",
-            body = "只在你点录音按钮说话时用麦克风，录音发给你配置的 AI 服务商转成文字，轻记不保存录音。不授权也可以直接在下面手打，效果一样。",
+            body = if (pendingAiTranscribe) "只在你点「使用 AI 转写」说话时用麦克风，录音发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。",
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false
@@ -534,6 +543,15 @@ fun AiChatScreen(
                     )
                 }
             }
+
+            Text(
+                text = s("使用 AI 转写（会消耗 AI 调用额度）→"),
+                fontSize = 11.sp,
+                color = TextSecondary,
+                modifier = Modifier
+                    .clickable(enabled = !isTranscribingVoice) { startAiTranscribe() }
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            )
 
             ChatComposer(
                 input = state.input,
