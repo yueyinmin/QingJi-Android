@@ -33,8 +33,9 @@ class SettingsUnitsTest {
         val today = read("src/main/java/com/qingji/app/ui/screen/home/HomeTodayDataSheet.kt")
         assertTrue(today.contains("WeekStart.weekStart("))
         assertFalse(today.contains("DayOfWeek.MONDAY"))
+        // 周历已并入进展页运动日记，周起始接线随之移到 ProgressCardRenderer
         val diary = read(
-            "src/main/java/com/qingji/app/ui/screen/training/TrainingDiaryContent.kt"
+            "src/main/java/com/qingji/app/ui/screen/progress/ProgressCardRenderer.kt"
         )
         assertTrue(diary.contains("WeekStart.weekStart("))
         val calendar = read(

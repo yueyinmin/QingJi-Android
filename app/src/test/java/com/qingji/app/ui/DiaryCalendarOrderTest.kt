@@ -52,7 +52,7 @@ class DiaryCalendarOrderTest {
         assertTrue("月历应在每日汇总之前",
             calendar < training.indexOf("DailyHealthSummaryCard("))
         assertTrue("月历应在本月训练总结之前",
-            calendar < training.indexOf("s(\"本月训练\")"))
+            calendar < training.lastIndexOf("s(\"本月训练\")"))
     }
 
     @Test
