@@ -81,4 +81,22 @@ class HealthSyncGuideTest {
         assertTrue(shouldAutoSyncHealth(1000L, 1000L + HEALTH_AUTO_SYNC_INTERVAL_MS, false))
         assertFalse(shouldAutoSyncHealth(0L, 1000L, true))
     }
+
+    @Test
+    fun `首页自动同步静默只有手动下拉才露动画`() {
+        // 回归：进首页自动同步曾与手动下拉共用 healthSyncing，
+        // 一打开就顶出下拉圆圈动画、成功还弹 Toast，打断更新公告。
+        val homeVm = File("src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt").readText()
+        // 自动同步仍在 init 里跑（数据照常默认加载），但不置可见状态
+        assertTrue(homeVm.contains("syncHealth(manual = false)"))
+        assertTrue(homeVm.contains("if (manual) _healthSyncing.value = true"))
+        assertFalse(homeVm.contains("if (_healthSyncing.value) return"))
+        // 结果提示只在用户要反馈时发；自动同步成功/失败都不弹
+        assertTrue(homeVm.contains("if (healthSyncFeedbackRequested) {"))
+        assertTrue(homeVm.contains("healthSyncFeedbackRequested = manual"))
+        // 自动同步进行中下拉：升级为手动反馈而不是被闸门吞掉
+        assertTrue(homeVm.contains("healthSyncFeedbackRequested = true"))
+        // 节流只管自动同步，手动（含升级）不受限
+        assertTrue(homeVm.contains("if (!healthSyncFeedbackRequested && !HealthAutoSyncThrottle.tryAcquire"))
+    }
 }
