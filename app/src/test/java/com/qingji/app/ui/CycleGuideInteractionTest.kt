@@ -7,8 +7,7 @@ import org.junit.Test
 /**
  * 生理周期真机反馈四处：
  * 引导出血/感受芯片长得像按钮就必须能点；上次经期开始日要能点开月历选，
- * 不能只有 -7/-1/+1/+7 微调；月历选中变圆角方形实心（跟首页一致），
- * 不再是圆圈黑边；出血/感受芯片等宽三列对齐，不按内容宽度错位。
+ * 不能只有 -7/-1/+1/+7 微调；月历选中是对应阶段色圆角方块、未选中是虚线圆（跟首页日期条一致）；出血/感受芯片等宽三列对齐，不按内容宽度错位。
  */
 class CycleGuideInteractionTest {
 
@@ -48,6 +47,22 @@ class CycleGuideInteractionTest {
         assertTrue(
             "选中应变圆角方形",
             cell.contains("if (selected) RoundedCornerShape(12.dp) else CircleShape")
+        )
+        assertTrue(
+            "选中应是对应阶段色块",
+            cell.contains("selected -> blockColor")
+        )
+        assertTrue(
+            "未选中应是虚线圆，跟首页日期条一致",
+            cell.contains("PathEffect.dashPathEffect")
+        )
+        assertTrue(
+            "实际经期虚线应更粗以区别预测",
+            cell.contains("if (actual) 2.dp else 1.2.dp")
+        )
+        assertFalse(
+            "未选中不应再是实线空心圈边框",
+            cell.contains(".border(")
         )
         assertFalse("今日小字不应再塞进格子挤日期", cell.contains("s(\"今日\")"))
         val chipRow = cycle.substringAfter("private fun ChipRow")

@@ -74,7 +74,7 @@ private val EN: Map<String, String> = mapOf(
     "情绪低落" to "Low mood",
     "食欲强" to "Strong appetite",
     "腰酸" to "Backache",
-    "实心为实际经期，空心为预测；排卵期为估算" to "Solid is actual, hollow is predicted; ovulation is an estimate",
+    "选中为对应阶段色块，未选中为虚线圈；实际经期虚线更粗，排卵期为估算" to "Selected is a phase-colour block, unselected is a dashed circle; actual period dashes are thicker, ovulation is an estimate",
     "取消标记" to "Unmark",
     "标记经期" to "Mark period",
     "出血量" to "Flow",

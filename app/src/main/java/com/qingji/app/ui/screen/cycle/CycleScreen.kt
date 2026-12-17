@@ -37,7 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -462,9 +465,19 @@ private fun LegendRow() {
             CyclePhase.OVULATION, CyclePhase.LUTEAL
         ).forEach { phase ->
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 图例与日历格子同一语言：未选中是对应阶段色的虚线圆。
+                val legendColor = phaseColor(phase)
                 Box(
-                    Modifier.size(10.dp).clip(CircleShape)
-                        .border(2.dp, phaseColor(phase), CircleShape)
+                    Modifier.size(12.dp).drawBehind {
+                        drawCircle(
+                            color = legendColor,
+                            radius = (size.minDimension - 2.dp.toPx()) / 2,
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))
+                            )
+                        )
+                    }
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(s(phaseLabel(phase)), fontSize = 12.sp, color = TextPrimary)
@@ -608,7 +621,7 @@ private fun CycleCalendarTab(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            s("实心为实际经期，空心为预测；排卵期为估算"),
+            s("选中为对应阶段色块，未选中为虚线圈；实际经期虚线更粗，排卵期为估算"),
             fontSize = 11.sp, color = TextSecondary
         )
     }
@@ -711,33 +724,49 @@ private fun CycleDayCell(
     onClick: () -> Unit
 ) {
     val color = phaseColor(phase)
-    // 选中态跟首页一样变圆角方形并实心填充，一眼能看出选的是哪天；
-    // 之前只是给圆圈加一圈黑边，压在粉色经期上又怪又不明显。
-    // 「今日」不再把小字塞进格子挤日期，改成日期下方一个小圆点。
+    // 跟首页日期条同一套语言：选中是对应颜色的圆角方块，没选中是虚线圆。
+    // 颜色取这一天所属阶段（经期粉/卵泡蓝/排卵紫/黄体橙），无阶段时用主题绿；
+    // 之前未选中是实线空心圈、实际经期整颗实心粉，选中方块混在里面看着怪。
+    // 实际经期未选中时虚线更粗并带浅粉底，与预测经期的细虚线区分，不丢信息。
+    // 「今日」不把小字塞进格子挤日期，仍是日期下方一个小圆点。
+    val blockColor = when {
+        actual || predicted -> PeriodPink
+        phase == CyclePhase.UNKNOWN -> QingJiGreen
+        else -> color
+    }
+    val dashColor = when {
+        actual -> PeriodPink
+        predicted -> PeriodPink.copy(alpha = 0.75f)
+        phase == CyclePhase.UNKNOWN -> QingJiGreen.copy(alpha = 0.42f)
+        else -> color.copy(alpha = 0.75f)
+    }
     val shape = if (selected) RoundedCornerShape(12.dp) else CircleShape
     Box(
         Modifier.size(42.dp).clip(shape)
             .background(
                 when {
-                    actual -> PeriodPink
-                    selected -> QingJiGreen
-                    inWindow -> PeriodPinkSoft
+                    selected -> blockColor
+                    actual || inWindow -> PeriodPinkSoft
                     else -> Color.Transparent
                 }
             )
-            .border(
-                width = when {
-                    selected -> 0.dp
-                    date == today -> 2.dp
-                    predicted || phase != CyclePhase.UNKNOWN -> 1.5.dp
-                    else -> 0.dp
-                },
-                color = when {
-                    date == today -> QingJiGreen
-                    predicted -> PeriodPink
-                    else -> color.copy(alpha = 0.65f)
-                },
-                shape = shape
+            .then(
+                if (selected) {
+                    Modifier
+                } else {
+                    Modifier.drawBehind {
+                        drawCircle(
+                            color = dashColor,
+                            radius = (size.minDimension - 2.dp.toPx()) / 2,
+                            style = Stroke(
+                                width = (if (actual) 2.dp else 1.2.dp).toPx(),
+                                pathEffect = PathEffect.dashPathEffect(
+                                    floatArrayOf(6f, 5f)
+                                )
+                            )
+                        )
+                    }
+                }
             )
             .clickable { onClick() },
         contentAlignment = Alignment.Center
@@ -750,7 +779,8 @@ private fun CycleDayCell(
                 FontWeight.Normal
             },
             color = when {
-                actual || selected -> Color.White
+                selected -> Color.White
+                actual || predicted -> PeriodPink
                 phase == CyclePhase.UNKNOWN -> TextPrimary
                 else -> color
             }
@@ -759,7 +789,7 @@ private fun CycleDayCell(
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     .size(4.dp).clip(CircleShape)
-                    .background(if (actual || selected) Color.White else QingJiGreen)
+                    .background(if (selected) Color.White else QingJiGreen)
             )
         }
     }
