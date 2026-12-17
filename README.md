@@ -7,9 +7,9 @@
 [![下载最新版](https://img.shields.io/github/v/release/yueyinmin/QingJi-Android?label=%E4%B8%8B%E8%BD%BD%E6%9C%80%E6%96%B0%E7%89%88)](https://github.com/yueyinmin/QingJi-Android/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green)
-![APK 约 18 MB](https://img.shields.io/badge/APK-%E7%BA%A6%2018%20MB-lightgrey)
+![APK 约 19 MB](https://img.shields.io/badge/APK-%E7%BA%A6%2019%20MB-lightgrey)
 
-> 当前版本 v1.5.1 · APK 约 19 MB · 支持 Android 8.0 及以上 · 全部功能免费
+> 当前版本 v1.5.2 · APK 约 19 MB · 支持 Android 8.0 及以上 · 全部功能免费
 
 ## 界面
 
@@ -103,7 +103,7 @@
 | 条码 | ZXing（刻意不用 ML Kit，避免包体积膨胀） |
 | 相机 | CameraX 应用内取景，拍照/条码共用 |
 | 备份 | ZIP V2（payload v12）+ SHA-256，附件二进制随包，兼容旧 JSON 导入 |
-| 打包 | R8 混淆 + 资源收缩，Release 约 18 MB（含本地动作/食物资源） |
+| 打包 | R8 混淆 + 资源收缩，Release 约 19 MB（含本地动作/食物资源） |
 | 测试 | 2016 个 JVM 单元测试（2026-12-16 CI 口径） |
 
 AI 识别结果会先跟本地食物库比对校正，再交给确认页，减少误认。
