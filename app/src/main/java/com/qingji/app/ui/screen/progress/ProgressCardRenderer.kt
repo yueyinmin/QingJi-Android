@@ -493,11 +493,11 @@ private fun ExerciseDiaryCard(
 
 /**
  * 运动日记周历卡头（2026-12-17 mulin：训练日记周视图太丑取消，周历并入运动日记）。
- * 与旧周视图同口径：天数/分钟按训练场次、千卡走热量账本去重、标签按动作分类自动打；
- * 形态改定行对齐——汇总一行（不再三个大胶囊），分钟/千卡/标签各占固定行高、
- * 没数据留空行，旧版「有才画」导致 15/16 日分钟被千卡挤到下一行错位；
- * 标签缩两字（力量/背部），旧版「力量训练」宽过 1/7 格宽被截断；
- * 选中日实心圆（旧版只数字变色、和有训练的日子分不开），点日期联动下方记录。
+ * 只显示日期 + 标签，不显示时间和千卡（同日 mulin 明确）：汇总只留训练天数，
+ * 每格只有星期、日期、一个标签胶囊。标签按真实项目打：力量动作按分类
+ * （背部/腿部…），健康同步等有氧场次按项目名（有氧/跑步/步行…），
+ * 绝不把没有力量动作的场次兜底成「力量」——旧版 hasTraining 按「当天有场次」
+ * 传，健康同步有氧就被误标力量。选中日实心圆，点日期联动下方记录。
  */
 @Composable
 private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActions) {
@@ -507,9 +507,8 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
     )
     val weekDates = (0L..6L).map { weekStart.plusDays(it) }
     val weekSessions = data.exerciseSessions.filter { it.date in weekDates }
-    val weekMinutes = weekSessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
-    val weekKcal = data.exerciseLedger.filter { it.date in weekDates }.sumOf { it.caloriesGross }
     val exercisesBySession = data.workoutExercises.groupBy { it.sessionUuid }
+    val cardioBySession = data.workoutCardio.groupBy { it.sessionUuid }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = TextSizes.CardTitle, color = TextSecondary,
@@ -522,8 +521,7 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                 color = TextPrimary, modifier = Modifier.weight(1f)
             )
             Text(
-                "${weekSessions.map { it.date }.distinct().size}" + s("天") +
-                    " · $weekMinutes" + s("分钟") + " · ${weekKcal.toInt()}" + s("千卡"),
+                "${weekSessions.map { it.date }.distinct().size}" + s("天"),
                 fontSize = TextSizes.Caption, color = QingJiGreen,
                 fontWeight = FontWeight.SemiBold
             )
@@ -540,15 +538,27 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
         Row(modifier = Modifier.fillMaxWidth()) {
             weekDates.forEach { date ->
                 val daySessions = data.exerciseSessions.filter { it.date == date }
-                val labels = com.qingji.app.ui.screen.training.trainingCategoryLabels(
-                    categories = daySessions.flatMap { session ->
-                        exercisesBySession[session.uuid].orEmpty()
-                            .map { data.categoryByExerciseUuid[it.exerciseUuid].orEmpty() }
-                    },
-                    hasTraining = daySessions.isNotEmpty()
+                val strengthExercises = daySessions.flatMap {
+                    exercisesBySession[it.uuid].orEmpty()
+                }
+                val categoryLabels = com.qingji.app.ui.screen.training.trainingCategoryLabels(
+                    categories = strengthExercises
+                        .map { data.categoryByExerciseUuid[it.exerciseUuid].orEmpty() },
+                    // 只有真有力量动作才允许兜底「力量训练」；
+                    // 健康同步有氧场次没有力量动作，不能变力量。
+                    hasTraining = strengthExercises.isNotEmpty()
                 )
-                val dayKcal = data.exerciseLedger.filter { it.date == date }.sumOf { it.caloriesGross }
-                val dayMinutes = daySessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
+                val labels = categoryLabels.ifEmpty {
+                    // 非力量日：按有氧明细名打标签（健康同步老名先清洗），
+                    // 明细缺失时用场次标题兜底，仍不标力量。
+                    val cardioName = daySessions.firstNotNullOfOrNull { session ->
+                        cardioBySession[session.uuid].orEmpty()
+                            .firstOrNull { it.exerciseNameSnapshot.isNotBlank() }
+                            ?.exerciseNameSnapshot
+                    } ?: daySessions.firstOrNull { it.note.isNotBlank() }?.note
+                    if (cardioName == null) emptyList()
+                    else listOf(com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(cardioName))
+                }
                 val selected = date == data.diaryDate
                 Column(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
@@ -574,15 +584,7 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                                 else -> TextPrimary
                             }, maxLines = 1)
                     }
-                    // 固定行高：没数据也留空行，七列永远对齐
-                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
-                        if (dayMinutes > 0) Text("$dayMinutes" + s("分钟"),
-                            fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 1)
-                    }
-                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
-                        if (dayKcal > 0) Text("${dayKcal.toInt()}" + s("千卡"),
-                            fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
-                    }
+                    // 只留标签一行固定行高：没标签也留空，七列永远对齐
                     Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
                         labels.firstOrNull()?.let { label ->
                             Box(

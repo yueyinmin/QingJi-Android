@@ -125,7 +125,8 @@ private suspend fun loadCalendarLabels(context: Context): CalendarLoaded = try {
                 itemsBySession[session.uuid].orEmpty().map { it.recordType }
             }
             CalendarWidgetLogic.shortLabels(
-                categoryLabels = trainingCategoryLabels(categories, hasTraining = true),
+                // 只有真有力量动作才兜底「力量」；健康同步有氧靠 itemTypes 标「有氧」
+                categoryLabels = trainingCategoryLabels(categories, hasTraining = categories.isNotEmpty()),
                 itemTypes = itemTypes
             )
         }

@@ -31,5 +31,9 @@ class HealthExerciseNamesTest {
         // 用户自己起的标题不动
         assertEquals("晨跑 5 公里", HealthExerciseNames.displayName("晨跑 5 公里"))
         assertEquals("Health Connect 同步", HealthExerciseNames.displayName("Health Connect 同步"))
+        // 周历短标签：健康同步通用运动标有氧，绝不标力量
+        assertEquals("有氧", HealthExerciseNames.shortLabel("Health Connect 运动 0"))
+        assertEquals("跑步", HealthExerciseNames.shortLabel("Health Connect 运动 56"))
+        assertEquals("步行", HealthExerciseNames.shortLabel("步行"))
     }
 }

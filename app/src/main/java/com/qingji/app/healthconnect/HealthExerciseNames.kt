@@ -85,6 +85,18 @@ object HealthExerciseNames {
      * 备注和有氧明细名，只改导入修不了存量。展示层统一过这里，
      * 编号按同一映射还原成人话；非旧格式原样返回（用户自己起的标题不动）。
      */
+    /**
+     * 周历/小组件两字到四字短标签：通用运动标「有氧」，不标「力量」；
+     * 具体项目用项目名（跑步/步行/游泳…），长名收短防格宽截断。
+     */
+    fun shortLabel(raw: String): String = when (val name = displayName(raw.trim())) {
+        "其他运动", "有氧运动", "" -> "有氧"
+        "公开水域游泳" -> "游泳"
+        "跑步机跑步" -> "跑步"
+        "室内骑行" -> "骑行"
+        else -> name.removeSuffix("训练").take(4)
+    }
+
     fun displayName(raw: String): String {
         val match = legacyPattern.matchEntire(raw.trim()) ?: return raw
         val type = match.groupValues[1].toIntOrNull()

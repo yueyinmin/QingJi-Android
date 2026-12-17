@@ -109,9 +109,13 @@ class TrainingWeekLabelsTest {
             "周历应通过 exerciseUuid 查分类",
             weekHeader.contains("categoryByExerciseUuid[it.exerciseUuid]")
         )
-        assertFalse("周历标签不应再用训练备注", weekHeader.contains("session.note"))
-        assertFalse("周历标签不应再用动作名", weekHeader.contains("exerciseNameSnapshot"))
-        assertTrue("周历固定行高对齐", weekHeader.contains("Modifier.height(16.dp)"))
+        assertTrue("周历不显示时间和千卡、只留标签",
+            !weekHeader.contains("dayMinutes") && !weekHeader.contains("dayKcal") &&
+                !weekHeader.contains("weekMinutes") && !weekHeader.contains("weekKcal") &&
+                weekHeader.contains("Modifier.height(20.dp)"))
+        assertTrue("健康同步有氧不兜底力量、按项目名打标签",
+            weekHeader.contains("hasTraining = strengthExercises.isNotEmpty()") &&
+                weekHeader.contains("HealthExerciseNames.shortLabel"))
         val sessionRow = training.substringAfter("private fun SessionRow(")
         assertTrue("历史/当天列表应显示同一分类标签", sessionRow.contains("trainingCategoryLabels("))
     }
