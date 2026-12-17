@@ -631,7 +631,7 @@ private val EN: Map<String, String> = mapOf(
     "重量、每周开始" to "Weight, week starts on",
     "每周开始" to "Week starts on",
     "只改显示和输入，数据库里永远存公斤；体重、档案与训练负重一起变" to "Display and input only; stored in kg. Applies to weight, profile and training loads",
-    "首页周条、训练日记周视图、月历和周统计按这一天起算一周" to "Home week strip, training week view, calendars and weekly stats start on this day",
+    "首页周条、运动日记周历、月历和周统计按这一天起算一周" to "Home week strip, exercise diary week calendar, calendars and weekly stats start on this day",
     "磅" to "lb",
     "斤" to "jin",
     "容量 " to "Volume ",
@@ -1421,7 +1421,7 @@ private val EN: Map<String, String> = mapOf(
     "腿部" to "Legs",
     "核心" to "Core",
     "拉伸" to "Stretch",
-    // 训练分类标签（周视图/历史列表）：英文用短词，不截断
+    // 训练分类标签（周历/历史列表）：英文用短词，不截断
     "胸部训练" to "Chest",
     "背部训练" to "Back",
     "肩部训练" to "Shoulders",

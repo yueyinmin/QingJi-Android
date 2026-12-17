@@ -88,6 +88,8 @@ fun ProgressScreen(
     /** 场次动作明细：运动日记展开看具体动作（Root 从 trainingVm 传入，与首页近7天同源） */
     trainingWorkoutExercises: List<com.qingji.app.data.local.entity.WorkoutExercise> = emptyList(),
     trainingWorkoutCardio: List<com.qingji.app.data.local.entity.WorkoutCardioDetail> = emptyList(),
+    /** 动作库分类映射：运动日记周历标签用（Root 从 trainingVm.exercises 传入） */
+    trainingCategoryByExerciseUuid: Map<String, String> = emptyMap(),
     onEditTrainingSession: (com.qingji.app.data.local.entity.WorkoutSession) -> Unit = {},
     onDeleteTrainingSession: (String) -> Unit = {},
     /** P1：睡眠日记卡空态的「去记录」直达睡眠页 */
@@ -305,6 +307,7 @@ fun ProgressScreen(
                         exerciseSessions = trainingSessions,
                         workoutExercises = trainingWorkoutExercises,
                         workoutCardio = trainingWorkoutCardio,
+                        categoryByExerciseUuid = trainingCategoryByExerciseUuid,
                         diaryDate = diaryDate
                     ),
                     actions = ProgressCardActions(

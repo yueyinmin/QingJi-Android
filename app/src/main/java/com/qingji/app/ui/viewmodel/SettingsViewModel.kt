@@ -78,7 +78,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 每周开始：周一/周日，首页周条、训练日记周视图、月历与周统计随之起算。 */
+    /** 每周开始：周一/周日，首页周条、运动日记周历、月历与周统计随之起算。 */
     fun setWeekStartDay(day: Int) =
         put(SettingsKeys.WEEK_START_DAY, com.qingji.app.domain.WeekStart.normalize(day))
 

@@ -783,7 +783,7 @@ fun SettingsScreen(
             )
 
             DialogKind.WEEK_START -> OptionDetailPage(
-                title = s("每周开始"), subtitle = s("首页周条、训练日记周视图、月历和周统计按这一天起算一周"),
+                title = s("每周开始"), subtitle = s("首页周条、运动日记周历、月历和周统计按这一天起算一周"),
                 options = listOf(
                     OptionItem("1", s("周一")),
                     OptionItem("7", s("周日"))

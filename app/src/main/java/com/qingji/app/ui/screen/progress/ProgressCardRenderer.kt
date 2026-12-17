@@ -2,6 +2,8 @@ package com.qingji.app.ui.screen.progress
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +99,8 @@ data class ProgressCardData(
     /** 场次动作明细（力量组数/重量 + 有氧明细），运动日记展开与首页近7天共用 */
     val workoutExercises: List<WorkoutExercise> = emptyList(),
     val workoutCardio: List<WorkoutCardioDetail> = emptyList(),
+    /** 动作库分类（exerciseUuid→category）：运动日记周历按分类打训练标签，与训练日记同口径 */
+    val categoryByExerciseUuid: Map<String, String> = emptyMap(),
     /** 日记日期查询：饮食/运动卡当前查看日期（独立于首页） */
     val diaryDate: LocalDate = AppClock.today()
 )
@@ -403,7 +409,8 @@ private fun ExerciseDiaryCard(
         onEmptyAction = actions.onOpenExercise,
         onSelectDate = actions.onSelectDiaryDate,
         onShiftDate = actions.onShiftDiaryDate,
-        onBackToToday = actions.onDiaryBackToToday
+        onBackToToday = actions.onDiaryBackToToday,
+        headerContent = { ExerciseWeekHeader(data = data, actions = actions) }
     ) { row ->
         val session = row.session
         val expanded = session != null && expandedSession == session.uuid
@@ -481,5 +488,116 @@ private fun ExerciseDiaryCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * 运动日记周历卡头（2026-12-17 mulin：训练日记周视图太丑取消，周历并入运动日记）。
+ * 与旧周视图同口径：天数/分钟按训练场次、千卡走热量账本去重、标签按动作分类自动打；
+ * 形态改定行对齐——汇总一行（不再三个大胶囊），分钟/千卡/标签各占固定行高、
+ * 没数据留空行，旧版「有才画」导致 15/16 日分钟被千卡挤到下一行错位；
+ * 标签缩两字（力量/背部），旧版「力量训练」宽过 1/7 格宽被截断；
+ * 选中日实心圆（旧版只数字变色、和有训练的日子分不开），点日期联动下方记录。
+ */
+@Composable
+private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActions) {
+    val today = AppClock.today()
+    val weekStart = com.qingji.app.domain.WeekStart.weekStart(
+        data.diaryDate, com.qingji.app.ui.LocalAppSettings.current.weekStartDay
+    )
+    val weekDates = (0L..6L).map { weekStart.plusDays(it) }
+    val weekSessions = data.exerciseSessions.filter { it.date in weekDates }
+    val weekMinutes = weekSessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
+    val weekKcal = data.exerciseLedger.filter { it.date in weekDates }.sumOf { it.caloriesGross }
+    val exercisesBySession = data.workoutExercises.groupBy { it.sessionUuid }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = TextSizes.CardTitle, color = TextSecondary,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable { actions.onSelectDiaryDate(data.diaryDate.minusDays(7)) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp))
+            Text(
+                weekStart.toString() + " - " + weekDates.last().toString(),
+                fontSize = TextSizes.Caption, fontWeight = FontWeight.SemiBold,
+                color = TextPrimary, modifier = Modifier.weight(1f)
+            )
+            Text(
+                "${weekSessions.map { it.date }.distinct().size}" + s("天") +
+                    " · $weekMinutes" + s("分钟") + " · ${weekKcal.toInt()}" + s("千卡"),
+                fontSize = TextSizes.Caption, color = QingJiGreen,
+                fontWeight = FontWeight.SemiBold
+            )
+            val canNextWeek = weekDates.last() < today
+            Text("›", fontSize = TextSizes.CardTitle,
+                color = if (canNextWeek) TextSecondary else TextSecondary.copy(alpha = 0.4f),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = canNextWeek) {
+                        actions.onSelectDiaryDate(minOf(data.diaryDate.plusDays(7), today))
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            weekDates.forEach { date ->
+                val daySessions = data.exerciseSessions.filter { it.date == date }
+                val labels = com.qingji.app.ui.screen.training.trainingCategoryLabels(
+                    categories = daySessions.flatMap { session ->
+                        exercisesBySession[session.uuid].orEmpty()
+                            .map { data.categoryByExerciseUuid[it.exerciseUuid].orEmpty() }
+                    },
+                    hasTraining = daySessions.isNotEmpty()
+                )
+                val dayKcal = data.exerciseLedger.filter { it.date == date }.sumOf { it.caloriesGross }
+                val dayMinutes = daySessions.sumOf { it.durationMinutes.coerceIn(0, 480) }
+                val selected = date == data.diaryDate
+                Column(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = date <= today) { actions.onSelectDiaryDate(date) }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(s(listOf("一", "二", "三", "四", "五", "六", "日")[date.dayOfWeek.value - 1]),
+                        fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 1)
+                    Box(
+                        modifier = Modifier.size(28.dp)
+                            .background(
+                                if (selected) QingJiGreen else Color.Transparent,
+                                androidx.compose.foundation.shape.CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(date.dayOfMonth.toString(), fontSize = TextSizes.Caption,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = when {
+                                selected -> Color.White
+                                date > today -> TextSecondary.copy(alpha = 0.4f)
+                                else -> TextPrimary
+                            }, maxLines = 1)
+                    }
+                    // 固定行高：没数据也留空行，七列永远对齐
+                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                        if (dayMinutes > 0) Text("$dayMinutes" + s("分钟"),
+                            fontSize = TextSizes.Tiny, color = TextSecondary, maxLines = 1)
+                    }
+                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                        if (dayKcal > 0) Text("${dayKcal.toInt()}" + s("千卡"),
+                            fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                    }
+                    Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                        labels.firstOrNull()?.let { label ->
+                            Box(
+                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                    .background(QingJiGreenLight)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            ) {
+                                Text(s(label.removeSuffix("训练")),
+                                    fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }

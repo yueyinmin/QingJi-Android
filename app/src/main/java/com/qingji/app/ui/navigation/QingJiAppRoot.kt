@@ -597,6 +597,7 @@ fun QingJiAppRoot(
                         val trainingSessions by trainingVm.sessions.collectAsState()
                         val trainingWorkoutExercises by trainingVm.allWorkoutExercises.collectAsState()
                         val trainingWorkoutCardio by trainingVm.allWorkoutCardio.collectAsState()
+                        val trainingLibrary by trainingVm.exercises.collectAsState()
                         ProgressScreen(
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
@@ -620,6 +621,7 @@ fun QingJiAppRoot(
                             trainingSessions = trainingSessions,
                             trainingWorkoutExercises = trainingWorkoutExercises,
                             trainingWorkoutCardio = trainingWorkoutCardio,
+                            trainingCategoryByExerciseUuid = trainingLibrary.associate { it.uuid to it.category },
                             onEditTrainingSession = { session ->
                                 trainingVm.editSession(session.uuid) {
                                     navController.navigate(QingJiRoutes.TrainingActive)

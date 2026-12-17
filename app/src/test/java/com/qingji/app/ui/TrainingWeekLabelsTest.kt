@@ -11,7 +11,7 @@ import java.io.File
 /**
  * 训练分类标签（2026-12-16 mulin 口径）：训练后按当天动作的分类自动打标签，
  * 如背部动作多标「背部训练」；不拿训练备注和动作名当标签。
- * 周视图与历史/当天记录列表（SessionRow）共用同一生成逻辑，月历只绿点不打标签。
+ * 进展页运动日记周历与历史/当天记录列表（SessionRow）共用同一生成逻辑，月历只绿点不打标签。
  */
 class TrainingWeekLabelsTest {
 
@@ -93,20 +93,25 @@ class TrainingWeekLabelsTest {
     }
 
     @Test
-    fun `周视图与历史列表都按分类打标签备注和动作名不进标签`() {
+    fun `周历并入运动日记训练页无周视图`() {
         val training = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/training/TrainingDiaryContent.kt"
         )
         assertTrue("TrainingDiaryContent 应存在", training.isNotEmpty())
-        val weekCard = training.substringAfter("private fun TrainingWeekCard(")
-            .substringBefore("private fun SessionRow(")
-        assertTrue("周视图应按分类生成标签", weekCard.contains("trainingCategoryLabels("))
-        assertTrue(
-            "周视图应通过 exerciseUuid 查分类",
-            weekCard.contains("categoryByExerciseUuid[it.exerciseUuid]")
+        assertFalse("训练日记已取消周视图", training.contains("TrainingWeekCard"))
+        assertFalse("训练日记不再有月/周切换", training.contains("weekMode"))
+        val renderer = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/progress/ProgressCardRenderer.kt"
         )
-        assertFalse("周视图标签不应再用训练备注", weekCard.contains("session.note"))
-        assertFalse("周视图标签不应再用动作名", weekCard.contains("exerciseNameSnapshot"))
+        val weekHeader = renderer.substringAfter("private fun ExerciseWeekHeader(")
+        assertTrue("运动日记周历应按分类生成标签", weekHeader.contains("trainingCategoryLabels("))
+        assertTrue(
+            "周历应通过 exerciseUuid 查分类",
+            weekHeader.contains("categoryByExerciseUuid[it.exerciseUuid]")
+        )
+        assertFalse("周历标签不应再用训练备注", weekHeader.contains("session.note"))
+        assertFalse("周历标签不应再用动作名", weekHeader.contains("exerciseNameSnapshot"))
+        assertTrue("周历固定行高对齐", weekHeader.contains("Modifier.height(16.dp)"))
         val sessionRow = training.substringAfter("private fun SessionRow(")
         assertTrue("历史/当天列表应显示同一分类标签", sessionRow.contains("trainingCategoryLabels("))
     }

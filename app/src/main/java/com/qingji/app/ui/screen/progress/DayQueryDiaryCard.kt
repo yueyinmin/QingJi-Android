@@ -70,6 +70,8 @@ fun <T> DayQueryDiaryCard(
     onShiftDate: (Long) -> Unit,
     onBackToToday: () -> Unit,
     maxListHeight: androidx.compose.ui.unit.Dp = 300.dp,
+    /** 卡头插槽（运动日记周历）：画在标题与日期行之间，不用时为空、其余卡不变。 */
+    headerContent: @Composable () -> Unit = {},
     rowContent: @Composable RowScope.(T) -> Unit
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
@@ -82,6 +84,7 @@ fun <T> DayQueryDiaryCard(
         Text(title, fontSize = TextSizes.CardTitle,
             fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
+        headerContent()
 
         // ---------- 日期行：‹ 日期 › + 当天合计（同一行） ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
