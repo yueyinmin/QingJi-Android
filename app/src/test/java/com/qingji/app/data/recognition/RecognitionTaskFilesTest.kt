@@ -75,8 +75,9 @@ class RecognitionTaskFilesTest {
         assertTrue(executor.contains("recognition:\$taskId"))
         val taskScreen = source("ui/screen/record/RecognitionTaskScreen.kt")
         assertTrue(taskScreen.contains("EditableFoodList"))
-        assertTrue(taskScreen.contains("RecognitionOptionGroup"))
-        assertTrue(taskScreen.contains("confirmCandidate"))
+        // A 版确认只剩底部固定保存，参数只剩备注弹窗
+        assertTrue(taskScreen.contains("RecognitionSettingsSheet"))
+        assertTrue(taskScreen.contains("confirmAll"))
     }
 
     @Test
