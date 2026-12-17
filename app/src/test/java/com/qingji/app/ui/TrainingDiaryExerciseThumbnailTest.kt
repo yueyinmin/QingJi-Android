@@ -35,7 +35,7 @@ class TrainingDiaryExerciseThumbnailTest {
                 sessionRow.contains("fallbackName = item.exerciseNameSnapshot"))
         // 非力量条目（有氧/HIIT/柔韧/其他）：同样带图
         assertTrue("非力量条目应带动作图",
-            sessionRow.contains("fallbackName = item.name"))
+            sessionRow.contains("fallbackName = cleanItemName"))
         // 列表内至少两处缩略图（力量 + 非力量），明细弹层那处在 SessionRow 之前不计
         val count = sessionRow.split("TrainingExerciseThumbnail(").size - 1
         assertTrue("当天列表应有两处动作图，实际 $count", count >= 2)

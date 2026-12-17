@@ -24,7 +24,7 @@ class AppMenuStyleTest {
     }
 
     @Test
-    fun `下拉菜单统一大圆角且四处共用`() {
+    fun `下拉菜单统一大圆角且三处共用`() {
         val menu = sourceOf("app/src/main/java/com/qingji/app/ui/components/AppMenu.kt")
         assertTrue("菜单应为 18dp 圆角", menu.contains("shape = RoundedCornerShape(18.dp)"))
         assertTrue("菜单底色应统一", menu.contains("containerColor = SurfaceElevated"))
@@ -32,7 +32,7 @@ class AppMenuStyleTest {
 
         val callers = listOf(
             "app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt",
-            "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt",
+            // DiaryScreen 右上角加号已改直达补记、不再有下拉，不在此列
             "app/src/main/java/com/qingji/app/ui/screen/training/TrainingDiaryContent.kt",
             "app/src/main/java/com/qingji/app/ui/screen/aichat/ConversationListSheet.kt"
         )
