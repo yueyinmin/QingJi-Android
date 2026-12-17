@@ -1,6 +1,6 @@
 # QJ-VOICE-RECOGNITION-FIX 实施报告
 
-结论：PARTIAL（代码与自动化测试待 CI，真机 BLOCKED）
+结论：PARTIAL（真机 BLOCKED，待真机验收）
 
 ## 基线
 实施前远程 main `e2cc6f1`。未回退 `1737239`、未回退 Room 33、未删 AI 转写实现、未改 Manifest 权限/queries。
