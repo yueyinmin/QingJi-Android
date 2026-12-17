@@ -565,7 +565,7 @@ fun RecognitionTaskScreen(
         }
     }
 
-    if (showDatePicker) {
+    if (showDatePicker && current != null) {
         com.qingji.app.ui.components.ExerciseDateTimeWheelSheet(
             initial = current.mealDate.atTime(12, 0),
             onConfirm = { vm.updateMealSlot(current.mealType, it.toLocalDate()) },
