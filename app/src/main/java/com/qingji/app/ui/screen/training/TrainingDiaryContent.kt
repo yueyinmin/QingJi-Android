@@ -31,8 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +61,8 @@ import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.TrainingMath
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.AppDropdownMenu
+import com.qingji.app.ui.components.AppDropdownMenuItem
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.theme.Dimens
@@ -826,12 +826,12 @@ private fun SessionRow(
             Box {
                 Text("···", fontSize = TextSizes.CardTitle, color = TextSecondary,
                     modifier = Modifier.clickable { menuOpen = true }.padding(horizontal = 8.dp, vertical = 2.dp))
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (session.date == AppClock.today()) {
-                        DropdownMenuItem(text = { Text(s("修改")) },
+                        AppDropdownMenuItem(text = { Text(s("修改")) },
                             onClick = { menuOpen = false; onEdit() })
                     }
-                    DropdownMenuItem(text = { Text(s("删除")) },
+                    AppDropdownMenuItem(text = { Text(s("删除")) },
                         onClick = { menuOpen = false; onDelete() })
                 }
             }

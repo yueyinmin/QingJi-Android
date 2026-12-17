@@ -29,8 +29,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +55,8 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings
+import com.qingji.app.ui.components.AppDropdownMenu
+import com.qingji.app.ui.components.AppDropdownMenuItem
 import com.qingji.app.ui.components.FoodMacroLines
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -67,7 +67,6 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
-import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
@@ -180,10 +179,9 @@ fun MealDetailScreen(
                             .clickable { showMenu = true }
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     )
-                    DropdownMenu(
+                    AppDropdownMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        containerColor = SurfaceElevated
+                        onDismissRequest = { showMenu = false }
                     ) {
                         MealMenuItem(Icons.Outlined.CalendarMonth, s("改餐次和日期")) {
                             showMenu = false; showMove = true
@@ -399,7 +397,6 @@ fun MealDetailScreen(
             pendingDeleteLog?.let { target ->
                 AlertDialog(
                     onDismissRequest = { pendingDeleteLog = null },
-                    containerColor = SurfaceElevated,
                     shape = RoundedCornerShape(18.dp),
                     title = { Text(s("删除这条食物记录？")) },
                     text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删除后不可恢复。")) },
@@ -693,7 +690,7 @@ private fun MealMenuItem(
     text: String,
     onClick: () -> Unit
 ) {
-    DropdownMenuItem(
+    AppDropdownMenuItem(
         text = { Text(text, fontSize = 14.sp, color = TextPrimary) },
         leadingIcon = {
             Icon(

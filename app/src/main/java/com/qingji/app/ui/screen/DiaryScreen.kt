@@ -22,8 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -50,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.Diary
 import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.AppDropdownMenu
+import com.qingji.app.ui.components.AppDropdownMenuItem
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.components.QuickActionColumn
 import com.qingji.app.ui.screen.training.DiaryModeSwitch
@@ -58,7 +58,6 @@ import com.qingji.app.ui.screen.training.TrainingDiaryContent
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.viewmodel.DiaryViewModel
 import com.qingji.app.ui.viewmodel.ProgressViewModel
@@ -180,12 +179,11 @@ fun DiaryScreen(
                                 modifier = Modifier.size(26.dp)
                             )
                         }
-                        DropdownMenu(
+                        AppDropdownMenu(
                             expanded = showTrainingMenu,
-                            onDismissRequest = { showTrainingMenu = false },
-                            containerColor = SurfaceElevated
+                            onDismissRequest = { showTrainingMenu = false }
                         ) {
-                            DropdownMenuItem(
+                            AppDropdownMenuItem(
                                 text = { Text(s("开始训练"), fontSize = 14.sp, color = TextPrimary) },
                                 leadingIcon = {
                                     Icon(
@@ -200,7 +198,7 @@ fun DiaryScreen(
                                     onStartTraining()
                                 }
                             )
-                            DropdownMenuItem(
+                            AppDropdownMenuItem(
                                 text = { Text(s("补记训练"), fontSize = 14.sp, color = TextPrimary) },
                                 leadingIcon = {
                                     Icon(

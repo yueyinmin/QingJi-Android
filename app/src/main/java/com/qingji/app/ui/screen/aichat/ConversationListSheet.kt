@@ -16,8 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.ai.AiConversationSummary
 import com.qingji.app.ui.components.AppBottomSheet
+import com.qingji.app.ui.components.AppDropdownMenu
+import com.qingji.app.ui.components.AppDropdownMenuItem
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -213,15 +213,15 @@ private fun ConversationRow(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
+            AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                AppDropdownMenuItem(
                     text = { Text(s("改名"), fontSize = 14.sp) },
                     onClick = {
                         menuOpen = false
                         onRename()
                     }
                 )
-                DropdownMenuItem(
+                AppDropdownMenuItem(
                     text = {
                         Text(
                             s("删除"),
