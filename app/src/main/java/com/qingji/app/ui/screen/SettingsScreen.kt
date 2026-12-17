@@ -134,7 +134,8 @@ private enum class DialogKind {
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
     PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
-    UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD
+    UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
+    PROGRESS_STYLE
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -251,7 +252,9 @@ fun SettingsScreen(
     val listScroll = rememberScrollState()
     var query by remember { mutableStateOf("") }
     BackHandler(enabled = dialog != null || expandedCategories.isNotEmpty()) {
-        if (dialog != null) dialog = null else expandedCategories = emptySet()
+        // 进度条特效是动效页的子页，系统返回先回动效页，不直接跳回设置首页。
+        if (dialog == DialogKind.PROGRESS_STYLE) dialog = DialogKind.CAT_MOTION
+        else if (dialog != null) dialog = null else expandedCategories = emptySet()
     }
 
     /** 打开某目标：弹层直接切 dialog，独立页走对应回调。 */
@@ -400,6 +403,10 @@ fun SettingsScreen(
             s("实时刷新率") to listOf("fps", "帧率", "调试"))
         motionItems.forEach { (t, kw) -> add(SettingIndexItem("motion_$t", s(t), kw + t + s(t), s("显示与交互"), s("动效与性能"),
             EntryDest.Dlg(DialogKind.CAT_MOTION))) }
+        // 进度条特效已独立成页，搜索直达选择页，不再落到动效页里找三列网格。
+        add(SettingIndexItem("motion_progress_style", s("进度条特效"),
+            listOf("进度条", "特效", "彗星拖尾", "液体波浪", "分段刻度", "流光能量"),
+            s("显示与交互"), s("动效与性能"), EntryDest.Dlg(DialogKind.PROGRESS_STYLE)))
     }
 
     val q = query.trim()
@@ -647,11 +654,34 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(16.dp))
-                    // QJ-PROGRESS-V2：七种特效预览与选择（复用 StyledProgressBar）
-                    com.qingji.app.ui.components.ProgressBarStylePicker(
-                        current = com.qingji.app.ui.components.ProgressBarStyle.fromKey(settings.progressBarStyle),
-                        onSelect = { style -> vm.setProgressBarStyle(style) }
-                    )
+                    // 进度条特效独立成页：动效页只留一行入口（当前样式 + 固定进度小预览），
+                    // 点进去逐行选择，不再九种挤三列、填充长度反复扫。
+                    DetailGroupTitle(s("进度条特效"))
+                    com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
+                        val currentStyle = com.qingji.app.ui.components.ProgressBarStyle
+                            .fromKey(settings.progressBarStyle)
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickableNoRipple { dialog = DialogKind.PROGRESS_STYLE }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(s(currentStyle.label), fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium, color = TextPrimary)
+                                Spacer(Modifier.height(8.dp))
+                                com.qingji.app.ui.components.StyledProgressBar(
+                                    progress = com.qingji.app.ui.components.PROGRESS_STYLE_PREVIEW_PROGRESS,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    barHeight = 8.dp,
+                                    style = currentStyle,
+                                    animationEnabled = settings.progressAnimation
+                                )
+                            }
+                            Spacer(Modifier.size(12.dp))
+                            Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                        }
+                    }
                     Spacer(Modifier.height(16.dp))
                     DetailGroupTitle(s("开发调试"))
                     com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
@@ -664,6 +694,49 @@ fun SettingsScreen(
                 },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
+
+            // 进度条特效独立选择页：逐行整宽预览，固定进度不反复增长消失。
+            DialogKind.PROGRESS_STYLE -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                        .padding(horizontal = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                                .clickableNoRipple { dialog = DialogKind.CAT_MOTION },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"),
+                                tint = TextPrimary, modifier = Modifier.size(22.dp))
+                        }
+                        Text(s("进度条特效"), fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                    Text(
+                        s("作用于热量、营养素与减重进度条；关掉「进度条动效」后全部静态"),
+                        fontSize = 12.sp, color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    ) {
+                        SettingsCard {
+                            com.qingji.app.ui.components.ProgressBarStylePicker(
+                                current = com.qingji.app.ui.components.ProgressBarStyle
+                                    .fromKey(settings.progressBarStyle),
+                                onSelect = { style -> vm.setProgressBarStyle(style) },
+                                animationEnabled = settings.progressAnimation
+                            )
+                        }
+                        Spacer(Modifier.height(28.dp))
+                    }
+                }
+            }
 
             // ---------- 具体设置弹层 ----------
             DialogKind.RECOGNITION -> ToggleDetailPage(

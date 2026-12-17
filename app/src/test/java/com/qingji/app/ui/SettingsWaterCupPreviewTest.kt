@@ -15,7 +15,7 @@ class SettingsWaterCupPreviewTest {
     fun cupStylePreviewMatchesHomeCup() {
         val start = screen.indexOf("水杯样式选择")
         assertTrue(start >= 0)
-        val block = screen.substring(start, screen.indexOf("ProgressBarStylePicker", start))
+        val block = screen.substring(start, screen.indexOf("进度条特效独立成页", start))
         // 首页 70×216 同宽高比等比缩小，不再 30×58 压扁
         assertTrue(block.contains("width = 42.dp, height = 130.dp"))
         assertFalse(block.contains("width = 30.dp, height = 58.dp"))
