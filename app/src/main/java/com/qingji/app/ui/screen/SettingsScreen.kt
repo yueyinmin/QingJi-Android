@@ -611,7 +611,7 @@ fun SettingsScreen(
                     ToggleItem(s("水杯动效"), s("关掉水杯波浪/气泡/按压动画"), settings.waterCupAnimation) { vm.setWaterCupAnimation(it) }
                 ),
                 extra = {
-                    // 水杯样式紧凑选择：一行两选项小预览，梯形默认，不占大地方
+                    // 水杯样式选择：一行两选项，预览与首页同款（同宽高比/水蓝/气泡/动效设置），梯形默认
                     DetailGroupTitle(s("水杯样式"))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                         com.qingji.app.ui.components.WaterCupStyle.entries.forEach { style ->
@@ -625,10 +625,17 @@ fun SettingsScreen(
                                     .padding(vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
+                                // 与首页 WaterCup 同参数：70×216 同宽高比等比缩小，
+                                // 固定水蓝语义色（不跟主题绿），气泡/动效跟随用户设置，
+                                // 避免小预览压扁、无气泡、配色不同而与首页不是一个杯子。
                                 com.qingji.app.ui.components.WaterCup(
-                                    ratio = 0.65f, bubbleLevel = 0,
-                                    modifier = Modifier.size(width = 30.dp, height = 58.dp),
-                                    animationEnabled = false, style = style
+                                    ratio = 0.65f, bubbleLevel = settings.waterBubbles,
+                                    modifier = Modifier.size(width = 42.dp, height = 130.dp),
+                                    fillColor = com.qingji.app.ui.theme.MultiColor.WaterFill,
+                                    surfaceColor = com.qingji.app.ui.theme.MultiColor.WaterSurface,
+                                    outlineColor = com.qingji.app.ui.theme.MultiColor.WaterOutline,
+                                    bubbleTint = com.qingji.app.ui.theme.MultiColor.WaterSurface.copy(alpha = 0.9f),
+                                    animationEnabled = settings.waterCupAnimation, style = style
                                 )
                                 Text(
                                     (if (selected) "✓ " else "") + s(style.label),
