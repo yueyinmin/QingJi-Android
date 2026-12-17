@@ -7,8 +7,9 @@ package com.qingji.app.domain
 object RecognitionRequestBuilder {
 
     /**
-     * 相机识别设置抽屉的参数。全部可选，不选就不进提示词；
-     * 选了就拼进用户补充描述随请求发给模型（优先采用），不是摆设。
+     * 识别参数只剩备注 + 深度识别。糖/油/盐/烹饪/酱料/状态等旧字段
+     * 仅为兼容旧任务与备份保留，不再展示、也不再进提示词——
+     * 这些信息用户写进备注即可，六组选项与备注重复表达只会添乱。
      */
     data class RecognitionSettings(
         val note: String = "",
@@ -22,22 +23,19 @@ object RecognitionRequestBuilder {
         val noSideDishes: Boolean = false,
         val rinsed: Boolean = false
     ) {
-        /** 拼成给模型的设置说明；全不选返回空串。 */
+        /** 去掉已下线的口味参数，只留备注与深度识别。 */
+        fun withoutTasteParams(): RecognitionSettings = copy(
+            sugar = null, oil = null, salt = null, cooking = null,
+            sauce = null, state = null, noSideDishes = false, rinsed = false
+        )
+
+        /** 拼成给模型的说明：只有深度识别与备注进提示词。 */
         fun toHint(): String {
             val parts = mutableListOf<String>()
-            sugar?.let { parts += "含糖量$it" }
-            oil?.let { parts += "含油量$it" }
-            salt?.let { parts += "含盐量$it" }
-            cooking?.let { parts += "烹饪方式$it" }
-            sauce?.let { parts += if (it) "添加了酱料" else "未添加酱料" }
-            state?.let { parts += "食物状态$it" }
-            if (noSideDishes) parts += "不吃配菜（配菜不计入）"
-            if (rinsed) parts += "已过水（油盐按过水后估）"
             if (deep) parts += "深度识别：更仔细分辨菜品种类、隐藏食材与份量"
-            val body = if (parts.isEmpty()) "" else "识别设置：" + parts.joinToString("、") + "。"
             val n = note.trim().take(100)
-            return listOf(body, if (n.isBlank()) "" else "特殊说明：$n")
-                .filter { it.isNotBlank() }.joinToString("")
+            if (n.isNotBlank()) parts += "备注：$n"
+            return parts.joinToString("。").let { if (it.isBlank()) "" else "$it。" }
         }
     }
 
@@ -89,7 +87,11 @@ object RecognitionRequestBuilder {
                 "把可分辨的每一道独立菜分别输出，不要合并，也不要重新拍照。\n")
         }
         val hint = ctx.hint.trim()
-        if (hint.isNotBlank()) append("用户补充描述（优先采用）：").append(hint).append('\n')
+        if (hint.isNotBlank()) {
+            append("用户补充描述（优先采用）：").append(hint).append('\n')
+            append("补充描述是用来修正识别的：少量酱料/调味默认并入主食物的热量与说明，不要单独拆成一条；")
+            append("不要因为补充了一句就把原来的一道菜重新拆成两道，只有明确是独立一份/一碟时才单独输出。\n")
+        }
         else append("用户补充描述：无\n")
         append("未知份量或营养可留空/标记估算，禁止编造精确值。")
     }

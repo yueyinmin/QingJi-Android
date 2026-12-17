@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -45,7 +44,8 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
- * 识别设置底部弹窗：一个补充说明 + 全部口味偏好，底部重置/重新识别常驻。
+ * 重新识别底部弹窗：只留一个备注（+深度识别开关），底部重置/重新识别常驻。
+ * 糖/油/盐等参数组已下线，想补充什么直接写进备注。
  * 关弹窗不触发识别，改动只留在调用页状态里，点重新识别才生效。
  * 识别任务页与餐详情「重新识别这一餐」共用同一套，不再各写一份参数弹窗。
  */
@@ -79,7 +79,6 @@ fun RecognitionSettingsSheet(
         Column(
             Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.85f)
                 .padding(horizontal = 20.dp)
         ) {
             Row(
@@ -103,14 +102,10 @@ fun RecognitionSettingsSheet(
                         .padding(6.dp)
                 )
             }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-            ) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    s("补充说明（可选）"),
+                    s("备注（可选）"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
@@ -120,7 +115,7 @@ fun RecognitionSettingsSheet(
                     value = note,
                     onValueChange = onNoteChange,
                     placeholder = {
-                        Text(s("如：不吃配菜、已过水…"), fontSize = 13.sp)
+                        Text(s("如：还有一点辣椒酱、油比较多、不吃配菜…"), fontSize = 13.sp)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
@@ -182,33 +177,6 @@ fun RecognitionSettingsSheet(
                         onCheckedChange = { onSettingsChange(settings.copy(deep = it)) }
                     )
                 }
-                TaskSettingGroup(s("含糖量"), listOf("偏高", "正常", "偏低"), settings.sugar) {
-                    onSettingsChange(settings.copy(sugar = it))
-                }
-                TaskSettingGroup(s("含油量"), listOf("偏高", "正常", "偏低"), settings.oil) {
-                    onSettingsChange(settings.copy(oil = it))
-                }
-                TaskSettingGroup(s("含盐量"), listOf("偏高", "正常", "偏低"), settings.salt) {
-                    onSettingsChange(settings.copy(salt = it))
-                }
-                TaskSettingGroup(
-                    s("烹饪方式"),
-                    listOf("炸", "炒", "蒸", "煮", "烤", "生食", "其他"),
-                    settings.cooking
-                ) { onSettingsChange(settings.copy(cooking = it)) }
-                TaskSettingGroup(
-                    s("是否添加酱料"), listOf("是", "否"),
-                    when (settings.sauce) { true -> "是"; false -> "否"; null -> null }
-                ) {
-                    onSettingsChange(
-                        settings.copy(
-                            sauce = when (it) { "是" -> true; "否" -> false; else -> null }
-                        )
-                    )
-                }
-                TaskSettingGroup(s("食物状态"), listOf("生的", "熟的"), settings.state) {
-                    onSettingsChange(settings.copy(state = it))
-                }
                 Spacer(Modifier.height(16.dp))
             }
             Row(
@@ -234,16 +202,3 @@ fun RecognitionSettingsSheet(
     }
 }
 
-@Composable
-private fun TaskSettingGroup(
-    title: String,
-    options: List<String>,
-    selected: String?,
-    onSelect: (String?) -> Unit
-) {
-    Spacer(Modifier.height(22.dp))
-    RecognitionOptionGroup(
-        title = title, options = options, selected = selected,
-        includeNone = true, onSelect = onSelect
-    )
-}

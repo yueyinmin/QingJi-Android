@@ -121,19 +121,38 @@ class RecognitionTaskFilesTest {
     @Test
     fun taskScreenSettingsLiveInSheetWithSingleNoteEntry() {
         val taskScreen = source("ui/screen/record/RecognitionTaskScreen.kt")
-        // 弹窗已抽为共用组件（任务页与餐详情重新识别同用一套），断言跟到组件文件
         val sheet = source("ui/components/RecognitionSettingsSheet.kt")
+        val camera = source("ui/screen/record/ImageRecordScreen.kt")
         assertTrue(taskScreen.contains("RecognitionSettingsSheet"))
         assertTrue(sheet.contains("ModalBottomSheet"))
-        assertTrue(sheet.contains("补充说明（可选）"))
-        // 两个旧文字入口不再同时出现；烹饪/酱料各只渲染一次
+        // 重新识别只留备注：糖/油/盐/烹饪/酱料/状态参数组三处都不再出现
+        assertTrue(sheet.contains("备注（可选）"))
+        listOf(sheet, camera, taskScreen).forEach { src ->
+            listOf("含糖量", "含油量", "含盐量", "烹饪方式", "是否添加酱料", "食物状态")
+                .forEach { assertFalse(src.contains("s(\"$it\")")) }
+        }
         assertFalse(sheet.contains("特殊说明（可选）"))
         assertFalse(sheet.contains("补充一句（可选）"))
-        assertEquals(1, sheet.split("s(\"烹饪方式\")").size - 1)
-        assertEquals(1, sheet.split("s(\"是否添加酱料\")").size - 1)
-        // 重新拆分降为次要文字入口，不再是整宽 SecondaryButton
+        // A 版：确认只剩底部固定保存，取消/删除收进右上角菜单，旧结果只读
+        assertTrue(taskScreen.contains("全部保存（"))
+        assertFalse(taskScreen.contains("确认记录"))
+        assertTrue(taskScreen.contains("AppDropdownMenu"))
+        assertTrue(taskScreen.contains("enabled = !running"))
         assertTrue(taskScreen.contains("多道菜才用：重新拆分"))
-        assertFalse(taskScreen.contains("SecondaryButton(\n                            text = s(\"多道菜才用：重新拆分\")"))
+        // 旧参数不进提示词，备注约束少量酱料不拆卡
+        val hint = RecognitionSettings(
+            note = "还有一点辣椒酱", sugar = "偏高", salt = "偏高", sauce = true
+        ).toHint()
+        assertTrue(hint.contains("备注：还有一点辣椒酱"))
+        assertFalse(hint.contains("含糖量"))
+        assertFalse(hint.contains("含盐量"))
+        val text = RecognitionRequestBuilder.visionText(
+            RecognitionRequestBuilder.Context(
+                taskId = "t", date = "2026-12-17", mealType = "dinner", hint = hint
+            )
+        )
+        assertTrue(text.contains("少量酱料/调味默认并入主食物"))
+        assertTrue(text.contains("不要因为补充了一句就把原来的一道菜重新拆成两道"))
     }
 
     private fun source(relative: String): String {

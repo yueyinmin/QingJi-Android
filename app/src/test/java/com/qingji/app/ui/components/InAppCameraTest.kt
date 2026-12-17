@@ -3,6 +3,7 @@ package com.qingji.app.ui.components
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
@@ -191,16 +192,17 @@ class InAppCameraTest {
         assertTrue(screen.contains("if (scanMode == mode) QingJiGreen"))
         assertTrue(screen.contains(".border(2.dp, Color.White, RoundedCornerShape(16.dp))"))
         assertTrue(screen.contains(".border(4.dp, Color.White, CircleShape)"))
-        // 识别设置与重新识别共用一套参数组件，留白按参考图加大。
-        assertTrue(screen.contains("RecognitionOptionGroup"))
-        assertTrue(screen.contains("Spacer(Modifier.height(22.dp))"))
+        // 识别设置只留备注 + 深度识别，快捷词与重新识别共用一套组件。
+        assertTrue(screen.contains("备注（可选）"))
+        assertFalse(screen.contains("含盐量"))
         val meal = read("src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
-        // 餐详情重新识别与识别设置共用同一套弹窗组件，参数组在组件内
+        // 餐详情重新识别与识别设置共用同一套备注弹窗组件
         assertTrue(meal.contains("RecognitionSettingsSheet"))
         val sheet = read(
             "src/main/java/com/qingji/app/ui/components/RecognitionSettingsSheet.kt"
         )
-        assertTrue(sheet.contains("RecognitionOptionGroup"))
+        assertTrue(sheet.contains("备注（可选）"))
+        assertFalse(sheet.contains("含盐量"))
         val params = read("src/main/java/com/qingji/app/ui/components/RecognitionParams.kt")
         assertTrue(params.contains("height(48.dp)"))
         // 待核对按预览 B：名字独占一行，估算与待核对合并成橙点小字，
@@ -221,9 +223,10 @@ class InAppCameraTest {
             cooking = "炒", sauce = true, state = "熟的", noSideDishes = true, rinsed = true
         )
         val hint = settings.toHint()
-        listOf("含糖量偏高", "含油量正常", "含盐量偏低", "烹饪方式炒", "添加了酱料",
-            "食物状态熟的", "不吃配菜", "已过水", "深度识别", "特殊说明：少放辣")
-            .forEach { assertTrue(hint.contains(it)) }
+        // 糖/油/盐等旧参数不再进提示词，只剩深度识别与备注
+        listOf("深度识别", "备注：少放辣").forEach { assertTrue(hint.contains(it)) }
+        listOf("含糖量", "含油量", "含盐量", "烹饪方式", "酱料", "食物状态")
+            .forEach { assertFalse(hint.contains(it)) }
         // 全不选不进提示词；设置经补充描述进入请求文本。
         assertEquals("", com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings().toHint())
         val text = com.qingji.app.domain.RecognitionRequestBuilder.visionText(
@@ -231,7 +234,7 @@ class InAppCameraTest {
                 taskId = "t", date = "2026-12-15", mealType = "lunch", hint = hint
             )
         )
-        assertTrue(text.contains("含油量正常"))
+        assertTrue(text.contains("备注：少放辣"))
         fun read(path: String) = listOf(File(path), File("app/$path")).first { it.exists() }.readText()
         val screen = read("src/main/java/com/qingji/app/ui/screen/record/ImageRecordScreen.kt")
         assertTrue(screen.contains("Icons.Filled.Settings"))

@@ -491,7 +491,7 @@ fun MealDetailScreen(
             settings = refineSettings,
             note = refineNote,
             retryLabel = s("重新识别这一餐"),
-            onSettingsChange = { refineSettings = it },
+            onSettingsChange = { refineSettings = it.withoutTasteParams() },
             onNoteChange = { refineNote = it },
             onReset = {
                 refineSettings = RecognitionSettings()

@@ -743,8 +743,8 @@ fun ImageRecordScreen(
                         }
                     }
 
-                    // 识别设置抽屉：特殊说明/深度/糖油盐/烹饪/酱料/状态，
-                    // 保存后参数拼进补充描述带入识别（深度识别升推理档）。
+                    // 识别设置抽屉：只留备注 + 深度识别，糖/油/盐等参数组已下线，
+                    // 想补充什么写进备注；保存后备注带入识别（深度识别升推理档）。
                     if (showRecSettings) {
                         Column(
                             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -760,20 +760,20 @@ fun ImageRecordScreen(
                                 Text(s("识别设置"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text(s("保存"), fontSize = 14.sp, color = QingJiGreenDark, fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.clickable {
-                                        recSettings = draftSettings
+                                        recSettings = draftSettings.withoutTasteParams()
                                         showRecSettings = false
                                     }.padding(6.dp))
                             }
                             Spacer(Modifier.height(18.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(s("特殊说明（可选）"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                Text(s("备注（可选）"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
                                 Text("${draftSettings.note.length}/100", fontSize = 12.sp, color = TextSecondary)
                             }
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = draftSettings.note,
                                 onValueChange = { draftSettings = draftSettings.copy(note = it.take(100)) },
-                                placeholder = { Text(s("输入特殊说明，帮助 AI 更准确地识别（最多100字）"), fontSize = 13.sp) },
+                                placeholder = { Text(s("如：油比较多、还有一点辣椒酱（最多100字）"), fontSize = 13.sp) },
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 3
                             )
@@ -787,35 +787,19 @@ fun ImageRecordScreen(
                                 Switch(checked = draftSettings.deep,
                                     onCheckedChange = { draftSettings = draftSettings.copy(deep = it) })
                             }
-                            Spacer(Modifier.height(16.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                RecSettingChip(s("不吃配菜"), draftSettings.noSideDishes, Modifier.weight(1f)) {
-                                    draftSettings = draftSettings.copy(noSideDishes = !draftSettings.noSideDishes)
+                                listOf("不吃配菜", "已过水", "少饭").forEach { word ->
+                                    RecSettingChip(
+                                        s(word), draftSettings.note.contains(word),
+                                        Modifier.weight(1f)
+                                    ) {
+                                        draftSettings = draftSettings.copy(
+                                            note = com.qingji.app.domain.RecognitionRequestBuilder
+                                                .toggleQuickWord(draftSettings.note, word)
+                                        )
+                                    }
                                 }
-                                RecSettingChip(s("已过水"), draftSettings.rinsed, Modifier.weight(1f)) {
-                                    draftSettings = draftSettings.copy(rinsed = !draftSettings.rinsed)
-                                }
                             }
-                            RecSettingGroup(s("含糖量"), listOf("偏高", "正常", "偏低"), draftSettings.sugar) {
-                                draftSettings = draftSettings.copy(sugar = it)
-                            }
-                            RecSettingGroup(s("含油量"), listOf("偏高", "正常", "偏低"), draftSettings.oil) {
-                                draftSettings = draftSettings.copy(oil = it)
-                            }
-                            RecSettingGroup(s("含盐量"), listOf("偏高", "正常", "偏低"), draftSettings.salt) {
-                                draftSettings = draftSettings.copy(salt = it)
-                            }
-                            RecSettingGroup(s("烹饪方式"), listOf("炸", "炒", "蒸", "煮", "烤", "生食", "其他"), draftSettings.cooking) {
-                                draftSettings = draftSettings.copy(cooking = it)
-                            }
-                            RecSettingGroup(
-                                s("是否添加酱料"), listOf("是", "否"),
-                                when (draftSettings.sauce) { true -> "是"; false -> "否"; null -> null }
-                            ) { draftSettings = draftSettings.copy(sauce = when (it) { "是" -> true; "否" -> false; else -> null }) }
-                            RecSettingGroup(s("食物状态"), listOf("生的", "熟的"), draftSettings.state) {
-                                draftSettings = draftSettings.copy(state = it)
-                            }
-                        }
                     }
 
                     // 历史抽屉：已保存餐食照片，只选不删（删照片去对应记录，免得记录缺图）。
@@ -917,21 +901,7 @@ private fun ScanIconButton(icon: ImageVector, description: String, onClick: () -
     ) { Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(22.dp)) }
 }
 
-/** 识别设置单选组：与重新识别共用 RecognitionOptionGroup，只多一个「不选」。 */
-@androidx.compose.runtime.Composable
-private fun RecSettingGroup(
-    title: String,
-    options: List<String>,
-    selected: String?,
-    onSelect: (String?) -> Unit
-) {
-    Spacer(Modifier.height(22.dp))
-    com.qingji.app.ui.components.RecognitionOptionGroup(
-        title = title, options = options, selected = selected,
-        includeNone = true, onSelect = onSelect
-    )
-}
-
+/** 备注快捷词：与重新识别弹窗共用 RecognitionToggleChip，点一下填进备注。 */
 @androidx.compose.runtime.Composable
 private fun RecSettingChip(
     label: String,

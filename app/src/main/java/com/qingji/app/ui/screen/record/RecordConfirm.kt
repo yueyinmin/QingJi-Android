@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -649,13 +650,15 @@ fun FoodRefinePanel(
     }
 }
 
-/** 结果列表：标题 + 合计 + 每一条可编辑行。 */
+/** 结果列表：标题 + 合计 + 每一条紧凑候选卡（A 版）。 */
 @Composable
 fun EditableFoodList(
     items: SnapshotStateList<EditableItem>,
     onUpdate: (Int, EditableItem) -> Unit,
     onDelete: (Int) -> Unit,
-    onScale: (Int, Double) -> Unit
+    onScale: (Int, Double) -> Unit,
+    enabled: Boolean = true,
+    deleteLabel: String? = null
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
@@ -679,10 +682,10 @@ fun EditableFoodList(
         EditableFoodRow(
             item = item,
             issue = verdict.issues.firstOrNull { it.index == index }?.reason,
+            enabled = enabled,
+            deleteLabel = deleteLabel ?: s("删除这条"),
             onNameChange = { onUpdate(index, item.copy(name = it).markFieldEdited("name")) },
             onGramsChange = { onUpdate(index, item.withGrams(it).markFieldEdited("grams")) },
-            // 手动改任何一个数值都把当前份立为新基准，再触发一次实时校验。
-            // 刻意不自动联动其它数值：改完对不对得上，由红字如实告诉用户。
             onKcalChange = { onUpdate(index, item.copy(kcal = it).rebase().markFieldEdited("kcal")) },
             onProteinChange = { onUpdate(index, item.copy(proteinG = it).rebase().markFieldEdited("proteinG")) },
             onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase().markFieldEdited("carbG")) },
@@ -691,6 +694,259 @@ fun EditableFoodList(
             onDelete = { onDelete(index) }
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+/** 数字展示去掉无意义的 .0：160.0 显示 160，15.5 保留。 */
+private fun fmtNum(raw: String): String {
+    val v = raw.toDoubleOrNull() ?: return raw
+    return if (v == v.toInt().toDouble()) v.toInt().toString() else oneDecimal(v)
+}
+
+/**
+ * 一条候选（A 紧凑卡片）：默认只看名称/热量/份量/三大营养素，
+ * 点「修改」才展开输入框；份量倍数有选中态，点了立刻显示换算结果。
+ * enabled=false 时整卡变灰只读（重新识别期间的上一轮结果）。
+ */
+@Composable
+private fun EditableFoodRow(
+    item: EditableItem,
+    issue: String?,
+    enabled: Boolean,
+    deleteLabel: String,
+    onNameChange: (String) -> Unit,
+    onGramsChange: (String) -> Unit,
+    onKcalChange: (String) -> Unit,
+    onProteinChange: (String) -> Unit,
+    onCarbChange: (String) -> Unit,
+    onFatChange: (String) -> Unit,
+    onScale: (Double) -> Unit,
+    onDelete: () -> Unit
+) {
+    SectionCard(contentPadding = 14.dp) {
+        var editing by remember { mutableStateOf(false) }
+        var showDetails by remember { mutableStateOf(false) }
+        var showPortionSheet by remember { mutableStateOf(false) }
+        val gramsNow = item.grams.toDoubleOrNull() ?: 0.0
+        val portionLabel = if (item.unit.isNotBlank() && item.gramsPerUnit > 0) {
+            val count = PortionRules.countForGrams(gramsNow, item.gramsPerUnit)
+            val countText = if (count == count.toInt().toDouble()) {
+                count.toInt().toString()
+            } else oneDecimal(count)
+            countText + s(com.qingji.app.ui.components.portionUnitLabel(item.unit)) +
+                " · " + fmtNum(item.grams) + s(" 克")
+        } else fmtNum(item.grams) + s(" 克")
+
+        Column(
+            modifier = if (enabled) Modifier else Modifier.alpha(0.45f)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.name.ifBlank { s("未命名食物") },
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = fmtNum(item.kcal) + s(" 千卡"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QingJiGreenDark
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = portionLabel +
+                    if (item.amountText.isNotBlank() && item.unit.isBlank()) {
+                        " · " + s("AI 估：") + item.amountText
+                    } else "",
+                fontSize = 13.sp,
+                color = TextSecondary
+            )
+            Text(
+                text = s("蛋白 ") + fmtNum(item.proteinG) + "g  " +
+                    s("碳水 ") + fmtNum(item.carbG) + "g  " +
+                    s("脂肪 ") + fmtNum(item.fatG) + "g",
+                fontSize = 12.sp,
+                color = TextSecondary
+            )
+
+            // 一条只留一句提醒：校验错误优先，其次置信度低；不再每卡刷两行小字。
+            val warning = when {
+                issue != null -> s("需要核对：") + issue
+                item.confidence < 0.6 -> s("把握不大，请核对份量")
+                item.nutritionUnknown -> s("营养字段未给全 · 请核对")
+                else -> null
+            }
+            if (warning != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = warning,
+                    fontSize = 12.sp,
+                    color = if (issue != null) DangerRed else TextPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (issue != null) DangerRed.copy(alpha = 0.10f)
+                            else com.qingji.app.ui.theme.WarnOrange.copy(alpha = 0.16f)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text(s("份量"), fontSize = 12.sp, color = TextSecondary)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PortionRules.MULTIPLIERS.forEach { multiplier ->
+                    val selected = item.multiplier == multiplier
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) QingJiGreen else PageBackground)
+                            .clickable(enabled = enabled) { onScale(multiplier) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = PortionRules.label(multiplier),
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) Color.White else TextPrimary
+                        )
+                    }
+                }
+            }
+            if (item.multiplier != 1.0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = s("改成 ") + PortionRules.label(item.multiplier) + s(" 后：") +
+                        fmtNum(item.grams) + s(" 克 · ") + fmtNum(item.kcal) + s(" 千卡"),
+                    fontSize = 12.sp,
+                    color = QingJiGreenDark
+                )
+            }
+
+            if (editing) {
+                Spacer(Modifier.height(10.dp))
+                SmallField(
+                    value = item.name,
+                    onValueChange = onNameChange,
+                    label = s("名称"),
+                    modifier = Modifier.fillMaxWidth(),
+                    isNumber = false
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SmallField(
+                        value = item.grams,
+                        onValueChange = onGramsChange,
+                        label = s("克数 g"),
+                        modifier = Modifier.weight(1f),
+                        isNumber = true
+                    )
+                    SmallField(
+                        value = item.kcal,
+                        onValueChange = onKcalChange,
+                        label = s("热量 kcal"),
+                        modifier = Modifier.weight(1f),
+                        isNumber = true
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (showDetails) s("收起") else s("营养详情"),
+                    fontSize = 12.sp,
+                    color = QingJiGreenDark,
+                    modifier = Modifier
+                        .clickable(enabled = enabled) { showDetails = !showDetails }
+                        .padding(vertical = 4.dp)
+                )
+                if (showDetails) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallField(
+                            value = item.proteinG,
+                            onValueChange = onProteinChange,
+                            label = s("蛋白 g"),
+                            modifier = Modifier.weight(1f),
+                            isNumber = true
+                        )
+                        SmallField(
+                            value = item.carbG,
+                            onValueChange = onCarbChange,
+                            label = s("碳水 g"),
+                            modifier = Modifier.weight(1f),
+                            isNumber = true
+                        )
+                        SmallField(
+                            value = item.fatG,
+                            onValueChange = onFatChange,
+                            label = s("脂肪 g"),
+                            modifier = Modifier.weight(1f),
+                            isNumber = true
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PageBackground)
+                        .clickable(enabled = enabled) { editing = !editing }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (editing) s("收起") else s("修改"),
+                        fontSize = 13.sp,
+                        color = TextPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PageBackground)
+                        .clickable(enabled = enabled) { showPortionSheet = true }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(s("调整份量"), fontSize = 13.sp, color = TextPrimary)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(PageBackground)
+                        .clickable(enabled = enabled) { onDelete() }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(deleteLabel, fontSize = 13.sp, color = DangerRed)
+                }
+            }
+        }
+
+        if (showPortionSheet && enabled) {
+            com.qingji.app.ui.components.PortionEditSheet(
+                title = item.name,
+                unit = item.unit,
+                gramsPerUnit = item.gramsPerUnit,
+                initialGrams = gramsNow,
+                kcalAtInitial = item.kcal.toDoubleOrNull() ?: 0.0,
+                onDismiss = { showPortionSheet = false },
+                onConfirm = { newGrams ->
+                    onGramsChange(oneDecimal(newGrams))
+                    showPortionSheet = false
+                }
+            )
+        }
     }
 }
 
@@ -717,181 +973,6 @@ fun ConfirmSaveBar(
     }
     Spacer(Modifier.height(8.dp))
     Text(text = hint, fontSize = 11.sp, color = TextSecondary)
-}
-
-/** 一条可编辑结果：名称 + 一行状态 + 倍率 + 五项数值。 */
-@Composable
-private fun EditableFoodRow(
-    item: EditableItem,
-    issue: String?,
-    onNameChange: (String) -> Unit,
-    onGramsChange: (String) -> Unit,
-    onKcalChange: (String) -> Unit,
-    onProteinChange: (String) -> Unit,
-    onCarbChange: (String) -> Unit,
-    onFatChange: (String) -> Unit,
-    onScale: (Double) -> Unit,
-    onDelete: () -> Unit
-) {
-    SectionCard(contentPadding = 12.dp) {
-        var showDetails by remember { mutableStateOf(false) }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SmallField(
-                value = item.name,
-                onValueChange = onNameChange,
-                label = if (item.amountText.isBlank()) s("名称") else s("名称（AI 估：") + (item.amountText).toString() + "）",
-                modifier = Modifier.weight(1f),
-                isNumber = false
-            )
-            Spacer(Modifier.padding(6.dp))
-            Text(
-                text = "×",
-                fontSize = 20.sp,
-                color = TextSecondary,
-                modifier = Modifier
-                    .background(Color.Transparent)
-                    .clickable { onDelete() }
-                    .padding(horizontal = 6.dp)
-            )
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-            SmallField(
-                value = item.grams,
-                onValueChange = onGramsChange,
-                label = s("克数 g"),
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-            SmallField(
-                value = item.kcal,
-                onValueChange = onKcalChange,
-                label = s("热量 kcal"),
-                modifier = Modifier.weight(1f),
-                isNumber = true
-            )
-            Text(
-                text = if (showDetails) s("收起") else s("营养详情"),
-                fontSize = 12.sp,
-                color = QingJiGreenDark,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .clickable { showDetails = !showDetails }
-                    .padding(vertical = 6.dp)
-            )
-        }
-
-        // 一条只显示一行状态：数据不自洽优先说清原因，否则才提示置信度低。
-        val status = when {
-            issue != null -> s("需要核对：") + (issue).toString()
-            item.confidence < 0.6 ->
-                s("AI 把握不大（置信度 ") + ((item.confidence * 100).toInt()).toString() + s("%），建议核对包装和份量")
-            else -> null
-        }
-        if (status != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = status,
-                fontSize = 11.sp,
-                // 数据自洽只是估算不准时不用红字，红色留给真正的校验错误。
-                color = if (issue != null) DangerRed else TextSecondary
-            )
-        }
-        if (item.nutritionSource == "estimate" && issue == null) {
-            Spacer(Modifier.height(2.dp))
-            Text(s("未命中食物库 · 营养为估算"), fontSize = 11.sp, color = TextSecondary)
-        }
-        if (item.nutritionUnknown) {
-            Spacer(Modifier.height(2.dp))
-            Text(s("营养字段未给全 · 请核对"), fontSize = 11.sp, color = TextSecondary)
-        }
-
-        // 份量抽屉：按个/碗/份或按克改，复用自绘键盘，不弹系统键盘。
-        Spacer(Modifier.height(8.dp))
-        var showPortionSheet by remember { mutableStateOf(false) }
-        val gramsNow = item.grams.toDoubleOrNull() ?: 0.0
-        val portionLabel = if (item.unit.isNotBlank() && item.gramsPerUnit > 0) {
-            val count = PortionRules.countForGrams(gramsNow, item.gramsPerUnit)
-            val countText = if (count == count.toInt().toDouble()) count.toInt().toString() else count.toString()
-            countText + s(com.qingji.app.ui.components.portionUnitLabel(item.unit)) + " · " +
-                gramsNow.toInt() + s(" 克")
-        } else gramsNow.toInt().toString() + s(" 克")
-        Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                .background(QingJiGreenLight).clickable { showPortionSheet = true }
-                .padding(vertical = 9.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(s("调整份量") + "（" + portionLabel + "）", fontSize = 13.sp, color = QingJiGreenDark)
-        }
-        if (showPortionSheet) {
-            com.qingji.app.ui.components.PortionEditSheet(
-                title = item.name,
-                unit = item.unit,
-                gramsPerUnit = item.gramsPerUnit,
-                initialGrams = gramsNow,
-                kcalAtInitial = item.kcal.toDoubleOrNull() ?: 0.0,
-                onDismiss = { showPortionSheet = false },
-                onConfirm = { newGrams ->
-                    onGramsChange(oneDecimal(newGrams))
-                    showPortionSheet = false
-                }
-            )
-        }
-
-        // 需求 M3.1：一键半份 / 一份 / 一份半 / 双份
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            PortionRules.MULTIPLIERS.forEach { multiplier ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(QingJiGreenLight)
-                        .clickable { onScale(multiplier) }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = PortionRules.label(multiplier),
-                        fontSize = 12.sp,
-                        color = QingJiGreenDark
-                    )
-                }
-            }
-        }
-
-        // 三大营养素默认折叠，需要时再展开，避免每条都铺满三行输入框。
-        if (showDetails) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallField(
-                    value = item.proteinG,
-                    onValueChange = onProteinChange,
-                    label = s("蛋白 g"),
-                    modifier = Modifier.weight(1f),
-                    isNumber = true
-                )
-                SmallField(
-                    value = item.carbG,
-                    onValueChange = onCarbChange,
-                    label = s("碳水 g"),
-                    modifier = Modifier.weight(1f),
-                    isNumber = true
-                )
-                SmallField(
-                    value = item.fatG,
-                    onValueChange = onFatChange,
-                    label = s("脂肪 g"),
-                    modifier = Modifier.weight(1f),
-                    isNumber = true
-                )
-            }
-        }
-    }
 }
 
 @Composable
