@@ -37,6 +37,20 @@ class TabReselectScrollTopTest {
     }
 
     @Test
+    fun `切入日记Tab两层都回顶部不被固定头部遮住`() {
+        // 2026-12-17 mulin 录屏：日记两层滚动状态在 Root 常驻保留，
+        // 切走再回来停在深滚位置，月历/开始按钮被固定标题胶囊遮住。
+        val start = root.indexOf("fun goToTab")
+        assertTrue(start >= 0)
+        val body = root.substring(start, start + 1600)
+        assertTrue(body.contains("if (tab == QingJiTab.Diary && currentRoute != QingJiTab.Diary.route)"))
+        assertTrue(body.contains("diaryTrainingScrollState.scrollTo(0)"))
+        assertTrue(body.contains("tabScrollStates.getValue(QingJiTab.Diary).scrollTo(0)"))
+        // 回顶必须在 navigate 之前排队，第一帧就是顶部，不先闪深滚位置。
+        assertTrue(body.indexOf("scrollTo(0)") < body.indexOf("navController.navigate"))
+    }
+
+    @Test
     fun `日记训练层滚动状态由Root持有并传入`() {
         assertTrue(root.contains("val diaryTrainingScrollState = remember { ScrollState(0) }"))
         assertTrue(root.contains("trainingScrollState = diaryTrainingScrollState"))

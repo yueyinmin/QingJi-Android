@@ -263,6 +263,18 @@ fun QingJiAppRoot(
 
     fun goToTab(tab: QingJiTab, direction: Int) {
         if (tabSwitching) return
+        // 日记页每次切入都从顶部开始（2026-12-17 mulin 录屏）：训练/心情两层
+        // 滚动状态在 Root 常驻保留，切走再回来仍停在上次深滚位置，月历和
+        // 「开始训练」被固定标题/胶囊遮住，视口顶部只剩被裁一半的卡片，
+        // 看着像有东西盖住内容、整页往下滑。切入瞬间把两层都归零，第一帧
+        // 就是顶部；同一次停留内训练↔心情互切、进子页返回都不走这里，
+        // 位置照常保留。其它 Tab 维持原有保留位置口径，不动。
+        if (tab == QingJiTab.Diary && currentRoute != QingJiTab.Diary.route) {
+            scope.launch {
+                diaryTrainingScrollState.scrollTo(0)
+                tabScrollStates.getValue(QingJiTab.Diary).scrollTo(0)
+            }
+        }
         navDirection = direction
         tabSwitching = true
         navController.navigate(tab.route) {
