@@ -156,7 +156,7 @@ class VoiceRecognitionAvailabilityTest {
         )
         assertTrue(
             "主路径不得默认调用服务商转写",
-            screen.index("fun startListening()") < screen.index("InAppVoiceRecognizer(")
+            screen.indexOf("fun startListening()") < screen.indexOf("InAppVoiceRecognizer(")
         )
         val manifest = readSource(
             "src/main/AndroidManifest.xml",
