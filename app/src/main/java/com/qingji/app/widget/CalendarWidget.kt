@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
+import androidx.glance.LocalSize
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -27,7 +28,6 @@ import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
@@ -53,7 +53,7 @@ import java.time.YearMonth
 
 /**
  * 日历小组件（2026-12-17 mulin 选 A 版「仿截图整月」，并明确不要节假日）：
- * 浅蓝底 + 网格线 + 整月 42 格，训练日挂两字胶囊（腿部/有氧…），
+ * 单层浅蓝圆角底 + 细分隔线 + 整月 42 格，训练日挂两字胶囊（腿部/有氧…），
  * 今天实心圆，左右箭头切月，点月份标题回本月，右上角「＋」记一笔，
  * 点任意日期进日记页（隐私锁照常走 DiaryPrivacyGate，不绕过）。
  *
@@ -170,6 +170,36 @@ internal object CalendarWidgetLogic {
     /** 切月范围：本月前后各 24 个月，避免连点翻到无意义的远年。 */
     const val MAX_MONTH_OFFSET = 24L
 
+    // 布局定尺寸（dp）：格子宽高按 LocalSize 算死，不靠权重挤。
+    // 旧版网格 Column 用 fillMaxSize 排在标题下方，高度溢出把最后一行
+    // 挤出小组件；格子最小宽度又把周六/周日挤出（mulin 真机截图）。
+    const val H_PADDING_DP = 10f
+    const val V_PADDING_DP = 8f
+    const val HEADER_H_DP = 30f
+    const val WEEKDAY_H_DP = 16f
+    const val HEADER_GAP_DP = 4f
+    const val WEEKDAY_GAP_DP = 2f
+    const val FAILED_H_DP = 14f
+    const val DIVIDER_DP = 1f
+
+    /** 每格宽高（dp）：总宽高减内边距/标题/表头/分隔线后 7 列 6 行均分。 */
+    fun cellSizeDp(widthDp: Float, heightDp: Float, loadFailed: Boolean): Pair<Float, Float> {
+        val contentW = (widthDp - H_PADDING_DP * 2).coerceAtLeast(70f)
+        val chromeH = V_PADDING_DP * 2 + HEADER_H_DP + HEADER_GAP_DP +
+            WEEKDAY_H_DP + WEEKDAY_GAP_DP + if (loadFailed) FAILED_H_DP else 0f
+        val gridH = (heightDp - chromeH).coerceAtLeast(60f)
+        val cellW = (contentW - DIVIDER_DP * 6) / 7f
+        val cellH = (gridH - DIVIDER_DP * 5) / 6f
+        return cellW to cellH
+    }
+
+    /** 格高不够时少挂胶囊，避免内容把整行撑出小组件：两行需约 38dp，一行约 27dp。 */
+    fun maxChips(cellHeightDp: Float): Int = when {
+        cellHeightDp >= 38f -> 2
+        cellHeightDp >= 27f -> 1
+        else -> 0
+    }
+
     private val MONTH_NAMES = listOf(
         "一月", "二月", "三月", "四月", "五月", "六月",
         "七月", "八月", "九月", "十月", "十一月", "十二月"
@@ -237,20 +267,30 @@ private fun CalendarContent(
 ) {
     val alpha = alphaPercent.coerceIn(WidgetSpec.ALPHA_MIN, WidgetSpec.ALPHA_MAX) /
         WidgetSpec.ALPHA_MAX.toFloat()
+    // 只铺一层底：旧版外层底 + 网格底 + 每格底三层叠加，半透明时内层
+    // 叠成一块直角矩形浮在圆角外框里（mulin 指出的圆角怪）。
     val bg = ColorProvider(WidgetSpec.CALENDAR_BG.copy(alpha = alpha))
     val gridLine = ColorProvider(WidgetSpec.CALENDAR_GRID.copy(alpha = alpha))
     val dates = CalendarWidgetLogic.gridDates(month, weekStartDay)
+    val size = LocalSize.current
+    val (cellW, cellH) = CalendarWidgetLogic.cellSizeDp(
+        size.width.value, size.height.value, loadFailed
+    )
 
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(bg)
             .cornerRadius(WidgetSpec.CALENDAR_CORNER_DP.dp)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(
+                horizontal = CalendarWidgetLogic.H_PADDING_DP.dp,
+                vertical = CalendarWidgetLogic.V_PADDING_DP.dp
+            )
     ) {
         // 头部：月份标题（点回本月）+ 切月箭头 + 「＋」记一笔胶囊
         Row(
-            modifier = GlanceModifier.fillMaxWidth(),
+            modifier = GlanceModifier.fillMaxWidth()
+                .height(CalendarWidgetLogic.HEADER_H_DP.dp),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
             Text(
@@ -303,13 +343,20 @@ private fun CalendarContent(
                 style = TextStyle(
                     color = ColorProvider(WidgetSpec.CALENDAR_SUB),
                     fontSize = 10.sp
-                )
+                ),
+                modifier = GlanceModifier.height(CalendarWidgetLogic.FAILED_H_DP.dp)
             )
         }
-        Spacer(GlanceModifier.height(4.dp))
-        // 星期表头（跟单位设置的周起始）
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
-            WeekStart.weekdayLabels(weekStartDay).forEach { label ->
+        Spacer(GlanceModifier.height(CalendarWidgetLogic.HEADER_GAP_DP.dp))
+        // 星期表头（跟单位设置的周起始）：与格子同宽同分隔，列严格对齐
+        Row(
+            modifier = GlanceModifier.fillMaxWidth()
+                .height(CalendarWidgetLogic.WEEKDAY_H_DP.dp)
+        ) {
+            WeekStart.weekdayLabels(weekStartDay).forEachIndexed { colIndex, label ->
+                if (colIndex > 0) {
+                    Spacer(GlanceModifier.width(CalendarWidgetLogic.DIVIDER_DP.dp))
+                }
                 Text(
                     text = sNow(label),
                     style = TextStyle(
@@ -317,30 +364,39 @@ private fun CalendarContent(
                         fontSize = 11.sp,
                         textAlign = TextAlign.Center
                     ),
-                    modifier = GlanceModifier.defaultWeight()
+                    modifier = GlanceModifier.width(cellW.dp)
                 )
             }
         }
-        Spacer(GlanceModifier.height(2.dp))
-        // 网格：底色作线，格与格之间留 1dp 露出网格线（仿截图）
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(gridLine)
-        ) {
+        Spacer(GlanceModifier.height(CalendarWidgetLogic.WEEKDAY_GAP_DP.dp))
+        // 网格：格子透明，只画 1dp 分隔线，不再有内层直角矩形；
+        // 每格宽高定死（cellW/cellH），42 格必然完整落在小组件内。
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
             dates.chunked(7).forEachIndexed { rowIndex, week ->
-                if (rowIndex > 0) Spacer(GlanceModifier.height(1.dp))
-                Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                if (rowIndex > 0) {
+                    Spacer(
+                        GlanceModifier.fillMaxWidth()
+                            .height(CalendarWidgetLogic.DIVIDER_DP.dp)
+                            .background(gridLine)
+                    )
+                }
+                Row(modifier = GlanceModifier.fillMaxWidth().height(cellH.dp)) {
                     week.forEachIndexed { colIndex, date ->
-                        if (colIndex > 0) Spacer(GlanceModifier.width(1.dp))
+                        if (colIndex > 0) {
+                            Spacer(
+                                GlanceModifier.width(CalendarWidgetLogic.DIVIDER_DP.dp)
+                                    .height(cellH.dp)
+                                    .background(gridLine)
+                            )
+                        }
                         CalendarCell(
                             context = context,
                             date = date,
                             inMonth = YearMonth.from(date) == month,
                             isToday = date == today,
-                            labels = labelsByDate[date].orEmpty(),
-                            bg = bg,
-                            modifier = GlanceModifier.defaultWeight()
+                            labels = labelsByDate[date].orEmpty()
+                                .take(CalendarWidgetLogic.maxChips(cellH)),
+                            modifier = GlanceModifier.width(cellW.dp).height(cellH.dp)
                         )
                     }
                 }
@@ -378,26 +434,23 @@ private fun CalendarCell(
     inMonth: Boolean,
     isToday: Boolean,
     labels: List<String>,
-    bg: ColorProvider,
     modifier: GlanceModifier
 ) {
     Column(
         modifier = modifier
-            .fillMaxHeight()
-            .background(bg)
             .clickable(
                 actionStartActivity(
                     openApp(context, WidgetRefresher.TARGET_DIARY),
                     actionParametersOf(TARGET_KEY to WidgetRefresher.TARGET_DIARY)
                 )
             )
-            .padding(horizontal = 2.dp, vertical = 2.dp),
+            .padding(horizontal = 1.dp, vertical = 1.dp),
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally
     ) {
         if (isToday) {
             Box(
                 modifier = GlanceModifier
-                    .size(20.dp)
+                    .size(18.dp)
                     .background(ColorProvider(WidgetSpec.CALENDAR_ACCENT))
                     .cornerRadius(999.dp),
                 contentAlignment = Alignment.Center
@@ -422,7 +475,7 @@ private fun CalendarCell(
                     fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 ),
-                modifier = GlanceModifier.height(20.dp)
+                modifier = GlanceModifier.height(18.dp)
             )
         }
         labels.forEach { label ->
@@ -436,15 +489,16 @@ private fun CalendarCell(
                             else WidgetSpec.CALENDAR_CHIP_BG.copy(alpha = 0.45f)
                         )
                     )
-                    .cornerRadius(4.dp)
-                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                    .cornerRadius(999.dp)
+                    .padding(horizontal = 1.dp, vertical = 0.dp),
                 contentAlignment = Alignment.Center
             ) {
+                // 不带 ✓：格宽只有约 1/7 屏宽，多一个符号就把两字挤变形
                 Text(
-                    text = if (label.startsWith("+")) label else "✓" + sNow(label),
+                    text = if (label.startsWith("+")) label else sNow(label),
                     style = TextStyle(
                         color = ColorProvider(Color.White),
-                        fontSize = 9.sp,
+                        fontSize = 8.sp,
                         textAlign = TextAlign.Center
                     ),
                     maxLines = 1

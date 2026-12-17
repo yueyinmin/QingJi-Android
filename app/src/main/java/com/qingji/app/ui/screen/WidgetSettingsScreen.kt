@@ -560,7 +560,7 @@ private fun requestPin(context: Context, receiver: Class<*>, target: WidgetTarge
     WidgetPerf.end(pinTrace, extra = "supported=true")
 }
 
-/** 日历小组件预览：与真实 Glance 同款浅蓝底/网格/两字胶囊，示例胶囊固定挂在 8/18 日。 */
+/** 日历小组件预览：与真实 Glance 同款单层浅蓝圆角底/细分隔线/两字胶囊，示例胶囊固定挂在 8/18 日。 */
 @Composable
 private fun CalendarPreview(weekStartDay: Int) {
     val today = com.qingji.app.domain.AppClock.today()
@@ -610,22 +610,28 @@ private fun CalendarPreview(weekStartDay: Int) {
             }
         }
         Spacer(Modifier.height(2.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(WidgetSpec.CALENDAR_GRID)
-        ) {
+        // 与真机一致：格子透明只画分隔线，不叠内层直角矩形
+        Column(modifier = Modifier.fillMaxWidth()) {
             dates.chunked(7).forEachIndexed { rowIndex, week ->
-                if (rowIndex > 0) Spacer(Modifier.height(1.dp))
+                if (rowIndex > 0) {
+                    Spacer(
+                        Modifier.fillMaxWidth().height(1.dp)
+                            .background(WidgetSpec.CALENDAR_GRID)
+                    )
+                }
                 Row(modifier = Modifier.fillMaxWidth()) {
                     week.forEachIndexed { colIndex, date ->
-                        if (colIndex > 0) Spacer(Modifier.width(1.dp))
+                        if (colIndex > 0) {
+                            Spacer(
+                                Modifier.width(1.dp).height(30.dp)
+                                    .background(WidgetSpec.CALENDAR_GRID)
+                            )
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(30.dp)
-                                .background(WidgetSpec.CALENDAR_BG)
-                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                                .padding(horizontal = 1.dp, vertical = 1.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
@@ -644,15 +650,15 @@ private fun CalendarPreview(weekStartDay: Int) {
                             }
                             if (sample != null) {
                                 Text(
-                                    text = "✓" + s(sample),
+                                    text = s(sample),
                                     fontSize = 8.sp,
                                     color = Color.White,
                                     maxLines = 1,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(999.dp))
                                         .background(WidgetSpec.CALENDAR_CHIP_BG)
-                                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                                        .padding(horizontal = 1.dp, vertical = 0.dp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                             }
