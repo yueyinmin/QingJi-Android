@@ -49,7 +49,11 @@ fun rememberAnimationActive(enabled: Boolean): Pair<Boolean, Modifier> {
     var onScreen by remember { mutableStateOf(true) }
     val modifier = remember {
         Modifier.onGloballyPositioned { coords ->
-            val root = coords.findRootCoordinates().size
+            var rootCoords = coords
+            while (rootCoords.parentCoordinates != null) {
+                rootCoords = rootCoords.parentCoordinates!!
+            }
+            val root = rootCoords.size
             val b = coords.boundsInRoot()
             val visible = coords.isAttached && isBoundsVisible(
                 left = b.left, top = b.top, right = b.right, bottom = b.bottom,
@@ -79,19 +83,18 @@ internal fun isBoundsVisible(
 internal suspend fun runCappedPhaseLoop(
     periodMillis: Long,
     currentPhase: () -> Float,
-    setPhase: (Float) -> Unit
+    setPhase: suspend (Float) -> Unit
 ) {
     var lastFrame = 0L
     while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-        withFrameMillis { frame ->
-            if (lastFrame == 0L) {
+        val frame = withFrameMillis { it }
+        if (lastFrame == 0L) {
+            lastFrame = frame
+        } else {
+            val elapsed = frame - lastFrame
+            if (elapsed >= PHASE_FRAME_INTERVAL_MS) {
                 lastFrame = frame
-            } else {
-                val elapsed = frame - lastFrame
-                if (elapsed >= PHASE_FRAME_INTERVAL_MS) {
-                    lastFrame = frame
-                    setPhase((currentPhase() + elapsed.toFloat() / periodMillis.toFloat()) % 1f)
-                }
+                setPhase((currentPhase() + elapsed.toFloat() / periodMillis.toFloat()) % 1f)
             }
         }
     }
