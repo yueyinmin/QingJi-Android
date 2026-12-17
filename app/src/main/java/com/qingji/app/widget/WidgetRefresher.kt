@@ -24,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
  *   仍用 `WidgetRefresher.refresh(...)` / `refreshNow(...)`，Kotlin 同包可见。
  */
 /** 一个刷新目标对应一个小组件实例（阶段 0 从 WidgetActions.kt 原样搬来）。 */
-enum class WidgetTarget { QUICK, OVERVIEW, WEIGHT, BODY_DATA }
+enum class WidgetTarget { QUICK, OVERVIEW, WEIGHT, BODY_DATA, CALENDAR }
 
 object WidgetRefresher {
 
@@ -39,6 +39,8 @@ object WidgetRefresher {
     /** V3.0：点小组件水杯 → 回首页并打开「记录饮水」弹窗（不是 nav route，QingJiAppRoot 特判）。 */
     const val TARGET_WATER = "water"
     const val TARGET_PROGRESS = "progress"
+    /** 日历小组件点日期 → 日记 Tab（路由 diary，隐私锁照常）。 */
+    const val TARGET_DIARY = "diary"
 
     /** 全部组件（清数据 / 外观变化 / 首次启动用）。 */
     val ALL: Set<WidgetTarget> = WidgetTarget.entries.toSet()
@@ -54,7 +56,8 @@ object WidgetRefresher {
         WidgetTarget.QUICK to QuickRecordWidget(),
         WidgetTarget.OVERVIEW to OverviewWidget(),
         WidgetTarget.WEIGHT to WeightWidget(),
-        WidgetTarget.BODY_DATA to BodyWidget()
+        WidgetTarget.BODY_DATA to BodyWidget(),
+        WidgetTarget.CALENDAR to CalendarWidget()
     )
 
     /** 给 UI 层 / 仓库写入后用：定向合并刷新，不阻塞界面。 */

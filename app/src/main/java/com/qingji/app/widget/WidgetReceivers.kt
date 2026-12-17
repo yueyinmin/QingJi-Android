@@ -35,3 +35,8 @@ class WeightWidgetReceiver : GlanceAppWidgetReceiver() {
 class BodyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = BodyWidget()
 }
+
+/** 4×4 训练日历（整月 + 训练胶囊，无节假日）。 */
+class CalendarWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = CalendarWidget()
+}

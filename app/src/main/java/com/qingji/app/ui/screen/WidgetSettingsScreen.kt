@@ -62,6 +62,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.widget.BodyWidgetReceiver
+import com.qingji.app.widget.CalendarWidgetReceiver
 import com.qingji.app.widget.OverviewWidgetReceiver
 import com.qingji.app.widget.QuickRecordWidgetReceiver
 import com.qingji.app.widget.WeightWidgetReceiver
@@ -293,6 +294,18 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                         Text(text = s("体脂率 21.5% · 估算"), fontSize = 12.sp, color = TextSecondary)
                     }
                 }
+            }
+
+            Spacer(Modifier.height(Dimens.Gap))
+
+            // 5. 训练日历 4×4（A 版整月，无节假日）
+            WidgetCard(
+                title = s("训练日历（4×4）"),
+                desc = s("整月日历 + 训练胶囊，左右切月，点日期进日记"),
+                onAdd = { requestPin(context, CalendarWidgetReceiver::class.java, WidgetTarget.CALENDAR) },
+                previewAlpha = settings.widgetAlpha / 100f
+            ) {
+                CalendarPreview(weekStartDay = settings.weekStartDay)
             }
 
             Spacer(Modifier.height(Dimens.Gap))
@@ -545,4 +558,108 @@ private fun requestPin(context: Context, receiver: Class<*>, target: WidgetTarge
         com.qingji.app.widget.WidgetPinReceiver.pendingIntent(context, target)
     )
     WidgetPerf.end(pinTrace, extra = "supported=true")
+}
+
+/** 日历小组件预览：与真实 Glance 同款浅蓝底/网格/两字胶囊，示例胶囊固定挂在 8/18 日。 */
+@Composable
+private fun CalendarPreview(weekStartDay: Int) {
+    val today = com.qingji.app.domain.AppClock.today()
+    val month = java.time.YearMonth.from(today)
+    val dates = com.qingji.app.widget.CalendarWidgetLogic.gridDates(month, weekStartDay)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(WidgetSpec.CALENDAR_CORNER_DP.dp))
+            .background(WidgetSpec.CALENDAR_BG)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = s(com.qingji.app.widget.CalendarWidgetLogic.monthNameKey(month)),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = WidgetSpec.CALENDAR_TEXT,
+                modifier = Modifier.weight(1f)
+            )
+            Text(text = "‹  ›", fontSize = 14.sp, color = WidgetSpec.CALENDAR_TEXT)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "+",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(WidgetSpec.CALENDAR_ACCENT)
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            com.qingji.app.domain.WeekStart.weekdayLabels(weekStartDay).forEach { label ->
+                Text(
+                    text = s(label),
+                    fontSize = 10.sp,
+                    color = WidgetSpec.CALENDAR_TEXT,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(WidgetSpec.CALENDAR_GRID)
+        ) {
+            dates.chunked(7).forEachIndexed { rowIndex, week ->
+                if (rowIndex > 0) Spacer(Modifier.height(1.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    week.forEachIndexed { colIndex, date ->
+                        if (colIndex > 0) Spacer(Modifier.width(1.dp))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .background(WidgetSpec.CALENDAR_BG)
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = date.dayOfMonth.toString(),
+                                fontSize = 10.sp,
+                                fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
+                                color = if (date == today) WidgetSpec.CALENDAR_ACCENT
+                                else if (java.time.YearMonth.from(date) == month) WidgetSpec.CALENDAR_TEXT
+                                else WidgetSpec.CALENDAR_SUB
+                            )
+                            val sample = when {
+                                java.time.YearMonth.from(date) != month -> null
+                                date.dayOfMonth == 8 -> "腿部"
+                                date.dayOfMonth == 18 -> "有氧"
+                                else -> null
+                            }
+                            if (sample != null) {
+                                Text(
+                                    text = "✓" + s(sample),
+                                    fontSize = 8.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(WidgetSpec.CALENDAR_CHIP_BG)
+                                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

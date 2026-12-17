@@ -44,6 +44,7 @@ class WidgetPinReceiver : BroadcastReceiver() {
                 com.qingji.app.widget.WidgetTarget.OVERVIEW -> 2
                 com.qingji.app.widget.WidgetTarget.WEIGHT -> 3
                 com.qingji.app.widget.WidgetTarget.BODY_DATA -> 4
+                com.qingji.app.widget.WidgetTarget.CALENDAR -> 5
                 null -> 0
             }
             return android.app.PendingIntent.getBroadcast(

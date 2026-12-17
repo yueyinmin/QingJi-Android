@@ -109,6 +109,22 @@ private val EN: Map<String, String> = mapOf(
     "常见范围内" to "In common range",
     "建议关注" to "Worth watching",
     "超出常见范围" to "Outside common range",
+    // ---------- 日历小组件 A 版 ----------
+    "训练日历" to "Training calendar",
+    "训练日历（4×4）" to "Training calendar (4×4)",
+    "整月日历 + 训练胶囊，左右切月，点日期进日记" to "Full-month calendar with workout tags; swipe months, tap a day for the diary",
+    "一月" to "January",
+    "二月" to "February",
+    "三月" to "March",
+    "四月" to "April",
+    "五月" to "May",
+    "六月" to "June",
+    "七月" to "July",
+    "八月" to "August",
+    "九月" to "September",
+    "十月" to "October",
+    "十一月" to "November",
+    "十二月" to "December",
     // ---------- 底部导航 / 通用 ----------
     // ---------- 识别占位链路阶段 1 ----------
     "图片识别" to "Photo recognition",

@@ -79,8 +79,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 每周开始：周一/周日，首页周条、运动日记周历、月历与周统计随之起算。 */
-    fun setWeekStartDay(day: Int) =
+    fun setWeekStartDay(day: Int) {
         put(SettingsKeys.WEEK_START_DAY, com.qingji.app.domain.WeekStart.normalize(day))
+        // 日历小组件表头与首格随周起始变化，定向刷新（put 异步写，refresh 合并 250ms 覆盖）
+        com.qingji.app.widget.WidgetRefresher.refresh(context,
+            setOf(com.qingji.app.widget.WidgetTarget.CALENDAR))
+    }
 
     fun setTimezone(zoneId: String) {
         viewModelScope.launch {

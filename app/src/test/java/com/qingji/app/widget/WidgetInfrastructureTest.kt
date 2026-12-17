@@ -37,6 +37,7 @@ class WidgetInfrastructureTest {
         assertEquals(2, actual[WidgetTarget.OVERVIEW])
         assertEquals(3, actual[WidgetTarget.WEIGHT])
         assertEquals(4, actual[WidgetTarget.BODY_DATA])
+        assertEquals(5, actual[WidgetTarget.CALENDAR])
         assertEquals(actual.size, actual.values.distinct().size) // 唯一
         assertEquals(0, shadowOf(WidgetPinReceiver.pendingIntent(context, null)).requestCode)
     }
@@ -44,5 +45,6 @@ class WidgetInfrastructureTest {
     @Test
     fun `ALL自动包含BODY_DATA`() {
         assertTrue(WidgetRefresher.ALL.contains(WidgetTarget.BODY_DATA))
+        assertTrue(WidgetRefresher.ALL.contains(WidgetTarget.CALENDAR))
     }
 }

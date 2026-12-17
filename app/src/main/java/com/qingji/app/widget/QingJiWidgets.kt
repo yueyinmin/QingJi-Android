@@ -74,7 +74,7 @@ private fun cardBg(alphaPercent: Int, p: WidgetPalette) =
     ) / WidgetSpec.ALPHA_MAX.toFloat())))
 
 /** 点小组件里任意按钮 → 打开 App 并直达某个页面。 */
-private fun openApp(context: Context, target: String): Intent =
+internal fun openApp(context: Context, target: String): Intent =
     Intent(context, MainActivity::class.java).apply {
         putExtra(WidgetRefresher.EXTRA_TARGET, target)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -87,7 +87,7 @@ private fun openApp(context: Context, target: String): Intent =
  */
 
 /** 小组件外观，和 Room 数据分开读，互不影响。 */
-private data class WidgetAppearance(
+internal data class WidgetAppearance(
     val alphaPercent: Int = 100,
     val showWater: Boolean = true,
     val showMacro: Boolean = true,
@@ -98,7 +98,7 @@ private data class WidgetAppearance(
  * 直接读 DataStore（跨进程可用），绝不能读 App 里的单例状态。
  * 读失败就回到完全不透明 + 全部显示，桌面不会因此变空白。
  */
-private suspend fun loadWidgetAppearance(context: Context): WidgetAppearance = try {
+internal suspend fun loadWidgetAppearance(context: Context): WidgetAppearance = try {
     // 工单 B2：走进程级缓存，避免 provideGlance 主线程冷读 DataStore。
     // 设置写入后 SettingsViewModel 会 invalidate，保证最终一致。
     val s = WidgetSettingsCache.get(context)

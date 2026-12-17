@@ -95,6 +95,16 @@ object WidgetSpec {
     const val WEIGHT_BUTTON_H_DP = 40
     const val WEIGHT_BUTTON_GAP_DP = 8
 
+    // ---- 日历小组件 A 版（仿截图整月）：浅蓝底 + 网格线 + 蓝胶囊 ----
+    val CALENDAR_BG = Color(0xFFEAF4FC)
+    val CALENDAR_GRID = Color(0xFFC9DFF2)
+    val CALENDAR_TEXT = Color(0xFF1A1A1A)
+    val CALENDAR_SUB = Color(0xFF8A97A5)
+    val CALENDAR_ACCENT = Color(0xFF0E7A7B)
+    val CALENDAR_CHIP_BG = Color(0xFF7B93E8)
+    const val CALENDAR_CORNER_DP = 24
+    const val LABEL_CALENDAR = "训练日历"
+
     // ---- V2.1阶段B：深浅色主题选择（Glance 与预览共用） ----
     /** 浅色主题（保持 V2 配色，老用户视觉不突变）。 */
     fun light() = WidgetTheme.LIGHT

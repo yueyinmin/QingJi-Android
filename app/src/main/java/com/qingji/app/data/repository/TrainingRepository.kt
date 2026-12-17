@@ -336,7 +336,7 @@ class TrainingRepository(
             upsertTrainingDiaryLog(session, settledKcal, DIARY_TYPE_STRENGTH)
         }
         if (session.date == com.qingji.app.domain.AppClock.today()) {
-            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW, com.qingji.app.widget.WidgetTarget.CALENDAR))
         }
         return settledKcal
     }
@@ -441,7 +441,7 @@ class TrainingRepository(
             com.qingji.app.healthconnect.HealthConnectWriteBack.exercise(context, session, result.totalKcal)
         }
         if (session.date == com.qingji.app.domain.AppClock.today()) {
-            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW, com.qingji.app.widget.WidgetTarget.CALENDAR))
         }
         return result
     }
@@ -524,7 +524,7 @@ class TrainingRepository(
             sessionDate != null && sessionDate == com.qingji.app.domain.AppClock.today()
         }
         if (shouldRefresh) {
-            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW, com.qingji.app.widget.WidgetTarget.CALENDAR))
         }
     }
 
