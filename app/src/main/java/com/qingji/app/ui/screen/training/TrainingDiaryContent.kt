@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -257,14 +258,16 @@ fun TrainingDiaryContent(
 
             // 月/周切换（健身日历合并）：日历在上，每日健康汇总在日历下随选日期切换。
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp))
+                modifier = Modifier.fillMaxWidth().height(DiaryHeaderRowHeight)
+                    .clip(RoundedCornerShape(999.dp))
                     .background(QingJiGreenLight).padding(4.dp)
             ) {
                 listOf(false to s("月视图"), true to s("周视图")).forEach { (week, label) ->
                     Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                            .clip(RoundedCornerShape(999.dp))
                             .background(if (weekMode == week) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
-                            .dateClickable { weekMode = week }.padding(vertical = 8.dp),
+                            .dateClickable { weekMode = week },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, fontSize = TextSizes.Body,

@@ -119,7 +119,8 @@ fun SelfDisciplineHistoryScreen(
                 onSelectDate = { selectedDate = it },
                 dateColors = dateColors,
                 // 全屏页没有悬浮按钮，不需要让位
-                fabSafeEnd = 0.dp
+                fabSafeEnd = 0.dp,
+                cellHeight = 36.dp
             )
 
             Spacer(Modifier.height(10.dp))

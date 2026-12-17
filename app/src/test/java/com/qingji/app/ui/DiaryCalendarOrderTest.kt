@@ -27,6 +27,12 @@ class DiaryCalendarOrderTest {
     private val diaryScreen by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt")
     }
+    private val shared by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/DiarySharedComponents.kt")
+    }
+    private val components by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt")
+    }
     private val mood by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/MoodDiaryContent.kt")
     }
@@ -63,5 +69,12 @@ class DiaryCalendarOrderTest {
             mood.contains("dateEmojis = dateEmojis") && !mood.contains("MoodLegend"))
         assertTrue("紧凑5快捷加更多12emoji点选即存无重复保存按钮",
             mood.contains("quickMoods") && mood.contains("MOOD_CHOICES.chunked(3)") && !mood.contains("已记下今天心情"))
+        assertTrue("双Tab日历上方一行同高，日历同Y开始不上下跳",
+            shared.contains("val DiaryHeaderRowHeight = 48.dp") &&
+                training.contains("height(DiaryHeaderRowHeight)"))
+        assertTrue("双Tab月历格同高，日历卡总高一致",
+            shared.contains("val DiaryCalendarCellHeight = 48.dp") &&
+                components.contains("cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight") &&
+                components.contains(".height(cellHeight)"))
     }
 }

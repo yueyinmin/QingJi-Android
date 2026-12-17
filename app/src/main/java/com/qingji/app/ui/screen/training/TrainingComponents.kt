@@ -287,6 +287,8 @@ fun TrainingCalendarCard(
      */
     // v10：默认 0——快捷按钮已默认收起，月历不再让出右侧空隙（主人要求补齐）
     fabSafeEnd: androidx.compose.ui.unit.Dp = 0.dp,
+    /** 日记双 Tab 传统一格高对齐日历卡；自律历史页传 36.dp 保持原样。 */
+    cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight,
     modifier: Modifier = Modifier
 ) {
     SectionCard(modifier = modifier) {
@@ -344,6 +346,7 @@ fun TrainingCalendarCard(
                         val dayNumber = index - leading + 1
                         val date = if (dayNumber in 1..days) month.atDay(dayNumber) else null
                         CalendarDayCell(
+                            cellHeight = cellHeight,
                             date = date,
                             dayNumber = dayNumber,
                             trainingDates = trainingDates,
@@ -370,6 +373,7 @@ fun TrainingCalendarCard(
  */
 @Composable
 private fun CalendarDayCell(
+    cellHeight: androidx.compose.ui.unit.Dp,
     date: LocalDate?,
     dayNumber: Int,
     trainingDates: Set<LocalDate>,
@@ -408,7 +412,7 @@ private fun CalendarDayCell(
 
     Box(
         modifier = modifier
-            .height(if (dateEmojis != null) 54.dp else 36.dp)
+            .height(cellHeight)
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             // 去掉 Material 灰色 ripple：点击时出现灰色圆形涟漪压在选中格子上，
