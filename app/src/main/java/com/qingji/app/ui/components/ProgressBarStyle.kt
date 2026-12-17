@@ -12,14 +12,14 @@ enum class ProgressBarStyle(
     val description: String
 ) {
     SIMPLE("simple", "简洁细条", "静态填充，不消耗动画资源"),
-    COMET("comet", "彗星拖尾", "末端光核与渐变尾迹"),
+    COMET("comet", "彗星拖尾", "整条填充，末端细拖尾与小光核"),
     SHIMMER("shimmer", "流光能量", "柔和扫描高光掠过填充"),
-    LIQUID("liquid", "液体波浪", "双层波浪与上升气泡"),
+    LIQUID("liquid", "液体波浪", "低波幅双层水面与小气泡"),
     STRIPE("stripe", "动感斑纹", "斜向条纹持续流动"),
     AURORA("aurora", "极光流彩", "青蓝与主题绿交融的渐变"),
     PULSE("pulse", "脉冲心跳", "双光环缓慢呼吸"),
     SPARKLE("sparkle", "星尘闪烁", "细小光点沿填充明暗闪烁"),
-    SEGMENT("segment", "分段刻度", "分段依次点亮的刻度感");
+    SEGMENT("segment", "分段刻度", "连续填充上的等分细刻度");
 
     companion object {
         const val DEFAULT_KEY = "simple"

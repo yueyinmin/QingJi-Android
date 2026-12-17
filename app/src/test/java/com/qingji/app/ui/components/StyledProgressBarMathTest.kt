@@ -99,7 +99,8 @@ class StyledProgressBarMathTest {
         assertEquals(0, buildProgressBubbles(0).size)
         val a = buildProgressBubbles(12)
         assertEquals(a, buildProgressBubbles(12))
-        assertTrue(a.all { it.speed in 1..3 })
+        assertTrue(a.all { it.speed == 1 })
+        assertTrue(a.all { it.radiusRatio in 0.10f..0.20f })
     }
 
     @Test
@@ -147,14 +148,25 @@ class StyledProgressBarMathTest {
 
 
     @Test
-    fun `星尘与分段相位接缝连续`() {
+    fun `星尘接缝连续与分段刻度等分`() {
         assertEquals(sparkleDots(0f).size, sparkleDots(1f).size)
         sparkleDots(0f).zip(sparkleDots(1f)).forEach { (a, b) ->
             assertEquals(a.alpha, b.alpha, 0.001f)
         }
         assertTrue(sparkleDots(0.3f).all { it.alpha in 0f..1f })
-        assertEquals(segmentAlpha(0f, 0), segmentAlpha(1f, 0), 0.001f)
-        assertTrue(segmentAlpha(0.5f, 0) > segmentAlpha(0.5f, 11))
-        assertEquals(0f, segmentAlpha(0.5f, 99))
+        // 分段 A 版：刻度按整条轨道等分，不随进度漂移
+        assertEquals(9, segmentTickXs(200f).size)
+        assertEquals(20f, segmentTickXs(200f).first(), 0.001f)
+        assertEquals(180f, segmentTickXs(200f).last(), 0.001f)
+        assertTrue(segmentTickXs(0f).isEmpty())
+    }
+
+    @Test
+    fun `彗星拖尾只亮最后四分之一且液体波幅压低`() {
+        assertEquals(0f, cometTailLength(0f), 0.001f)
+        assertEquals(50f, cometTailLength(200f), 0.001f)
+        assertEquals(0f, liquidAmplitude(0f), 0.001f)
+        assertTrue(liquidAmplitude(10f) < 2f)
+        assertEquals(1.8f, liquidAmplitude(10f), 0.001f)
     }
 }

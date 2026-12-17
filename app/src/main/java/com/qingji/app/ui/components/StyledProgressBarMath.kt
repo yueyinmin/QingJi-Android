@@ -45,6 +45,17 @@ internal fun cometCount(progress: Float, fullWidth: Float, barHeight: Float): In
     return tailLength.count { it <= available }.coerceIn(0, 3)
 }
 
+/**
+ * 彗星 A 版：整条填充常驻，拖尾高光只亮最后 1/4。
+ * 短填充时整段都是尾巴，长填充时尾巴不随进度无限变长。
+ */
+internal fun cometTailLength(fillWidth: Float): Float =
+    if (fillWidth <= 0f) 0f else fillWidth * 0.25f
+
+/** 液体 A 版波幅：只动水面，压到条高的 18% 以内，小条上不翻浪。 */
+internal fun liquidAmplitude(barHeight: Float): Float =
+    if (barHeight <= 0f) 0f else barHeight * 0.18f
+
 /** 循环相位 0..1，保证 phase=0 与 phase=1 等价（接缝连续）。 */
 internal fun loopPhase(raw: Float): Float = ((raw % 1f) + 1f) % 1f
 
@@ -93,10 +104,11 @@ internal fun buildProgressBubbles(count: Int, seed: Long = 20261124L): List<Prog
     return List(count) {
         ProgressBubble(
             xRatio = 0.15f + random.nextFloat() * 0.7f,
-            radiusRatio = 0.20f + random.nextFloat() * 0.20f,
-            speed = 1 + random.nextInt(3), // 整数倍率保证 phase 0→1 接缝连续
+            // A 版小泡：半径只占条高 10%–20%，不再顶满整条
+            radiusRatio = 0.10f + random.nextFloat() * 0.10f,
+            speed = 1, // 慢速单倍率，整数倍率保证 phase 0→1 接缝连续
             birth = random.nextFloat(),
-            sway = 0.06f + random.nextFloat() * 0.10f
+            sway = 0.02f + random.nextFloat() * 0.04f
         )
     }
 }
@@ -150,14 +162,12 @@ internal fun sparkleDots(phase: Float, count: Int = 14): List<SparkleDot> {
     }
 }
 
-/** 分段刻度：段数固定，phase 推进时逐段点亮再回落，首尾等价。 */
-internal fun segmentAlpha(phase: Float, index: Int, segments: Int = 12): Float {
-    if (segments <= 0 || index !in 0 until segments) return 0f
-    val head = loopPhase(phase) * segments
-    val dist = head - index
-    return when {
-        dist < 0f -> 0.25f
-        dist < 1f -> 0.25f + 0.75f * dist
-        else -> 1f
-    }
+/**
+ * 分段刻度 A 版：连续填充 + 细刻度。
+ * 刻度按整条轨道等分（10 段、9 条内刻度），只切分不打断填充，
+ * 位置不随进度漂移，也没有半段整格变浅。
+ */
+internal fun segmentTickXs(trackWidth: Float, segments: Int = 10): List<Float> {
+    if (trackWidth <= 0f || segments <= 1) return emptyList()
+    return (1 until segments).map { trackWidth * it / segments }
 }

@@ -83,7 +83,8 @@ fun StyledProgressBar(
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    val animatedStyles = style != ProgressBarStyle.SIMPLE
+    // 分段 A 版是静态连续条+刻度，和简洁细条一样不启动循环
+    val animatedStyles = style != ProgressBarStyle.SIMPLE && style != ProgressBarStyle.SEGMENT
     val needLoop = animationEnabled && resumed && animatedStyles && safe > 0f
     val phaseAnim = remember { Animatable(0f) }
     LaunchedEffect(style, needLoop) {
@@ -99,7 +100,8 @@ fun StyledProgressBar(
 
     // ---------- 绘制资源：尺寸无关的颜色/对象池只建一次 ----------
     val bubbles = remember(style) {
-        if (style == ProgressBarStyle.LIQUID) buildProgressBubbles(12) else emptyList()
+        // A 版液体只留 3 个慢速小泡
+        if (style == ProgressBarStyle.LIQUID) buildProgressBubbles(3) else emptyList()
     }
     val reusablePath = remember { Path() }
     val stripePath = remember { Path() }
@@ -144,42 +146,46 @@ fun StyledProgressBar(
 
         when (style) {
             ProgressBarStyle.SIMPLE -> drawPath(fillPath, color)
-            ProgressBarStyle.COMET -> drawComet(fw, h, phaseAnim.value, reusablePath, color)
+            ProgressBarStyle.COMET -> drawComet(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.SHIMMER -> drawShimmer(fillPath, fw, h, phaseAnim.value, color)
-            ProgressBarStyle.LIQUID -> drawLiquid(fw, h, phaseAnim.value, bubbles, color, reusablePath)
+            ProgressBarStyle.LIQUID -> drawLiquid(fillPath, fw, h, phaseAnim.value, bubbles, color)
             ProgressBarStyle.STRIPE -> drawStripe(fillPath, fw, h, phaseAnim.value, color, stripePath)
             ProgressBarStyle.AURORA -> drawAurora(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.PULSE -> drawPulse(fw, h, phaseAnim.value, color, wavePath)
             ProgressBarStyle.SPARKLE -> drawSparkle(fillPath, fw, h, phaseAnim.value, color)
-            ProgressBarStyle.SEGMENT -> drawSegment(fillPath, fw, h, phaseAnim.value, color)
+            ProgressBarStyle.SEGMENT -> drawSegment(fillPath, fw, w, h, color, trackColor)
         }
     }
 }
 
 // ---------------- 九种绘制策略 ----------------
 
-private fun DrawScope.drawComet(w: Float, h: Float, phase: Float, path: Path, color: Color) {
-    val tailLen = (h * 4.5f).coerceAtMost(w)
-    val headX = w - h / 2f
-    val brush = Brush.linearGradient(
-        colors = listOf(color.copy(alpha = 0.05f), color.copy(alpha = 0.55f), color),
-        start = Offset(headX - tailLen, h / 2f),
-        end = Offset(headX, h / 2f)
-    )
-    path.rewind()
-    path.addRoundRect(
-        androidx.compose.ui.geometry.RoundRect(
-            headX - tailLen, 0f, w, h,
-            androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f)
+private fun DrawScope.drawComet(path: Path, w: Float, h: Float, phase: Float, color: Color) {
+    // A 版：整条填充常驻（旧版只画尾段，前段填充直接消失），
+    // 拖尾高光只亮最后 1/4，小光核 + 收进轨道内的光晕，呼吸只变透明度不放大。
+    clipPath(path) {
+        drawRect(color)
+        val tailLen = cometTailLength(w)
+        val headX = (w - h / 2f).coerceAtLeast(w / 2f)
+        if (tailLen > 0f) {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, brighten(color).copy(alpha = 0.55f)),
+                    start = Offset(w - tailLen, h / 2f),
+                    end = Offset(w, h / 2f)
+                ),
+                topLeft = Offset(w - tailLen, 0f),
+                size = Size(tailLen, h)
+            )
+        }
+        val pulse = 0.85f + 0.15f * sin(phase * 2.0 * PI).toFloat()
+        // 光晕半径不超过半个条高，clip 在填充内，不溢出轨道
+        drawCircle(
+            color = brighten(color).copy(alpha = 0.30f * pulse),
+            radius = h * 0.48f, center = Offset(headX, h / 2f)
         )
-    )
-    drawPath(path, brush)
-    // 光核：始终在末端，短进度下也只有一个，不重复绘制
-    drawCircle(color = brighten(color), radius = h * 0.28f, center = Offset(headX, h / 2f))
-    // 相位只做极轻微呼吸，避免高频位移
-    val pulse = 0.85f + 0.15f * sin(phase * 2.0 * PI).toFloat()
-    drawCircle(color = color.copy(alpha = 0.35f * pulse), radius = h * 0.42f, center = Offset(headX, h / 2f))
-    drawCircle(color = brighten(color).copy(alpha = 0.25f * pulse), radius = h * 0.62f, center = Offset(headX, h / 2f))
+        drawCircle(color = brighten(color), radius = h * 0.22f, center = Offset(headX, h / 2f))
+    }
 }
 
 private fun DrawScope.drawShimmer(path: Path, w: Float, h: Float, phase: Float, color: Color) {
@@ -198,32 +204,33 @@ private fun DrawScope.drawShimmer(path: Path, w: Float, h: Float, phase: Float, 
 }
 
 private fun DrawScope.drawLiquid(
-    w: Float, h: Float, phase: Float,
-    bubbles: List<ProgressBubble>, color: Color, path: Path
+    path: Path, w: Float, h: Float, phase: Float,
+    bubbles: List<ProgressBubble>, color: Color
 ) {
+    // A 版：低波幅双层水面，只动水面；颜色回归主题色；
+    // 填充端圆角由 fillPath clip 保证，气泡只留 3 个慢速小泡。
     clipPath(path) {
-        drawRect(color.copy(alpha = 0.85f))
-        // 双层波浪：错相位、波长不同，接缝连续
-        val amplitude = h * 0.22f
+        drawRect(color.copy(alpha = 0.88f))
+        val amplitude = liquidAmplitude(h).coerceAtMost(3.dp.toPx())
         for (layer in 0..1) {
+            val baseY = h * (0.34f + layer * 0.16f)
             val wavePath = Path().apply {
                 val shift = loopPhase(phase + layer * 0.37f) * w
-                moveTo(0f, h / 2f + amplitude * sin(shift / w * 2.0 * PI).toFloat())
+                moveTo(0f, baseY + amplitude * sin(shift / w * 2.0 * PI).toFloat())
                 var x = 0f
                 while (x <= w) {
-                    val y = h / 2f + amplitude * sin((x + shift) / w * 2.0 * PI).toFloat()
+                    val y = baseY + amplitude * sin((x + shift) / w * 2.0 * PI).toFloat()
                     lineTo(x, y)
                     x += w / 24f
                 }
                 lineTo(w, h); lineTo(0f, h); close()
             }
-            drawPath(wavePath, color.copy(alpha = if (layer == 0) 0.45f else 0.25f))
+            drawPath(wavePath, brighten(color).copy(alpha = if (layer == 0) 0.28f else 0.16f))
         }
-        // 气泡：固定池，逐帧计算，不创建 Random
-        bubbles.take((bubbles.size * (w / size.width).coerceIn(0f, 1f)).toInt()).forEach { spec ->
+        bubbles.forEach { spec ->
             val frame = progressBubbleFrame(spec, phase, w, h, 0f) ?: return@forEach
             drawCircle(
-                color = brighten(color).copy(alpha = 0.5f * frame.alpha),
+                color = brighten(color).copy(alpha = 0.45f * frame.alpha),
                 radius = frame.radius, center = Offset(frame.x, frame.y)
             )
         }
@@ -299,20 +306,22 @@ private fun DrawScope.drawSparkle(path: Path, w: Float, h: Float, phase: Float, 
     }
 }
 
-private fun DrawScope.drawSegment(path: Path, w: Float, h: Float, phase: Float, color: Color) {
+private fun DrawScope.drawSegment(
+    path: Path, fillW: Float, trackW: Float, h: Float, color: Color, trackColor: Color
+) {
+    // A 版：连续条 + 细刻度。刻度按整条轨道等分，只切分不打断填充，
+    // 端点完整，不再有 12 段药丸和半段整格变浅。
     clipPath(path) {
-        val segments = 12
-        val gap = (h * 0.35f).coerceAtLeast(1.5f)
-        val segW = ((w - gap * (segments - 1)) / segments).coerceAtLeast(1f)
-        for (i in 0 until segments) {
-            val x = i * (segW + gap)
-            if (x >= w) break
-            drawRoundRect(
-                color = color.copy(alpha = segmentAlpha(phase, i, segments)),
-                topLeft = Offset(x, 0f),
-                size = Size(segW.coerceAtMost(w - x), h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2f, h / 2f)
-            )
+        drawRect(color)
+        val tickW = 1.dp.toPx().coerceAtMost(h * 0.2f)
+        segmentTickXs(trackW).forEach { x ->
+            if (x < fillW) {
+                drawRect(
+                    color = trackColor.copy(alpha = 0.65f),
+                    topLeft = Offset(x - tickW / 2f, 0f),
+                    size = Size(tickW, h)
+                )
+            }
         }
     }
 }
