@@ -23,9 +23,9 @@ class SettingsWaterCupPreviewTest {
         assertTrue(block.contains("MultiColor.WaterFill"))
         assertTrue(block.contains("MultiColor.WaterSurface"))
         assertTrue(block.contains("MultiColor.WaterOutline"))
-        // 气泡与动效跟随用户设置，与首页一致
+        // 气泡跟随设置、动效只跑选中杯（未选中静态防切换卡顿）
         assertTrue(block.contains("bubbleLevel = settings.waterBubbles"))
-        assertTrue(block.contains("animationEnabled = settings.waterCupAnimation"))
+        assertTrue(block.contains("animationEnabled = settings.waterCupAnimation && selected"))
         assertFalse(block.contains("bubbleLevel = 0"))
     }
 }

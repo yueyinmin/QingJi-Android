@@ -2,7 +2,6 @@ package com.qingji.app.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -38,7 +37,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
-import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -125,13 +123,19 @@ fun WaterCup(
     // ---------- 气泡对象池：bubbleLevel 变化才重建 ----------
     val bubbleSpecs = remember(bubbleLevel) { buildBubbleSpecs(bubbleLevel) }
 
+    // ---------- 可见性闸门：离页/离屏/退后台停一切循环动效 ----------
+    // 切 Tab（生命周期降到 STARTED）、滚出屏幕、退后台都不再逐帧绘制；
+    // 回到可见处从冻结相位续跑。设置页预览只让选中杯子传 animationEnabled=true，
+    // 未选中静态，避免两只杯子同时跑波浪抢帧。
+    val (waveActive, visibilityModifier) = rememberAnimationActive(animationEnabled)
+
     // ---------- 水位弹簧（P1） ----------
     // levelReady：首帧 snap 落在当前水位，避免切 Tab 回来从 0 涨一遍。
     var levelReady by remember { mutableStateOf(false) }
     // 只持有 State 本体，水位值在 Canvas 绘制阶段读取，避免逐帧重组整个组件。
     val levelRawState = animateFloatAsState(
         targetValue = safe,
-        animationSpec = if (!animationEnabled || !levelReady) {
+        animationSpec = if (!waveActive || !levelReady) {
             snap()
         } else {
             spring(
@@ -149,7 +153,7 @@ fun WaterCup(
     LaunchedEffect(safe) {
         if (safe != lastTarget) {
             lastTarget = safe
-            if (animationEnabled) {
+            if (waveActive) {
                 pulse.snapTo(1f)
                 pulse.animateTo(0f, tween(durationMillis = 1100, easing = FastOutSlowInEasing))
             } else {
@@ -172,45 +176,27 @@ fun WaterCup(
     // 两层波浪每周期都平移整数个波长、气泡速度为整数倍，
     // 因此 snap 回 0 时首尾视觉完全一致，无缝衔接（不用 Reverse 掩盖）。
     val wavePhase = remember { Animatable(0f) }
-    // 波浪在当前界面常驻流动；离开界面时组合销毁自然停止，
-    // App 退到后台（生命周期非 RESUMED）也暂停，不空转耗电。
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var resumed by remember {
-        mutableStateOf(
-            lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-        )
-    }
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> resumed = true
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> resumed = false
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val waveActive = animationEnabled && resumed
     LaunchedEffect(waveActive) {
         if (waveActive) {
-            while (isActive) {
-                // 暂停后从冻结相位续跑到 1，不跳回起点；归零靠整数周期保证无缝。
-                val remaining = (1f - wavePhase.value).coerceIn(0f, 1f)
-                wavePhase.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(
-                        durationMillis = (2800 * remaining).toInt().coerceAtLeast(1),
-                        easing = LinearEasing
-                    )
-                )
-                wavePhase.snapTo(0f)
-            }
+            // 约 30fps 封顶推进相位：慢速波浪不跟 90/120Hz 逐帧重绘整个 Canvas。
+            runCappedPhaseLoop(
+                periodMillis = 2800L,
+                currentPhase = { wavePhase.value },
+                setPhase = { wavePhase.snapTo(it) }
+            )
         } else {
             wavePhase.stop()
         }
     }
+
+    // ---------- 绘制 Path 复用：逐帧只 rewind 重建，不再每帧新建 6 个 Path ----------
+    val cupPath = remember { Path() }
+    val waterClipPath = remember { Path() }
+    val backWavePath = remember { Path() }
+    val frontWavePath = remember { Path() }
+    val surfaceWavePath = remember { Path() }
+    val wallPath = remember { Path() }
+    val pointerPath = remember { Path() }
 
     // ---------- 点击反馈：按压缩放 + 触觉 ----------
     val interactionSource = remember { MutableInteractionSource() }
@@ -226,6 +212,7 @@ fun WaterCup(
 
     Canvas(
         modifier = modifier
+            .then(visibilityModifier)
             .graphicsLayer {
                 scaleX = pressScaleState.value
                 scaleY = pressScaleState.value
@@ -255,7 +242,8 @@ fun WaterCup(
 
         // 杯身：梯形斜收（底宽 0.68×顶宽）或直筒上下同宽，杯底圆角。
         val r = g.cornerRadius
-        val cupPath = Path().apply {
+        cupPath.rewind()
+        cupPath.apply {
             moveTo(g.centerX - g.topHalf, g.top)
             lineTo(g.centerX + g.topHalf, g.top)
             lineTo(g.centerX + g.bottomHalf, g.bottom - r)
@@ -269,7 +257,8 @@ fun WaterCup(
         val innerBottomHalf = g.bottomHalf - g.waterInset
         val innerBottom = g.bottom - g.waterInset * 0.8f
         val innerR = (r - g.waterInset * 0.5f).coerceAtLeast(2.dp.toPx())
-        val waterClipPath = Path().apply {
+        waterClipPath.rewind()
+        waterClipPath.apply {
             moveTo(g.centerX - innerTopHalf, g.top)
             lineTo(g.centerX + innerTopHalf, g.top)
             lineTo(g.centerX + innerBottomHalf, innerBottom - innerR)
@@ -289,8 +278,8 @@ fun WaterCup(
         val backWaveLen = g.waveLen * BACK_WAVE_LEN_RATIO
         val backShift = waveShift(phase, backWaveLen, BACK_WAVE_CYCLES_PER_LOOP, BACK_WAVE_OFFSET_CYCLES)
 
-        fun wavePath(yTop: Float, amplitude: Float, sh: Float, len: Float, closeBottom: Boolean): Path {
-            val p = Path()
+        fun wavePath(target: Path, yTop: Float, amplitude: Float, sh: Float, len: Float, closeBottom: Boolean): Path {
+            val p = target.apply { rewind() }
             val n = 24
             // 水面宽度按所在高度的杯宽（梯形越低越窄），不超出斜壁。
             val halfAtSurface = (cupHalfAt(g, yTop) - g.waterInset).coerceAtLeast(1f)
@@ -311,12 +300,12 @@ fun WaterCup(
         clipPath(waterClipPath) {
             if (levelSafe > 0.02f) {
                 drawPath(
-                    wavePath(waterTop - 2.5.dp.toPx(), amp * 1.15f, backShift, backWaveLen, true),
+                    wavePath(backWavePath, waterTop - 2.5.dp.toPx(), amp * 1.15f, backShift, backWaveLen, true),
                     waterFill.copy(alpha = 0.5f)
                 )
                 // 水体纵向渐变：水面浅、杯底深，不同水位深浅自然过渡。
                 drawPath(
-                    wavePath(waterTop, amp, shift, g.waveLen, true),
+                    wavePath(frontWavePath, waterTop, amp, shift, g.waveLen, true),
                     brush = Brush.verticalGradient(
                         colors = listOf(surface.copy(alpha = 0.72f), waterFill, waterFill.copy(alpha = 0.94f)),
                         startY = waterTop,
@@ -324,7 +313,7 @@ fun WaterCup(
                     )
                 )
                 drawPath(
-                    wavePath(waterTop, amp, shift, g.waveLen, false),
+                    wavePath(surfaceWavePath, waterTop, amp, shift, g.waveLen, false),
                     surface,
                     style = Stroke(width = g.stroke)
                 )
@@ -395,7 +384,8 @@ fun WaterCup(
             size = Size(g.topHalf * 2, g.mouth),
             style = Stroke(width = g.stroke)
         )
-        val wallPath = Path().apply {
+        wallPath.rewind()
+        wallPath.apply {
             moveTo(g.centerX - g.topHalf, g.top)
             lineTo(g.centerX - g.bottomHalf, g.bottom - r)
             quadraticBezierTo(g.centerX - g.bottomHalf, g.bottom, g.centerX - g.bottomHalf + r, g.bottom)
@@ -410,7 +400,7 @@ fun WaterCup(
         // 满水时胶囊上探盖住杯口，与竞品 100% 一致，所以不裁进杯身。
         val percent = percentLayout
         if (percent != null) {
-            val bob = if (animationEnabled) percentBobPx(phase, 1.2.dp.toPx()) else 0f
+            val bob = if (waveActive) percentBobPx(phase, 1.2.dp.toPx()) else 0f
             val capsule = percentCapsule(
                 g, levelSafe,
                 percent.layout.size.width.toFloat(),
@@ -423,7 +413,8 @@ fun WaterCup(
             val capsuleFill = Color.White.copy(alpha = 0.88f)
             val capsuleStroke = surface.copy(alpha = 0.85f)
             // 小尖角：胶囊底边中心向下的小三角，尖端指向水面。
-            val pointerPath = Path().apply {
+            pointerPath.rewind()
+            pointerPath.apply {
                 moveTo(g.centerX - 5.dp.toPx(), topY + capsule.height - 1.dp.toPx())
                 lineTo(g.centerX + 5.dp.toPx(), topY + capsule.height - 1.dp.toPx())
                 lineTo(g.centerX, topY + capsule.height + capsule.pointerHeight)

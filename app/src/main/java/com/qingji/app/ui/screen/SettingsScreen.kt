@@ -633,7 +633,7 @@ fun SettingsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 // 与首页 WaterCup 同参数：70×216 同宽高比等比缩小，
-                                // 固定水蓝语义色（不跟主题绿），气泡/动效跟随用户设置，
+                                // 固定水蓝语义色（不跟主题绿），气泡跟随设置、动效只跑选中那只（未选中静态，切换不抢帧），
                                 // 避免小预览压扁、无气泡、配色不同而与首页不是一个杯子。
                                 com.qingji.app.ui.components.WaterCup(
                                     ratio = 0.65f, bubbleLevel = settings.waterBubbles,
@@ -642,7 +642,7 @@ fun SettingsScreen(
                                     surfaceColor = com.qingji.app.ui.theme.MultiColor.WaterSurface,
                                     outlineColor = com.qingji.app.ui.theme.MultiColor.WaterOutline,
                                     bubbleTint = com.qingji.app.ui.theme.MultiColor.WaterSurface.copy(alpha = 0.9f),
-                                    animationEnabled = settings.waterCupAnimation, style = style
+                                    animationEnabled = settings.waterCupAnimation && selected, style = style
                                 )
                                 Text(
                                     (if (selected) "✓ " else "") + s(style.label),

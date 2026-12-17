@@ -2,7 +2,6 @@ package com.qingji.app.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -13,13 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -32,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -61,10 +53,13 @@ fun StyledProgressBar(
     /** 进度值补间：默认关，由调用方（如首页 kcal 进度条）自行控制动画。 */
     animateProgress: Boolean = false
 ) {
+    // 可见性闸门：离页（切 Tab 生命周期降级）/滚出屏幕/退后台都停循环，
+    // 回到可见处从冻结相位续跑。与水杯共用同一套判断。
+    val (animationActive, visibilityModifier) = rememberAnimationActive(animationEnabled)
     val target = safeProgress(progress)
     val shown by animateFloatAsState(
         targetValue = target,
-        animationSpec = if (animateProgress && animationEnabled) {
+        animationSpec = if (animateProgress && animationActive) {
             tween(400, easing = FastOutSlowInEasing)
         } else snap(),
         label = "styledProgressValue"
@@ -72,29 +67,22 @@ fun StyledProgressBar(
     val safe = safeProgress(shown)
 
     // ---------- 统一无限相位：单一 Animatable owner ----------
-    // 当前页可见才动画：离屏（ON_PAUSE）/退后台暂停，回来恢复
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumed by remember { mutableStateOf(true) }
-    DisposableEffect(lifecycleOwner) {
-        val obs = LifecycleEventObserver { _, e ->
-            resumed = e == Lifecycle.Event.ON_RESUME || e == Lifecycle.Event.ON_START
-            if (e == Lifecycle.Event.ON_PAUSE || e == Lifecycle.Event.ON_STOP) resumed = false
-        }
-        lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-    }
     // 分段 A 版是静态连续条+刻度，和简洁细条一样不启动循环
     val animatedStyles = style != ProgressBarStyle.SIMPLE && style != ProgressBarStyle.SEGMENT
-    val needLoop = animationEnabled && resumed && animatedStyles && safe > 0f
+    val needLoop = animationActive && animatedStyles && safe > 0f
     val phaseAnim = remember { Animatable(0f) }
-    LaunchedEffect(style, needLoop) {
-        phaseAnim.stop()
-        phaseAnim.snapTo(0f)
+    // 只在换样式时复位相位；离页/离屏暂停再回来不跳回起点。
+    LaunchedEffect(style) { phaseAnim.snapTo(0f) }
+    LaunchedEffect(needLoop) {
         if (needLoop) {
-            while (isActive) {
-                phaseAnim.animateTo(1f, tween(2800, easing = LinearEasing))
-                phaseAnim.snapTo(0f)
-                    }
+            // 约 30fps 封顶：慢速特效不跟高刷新率逐帧重绘。
+            runCappedPhaseLoop(
+                periodMillis = 2800L,
+                currentPhase = { phaseAnim.value },
+                setPhase = { phaseAnim.snapTo(it) }
+            )
+        } else {
+            phaseAnim.stop()
         }
     }
 
@@ -112,7 +100,7 @@ fun StyledProgressBar(
     // 默认 fillMaxWidth+barHeight 兜底「调用方未指定尺寸」；调用方 modifier 放链尾
     // （Compose 链尾=外层，约束优先），设置页预览传 height(10.dp).fillMaxWidth(0.42f)，
     // 会盖掉默认值，保持 0.42 宽 / 10dp 高不变。
-    Canvas(Modifier.fillMaxWidth().height(barHeight).then(modifier)) {
+    Canvas(Modifier.fillMaxWidth().height(barHeight).then(visibilityModifier).then(modifier)) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
@@ -148,7 +136,7 @@ fun StyledProgressBar(
             ProgressBarStyle.SIMPLE -> drawPath(fillPath, color)
             ProgressBarStyle.COMET -> drawComet(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.SHIMMER -> drawShimmer(fillPath, fw, h, phaseAnim.value, color)
-            ProgressBarStyle.LIQUID -> drawLiquid(fillPath, fw, h, phaseAnim.value, bubbles, color)
+            ProgressBarStyle.LIQUID -> drawLiquid(fillPath, fw, h, phaseAnim.value, bubbles, color, wavePath)
             ProgressBarStyle.STRIPE -> drawStripe(fillPath, fw, h, phaseAnim.value, color, stripePath)
             ProgressBarStyle.AURORA -> drawAurora(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.PULSE -> drawPulse(fw, h, phaseAnim.value, color, wavePath)
@@ -205,7 +193,7 @@ private fun DrawScope.drawShimmer(path: Path, w: Float, h: Float, phase: Float, 
 
 private fun DrawScope.drawLiquid(
     path: Path, w: Float, h: Float, phase: Float,
-    bubbles: List<ProgressBubble>, color: Color
+    bubbles: List<ProgressBubble>, color: Color, reusableWave: Path
 ) {
     // A 版：低波幅双层水面，只动水面；颜色回归主题色；
     // 填充端圆角由 fillPath clip 保证，气泡只留 3 个慢速小泡。
@@ -214,7 +202,7 @@ private fun DrawScope.drawLiquid(
         val amplitude = liquidAmplitude(h).coerceAtMost(3.dp.toPx())
         for (layer in 0..1) {
             val baseY = h * (0.34f + layer * 0.16f)
-            val wavePath = Path().apply {
+            val wavePath = reusableWave.apply { rewind()
                 val shift = loopPhase(phase + layer * 0.37f) * w
                 moveTo(0f, baseY + amplitude * sin(shift / w * 2.0 * PI).toFloat())
                 // 固定步数而非 while 累加：填充只有 1px 时步长极小，
