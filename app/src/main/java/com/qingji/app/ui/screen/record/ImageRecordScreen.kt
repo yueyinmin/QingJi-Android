@@ -787,6 +787,7 @@ fun ImageRecordScreen(
                                 Switch(checked = draftSettings.deep,
                                     onCheckedChange = { draftSettings = draftSettings.copy(deep = it) })
                             }
+                            Spacer(Modifier.height(16.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 listOf("不吃配菜", "已过水", "少饭").forEach { word ->
                                     RecSettingChip(
@@ -800,6 +801,7 @@ fun ImageRecordScreen(
                                     }
                                 }
                             }
+                        }
                     }
 
                     // 历史抽屉：已保存餐食照片，只选不删（删照片去对应记录，免得记录缺图）。
