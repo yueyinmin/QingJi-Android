@@ -51,7 +51,8 @@ object ModelEndpointMapper {
             // V6.1：验证时间来自真实实测，不再恒为 0（恒 0 等于永远「未验证」）
             verifiedAt = capabilities.verifiedAt
         ),
-        hasKey = hasKey
+        hasKey = hasKey,
+        speechModel = config.speechModel
     )
 
     /** 视觉能力没测过时，明确告诉调用方「要先去测」，而不是静默降级。 */

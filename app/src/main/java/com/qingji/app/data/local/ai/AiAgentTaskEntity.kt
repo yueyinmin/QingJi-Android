@@ -146,4 +146,84 @@ interface AiAgentTaskDao {
 
     @Query("DELETE FROM ai_agent_task")
     suspend fun clearAll(): Int
+
+    // ---------- QJ-DEEP-AUDIT-REPAIR-V1 · DAO 层原子状态转换 ----------
+    // 终态集合写成常量字符串，Room 的 @Query 只接受编译期常量。
+
+    /**
+     * 非终态才把任务收尾成 [toStatus]。返回影响行数：1 = 抢到状态转换，0 = 任务不存在或已终态。
+     * 终态：COMPLETED / FAILED / CANCELLED / INTERRUPTED；WAITING_CONFIRMATION 视为非终态，
+     * 因为用户拒绝/执行失败提案时仍要回写任务。
+     */
+    @Query(
+        """
+        UPDATE ai_agent_task
+        SET status = :toStatus, errorCode = :code, updatedAt = :now
+        WHERE id = :taskId
+          AND status NOT IN ('COMPLETED','FAILED','CANCELLED','INTERRUPTED')
+        """
+    )
+    suspend fun finishIfNonTerminal(
+        taskId: String,
+        toStatus: String,
+        code: String,
+        now: Long
+    ): Int
+
+    /**
+     * CAS 整行更新：仅当库中当前状态仍等于 [expectedStatus] 时写入，返回影响行数。
+     * 用于 onEvent 的"读-算-写"链路：写回时发现状态已被并发改动就放弃本次事件，
+     * 迟到事件不会覆盖新状态（0 行受影响）。
+     */
+    @Query(
+        """
+        UPDATE ai_agent_task
+        SET status = :status,
+            toolsExecuted = :toolsExecuted,
+            lastStep = :lastStep,
+            proposalId = :proposalId,
+            errorCode = :errorCode,
+            updatedAt = :updatedAt
+        WHERE id = :id AND status = :expectedStatus
+        """
+    )
+    suspend fun updateIfStatus(
+        id: String,
+        expectedStatus: String,
+        status: String,
+        toolsExecuted: Int,
+        lastStep: String,
+        proposalId: String,
+        errorCode: String,
+        updatedAt: Long
+    ): Int
+
+    /** 仅在 RUNNING 时推进进度与工具计数，终态/等待确认的迟到事件不会写入。 */
+    @Query(
+        """
+        UPDATE ai_agent_task
+        SET toolsExecuted = toolsExecuted + 1,
+            lastStep = :step,
+            updatedAt = :now
+        WHERE id = :taskId AND status = 'RUNNING'
+        """
+    )
+    suspend fun incrementToolCallCountIfRunning(taskId: String, step: String, now: Long): Int
+
+    /** RUNNING 状态下更新最后一步（不增工具计数），供普通事件使用。 */
+    @Query(
+        """
+        UPDATE ai_agent_task
+        SET lastStep = :step, updatedAt = :now
+        WHERE id = :taskId AND status = 'RUNNING'
+        """
+    )
+    suspend fun updateProgressIfRunning(taskId: String, step: String, now: Long): Int
+
+    /**
+     * 同一用户消息并发 start 的原子占位：靠 userMessageId 唯一索引 + INSERT OR IGNORE，
+     * 返回 1 表示本调用创建了任务，0 表示别人已先创建（调用方回读现有行）。
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(task: AiAgentTaskEntity): Long
 }

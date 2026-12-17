@@ -84,6 +84,46 @@ class AgentTaskIsolationTest {
             stale.forEach { rows.remove(it) }
             return stale.size
         }
+
+        override suspend fun finishIfNonTerminal(taskId: String, toStatus: String, code: String, now: Long): Int {
+            val t = rows[taskId] ?: return 0
+            if (t.status in setOf(
+                    com.qingji.app.data.local.ai.AgentTaskStatus.COMPLETED,
+                    com.qingji.app.data.local.ai.AgentTaskStatus.FAILED,
+                    com.qingji.app.data.local.ai.AgentTaskStatus.CANCELLED,
+                    com.qingji.app.data.local.ai.AgentTaskStatus.INTERRUPTED
+                )
+            ) return 0
+            rows[taskId] = t.copy(status = toStatus, errorCode = code, updatedAt = now)
+            return 1
+        }
+        override suspend fun updateIfStatus(
+            id: String, expectedStatus: String, status: String, toolsExecuted: Int,
+            lastStep: String, proposalId: String, errorCode: String, updatedAt: Long
+        ): Int {
+            val t = rows[id] ?: return 0
+            if (t.status != expectedStatus) return 0
+            rows[id] = t.copy(status = status, toolsExecuted = toolsExecuted, lastStep = lastStep,
+                proposalId = proposalId, errorCode = errorCode, updatedAt = updatedAt)
+            return 1
+        }
+        override suspend fun incrementToolCallCountIfRunning(taskId: String, step: String, now: Long): Int {
+            val t = rows[taskId] ?: return 0
+            if (t.status != com.qingji.app.data.local.ai.AgentTaskStatus.RUNNING) return 0
+            rows[taskId] = t.copy(toolsExecuted = t.toolsExecuted + 1, lastStep = step, updatedAt = now)
+            return 1
+        }
+        override suspend fun updateProgressIfRunning(taskId: String, step: String, now: Long): Int {
+            val t = rows[taskId] ?: return 0
+            if (t.status != com.qingji.app.data.local.ai.AgentTaskStatus.RUNNING) return 0
+            rows[taskId] = t.copy(lastStep = step, updatedAt = now)
+            return 1
+        }
+        override suspend fun insertIfAbsent(task: AiAgentTaskEntity): Long {
+            if (rows.values.any { it.userMessageId == task.userMessageId }) return -1L
+            rows[task.id] = task
+            return 1L
+        }
     }
 
     private var now = 1_000L

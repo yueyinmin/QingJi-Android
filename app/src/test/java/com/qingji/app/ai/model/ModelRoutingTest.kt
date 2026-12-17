@@ -116,14 +116,15 @@ class ModelRoutingTest {
     @Test
     fun `能力验证结果可以持久化并读回`() {
         val store = ModelCapabilityStore(ApplicationProvider.getApplicationContext())
+        val cfg = config(id = 7)
         store.clear(7)
 
         val caps = ModelCapabilities(text = true, streaming = true, toolCalling = true)
             .withState(ModelRequirement.STREAMING, CapabilityState.SUPPORTED)
             .withState(ModelRequirement.TOOL_CALLING, CapabilityState.SUPPORTED)
 
-        store.save(7, caps)
-        val loaded = store.load(7)
+        store.save(cfg, caps)
+        val loaded = store.load(cfg)
         assertNotNull("必须真的落盘，重启后不能又变回未验证", loaded)
         assertEquals(CapabilityState.SUPPORTED, loaded!!.stateOf(ModelRequirement.TOOL_CALLING))
         assertTrue(loaded.verifiedAt > 0L)
@@ -145,11 +146,12 @@ class ModelRoutingTest {
         val store = ModelCapabilityStore(ApplicationProvider.getApplicationContext())
         store.clear(11)
         val gateway = ModelGateway(store)
-        val endpoint = ModelEndpointMapper.from(config(id = 11), caps(tools = false), hasKey = true)
+        val cfg = config(id = 11)
+        val endpoint = ModelEndpointMapper.from(cfg, caps(tools = false), hasKey = true)
 
         gateway.reportSuccess(endpoint, ModelGateway.HEALTH_CHAT)
 
-        val saved = store.load(11)
+        val saved = store.load(cfg)
         assertEquals(CapabilityState.SUPPORTED, saved!!.stateOf(ModelRequirement.TOOL_CALLING))
         assertEquals(CapabilityState.SUPPORTED, saved.stateOf(ModelRequirement.STREAMING))
         store.clear(11)

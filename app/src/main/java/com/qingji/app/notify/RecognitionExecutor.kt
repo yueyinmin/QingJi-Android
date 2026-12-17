@@ -53,6 +53,14 @@ object RecognitionExecutor {
     private val queueMutex = Mutex()
     private val jobs = mutableMapOf<String, Job>()
 
+    /**
+     * V4 测试可注入的仓库工厂：生产恒为 [QingJiRepository] 默认构造；
+     * 单测用它接入内存 Room / MockWebServer 的 Provider 与 Key Reader，
+     * 以便走完整的「提交 → 执行 → 取消 → 写库」生产链路。
+     */
+    @Volatile
+    internal var repositoryFactory: (Context) -> QingJiRepository = { QingJiRepository(it) }
+
     /** 提交/重试后调用：任务已落库 QUEUED，这里只负责排队执行。重复调用不双跑。 */
     fun submit(context: Context, taskId: String) {
         val app = context.applicationContext
@@ -81,7 +89,7 @@ object RecognitionExecutor {
     fun cancel(context: Context, taskId: String) {
         val app = context.applicationContext
         scope.launch {
-            runCatching { QingJiRepository(app).recognitionTasks.cancelTask(taskId) }
+            runCatching { repositoryFactory(app).recognitionTasks.cancelTask(taskId) }
                 .onFailure {
                     AppErrorLog.record("识别任务", "取消落库失败 taskId=$taskId stage=cancel", it)
                 }
@@ -91,7 +99,7 @@ object RecognitionExecutor {
     }
 
     private suspend fun execute(app: Context, taskId: String) {
-        val tasks = QingJiRepository(app).recognitionTasks
+        val tasks = repositoryFactory(app).recognitionTasks
         val queued = tasks.taskById(taskId) ?: return
         if (!tasks.claimTask(taskId, queued.generation)) return
         val task = tasks.taskById(taskId) ?: return
@@ -104,7 +112,7 @@ object RecognitionExecutor {
      * 被系统停止时不标失败，租约过期后可重新认领。
      */
     internal suspend fun executeClaimed(app: Context, task: RecognitionTaskEntity) {
-        val repo = QingJiRepository(app)
+        val repo = repositoryFactory(app)
         val tasks = repo.recognitionTasks
         val taskId = task.id
         val generation = task.generation

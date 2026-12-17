@@ -42,8 +42,15 @@ enum class ModelRequirement {
     /** 需要结构化 JSON 输出 */
     JSON_OUTPUT,
 
-    /** 需要读图片 */
-    IMAGE_INPUT
+    /** 需要读图片（单图或更多） */
+    IMAGE_INPUT,
+
+    /**
+     * 一次请求需要读多张图片。
+     * 与 [IMAGE_INPUT] 严格分开：单图能力不能推出多图能力，多图任务必须显式满足本项。
+     * 未验证时是 UNKNOWN（可试但排后、不算支持），只有显式 UNSUPPORTED 才会被路由排除。
+     */
+    MULTI_IMAGE_INPUT
 }
 
 /**
@@ -60,7 +67,9 @@ data class ModelCapabilities(
     val imageInput: Boolean = false,
     val verifiedAt: Long = 0L,
     /** 明确的逐项状态；缺省时按 boolean + verifiedAt 推导。 */
-    val states: Map<ModelRequirement, CapabilityState> = emptyMap()
+    val states: Map<ModelRequirement, CapabilityState> = emptyMap(),
+    /** 多图输入声明；默认 false = 未声明（UNKNOWN），不等于确认不支持。 */
+    val multiImageInput: Boolean = false
 ) {
     /** 只声明「不确定」：用于从没测过的配置，宁可降级也不要假装能用。 */
     fun isVerified(): Boolean = verifiedAt > 0L
@@ -68,6 +77,11 @@ data class ModelCapabilities(
     /** 显式状态优先；没有显式状态时，未验证的 false 一律是 UNKNOWN，不是 UNSUPPORTED。 */
     fun stateOf(requirement: ModelRequirement): CapabilityState {
         states[requirement]?.let { return it }
+        // V3：多图能力不做推断——只有显式状态/声明才算结论。
+        // 其它能力已验证过（verifiedAt > 0）也不能把多图判成 UNSUPPORTED，更不能由 IMAGE_INPUT 推出支持。
+        if (requirement == ModelRequirement.MULTI_IMAGE_INPUT) {
+            return if (declares(requirement)) CapabilityState.SUPPORTED else CapabilityState.UNKNOWN
+        }
         if (declares(requirement)) return CapabilityState.SUPPORTED
         return if (isVerified()) CapabilityState.UNSUPPORTED else CapabilityState.UNKNOWN
     }
@@ -82,6 +96,7 @@ data class ModelCapabilities(
         ModelRequirement.TOOL_CALLING -> toolCalling
         ModelRequirement.JSON_OUTPUT -> jsonOutput
         ModelRequirement.IMAGE_INPUT -> imageInput
+        ModelRequirement.MULTI_IMAGE_INPUT -> multiImageInput
     }
 
     fun withState(requirement: ModelRequirement, state: CapabilityState): ModelCapabilities =
@@ -118,11 +133,15 @@ data class ModelEndpoint(
     val priority: Int,
     val capabilities: ModelCapabilities,
     /** 是否已填写 API Key。与 enabled 分开：开关是用户意愿，Key 是可用条件。 */
-    val hasKey: Boolean = false
+    val hasKey: Boolean = false,
+    /** V4：参与能力持久化指纹（与 Provider 内部 cacheKey 同字段）。 */
+    val speechModel: String = ""
 ) {
-    /** 该端点能不能承担这次任务（视觉任务要用 visionModel）。 */
+    /** 该端点能不能承担这次任务（视觉/多图任务要用 visionModel）。 */
     fun modelFor(requirements: Set<ModelRequirement>): String =
-        if (ModelRequirement.IMAGE_INPUT in requirements && visionModel.isNotBlank()) {
+        if ((ModelRequirement.IMAGE_INPUT in requirements ||
+                ModelRequirement.MULTI_IMAGE_INPUT in requirements) && visionModel.isNotBlank()
+        ) {
             visionModel
         } else {
             textModel
@@ -238,11 +257,13 @@ class ModelRouter(
             return RouteDecision.Unavailable(RouteUnavailable.MISSING_KEY, "已启用的模型服务都没有填写 API Key")
         }
 
-        // 视觉任务必须有 visionModel，否则「支持图片」是空话
+        // 视觉任务必须有 visionModel，否则「支持图片」是空话（多图任务同理）
+        val needsVisionModel = ModelRequirement.IMAGE_INPUT in requirements ||
+            ModelRequirement.MULTI_IMAGE_INPUT in requirements
         val capable = withKey.filter { endpoint ->
             endpoint.missing(requirements).isEmpty() &&
                 endpoint.temporarilyUnavailable(requirements).isEmpty() &&
-                !(ModelRequirement.IMAGE_INPUT in requirements && endpoint.visionModel.isBlank())
+                !(needsVisionModel && endpoint.visionModel.isBlank())
         }
 
         if (capable.isEmpty()) {
@@ -301,6 +322,7 @@ class ModelRouter(
         ModelRequirement.TOOL_CALLING -> "工具调用"
         ModelRequirement.JSON_OUTPUT -> "JSON 输出"
         ModelRequirement.IMAGE_INPUT -> "图片输入"
+        ModelRequirement.MULTI_IMAGE_INPUT -> "多图输入"
     }
 
     companion object {
