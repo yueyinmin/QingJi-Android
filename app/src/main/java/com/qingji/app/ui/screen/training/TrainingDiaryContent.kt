@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 import java.time.YearMonth
 
 /**
- * 训练日记视图：主按钮 → 月历 → 训练记录 → 每日汇总 → 本月总结 + 明细弹层。
+ * 训练日记视图：月/周切换 → 月历 → 训练记录 → 每日汇总 → 本月总结 + 明细弹层。
  * 日记页「训练日记」胶囊和「我的 → 训练记录」全屏页共用这一块，
  * 全屏页把 showModeSwitch 关掉，避免顶上出现两个切换条。
  */
@@ -117,6 +117,12 @@ fun TrainingDiaryContent(
     onEditSession: () -> Unit,
     /** 2026-11-18：补记一次力量训练（先进补记模式再跳进行中页）。 */
     onBackfill: () -> Unit = {},
+    /**
+     * 日记页把开始/补记收进标题右上角加号下拉，这里不再画两颗整宽按钮，
+     * 传 false；「我的 → 训练记录」全屏页没有日记标题栏，保持默认 true，
+     * 入口不丢。
+     */
+    showStartActions: Boolean = true,
     modifier: Modifier = Modifier,
     /**
      * V2 工单：月份和滚动状态提到调用方（DiaryScreen）。
@@ -231,19 +237,23 @@ fun TrainingDiaryContent(
                 Spacer(Modifier.height(8.dp))
             }
 
-            // 与心情日记共用同一套主按钮 / 三栏统计组件，位置尺寸字号完全一致
-            DiaryPrimaryButton(s("开始训练"), onStartTraining)
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.material3.OutlinedButton(
-                onClick = {
-                    vm.startBackfill()
-                    onBackfill()
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(s("补记一次（昨天忘了记？点这里）"), fontSize = TextSizes.Body)
+            // 开始/补记：日记页在标题右上角加号下拉（showStartActions=false，
+            // 月历直接上移，与心情页主按钮高度接近、切换不跳）；
+            // 全屏训练记录页无标题栏，仍在这里显示两颗按钮。
+            if (showStartActions) {
+                DiaryPrimaryButton(s("开始训练"), onStartTraining)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        vm.startBackfill()
+                        onBackfill()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(s("补记一次（昨天忘了记？点这里）"), fontSize = TextSizes.Body)
+                }
+                Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.height(12.dp))
 
             // 月/周切换（健身日历合并）：日历在上，每日健康汇总在日历下随选日期切换。
             Row(

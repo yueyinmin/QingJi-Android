@@ -24,6 +24,9 @@ class DiaryCalendarOrderTest {
     private val training by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/TrainingDiaryContent.kt")
     }
+    private val diaryScreen by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt")
+    }
     private val mood by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/MoodDiaryContent.kt")
     }
@@ -32,8 +35,14 @@ class DiaryCalendarOrderTest {
     fun `训练日记月历在每日汇总与本月总结之前`() {
         val calendar = training.indexOf("TrainingCalendarCard(")
         assertTrue("训练日记应有月历", calendar >= 0)
-        assertTrue("月历应在开始/补记主按钮之后",
+        assertTrue("全屏页开始/补记按钮仍在月历之前",
             calendar > training.indexOf("补记一次（昨天忘了记？点这里）"))
+        assertTrue("日记页开始/补记收进右上角加号下拉、不再画整宽按钮",
+            diaryScreen.contains("Icons.Filled.Add") &&
+                diaryScreen.contains("showTrainingMenu") &&
+                diaryScreen.contains("trainingVm.startBackfill()") &&
+                diaryScreen.split("showStartActions = false").size - 1 == 2 &&
+                training.contains("if (showStartActions)"))
         assertTrue("月历应在每日汇总之前",
             calendar < training.indexOf("DailyHealthSummaryCard("))
         assertTrue("月历应在本月训练总结之前",

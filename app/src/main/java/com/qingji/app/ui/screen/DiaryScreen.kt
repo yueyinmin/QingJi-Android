@@ -15,8 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,6 +57,8 @@ import com.qingji.app.ui.screen.training.MoodDiaryContent
 import com.qingji.app.ui.screen.training.TrainingDiaryContent
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.viewmodel.DiaryViewModel
 import com.qingji.app.ui.viewmodel.ProgressViewModel
@@ -98,6 +109,7 @@ fun DiaryScreen(
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
+    var showTrainingMenu by remember { mutableStateOf(false) }
 
     // 两个 Tab **共用同一个月份状态**：旧版训练页的月份在外层、心情页自己
     // remember 一份，翻过月再切回来日历会跳到另一月，看起来像换了一整个页面。
@@ -139,7 +151,9 @@ fun DiaryScreen(
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding)) {
             Spacer(Modifier.height(16.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                // 固定标题行高：训练页右上角加号与心情页「清空」高度一致，
+                // 切 Tab 时标题/胶囊不上下跳。
+                modifier = Modifier.fillMaxWidth().height(40.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -149,6 +163,62 @@ fun DiaryScreen(
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
+                // 训练入口收进右上角加号下拉（2026-12-17 mulin）：
+                // 原来「开始训练」整宽大按钮 +「补记一次（昨天忘了记？点这里）」
+                // 两颗按钮占两行、把月历压下去，且与心情页高度不一致导致切换跳动。
+                // 点加号再选开始/补记，动作与原来完全一致；心情页不显示此入口。
+                if (trainingTab) {
+                    Box {
+                        IconButton(
+                            onClick = { showTrainingMenu = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = s("开始训练"),
+                                tint = QingJiGreen,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showTrainingMenu,
+                            onDismissRequest = { showTrainingMenu = false },
+                            containerColor = SurfaceElevated
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(s("开始训练"), fontSize = 14.sp, color = TextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.FitnessCenter,
+                                        contentDescription = null,
+                                        tint = QingJiGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showTrainingMenu = false
+                                    onStartTraining()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(s("补记训练"), fontSize = 14.sp, color = TextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.EditNote,
+                                        contentDescription = null,
+                                        tint = QingJiGreen,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showTrainingMenu = false
+                                    trainingVm.startBackfill()
+                                    onStartTraining()
+                                }
+                            )
+                        }
+                    }
+                }
                 // 清空只对心情日记有意义，放在标题右侧，不占额外一行
                 if (!trainingTab && diaries.isNotEmpty()) {
                     Text(
@@ -210,6 +280,7 @@ fun DiaryScreen(
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
                     onBackfill = onStartTraining,
+                    showStartActions = false,
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
                     scrollState = trainingScrollState,
@@ -272,6 +343,7 @@ fun DiaryScreen(
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
                     onBackfill = onStartTraining,
+                    showStartActions = false,
                     month = diaryMonth,
                     onMonthChange = { diaryMonth = it },
                     scrollState = trainingScrollState,
