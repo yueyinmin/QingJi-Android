@@ -130,6 +130,22 @@ class StyledProgressBarMathTest {
         assertTrue("接近液面应淡出", alpha < 0.3f)
     }
 
+    @Test
+    fun `液体气泡在极窄填充下不闪退`() {
+        // 首页营养素进度很低时填充只有几像素，宽度小于气泡直径；
+        // 旧实现 coerceIn 下限大于上限抛 IllegalArgumentException，
+        // 样式持久化后每次打开首页都会闪退。
+        buildProgressBubbles(3).forEach { spec ->
+            listOf(0f, 0.25f, 0.5f, 0.9f).forEach { phase ->
+                val frame = progressBubbleFrame(spec, phase, width = 1f, height = 18f, fillLeft = 0f)
+                assertTrue(frame != null)
+                assertTrue(frame!!.radius <= 0.5f)
+                assertTrue(frame.x in frame.radius..(1f - frame.radius))
+            }
+        }
+        assertEquals(null, progressBubbleFrame(buildProgressBubbles(1).first(), 0f, Float.NaN, 18f, 0f))
+    }
+
     // ---------- PULSE ----------
     @Test
     fun `双光环相位错开且透明度低`() {

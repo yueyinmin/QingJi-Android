@@ -125,8 +125,12 @@ internal fun progressBubbleFrame(
     height: Float,
     fillLeft: Float
 ): ProgressBubbleFrame? {
-    if (width <= 0f || height <= 0f) return null
-    val radius = height * spec.radiusRatio
+    if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return null
+    // 首页营养素条进度很低时填充只有几像素，宽度可能小于气泡直径。
+    // 此时把半径压到填充宽度的一半以内；否则 coerceIn 的下限大于上限，
+    // 会抛 IllegalArgumentException，样式已持久化后每次进首页都会闪退。
+    val radius = (height * spec.radiusRatio).coerceAtMost(width / 2f)
+    if (radius <= 0f) return null
     val travel = (height - radius).coerceAtLeast(0f)
     if (travel <= 0f) return null
     val cycle = loopPhase(phase * spec.speed.toFloat() + spec.birth)

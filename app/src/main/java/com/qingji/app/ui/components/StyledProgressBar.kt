@@ -217,11 +217,12 @@ private fun DrawScope.drawLiquid(
             val wavePath = Path().apply {
                 val shift = loopPhase(phase + layer * 0.37f) * w
                 moveTo(0f, baseY + amplitude * sin(shift / w * 2.0 * PI).toFloat())
-                var x = 0f
-                while (x <= w) {
+                // 固定步数而非 while 累加：填充只有 1px 时步长极小，
+                // 累加浮点误差也不能让绘制循环失去上界。
+                for (step in 0..24) {
+                    val x = w * step / 24f
                     val y = baseY + amplitude * sin((x + shift) / w * 2.0 * PI).toFloat()
                     lineTo(x, y)
-                    x += w / 24f
                 }
                 lineTo(w, h); lineTo(0f, h); close()
             }
