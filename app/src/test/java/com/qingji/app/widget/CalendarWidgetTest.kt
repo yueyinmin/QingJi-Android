@@ -59,7 +59,7 @@ class CalendarWidgetTest {
             )
         )
         assertEquals(
-            listOf("胸部", "+2"),
+            listOf("胸部", "+3"),
             CalendarWidgetLogic.shortLabels(
                 listOf("胸部训练", "手臂训练"),
                 listOf(ExerciseRecordType.CARDIO, ExerciseRecordType.HIIT)
