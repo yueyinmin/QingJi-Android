@@ -138,6 +138,8 @@ object SettingsKeys {
     val WIDGET_SHOW_WEIGHT = booleanPreferencesKey("widget_show_weight")
     /** AI 识别纠错：每行「AI原名=>用户改后名」，纯文本，不建表 */
     val AI_NAME_CORRECTIONS = stringPreferencesKey("ai_name_corrections")
+    /** 份量校准样本：每行「归一化菜名\tAI克数\t用户克数\tepochDay\t显示名」，只存本机不进备份 */
+    val PORTION_CALIBRATION = stringPreferencesKey("portion_calibration")
     /** 目标模式（引导第 1 问）：lose / gain / keep，影响热量预算与蛋白目标 */
     val GOAL_MODE = stringPreferencesKey("goal_mode")
     /** 轻断食生效周期，逗号分隔 1..7（周一=1），默认全选 */
@@ -264,6 +266,7 @@ data class QingJiSettings(
     val widgetShowMacro: Boolean = true,
     val widgetShowWeight: Boolean = true,
     val aiNameCorrections: String = "",
+    val portionCalibration: String = "",
     val uiLanguage: String = "zh",
     /** 目标模式：lose / gain / keep */
     val goalMode: String = "lose",
@@ -384,6 +387,7 @@ object SettingsStore {
                     widgetShowMacro = p[SettingsKeys.WIDGET_SHOW_MACRO] ?: true,
                     widgetShowWeight = p[SettingsKeys.WIDGET_SHOW_WEIGHT] ?: true,
                     aiNameCorrections = p[SettingsKeys.AI_NAME_CORRECTIONS] ?: "",
+                    portionCalibration = p[SettingsKeys.PORTION_CALIBRATION] ?: "",
                     uiLanguage = p[SettingsKeys.UI_LANGUAGE] ?: "zh",
                     goalMode = p[SettingsKeys.GOAL_MODE] ?: "lose",
                     fastingDays = p[SettingsKeys.FASTING_DAYS] ?: "1,2,3,4,5,6,7",

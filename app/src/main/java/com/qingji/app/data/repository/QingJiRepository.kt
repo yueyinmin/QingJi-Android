@@ -1407,6 +1407,7 @@ class QingJiRepository(
             ) {
                 rememberAiNameCorrections(listOf(payload.aiName.trim() to payload.name.trim()))
             }
+            rememberPortionCalibration(payload)
         }
 
     /** 确认全部待确认候选：同一事务，任一不过闸整批回滚。 */
@@ -1420,6 +1421,7 @@ class QingJiRepository(
             ) {
                 rememberAiNameCorrections(listOf(payload.aiName.trim() to payload.name.trim()))
             }
+            rememberPortionCalibration(payload)
         }
 
     suspend fun addFoodLogs(logs: List<FoodLog>) {
@@ -1790,6 +1792,55 @@ class QingJiRepository(
             SettingsStore.set(context, com.qingji.app.data.prefs.SettingsKeys.AI_NAME_CORRECTIONS, raw)
         } catch (e: Exception) {
             // 记不住纠错不影响这一餐正常保存，静默跳过
+        }
+    }
+
+    /**
+     * 份量校准：用户确认候选卡且最终克数改离卡上建议时，记一条本地样本，
+     * 下次同类菜样本足够时在候选卡上明示校准。只存本机 DataStore，
+     * 不上传、不进备份包；记失败只进可导出日志，不影响这一餐保存。
+     */
+    suspend fun rememberPortionCalibration(
+        payload: com.qingji.app.data.recognition.RecognitionCandidatePayload
+    ) {
+        val finalGrams = payload.grams.toDoubleOrNull() ?: return
+        if (!com.qingji.app.domain.PortionCalibration.shouldRecord(
+                payload.aiGrams, payload.suggestedGrams, finalGrams
+            )
+        ) return
+        try {
+            val raw = SettingsStore.observe(context).first().portionCalibration
+            val updated = com.qingji.app.domain.PortionCalibration.record(
+                raw = raw,
+                dishName = payload.name,
+                aiGrams = payload.aiGrams,
+                suggestedGrams = payload.suggestedGrams,
+                finalGrams = finalGrams,
+                todayEpochDay = com.qingji.app.domain.AppClock.today().toEpochDay()
+            )
+            if (updated != raw) {
+                SettingsStore.set(
+                    context,
+                    com.qingji.app.data.prefs.SettingsKeys.PORTION_CALIBRATION,
+                    updated
+                )
+            }
+        } catch (e: Exception) {
+            com.qingji.app.util.AppErrorLog.record("份量校准", "记校准样本失败 stage=record", e)
+        }
+    }
+
+    /** 清空全部份量校准样本（设置页入口）；失败进可导出日志并向上抛给界面提示。 */
+    suspend fun clearPortionCalibration() {
+        try {
+            SettingsStore.set(
+                context,
+                com.qingji.app.data.prefs.SettingsKeys.PORTION_CALIBRATION,
+                ""
+            )
+        } catch (e: Exception) {
+            com.qingji.app.util.AppErrorLog.record("份量校准", "清空校准样本失败 stage=clear", e)
+            throw e
         }
     }
 

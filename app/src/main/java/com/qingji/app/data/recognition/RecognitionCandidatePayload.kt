@@ -41,7 +41,15 @@ data class RecognitionCandidatePayload(
     val sourceImageIndex: Int = -1,
     val beforeGrams: Double = 0.0,
     val afterGrams: Double = 0.0,
-    val eatenGrams: Double = 0.0
+    val eatenGrams: Double = 0.0,
+    /** AI 原始建议克数（校准前）；0 = 旧数据未知，不记校准样本。 */
+    val aiGrams: Double = 0.0,
+    /** 卡上最初展示的建议克数（校准后或 AI 原始）；用户改离它才记样本。 */
+    val suggestedGrams: Double = 0.0,
+    /** 本卡应用的校准样本数；0 = 未校准。 */
+    val calibrationSamples: Int = 0,
+    /** 本卡应用的校准比例；1.0 = 未校准。 */
+    val calibrationRatio: Double = 1.0
 ) {
     fun toJson(): String = JSONObject().apply {
         put("clientId", clientId)
@@ -73,6 +81,10 @@ data class RecognitionCandidatePayload(
         put("beforeGrams", beforeGrams)
         put("afterGrams", afterGrams)
         put("eatenGrams", eatenGrams)
+        put("aiGrams", aiGrams)
+        put("suggestedGrams", suggestedGrams)
+        put("calibrationSamples", calibrationSamples)
+        put("calibrationRatio", calibrationRatio)
     }.toString()
 
     /**
@@ -165,7 +177,11 @@ data class RecognitionCandidatePayload(
                 sourceImageIndex = o.optInt("sourceImageIndex", -1),
                 beforeGrams = o.optDouble("beforeGrams", 0.0),
                 afterGrams = o.optDouble("afterGrams", 0.0),
-                eatenGrams = o.optDouble("eatenGrams", 0.0)
+                eatenGrams = o.optDouble("eatenGrams", 0.0),
+                aiGrams = o.optDouble("aiGrams", 0.0),
+                suggestedGrams = o.optDouble("suggestedGrams", 0.0),
+                calibrationSamples = o.optInt("calibrationSamples", 0),
+                calibrationRatio = o.optDouble("calibrationRatio", 1.0)
             )
         }
     }

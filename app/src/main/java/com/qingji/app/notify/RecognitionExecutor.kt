@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -166,17 +167,30 @@ object RecognitionExecutor {
             )
             }
             val imageCount = RecognitionImagePaths.decode(task.imagePathsJson).size
+            // 份量校准样本只读本机 DataStore；读不到就按 AI 原始值出卡，不挡识别。
+            val calibrationRaw = runCatching {
+                com.qingji.app.data.prefs.SettingsStore.observe(app).first().portionCalibration
+            }.onFailure {
+                AppErrorLog.record("识别任务", "读份量校准样本失败 taskId=$taskId stage=calibration-read", it)
+            }.getOrDefault("")
             result.fold(
                 onSuccess = { data ->
+                    val todayEpochDay = com.qingji.app.domain.AppClock.today().toEpochDay()
                     val payloads = data.items.map { item ->
+                        // 样本足够才校准：克数与营养等比缩放，AI 原始克数留档可恢复；
+                        // 仍只是候选卡建议，用户确认才写入。
+                        val calibration = if (calibrationRaw.isBlank()) null else
+                            com.qingji.app.domain.PortionCalibration
+                                .calibrationFor(calibrationRaw, item.name, todayEpochDay)
+                        val ratio = calibration?.ratio ?: 1.0
                         RecognitionCandidatePayload(
                             clientId = UUID.randomUUID().toString(),
                             name = item.name,
-                            grams = oneDecimal(item.grams),
-                            kcal = oneDecimal(item.kcal),
-                            proteinG = oneDecimal(item.proteinG),
-                            carbG = oneDecimal(item.carbG),
-                            fatG = oneDecimal(item.fatG),
+                            grams = oneDecimal(item.grams * ratio),
+                            kcal = oneDecimal(item.kcal * ratio),
+                            proteinG = oneDecimal(item.proteinG * ratio),
+                            carbG = oneDecimal(item.carbG * ratio),
+                            fatG = oneDecimal(item.fatG * ratio),
                             confidence = item.confidence,
                             amountText = item.amountText,
                             aiName = item.name,
@@ -185,9 +199,13 @@ object RecognitionExecutor {
                             unit = item.unit,
                             gramsPerUnit = item.gramsPerUnit,
                             sourceImageIndex = item.sourceImageIndex.takeIf { it in 0 until imageCount } ?: -1,
-                            beforeGrams = item.beforeGrams,
-                            afterGrams = item.afterGrams,
-                            eatenGrams = item.eatenGrams
+                            beforeGrams = item.beforeGrams * ratio,
+                            afterGrams = item.afterGrams * ratio,
+                            eatenGrams = item.eatenGrams * ratio,
+                            aiGrams = item.grams,
+                            suggestedGrams = item.grams * ratio,
+                            calibrationSamples = calibration?.sampleCount ?: 0,
+                            calibrationRatio = ratio
                         )
                     }
                     val written = tasks.completeWithCandidates(

@@ -135,7 +135,7 @@ private enum class DialogKind {
     // 具体设置弹层
     PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
-    PROGRESS_STYLE
+    PROGRESS_STYLE, PORTION_CALIBRATION
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -343,7 +343,9 @@ fun SettingsScreen(
             EntryRow(s("数据导入与导出"), s("备份 / 恢复 / 换机迁移 / 缓存"), Icons.Filled.ImportExport, SettingsIconBlue,
                 EntryDest.Page(PageRoute.BACKUP)),
             EntryRow(s("缓存管理"), s("清理临时图片，不影响记录照片"), Icons.Filled.CleaningServices, SettingsIconRed,
-                EntryDest.Dlg(DialogKind.CACHE))
+                EntryDest.Dlg(DialogKind.CACHE)),
+            EntryRow(s("份量校准"), s("AI 估算按你以往修正的份量校准，可查看与清空"), Icons.Filled.MonitorWeight, SettingsIconGreen,
+                EntryDest.Dlg(DialogKind.PORTION_CALIBRATION))
         )
     )
 
@@ -897,6 +899,91 @@ fun SettingsScreen(
                     Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show() },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
+
+            DialogKind.PORTION_CALIBRATION -> {
+                // 份量校准：本地样本聚合展示 + 清空。只存本机，不进备份包。
+                val summaries = com.qingji.app.domain.PortionCalibration.summaries(
+                    settings.portionCalibration,
+                    com.qingji.app.domain.AppClock.today().toEpochDay()
+                )
+                var confirmClear by remember { mutableStateOf(false) }
+                Column(
+                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                        .padding(horizontal = 12.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                                .clickableNoRipple { dialog = null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"),
+                                tint = TextPrimary, modifier = Modifier.size(22.dp))
+                        }
+                        Text(s("份量校准"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = s("你在候选卡上改过份量并确认后，轻记会在本机记下修正；同类菜改过至少两次，下次识别会在候选卡上明示按你的份量校准，可一键恢复 AI 估算。数据只存本机，不上传、不进备份包。"),
+                        fontSize = 13.sp, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    if (summaries.isEmpty()) {
+                        Text(s("还没有校准数据。识别后在候选卡上改份量并确认，改两次同类菜就会开始校准。"),
+                            fontSize = 13.sp, color = TextSecondary)
+                    } else {
+                        SettingsCard {
+                            summaries.forEachIndexed { index, summary ->
+                                if (index > 0) RowDivider()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(summary.displayName, fontSize = 15.sp, color = TextPrimary)
+                                        Text(
+                                            text = s("样本 ") + summary.sampleCount + s(" 条 · 典型修正为 AI 估算的 ") +
+                                                (summary.typicalRatio * 100).toInt() + "%",
+                                            fontSize = 12.sp, color = TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        if (confirmClear) {
+                            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = s("确认清空全部校准数据"),
+                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                    color = com.qingji.app.ui.theme.DangerRed,
+                                    modifier = Modifier.clickableNoRipple {
+                                        vm.clearPortionCalibration(); confirmClear = false
+                                    }.padding(vertical = 8.dp)
+                                )
+                                Text(
+                                    text = s("取消"), fontSize = 14.sp, color = TextSecondary,
+                                    modifier = Modifier.clickableNoRipple { confirmClear = false }
+                                        .padding(vertical = 8.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = s("清空校准数据"),
+                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                color = com.qingji.app.ui.theme.DangerRed,
+                                modifier = Modifier.clickableNoRipple { confirmClear = true }
+                                    .padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(28.dp))
+                }
+            }
 
             DialogKind.GUIDE_LIST -> {
                 // 引导列表页：四项引导归到一列，设置页只留「引导设置」入口。

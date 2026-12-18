@@ -135,7 +135,15 @@ data class EditableItem(
     val sourceImageIndex: Int = -1,
     val beforeGrams: Double = 0.0,
     val afterGrams: Double = 0.0,
-    val eatenGrams: Double = 0.0
+    val eatenGrams: Double = 0.0,
+    /** AI 原始建议克数（份量校准前）；0 = 未知。 */
+    val aiGrams: Double = 0.0,
+    /** 卡上最初展示的建议克数（校准后或 AI 原始）。 */
+    val suggestedGrams: Double = 0.0,
+    /** 本卡应用的份量校准样本数；0 = 未校准。 */
+    val calibrationSamples: Int = 0,
+    /** 本卡应用的份量校准比例；1.0 = 未校准。 */
+    val calibrationRatio: Double = 1.0
 )
 
 fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
@@ -159,7 +167,9 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         sourceImageIndex = it.sourceImageIndex,
         beforeGrams = it.beforeGrams,
         afterGrams = it.afterGrams,
-        eatenGrams = it.eatenGrams
+        eatenGrams = it.eatenGrams,
+        aiGrams = it.grams,
+        suggestedGrams = it.grams
     )
 }
 
@@ -372,6 +382,32 @@ fun EditableItem.withMultiplier(value: Double): EditableItem {
     val base = baseGrams.toDoubleOrNull() ?: return this
     if (base <= 0.0) return this
     return fromBase(PortionRules.scaled(base, value), value)
+}
+
+/**
+ * 一键恢复 AI 原始估算：撤销份量校准，克数与营养按 AI 原始克数等比还原，
+ * 校准标记清除（之后确认时按「改离建议」正常记样本，不会被校准值污染）。
+ */
+fun EditableItem.restoreAiPortion(): EditableItem {
+    if (calibrationSamples <= 0 || aiGrams <= 0.0 || suggestedGrams <= 0.0) return this
+    val factor = aiGrams / suggestedGrams
+    fun scaled(raw: String): String = oneDecimal((raw.toDoubleOrNull() ?: 0.0) * factor)
+    return copy(
+        grams = oneDecimal(aiGrams),
+        kcal = scaled(baseKcal),
+        proteinG = scaled(baseProteinG),
+        carbG = scaled(baseCarbG),
+        fatG = scaled(baseFatG),
+        baseGrams = oneDecimal(aiGrams),
+        baseKcal = scaled(baseKcal),
+        baseProteinG = scaled(baseProteinG),
+        baseCarbG = scaled(baseCarbG),
+        baseFatG = scaled(baseFatG),
+        multiplier = 1.0,
+        suggestedGrams = aiGrams,
+        calibrationSamples = 0,
+        calibrationRatio = 1.0
+    )
 }
 
 /**
@@ -691,6 +727,7 @@ fun EditableFoodList(
             onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase().markFieldEdited("carbG")) },
             onFatChange = { onUpdate(index, item.copy(fatG = it).rebase().markFieldEdited("fatG")) },
             onScale = { onScale(index, it) },
+            onRestoreAiPortion = { onUpdate(index, item.restoreAiPortion().markFieldEdited("grams")) },
             onDelete = { onDelete(index) }
         )
         Spacer(Modifier.height(8.dp))
@@ -721,6 +758,7 @@ private fun EditableFoodRow(
     onCarbChange: (String) -> Unit,
     onFatChange: (String) -> Unit,
     onScale: (Double) -> Unit,
+    onRestoreAiPortion: () -> Unit = {},
     onDelete: () -> Unit
 ) {
     SectionCard(contentPadding = 14.dp) {
@@ -793,6 +831,34 @@ private fun EditableFoodRow(
                         )
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
+            }
+
+            if (item.calibrationSamples > 0 && item.aiGrams > 0.0) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(QingJiGreenLight)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = s("按你以往份量校准（AI 估 ") + fmtNum(oneDecimal(item.aiGrams)) +
+                            s(" 克 → ") + fmtNum(oneDecimal(item.suggestedGrams)) + s(" 克）"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = s("恢复 AI 估算"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QingJiGreenDark,
+                        modifier = Modifier
+                            .clickable(enabled = enabled) { onRestoreAiPortion() }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             Spacer(Modifier.height(10.dp))

@@ -473,6 +473,15 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 清空份量校准样本；失败已在仓储层进可导出日志，这里只给用户提示。 */
+    fun clearPortionCalibration() {
+        viewModelScope.launch {
+            runCatching { repo.clearPortionCalibration() }
+                .onSuccess { toast(com.qingji.app.ui.i18n.sNow("份量校准数据已清空")) }
+                .onFailure { toast(com.qingji.app.ui.i18n.sNow("清空失败，请稍后再试")) }
+        }
+    }
+
     private fun <T> put(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T) {
         viewModelScope.launch { SettingsStore.set(context, key, value) }
     }

@@ -36,7 +36,11 @@ fun RecognitionCandidatePayload.toEditableItem(): EditableItem = EditableItem(
     sourceImageIndex = sourceImageIndex,
     beforeGrams = beforeGrams,
     afterGrams = afterGrams,
-    eatenGrams = eatenGrams
+    eatenGrams = eatenGrams,
+    aiGrams = aiGrams,
+    suggestedGrams = suggestedGrams,
+    calibrationSamples = calibrationSamples,
+    calibrationRatio = calibrationRatio
 )
 
 fun EditableItem.toCandidatePayload(): RecognitionCandidatePayload = RecognitionCandidatePayload(
@@ -68,5 +72,9 @@ fun EditableItem.toCandidatePayload(): RecognitionCandidatePayload = Recognition
     sourceImageIndex = sourceImageIndex,
     beforeGrams = beforeGrams,
     afterGrams = afterGrams,
-    eatenGrams = eatenGrams
+    eatenGrams = eatenGrams,
+    aiGrams = aiGrams,
+    suggestedGrams = suggestedGrams,
+    calibrationSamples = calibrationSamples,
+    calibrationRatio = calibrationRatio
 )
