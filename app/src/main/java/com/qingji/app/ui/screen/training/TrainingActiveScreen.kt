@@ -4,6 +4,7 @@ import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,13 +50,14 @@ import com.qingji.app.data.prefs.WorkoutDraftStore
 import com.qingji.app.domain.ExerciseRecordType
 import com.qingji.app.domain.SessionCalorieCalculator
 import com.qingji.app.domain.TrainingMath
+import com.qingji.app.domain.TrainingQuickChips
+import com.qingji.app.domain.UnifiedExerciseOption
 import com.qingji.app.domain.WorkoutItem
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
 import com.qingji.app.domain.input.TrainingInputRules
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.PageTopBar
-import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.SelfSelectingNumberField
 import com.qingji.app.ui.theme.CardWhite
@@ -103,6 +108,30 @@ fun TrainingActiveScreen(
     var noteText by remember { mutableStateOf("") }
     // 2026-11-18：改时长 / 改补记日期的滚轮弹层
     var showDurationWheel by remember { mutableStateOf(false) }
+    // 快捷胶囊已添加态点按定位：记录每张动作卡在滚动列中的 Y 偏移
+    val pageScrollState = rememberScrollState()
+    val exerciseCardOffsets = remember { mutableMapOf<String, Float>() }
+    // 胶囊与动作库弹层共用同一条添加链路（带上次成绩预填、同名不重复添加）
+    fun addOption(opt: UnifiedExerciseOption) {
+        runCatching {
+            val presetId = opt.presetId
+            if (presetId != null) {
+                val preset = presetList.firstOrNull { it.id == presetId }
+                if (preset != null) {
+                    val base = com.qingji.app.domain.AerobicLibrary.fromPreset(preset)
+                    vm.addExercise(
+                        if (opt.recordType == ExerciseRecordType.CARDIO) base
+                        else base.copy(recordType = opt.recordType.name)
+                    )
+                }
+            } else {
+                val entity = library.firstOrNull { it.uuid == opt.exerciseUuid }
+                if (entity != null) vm.addExercise(entity)
+            }
+        }.onFailure {
+            com.qingji.app.util.AppErrorLog.record("训练快捷胶囊添加动作", it.message, it)
+        }
+    }
     var showDateWheel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -177,7 +206,7 @@ fun TrainingActiveScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScrollState)
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(8.dp))
@@ -268,6 +297,9 @@ fun TrainingActiveScreen(
 
                 d.exercises.forEach { e ->
                     val entity = library.firstOrNull { it.uuid == e.exerciseUuid }
+                    Box(modifier = Modifier.onGloballyPositioned {
+                        exerciseCardOffsets[e.key] = it.positionInParent().y
+                    }) {
                     val type = com.qingji.app.domain.TrainingItemMapper.resolveType(e.recordType, entity)
                     if (type == ExerciseRecordType.STRENGTH) {
                         val met = vm.metForExercise(e.exerciseUuid, entity?.isStretch == true)
@@ -302,10 +334,87 @@ fun TrainingActiveScreen(
                             onRemoveExercise = { vm.removeExercise(e.key) }
                         )
                     }
+                    }
                     Spacer(Modifier.height(8.dp))
                 }
 
-                PrimaryButton(text = s("添加动作"), icon = Icons.Filled.Add, onClick = { showPicker = true })
+                // B 版快捷胶囊：横滑单行替代整宽添加按钮。
+                // 选区注意（mulin 提醒）：胶囊触控高度 ≥48dp；「全部动作」固定在行首
+                // 不进横滑区，不会被挤压截断；横滑手势与点按由 Compose 手势仲裁，
+                // 滑动不误触、点按不被滑走；长名截断但整颗胶囊都是选区。
+                val quickChips = remember(pickerOptions, d.exercises) {
+                    TrainingQuickChips.select(
+                        options = pickerOptions,
+                        addedNames = d.exercises.map { it.name }.toSet(),
+                        addedUuids = d.exercises.map { it.exerciseUuid }.toSet()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                            .background(QingJiGreen)
+                            .clickable { showPicker = true }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(s("全部动作") + " ›", fontSize = TextSizes.Body,
+                            fontWeight = FontWeight.SemiBold, color = CardWhite, maxLines = 1)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState())
+                            .padding(start = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        quickChips.forEach { chip ->
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .widthIn(min = 56.dp)
+                                    .clip(RoundedCornerShape(Dimens.PillCorner))
+                                    .background(
+                                        if (chip.added) DividerColor.copy(alpha = 0.55f)
+                                        else QingJiGreenLight
+                                    )
+                                    .clickable {
+                                        if (chip.added) {
+                                            val target = d.exercises.firstOrNull {
+                                                it.name == chip.option.name ||
+                                                    (chip.option.exerciseUuid != null &&
+                                                        it.exerciseUuid == chip.option.exerciseUuid)
+                                            }
+                                            val offset = target?.let { exerciseCardOffsets[it.key] }
+                                            if (offset != null) {
+                                                scope.launch {
+                                                    pageScrollState.animateScrollTo(
+                                                        offset.toInt().coerceAtLeast(0)
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            addOption(chip.option)
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = (if (chip.added) "✓ " else "+ ") + chip.option.name,
+                                    fontSize = TextSizes.Body,
+                                    color = if (chip.added) TextSecondary else QingJiGreen,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
 
                 SectionCard(contentPadding = Dimens.CardPaddingCompact) {
@@ -342,8 +451,48 @@ fun TrainingActiveScreen(
                         SessionCalorieCalculator.PreviewEntry(met.first, met.second, met.third, e.sets)
                     }
                     val previewKcal = SessionCalorieCalculator.previewSessionTotalKcal(previewEntries, settleWeight)
-                    Text("${d.exercises.size}" + s(" 个动作 · ") + allSets.size + s(" 组 · 训练量 ") + TrainingMath.formatVolume(volume, unit),
-                        fontSize = TextSizes.Body, color = TextPrimary)
+                    // C 版统计三卡：组数/容量/有氧时长只在这里出现一次，不与下方文案重复
+                    val aerobicMin = TrainingQuickChips.aerobicMinutes(
+                        d.exercises.mapNotNull { e ->
+                            val entity = library.firstOrNull { it.uuid == e.exerciseUuid }
+                            val type = com.qingji.app.domain.TrainingItemMapper.resolveType(e.recordType, entity)
+                            if (type == ExerciseRecordType.CARDIO || type == ExerciseRecordType.HIIT) {
+                                when (val item = WorkoutItem.fromJson(e.actualJson)) {
+                                    is WorkoutItem.Cardio -> item.durationSec
+                                    is WorkoutItem.Hiit -> item.durationSec
+                                    else -> 0L
+                                }
+                            } else null
+                        }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(
+                            allSets.size.toString() to s("本次组数"),
+                            TrainingMath.formatVolume(volume, unit) to s("训练容量"),
+                            aerobicMin.toString() to s("有氧时长(分)")
+                        ).forEach { (value, label) ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Dimens.ItemCorner))
+                                    .background(QingJiGreenLight)
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                    color = TextPrimary, maxLines = 1, softWrap = false)
+                                Spacer(Modifier.height(2.dp))
+                                Text(label, fontSize = TextSizes.Tiny, color = TextSecondary,
+                                    maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("${d.exercises.size}" + s(" 个动作"),
+                        fontSize = TextSizes.Caption, color = TextSecondary)
                     if (allSets.any { it.reps > 0 || it.weightKg > 0.0 }) {
                         Spacer(Modifier.height(2.dp))
                         Text(s("预计消耗约 ") + SessionCalorieCalculator.displayKcal(previewKcal) + s(" 千卡（估算，保存后计入运动消耗）"),
@@ -384,26 +533,7 @@ fun TrainingActiveScreen(
     if (showPicker) {
         ExercisePickerSheet(
             options = pickerOptions,
-            onPickOption = { opt ->
-                val presetId = opt.presetId
-                if (presetId != null) {
-                    // 预设项不写动作库表：借 AerobicLibrary 生成内存实体再交给 addExercise。
-                    // fromPreset 固定写 CARDIO，这里按 resolver 结果覆盖，力量预设不会被
-                    // 带成有氧；非力量（柔韧/HIIT）同理进各自编辑器。
-                    val preset = presetList.firstOrNull { it.id == presetId }
-                    if (preset != null) {
-                        val base = com.qingji.app.domain.AerobicLibrary.fromPreset(preset)
-                        vm.addExercise(
-                            if (opt.recordType == ExerciseRecordType.CARDIO) base
-                            else base.copy(recordType = opt.recordType.name)
-                        )
-                    }
-                } else {
-                    // 动作库项走原逻辑；自定义动作创建也在 Sheet 内保持原样。
-                    val entity = library.firstOrNull { it.uuid == opt.exerciseUuid }
-                    if (entity != null) vm.addExercise(entity)
-                }
-            },
+            onPickOption = { opt -> addOption(opt) },
             preferredKind = preferredCustomKind,
             onOpenCustomCreator = { kind ->
                 showPicker = false

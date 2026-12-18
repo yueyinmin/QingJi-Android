@@ -208,6 +208,11 @@ fun TrainingDiaryContent(
     val monthSets = monthSessions.sumOf { s ->
         bySession[s.uuid].orEmpty().sumOf { TrainingMath.decodeSets(it.setsJson).size }
     }
+    val monthVolume = monthSessions.sumOf { s ->
+        bySession[s.uuid].orEmpty().sumOf {
+            TrainingMath.sessionVolume(TrainingMath.decodeSets(it.setsJson))
+        }
+    }
 
     // 轻提示：2 秒后自己消失，不打断操作
     if (message != null) {
@@ -352,6 +357,7 @@ fun TrainingDiaryContent(
                     DiarySummaryItem("${monthSessions.size}", s("训练次数"), Modifier.weight(1f))
                     DiarySummaryItem("$monthMinutes", s("总时长分钟"), Modifier.weight(1f))
                     DiarySummaryItem("$monthSets", s("总组数"), Modifier.weight(1f))
+                    DiarySummaryItem(TrainingMath.formatVolume(monthVolume), "训练容量", Modifier.weight(1f))
                 }
             }
             Spacer(Modifier.height(12.dp))

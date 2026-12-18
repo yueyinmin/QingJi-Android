@@ -24,6 +24,11 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- ModelGateway 结构化错误（2026-12-18 v1.5.3） ----------
+    "全部动作" to "All exercises",
+    "本次组数" to "Sets",
+    "训练容量" to "Volume",
+    "有氧时长(分)" to "Cardio (min)",
+    " 个动作" to " exercises",
     "多图输入" to "Multi-image input",
     "今天的 AI 调用已达上限" to "Today's AI call limit has been reached",
     "图片过大，请减少图片数量或压缩后再试" to "Image too large. Use fewer images or compress them and try again",
