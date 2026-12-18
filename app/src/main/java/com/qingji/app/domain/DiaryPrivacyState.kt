@@ -18,9 +18,6 @@ enum class DiaryPrivacyState {
     Disabled, Locked, Authenticating, Unlocked, Unavailable
 }
 
-/** 当前验证方式（仅用于 UI 文案，不影响状态机正确性）。 */
-enum class DiaryAuthMethod { BIOMETRIC, PASSCODE }
-
 /** 生物识别能力探测结果（由 BiometricGateway 返回；单测用 Fake）。 */
 enum class BiometricAvailability {
     SUCCESS,                 // 可用强认证器

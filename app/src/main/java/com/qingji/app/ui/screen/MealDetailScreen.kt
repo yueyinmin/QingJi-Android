@@ -575,31 +575,6 @@ private fun MealSummaryCard(
     }
 }
 
-@Composable
-private fun NutrientRow(name: String, grams: Double, ratio: Double, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = name,
-            fontSize = 12.sp,
-            color = TextSecondary,
-            modifier = Modifier.size(width = 32.dp, height = 16.dp)
-        )
-        ThinProgressBar(
-            progress = ratio.toFloat().coerceIn(0f, 1f),
-            modifier = Modifier.weight(1f),
-            color = color,
-            barHeight = 6.dp
-        )
-        Spacer(Modifier.size(8.dp))
-        Text(
-            text = "${grams.toInt()} g",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = TextPrimary,
-            modifier = Modifier.size(width = 42.dp, height = 16.dp)
-        )
-    }
-}
 
 /** 一条食物：图标 + 名字 + 三大营养一排/份量下方 + 热量/修改；删除走左滑（复用首页）。 */
 @Composable

@@ -62,22 +62,3 @@ sealed interface AgentEvent {
         Cancelled -> sNow("已取消")
     }
 }
-
-/** 工具名 → 中文动作。放在这里而不是 UI，保证同一套文案只有一份。 */
-private object ToolNames {
-    fun cn(name: String): String = when (name) {
-        "get_today_summary" -> sNow("今日饮食与饮水")
-        "get_daily_nutrition" -> sNow("每日营养明细")
-        "get_training_history" -> sNow("训练记录")
-        "get_training_plan" -> sNow("训练计划")
-        "analyze_training" -> sNow("训练分析")
-        "suggest_plan_change" -> sNow("计划调整建议")
-        "get_body_metrics" -> sNow("体重与身体数据")
-        "get_health_report" -> sNow("健康报告")
-        "get_exercise_library" -> sNow("动作库")
-        "get_sleep_summary" -> sNow("睡眠记录")
-        "get_water_summary" -> sNow("饮水记录")
-        "get_health_profile" -> sNow("健康画像")
-        else -> name
-    }
-}

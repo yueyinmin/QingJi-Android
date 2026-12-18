@@ -292,12 +292,6 @@ fun ExerciseChoiceSheet(
 }
 
 /** v1.4 方案 A：分区小标题（工单 2.2 的 B/C/D 区）。 */
-@Composable
-private fun SectionLabel(text: String) {
-    Spacer(Modifier.height(12.dp))
-    Text(text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TextSecondary)
-    Spacer(Modifier.height(6.dp))
-}
 
 /**
  * 白底描边的小方卡：一个彩色圆形图标 + 名称。

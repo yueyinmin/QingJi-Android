@@ -72,10 +72,6 @@ object WidgetSnapshotRepo {
         }
     }
 
-    /** 把 runCatching 的 Result 映射为 Outcome：异常 → FAILED；null → EMPTY；非 null → SUCCESS。 */
-    private fun <T> outcomeOf(result: Result<T?>): Outcome<T> =
-        result.fold(onSuccess = { Outcome.of(it) }, onFailure = { Outcome.fail() })
-
     /**
      * A2：查询保护统一入口。
      * - CancellationException 必须原样重抛，不能被转成 FAILED 或 stale；

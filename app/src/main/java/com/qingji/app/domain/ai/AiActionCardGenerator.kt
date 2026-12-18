@@ -432,11 +432,6 @@ object AiActionCardGenerator {
     private fun isFoodIntent(q: String): Boolean =
         Regex("吃|食物|饮食|餐|热量|卡路里|营养|记一笔").containsMatchIn(q)
 
-    private fun trainingClarification(question: String): String? {
-        if (!isTrainingIntent(question)) return null
-        if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
-        return "今天完成了哪些训练动作？每个动作做了几组、每组几次、用了多少重量？"
-    }
 
     fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null

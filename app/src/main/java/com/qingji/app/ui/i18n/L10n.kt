@@ -712,7 +712,7 @@ private val EN: Map<String, String> = mapOf(
     "重量、每周开始" to "Weight, week starts on",
     "每周开始" to "Week starts on",
     "只改显示和输入，数据库里永远存公斤；体重、档案与训练负重一起变" to "Display and input only; stored in kg. Applies to weight, profile and training loads",
-    "首页周条、运动日记周历、月历和周统计按这一天起算一周" to "Home week strip, exercise diary week calendar, calendars and weekly stats start on this day",
+    "首页周条、运动日记、月历和周统计按这一天起算一周" to "Home week strip, exercise diary, calendars and weekly stats start on this day",
     "磅" to "lb",
     "斤" to "jin",
     "容量 " to "Volume ",
