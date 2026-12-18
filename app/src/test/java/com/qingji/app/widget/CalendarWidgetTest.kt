@@ -165,8 +165,7 @@ class CalendarWidgetTest {
         assertTrue(preview.contains("CalendarWidgetLogic.COLUMNS"))
         assertTrue(
             "预览不得把分隔 Spacer 夹在格子之间",
-            !preview.contains("Spacer(
-                                Modifier.width(1.dp).height(30.dp)")
+            !preview.contains("Modifier.width(1.dp).height(30.dp)")
         )
     }
 
