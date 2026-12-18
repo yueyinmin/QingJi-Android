@@ -33,6 +33,9 @@ import com.qingji.app.data.remote.AiException
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.data.remote.OpenFoodFactsClient
 import com.qingji.app.data.local.entity.effectiveVisionModel
+import com.qingji.app.ai.model.CapabilityState
+import com.qingji.app.ai.model.ModelRequirement
+import com.qingji.app.data.remote.ai.UnsupportedCapability
 import com.qingji.app.data.remote.ai.AiContentPart
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.AiMessage
@@ -52,6 +55,8 @@ import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.OmniFoodDetail
 import com.qingji.app.domain.Per100g
 import androidx.room.withTransaction
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -83,7 +88,17 @@ class QingJiRepository(
      */
     private val analyzeExecutor: (suspend (AiConfig, String, String) -> Result<String>)? = null,
     /** B01：AI 服务提供者，生产走 OpenAI 兼容实现。 */
-    private val aiProvider: AiProvider = OpenAiCompatibleProvider()
+    private val aiProvider: AiProvider = OpenAiCompatibleProvider(),
+    /**
+     * QJ-MODEL-GATEWAY-INTEGRATION-V2：食物识别统一路由网关（可注入供测试）。
+     * 生产默认走带能力持久化的网关；测试可传无 store 的网关验证候选链。
+     */
+    private val modelGateway: com.qingji.app.ai.model.ModelGateway =
+        com.qingji.app.ai.model.ModelGateway(
+            store = com.qingji.app.ai.model.ModelCapabilityStore(context)
+        ),
+    /** V2 可测性：Key 读取可注入（生产走 Android Keystore）；测试注入假 Key 避免依赖 ROM keystore。 */
+    private val apiKeyReader: (Int) -> String = { id -> ApiKeyStore.load(context, id).orEmpty() }
 ) {
 
     /** 用户自己的数据（可写） */
@@ -220,6 +235,8 @@ class QingJiRepository(
     suspend fun deleteAiConfig(id: Int) {
         db.aiConfigDao().deleteById(id)
         ApiKeyStore.clear(context, id)
+        // V4：删除配置后同步清理该配置全部能力缓存（含旧版 caps_id 与各指纹桶）
+        com.qingji.app.ai.model.ModelCapabilityStore(context).clear(id)
         val active = SettingsStore.observe(context).first().aiActiveProviderId
         if (active == id) {
             val next = db.aiConfigDao().getAll().firstOrNull()?.id ?: 0
@@ -229,7 +246,7 @@ class QingJiRepository(
 
     suspend fun hasApiKey(id: Int): Boolean = ApiKeyStore.isSet(context, id)
     /** 按指定 id 读 Key（编辑某配置时「留空保持原 Key」用）。 */
-    fun getApiKeyFor(id: Int): String = ApiKeyStore.load(context, id).orEmpty()
+    fun getApiKeyFor(id: Int): String = apiKeyReader(id)
 
     /**
      * 观察当前激活配置（随切换实时刷新）。
@@ -247,11 +264,19 @@ class QingJiRepository(
             }
     suspend fun getAiConfig(): AiConfig? = getActiveAiConfig()
 
+    /** 单候选执行结果：V3 起保留结构化 [AiError]，不再把类型压成消息字符串供网关判定。 */
+    private sealed interface RecognitionAttempt {
+        data class Success(val value: AiRecognitionResult) : RecognitionAttempt
+        data class Failure(val error: AiError) : RecognitionAttempt
+    }
+
     /**
      * B01：所有 AI 识别统一走 AiProvider。
-     * 保留旧的 Result<AiRecognitionResult> 契约，ViewModel 与屏幕不需要改调用方式。
+     * V3：单候选内部执行器保留原有 2 次快失败重试与截断翻倍预算；
+     * 失败返回携带结构化 [AiError] 的 [RecognitionAttempt.Failure]；
+     * 用户取消直接抛出 CancellationException，由网关层透传、不切换候选。
      */
-    private suspend fun recognizeWithProvider(
+    private suspend fun recognizeWithOneProvider(
         config: AiConfig,
         key: String,
         systemPrompt: String,
@@ -262,10 +287,12 @@ class QingJiRepository(
         // P1-2：默认就带预算，调用方漏传（如 refineMeal 曾漏传）也不再无上限。
         maxTokens: Int? = AiTokenBudget.DEFAULT_MAX_TOKENS,
         deepRecognition: Boolean = false
-    ): Result<AiRecognitionResult> {
-        var lastFailure: Result<AiRecognitionResult>? = null
+    ): RecognitionAttempt {
+        var lastFailure: RecognitionAttempt.Failure? = null
         var currentMaxTokens = maxTokens
         for (attempt in 0 until 2) {
+            // 取消发生在重试/截断翻倍之间时，不再发起下一次请求
+            currentCoroutineContext().ensureActive()
             val attemptStartMs = System.currentTimeMillis()
             try {
                 val response = aiProvider.generate(
@@ -303,42 +330,254 @@ class QingJiRepository(
                     }
                     throw AiTokenBudget.truncationError()
                 }
-                val parsed = AiRecognitionParser.parse(response.content)
+                val parsed = try {
+                    AiRecognitionParser.parse(response.content)
+                } catch (e: org.json.JSONException) {
+                    return RecognitionAttempt.Failure(
+                        AiError.InvalidResponse("AI 返回的不是合法 JSON，无法自动拆条")
+                    )
+                }
                 if (requestId.isNotBlank()) {
                     com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "parse")
                 }
-                return Result.success(parsed)
+                return RecognitionAttempt.Success(parsed)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiError) {
-                lastFailure = Result.failure(e.toLegacy())
-                // 只重试「快失败」：断连/模型暂不可用/JSON 坏掉，再试一次代价小。
-                // 超时已等满配置时限、限流立刻重试只会再撞限流——此前两者都
-                // 自动重试，把一次慢识别翻倍成数分钟（用户反馈文字识别三分钟）。
-                val fastFailure = e is AiError.Network ||
-                    e is AiError.ModelUnavailable ||
-                    e.message?.contains("JSON") == true
-                // 慢失败不重试：等了十几秒才断开/返回坏 JSON，再来一趟
-                // 只会把总等待翻倍（17 秒报连不上即此类叠加）。
+                val failure = RecognitionAttempt.Failure(e)
+                lastFailure = failure
+                // V3 错误表：只对快失败（网络断连/5xx）在同一候选内重试一次；
+                // 超时/限流不立即重试（避免等待翻倍），JSON/配置/取消不重试。
+                val fastFailure = e is AiError.Network || e is AiError.ModelUnavailable
                 val elapsedMs = System.currentTimeMillis() - attemptStartMs
                 if (attempt == 0 && fastFailure &&
                     AiTokenBudget.shouldRetryFastFailure(elapsedMs)
                 ) continue
-                return lastFailure!!
+                return failure
             } catch (e: AiException) {
-                lastFailure = Result.failure(e)
-                // 只重试一次可恢复的解析失败；网络/配置错误按原样返回，不重复扣额度。
-                if (attempt == 0 && e.message?.startsWith("PARSE:") == true) continue
-                return lastFailure!!
+                // 解析器旧异常（PARSE:...）转为结构化 InvalidResponse；V3 起 JSON 格式错误不重试
+                return RecognitionAttempt.Failure(AiError.InvalidResponse(e.message.orEmpty()))
             } catch (e: Exception) {
-                return Result.failure(AiException("连不上 AI 服务：${e.message?.take(100) ?: "未知错误"}"))
+                return RecognitionAttempt.Failure(AiError.Unknown(e.message?.take(120).orEmpty()))
             }
         }
-        return lastFailure ?: Result.failure(AiException("AI 结果解析失败，请重试"))
+        return lastFailure ?: RecognitionAttempt.Failure(AiError.Unknown("AI 结果解析失败，请重试"))
+    }
+
+    // ---------- QJ-MODEL-GATEWAY-INTEGRATION-V2：食物识别统一路由 ----------
+
+    /**
+     * 按任务能力从 ModelGateway 取候选链，逐候选执行食物识别。
+     *
+     * 约束（工单 V2）：
+     * - 只替换"用哪个 config/key 发请求"，不改识别任务/候选卡/正式写入流程；
+     * - 候选切换只发生在网络/超时/限流/模型不可用等可切换错误，401/403/404/JSON 解析失败不切换；
+     * - 用户取消（CancellationException）立即透传，不切换；
+     * - 单候选内部的截断重试与快速失败重试完全沿用 [recognizeWithOneProvider]。
+     */
+    private suspend fun recognizeViaGateway(
+        date: java.time.LocalDate,
+        requirements: Set<com.qingji.app.ai.model.ModelRequirement>,
+        systemPrompt: String,
+        userMessage: AiMessage,
+        temperature: Double,
+        forceJsonObject: Boolean,
+        requestId: String = "",
+        maxTokens: Int? = null,
+        deepRecognition: Boolean = false
+    ): Result<AiRecognitionResult> {
+        val configs = getAiConfigs().filter { it.id > 0 }
+        if (configs.isEmpty()) {
+            val detail = "还没配置 AI 服务，去 设置 → AI 服务配置 填一次"
+            return Result.failure(AiException(detail, AiError.Configuration(detail)))
+        }
+        val keys = configs.associate { it.id to getApiKeyFor(it.id) }
+        val hasKey: (Int) -> Boolean = { !keys[it].isNullOrBlank() }
+        val active = getAiConfig()
+        // 当前激活配置优先，其余按配置顺序作为备用（与 AI 管家 routePlan 同口径）
+        val ordered = listOfNotNull(active?.takeIf { a -> configs.any { it.id == a.id } }) +
+            configs.filter { it.id != active?.id }
+        val endpoints = modelGateway.endpoints(ordered, hasKey)
+        val decision = modelGateway.route(endpoints, requirements, hasKey)
+        val candidates = when (decision) {
+            is com.qingji.app.ai.model.RouteDecision.Unavailable -> {
+                val error = routeUnavailableError(decision)
+                return Result.failure(AiException(error.message ?: error.code, error))
+            }
+            is com.qingji.app.ai.model.RouteDecision.Available -> decision.candidates
+        }
+        val configById = ordered.associateBy { it.id }
+
+        var lastFailure: AiError? = null
+        for (endpoint in candidates) {
+            // 取消发生在候选切换间隙时不再请求下一个模型
+            currentCoroutineContext().ensureActive()
+            val config = configById[endpoint.configId] ?: continue
+            val key = keys[config.id].orEmpty()
+            // 额度闸门：逐候选在真正请求前检查，避免切换候选绕过单日上限
+            if (todayAiCalls(date) >= config.dailyLimit) {
+                // 额度是配置级全局闸门，不是模型能力问题：直接返回，不再换候选
+                val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用"
+                return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
+            }
+            when (val attempt = recognizeWithOneProvider(
+                config = config,
+                key = key,
+                systemPrompt = systemPrompt,
+                userMessage = userMessage,
+                temperature = temperature,
+                forceJsonObject = forceJsonObject,
+                requestId = requestId,
+                maxTokens = maxTokens,
+                deepRecognition = deepRecognition
+            )) {
+                is RecognitionAttempt.Success -> {
+                    // 取消发生在响应返回后、记账前：按取消处理，不计额度/不报成功
+                    currentCoroutineContext().ensureActive()
+                    modelGateway.reportSuccess(endpoint, requirements)
+                    return Result.success(attempt.value)
+                }
+                is RecognitionAttempt.Failure -> {
+                    val error = attempt.error
+                    modelGateway.reportFailure(endpoint.configId)
+                    lastFailure = error
+                    // V4：多图能力首次探测（UNKNOWN）返回可靠的结构化「不支持多图」错误时，
+                    // 记录 UNSUPPORTED 并切换备用候选；普通 400/格式/体积/鉴权错误不在此列。
+                    if (error is AiError.CapabilityUnsupported) {
+                        val requirement = error.capability.toRequirement()
+                        if (requirement in requirements) {
+                            currentCoroutineContext().ensureActive()
+                            val priorState = endpoint.capabilities.stateOf(requirement)
+                            modelGateway.reportUnsupported(endpoint, requirement)
+                            if (priorState == CapabilityState.UNKNOWN) continue
+                            return Result.failure(error.toLegacy())
+                        }
+                    }
+                    // V3：按稳定 AiError 类型判断是否换候选，不再匹配异常消息关键字
+                    if (!isSwitchableFailure(error)) return Result.failure(error.toLegacy())
+                }
+            }
+        }
+        val failure = lastFailure ?: AiError.Configuration("没有可用模型满足本次识别要求")
+        if (failure is AiError.CapabilityUnsupported &&
+            failure.capability == UnsupportedCapability.MULTI_IMAGE_INPUT
+        ) {
+            val detail = "没有模型支持多图识别（多图输入），请更换支持多图的视觉模型：${failure.message.orEmpty()}"
+            return Result.failure(AiException(detail, AiError.CapabilityMissing(detail)))
+        }
+        return Result.failure(failure.toLegacy())
+    }
+
+    /**
+     * refineFoodRecognition 用：与 [recognizeViaGateway] 同样的网关候选链，
+     * 但直接返回 AiResponse（补丁 JSON 由调用方解析）。
+     */
+    private suspend fun generateViaGateway(
+        date: java.time.LocalDate,
+        requirements: Set<com.qingji.app.ai.model.ModelRequirement>,
+        request: AiRequest
+    ): AiResponse {
+        val configs = getAiConfigs().filter { it.id > 0 }
+        if (configs.isEmpty()) throw AiError.Configuration("还没配置 AI 服务，去 设置 → AI 服务配置 填一次")
+        val keys = configs.associate { it.id to getApiKeyFor(it.id) }
+        val hasKey: (Int) -> Boolean = { !keys[it].isNullOrBlank() }
+        val active = getAiConfig()
+        val ordered = listOfNotNull(active?.takeIf { a -> configs.any { it.id == a.id } }) +
+            configs.filter { it.id != active?.id }
+        val endpoints = modelGateway.endpoints(ordered, hasKey)
+        val decision = modelGateway.route(endpoints, requirements, hasKey)
+        val candidates = when (decision) {
+            is com.qingji.app.ai.model.RouteDecision.Unavailable ->
+                throw routeUnavailableError(decision)
+            is com.qingji.app.ai.model.RouteDecision.Available -> decision.candidates
+        }
+        val configById = ordered.associateBy { it.id }
+        var lastError: AiError? = null
+        for (endpoint in candidates) {
+            currentCoroutineContext().ensureActive()
+            val config = configById[endpoint.configId] ?: continue
+            if (todayAiCalls(date) >= config.dailyLimit) {
+                val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用"
+                throw AiError.QuotaExceeded(msg)
+            }
+            try {
+                val response = generateWithTruncationRetry(
+                    request.copy(config = config, key = keys[config.id].orEmpty())
+                )
+                currentCoroutineContext().ensureActive()
+                modelGateway.reportSuccess(endpoint, requirements)
+                return response
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // 用户取消：立即终止，不切换候选
+                throw e
+            } catch (e: AiError) {
+                modelGateway.reportFailure(endpoint.configId)
+                lastError = e
+                // V3：结构化类型判断；不切换时原样抛出保留错误类型
+                if (!isSwitchableFailure(e)) throw e
+            } catch (e: Exception) {
+                modelGateway.reportFailure(endpoint.configId)
+                // 未预期异常不当作可切换，避免带着错误语义去试下一个模型
+                throw AiError.Unknown(e.message?.take(120).orEmpty())
+            }
+        }
+        throw lastError ?: AiError.Configuration("没有可用模型满足本次修正要求")
+    }
+
+    /**
+     * 路由不可用时映射为稳定错误类型：
+     * 缺 Key/没配置/全关闭 = 配置问题；能力不足/全部冷却 = 能力或可用性问题；临时不可用 = 服务不可用。
+     */
+    private fun routeUnavailableError(
+        decision: com.qingji.app.ai.model.RouteDecision.Unavailable
+    ): AiError = when (decision.reason) {
+        com.qingji.app.ai.model.RouteUnavailable.NO_ENDPOINT,
+        com.qingji.app.ai.model.RouteUnavailable.ALL_DISABLED,
+        com.qingji.app.ai.model.RouteUnavailable.MISSING_KEY ->
+            AiError.Configuration(decision.detail)
+        com.qingji.app.ai.model.RouteUnavailable.TEMPORARILY_UNAVAILABLE ->
+            AiError.ModelUnavailable(decision.detail)
+        com.qingji.app.ai.model.RouteUnavailable.MISSING_CAPABILITY,
+        com.qingji.app.ai.model.RouteUnavailable.ALL_COOLING_DOWN ->
+            AiError.CapabilityMissing(decision.detail)
+    }
+
+    /**
+     * V3：是否允许把这次失败切换到下一个候选模型。
+     * 依据稳定 [AiError] 类型，不再解析异常消息关键字：
+     * - 可切换：网络断连 / 超时(含 HTTP 408) / 限流 429 / 5xx 服务不可用 / 流式中断
+     * - 不切换：401/403/404/400 配置与认证、余额不足、JSON 解析失败、图片过大、取消、未知
+     */
+    private fun isSwitchableFailure(error: AiError): Boolean = when (error) {
+        is AiError.Network,
+        is AiError.Timeout,
+        is AiError.RateLimited,
+        is AiError.ModelUnavailable,
+        is AiError.StreamInterrupted -> true
+        is AiError.Configuration,
+        is AiError.InvalidApiKey,
+        is AiError.InsufficientBalance,
+        is AiError.ImageTooLarge,
+        is AiError.ImageCountExceeded,
+        is AiError.ImageFormatInvalid,
+        is AiError.CapabilityUnsupported,
+        is AiError.CapabilityMissing,
+        is AiError.QuotaExceeded,
+        is AiError.InvalidResponse,
+        is AiError.Cancelled,
+        is AiError.Unknown,
+        is AiError.ToolArgument,
+        is AiError.PermissionDenied,
+        is AiError.VersionConflict -> false
+    }
+
+    private fun UnsupportedCapability.toRequirement(): ModelRequirement = when (this) {
+        UnsupportedCapability.IMAGE_INPUT -> ModelRequirement.IMAGE_INPUT
+        UnsupportedCapability.MULTI_IMAGE_INPUT -> ModelRequirement.MULTI_IMAGE_INPUT
     }
 
     private fun AiError.toLegacy(): AiException =
-        AiException(message ?: code)
+        AiException(message ?: code, this)
 
     /**
      * P1-2：refine / analyze 与识别、聊天同预算口径——调用方带
@@ -347,8 +586,11 @@ class QingJiRepository(
      * [AiTokenBudget.truncationError]，不把截断 JSON/半截分析当成功返回。
      */
     private suspend fun generateWithTruncationRetry(request: AiRequest): AiResponse {
+        currentCoroutineContext().ensureActive()
         val first = aiProvider.generate(request)
         if (first.finishReason != "length") return first
+        // 截断后准备重试前若已取消，不再发第二次请求
+        currentCoroutineContext().ensureActive()
         val model = if (request.messages.any { message ->
                 message.parts.any { it is AiContentPart.ImageBase64 }
             }
@@ -1353,14 +1595,20 @@ class QingJiRepository(
         date: LocalDate
     ): Result<AiRecognitionResult> {
         val config = getAiConfig()
-            ?: return Result.failure(AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次"))
+            ?: return Result.failure(
+                AiException(
+                    "还没配置 AI 服务，去 设置 → AI 服务配置 填一次",
+                    AiError.Configuration("还没配置 AI 服务")
+                )
+            )
         if (!config.enabled) {
-            return Result.failure(AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关"))
+            return Result.failure(
+                AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
+            )
         }
         if (todayAiCalls(date) >= config.dailyLimit) {
-            return Result.failure(
-                AiException("今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用")
-            )
+            val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用"
+            return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
         }
 
         val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" +
@@ -1369,9 +1617,10 @@ class QingJiRepository(
         // 放进 user 消息并标明优先级最高，埋在 system 的「用户偏好」段里会被硬规则的默认假设盖掉。
         val userText = if (extraRule.isBlank()) description else
             description + "\n\n【用户确认的口味与做法，优先级最高，必须按此估算】\n" + extraRule
-        val result = recognizeWithProvider(
-            config = config,
-            key = getApiKeyFor(config.id),
+        // V2：重新拆解是纯文字任务，经网关按 TEXT+JSON_OUTPUT 选候选
+        val result = recognizeViaGateway(
+            date = date,
+            requirements = com.qingji.app.ai.model.ModelGateway.FOOD_TEXT,
             systemPrompt = rule,
             userMessage = AiMessage.user(userText),
             temperature = 0.1,
@@ -1383,6 +1632,7 @@ class QingJiRepository(
             )
         )
         if (result.isSuccess) {
+            currentCoroutineContext().ensureActive()
             db.usageStatDao().increment(date, "ai")
             return Result.success(correctWithLocalFood(result.getOrThrow()))
         }
@@ -1408,8 +1658,13 @@ class QingJiRepository(
             append("当前识别结果：").append(requestJson)
             append("\n\n用户补充修正：").append(correctionText.trim())
         }
-        val response = generateWithTruncationRetry(
-            AiRequest(
+        // V2：重新拆解是纯文字补丁任务，经网关按 TEXT+JSON_OUTPUT 选候选。
+        // requireAi(date) 仍保留为闸门（没配/没启用/超限的明确文案）。
+        requireAi(date)
+        val response = generateViaGateway(
+            date = date,
+            requirements = com.qingji.app.ai.model.ModelGateway.FOOD_TEXT,
+            request = AiRequest(
                 config = config,
                 key = getApiKeyFor(config.id),
                 messages = listOf(AiMessage.system(AiPrompts.REFINE_FOOD_PROMPT), AiMessage.user(userMessage)),
@@ -1421,7 +1676,10 @@ class QingJiRepository(
             )
         )
         val parsed = FoodRefinePatchParser.parse(response.content)
-        if (parsed.isSuccess) db.usageStatDao().increment(date, "ai")
+        if (parsed.isSuccess) {
+            currentCoroutineContext().ensureActive()
+            db.usageStatDao().increment(date, "ai")
+        }
         parsed
     } catch (e: AiError) {
         // 截断等可行动错误原样透传（含「截断」文案），不埋进「补充修正失败」前缀里截短。
@@ -1698,20 +1956,27 @@ class QingJiRepository(
      */
     suspend fun recognizeText(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> {
         val config = getAiConfig()
-            ?: return Result.failure(AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次"))
+            ?: return Result.failure(
+                AiException(
+                    "还没配置 AI 服务，去 设置 → AI 服务配置 填一次",
+                    AiError.Configuration("还没配置 AI 服务")
+                )
+            )
         if (!config.enabled) {
-            return Result.failure(AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关"))
+            return Result.failure(
+                AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
+            )
         }
         if (todayAiCalls(date) >= config.dailyLimit) {
-            return Result.failure(
-                AiException("今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用")
-            )
+            val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用"
+            return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
         }
 
         val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
-        val result = recognizeWithProvider(
-            config = config,
-            key = getApiKeyFor(config.id),
+        // V2：经 ModelGateway 按 TEXT+JSON_OUTPUT 选候选，不再固定用单一 Provider 配置
+        val result = recognizeViaGateway(
+            date = date,
+            requirements = com.qingji.app.ai.model.ModelGateway.FOOD_TEXT,
             systemPrompt = rule,
             userMessage = AiMessage.user(input.take(800)),
             temperature = 0.1,
@@ -1722,6 +1987,8 @@ class QingJiRepository(
             maxTokens = AiTokenBudget.textRecognitionMaxTokens(input.trim().length)
         )
         if (result.isSuccess) {
+            // 取消发生在成功返回后、记账前：按取消处理，不计额度
+            currentCoroutineContext().ensureActive()
             db.usageStatDao().increment(date, "ai")
             return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         }
@@ -1762,10 +2029,16 @@ class QingJiRepository(
     /** 图片识别和分析共用的一道闸：没配 / 没启用 / 超上限都在这里挡住。 */
     private suspend fun requireAi(date: LocalDate): AiConfig {
         val config = getAiConfig()
-            ?: throw AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次")
-        if (!config.enabled) throw AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关")
+            ?: throw AiException(
+                "还没配置 AI 服务，去 设置 → AI 服务配置 填一次",
+                AiError.Configuration("还没配置 AI 服务")
+            )
+        if (!config.enabled) {
+            throw AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
+        }
         if (todayAiCalls(date) >= config.dailyLimit) {
-            throw AiException("今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索仍然可用")
+            val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索仍然可用"
+            throw AiException(msg, AiError.QuotaExceeded(msg))
         }
         return config
     }
@@ -1792,41 +2065,66 @@ class QingJiRepository(
         reSplit: Boolean = false,
         beforeAfter: Boolean = false,
         deepRecognition: Boolean = false
-    ): Result<AiRecognitionResult> = try {
-        val config = requireAi(date)
-        val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
-        val result = recognizeWithProvider(
-            config = config,
-            key = getApiKeyFor(config.id),
-            systemPrompt = rule,
-            userMessage = AiMessage.userImages(
-                com.qingji.app.domain.RecognitionRequestBuilder.visionText(
-                    com.qingji.app.domain.RecognitionRequestBuilder.Context(
-                        taskId = taskId.ifBlank { requestId },
-                        date = date.toString(),
-                        mealType = mealType,
-                        hint = userHint.take(600),
-                        reSplit = reSplit,
-                        photoCount = base64Images.size,
-                        beforeAfter = beforeAfter
-                    )
-                ),
-                base64Images
-            ),
-            temperature = 0.1,
-            forceJsonObject = false,
-            requestId = requestId,
-            maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
-            deepRecognition = deepRecognition
-        )
-        if (result.isSuccess) {
-            db.usageStatDao().increment(date, "ai")
-            Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
-        } else {
-            result
+    ): Result<AiRecognitionResult> {
+        // V3 多图边界：空图/超上限明确失败，不静默降级、不拆任务、不丢图
+        if (base64Images.isEmpty()) {
+            return Result.failure(AiException("没有可识别的图片，请重新拍照"))
         }
-    } catch (e: AiException) {
-        Result.failure(e)
+        if (base64Images.size > com.qingji.app.ai.model.ModelGateway.MAX_FOOD_RECOGNITION_IMAGES) {
+            return Result.failure(
+                AiException(
+                    "一次最多识别 ${com.qingji.app.ai.model.ModelGateway.MAX_FOOD_RECOGNITION_IMAGES} 张图片" +
+                        "（当前 ${base64Images.size} 张），请减少图片后再试"
+                )
+            )
+        }
+        return try {
+            val config = requireAi(date)
+            val rule = AiPrompts.VISION_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
+            // V3：单图只要求 IMAGE_INPUT；2 张及以上要求 IMAGE_INPUT + MULTI_IMAGE_INPUT + JSON_OUTPUT。
+            // 整组图片作为同一个 userMessage（不拆任务、不丢图），切换候选时仍带完整图片集合。
+            val requirements = if (base64Images.size >= 2) {
+                com.qingji.app.ai.model.ModelGateway.FOOD_VISION_MULTI
+            } else {
+                com.qingji.app.ai.model.ModelGateway.FOOD_VISION
+            }
+            val result = recognizeViaGateway(
+                date = date,
+                requirements = requirements,
+                systemPrompt = rule,
+                userMessage = AiMessage.userImages(
+                    com.qingji.app.domain.RecognitionRequestBuilder.visionText(
+                        com.qingji.app.domain.RecognitionRequestBuilder.Context(
+                            taskId = taskId.ifBlank { requestId },
+                            date = date.toString(),
+                            mealType = mealType,
+                            hint = userHint.take(600),
+                            reSplit = reSplit,
+                            photoCount = base64Images.size,
+                            beforeAfter = beforeAfter
+                        )
+                    ),
+                    base64Images
+                ),
+                temperature = 0.1,
+                forceJsonObject = false,
+                requestId = requestId,
+                maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
+                deepRecognition = deepRecognition
+            )
+            if (result.isSuccess) {
+                currentCoroutineContext().ensureActive()
+                db.usageStatDao().increment(date, "ai")
+                Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
+            } else {
+                result
+            }
+        } catch (e: AiException) {
+            Result.failure(e)
+        } catch (e: CancellationException) {
+            // V3：取消必须透传，不能吞进 Result
+            throw e
+        }
     }
 
     /**
@@ -2328,59 +2626,55 @@ class QingJiRepository(
      * 那是用户自己导出来准备带走的东西，删了等于把他最后的保险也烧了。
      */
     suspend fun factoryReset() {
-        db.withTransaction {
-            com.qingji.app.data.local.TableClearing.factoryResetTables(db)
-        }
-        // AI 库是独立数据库，不在主库事务里；主库清完再单独清（9 表全清）。
-        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
-        aiDb.withTransaction {
-            com.qingji.app.data.local.TableClearing.clearAiTables(aiDb)
-        }
-        // P1-7：消耗账本已整表清，重置补算门闩
-        HealthRepository.resetLedgerBackfillGate()
+        factoryResetDetailed()
+    }
 
-        // 设置里含主题、昵称、目标模式、AI 纠错表、引导完成标记，一起清
-        SettingsStore.clear(context)
-        // 阶段 I：长期记忆的「不再记住此类」开关也在独立 DataStore 里，一并清
-        com.qingji.app.data.prefs.AiMemoryPrefs.clear(context)
-        // 阶段 J：主动提醒的开关与静默时段同样单独存，恢复出厂要一起回到默认
-        com.qingji.app.data.prefs.NudgePrefs.clear(context)
-        // 训练草稿与 kg/lb 偏好（SharedPreferences，跟 DataStore 不是一个地方）
-        com.qingji.app.data.prefs.WorkoutDraftStore(context).clearAll()
-        // Key 在 AndroidKeyStore 加密存储里，跟 DataStore 是两个地方（清全部服务 + 旧字段）。
-        // 密钥策略：本 App 在 ApiKeyStore 里写入的所有服务 Key 与旧版单 Key 字段全部清除；
-        // Android 系统级 Keystore 条目不属于本 App，也不由本 App 创建，恢复出厂不触碰。
-        ApiKeyStore.clearAll(context)
-        // QJ-NEXT-A：日记隐私锁的盐/hash 在独立 DataStore，不清就等于密码还在
-        com.qingji.app.data.prefs.DiaryPrivacyStore.disable(context)
-        // QJ-NEXT-A：更新提示的「已读版本」标记同样属于本机状态
-        com.qingji.app.data.prefs.UpdateNoticeStore(context).clear()
-
-        // 图片：头像、记录图、进度照片整目录重建（不删目录本身，省得后面要判空）。
-        // 清单里补了 filesDir/progress（TASK-03）；备份目录 getExternalFilesDir/backup 不在清单里，保留。
-        PhotoDirs.clearDirs(context)
-
-        // 运动库清空了要立刻重灌预置的 30 条，
-        // 否则用户走完引导点「记录运动」看到的是空列表（重启才会补）。
-        ensurePresetExercises()
-
-        // 设置全清之后闹钟还挂在系统里，会照样到点响。
-        // apply() 传一份默认设置 = 所有开关都是关的 = 全部取消。
-        runCatching {
-            com.qingji.app.notify.Reminders.apply(context, com.qingji.app.data.prefs.QingJiSettings())
-        }
-        // QJ-NEXT-A：闹钟取消不等于通知栏清空，已发出的通知也要撤掉
-        runCatching {
-            androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
-        }
-        // QJ-NEXT-A：所有后台任务（含 Health Connect 同步）统一取消，避免清完又写回来
-        runCatching {
-            androidx.work.WorkManager.getInstance(context).cancelAllWork()
-        }
-
-        // P1-01：恢复出厂一并清掉每日健康汇总缓存（否则空数据下仍显示旧汇总）
-        com.qingji.app.data.repository.DailyHealthRepository(context).invalidateAll()
-
-        com.qingji.app.widget.WidgetRefresher.refresh(context)
+    /**
+     * QJ-DEEP-AUDIT-REPAIR-V1：带跨进程进度的恢复出厂。
+     * 每个阶段成功才提交进度；失败不报告成功、下次启动继续；连续触发由 runner 串行化。
+     */
+    suspend fun factoryResetDetailed(): com.qingji.app.data.backup.FactoryResetRunner.Result {
+        val progress = com.qingji.app.data.backup.FactoryResetProgress(context)
+        val runner = com.qingji.app.data.backup.FactoryResetRunner(
+            progress = progress,
+            actions = mapOf(
+                com.qingji.app.data.backup.FactoryResetStage.MAIN_DB_CLEARED to {
+                    db.withTransaction {
+                        com.qingji.app.data.local.TableClearing.factoryResetTables(db)
+                    }
+                },
+                com.qingji.app.data.backup.FactoryResetStage.AI_DB_CLEARED to {
+                    val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
+                    aiDb.withTransaction { com.qingji.app.data.local.TableClearing.clearAiTables(aiDb) }
+                    HealthRepository.resetLedgerBackfillGate()
+                },
+                com.qingji.app.data.backup.FactoryResetStage.SETTINGS_CLEARED to {
+                    SettingsStore.clear(context)
+                    com.qingji.app.data.prefs.AiMemoryPrefs.clear(context)
+                    com.qingji.app.data.prefs.NudgePrefs.clear(context)
+                    com.qingji.app.data.prefs.WorkoutDraftStore(context).clearAll()
+                    com.qingji.app.data.prefs.DiaryPrivacyStore.disable(context)
+                    com.qingji.app.data.prefs.UpdateNoticeStore(context).clear()
+                },
+                com.qingji.app.data.backup.FactoryResetStage.SECRETS_CLEARED to {
+                    // Key 清失败必须让整个恢复失败，绝不继续报成功
+                    ApiKeyStore.clearAll(context)
+                },
+                com.qingji.app.data.backup.FactoryResetStage.FILES_CLEARED to {
+                    PhotoDirs.clearDirs(context)
+                    ensurePresetExercises()
+                    com.qingji.app.data.repository.DailyHealthRepository(context).invalidateAll()
+                },
+                com.qingji.app.data.backup.FactoryResetStage.BACKGROUND_CANCELLED to {
+                    com.qingji.app.notify.Reminders.apply(
+                        context, com.qingji.app.data.prefs.QingJiSettings()
+                    )
+                    androidx.core.app.NotificationManagerCompat.from(context).cancelAll()
+                    androidx.work.WorkManager.getInstance(context).cancelAllWork()
+                    com.qingji.app.widget.WidgetRefresher.refresh(context)
+                }
+            )
+        )
+        return runner.run()
     }
 }

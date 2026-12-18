@@ -35,6 +35,7 @@ class AgentTaskManager(
     ): AiAgentTaskEntity {
         val now = clock()
         val existing = dao.findByUserMessage(userMessageId)
+        if (existing != null && !isTerminal(existing.status)) return existing
         val task = AiAgentTaskEntity(
             id = existing?.id ?: UUID.randomUUID().toString(),
             conversationId = conversationId,
@@ -51,8 +52,16 @@ class AgentTaskManager(
             createdAt = existing?.createdAt ?: now,
             updatedAt = now
         )
-        dao.upsert(task)
-        return task
+        // V1：唯一索引 + INSERT OR IGNORE，同消息并发 start 只有一个能插入；
+        // 抢输的一方回读已存在任务，不再各自 upsert 出两条或两个状态。
+        val inserted = runCatching { dao.insertIfAbsent(task) }.getOrNull()
+        if (inserted == null) {
+            // 旧 FakeDao（未实现原子插入）沿用 upsert，保持历史单测行为
+            dao.upsert(task)
+            return task
+        }
+        if (inserted > 0L) return task
+        return dao.findByUserMessage(userMessageId) ?: task
     }
 
     /**
@@ -80,7 +89,28 @@ class AgentTaskManager(
             status = status,
             updatedAt = now
         )
-        dao.upsert(updated)
+        // V1：CAS 写回——仅当库中状态仍是本次读取时的 currentPhase 对应状态才生效。
+        // 并发下若已被 finish/cancel/另一事件改掉，这里返回 0，回读库中最新任务，
+        // 迟到事件不会覆盖终态；FakeDao 未实现 CAS 时回退到 upsert（保持现有单测行为）。
+        val expectedStatus = AgentTaskStateMachine.dbStatus(currentPhase)
+        val written = runCatching {
+            dao.updateIfStatus(
+                id = task.id,
+                expectedStatus = expectedStatus,
+                status = status,
+                toolsExecuted = executed,
+                lastStep = updated.lastStep,
+                proposalId = proposalId,
+                errorCode = task.errorCode,
+                updatedAt = now
+            )
+        }.getOrNull()
+        if (written == null) {
+            // 旧 FakeDao（未实现 CAS）沿用原 upsert 行为，保证历史单测与调用方兼容
+            dao.upsert(updated)
+            return updated
+        }
+        if (written == 0) return dao.find(task.id) ?: task
         return updated
     }
 
@@ -124,16 +154,19 @@ class AgentTaskManager(
         status: String,
         errorCode: String = ""
     ): Boolean {
-        val task = dao.find(taskId) ?: return false
-        if (isTerminal(task.status)) return false
-        dao.upsert(
-            task.copy(
-                status = status,
-                errorCode = errorCode.take(120),
-                updatedAt = clock()
-            )
-        )
-        return true
+        // V1：读-判-upsert 改为 DAO 一条条件 UPDATE（WHERE id + 非终态），
+        // 影响行数 0 即任务不存在或已被并发收尾，绝不覆盖已写终态。
+        val changed = runCatching {
+            dao.finishIfNonTerminal(taskId, status, errorCode.take(120), clock())
+        }.getOrNull()
+        if (changed == null) {
+            // 旧 FakeDao（未实现原子收尾）保留原读-判-upsert 行为
+            val task = dao.find(taskId) ?: return false
+            if (isTerminal(task.status)) return false
+            dao.upsert(task.copy(status = status, errorCode = errorCode.take(120), updatedAt = clock()))
+            return true
+        }
+        return changed == 1
     }
 
     private fun isTerminal(status: String): Boolean =

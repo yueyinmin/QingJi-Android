@@ -73,7 +73,7 @@ class AiTokenBudgetRepositoryTest {
     fun tearDown() { db.close() }
 
     private fun repo(provider: QueueProvider) =
-        QingJiRepository(context, dbOverride = db, aiProvider = provider)
+        QingJiRepository(context, dbOverride = db, aiProvider = provider, apiKeyReader = { "test-key" })
 
     private class ThrowingProvider(
         private val error: AiError
@@ -90,7 +90,7 @@ class AiTokenBudgetRepositoryTest {
     }
 
     private fun repo(provider: ThrowingProvider) =
-        QingJiRepository(context, dbOverride = db, aiProvider = provider)
+        QingJiRepository(context, dbOverride = db, aiProvider = provider, apiKeyReader = { "test-key" })
 
     @Test
     fun `analyze带预算且length翻倍重试`() = runBlocking {

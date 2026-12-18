@@ -20,6 +20,8 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -49,6 +51,8 @@ class OpenAiCompatibleProvider(
     private val capabilityCache = ConcurrentHashMap<String, AiProviderCapabilities>()
 
     override suspend fun generate(request: AiRequest): AiResponse {
+        // V3：已取消的协程不再发起 HTTP 请求（重试/候选切换间隙取消也不发）。
+        currentCoroutineContext().ensureActive()
         val model = modelFor(request)
         validate(request.config, request.key, model)
 
@@ -61,15 +65,20 @@ class OpenAiCompatibleProvider(
             includeResponseFormat = includeFormat,
             stream = false
         )
+        val hasImage = request.messages.hasImagePart()
+        val imageCount = request.messages.imageCount()
         val http = call(
             config = request.config,
             key = request.key,
             bodyJson = body,
             allowFallback = includeFormat,
-            responseFormatKey = formatKey
+            responseFormatKey = formatKey,
+            imageCount = imageCount
         )
         val parsed = parseResponse(http.body, requireJson = request.forceJsonObject)
-        markCapability(request.config, model, request.messages.hasImagePart())
+        // 响应返回后若已取消，按取消处理，不把结果当成功交回上层（避免取消后计额度）。
+        currentCoroutineContext().ensureActive()
+        markCapability(request.config, model, hasImage)
         return AiResponse(
             content = parsed.content,
             model = model,
@@ -111,7 +120,8 @@ class OpenAiCompatibleProvider(
                         throw mapHttpError(
                             HttpResult(response.code, response.body?.string().orEmpty()),
                             model = model,
-                            hasImage = request.messages.hasImagePart()
+                            hasImage = request.messages.hasImagePart(),
+                            imageCount = request.messages.imageCount()
                         )
                     }
                     val source = response.body?.source()
@@ -237,7 +247,9 @@ class OpenAiCompatibleProvider(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AiError) {
-            capabilityCache[cacheKey(config)] = AiProviderCapabilities.NONE
+            // V1：网络/超时/限流是临时状态，只能降级成 UNKNOWN，不能永久标记 UNSUPPORTED。
+            // 明确的 Key 无效/配置错误才写 NONE（可诊断但不含 Key 本身）。
+            capabilityCache[cacheKey(config)] = if (isTemporary(e)) unknownCapabilities() else AiProviderCapabilities.NONE
             // 阶段 K：这条文案会显示在配置页，同样先脱敏
             ConnectionResult(
                 false,
@@ -246,7 +258,8 @@ class OpenAiCompatibleProvider(
             )
         } catch (e: Exception) {
             val error = mapThrowable(e)
-            capabilityCache[cacheKey(config)] = AiProviderCapabilities.NONE
+            // V1：未知异常不是"确认不支持"，写 UNKNOWN，下次仍可重试验证
+            capabilityCache[cacheKey(config)] = unknownCapabilities()
             ConnectionResult(
                 false,
                 SecretRedactor.redact(error.message ?: error.code, 120),
@@ -288,7 +301,7 @@ class OpenAiCompatibleProvider(
                         .put(JSONObject().put("type", "text").put("text", "识别图片中的食物。"))
                         .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$imageBase64"))))))
             }.toString()
-            val http = call(config, key, body, allowFallback = false)
+            val http = call(config, key, body, allowFallback = false, imageCount = 1)
             val parsed = parseResponse(http.body, requireJson = false)
             val ok = parsed.content.isNotBlank()
             val status = if (ok) VisionCapabilityStatus.SUPPORTED else VisionCapabilityStatus.TEST_FAILED
@@ -304,18 +317,27 @@ class OpenAiCompatibleProvider(
         } catch (e: CancellationException) {
             throw e
         } catch (e: AiError) {
-            val caps = AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
+            // V1：临时网络错误不永久标 TEST_FAILED=UNSUPPORTED，保留可重试的 UNKNOWN
+            val caps = if (isTemporary(e)) unknownCapabilities()
+            else AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.UNSUPPORTED)
             capabilityCache[cacheKey(config)] = caps
             ConnectionResult(false, SecretRedactor.redact(e.message ?: e.code, 120), caps)
         } catch (e: Exception) {
-            val caps = AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
+            val caps = unknownCapabilities()
             capabilityCache[cacheKey(config)] = caps
             ConnectionResult(false, SecretRedactor.redact(e.message ?: "图片测试失败", 120), caps)
         }
     }
 
     override fun capabilities(config: AiConfig): AiProviderCapabilities =
-        capabilityCache[cacheKey(config)] ?: AiProviderCapabilities.NONE
+        capabilityCache[cacheKey(config)] ?: unknownCapabilities()
+
+    /** 临时性错误不标记为永久不支持（批次 A：UNKNOWN ≠ UNSUPPORTED）。 */
+    private fun isTemporary(e: AiError): Boolean = when (e) {
+        is AiError.Network, is AiError.Timeout, is AiError.RateLimited,
+        is AiError.StreamInterrupted, is AiError.Unknown, is AiError.ImageTooLarge -> true
+        else -> false
+    }
 
     private fun validate(config: AiConfig, key: String, model: String) {
         if (config.baseUrl.isBlank()) throw AiError.Configuration("还没填 Base URL，去设置 → AI 服务配置")
@@ -329,6 +351,10 @@ class OpenAiCompatibleProvider(
 
     private fun List<AiMessage>.hasImagePart(): Boolean =
         any { message -> message.parts.any { it is AiContentPart.ImageBase64 } }
+
+    /** V4：单次请求内图片总数，用于多图错误分类（不影响正常请求体构造）。 */
+    private fun List<AiMessage>.imageCount(): Int =
+        sumOf { message -> message.parts.count { it is AiContentPart.ImageBase64 } }
 
     private fun buildBodyJson(
         request: AiRequest,
@@ -434,7 +460,8 @@ class OpenAiCompatibleProvider(
         key: String,
         bodyJson: String,
         allowFallback: Boolean,
-        responseFormatKey: String? = null
+        responseFormatKey: String? = null,
+        imageCount: Int = 0
     ): HttpResult {
         var result = post(config, key, bodyJson)
 
@@ -450,7 +477,8 @@ class OpenAiCompatibleProvider(
             throw mapHttpError(
                 result,
                 model = req?.optString("model").orEmpty(),
-                hasImage = bodyJson.contains("image_url")
+                hasImage = bodyJson.contains("image_url"),
+                imageCount = imageCount
             )
         }
         return result
@@ -460,48 +488,53 @@ class OpenAiCompatibleProvider(
         config: AiConfig,
         key: String,
         bodyJson: String
-    ): HttpResult = suspendCancellableCoroutine { continuation ->
-        // 非流式请求加总时限：此前 connect/read/write 各一份 timeoutSec，
-        // 叠加重试最坏能拖数分钟；callTimeout 把单次 HTTP 封顶在配置值。
-        // 流式聊天不走这里，长回复不受总时限误伤。
-        val client = nonStreamClient(clientFactory(config), config)
-        val request = Request.Builder()
-            .url(endpoint(config))
-            .addHeader("Authorization", "Bearer $key")
-            .addHeader("Content-Type", "application/json")
-            .post(bodyJson.toRequestBody(JSON_MEDIA))
-            .build()
-        val call = client.newCall(request)
+    ): HttpResult {
+        // V3：suspendCancellableCoroutine 的代码块会先执行再挂起；事先检查取消，
+        // 避免已取消的重试/切换候选仍把请求 enqueue 到 OkHttp。
+        currentCoroutineContext().ensureActive()
+        return suspendCancellableCoroutine { continuation ->
+            // 非流式请求加总时限：此前 connect/read/write 各一份 timeoutSec，
+            // 叠加重试最坏能拖数分钟；callTimeout 把单次 HTTP 封顶在配置值。
+            // 流式聊天不走这里，长回复不受总时限误伤。
+            val client = nonStreamClient(clientFactory(config), config)
+            val request = Request.Builder()
+                .url(endpoint(config))
+                .addHeader("Authorization", "Bearer $key")
+                .addHeader("Content-Type", "application/json")
+                .post(bodyJson.toRequestBody(JSON_MEDIA))
+                .build()
+            val call = client.newCall(request)
 
-        continuation.invokeOnCancellation { runCatching { call.cancel() } }
+            continuation.invokeOnCancellation { runCatching { call.cancel() } }
 
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (continuation.isActive) {
-                    continuation.resumeWithException(mapThrowable(e))
-                }
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                response.use {
-                    val body = try {
-                        it.body?.string().orEmpty()
-                    } catch (e: IOException) {
-                        if (continuation.isActive) continuation.resumeWithException(mapThrowable(e))
-                        return
-                    }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
                     if (continuation.isActive) {
-                        continuation.resume(
-                            HttpResult(
-                                code = it.code,
-                                body = body,
-                                retryAfterSec = it.header("Retry-After")?.toLongOrNull()
-                            )
-                        )
+                        continuation.resumeWithException(mapThrowable(e))
                     }
                 }
-            }
-        })
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use {
+                        val body = try {
+                            it.body?.string().orEmpty()
+                        } catch (e: IOException) {
+                            if (continuation.isActive) continuation.resumeWithException(mapThrowable(e))
+                            return
+                        }
+                        if (continuation.isActive) {
+                            continuation.resume(
+                                HttpResult(
+                                    code = it.code,
+                                    body = body,
+                                    retryAfterSec = it.header("Retry-After")?.toLongOrNull()
+                                )
+                            )
+                        }
+                    }
+                }
+            })
+        }
     }
 
     private fun endpoint(config: AiConfig): String {
@@ -632,11 +665,34 @@ class OpenAiCompatibleProvider(
     private fun mapHttpError(
         result: HttpResult,
         model: String = "",
-        hasImage: Boolean = false
+        hasImage: Boolean = false,
+        imageCount: Int = 0
     ): AiError {
         // 阶段 K：上游正文可能回显 Key / Token，先脱敏再进错误提示
         val detail = SecretRedactor.redact(result.body, 120)
         val modelHint = if (model.isBlank()) "" else "（模型 $model）"
+        // V4：图片请求的 400 先做结构化分类，避免把所有 400 当成多图能力不足，
+        // 也避免模型不支持多图时直接终止而不尝试备用候选。
+        if (result.code == 400 && hasImage) {
+            val classification = ImageErrorClassifier.classify(result.code, result.body, imageCount)
+            when (classification.kind) {
+                ImageErrorKind.IMAGE_TOO_LARGE -> return AiError.ImageTooLarge(detail)
+                ImageErrorKind.MULTI_IMAGE_UNSUPPORTED -> {
+                    if (imageCount > 1) {
+                        return AiError.CapabilityUnsupported(
+                            capability = UnsupportedCapability.MULTI_IMAGE_INPUT,
+                            detail = detail,
+                            evidence = classification.evidence
+                        )
+                    }
+                }
+                ImageErrorKind.IMAGE_COUNT_EXCEEDED ->
+                    return AiError.ImageCountExceeded(detail)
+                ImageErrorKind.IMAGE_FORMAT_INVALID ->
+                    return AiError.ImageFormatInvalid(detail)
+                ImageErrorKind.GENERIC_BAD_REQUEST -> Unit
+            }
+        }
         return when (result.code) {
             401 -> AiError.InvalidApiKey()
             403 -> AiError.Configuration(
@@ -646,6 +702,8 @@ class OpenAiCompatibleProvider(
             404 -> AiError.Configuration(
                 "模型 $model 不存在或未开通，请核对模型名拼写（智谱原生多模态填 glm-5.3-flash）。服务端：$detail"
             )
+            408 -> AiError.Timeout()
+            413 -> AiError.ImageTooLarge(detail)
             429 -> AiError.RateLimited(result.retryAfterSec)
             in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
             400 -> AiError.Configuration(
@@ -715,12 +773,33 @@ class OpenAiCompatibleProvider(
         }
     }
 
+    /**
+     * QJ-DEEP-AUDIT-REPAIR-V1 · 批次 A：稳定配置指纹。
+     *
+     * 纳入 configId + 规范化 Base URL + text/vision/speech 模型；
+     * 任何一个变化都会让旧能力验证结果失效（缓存 key 不同 → 重新探测）。
+     * 绝不把 API Key 或其哈希放进 key（key 只在内存、不落盘、不进日志）。
+     */
     private fun cacheKey(config: AiConfig): String =
         listOf(
-            config.baseUrl.trim(),
+            config.id.toString(),
+            normalizeBaseUrl(config.baseUrl),
             config.textModel.trim(),
-            config.effectiveVisionModel()
+            config.effectiveVisionModel().trim(),
+            config.speechModel.trim()
         ).joinToString("|")
+
+    private fun normalizeBaseUrl(raw: String): String = raw.trim()
+        .trimEnd('/')
+        .lowercase()
+
+    /** 未验证 / 临时网络失败时的"未知"能力，绝不等于明确的 UNSUPPORTED。 */
+    private fun unknownCapabilities(): AiProviderCapabilities = AiProviderCapabilities(
+        chat = false,
+        imageInput = false,
+        imageInputStatus = VisionCapabilityStatus.NOT_TESTED,
+        verifiedAt = 0L
+    )
 
     private data class HttpResult(
         val code: Int,

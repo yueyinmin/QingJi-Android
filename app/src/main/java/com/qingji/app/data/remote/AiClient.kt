@@ -48,8 +48,8 @@ data class AiRecognitionResult(
     val failureReason: String? = null
 )
 
-/** 旧错误类型；新代码使用 [AiError]，这里只做兼容。 */
-class AiException(message: String) : Exception(message)
+/** 旧错误类型；新代码使用 [AiError]，这里只做兼容（V3 起附带结构化原因，UI 文案不变）。 */
+class AiException(message: String, val aiError: AiError? = null) : Exception(message)
 
 /**
  * AI 客户端兼容门面。
@@ -222,5 +222,5 @@ class AiClient(
     }
 
     private fun AiError.toLegacy(): AiException =
-        AiException(message ?: code)
+        AiException(message ?: code, this)
 }

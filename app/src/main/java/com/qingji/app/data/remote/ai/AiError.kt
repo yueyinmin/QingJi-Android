@@ -2,6 +2,12 @@ package com.qingji.app.data.remote.ai
 
 import com.qingji.app.domain.privacy.SecretRedactor
 
+/** V4：结构化能力不支持的目标能力类型。 */
+enum class UnsupportedCapability {
+    IMAGE_INPUT,
+    MULTI_IMAGE_INPUT
+}
+
 /**
  * AI 服务统一错误模型。
  *
@@ -42,6 +48,13 @@ sealed class AiError(
         retryable = true
     )
 
+    /** V3：本地单日 AI 调用额度已满（区别于服务商余额不足）。不可切换、不可重试。 */
+    class QuotaExceeded(message: String = "今天的 AI 调用已达上限") : AiError(
+        code = "QUOTA_EXCEEDED",
+        message = message,
+        retryable = false
+    )
+
     class InsufficientBalance : AiError(
         code = "INSUFFICIENT_BALANCE",
         message = "AI 服务余额不足",
@@ -58,6 +71,57 @@ sealed class AiError(
         code = "TIMEOUT",
         message = "AI 响应超时，请重试",
         retryable = true
+    )
+
+    /** V3：图片过大/请求体超限（HTTP 413）。不可切换候选、不可重试。 */
+    class ImageTooLarge(detail: String = "") : AiError(
+        code = "IMAGE_TOO_LARGE",
+        message = if (detail.isBlank()) "图片过大，请减少图片数量或压缩后再试"
+        else "图片过大：${SecretRedactor.redact(detail, 80)}",
+        retryable = false
+    )
+
+    /** V4：模型明确返回不支持多张/单张图片输入（可切换备用候选按网关策略处理）。 */
+    class CapabilityUnsupported(
+        val capability: UnsupportedCapability,
+        detail: String = "",
+        /** 判定依据：结构化错误码字段或受限短语（用于审计，不含 Key/正文原文）。 */
+        val evidence: String = ""
+    ) : AiError(
+        code = "CAPABILITY_UNSUPPORTED",
+        message = buildString {
+            append(
+                when (capability) {
+                    UnsupportedCapability.MULTI_IMAGE_INPUT -> "当前模型不支持多图输入"
+                    UnsupportedCapability.IMAGE_INPUT -> "当前模型不支持图片输入"
+                }
+            )
+            if (detail.isNotBlank()) append("：").append(SecretRedactor.redact(detail, 80))
+        },
+        retryable = false
+    )
+
+    /** V4：图片数量超出模型限制（非多图能力缺失，不记 UNSUPPORTED、不切换）。 */
+    class ImageCountExceeded(detail: String = "") : AiError(
+        code = "IMAGE_COUNT_EXCEEDED",
+        message = if (detail.isBlank()) "图片数量超出模型限制，请减少图片后再试"
+        else "图片数量超出模型限制：${SecretRedactor.redact(detail, 80)}",
+        retryable = false
+    )
+
+    /** V4：图片格式错误/无法解析（非多图能力缺失，不切换）。 */
+    class ImageFormatInvalid(detail: String = "") : AiError(
+        code = "IMAGE_FORMAT_INVALID",
+        message = if (detail.isBlank()) "图片格式不受支持，请重新选择图片后再试"
+        else "图片格式不受支持：${SecretRedactor.redact(detail, 80)}",
+        retryable = false
+    )
+
+    /** V3：模型不支持本次任务所需能力（路由阶段无候选）。不可切换、不可重试。 */
+    class CapabilityMissing(detail: String) : AiError(
+        code = "CAPABILITY_MISSING",
+        message = detail,
+        retryable = false
     )
 
     /** B02 预留：流式连接中断。 */
