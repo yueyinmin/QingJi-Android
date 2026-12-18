@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -598,74 +599,108 @@ private fun CalendarPreview(weekStartDay: Int) {
             )
         }
         Spacer(Modifier.height(4.dp))
+        // 与真实小组件同结构：表头 7 项权重均分，每项含 1dp 左侧占位与格子对齐；
+        // 分隔线画在格内/行顶，不夹在格子之间（Glance 容器超 10 个子元素会截断周末列）。
         Row(modifier = Modifier.fillMaxWidth()) {
             com.qingji.app.domain.WeekStart.weekdayLabels(weekStartDay).forEach { label ->
-                Text(
-                    text = s(label),
-                    fontSize = 10.sp,
-                    color = WidgetSpec.CALENDAR_TEXT,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(modifier = Modifier.weight(1f)) {
+                    Spacer(Modifier.width(1.dp))
+                    Text(
+                        text = s(label),
+                        fontSize = 10.sp,
+                        color = WidgetSpec.CALENDAR_TEXT,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
         Spacer(Modifier.height(2.dp))
-        // 与真机一致：格子透明只画分隔线，不叠内层直角矩形
+        // 与真机一致：格子透明只画分隔线，不叠内层直角矩形；6 行 7 列权重均分
         Column(modifier = Modifier.fillMaxWidth()) {
-            dates.chunked(7).forEachIndexed { rowIndex, week ->
-                if (rowIndex > 0) {
-                    Spacer(
-                        Modifier.fillMaxWidth().height(1.dp)
-                            .background(WidgetSpec.CALENDAR_GRID)
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    week.forEachIndexed { colIndex, date ->
-                        if (colIndex > 0) {
-                            Spacer(
-                                Modifier.width(1.dp).height(30.dp)
-                                    .background(WidgetSpec.CALENDAR_GRID)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(30.dp)
-                                .padding(horizontal = 1.dp, vertical = 1.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = date.dayOfMonth.toString(),
-                                fontSize = 10.sp,
-                                fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
-                                color = if (date == today) WidgetSpec.CALENDAR_ACCENT
-                                else if (java.time.YearMonth.from(date) == month) WidgetSpec.CALENDAR_TEXT
-                                else WidgetSpec.CALENDAR_SUB
-                            )
-                            val sample = when {
-                                java.time.YearMonth.from(date) != month -> null
-                                date.dayOfMonth == 8 -> "腿部"
-                                date.dayOfMonth == 18 -> "有氧"
-                                else -> null
-                            }
-                            if (sample != null) {
-                                Text(
-                                    text = s(sample),
-                                    fontSize = 8.sp,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(WidgetSpec.CALENDAR_CHIP_BG)
-                                        .padding(horizontal = 1.dp, vertical = 0.dp),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            dates.chunked(com.qingji.app.widget.CalendarWidgetLogic.COLUMNS)
+                .forEachIndexed { rowIndex, week ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Spacer(
+                            Modifier.fillMaxWidth().height(1.dp)
+                                .background(
+                                    if (rowIndex > 0) WidgetSpec.CALENDAR_GRID
+                                    else Color.Transparent
                                 )
+                        )
+                        Row(modifier = Modifier.fillMaxWidth().height(30.dp)) {
+                            week.forEachIndexed { colIndex, date ->
+                                Row(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    Spacer(
+                                        Modifier.width(1.dp).fillMaxHeight()
+                                            .background(
+                                                if (colIndex > 0) WidgetSpec.CALENDAR_GRID
+                                                else Color.Transparent
+                                            )
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 1.dp, vertical = 1.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        if (date == today) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(WidgetSpec.CALENDAR_ACCENT),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = date.dayOfMonth.toString(),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = date.dayOfMonth.toString(),
+                                                fontSize = 10.sp,
+                                                color = if (java.time.YearMonth.from(date) == month) {
+                                                    WidgetSpec.CALENDAR_TEXT
+                                                } else {
+                                                    WidgetSpec.CALENDAR_SUB
+                                                },
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                modifier = Modifier.height(16.dp)
+                                            )
+                                        }
+                                        val sample = when {
+                                            java.time.YearMonth.from(date) != month -> null
+                                            date.dayOfMonth == 8 -> "腿部"
+                                            date.dayOfMonth == 18 -> "有氧"
+                                            else -> null
+                                        }
+                                        if (sample != null) {
+                                            Spacer(Modifier.height(1.dp))
+                                            Text(
+                                                text = s(sample),
+                                                fontSize = 8.sp,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(WidgetSpec.CALENDAR_CHIP_BG)
+                                                    .padding(horizontal = 1.dp, vertical = 0.dp),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
         }
     }
 }

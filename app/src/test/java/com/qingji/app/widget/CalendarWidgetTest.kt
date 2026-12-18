@@ -87,26 +87,87 @@ class CalendarWidgetTest {
     }
 
     @Test
-    fun `格子定尺寸42格完整落入小组件`() {
-        // mulin 真机截图：旧版周六/周日与最后一行被挤出。
-        // 4x4 约 340x340dp：7 列 + 6 分隔 + 内边距 = 总宽，6 行同理。
-        val (cellW, cellH) = CalendarWidgetLogic.cellSizeDp(340f, 340f, loadFailed = false)
-        val totalW = cellW * 7 + CalendarWidgetLogic.DIVIDER_DP * 6 +
-            CalendarWidgetLogic.H_PADDING_DP * 2
+    fun `任意常见尺寸7列6行均分完整落入小组件`() {
+        // 2026-12-18 mulin 真机截图：只剩周一至周五、只剩 5 行、右侧下方大片空白。
+        // 网格几何由权重均分实际容器，这里锁住格宽格高估算在各种尺寸下
+        // 7 列 6 行恰好铺满（分隔线在格内，不再格外占宽）。
         val chromeH = CalendarWidgetLogic.V_PADDING_DP * 2 +
             CalendarWidgetLogic.HEADER_H_DP + CalendarWidgetLogic.HEADER_GAP_DP +
             CalendarWidgetLogic.WEEKDAY_H_DP + CalendarWidgetLogic.WEEKDAY_GAP_DP
-        val totalH = cellH * 6 + CalendarWidgetLogic.DIVIDER_DP * 5 + chromeH
-        assertTrue("总宽应等于小组件宽", kotlin.math.abs(totalW - 340f) < 0.01f)
-        assertTrue("总高应等于小组件高", kotlin.math.abs(totalH - 340f) < 0.01f)
-        assertTrue("格宽足够两字胶囊", cellW > 40f)
-        // 读取失败多一行提示时格高相应缩小，总高仍不溢出
+        listOf(
+            250f to 250f, // provider 最小尺寸
+            320f to 320f, // 常见 4x4
+            340f to 340f,
+            360f to 480f, // 拉高（真机截图形态）
+            480f to 320f, // 拉宽
+            250f to 480f,
+            412f to 412f
+        ).forEach { (w, h) ->
+            val (cellW, cellH) = CalendarWidgetLogic.cellSizeDp(w, h, loadFailed = false)
+            val totalW = cellW * CalendarWidgetLogic.COLUMNS +
+                CalendarWidgetLogic.H_PADDING_DP * 2
+            val totalH = cellH * CalendarWidgetLogic.ROWS + chromeH
+            assertTrue("总宽应等于小组件宽 $w", kotlin.math.abs(totalW - w) < 0.01f)
+            assertTrue("总高应等于小组件高 $h", kotlin.math.abs(totalH - h) < 0.01f)
+            assertTrue("格宽为正 $w", cellW > 0f)
+            assertTrue("格高为正 $h", cellH > 0f)
+        }
+        // 读取失败多一行提示时格高相应缩小
+        val (_, cellH) = CalendarWidgetLogic.cellSizeDp(340f, 340f, loadFailed = false)
         val (_, failedCellH) = CalendarWidgetLogic.cellSizeDp(340f, 340f, loadFailed = true)
         assertTrue(failedCellH < cellH)
-        // 矮格少挂胶囊，避免内容撑出
-        assertEquals(2, CalendarWidgetLogic.maxChips(44f))
-        assertEquals(1, CalendarWidgetLogic.maxChips(30f))
-        assertEquals(0, CalendarWidgetLogic.maxChips(20f))
+        // 尺寸未知时按 250x250 估算，不返回 0/负数把胶囊全吞掉
+        val (unknownW, unknownH) = CalendarWidgetLogic.cellSizeDp(0f, 0f, loadFailed = false)
+        val (minW, minH) = CalendarWidgetLogic.cellSizeDp(250f, 250f, loadFailed = false)
+        assertEquals(minW, unknownW, 0.01f)
+        assertEquals(minH, unknownH, 0.01f)
+        // 矮格少挂胶囊，避免胶囊被格子下沿裁掉（日期16+间隔1+胶囊约10+内边距2）
+        assertEquals(2, CalendarWidgetLogic.maxChips(40f))
+        assertEquals(1, CalendarWidgetLogic.maxChips(39f))
+        assertEquals(1, CalendarWidgetLogic.maxChips(29f))
+        assertEquals(0, CalendarWidgetLogic.maxChips(28f))
+        // 最小尺寸 250 高时格高约 30dp，至少挂得下一个胶囊
+        assertEquals(1, CalendarWidgetLogic.maxChips(minH))
+    }
+
+    @Test
+    fun `容器子元素不超Glance上限10周末列与第六行不被截断`() {
+        // 根因锁：Glance Row/Column 最多 10 个直接子元素，超出静默截断。
+        // 旧版星期行/周行 7 格 + 6 分隔 Spacer = 13，周六周日被截断；
+        // 网格 Column 6 行 + 5 分隔 Spacer = 11，第六行被截断。
+        val limit = CalendarWidgetLogic.GLANCE_MAX_CONTAINER_CHILDREN
+        assertEquals(10, limit)
+        assertEquals(7, CalendarWidgetLogic.weekdayRowChildCount())
+        assertEquals(7, CalendarWidgetLogic.weekRowChildCount())
+        assertEquals(6, CalendarWidgetLogic.gridColumnChildCount())
+        assertTrue(CalendarWidgetLogic.weekdayRowChildCount() <= limit)
+        assertTrue(CalendarWidgetLogic.weekRowChildCount() <= limit)
+        assertTrue(CalendarWidgetLogic.gridColumnChildCount() <= limit)
+        assertTrue(CalendarWidgetLogic.rootColumnChildCount(loadFailed = false) <= limit)
+        assertTrue(CalendarWidgetLogic.rootColumnChildCount(loadFailed = true) <= limit)
+        assertTrue(CalendarWidgetLogic.cellColumnChildCount(chipCount = 2) <= limit)
+
+        val src = sourceOf("app/src/main/java/com/qingji/app/widget/CalendarWidget.kt")
+        // 必须 Exact：Single 下 LocalSize 恒为 minWidth/minHeight=250x250，
+        // 拉高拉宽后网格只占左上、右侧下方空白（真机截图的另一半根因）
+        assertTrue("日历小组件必须 SizeMode.Exact", src.contains("SizeMode.Exact"))
+        assertTrue("不得回退 SizeMode.Single", !src.contains("SizeMode.Single"))
+        // 网格几何靠权重均分实际容器，不写死格宽格高
+        assertTrue("网格应权重均分", src.contains("defaultWeight()"))
+        assertTrue("不得按估算格宽写死宽度", !src.contains("width(cellW"))
+        assertTrue("不得按估算格高写死高度", !src.contains("height(cellH"))
+        // 分隔线画在格内/行顶：格子带 showDivider，行顶横线在行容器内
+        assertTrue(src.contains("showDivider = colIndex > 0"))
+        // 设置页预览与真机同结构（7 列权重均分、分隔线在格内）
+        val preview = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/WidgetSettingsScreen.kt"
+        )
+        assertTrue(preview.contains("CalendarWidgetLogic.COLUMNS"))
+        assertTrue(
+            "预览不得把分隔 Spacer 夹在格子之间",
+            !preview.contains("Spacer(
+                                Modifier.width(1.dp).height(30.dp)")
+        )
     }
 
     @Test
