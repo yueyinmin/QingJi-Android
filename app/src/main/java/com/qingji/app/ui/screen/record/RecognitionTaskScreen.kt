@@ -344,7 +344,7 @@ fun RecognitionTaskScreen(
             }
             if (current.executionStatus == RecognitionTaskStatus.FAILED) {
                 Text(
-                    text = current.lastErrorMessage ?: s("识别失败，请重试"),
+                    text = s(current.lastErrorMessage ?: "识别失败，请重试"),
                     fontSize = 13.sp,
                     color = DangerRed
                 )
@@ -369,7 +369,7 @@ fun RecognitionTaskScreen(
                 Spacer(Modifier.height(12.dp))
             }
             if (message.isNotBlank()) {
-                Text(message, fontSize = 13.sp, color = TextSecondary)
+                Text(s(message), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(12.dp))
             }
 

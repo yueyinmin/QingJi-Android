@@ -2675,6 +2675,14 @@ class QingJiRepository(
                 }
             )
         )
-        return runner.run()
+        val result = runner.run()
+        if (!result.success) {
+            // 恢复出厂失败进可导出日志：只记失败阶段与非敏感错误码，不记异常原文。
+            com.qingji.app.util.AppErrorLog.record(
+                "恢复出厂",
+                "恢复出厂未完成 failedStage=${result.failedStage} errorCode=${result.errorCode} completedThrough=${result.completedThrough}"
+            )
+        }
+        return result
     }
 }

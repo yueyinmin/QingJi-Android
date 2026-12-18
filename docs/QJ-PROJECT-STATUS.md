@@ -1,17 +1,17 @@
 # 轻记项目状态（唯一可信基准）
 
-更新：2026-12-17。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
+更新：2026-12-18。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
 
 | 项目 | 当前值 | 核对来源 |
 |---|---|---|
-| 版本 | v1.5.2 / versionCode 152（main 开发状态，不等于已正式发版） | app/build.gradle.kts |
+| 版本 | v1.5.3 / versionCode 153（main 开发状态，不等于已正式发版；v1.5.2 已补验待本机签名） | app/build.gradle.kts |
 | compileSdk / targetSdk / minSdk | 36 / 35 / 26（Android 8.0+） | app/build.gradle.kts |
 | 主数据库 / 食物库 / AI 数据库 | Room 33 / 6 / 6 | app/schemas/ 最新 schema |
 | 备份 | ZIP V2，payload v12（含识别任务段与生理周期段），兼容旧 JSON 导入 | BackupArchive |
 | 系统备份 | 云备份全关；换机直传带主库+照片，AI 对话与 Key 不直传 | data_extraction_rules / backup_rules |
 | 相机 | CameraX 应用内相机，CAMERA 按需申请 | AndroidManifest / InAppCamera |
 | 动作库 | 302 条 | docs/exercise-library-302 |
-| AI 识别 | 拍照/文字/语音持久化任务占位，逐张确认后写入，未确认不计统计 | RecognitionTask/Candidate |
+| AI 识别 | 拍照/文字/语音持久化任务占位，逐张确认后写入，未确认不计统计；五识别入口统一 ModelGateway 路由（多图探测/备用切换/结构化错误/真取消） | RecognitionTask/Candidate/ModelGateway |
 | 测试 | 2050 JVM 单元测试（2026-12-17 本机全量口径） | GitHub Actions |
 
 ## 已完成（待真机/发版口径分开）

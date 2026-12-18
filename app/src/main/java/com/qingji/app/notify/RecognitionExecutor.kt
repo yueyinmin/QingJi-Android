@@ -207,6 +207,9 @@ object RecognitionExecutor {
                 },
                 onFailure = { e ->
                     val message = e.message ?: sNow("识别失败，请重试")
+                    // 网关结构化错误也进可导出日志（取消不进，record 内部已过滤）：
+                    // 只记任务 id + 错误码分类 + 脱敏后的 message，方便用户导出排查。
+                    AppErrorLog.record("识别任务", "识别失败 taskId=$taskId code=${errorCode(message)}：$message", e)
                     if (tasks.failTask(taskId, generation, errorCode(message), message)) {
                         notifyResult(app, task, sNow("AI 识别失败"), sNow("点开回到轻记重试"))
                     }
@@ -216,6 +219,7 @@ object RecognitionExecutor {
             throw e
         } catch (e: Exception) {
             val message = e.message ?: sNow("识别失败，请重试")
+            AppErrorLog.record("识别任务", "识别异常 taskId=$taskId code=${errorCode(message)}：$message", e)
             runCatching {
                 if (tasks.failTask(taskId, generation, errorCode(message), message)) {
                     notifyResult(app, task, sNow("AI 识别失败"), sNow("点开回到轻记重试"))

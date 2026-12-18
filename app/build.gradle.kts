@@ -137,8 +137,11 @@ android {
         //   （Room31→33 持久化任务/占位/通知直达/逐张确认/备份 v12）、水杯重做与样式选择、
         //   生理周期一期、单位设置、心情日记 emoji、餐详情重识别、底部弹窗全展开、
         //   语音系统识别优先（AI 转写显式可选）、CI Schema 收敛与错误日志导出。
-        versionCode = 152
-        versionName = "1.5.2"
+        // v1.5.3 = 153（2026-12-18）：ModelGateway V1-V4 合入——五识别入口统一网关路由、
+        //   多图能力探测与备用候选切换、结构化错误分类、真取消、能力缓存配置指纹、
+        //   AI 管家任务原子性、恢复出厂六阶段可续跑。无 Room/Manifest 变更。
+        versionCode = 153
+        versionName = "1.5.3"
     }
 
     signingConfigs {
