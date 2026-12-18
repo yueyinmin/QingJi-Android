@@ -1,6 +1,7 @@
 package com.qingji.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,5 +131,178 @@ class NutritionCalculatorTest {
         assertEquals(0.0, NutritionCalculator.bmi(Double.NaN, 175.0), 0.001)
         assertEquals(0.0, NutritionCalculator.bmi(70.0, Double.POSITIVE_INFINITY), 0.001)
         assertEquals(0.0, NutritionCalculator.bmi(-1.0, 175.0), 0.001)
+    }
+
+    // ---------- 目标时长热量预算（2026-12-18 ha1cyon 需求） ----------
+
+    @Test
+    fun `计划时长周月换算与范围`() {
+        assertEquals(7, NutritionCalculator.planDays(1, NutritionCalculator.PLAN_UNIT_WEEK))
+        assertEquals(30, NutritionCalculator.planDays(1, NutritionCalculator.PLAN_UNIT_MONTH))
+        assertEquals(90, NutritionCalculator.planDays(3, NutritionCalculator.PLAN_UNIT_MONTH))
+        assertNull(NutritionCalculator.planDays(0, NutritionCalculator.PLAN_UNIT_MONTH))
+        assertNull(NutritionCalculator.planDays(-1, NutritionCalculator.PLAN_UNIT_WEEK))
+        assertNull(NutritionCalculator.planDays(105, NutritionCalculator.PLAN_UNIT_WEEK))
+        assertNull(NutritionCalculator.planDays(25, NutritionCalculator.PLAN_UNIT_MONTH))
+        assertNull(NutritionCalculator.planDays(3, "year"))
+    }
+
+    @Test
+    fun `正常减重计划按目标与时长反推预算`() {
+        // 男 30岁 175cm 90kg 轻度：BMR 1848.75，TDEE 2542；
+        // 90 天减 5kg → 每日缺口 5×7700÷90 ≈ 428 → 预算 ≈ 2114，未撞安全下限 2034
+        val plan = NutritionCalculator.computePlan(
+            "male", 30, 175.0, 90.0, 85.0, 90, 2
+        )!!
+        assertEquals(2542, plan.goal.tdee)
+        assertEquals(2114, plan.goal.kcal)
+        assertTrue(!plan.clamped)
+        assertEquals(-0.389, plan.targetKgPerWeek, 0.001)
+        assertEquals(plan.targetKgPerWeek, plan.achievableKgPerWeek, 0.001)
+        assertTrue(plan.estimatedDays!! in 90..91)
+        assertTrue(plan.goal.proteinG > 0 && plan.goal.carbG >= 0 && plan.goal.fatG > 0)
+    }
+
+    @Test
+    fun `一个月瘦10斤被安全下限钳制并给出可达速度`() {
+        // 男 30岁 175cm 80kg 轻度：TDEE 2405，30 天减 5kg 需每日缺口约 1283，
+        // 原始预算 1121 撞穿安全下限 max(1748.75×1.1, 1500)=1924 → 钳到 1924
+        val plan = NutritionCalculator.computePlan(
+            "male", 30, 175.0, 80.0, 75.0, 30, 2
+        )!!
+        assertEquals(1121, plan.rawKcal)
+        assertEquals(1923, plan.goal.kcal)
+        assertTrue(plan.clamped)
+        assertEquals(-1.167, plan.targetKgPerWeek, 0.001)
+        assertEquals(-0.437, plan.achievableKgPerWeek, 0.001)
+        assertEquals(81, plan.estimatedDays)
+        assertEquals(12, plan.estimatedWeeks)
+    }
+
+    @Test
+    fun `女性激进计划不跌破安全下限`() {
+        val plan = NutritionCalculator.computePlan(
+            "female", 30, 165.0, 65.0, 60.0, 30, 1
+        )!!
+        assertTrue(plan.clamped)
+        // 下限 max(1370.25×1.1, 1200) = 1507
+        assertEquals(1507, plan.goal.kcal)
+        assertTrue(plan.goal.kcal >= 1200)
+        assertTrue(plan.estimatedDays!! > 30)
+    }
+
+    @Test
+    fun `增重计划按盈余反推且有上限`() {
+        // 正常：60→63kg / 90 天，每日盈余约 257，预算 = TDEE 2439 + 257
+        val normal = NutritionCalculator.computePlan(
+            "male", 25, 175.0, 60.0, 63.0, 90, 3
+        )!!
+        assertEquals(2695, normal.goal.kcal)
+        assertTrue(!normal.clamped)
+        assertEquals(0.233, normal.targetKgPerWeek, 0.001)
+        // 激进：60→65kg / 30 天需每日盈余约 1283，超过上限 1000 → 钳到 TDEE+1000
+        val aggressive = NutritionCalculator.computePlan(
+            "male", 25, 175.0, 60.0, 65.0, 30, 3
+        )!!
+        assertTrue(aggressive.clamped)
+        assertEquals(aggressive.goal.tdee + 1000, aggressive.goal.kcal)
+        assertEquals(0.909, aggressive.achievableKgPerWeek, 0.001)
+        assertEquals(39, aggressive.estimatedDays)
+    }
+
+    @Test
+    fun `安全下限高于消耗时不编造达成日期`() {
+        // 女 60岁 150cm 40kg 久坐：TDEE 1052 < 安全下限 1200，
+        // 靠少吃减不下去，预算钳到下限，预计天数必须为 null
+        val plan = NutritionCalculator.computePlan(
+            "female", 60, 150.0, 40.0, 38.0, 90, 1
+        )!!
+        assertEquals(1200, plan.goal.kcal)
+        assertTrue(plan.clamped)
+        assertNull(plan.estimatedDays)
+        assertNull(plan.estimatedWeeks)
+    }
+
+    @Test
+    fun `目标等于当前体重时预算等于消耗`() {
+        val plan = NutritionCalculator.computePlan(
+            "male", 30, 175.0, 80.0, 80.0, 90, 2
+        )!!
+        assertEquals(plan.goal.tdee, plan.goal.kcal)
+        assertEquals(0, plan.estimatedDays)
+        assertTrue(!plan.clamped)
+    }
+
+    @Test
+    fun `计划边界输入非法返回null`() {
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, Double.NaN, 75.0, 90, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 80.0, Double.POSITIVE_INFINITY, 90, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 0.0, 80.0, 75.0, 90, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 10.0, 75.0, 90, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 80.0, 400.0, 90, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 80.0, 75.0, 0, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 80.0, 75.0, -30, 2))
+        assertNull(NutritionCalculator.computePlan("male", 30, 175.0, 80.0, 75.0, 731, 2))
+    }
+
+    @Test
+    fun `计划进度已减剩余与预计达成`() {
+        // 起点 90 → 目标 85，当前 88：已减 2、还差 3；
+        // 预算比 TDEE 少 500 → 还需 ceil(3×7700÷500)=47 天
+        val progress = NutritionCalculator.planProgress(
+            startWeightKg = 90.0, currentWeightKg = 88.0, targetWeightKg = 85.0,
+            startEpochDay = 1000L, planDays = 90, todayEpochDay = 1030L,
+            budgetKcal = 2000, tdeeKcal = 2500
+        )!!
+        assertEquals(2.0, progress.doneKg, 0.001)
+        assertEquals(3.0, progress.remainingKg, 0.001)
+        assertTrue(!progress.reached)
+        assertEquals(1090L, progress.plannedEndEpochDay)
+        assertEquals(1077L, progress.estimatedEndEpochDay)
+    }
+
+    @Test
+    fun `计划进度增重方向与达成与预算方向不对`() {
+        val gain = NutritionCalculator.planProgress(
+            startWeightKg = 60.0, currentWeightKg = 61.5, targetWeightKg = 63.0,
+            startEpochDay = 1000L, planDays = 90, todayEpochDay = 1030L,
+            budgetKcal = 2800, tdeeKcal = 2500
+        )!!
+        assertEquals(1.5, gain.doneKg, 0.001)
+        assertEquals(1.5, gain.remainingKg, 0.001)
+        // ceil(1.5×7700÷300)=39 天
+        assertEquals(1069L, gain.estimatedEndEpochDay)
+
+        val reached = NutritionCalculator.planProgress(
+            startWeightKg = 90.0, currentWeightKg = 84.9, targetWeightKg = 85.0,
+            startEpochDay = 1000L, planDays = 90, todayEpochDay = 1050L,
+            budgetKcal = 2000, tdeeKcal = 2500
+        )!!
+        assertTrue(reached.reached)
+        assertEquals(0.0, reached.remainingKg, 0.001)
+        assertEquals(1050L, reached.estimatedEndEpochDay)
+
+        // 减重计划但预算高于消耗：预计达成必须为 null，不假承诺
+        val wrongWay = NutritionCalculator.planProgress(
+            startWeightKg = 90.0, currentWeightKg = 89.0, targetWeightKg = 85.0,
+            startEpochDay = 1000L, planDays = 90, todayEpochDay = 1030L,
+            budgetKcal = 2600, tdeeKcal = 2500
+        )!!
+        assertNull(wrongWay.estimatedEndEpochDay)
+        // 朝反方向走：done 为负，剩余变大
+        val backwards = NutritionCalculator.planProgress(
+            startWeightKg = 90.0, currentWeightKg = 91.0, targetWeightKg = 85.0,
+            startEpochDay = 1000L, planDays = 90, todayEpochDay = 1030L,
+            budgetKcal = 2000, tdeeKcal = 2500
+        )!!
+        assertEquals(-1.0, backwards.doneKg, 0.001)
+        assertEquals(6.0, backwards.remainingKg, 0.001)
+        // 非法输入
+        assertNull(
+            NutritionCalculator.planProgress(0.0, 88.0, 85.0, 1000L, 90, 1030L, 2000, 2500)
+        )
+        assertNull(
+            NutritionCalculator.planProgress(90.0, 88.0, 90.0, 1000L, 90, 1030L, 2000, 2500)
+        )
     }
 }

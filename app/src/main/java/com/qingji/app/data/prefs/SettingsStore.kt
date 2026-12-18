@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -168,6 +169,17 @@ object SettingsKeys {
     val CYCLE_STAGE = stringPreferencesKey("cycle_stage")
     val CYCLE_TYPICAL_DAYS = intPreferencesKey("cycle_typical_days")
     val CYCLE_PAUSE_PREDICTION = booleanPreferencesKey("cycle_pause_prediction")
+    /**
+     * 目标时长热量预算计划（2026-12-18）：目标体重复用档案 user_profile.targetWeight，
+     * 这里只存计划时长与起点快照，不新增 Room 表、不做迁移。
+     * VALUE=0 表示未启用（按固定减 500 / 增 300 算预算，老用户行为不变）；
+     * UNIT=week/month；START_EPOCH_DAY/START_WEIGHT_KG 是启用/重设计划时的起点，
+     * 进展页据此算已减/剩余/预计达成。单次 edit 原子写入（见 saveGoalPlan）。
+     */
+    val GOAL_PLAN_VALUE = intPreferencesKey("goal_plan_value")
+    val GOAL_PLAN_UNIT = stringPreferencesKey("goal_plan_unit")
+    val GOAL_PLAN_START_EPOCH_DAY = longPreferencesKey("goal_plan_start_epoch_day")
+    val GOAL_PLAN_START_WEIGHT_KG = doublePreferencesKey("goal_plan_start_weight_kg")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -272,8 +284,17 @@ data class QingJiSettings(
     val cycleGuideSeen: Boolean = false,
     val cycleStage: String = "regular",
     val cycleTypicalDays: Int = 29,
-    val cyclePausePrediction: Boolean = false
-)
+    val cyclePausePrediction: Boolean = false,
+    /** 目标时长计划：时长数值（0=未启用）/ 单位 week·month / 起点日期与起点体重kg */
+    val goalPlanValue: Int = 0,
+    val goalPlanUnit: String = "month",
+    val goalPlanStartEpochDay: Long = 0L,
+    val goalPlanStartWeightKg: Double = 0.0
+) {
+    /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
+    val goalPlanDays: Int?
+        get() = com.qingji.app.domain.NutritionCalculator.planDays(goalPlanValue, goalPlanUnit)
+}
 
 object SettingsStore {
 
@@ -378,7 +399,12 @@ object SettingsStore {
                         ?.takeIf { it in setOf("regular", "perimenopause", "postmenopause") }
                         ?: "regular",
                     cycleTypicalDays = (p[SettingsKeys.CYCLE_TYPICAL_DAYS] ?: 29).coerceIn(15, 60),
-                    cyclePausePrediction = p[SettingsKeys.CYCLE_PAUSE_PREDICTION] ?: false
+                    cyclePausePrediction = p[SettingsKeys.CYCLE_PAUSE_PREDICTION] ?: false,
+                    goalPlanValue = (p[SettingsKeys.GOAL_PLAN_VALUE] ?: 0).coerceAtLeast(0),
+                    goalPlanUnit = p[SettingsKeys.GOAL_PLAN_UNIT]
+                        ?.takeIf { it == "week" || it == "month" } ?: "month",
+                    goalPlanStartEpochDay = p[SettingsKeys.GOAL_PLAN_START_EPOCH_DAY] ?: 0L,
+                    goalPlanStartWeightKg = p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] ?: 0.0
                 )
             }
 
@@ -409,6 +435,32 @@ object SettingsStore {
             p[SettingsKeys.ONBOARDING_DONE] = true
             if (p[SettingsKeys.GUIDE_3STEP_STATE] == null) {
                 p[SettingsKeys.GUIDE_3STEP_STATE] = com.qingji.app.domain.Guide3StepRules.PENDING
+            }
+        }
+    }
+
+    /**
+     * 保存/清除目标时长计划，单次 edit 原子写入四个键，避免出现
+     * 「时长存了、起点没存」的半截状态。value<=0 = 清除计划（回固定预算）。
+     */
+    suspend fun saveGoalPlan(
+        context: Context,
+        value: Int,
+        unit: String,
+        startEpochDay: Long,
+        startWeightKg: Double
+    ) {
+        context.settingsDataStore.edit { p ->
+            if (value <= 0) {
+                p.remove(SettingsKeys.GOAL_PLAN_VALUE)
+                p.remove(SettingsKeys.GOAL_PLAN_UNIT)
+                p.remove(SettingsKeys.GOAL_PLAN_START_EPOCH_DAY)
+                p.remove(SettingsKeys.GOAL_PLAN_START_WEIGHT_KG)
+            } else {
+                p[SettingsKeys.GOAL_PLAN_VALUE] = value
+                p[SettingsKeys.GOAL_PLAN_UNIT] = if (unit == "week") "week" else "month"
+                p[SettingsKeys.GOAL_PLAN_START_EPOCH_DAY] = startEpochDay
+                p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] = startWeightKg
             }
         }
     }

@@ -23,6 +23,33 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- 目标时长热量预算（2026-12-18） ----------
+    "热量预算算法" to "Calorie budget method",
+    "固定缺口/盈余" to "Fixed deficit/surplus",
+    "按目标时长" to "By target timeframe",
+    "保持模式不启用目标时长计划，保存后按固定预算计算" to "Maintain mode does not use a timeframe plan; saving uses the fixed budget",
+    "计划时长" to "Plan length",
+    "个月" to "Months",
+    "按目标体重与时长反推每日预算；太激进时会钳到安全边界，并给出实际可达速度" to "Daily budget is derived from target weight and timeframe; overly aggressive plans are clamped to a safe bound with the achievable pace shown",
+    "按当前体重计算" to "Based on current weight",
+    "目标速度" to "Target pace",
+    "实际可达速度" to "Achievable pace",
+    "预计达成" to "Estimated completion",
+    "按当前预算达不到" to "Not reachable at the current budget",
+    "周（" to " weeks (",
+    "这个速度太激进了：预算已钳到安全边界，不会硬给撞穿下限或上限的吃法；延长期限可以更接近目标速度" to "That pace is too aggressive: the budget is clamped to a safe bound instead of breaking the floor or ceiling. A longer timeframe gets closer to the target pace",
+    "计划时长请填 1~104 周或 1~24 个月" to "Plan length must be 1-104 weeks or 1-24 months",
+    "保存失败，已记录日志，可在设置里导出" to "Save failed. It has been logged; you can export the log in Settings",
+    "减 " to "Lose ",
+    "增 " to "Gain ",
+    "/周" to "/week",
+    "目标时长计划" to "Timeframe goal plan",
+    "已减" to "Lost so far",
+    "已增" to "Gained so far",
+    "还差" to "Remaining",
+    "每日预算" to "Daily budget",
+    "计划结束" to "Planned end",
+    "补全生日后可预计达成日期" to "Add your birthday to estimate the completion date",
     // ---------- 生理周期一期 ----------
     "生理周期" to "Cycle",
     "分析" to "Analysis",

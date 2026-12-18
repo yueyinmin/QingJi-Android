@@ -273,6 +273,74 @@ fun ProgressScreen(
         // 补上和其它卡片一致的 12dp；forEach 里仍只从第二张起加间距。
         Spacer(Modifier.height(Dimens.Gap))
 
+        // 目标时长计划进度（2026-12-18）：启用了才显示，紧跟身体数据卡，
+        // 不进卡片管理目录——它和身体数据是同一件事的两个粒度。
+        val goalPlanDays = settings.goalPlanDays
+        if (goalPlanDays != null && profile != null) {
+            val planTdee = if (ageYears != null && currentWeight > 0) {
+                NutritionCalculator.compute(
+                    gender = profile!!.gender,
+                    age = ageYears,
+                    heightCm = profile!!.heightCm,
+                    weightKg = currentWeight,
+                    activityLevel = profile!!.activityLevel,
+                    mode = NutritionCalculator.MODE_KEEP
+                ).tdee
+            } else 0
+            val planProgress = NutritionCalculator.planProgress(
+                startWeightKg = settings.goalPlanStartWeightKg,
+                currentWeightKg = currentWeight,
+                targetWeightKg = targetWeight,
+                startEpochDay = settings.goalPlanStartEpochDay,
+                planDays = goalPlanDays,
+                todayEpochDay = AppClock.today().toEpochDay(),
+                budgetKcal = profile!!.dailyKcalGoal,
+                tdeeKcal = planTdee
+            )
+            if (planProgress != null) {
+                com.qingji.app.ui.components.SectionCard {
+                    Text(
+                        text = s("目标时长计划"),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PlanProgressRow(
+                        label = if (targetWeight < settings.goalPlanStartWeightKg) s("已减") else s("已增"),
+                        value = com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                            planProgress.doneKg.coerceAtLeast(0.0), unit
+                        )
+                    )
+                    PlanProgressRow(
+                        label = s("还差"),
+                        value = com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                            planProgress.remainingKg, unit
+                        )
+                    )
+                    PlanProgressRow(
+                        label = s("每日预算"),
+                        value = "" + profile!!.dailyKcalGoal + s(" 千卡")
+                    )
+                    PlanProgressRow(
+                        label = s("计划结束"),
+                        value = java.time.LocalDate.ofEpochDay(planProgress.plannedEndEpochDay).toString()
+                    )
+                    PlanProgressRow(
+                        label = s("预计达成"),
+                        value = when {
+                            planProgress.reached -> s("已达成目标")
+                            planProgress.estimatedEndEpochDay != null ->
+                                java.time.LocalDate.ofEpochDay(planProgress.estimatedEndEpochDay).toString()
+                            ageYears == null -> s("补全生日后可预计达成日期")
+                            else -> s("按当前预算达不到")
+                        }
+                    )
+                }
+                Spacer(Modifier.height(Dimens.Gap))
+            }
+        }
+
         // 力量曲线已进卡片目录（默认第一张，身体数据卡正下方），
         // 右上角管理卡片里可关可拖，不再固定渲染。
 
@@ -393,3 +461,17 @@ fun ProgressScreen(
     }
 }
 
+
+/** 目标时长计划卡的一行：左标签右数值，与个人资料页预览行同一排版。 */
+@androidx.compose.runtime.Composable
+private fun PlanProgressRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+    ) {
+        Text(text = label, fontSize = 13.sp, color = com.qingji.app.ui.theme.TextSecondary)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+    }
+}

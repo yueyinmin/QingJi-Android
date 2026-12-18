@@ -113,6 +113,10 @@ fun ProfileScreen(
     var activityLevel by remember { mutableStateOf(2) }
     var waterGoal by remember { mutableStateOf("2000") }
     var mode by remember { mutableStateOf(NutritionCalculator.MODE_LOSE) }
+    // 目标时长计划：是否启用 / 时长数值 / 单位（week·month），初值从设置读
+    var planEnabled by remember { mutableStateOf(false) }
+    var planValueText by remember { mutableStateOf("3") }
+    var planUnit by remember { mutableStateOf(NutritionCalculator.PLAN_UNIT_MONTH) }
     var errorText by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(false) }
 
@@ -135,20 +139,49 @@ fun ProfileScreen(
     // 以前这里写死 MODE_LOSE：引导里明明选了「增肌」，进这个页面却显示「减重」，
     // 用户不改直接点保存，就会把引导选的目标又覆盖回减重，热量预算也跟着变了。
     LaunchedEffect(Unit) {
-        val stored = SettingsStore.observe(context).first().goalMode
-        mode = ProfileInputRules.normalizeMode(stored)
+        val storedSettings = SettingsStore.observe(context).first()
+        mode = ProfileInputRules.normalizeMode(storedSettings.goalMode)
+        if (storedSettings.goalPlanValue > 0) {
+            planEnabled = true
+            planValueText = storedSettings.goalPlanValue.toString()
+            planUnit = storedSettings.goalPlanUnit
+        }
     }
 
     // 实时预览：不写库，纯粹算给使用者看，改一个数立刻变
     val age = parseBirthday(birthday)?.let { Period.between(it, AppClock.today()).years } ?: 25
-    val preview = NutritionCalculator.compute(
+    val startWeightKg = com.qingji.app.domain.WeightUnit.toKg(
+        startWeight.toDoubleOrNull() ?: 0.0, settings.unit
+    )
+    val fixedPreview = NutritionCalculator.compute(
         gender = gender,
         age = age,
         heightCm = height.toDoubleOrNull() ?: 0.0,
-        weightKg = com.qingji.app.domain.WeightUnit.toKg(startWeight.toDoubleOrNull() ?: 0.0, settings.unit),
+        weightKg = startWeightKg,
         activityLevel = activityLevel,
         mode = mode
     )
+    // 目标时长计划预览：从最近一次体重（没有才用起始体重）反推，与保存口径一致。
+    // 输入不合法时 planPreview 为 null，预览回落固定预算，保存时再给校验提示。
+    val latestWeightKg by vm.latestWeightKg.collectAsState()
+    val planCurrentKg = latestWeightKg ?: startWeightKg
+    val planTargetKg = com.qingji.app.domain.WeightUnit.toKg(
+        targetWeight.toDoubleOrNull() ?: 0.0, settings.unit
+    )
+    val planPreview = if (planEnabled && mode != NutritionCalculator.MODE_KEEP) {
+        NutritionCalculator.planDays(planValueText.toIntOrNull() ?: 0, planUnit)?.let { days ->
+            NutritionCalculator.computePlan(
+                gender = gender,
+                age = age,
+                heightCm = height.toDoubleOrNull() ?: 0.0,
+                currentWeightKg = planCurrentKg,
+                targetWeightKg = planTargetKg,
+                planDays = days,
+                activityLevel = activityLevel
+            )
+        }
+    } else null
+    val preview = planPreview?.goal ?: fixedPreview
 
     Column(
         modifier = Modifier
@@ -249,6 +282,59 @@ fun ProfileScreen(
                     onSelect = { mode = it }
                 )
                 Spacer(Modifier.height(12.dp))
+                Text(text = s("热量预算算法"), fontSize = 13.sp, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                ChoiceRow(
+                    options = listOf(
+                        s("固定缺口/盈余") to "fixed",
+                        s("按目标时长") to "plan"
+                    ),
+                    selected = if (planEnabled) "plan" else "fixed",
+                    onSelect = { planEnabled = it == "plan" }
+                )
+                if (planEnabled) {
+                    Spacer(Modifier.height(12.dp))
+                    if (mode == NutritionCalculator.MODE_KEEP) {
+                        Text(
+                            text = s("保持模式不启用目标时长计划，保存后按固定预算计算"),
+                            fontSize = 12.sp,
+                            color = TextSecondary
+                        )
+                    } else {
+                        Text(text = s("计划时长"), fontSize = 13.sp, color = TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LabeledTextField(
+                                label = "",
+                                value = planValueText,
+                                onValueChange = { planValueText = it },
+                                hint = "3",
+                                numberOnly = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            ChoiceRow(
+                                options = listOf(
+                                    s("周") to NutritionCalculator.PLAN_UNIT_WEEK,
+                                    s("个月") to NutritionCalculator.PLAN_UNIT_MONTH
+                                ),
+                                selected = planUnit,
+                                onSelect = { planUnit = it },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = s("按目标体重与时长反推每日预算；太激进时会钳到安全边界，并给出实际可达速度"),
+                            fontSize = 11.sp,
+                            color = TextSecondary
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 LabeledTextField(
                     label = s("每日饮水目标（ml）"),
                     value = waterGoal,
@@ -292,6 +378,29 @@ fun ProfileScreen(
                 PreviewRow(s("每日总消耗 TDEE"), "" + (preview.tdee) + s(" 千卡"))
                 PreviewRow(s("热量预算"), "" + (preview.kcal) + s(" 千卡"))
                 PreviewRow(s("蛋白 / 碳水 / 脂肪"), "${preview.proteinG} / ${preview.carbG} / ${preview.fatG} g")
+                if (planPreview != null) {
+                    PreviewRow(
+                        s("按当前体重计算"),
+                        com.qingji.app.domain.WeightUnit.formatWithSymbol(planCurrentKg, settings.unit)
+                    )
+                    PreviewRow(s("目标速度"), planSpeedText(planPreview.targetKgPerWeek, settings.unit))
+                    PreviewRow(s("实际可达速度"), planSpeedText(planPreview.achievableKgPerWeek, settings.unit))
+                    PreviewRow(
+                        s("预计达成"),
+                        when {
+                            planPreview.estimatedDays == null -> s("按当前预算达不到")
+                            planPreview.estimatedDays == 0 -> s("已达成目标")
+                            else -> s("约 ") + planPreview.estimatedWeeks + s(" 周（") +
+                                AppClock.today().plusDays(planPreview.estimatedDays.toLong()) + s("）")
+                        }
+                    )
+                    if (planPreview.clamped) {
+                        Spacer(Modifier.height(8.dp))
+                        HintBox(
+                            text = s("这个速度太激进了：预算已钳到安全边界，不会硬给撞穿下限或上限的吃法；延长期限可以更接近目标速度")
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = s("自用估算，不是医疗建议；身体不适请找医生。"),
@@ -325,6 +434,21 @@ fun ProfileScreen(
                             targetWeight.toDoubleOrNull() ?: 0.0, settings.unit
                         ).toString()
                     )
+                    // 目标时长计划的校验（输入校验不算故障，不进错误日志）：
+                    // 时长范围 + 目标方向必须和模式一致（从当前体重算，不从起始体重）。
+                    val planValue = planValueText.toIntOrNull() ?: 0
+                    val planActive = planEnabled && mode != NutritionCalculator.MODE_KEEP
+                    val planDaysValid = !planActive ||
+                        NutritionCalculator.planDays(planValue, planUnit) != null
+                    val planDirectionError = if (planActive && tw != null) {
+                        when (mode) {
+                            NutritionCalculator.MODE_LOSE ->
+                                if (tw >= planCurrentKg) sNow("减脂模式下，目标体重要比现在轻一点") else null
+                            NutritionCalculator.MODE_GAIN ->
+                                if (tw <= planCurrentKg) sNow("增肌模式下，目标体重要比现在重一点") else null
+                            else -> null
+                        }
+                    } else null
                     when {
                         birthday.isNotBlank() && parsedBirthday == null ->
                             errorText = sNow("生日格式不对，要写成 2000-01-01")
@@ -335,10 +459,14 @@ fun ProfileScreen(
                         tw == null ->
                             errorText = ProfileInputRules.targetWeightError(mode, sw, targetWeight)
                                 ?: sNow("目标体重不对")
+                        !planDaysValid ->
+                            errorText = sNow("计划时长请填 1~104 周或 1~24 个月")
+                        planDirectionError != null ->
+                            errorText = planDirectionError
                         else -> {
                             errorText = ""
                             scope.launch {
-                                vm.save(
+                                val ok = vm.save(
                                     profile = UserProfile(
                                         id = 1,
                                         gender = gender,
@@ -356,10 +484,17 @@ fun ProfileScreen(
                                         // 不传会用「当前时间」当创建时间，导致「加入天数」每次保存都归 1
                                         createdAt = saved?.createdAt ?: System.currentTimeMillis()
                                     ),
-                                    mode = mode
+                                    mode = mode,
+                                    planValue = if (planActive) planValue else 0,
+                                    planUnit = planUnit
                                 )
-                                Toast.makeText(context, sNow("已保存，首页目标已更新"), Toast.LENGTH_SHORT).show()
-                                onBack()
+                                if (ok) {
+                                    Toast.makeText(context, sNow("已保存，首页目标已更新"), Toast.LENGTH_SHORT).show()
+                                    onBack()
+                                } else {
+                                    // 保存失败已进可导出日志，这里只提示，不假装已保存
+                                    errorText = sNow("保存失败，已记录日志，可在设置里导出")
+                                }
                             }
                         }
                     }
@@ -444,4 +579,17 @@ private fun PreviewRow(label: String, value: String) {
         Text(text = s(label), fontSize = 13.sp, color = TextSecondary)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
     }
+}
+
+/** 计划速度文案：减/增 + 数值（按全局重量单位）+ 单位/周。 */
+@Composable
+private fun planSpeedText(kgPerWeek: Double, unit: String): String {
+    val direction = when {
+        kgPerWeek < -0.005 -> s("减 ")
+        kgPerWeek > 0.005 -> s("增 ")
+        else -> ""
+    }
+    return direction +
+        com.qingji.app.domain.WeightUnit.format(kotlin.math.abs(kgPerWeek), unit, 2) +
+        " " + s(com.qingji.app.domain.WeightUnit.symbol(unit)) + s("/周")
 }

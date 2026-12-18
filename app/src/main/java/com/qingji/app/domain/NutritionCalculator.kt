@@ -1,6 +1,9 @@
 package com.qingji.app.domain
 
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * ============================================================
@@ -71,6 +74,12 @@ object NutritionCalculator {
     /** 非有限值（NaN / Infinity）会让 BMR 一路算出 NaN，首页直接显示「NaN」。 */
     private fun Double.isSane(): Boolean = !isNaN() && !isInfinite()
 
+    /** 安全下限：max(BMR×1.1, 女 1200 / 男 1500)。固定缺口与目标时长计划共用这一条。 */
+    fun safetyFloorKcal(gender: String, bmr: Double): Double = max(
+        bmr * 1.1,
+        if (gender == "female") 1200.0 else 1500.0
+    )
+
     fun compute(
         gender: String,
         age: Int,
@@ -96,11 +105,20 @@ object NutritionCalculator {
         }
 
         // 安全下限：吃得再少也不能低于基础代谢附近
-        val floor = max(
-            bmr * 1.1,
-            if (gender == "female") 1200.0 else 1500.0
-        )
+        val floor = safetyFloorKcal(gender, bmr)
         if (kcal < floor) kcal = floor
+
+        return goalForKcal(bmr, tdee, kcal, safeWeight, safeHeight)
+    }
+
+    /** 已定热量 → 三大营养素目标。固定模式与目标时长计划共用，避免两套宏量口径。 */
+    private fun goalForKcal(
+        bmr: Double,
+        tdee: Double,
+        kcal: Double,
+        safeWeight: Double,
+        safeHeight: Double
+    ): Goal {
 
         // 宏量分配：脂肪占 25% 热量，剩下给碳水。
         // 蛋白按「参考体重」算：超重/肥胖时不再用实际体重线性放大。
@@ -127,6 +145,167 @@ object NutritionCalculator {
             proteinG = proteinG,
             carbG = carbG,
             fatG = fatG
+        )
+    }
+
+    // ---------- 目标时长热量预算（2026-12-18 酷安用户 ha1cyon 需求） ----------
+    // 设目标体重 + 计划时长，反推每日预算：
+    //   每日增减热量 = (目标体重 − 当前体重) × 7700 ÷ 计划天数
+    //   每日预算 = TDEE + 每日增减热量（减重为负、增重为正）
+    // 安全钳制：减重不低于安全下限 max(BMR×1.1, 女1200/男1500)，
+    // 增重每日盈余不超过 1000 千卡。计划太激进时不硬给撞穿下限/上限的预算，
+    // 而是把预算钳到安全边界，并同时给出目标速度、实际可达速度与预计达成天数，
+    // 让用户自己决定是延长期限还是接受更慢的速度。
+
+    /** 1kg 体重变化约对应的热量（千卡），粗算口径，与 AI 上下文里的说法一致。 */
+    const val KCAL_PER_KG_BODY = 7700.0
+
+    /** 增重每日盈余上限（千卡）：约对应每周增 0.9kg，再多基本是堆脂肪。 */
+    const val MAX_DAILY_SURPLUS_KCAL = 1000.0
+
+    const val PLAN_UNIT_WEEK = "week"
+    const val PLAN_UNIT_MONTH = "month"
+
+    /**
+     * 计划时长（周/月）→ 天数。1 个月按 30 天算（「一个月瘦 10 斤」
+     * 即 5kg×7700÷30 ≈ 每日 1283 千卡缺口，与用户需求里的算法一致）。
+     * 范围：1~104 周 / 1~24 个月，超出或非法返回 null（输入校验，不算故障）。
+     */
+    fun planDays(value: Int, unit: String): Int? = when (unit) {
+        PLAN_UNIT_WEEK -> value.takeIf { it in 1..104 }?.times(7)
+        PLAN_UNIT_MONTH -> value.takeIf { it in 1..24 }?.times(30)
+        else -> null
+    }
+
+    /**
+     * 目标时长计划的反推结果。
+     * @param goal 钳制后的每日目标（热量 + 三大营养素），直接写进档案
+     * @param rawKcal 未钳制时按计划速度算出的预算，只用于判断是否被钳
+     * @param clamped 计划速度撞穿安全下限/盈余上限，预算已被钳到安全边界
+     * @param targetKgPerWeek 用户计划的速度（带符号：减重为负、增重为正）
+     * @param achievableKgPerWeek 按钳制后预算实际能达到的速度（带符号）
+     * @param estimatedDays 按可达速度预计还需多少天；null = 按当前预算达不到
+     *   （如安全下限已高于 TDEE，靠吃更少减不下去），界面须明说不能硬承诺日期
+     */
+    data class Plan(
+        val goal: Goal,
+        val rawKcal: Int,
+        val clamped: Boolean,
+        val targetKgPerWeek: Double,
+        val achievableKgPerWeek: Double,
+        val estimatedDays: Int?
+    ) {
+        /** 预计达成周数（向上取整）；达不到时为 null。 */
+        val estimatedWeeks: Int? get() = estimatedDays?.let { ceil(it / 7.0).toInt() }
+    }
+
+    /**
+     * 按目标体重 + 计划天数反推每日预算。输入非法（非有限值、超出
+     * ProfileInputRules 的体重/身高范围、天数不在 1~730）返回 null，
+     * 由界面走输入校验提示，不回落默认值假装算出来了。
+     */
+    fun computePlan(
+        gender: String,
+        age: Int,
+        heightCm: Double,
+        currentWeightKg: Double,
+        targetWeightKg: Double,
+        planDays: Int,
+        activityLevel: Int
+    ): Plan? {
+        if (!heightCm.isSane() || heightCm !in 80.0..250.0) return null
+        if (!currentWeightKg.isSane() || currentWeightKg !in 20.0..350.0) return null
+        if (!targetWeightKg.isSane() || targetWeightKg !in 20.0..350.0) return null
+        if (planDays !in 1..730) return null
+
+        val safeAge = age.coerceIn(10, 100)
+        val genderBonus = if (gender == "female") -161.0 else 5.0
+        val bmr = 10 * currentWeightKg + 6.25 * heightCm - 5 * safeAge + genderBonus
+        val tdee = bmr * activityFactor(activityLevel)
+
+        val deltaKg = targetWeightKg - currentWeightKg
+        val dailyDeltaKcal = deltaKg * KCAL_PER_KG_BODY / planDays
+        val rawKcal = tdee + dailyDeltaKcal
+
+        val floor = safetyFloorKcal(gender, bmr)
+        val ceiling = tdee + MAX_DAILY_SURPLUS_KCAL
+        val kcal = min(max(rawKcal, floor), ceiling)
+        val clamped = abs(kcal - rawKcal) > 0.5
+
+        val achievableDailyDelta = kcal - tdee
+        val estimatedDays = when {
+            deltaKg == 0.0 -> 0
+            // 可达增减方向与目标一致才估得出天数；方向相反（如安全下限高于
+            // TDEE）时如实返回 null，不编一个达成日期。
+            achievableDailyDelta * deltaKg > 0 ->
+                ceil(abs(deltaKg) * KCAL_PER_KG_BODY / abs(achievableDailyDelta)).toInt()
+            else -> null
+        }
+
+        return Plan(
+            goal = goalForKcal(bmr, tdee, kcal, currentWeightKg, heightCm),
+            rawKcal = rawKcal.toInt(),
+            clamped = clamped,
+            targetKgPerWeek = deltaKg * 7.0 / planDays,
+            achievableKgPerWeek = achievableDailyDelta * 7.0 / KCAL_PER_KG_BODY,
+            estimatedDays = estimatedDays
+        )
+    }
+
+    /**
+     * 计划进度（进展页用）。
+     * @param doneKg 已朝目标方向变化的公斤数（带符号，朝反方向走为负）
+     * @param remainingKg 还差多少公斤（不为负）
+     * @param plannedEndEpochDay 按原计划时长的结束日
+     * @param estimatedEndEpochDay 按当前每日预算与 TDEE 的差预计达成日；
+     *   预算方向不对/缺数据时为 null，界面只显示原计划结束日不假承诺
+     */
+    data class PlanProgress(
+        val doneKg: Double,
+        val remainingKg: Double,
+        val reached: Boolean,
+        val plannedEndEpochDay: Long,
+        val estimatedEndEpochDay: Long?
+    )
+
+    fun planProgress(
+        startWeightKg: Double,
+        currentWeightKg: Double,
+        targetWeightKg: Double,
+        startEpochDay: Long,
+        planDays: Int,
+        todayEpochDay: Long,
+        budgetKcal: Int,
+        tdeeKcal: Int
+    ): PlanProgress? {
+        if (!startWeightKg.isSane() || startWeightKg <= 0) return null
+        if (!currentWeightKg.isSane() || currentWeightKg <= 0) return null
+        if (!targetWeightKg.isSane() || targetWeightKg <= 0) return null
+        if (planDays <= 0 || startEpochDay <= 0) return null
+        val direction = when {
+            targetWeightKg < startWeightKg -> -1.0
+            targetWeightKg > startWeightKg -> 1.0
+            else -> return null
+        }
+        val doneKg = (currentWeightKg - startWeightKg) * direction
+        val remainingSigned = (targetWeightKg - currentWeightKg) * direction
+        // 体重记录精度到 0.1kg，差 0.05 以内就算达成，不让用户为 50g 纠结
+        val reached = remainingSigned <= 0.05
+        val remainingKg = max(remainingSigned, 0.0)
+        val dailyDelta = (budgetKcal - tdeeKcal).toDouble()
+        val estimatedEnd = when {
+            reached -> todayEpochDay
+            budgetKcal <= 0 || tdeeKcal <= 0 -> null
+            dailyDelta * direction > 0 ->
+                todayEpochDay + ceil(remainingKg * KCAL_PER_KG_BODY / abs(dailyDelta)).toLong()
+            else -> null
+        }
+        return PlanProgress(
+            doneKg = doneKg,
+            remainingKg = remainingKg,
+            reached = reached,
+            plannedEndEpochDay = startEpochDay + planDays,
+            estimatedEndEpochDay = estimatedEnd
         )
     }
 
