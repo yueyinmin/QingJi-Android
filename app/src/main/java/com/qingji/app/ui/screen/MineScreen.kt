@@ -686,11 +686,10 @@ private fun AchievementDialog(
         onDismiss = onDismiss
     ) {
         Column {
-                // 当前 / 历史最长连续：和首页胶囊同一口径（饮食或体重任一有记，
-                // 今天未记容忍到昨天，补记接回、删记录断开）。
+                // 历史最长连续：和首页当前连续同一口径（饮食或体重任一有记，
+                // 补记接回、删记录断开）。当前连续首页胶囊已有，这里不重复展示。
                 Text(
-                    text = s("当前连续 ") + streakInfo.current + s(" 天 · 历史最长 ") +
-                        streakInfo.max + s(" 天"),
+                    text = s("历史最长连续 ") + streakInfo.max + s(" 天"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier.padding(bottom = 6.dp)
