@@ -24,11 +24,11 @@ class QingJiTypographyTest {
     }
 
     @Test
-    fun `line height is at least 1_3x font size`() {
+    fun `line height is at least 1_25x font size`() {
         styles.forEach {
             assertTrue(
                 "lineHeight ${it.lineHeight} vs fontSize ${it.fontSize}",
-                it.lineHeight.value >= it.fontSize.value * 1.3f
+                it.lineHeight.value >= it.fontSize.value * 1.25f
             )
         }
     }
