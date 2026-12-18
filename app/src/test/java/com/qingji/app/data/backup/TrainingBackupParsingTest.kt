@@ -46,6 +46,24 @@ class TrainingBackupParsingTest {
     }
 
     @Test
+    fun `setsJson 带组时间戳 at 键备份往返不丢`() {
+        // setsJson 在备份里是原样透传的字符串：新备份带 at、旧备份无 at 都能读；
+        // 旧版读新备份时 setsJson 仍是字符串，解析层只读已知键忽略 at，不崩
+        val withAt = v3.replace(
+            "[{\\\"w\\\":10,\\\"r\\\":12}]",
+            "[{\\\"w\\\":10,\\\"r\\\":12,\\\"done\\\":true,\\\"at\\\":1700000000123}]"
+        )
+        val p = parseBackup(withAt).getOrThrow()
+        val setsJson = p.training?.workoutExercises?.first()?.setsJson.orEmpty()
+        assertTrue(setsJson.contains("1700000000123"))
+        val roundTrip = p.training!!.toJson().toString()
+        assertTrue(roundTrip.contains("1700000000123"))
+        // 旧备份无 at 照常读
+        val old = parseBackup(v3).getOrThrow()
+        assertTrue(old.training?.workoutExercises?.first()?.setsJson?.contains("at") == false)
+    }
+
+    @Test
     fun `只含训练数据的备份不会被当成空文件`() {
         assertFalse(parseBackup(v3).getOrThrow().isEmpty)
     }

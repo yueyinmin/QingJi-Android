@@ -365,7 +365,10 @@ class TrainingViewModel @JvmOverloads constructor(
         }
         viewModelScope.launch {
             val last = repo.lastSets(item.uuid, item.name)
-            val sets = if (last.isNotEmpty()) last else listOf(WorkoutSet())
+            // 上次成绩只作预填模板：清掉上次的完成态与完成时间戳，
+            // 这次每组要点勾选才算完成（并记本次时间戳、起组间休息）
+            val sets = if (last.isNotEmpty()) last.map { TrainingMath.prefillCopy(it) }
+                else listOf(WorkoutSet())
             // B1.1：手动添加统一走 TrainingTypeResolver，有氧动作不再被默认成力量。
             val type = TrainingItemMapper.resolveType(item.recordType, item)
             persist(
@@ -403,10 +406,15 @@ class TrainingViewModel @JvmOverloads constructor(
      * v1.4 健康体系：标记 / 取消某组完成。
      * 勾选完成时，如果这场训练还有下一组要练，就按默认时长自动开始组间休息；
      * 取消勾选只改标记，不动正在走的计时。
+     * v1.5.3 组时间戳：只有实时训练（非补记、非编辑历史）勾选才写当前时刻；
+     * 补记/编辑时点的勾选不是实际完成时刻，传 null 留空，不冒充。
+     * 取消勾选清除时间戳，理由见 TrainingMath.toggleCompleted。
      */
     fun toggleSetComplete(key: String, index: Int) {
         val d = _draft.value ?: return
         val st = _restTimer.value
+        val live = d.editingUuid.isEmpty() && d.backfillDate.isEmpty()
+        val completedAtMs = if (live) System.currentTimeMillis() else null
         var wasLast = true
         persist(d.copy(exercises = d.exercises.map { e ->
             if (e.key != key) e
@@ -414,7 +422,7 @@ class TrainingViewModel @JvmOverloads constructor(
                 if (i == index) {
                     // 同动作内后面还有没完成的组，就不算最后一组
                     wasLast = e.sets.drop(i + 1).none { !it.completed }
-                    s.copy(completed = !s.completed)
+                    TrainingMath.toggleCompleted(s, completedAtMs)
                 } else s
             })
         }))
@@ -425,11 +433,13 @@ class TrainingViewModel @JvmOverloads constructor(
         }
     }
 
-    /** 加一组：默认复制上一组的重量/次数，连续记录时少敲几下。 */
+    /** 加一组：默认复制上一组的重量/次数，连续记录时少敲几下；新组未完成、无时间戳。 */
     fun addSet(key: String) {
         val d = _draft.value ?: return
         persist(d.copy(exercises = d.exercises.map { e ->
-            if (e.key != key) e else e.copy(sets = e.sets + (e.sets.lastOrNull() ?: WorkoutSet()))
+            if (e.key != key) e else e.copy(
+                sets = e.sets + TrainingMath.prefillCopy(e.sets.lastOrNull() ?: WorkoutSet())
+            )
         }))
     }
 

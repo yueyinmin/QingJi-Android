@@ -1,6 +1,7 @@
 package com.qingji.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,6 +55,85 @@ class TrainingMathTest {
         val decoded = TrainingMath.decodeSets("[{\"w\":10,\"r\":8},{\"w\":\"坏\",\"r\":5}]")
         assertEquals(2, decoded.size)
         assertEquals(0.0, decoded[1].weightKg, 0.001)
+    }
+
+    // ---------- v1.5.3 组时间戳（setsJson at 键） ----------
+
+    @Test
+    fun `组完成时间戳打包再解开保持原样`() {
+        val sets = listOf(
+            WorkoutSet(weightKg = 60.0, reps = 8, completed = true, completedAtMs = 1_700_000_000_123L),
+            WorkoutSet(weightKg = 60.0, reps = 8)
+        )
+        val json = TrainingMath.encodeSets(sets)
+        assertTrue(json.contains("\"at\":1700000000123"))
+        assertEquals(sets, TrainingMath.decodeSets(json))
+    }
+
+    @Test
+    fun `旧数据无 at 键读回未知时刻`() {
+        val decoded = TrainingMath.decodeSets(
+            "[{\"w\":60,\"r\":8,\"done\":true},{\"w\":50,\"r\":10}]"
+        )
+        assertEquals(2, decoded.size)
+        assertTrue(decoded[0].completed)
+        assertNull(decoded[0].completedAtMs)
+        assertNull(decoded[1].completedAtMs)
+    }
+
+    @Test
+    fun `未知键忽略且坏 at 降级未知`() {
+        // 旧版读新备份同理：只读已知键、忽略未知键，不崩
+        val decoded = TrainingMath.decodeSets(
+            "[{\"w\":60,\"r\":8,\"done\":true,\"at\":1700000000000,\"future\":1}," +
+                "{\"w\":60,\"r\":8,\"done\":true,\"at\":\"坏\"},{\"w\":60,\"r\":8,\"done\":true,\"at\":-5}]"
+        )
+        assertEquals(1_700_000_000_000L, decoded[0].completedAtMs)
+        assertNull(decoded[1].completedAtMs)
+        assertNull(decoded[2].completedAtMs)
+    }
+
+    @Test
+    fun `未完成组不写也不认时间戳`() {
+        val json = TrainingMath.encodeSets(
+            listOf(WorkoutSet(reps = 8, completed = false, completedAtMs = 123L))
+        )
+        assertTrue(!json.contains("\"at\""))
+        val decoded = TrainingMath.decodeSets("[{\"r\":8,\"done\":false,\"at\":123}]")
+        assertNull(decoded[0].completedAtMs)
+    }
+
+    @Test
+    fun `勾选写时刻 取消清除 补记编辑不冒充`() {
+        val base = WorkoutSet(weightKg = 60.0, reps = 8)
+        // 实时训练勾选：写真实时刻
+        val done = TrainingMath.toggleCompleted(base, 1_700_000_000_000L)
+        assertTrue(done.completed)
+        assertEquals(1_700_000_000_000L, done.completedAtMs)
+        // 取消勾选：完成态与时刻一起清
+        val undone = TrainingMath.toggleCompleted(done, 1_700_000_060_000L)
+        assertTrue(!undone.completed)
+        assertNull(undone.completedAtMs)
+        // 补记/编辑历史勾选（传 null）：只改完成态，时刻留空
+        val backfill = TrainingMath.toggleCompleted(base, null)
+        assertTrue(backfill.completed)
+        assertNull(backfill.completedAtMs)
+        // 坏时刻不写
+        assertNull(TrainingMath.toggleCompleted(base, 0L).completedAtMs)
+    }
+
+    @Test
+    fun `预填复制清完成态与时刻保留重量次数目标`() {
+        val last = WorkoutSet(
+            weightKg = 60.0, reps = 8, rpe = 7, completed = true,
+            targetReps = 10, completedAtMs = 1_700_000_000_000L
+        )
+        val copy = TrainingMath.prefillCopy(last)
+        assertTrue(!copy.completed)
+        assertNull(copy.completedAtMs)
+        assertEquals(60.0, copy.weightKg, 0.001)
+        assertEquals(8, copy.reps)
+        assertEquals(10, copy.targetReps)
     }
 
     @Test

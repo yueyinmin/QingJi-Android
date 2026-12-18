@@ -28,7 +28,15 @@ data class WorkoutSet(
      * 可空：null = 普通组次训练（旧数据/无等长需求），不是 0。
      * 存进 setsJson 的 ds key，旧 JSON 无此 key 时读回 null，不破坏历史。
      */
-    val durationSec: Int? = null
+    val durationSec: Int? = null,
+    /**
+     * v1.5.3 组时间戳埋点：实时训练里点「完成此组」那一刻的毫秒时间戳。
+     * 存进 setsJson 的 at 键；null = 不知道完成时刻（旧数据 / 补记 / 编辑历史 /
+     * 快速补记 / AI 提案），绝不拿保存时刻冒充。为后续逐组心率关联预留，
+     * 本版不做心率分析。无 Room 迁移：setsJson 本就是 JSON 文本列。
+     * 不变量：只有 completed=true 才可能有值；取消勾选即清除（见 toggleCompleted）。
+     */
+    val completedAtMs: Long? = null
 )
 
 /**
@@ -81,6 +89,9 @@ object TrainingMath {
                 s.targetWeightKg?.let { put("tw", it) }
                 // 等长训练组持续时间；null 不写 key，保持旧 JSON 结构不变
                 s.durationSec?.let { put("ds", it) }
+                // 组完成时间戳；只在已完成且为正数时写 at，旧版解析只读已知键、
+                // 忽略未知键，读带 at 的新数据不会崩（只是丢掉这个键）
+                if (s.completed) s.completedAtMs?.takeIf { it > 0L }?.let { put("at", it) }
             })
         }
     }.toString()
@@ -104,11 +115,44 @@ object TrainingMath {
                         o.optDouble("tw", 0.0).takeIf { it.isFinite() && it >= 0.0 }
                     } else null,
                     // 旧 JSON 无 ds → null（普通组次），不补造 0；坏值降级 null
-                    durationSec = if (o.has("ds")) o.optInt("ds", 0).takeIf { it >= 0 } else null
+                    durationSec = if (o.has("ds")) o.optInt("ds", 0).takeIf { it >= 0 } else null,
+                    // 旧 JSON 无 at → null（完成时刻未知）；未完成组即使带 at 也不认，
+                    // 坏值（非数字/非正）降级 null，不让一条坏数据卡住整页历史
+                    completedAtMs = if (o.optBoolean("done", false) && o.has("at")) {
+                        o.optLong("at", 0L).takeIf { it > 0L }
+                    } else null
                 )
             }
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * 勾选 / 取消「完成此组」的唯一状态变换（纯函数，可单测）。
+     * @param completedAtMs 本次勾选的真实完成时刻；只有实时训练传当前时间，
+     *   补记 / 编辑历史传 null——那时点勾选的时刻不是实际完成时刻，
+     *   写进去会污染后续逐组心率关联，宁可留空表示未知。
+     * 取消勾选清除时间戳：at 的语义是「这一组在此时完成」，未完成组留着旧
+     * 时间戳会让分析误以为它在那一刻完成过；重新勾选按新时刻写（实时），
+     * 编辑历史里取消再勾回则变为未知——如实，不保留已失效的旧值。
+     */
+    fun toggleCompleted(set: WorkoutSet, completedAtMs: Long?): WorkoutSet =
+        if (set.completed) {
+            set.copy(completed = false, completedAtMs = null)
+        } else {
+            set.copy(
+                completed = true,
+                completedAtMs = completedAtMs?.takeIf { it > 0L }
+            )
+        }
+
+    /**
+     * 把一组已有数据当「新一组」的预填模板：上次成绩带出、复制上一组加组都走这里。
+     * 重量/次数/RPE/目标/时长照抄，但完成态与完成时间戳必须清掉——
+     * 新组还没做，带着旧 ✓ 不仅显示错误，用户也不会再点勾选，
+     * 完成时间戳与组间休息都不会触发。
+     */
+    fun prefillCopy(set: WorkoutSet): WorkoutSet =
+        set.copy(completed = false, completedAtMs = null)
 
     /** 时长文案：把毫秒换成「01:23:45」或「23:45」，计时条和历史都用它。 */
     fun formatDuration(seconds: Long): String = TimeFormat.stopwatch(seconds)

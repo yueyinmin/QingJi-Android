@@ -78,6 +78,10 @@ interface FoodCatalogDao {
     @Query("SELECT COUNT(*) FROM food_catalog")
     fun observeCount(): Flow<Int>
 
+    /** 口径页动态文案用：估算未核对条数（audit_status=0，见 AuditStatus）。 */
+    @Query("SELECT COUNT(*) FROM food_catalog WHERE audit_status = 0")
+    suspend fun countUnchecked(): Int
+
     // ---------- 品牌堂食菜（第六阶段 UI：外卖快餐 → 选品牌 → 堂食菜单）----------
     // 堂食菜 source_id = brandId（如 laoxiangji），food_id >= 200001。
     // 红线：这是「堂食菜当菜单」，不是外卖商品；外卖商品走 takeaway_* 独立表。

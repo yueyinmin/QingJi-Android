@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -444,29 +445,63 @@ private fun ChangeLogContent() {
 }
 
 // ------------------------------------------------------------
-// 详情页 1：数据与算法口径（五项原文迁移，一个计算规则都没改）
+// 详情页 1：数据与算法口径（只改文案不改算法；数值逐项对过代码真实口径：
+// NutritionCalculator 预算/下限/目标时长、AiResultRules 校验容差、
+// SettingsStore 补偿默认与五档、food_catalog 主表条数与审核分布）
 // ------------------------------------------------------------
 @Composable
 private fun CaliberContent() {
+    // 食物库条数动态取本机标准库（food_catalog 主表），换预置库自动跟上，
+    // 不再写死条数。初值/读取失败时用随包核对值：2026-12-18 核对
+    // assets/database/food_catalog.db 主表 1281 条，其中 audit_status=0
+    // （估算未核对）1115 条、已核对 166 条。
+    val context = LocalContext.current
+    var foodTotal by remember { mutableStateOf(1281) }
+    var foodUnchecked by remember { mutableStateOf(1115) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val dao = com.qingji.app.data.local.FoodCatalogDatabase.get(context).catalogDao()
+            dao.count() to dao.countUnchecked()
+        }.onSuccess { (total, unchecked) ->
+            if (total > 0) {
+                foodTotal = total
+                foodUnchecked = unchecked.coerceIn(0, total)
+            }
+        }.onFailure {
+            // 离开页面导致的协程取消不是故障，不记日志
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            com.qingji.app.util.AppErrorLog.record(
+                "数据与算法口径", "食物库条数读取失败，显示随包核对值", it
+            )
+        }
+    }
     Spacer(Modifier.height(12.dp))
     SectionCard {
         CaliberRow(
             title = s("热量预算"),
-            body = s("Mifflin-St Jeor 基础代谢 × 活动系数，再按减脂 / 增肌 / 保持调整。")
+            body = s("Mifflin-St Jeor 基础代谢（BMR）× 活动系数得到每日总消耗（TDEE）：") +
+                s("减脂按 TDEE−500 千卡、增肌按 TDEE+300 千卡、保持按 TDEE；") +
+                s("预算不低于安全下限 max(BMR×1.1，女 1200 / 男 1500 千卡）。") +
+                s("选「按目标时长」时，按（目标体重−当前体重）×7700 千卡÷计划天数反推每日预算；") +
+                s("计划太激进时减重钳到安全下限、增重盈余最多 +1000 千卡，并提示实际可达速度，不硬承诺达成日期。")
         )
         CaliberRow(
             title = s("AI 识别校验"),
-            body = s("识别结果按 4-9-4（蛋白 / 碳水 4 千卡、脂肪 9 千卡）与营养素总重规则复核，") +
-                s("数值不自洽时不能保存；每次手动编辑都会重新校验。")
+            body = s("识别结果按 4-9-4（蛋白 / 碳水 4 千卡、脂肪 9 千卡）与营养素总重复核：") +
+                s("热量与反推值相差超过较大值的 30% 且超过 20 千卡，或三大营养素总重超过食物重量 5% 且多出 1 克以上，") +
+                s("就判定不自洽、不能保存；每次手动编辑都会重新校验，系统不会擅自改你的数字。")
         )
         CaliberRow(
             title = s("运动补偿"),
-            body = s("运动消耗默认按 50% 加回饮食额度（0-100% 可调）。") +
+            body = s("默认开启：运动消耗按 50% 加回当天饮食额度，可在设置里选 0% / 25% / 50% / 75% / 100%，0% 即关闭。") +
                 s("设备和算法普遍高估消耗，全额加回容易越练越多吃。")
         )
         CaliberRow(
             title = s("食物库"),
-            body = s("654 条常见食物随包内置，每条带来源与「未审核」标记；") +
+            body = s("内置食物库共 ") + foodTotal +
+                s(" 条（随包预置，条数按本机标准库实时统计），每条带来源编号与审核状态：其中 ") +
+                (foodTotal - foodUnchecked) + s(" 条已核对、") + foodUnchecked +
+                s(" 条为估算未核对；") +
                 s("纤维 / 钠 / 糖 / 钙未收录就不显示，不编造数值。")
         )
         CaliberRow(
