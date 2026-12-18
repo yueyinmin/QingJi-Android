@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -30,12 +33,14 @@ import kotlin.math.sin
 
 /**
  * ============================================================
- * 九种进度条特效（QJ-PROGRESS-V2 从零新增）
+ * 十一种进度条特效（QJ-PROGRESS-V2 九种 + v1.5.3 圆点胶囊/达标粒子）
  * ------------------------------------------------------------
- * 统一动画管理 + 九种独立绘制策略，单文件实现，避免过度抽象。
+ * 统一动画管理 + 十一种独立绘制策略，单文件实现，避免过度抽象。
  *
  * 生命周期规则：
- *  - SIMPLE 静态，不启动无限动画；
+ *  - SIMPLE / SEGMENT / DOT_CAPSULE 静态，不启动无限动画；
+ *  - GOAL_PARTICLE 平时简洁填充，只在达标时绽放一次后停住，不常驻循环
+ *    （选择页预览例外：选中项循环绽放方便看效果，仍受可见性闸门管）；
  *  - 无可见填充（progress<=0）不启动无限动画；
  *  - animationEnabled=false 停止正在运行的循环；重新开启恢复；
  *  - style 切换时复位相位，不会叠加多个循环协程。
@@ -51,7 +56,12 @@ fun StyledProgressBar(
     style: ProgressBarStyle = ProgressBarStyle.SIMPLE,
     animationEnabled: Boolean = true,
     /** 进度值补间：默认关，由调用方（如首页 kcal 进度条）自行控制动画。 */
-    animateProgress: Boolean = false
+    animateProgress: Boolean = false,
+    /**
+     * 仅供选择页/设置入口预览达标粒子：预览固定 68% 不达标，不开这个开关
+     * 就看不到粒子长什么样。真实进度条不传，粒子只由真实达标触发。
+     */
+    previewGoalReached: Boolean = false
 ) {
     // 可见性闸门：离页（切 Tab 生命周期降级）/滚出屏幕/退后台都停循环，
     // 回到可见处从冻结相位续跑。与水杯共用同一套判断。
@@ -67,8 +77,12 @@ fun StyledProgressBar(
     val safe = safeProgress(shown)
 
     // ---------- 统一无限相位：单一 Animatable owner ----------
-    // 分段 A 版是静态连续条+刻度，和简洁细条一样不启动循环
-    val animatedStyles = style != ProgressBarStyle.SIMPLE && style != ProgressBarStyle.SEGMENT
+    // 分段/圆点胶囊是静态形态，和简洁细条一样不启动循环；
+    // 达标粒子也不走无限循环（下方单独一次性绽放），避免达标后常驻耗电。
+    val animatedStyles = style != ProgressBarStyle.SIMPLE &&
+        style != ProgressBarStyle.SEGMENT &&
+        style != ProgressBarStyle.DOT_CAPSULE &&
+        style != ProgressBarStyle.GOAL_PARTICLE
     val needLoop = animationActive && animatedStyles && safe > 0f
     val phaseAnim = remember { Animatable(0f) }
     // 只在换样式时复位相位；离页/离屏暂停再回来不跳回起点。
@@ -81,9 +95,57 @@ fun StyledProgressBar(
                 currentPhase = { phaseAnim.value },
                 setPhase = { phaseAnim.snapTo(it) }
             )
-        } else {
+        } else if (style != ProgressBarStyle.GOAL_PARTICLE) {
             phaseAnim.stop()
         }
+    }
+
+    // ---------- 达标粒子：达标触发一次，绽放完停在简洁填充 ----------
+    val goalReached = previewGoalReached || isGoalReached(safe)
+    var goalBurstDone by remember(style) { mutableStateOf(false) }
+    LaunchedEffect(style, goalReached, animationActive, previewGoalReached) {
+        if (style != ProgressBarStyle.GOAL_PARTICLE) return@LaunchedEffect
+        if (!goalReached) {
+            goalBurstDone = false
+            phaseAnim.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (!animationActive) {
+            // 关动效/离屏/未选中预览：停在静态帧，粒子可见但不动画、不耗电。
+            phaseAnim.snapTo(GOAL_PARTICLE_STATIC_PHASE)
+            return@LaunchedEffect
+        }
+        if (previewGoalReached) {
+            // 选择页选中项循环绽放看效果；约 30fps 封顶 + 可见性闸门同其它特效。
+            runCappedPhaseLoop(
+                periodMillis = 1800L,
+                currentPhase = { phaseAnim.value },
+                setPhase = { phaseAnim.snapTo(it) }
+            )
+            return@LaunchedEffect
+        }
+        if (goalBurstDone) {
+            phaseAnim.snapTo(1f) // 已绽放过：回到页面不再重放，停在简洁填充
+            return@LaunchedEffect
+        }
+        // 一次性绽放约 1.6 秒，同样约 30fps 封顶；中途离页被取消则不标记完成，
+        // 回到可见处重新绽放，不会冻在半空。
+        phaseAnim.snapTo(0f)
+        var startFrame = 0L
+        var lastUpdate = 0L
+        while (phaseAnim.value < 1f) {
+            val frame = withFrameMillis { it }
+            if (startFrame == 0L) {
+                startFrame = frame
+                lastUpdate = frame
+            } else if (frame - lastUpdate >= PHASE_FRAME_INTERVAL_MS) {
+                lastUpdate = frame
+                phaseAnim.snapTo(
+                    ((frame - startFrame).toFloat() / 1600f).coerceIn(0f, 1f)
+                )
+            }
+        }
+        goalBurstDone = true
     }
 
     // ---------- 绘制资源：尺寸无关的颜色/对象池只建一次 ----------
@@ -118,7 +180,11 @@ fun StyledProgressBar(
         drawPath(trackPath, trackColor)
 
         val fw = fillWidth(safe, w)
-        if (fw <= 0f) return@Canvas
+        if (fw <= 0f) {
+            // 圆点胶囊 0% 也要露未点亮圆点，否则和简洁细条看不出区别。
+            if (style == ProgressBarStyle.DOT_CAPSULE) drawDotCapsule(w, 0f, h, color)
+            return@Canvas
+        }
         val fillPath = reusablePath.apply {
             rewind()
             addRoundRect(
@@ -142,11 +208,16 @@ fun StyledProgressBar(
             ProgressBarStyle.PULSE -> drawPulse(fw, h, phaseAnim.value, color, wavePath)
             ProgressBarStyle.SPARKLE -> drawSparkle(fillPath, fw, h, phaseAnim.value, color)
             ProgressBarStyle.SEGMENT -> drawSegment(fillPath, fw, w, h, color, trackColor)
+            ProgressBarStyle.DOT_CAPSULE -> drawDotCapsule(w, fw, h, color)
+            ProgressBarStyle.GOAL_PARTICLE -> drawGoalParticle(
+                fillPath, fw, h, phaseAnim.value, color,
+                showParticles = goalReached
+            )
         }
     }
 }
 
-// ---------------- 九种绘制策略 ----------------
+// ---------------- 十一种绘制策略 ----------------
 
 private fun DrawScope.drawComet(path: Path, w: Float, h: Float, phase: Float, color: Color) {
     // A 版：整条填充常驻（旧版只画尾段，前段填充直接消失），
@@ -311,6 +382,49 @@ private fun DrawScope.drawSegment(
                     size = Size(tickW, h)
                 )
             }
+        }
+    }
+}
+
+private fun DrawScope.drawDotCapsule(trackW: Float, fillW: Float, h: Float, color: Color) {
+    // E 版：连续淡填充保真实比例（数值不被圆点量化误导），圆点按覆盖比例
+    // 依次点亮；未点亮圆点用主题色淡影压在轨道上，四周不溢出胶囊。
+    if (fillW > 0f) {
+        drawRoundRect(
+            color = color.copy(alpha = 0.28f),
+            topLeft = Offset.Zero, size = Size(fillW, h),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                (h / 2f).coerceAtMost(fillW / 2f), (h / 2f).coerceAtMost(fillW / 2f)
+            )
+        )
+    }
+    dotCapsuleDots(trackW, fillW, h).forEach { dot ->
+        drawCircle(
+            color = color.copy(alpha = 0.16f + 0.84f * dot.fillFraction),
+            radius = dot.radius,
+            center = Offset(dot.centerX, h / 2f)
+        )
+    }
+}
+
+private fun DrawScope.drawGoalParticle(
+    path: Path, w: Float, h: Float, phase: Float, color: Color, showParticles: Boolean
+) {
+    // G 版：平时就是简洁填充；达标后粒子在填充内绽放一次并淡出，
+    // 粒子半径/纵坐标都收在条高内，不溢出轨道、不遮挡条外数值。
+    clipPath(path) {
+        drawRect(color)
+        if (!showParticles) return@clipPath
+        goalParticles(phase).forEachIndexed { index, particle ->
+            if (particle.alpha <= 0f) return@forEachIndexed
+            val radius = (h * particle.radiusRatio).coerceAtMost(h / 2f)
+            val centerY = (h * particle.yRatio).coerceIn(radius, (h - radius).coerceAtLeast(radius))
+            drawCircle(
+                color = (if (index % 3 == 0) Color.White else brighten(color))
+                    .copy(alpha = 0.85f * particle.alpha),
+                radius = radius,
+                center = Offset(w * particle.xRatio, centerY)
+            )
         }
     }
 }

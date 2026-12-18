@@ -175,3 +175,63 @@ internal fun segmentTickXs(trackWidth: Float, segments: Int = 10): List<Float> {
     if (trackWidth <= 0f || segments <= 1) return emptyList()
     return (1 until segments).map { trackWidth * it / segments }
 }
+
+/**
+ * 圆点胶囊 E 版：胶囊内一排等距圆点，按填充覆盖比例点亮。
+ * 圆点数有上界（宽条/小条高也不会画出几百个点）；填充为 0 时仍返回
+ * 未点亮圆点，让 0% 时也能看出这是圆点胶囊。非法尺寸返回空，绝不抛异常——
+ * 样式已持久化时绘制抛错会变成每次进首页都闪退（液体气泡的旧教训）。
+ */
+internal data class DotCapsuleDot(val centerX: Float, val radius: Float, val fillFraction: Float)
+
+internal fun dotCapsuleDots(trackWidth: Float, fillWidthPx: Float, barHeight: Float): List<DotCapsuleDot> {
+    if (!trackWidth.isFinite() || !barHeight.isFinite() || trackWidth <= 0f || barHeight <= 0f) {
+        return emptyList()
+    }
+    val radius = (barHeight * 0.30f).coerceAtMost(trackWidth / 2f)
+    if (radius <= 0f) return emptyList()
+    val spacing = (barHeight * 1.7f).coerceAtLeast(radius * 2.4f)
+    val usable = (trackWidth - radius * 2f).coerceAtLeast(0f)
+    val count = ((usable / spacing).toInt() + 1).coerceIn(1, 48)
+    val fill = if (fillWidthPx.isFinite()) fillWidthPx.coerceIn(0f, trackWidth) else 0f
+    return (0 until count).map { i ->
+        val centerX = if (count == 1) trackWidth / 2f
+            else radius + usable * i / (count - 1)
+        val fraction = ((fill - (centerX - radius)) / (radius * 2f)).coerceIn(0f, 1f)
+        DotCapsuleDot(centerX, radius, fraction)
+    }
+}
+
+/** 达标判定：进度基本满格才算达标，99% 不提前放粒子。 */
+internal fun isGoalReached(progress: Float): Boolean = safeProgress(progress) >= 0.999f
+
+/** 达标粒子静态呈现相位：关动效/未选中预览时停在这一帧，粒子可见但不动。 */
+internal const val GOAL_PARTICLE_STATIC_PHASE = 0.35f
+
+/**
+ * 达标粒子 G 版单帧：粒子沿填充散布、从中线向上下绽放后淡出。
+ * phase 0 与 1 时 alpha 均为 0（绽放前/结束后都是简洁填充，不常驻）；
+ * 位置/半径只用比例，绘制时再乘条宽条高，粒子始终收在条高内不被裁。
+ */
+internal data class GoalParticle(
+    val xRatio: Float, val yRatio: Float, val radiusRatio: Float, val alpha: Float
+)
+
+internal fun goalParticles(phase: Float, count: Int = 18): List<GoalParticle> {
+    if (count <= 0 || !phase.isFinite()) return emptyList()
+    val p = phase.coerceIn(0f, 1f)
+    return (0 until count).map { i ->
+        // 每颗错开一点出生时间，绽放有层次；整数错位保证确定性可测。
+        val lag = (i % 5) * 0.06f
+        val local = ((p - lag) / (1f - lag)).coerceIn(0f, 1f)
+        val burst = sin(PI * local).toFloat() // 0→1→0，首尾都收回中线且透明
+        val direction = if (i % 2 == 0) -1f else 1f
+        val amplitude = 0.22f + (i % 3) * 0.08f
+        GoalParticle(
+            xRatio = (i + 0.5f) / count,
+            yRatio = 0.5f + direction * amplitude * burst,
+            radiusRatio = 0.10f + (i % 3) * 0.035f,
+            alpha = burst
+        )
+    }
+}

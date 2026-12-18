@@ -33,7 +33,7 @@ const val PROGRESS_STYLE_PREVIEW_PROGRESS = 0.68f
  *
  * 每种样式独占一整行，名称、说明和整宽预览不再挤成三列；所有预览固定在
  * [PROGRESS_STYLE_PREVIEW_PROGRESS]，只有当前选中项播放内部特效，其余静态，
- * 避免九条同时动、填充长度又来回扫。预览与真实组件共用 [StyledProgressBar]。
+ * 避免十一条同时动、填充长度又来回扫。预览与真实组件共用 [StyledProgressBar]。
  */
 @Composable
 fun ProgressBarStylePicker(
@@ -81,7 +81,10 @@ fun ProgressBarStylePicker(
                     color = QingJiGreen,
                     barHeight = 10.dp,
                     style = style,
-                    animationEnabled = animationEnabled && selected
+                    animationEnabled = animationEnabled && selected,
+                    // 达标粒子预览固定 68% 不达标：预览强制达标态才看得到粒子，
+                    // 填充长度仍固定 68% 不反复增长；真实条不传此开关。
+                    previewGoalReached = style == ProgressBarStyle.GOAL_PARTICLE
                 )
             }
             if (index < ProgressBarStyle.entries.lastIndex) {

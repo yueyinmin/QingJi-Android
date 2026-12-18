@@ -7,17 +7,20 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * QJ-PROGRESS-V2：九种进度条绘制纯计算测试。
+ * QJ-PROGRESS-V2 + v1.5.3：十一种进度条绘制纯计算测试。
  * 覆盖低进度准确性、循环接缝、气泡生命周期、样式 key 容错。
  */
 class StyledProgressBarMathTest {
 
     // ---------- 样式 key ----------
     @Test
-    fun `九种样式 key 唯一且默认 simple`() {
+    fun `十一种样式 key 唯一且默认 simple`() {
         val keys = ProgressBarStyle.entries.map { it.key }
-        assertEquals(9, keys.size)
-        assertEquals(9, keys.toSet().size)
+        assertEquals(11, keys.size)
+        assertEquals(11, keys.toSet().size)
+        // v1.5.3 新增两种走同一持久化/回退路径：新 key 可解析，未知仍回落
+        assertEquals(ProgressBarStyle.DOT_CAPSULE, ProgressBarStyle.fromKey("dot_capsule"))
+        assertEquals(ProgressBarStyle.GOAL_PARTICLE, ProgressBarStyle.fromKey("goal_particle"))
         assertEquals("simple", ProgressBarStyle.DEFAULT_KEY)
         assertEquals(ProgressBarStyle.SIMPLE, ProgressBarStyle.fromKey(null))
         assertEquals(ProgressBarStyle.SIMPLE, ProgressBarStyle.fromKey("unknown"))
@@ -184,5 +187,56 @@ class StyledProgressBarMathTest {
         assertEquals(0f, liquidAmplitude(0f), 0.001f)
         assertTrue(liquidAmplitude(10f) < 2f)
         assertEquals(1.8f, liquidAmplitude(10f), 0.001f)
+    }
+
+    // ---------- DOT_CAPSULE 圆点胶囊 ----------
+    @Test
+    fun `圆点胶囊按覆盖点亮且数量有界`() {
+        val dots = dotCapsuleDots(trackWidth = 340f, fillWidthPx = 170f, barHeight = 20f)
+        assertTrue(dots.isNotEmpty() && dots.size <= 48)
+        assertTrue(dots.all { it.centerX in it.radius..(340f - it.radius) })
+        assertTrue(dots.first().fillFraction == 1f)
+        assertTrue(dots.last().fillFraction == 0f)
+        // 点亮比例单调不增，填充端附近是过渡点而非整排跳变
+        assertTrue(dots.zipWithNext().all { (a, b) -> a.fillFraction >= b.fillFraction })
+        // 0% 仍有未点亮圆点；满格全部点亮
+        assertTrue(dotCapsuleDots(340f, 0f, 20f).all { it.fillFraction == 0f })
+        assertTrue(dotCapsuleDots(340f, 340f, 20f).all { it.fillFraction == 1f })
+        // 窄营养素条（小宽小高）也不越界不抛错
+        val narrow = dotCapsuleDots(trackWidth = 60f, fillWidthPx = 1f, barHeight = 12f)
+        assertTrue(narrow.isNotEmpty())
+        assertTrue(narrow.all { it.centerX in it.radius..(60f - it.radius) })
+    }
+
+    @Test
+    fun `圆点胶囊非法尺寸回空不闪退`() {
+        assertTrue(dotCapsuleDots(0f, 0f, 20f).isEmpty())
+        assertTrue(dotCapsuleDots(Float.NaN, 10f, 20f).isEmpty())
+        assertTrue(dotCapsuleDots(100f, Float.NaN, 20f).all { it.fillFraction == 0f })
+        assertTrue(dotCapsuleDots(100f, 50f, 0f).isEmpty())
+    }
+
+    // ---------- GOAL_PARTICLE 达标粒子 ----------
+    @Test
+    fun `达标判定只在基本满格`() {
+        assertTrue(!isGoalReached(0f))
+        assertTrue(!isGoalReached(0.68f))
+        assertTrue(!isGoalReached(0.99f))
+        assertTrue(isGoalReached(1f))
+        assertTrue(isGoalReached(1.5f))
+        assertTrue(!isGoalReached(Float.NaN))
+    }
+
+    @Test
+    fun `达标粒子绽放后淡出不常驻`() {
+        // 绽放前与结束后 alpha 全 0：平时/达标后都是简洁填充
+        assertTrue(goalParticles(0f).all { it.alpha == 0f })
+        assertTrue(goalParticles(1f).all { it.alpha == 0f })
+        // 静态帧与绽放中段粒子可见，且纵坐标/半径收在条高比例内
+        val mid = goalParticles(GOAL_PARTICLE_STATIC_PHASE)
+        assertTrue(mid.any { it.alpha > 0.3f })
+        assertTrue(mid.all { it.yRatio in 0.1f..0.9f && it.radiusRatio <= 0.2f })
+        assertTrue(mid.all { it.xRatio in 0f..1f && it.alpha in 0f..1f })
+        assertTrue(goalParticles(Float.NaN).isEmpty())
     }
 }

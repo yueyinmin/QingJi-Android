@@ -428,25 +428,42 @@ private fun CalendarDayCell(
             if (dateEmojis != null) {
                 // A 版 emoji 原生：日期小字在上（今天写「今日」），emoji 直接露脸、无圆底；
                 // 没记录的日子空心圆圈占位，不铺色块。
+                // v1.5.3 修裁切：表情放进 32dp 定尺寸槽、字号按 dp 换算不随系统
+                // 字体缩放变大（21dp 表情在槽内四周各留约 5dp），日期行高封顶
+                // 缩放，总高始终小于 56dp 格高，任何机型/字体缩放都不裁表情。
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     val isToday = date == com.qingji.app.domain.AppClock.today()
+                    val density = LocalDensity.current
+                    val dateScale = density.fontScale.coerceIn(1f, 1.15f) /
+                        density.fontScale.coerceAtLeast(1f)
                     Text(
                         text = if (isToday) s("今日") else dayNumber.toString(),
-                        fontSize = TextSizes.Tiny,
+                        fontSize = TextSizes.Tiny * dateScale,
+                        lineHeight = 15.sp * dateScale,
                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isToday) TextPrimary else TextSecondary
+                        color = if (isToday) TextPrimary else TextSecondary,
+                        maxLines = 1,
+                        softWrap = false
                     )
                     Spacer(Modifier.height(2.dp))
                     val emoji = dateEmojis[date]
-                    if (emoji != null) {
-                        Text(emoji, fontSize = 22.sp)
-                    } else {
-                        Box(
-                            Modifier.size(28.dp)
-                                .border(1.dp, DividerColor, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("·", fontSize = TextSizes.Tiny, color = TextSecondary)
+                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                        if (emoji != null) {
+                            Text(
+                                emoji,
+                                fontSize = with(density) { 21.dp.toSp() },
+                                lineHeight = with(density) { 24.dp.toSp() },
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(26.dp)
+                                    .border(1.dp, DividerColor, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("·", fontSize = TextSizes.Tiny, color = TextSecondary)
+                            }
                         }
                     }
                 }

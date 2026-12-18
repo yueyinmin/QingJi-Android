@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -771,8 +772,12 @@ private fun CycleDayCell(
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
+        val dateScale = LocalDensity.current.fontScale.let { fs ->
+            fs.coerceIn(1f, 1.15f) / fs.coerceAtLeast(1f)
+        }
         Text(
-            "${date.dayOfMonth}", fontSize = 14.sp,
+            "${date.dayOfMonth}", fontSize = 14.sp * dateScale,
+            lineHeight = 17.sp * dateScale, maxLines = 1, softWrap = false,
             fontWeight = if (actual || selected || date == today) {
                 FontWeight.Bold
             } else {

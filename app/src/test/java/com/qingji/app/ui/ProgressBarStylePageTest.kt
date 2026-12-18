@@ -36,9 +36,27 @@ class ProgressBarStylePageTest {
         assertFalse(picker.contains("RepeatMode.Reverse"))
         assertTrue(picker.contains("PROGRESS_STYLE_PREVIEW_PROGRESS = 0.68f"))
         assertTrue(picker.contains("progress = PROGRESS_STYLE_PREVIEW_PROGRESS"))
-        // 只有选中项播放内部特效，九条不同时动
+        // 只有选中项播放内部特效，十一条不同时动
         assertTrue(picker.contains("animationEnabled = animationEnabled && selected"))
         // 每行整宽并带说明，不再三列小格
         assertTrue(picker.contains("s(style.description)"))
+    }
+
+    @Test
+    fun pickerHasElevenStylesAndGoalParticlePreview() {
+        val style = java.io.File(
+            "src/main/java/com/qingji/app/ui/components/ProgressBarStyle.kt"
+        ).readText()
+        // 选择页按 entries 逐行渲染：枚举 11 种即 11 行，新增两种自动入列
+        assertTrue(picker.contains("ProgressBarStyle.entries.forEachIndexed"))
+        assertTrue(style.contains("DOT_CAPSULE(\"dot_capsule\""))
+        assertTrue(style.contains("GOAL_PARTICLE(\"goal_particle\""))
+        // 达标粒子预览固定 68% 强制达标态看粒子，真实条不传开关
+        assertTrue(picker.contains("previewGoalReached = style == ProgressBarStyle.GOAL_PARTICLE"))
+        val bar = java.io.File(
+            "src/main/java/com/qingji/app/ui/components/StyledProgressBar.kt"
+        ).readText()
+        assertTrue(bar.contains("previewGoalReached: Boolean = false"))
+        assertTrue(bar.contains("isGoalReached(safe)"))
     }
 }

@@ -41,8 +41,14 @@ import com.qingji.app.ui.theme.TextSizes
  * 上下同为 12dp 间距，日历卡从同一 Y 开始、切换不上下跳。
  */
 
-/** 双 Tab 月历格统一高度：训练绿点格与心情 emoji 格同高，日历卡总高一致。 */
-val DiaryCalendarCellHeight = 48.dp
+/**
+ * 双 Tab 月历格统一高度：训练绿点格与心情 emoji 格同高，日历卡总高一致。
+ * 48→56dp（v1.5.3 修心情 emoji 裁切）：旧格高里塞 12sp 日期行 + 2dp +
+ * 22sp emoji（行高约 26–30dp），总高贴满甚至超过 48dp，外层 clip 直接
+ * 把表情上下裁掉，系统字体放大（sp 变大、dp 不变）时更严重。56dp 给
+ * 日期行 + 32dp 表情槽留出上下呼吸余量，训练格同步加高保持双 Tab 同高。
+ */
+val DiaryCalendarCellHeight = 56.dp
 
 /** 统一的整宽主操作按钮：训练日记「开始训练」、心情日记「写一篇日记」。 */
 @Composable

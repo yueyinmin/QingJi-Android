@@ -655,7 +655,7 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(16.dp))
                     // 进度条特效独立成页：动效页只留一行入口（当前样式 + 固定进度小预览），
-                    // 点进去逐行选择，不再九种挤三列、填充长度反复扫。
+                    // 点进去逐行选择，不再十一种挤三列、填充长度反复扫。
                     DetailGroupTitle(s("进度条特效"))
                     com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
                         val currentStyle = com.qingji.app.ui.components.ProgressBarStyle
@@ -675,7 +675,9 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     barHeight = 8.dp,
                                     style = currentStyle,
-                                    animationEnabled = settings.progressAnimation
+                                    animationEnabled = settings.progressAnimation,
+                                    previewGoalReached = currentStyle ==
+                                        com.qingji.app.ui.components.ProgressBarStyle.GOAL_PARTICLE
                                 )
                             }
                             Spacer(Modifier.size(12.dp))

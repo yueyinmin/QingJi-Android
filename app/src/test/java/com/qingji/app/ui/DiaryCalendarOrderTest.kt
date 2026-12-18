@@ -78,8 +78,15 @@ class DiaryCalendarOrderTest {
                 mood.contains("DiaryPrimaryButton(s(\"写一篇日记\"))") &&
                 shared.contains("fun DiaryPrimaryButton"))
         assertTrue("双Tab月历格同高，日历卡总高一致",
-            shared.contains("val DiaryCalendarCellHeight = 48.dp") &&
+            shared.contains("val DiaryCalendarCellHeight = 56.dp") &&
                 components.contains("cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight") &&
                 components.contains(".height(cellHeight)"))
+        // v1.5.3 修心情 emoji 裁切：32dp 定尺寸槽 + 表情按 dp 定尺寸不随
+        // 系统字体缩放变大，日期行高封顶缩放，总高小于 56dp 格高留呼吸余量
+        assertTrue("心情emoji定尺寸槽留余量不裁切",
+            components.contains("Box(Modifier.size(32.dp)") &&
+                components.contains("21.dp.toSp()") &&
+                components.contains("24.dp.toSp()") &&
+                !components.contains("Text(emoji, fontSize = 22.sp)"))
     }
 }
