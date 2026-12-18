@@ -51,7 +51,7 @@ class TrainingQuickChipsTest {
 
     @Test
     fun `有氧分钟求和四舍五入负值按零`() {
-        assertEquals(31, TrainingQuickChips.aerobicMinutes(listOf(1800, 90, -5)))
+        assertEquals(32, TrainingQuickChips.aerobicMinutes(listOf(1800, 90, -5)))
         assertEquals(0, TrainingQuickChips.aerobicMinutes(emptyList()))
     }
 
