@@ -224,7 +224,8 @@ internal fun goalParticles(phase: Float, count: Int = 18): List<GoalParticle> {
         // 每颗错开一点出生时间，绽放有层次；整数错位保证确定性可测。
         val lag = (i % 5) * 0.06f
         val local = ((p - lag) / (1f - lag)).coerceIn(0f, 1f)
-        val burst = sin(PI * local).toFloat() // 0→1→0，首尾都收回中线且透明
+        // 0→1→0，首尾都收回中线且透明；端点显式归零，sin(π) 浮点残差不算可见粒子
+        val burst = if (local <= 0f || local >= 1f) 0f else sin(PI * local).toFloat()
         val direction = if (i % 2 == 0) -1f else 1f
         val amplitude = 0.22f + (i % 3) * 0.08f
         GoalParticle(
