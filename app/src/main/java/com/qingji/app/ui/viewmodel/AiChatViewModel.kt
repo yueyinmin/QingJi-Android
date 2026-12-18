@@ -4,10 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.qingji.app.ai.ToolExecutor
-import com.qingji.app.ai.agent.AgentConclusion
 import com.qingji.app.ai.agent.AgentRequest
 import com.qingji.app.ai.agent.AgentResult
-import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.QingJiAgent
 import com.qingji.app.ai.event.AgentEvent
 import com.qingji.app.ai.orchestrator.HealthIntent
@@ -15,7 +13,6 @@ import com.qingji.app.ai.orchestrator.HealthIntentResolver
 import com.qingji.app.ai.orchestrator.toAiIntent
 import com.qingji.app.ai.task.AgentTaskManager
 import com.qingji.app.data.local.ai.AgentTaskStatus
-import com.qingji.app.data.local.ai.AiAgentTaskEntity
 import com.qingji.app.ai.memory.MemoryManager
 import com.qingji.app.ai.proposal.PlanProposalDraft
 import com.qingji.app.ai.proposal.PlanProposalExecutor
@@ -27,14 +24,10 @@ import com.qingji.app.ai.nudge.NudgeManager
 import com.qingji.app.ai.nudge.RepositoryNudgeFactsSource
 import com.qingji.app.ai.tools.ReadonlyToolFactory
 import com.qingji.app.data.ai.AiChatStore
-import com.qingji.app.data.ai.AiConversationSummary
 import com.qingji.app.data.ai.MemoryStore
-import com.qingji.app.data.ai.PersistedChatMessage
 import com.qingji.app.data.ai.RoomAiChatStore
 import com.qingji.app.data.ai.RoomMemoryStore
 import com.qingji.app.data.ai.RoomNudgeStore
-import com.qingji.app.data.ai.rich.AiActionCardPayload
-import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.ai.AiProposalEntity
@@ -48,7 +41,6 @@ import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.domain.ai.AiFoodAnalysisCardBuilder
-import com.qingji.app.domain.nudge.NudgeRecord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,103 +51,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
 import com.qingji.app.ui.i18n.sNow
-
-enum class ChatRole { USER, ASSISTANT }
-
-data class ChatMessageUi(
-    val id: String,
-    val role: ChatRole,
-    val text: String,
-    val conclusions: List<AgentConclusion> = emptyList(),
-    val tools: List<AgentToolExecution> = emptyList(),
-    val isError: Boolean = false,
-    val pending: Boolean = false,
-    val warnings: List<String> = emptyList(),
-    /** 阶段 C：数据层已解析好的富消息，UI 直接读，不在重组里解析 JSON。 */
-    val rich: AiRichMessageEnvelope? = null,
-    /** 阶段 D：这条助手消息产生的计划提案；null = 普通消息。 */
-    val proposal: AiProposalEntity? = null,
-    /** V3.1：用户消息幂等键与附件。 */
-    val clientMessageId: String = "",
-    val imagePath: String = "",
-    val imageMime: String = ""
-)
-
-/** 阶段 D：「去记一笔」深链，只带原始描述，不在这里写库。 */
-data class RecordDeepLink(
-    val text: String = "",
-    val prefillToken: String = "",
-    val date: String = "",
-    val mealType: String = ""
-)
-
-data class AiChatUiState(
-    val persistedMessages: List<ChatMessageUi> = emptyList(),
-    val pendingMessage: ChatMessageUi? = null,
-    val conversations: List<AiConversationSummary> = emptyList(),
-    val activeConversationId: String? = null,
-    val input: String = "",
-    val context: String = "首页",
-    val attachedImageBase64: String? = null,
-    val attachedImageMime: String = "image/jpeg",
-    val attachedImagePath: String = "",
-    val isRunning: Boolean = false,
-    /** V4.1 阶段 E：由真实发送/流式/完成事件驱动的状态文案，不展示隐藏思维链。 */
-    val stageLabel: String? = null,
-    val hasOlderMessages: Boolean = false,
-    /** 刚记住的内容，展示一行提示后自动消失；null = 没有新记忆 */
-    val justRemembered: String? = null,
-    /** 记忆候选：偏好/忌口/目标类陈述先提议，用户确认后才存长期记忆；null = 无候选 */
-    val memoryCandidate: MemoryManager.ExplicitCandidate? = null,
-    val memoryCandidateSourceRef: String = "",
-    /** 阶段 J：本地规则算出的主动提醒；null = 这次没什么要说的 */
-    val nudge: NudgeRecord? = null,
-    /** 阶段 D：会话里出现过的提案（PENDING / 已确认 / 已忽略 …）。 */
-    val proposals: List<AiProposalEntity> = emptyList(),
-    /** 阶段 D：正在确认/忽略的提案 id；非空时所有提案按钮禁用，防重复点击。 */
-    val proposalBusyId: String? = null,
-    /** 阶段 D：待处理的「去记一笔」深链，由页面消费后跳文字记录页。 */
-    val pendingDeepLink: RecordDeepLink? = null,
-    /** 复盘入口在聊天框上方生成待发送总结入口，不再自动发送。 */
-    val pendingReviewLabel: String? = null,
-    val pendingReviewQuestion: String? = null,
-    /**
-     * 上下文压缩后仍超限 / 连续输出截断时为 true：
-     * 界面提醒用户开新对话窗口（一键新建），不静默失败。
-     */
-    val showNewConversationHint: Boolean = false,
-    val error: String? = null
-) {
-    val messages: List<ChatMessageUi>
-        get() = if (persistedMessages.isEmpty() && pendingMessage == null) {
-            listOf(WELCOME)
-        } else {
-            // 流式消息落库后 Room flow 可能先发出持久化副本，pending 才被清掉。
-            // 同一 id 只保留持久化那条，避免 LazyColumn key 重复 / 气泡闪两次。
-            val pending = pendingMessage?.takeIf { p -> persistedMessages.none { it.id == p.id } }
-            // 提案 id 由助手消息 id 派生；app 重启后仅凭消息 id 也能找回展示状态。
-            persistedMessages.map { message ->
-                message.copy(proposal = proposals.firstOrNull { it.id == proposalKeyOf(message) })
-            } + listOfNotNull(pending?.copy(
-                proposal = proposals.firstOrNull { it.id == proposalKeyOf(pending) }
-            ))
-        }
-
-    companion object {
-        fun proposalIdOf(messageId: String): String = "plan-$messageId"
-
-        /** V3.2：ACTION_CARD 用 payload.proposalId，旧 PLAN_PROPOSAL 继续兼容消息派生 ID。 */
-        fun proposalKeyOf(message: ChatMessageUi): String {
-            val actionId = (message.rich?.payload as? AiActionCardPayload)?.proposalId
-            return actionId?.takeIf { it.isNotBlank() } ?: proposalIdOf(message.id)
-        }
-        val WELCOME = ChatMessageUi(
-            id = "welcome",
-            role = ChatRole.ASSISTANT,
-            text = sNow("你好，我是轻记 AI 管家。可以直接说「中午吃了牛肉面」「喝了 300ml 水」「今天体重 60kg」，我会生成候选卡，你确认后才记下；也可以问我今天的饮食、训练或计划。")
-        )
-    }
-}
 
 /** AI 管家会话 ViewModel。会话与消息持久化在独立 qingji_ai.db。 */
 class AiChatViewModel private constructor(
@@ -1083,7 +978,7 @@ class AiChatViewModel private constructor(
 
         // 阶段 D：明确以「记一笔 / 去记一笔」开头的输入是记录指令，不是提问。
         // 只把原始描述带去文字记录页，绝不在这里写 food_log，也不消耗一次 AI 额度。
-        val recordDescription = recordIntentText(question)
+        val recordDescription = recordIntentTextOf(question)
         if (recordDescription != null) {
             _uiState.update { it.copy(input = "", error = null, pendingDeepLink = RecordDeepLink(recordDescription)) }
             return
@@ -1320,7 +1215,7 @@ class AiChatViewModel private constructor(
             } catch (e: Throwable) {
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
                 com.qingji.app.util.AppErrorLog.record("AI管家", e.message, e)
-                val readable = readableError(e)
+                val readable = readableAiChatError(e)
                 store.appendErrorMessage(pendingId, conversationId, readable)
                 // 连续截断：不静默失败，提醒开新对话窗口。
                 if (com.qingji.app.ai.agent.HistoryCompactor.isTruncationError(readable)) {
@@ -1527,34 +1422,6 @@ class AiChatViewModel private constructor(
         else -> false
     }
 
-    private suspend fun runDefault(
-        question: String,
-        context: String,
-        emit: suspend (com.qingji.app.ai.event.AgentEvent) -> Unit = {}
-    ): AgentResult {
-        val date = clock()
-        val plan = routePlan(date)
-        var lastError: Throwable? = null
-        plan.candidates.forEach { candidate ->
-            val config = plan.configs[candidate.configId] ?: return@forEach
-            val key = plan.keys[config.id].orEmpty()
-            try {
-                val result = agent.run(agentRequest(date, config, key, question, context), emit)
-                modelGateway.reportSuccess(candidate, plan.requirements)
-                repo.recordAiCall(date)
-                return result
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                com.qingji.app.util.AppErrorLog.record("AI管家/候选模型", e.message, e)
-                modelGateway.reportFailure(candidate.configId)
-                lastError = e
-                if (!isRetryableOnAnotherEndpoint(e)) throw e
-            }
-        }
-        throw lastError ?: AiError.Configuration(sNow("没有可用模型"))
-    }
-
     private suspend fun runDefaultStreaming(
         question: String,
         context: String,
@@ -1627,7 +1494,7 @@ class AiChatViewModel private constructor(
             ).notes
         }.getOrDefault(emptyList())
         // 上下文压缩：旧轮次压成一条摘要（user 级上下文注入），最近轮次保留原文，总长封顶。
-        val compacted = compactedHistory(question)
+        val compacted = compactChatHistory(_uiState.value.persistedMessages, question)
         if (compacted.stillOverLimit) {
             _uiState.update { it.copy(showNewConversationHint = true) }
         }
@@ -1665,30 +1532,6 @@ class AiChatViewModel private constructor(
         )
     }
 
-    /**
-     * 对话历史给模型当上下文：最近轮次原文 + 早期轮次本地压缩摘要。
-     * 当前问题在发送时已先落库，persistedMessages 里包含它本身，
-     * 要把最后一条同文用户消息去掉，避免问题在请求里出现两次。
-     * 错误气泡和欢迎语不进上下文。摘要只进请求，不落库。
-     */
-    private fun compactedHistory(
-        currentQuestion: String
-    ): com.qingji.app.ai.agent.HistoryCompactor.Result {
-        val msgs = _uiState.value.persistedMessages
-            .filter { !it.isError && !it.pending && it.id != "welcome" && it.text.isNotBlank() }
-        val withoutCurrent = if (msgs.lastOrNull()?.let {
-                it.role == ChatRole.USER && it.text.trim() == currentQuestion.trim()
-            } == true
-        ) msgs.dropLast(1) else msgs
-        val turns = withoutCurrent.map { msg ->
-            com.qingji.app.ai.agent.ChatTurn(
-                role = if (msg.role == ChatRole.USER) "user" else "assistant",
-                text = msg.text
-            )
-        }
-        return com.qingji.app.ai.agent.HistoryCompactor.compact(turns)
-    }
-
     /** 关闭「开新对话」提醒（用户选择继续当前对话）。 */
     fun dismissNewConversationHint() {
         consecutiveTruncations = 0
@@ -1702,7 +1545,7 @@ class AiChatViewModel private constructor(
                 val total = store.countMessages(conversationId)
                 _uiState.update {
                     it.copy(
-                        persistedMessages = messages.map { message -> toUi(message) },
+                        persistedMessages = messages.map { message -> message.toChatMessageUi() },
                         hasOlderMessages = total > messages.size
                     )
                 }
@@ -1725,22 +1568,6 @@ class AiChatViewModel private constructor(
         observeMessages(id)
     }
 
-    private fun toUi(message: PersistedChatMessage) = ChatMessageUi(
-        id = message.id,
-        role = if (message.role == "user") ChatRole.USER else ChatRole.ASSISTANT,
-        // 历史消息可能已落库旧版校验段落，展示前剥离内部明细。
-        text = if (message.role == "user") message.text
-            else com.qingji.app.ai.validate.HealthOutputValidator.stripLegacyAppendix(message.text),
-        conclusions = message.conclusions,
-        tools = message.tools,
-        isError = message.isError,
-        warnings = message.warnings,
-        rich = message.rich,
-        clientMessageId = message.clientMessageId,
-        imagePath = message.imagePath,
-        imageMime = message.imageMime
-    )
-
     /** 存档图片 → 压缩重编码后的 Base64（去 EXIF、有界解码）；无图/失败返回 null。 */
     private suspend fun compressedBase64FromPath(path: String): String? {
         if (path.isBlank()) return null
@@ -1749,44 +1576,13 @@ class AiChatViewModel private constructor(
         ).getOrNull()?.base64
     }
 
-    fun autoClientMessageId(context: String): String = "auto-" + runCatching {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(context.toByteArray(Charsets.UTF_8))
-        digest.joinToString("") { "%02x".format(it) }.take(24)
-    }.getOrDefault(context.hashCode().toString())
+    fun autoClientMessageId(context: String): String = autoClientMessageIdFor(context)
 
     private companion object {
         const val MAX_IMAGE_BASE64_CHARS = 2_000_000
 
-        /**
-         * 只认显式前缀，避免把一句「我今天吃了牛肉面」误判成跳转指令而打断普通聊天。
-         * 返回的是原始描述（去掉指令前缀），交给文字记录页预填，不做任何识别或写库。
-         */
-        fun recordIntentText(question: String): String? {
-            val trimmed = question.trim()
-            val prefix = listOf("去记一笔", "记一笔").firstOrNull { trimmed.startsWith(it) }
-                ?: return null
-            return trimmed.removePrefix(prefix)
-                .trim()
-                .trimStart('：', ':', ' ')
-                .takeIf { it.isNotBlank() }
-                ?: ""
-        }
     }
 
-    /**
-     * 阶段 K：这段文字会直接写进聊天记录并展示，所以任何来源都要先脱敏。
-     * AiError 的 message 在构造时已经处理过，这里统一再过一遍，防止新加的异常类型漏掉。
-     */
-    private fun readableError(e: Throwable): String {
-        val raw = when (e) {
-            is AiError -> e.message ?: e.code
-            is com.qingji.app.data.remote.AiException -> e.message ?: sNow("AI 服务异常")
-            else -> e.message ?: sNow("AI 服务异常，请稍后重试")
-        }
-        return com.qingji.app.domain.privacy.SecretRedactor.redact(raw, 120)
-            .ifBlank { sNow("AI 服务异常，请稍后重试") }
-    }
 }
 
 /**
