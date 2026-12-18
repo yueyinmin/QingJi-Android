@@ -139,9 +139,18 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
             repo.observeWaterLogs(d),
-            repo.recognitionTasks.observeTasksByDate(d)
-        ) { base, waterLogs, tasks ->
+            repo.recognitionTasks.observeTasksByDate(d),
+            repo.observeActiveDates()
+        ) { base, waterLogs, tasks, activeDates ->
+            val today = AppClock.today()
             base.copy(
+                // 连续天数按真实今天算，不随翻看历史日期变；口径与成就一致
+                // （饮食或体重任一有记，今天未记从昨天数，断一天即停）。
+                streakDays = com.qingji.app.domain.Achievements.streakDays(
+                    activeDates = activeDates.map { it.toString() }.toSet(),
+                    today = today.toString(),
+                    yesterday = today.minusDays(1).toString()
+                ),
                 waterLogs = waterLogs,
                 // 已取消/已全部处理/已放弃的占位不再显示；失败保留可重试
                 recognitionTasks = tasks.filter {

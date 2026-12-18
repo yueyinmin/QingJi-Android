@@ -347,14 +347,13 @@ fun HomeScreen(
                 )
             }
 
-            // 连续天数：永远单行，不许折字
+            // 连续天数：永远单行，不许折字。
+            // 口径：截至今天往回数连续有记录（饮食或体重）的天数，
+            // 今天还没记容忍到昨天，中间断一天就停——不是加入天数
+            // （加入天数在「我的」页资料卡，两个数字别再混）。
             Spacer(Modifier.width(6.dp))
-            val joinedDays = state.profile?.let {
-                val created = java.time.LocalDate.ofEpochDay(it.createdAt / 86_400_000L)
-                (today.toEpochDay() - created.toEpochDay()).toInt() + 1
-            } ?: 1
             Text(
-                text = "🔥 $joinedDays " + s("连续天数"),
+                text = "🔥 ${state.streakDays} " + s("连续天数"),
                 fontSize = 11.sp,
                 color = MultiColor.StreakText,
                 maxLines = 1,

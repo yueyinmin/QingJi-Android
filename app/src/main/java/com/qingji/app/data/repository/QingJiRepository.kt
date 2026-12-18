@@ -631,6 +631,21 @@ class QingJiRepository(
 
     // ---------- 体重 ----------
     fun observeWeightLogs(): Flow<List<WeightLog>> = db.weightLogDao().observeAll()
+
+    /**
+     * 有记录的日期集合（饮食或体重任一），连续天数与历史最长连续共用。
+     * 按记录日期算不按录入时刻：补记补上断掉那天，连续就接回来；
+     * 删光某天记录，那天就断。首页胶囊、成就统计都读这一份，不各算各的。
+     */
+    fun observeActiveDates(): Flow<Set<LocalDate>> = combine(
+        db.foodLogDao().observeDistinctDates(),
+        db.weightLogDao().observeAll()
+    ) { foodDates, weightLogs ->
+        buildSet {
+            addAll(foodDates)
+            weightLogs.forEach { add(it.date) }
+        }
+    }
     suspend fun latestWeight(): WeightLog? = db.weightLogDao().latest()
 
     /**
@@ -2594,6 +2609,10 @@ class QingJiRepository(
                 activeDates = activeDates,
                 today = today.toString(),
                 yesterday = today.minusDays(1).toString()
+            ),
+            maxStreakDays = com.qingji.app.domain.Achievements.maxStreakDays(
+                activeDates = activeDates,
+                today = today.toString()
             ),
             weightLostKg = lost,
             distinctFoodCount = db.foodLogDao().countDistinctNames()

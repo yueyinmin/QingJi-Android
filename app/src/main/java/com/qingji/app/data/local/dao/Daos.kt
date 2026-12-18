@@ -238,6 +238,10 @@ interface FoodLogDao {
     @Query("SELECT DISTINCT date FROM food_log")
     suspend fun distinctDates(): List<LocalDate>
 
+    /** 连续天数用：饮食有记录的日期集合，记/删/补记都会触发重算。 */
+    @Query("SELECT DISTINCT date FROM food_log")
+    fun observeDistinctDates(): kotlinx.coroutines.flow.Flow<List<LocalDate>>
+
     @Query("SELECT COUNT(*) FROM food_log WHERE date = :date")
     suspend fun countOn(date: LocalDate): Int
 

@@ -20,10 +20,14 @@ data class AchievementStats(
     val diaryCount: Int = 0,        // 日记篇数
     val waterCount: Int = 0,        // 喝水次数
     val aiCount: Int = 0,           // AI 调用次数
-    val streakDays: Int = 0,        // 连续记录天数（饮食或体重任一有记）
+    val streakDays: Int = 0,        // 当前连续记录天数（饮食或体重任一有记）
+    val maxStreakDays: Int = 0,     // 历史最长连续记录天数（成就里程碑按它解锁，断签不回退）
     val weightLostKg: Double = 0.0, // 已减掉的公斤数（起始 − 最新）
     val distinctFoodCount: Int = 0  // 吃过的不同食物种类数
 )
+
+/** 当前连续 + 历史最长连续，首页胶囊与成就弹窗共用同一口径。 */
+data class StreakInfo(val current: Int = 0, val max: Int = 0)
 
 /** 一枚成就。 */
 data class Achievement(
@@ -137,9 +141,23 @@ object Achievements {
         Achievement(
             id = "streak_7",
             title = "连记七天",
-            desc = "连续 7 天都有记录",
-            current = stats.streakDays,
+            desc = "历史最长连续 7 天都有记录",
+            current = stats.maxStreakDays,
             target = 7
+        ),
+        Achievement(
+            id = "streak_30",
+            title = "连记三十天",
+            desc = "历史最长连续 30 天都有记录",
+            current = stats.maxStreakDays,
+            target = 30
+        ),
+        Achievement(
+            id = "streak_100",
+            title = "连记百天",
+            desc = "历史最长连续 100 天都有记录",
+            current = stats.maxStreakDays,
+            target = 100
         ),
         Achievement(
             id = "variety_20",
@@ -182,4 +200,34 @@ object Achievements {
         }
         return count
     }
+
+    /**
+     * 历史最长连续记录天数：把全部有记录的日期排序后扫一遍，
+     * 相邻两天差 1 天就续上、差更多就断开重数，取最大值。
+     * 按记录日期算（不是录入时刻），所以补记把断掉的那天补上后，
+     * 历史最长会跟着变长，和当前连续的口径一致；删记录则如实变短。
+     * 未来日期（误录/回填）不参与，避免把还没到的日子算进成就。
+     */
+    fun maxStreakDays(activeDates: Set<String>, today: String): Int {
+        val days = activeDates
+            .mapNotNull { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+            .filter { !it.isAfter(java.time.LocalDate.parse(today)) }
+            .sorted()
+        var best = 0
+        var run = 0
+        var prev: java.time.LocalDate? = null
+        for (day in days) {
+            run = if (prev != null && day == prev.plusDays(1)) run + 1 else 1
+            if (run > best) best = run
+            prev = day
+        }
+        return best
+    }
+
+    /** 当前 + 历史最长一次算清，调用方不用拼两次。 */
+    fun streakInfo(activeDates: Set<String>, today: String, yesterday: String): StreakInfo =
+        StreakInfo(
+            current = streakDays(activeDates, today, yesterday),
+            max = maxStreakDays(activeDates, today)
+        )
 }

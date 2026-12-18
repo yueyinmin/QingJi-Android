@@ -17,7 +17,7 @@ class AchievementsTest {
     @Test
     fun `空数据时全部未解锁`() {
         val list = Achievements.list(AchievementStats())
-        assertEquals(11, list.size)
+        assertEquals(13, list.size)
         assertTrue(list.none { it.unlocked })
         assertTrue(list.all { it.progress == 0f })
     }
@@ -85,6 +85,72 @@ class AchievementsTest {
             0,
             Achievements.streakDays(emptySet(), today = "2026-11-07", yesterday = "2026-11-06")
         )
+    }
+
+    @Test
+    fun `历史最长连续断签后取最长一段`() {
+        // 11-01..11-05 连记 5 天，断 11-06，11-07..11-08 连记 2 天
+        val dates = setOf(
+            "2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05",
+            "2026-11-07", "2026-11-08"
+        )
+        assertEquals(5, Achievements.maxStreakDays(dates, today = "2026-11-08"))
+        // 当前连续只剩最近一段，断签归零重数（不是历史总数、不是加入天数）
+        assertEquals(
+            2,
+            Achievements.streakDays(dates, today = "2026-11-08", yesterday = "2026-11-07")
+        )
+    }
+
+    @Test
+    fun `补记把断掉那天补上后历史最长接回来`() {
+        val before = setOf("2026-11-01", "2026-11-02", "2026-11-04", "2026-11-05")
+        assertEquals(2, Achievements.maxStreakDays(before, today = "2026-11-05"))
+        val afterBackfill = before + "2026-11-03"
+        assertEquals(5, Achievements.maxStreakDays(afterBackfill, today = "2026-11-05"))
+        assertEquals(
+            5,
+            Achievements.streakDays(
+                afterBackfill, today = "2026-11-05", yesterday = "2026-11-04"
+            )
+        )
+    }
+
+    @Test
+    fun `历史最长跨月跨年不断`() {
+        val dates = setOf("2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02")
+        assertEquals(4, Achievements.maxStreakDays(dates, today = "2027-01-02"))
+        val month = setOf("2026-11-29", "2026-11-30", "2026-12-01")
+        assertEquals(3, Achievements.maxStreakDays(month, today = "2026-12-01"))
+    }
+
+    @Test
+    fun `历史最长空数据为零且未来日期不算`() {
+        assertEquals(0, Achievements.maxStreakDays(emptySet(), today = "2026-11-07"))
+        val future = setOf("2026-11-06", "2026-11-07", "2026-11-08", "2026-11-09")
+        assertEquals(2, Achievements.maxStreakDays(future, today = "2026-11-07"))
+    }
+
+    @Test
+    fun `今天和昨天都没记当前连续为零但历史最长保留`() {
+        val dates = (1..9).map { "2026-11-0$it" }.toSet()
+        val info = Achievements.streakInfo(
+            dates, today = "2026-11-12", yesterday = "2026-11-11"
+        )
+        assertEquals(0, info.current)
+        assertEquals(9, info.max)
+    }
+
+    @Test
+    fun `连记里程碑按历史最长解锁断签不回退`() {
+        // 当前只连了 2 天，但历史上连过 30 天：七天/三十天已解锁，百天未解锁
+        val list = Achievements.list(
+            AchievementStats(streakDays = 2, maxStreakDays = 30)
+        )
+        assertTrue(list.first { it.id == "streak_7" }.unlocked)
+        assertTrue(list.first { it.id == "streak_30" }.unlocked)
+        assertFalse(list.first { it.id == "streak_100" }.unlocked)
+        assertEquals(30, list.first { it.id == "streak_100" }.current)
     }
 
     @Test

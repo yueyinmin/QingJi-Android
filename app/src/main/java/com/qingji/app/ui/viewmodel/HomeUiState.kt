@@ -24,5 +24,7 @@ data class HomeUiState(
     val exerciseKcal: Double = 0.0,
     val logs: List<FoodLog> = emptyList(),
     /** 识别占位任务（未确认不计统计，首页餐卡内嵌占位行）。 */
-    val recognitionTasks: List<RecognitionTaskEntity> = emptyList()
+    val recognitionTasks: List<RecognitionTaskEntity> = emptyList(),
+    /** 当前连续记录天数（截至今天、今天未记容忍到昨天；与查看日期无关）。 */
+    val streakDays: Int = 0
 )

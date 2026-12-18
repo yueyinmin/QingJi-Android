@@ -106,7 +106,7 @@ import com.qingji.app.ui.i18n.sNow
  * ------------------------------------------------------------
  * 这一版补上了需求文档 M6 里原来「点了没反应」的三处：
  * 1. 我的目标：能改目标体重 / 活动量 / 减重模式，改完立刻重算热量预算；
- * 2. 我的成就：11 枚徽章按真实数据解锁，规则在 domain/Achievements.kt；
+ * 2. 我的成就：13 枚徽章按真实数据解锁，规则在 domain/Achievements.kt；
  * 3. 调用统计卡：补上「本月 AI 调用」这个真数字（v3.2.5 起放在整页最下方）。
  * 另外头像支持选本地图，昵称读设置里填的。
  * ============================================================
@@ -142,6 +142,7 @@ fun MineScreen(
     val profile by vm.profile.collectAsState()
     val monthAi by vm.monthAi.collectAsState()
     val achievements by vm.achievements.collectAsState()
+    val streakInfo by vm.streakInfo.collectAsState()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -276,6 +277,7 @@ fun MineScreen(
     if (showAchievementDialog) {
         AchievementDialog(
             achievements = achievements,
+            streakInfo = streakInfo,
             onDismiss = { showAchievementDialog = false }
         )
     }
@@ -672,6 +674,7 @@ private fun GoalDialog(
 @Composable
 private fun AchievementDialog(
     achievements: List<Achievement>,
+    streakInfo: com.qingji.app.domain.StreakInfo,
     onDismiss: () -> Unit
 ) {
     val unlocked = achievements.count { it.unlocked }
@@ -683,6 +686,15 @@ private fun AchievementDialog(
         onDismiss = onDismiss
     ) {
         Column {
+                // 当前 / 历史最长连续：和首页胶囊同一口径（饮食或体重任一有记，
+                // 今天未记容忍到昨天，补记接回、删记录断开）。
+                Text(
+                    text = s("当前连续 ") + streakInfo.current + s(" 天 · 历史最长 ") +
+                        streakInfo.max + s(" 天"),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
                 if (achievements.isEmpty()) {
                     Text(s("还在算…记一笔就会有了"), fontSize = 13.sp, color = TextSecondary)
                 }

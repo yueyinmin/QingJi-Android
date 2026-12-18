@@ -44,11 +44,39 @@ class MineViewModel(app: Application) : AndroidViewModel(app) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** 成就清单。usage_stat 一变就重算（记一笔饮食、写完日记都会触发）。 */
+    /**
+     * 成就清单。usage_stat 或有记录日期一变就重算——补记/删记录改了
+     * 连续与历史最长时，成就进度要立刻跟上，不能等下次记饮食。
+     * 统计失败记可导出日志并保留空清单，不让「我的」页崩。
+     */
     val achievements: StateFlow<List<com.qingji.app.domain.Achievement>> =
-        repo.observeUsageAll()
-            .map { com.qingji.app.domain.Achievements.list(repo.achievementStats()) }
+        kotlinx.coroutines.flow.combine(repo.observeUsageAll(), repo.observeActiveDates()) { _, _ -> }
+            .map {
+                runCatching { com.qingji.app.domain.Achievements.list(repo.achievementStats()) }
+                    .onFailure { e ->
+                        if (e is CancellationException) throw e
+                        AppErrorLog.record("我的/成就统计", e.message, e)
+                    }
+                    .getOrDefault(emptyList())
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 当前连续 + 历史最长连续，成就弹窗顶部展示，口径与首页胶囊一致。 */
+    val streakInfo: StateFlow<com.qingji.app.domain.StreakInfo> =
+        repo.observeActiveDates()
+            .map { dates ->
+                val today = AppClock.today()
+                com.qingji.app.domain.Achievements.streakInfo(
+                    activeDates = dates.map { it.toString() }.toSet(),
+                    today = today.toString(),
+                    yesterday = today.minusDays(1).toString()
+                )
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                com.qingji.app.domain.StreakInfo()
+            )
 
     /**
      * 「我的目标」改完重算热量预算。
