@@ -130,6 +130,15 @@ object BackupFormat {
     fun backupFileName(prefix: String, ext: String, stamp: String): String =
         "qingji-$prefix-$stamp.$ext"
 
+    /**
+     * 私有备份目录里哪些文件算「已有备份/导出」：新版 .qjbackup、旧版 .json、饮食 .csv。
+     * 导出中途的 .tmp 临时包和日志 .txt 不算，免得把半成品列给用户当备份。
+     */
+    fun isBackupFileName(name: String): Boolean {
+        val lower = name.lowercase()
+        return lower.endsWith(".qjbackup") || lower.endsWith(".json") || lower.endsWith(".csv")
+    }
+
     /** 时间戳格式：20261107-2215（本地时间，不含冒号，Windows 文件名合法）。 */
     fun stamp(now: java.time.LocalDateTime): String =
         String.format(

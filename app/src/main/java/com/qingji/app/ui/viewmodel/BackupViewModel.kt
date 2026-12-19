@@ -12,6 +12,8 @@ import com.qingji.app.data.backup.BackupPreview
 import com.qingji.app.data.backup.ExportReport
 import com.qingji.app.data.backup.RestoreMode
 import com.qingji.app.data.backup.RestoreReport
+import com.qingji.app.util.CrashLogStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +74,21 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val _exportReport = MutableStateFlow<ExportReport?>(null)
     val exportReport: StateFlow<ExportReport?> = _exportReport.asStateFlow()
 
+    /**
+     * 私有目录里已有的备份（旧版本导出的也算），界面列出来供分享/另存。
+     * 那个目录普通文件管理器进不去，不能让用户自己去翻。
+     */
+    private val _existingBackups = MutableStateFlow<List<File>>(emptyList())
+    val existingBackups: StateFlow<List<File>> = _existingBackups.asStateFlow()
+
+    init {
+        refreshExistingBackups()
+    }
+
+    fun refreshExistingBackups() {
+        _existingBackups.value = manager.existingBackups()
+    }
+
     /** QJ-NEXT-A：V2 导入结果（含告警），与旧版一句话摘要区分开。 */
     private val _restoreReport = MutableStateFlow<RestoreReport?>(null)
     val restoreReport: StateFlow<RestoreReport?> = _restoreReport.asStateFlow()
@@ -101,10 +118,13 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             archive.exportV2()
                 .onSuccess { report ->
                     _lastFile.value = report.file
+                    refreshExistingBackups()
+                    val saved = saveToDownloads(report.file)
                     if (report.warnings.isEmpty()) {
-                        _message.value = UiMessage(sNow("已导出：") + (report.file.name))
+                        _message.value = UiMessage(exportedMessage(report.file, saved), long = !saved)
                     } else {
-                        // P1-8：不完整不许只弹文件名报成功，警告上对话框。
+                        // P1-8：不完整不许只弹文件名报成功，警告上对话框；存哪了也要说清。
+                        _message.value = UiMessage(exportedMessage(report.file, saved), long = !saved)
                         _exportReport.value = report
                     }
                 }
@@ -121,10 +141,53 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             manager.exportCsv(month, meals)
                 .onSuccess { file ->
                     _lastFile.value = file
-                    _message.value = UiMessage(sNow("已导出：") + (file.name))
+                    refreshExistingBackups()
+                    val saved = saveToDownloads(file)
+                    _message.value = UiMessage(exportedMessage(file, saved), long = !saved)
                 }
                 .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
+        }
+    }
+
+    /**
+     * 导出后自动存一份到 Download/QingJi：普通文件管理器打开「下载」就能找到。
+     * 私有目录那份保留给「分享出去」用。存不进去（老系统/失败）如实告诉用户
+     * 用「另存到」自己选位置，不假装已经存好。
+     */
+    private suspend fun saveToDownloads(file: File): Boolean =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            CrashLogStore.saveFileToDownloads(context, file, mimeOf(file))
+        }
+
+    private fun exportedMessage(file: File, savedToDownloads: Boolean): String =
+        if (savedToDownloads) {
+            sNow("已保存到 Download/QingJi/") + file.name
+        } else {
+            sNow("已导出：") + file.name + sNow("（没能自动存到下载目录，点下面「另存到」自己选位置）")
+        }
+
+    private fun mimeOf(file: File): String = when (file.extension.lowercase()) {
+        "csv" -> "text/csv"
+        "json" -> "application/json"
+        else -> "application/octet-stream"
+    }
+
+    /** 「另存到」：用户在系统文件选择器里选的位置，把已有备份复制过去。 */
+    fun saveCopyTo(uri: Uri, file: File) {
+        viewModelScope.launch {
+            val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching {
+                    val out = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("openOutputStream null")
+                    out.use { o -> file.inputStream().use { it.copyTo(o) } }
+                }.logFailure("备份另存").isSuccess
+            }
+            _message.value = if (ok) {
+                UiMessage(sNow("已另存：") + file.name)
+            } else {
+                UiMessage(sNow("另存失败，换个位置再试"), long = true)
+            }
         }
     }
 

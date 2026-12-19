@@ -85,6 +85,17 @@ class BackupFormatTest {
     }
 
     @Test
+    fun `已有备份列表只认备份和导出文件`() {
+        assertTrue(BackupFormat.isBackupFileName("qingji-backup-v2-20261219-1700.qjbackup"))
+        assertTrue(BackupFormat.isBackupFileName("qingji-backup-20261107-2215.json"))
+        assertTrue(BackupFormat.isBackupFileName("qingji-food-20261219-1700.csv"))
+        // 导出中途的临时包、日志、其它文件不能列给用户当备份
+        assertFalse(BackupFormat.isBackupFileName("qingji-backup-v2-20261219-1700.qjbackup.tmp"))
+        assertFalse(BackupFormat.isBackupFileName("qingji-log-123.txt"))
+        assertFalse(BackupFormat.isBackupFileName("photo.jpg"))
+    }
+
+    @Test
     fun `空列表也能导出只有表头的 CSV`() {
         val csv = BackupFormat.foodLogCsv(emptyList())
         assertEquals(1, csv.split("\r\n").filter { it.isNotBlank() }.size)

@@ -147,8 +147,19 @@ class BackupManager(
         return File(base, "backup").apply { if (!exists()) mkdirs() }
     }
 
-    /** 目录路径，界面上显示给用户看，方便用数据线拷。 */
+    /** 目录路径。私有外部目录普通文件管理器进不去，只留作内部/兼容用途，不再展示给用户找。 */
     fun backupDirPath(): String = backupDir().absolutePath
+
+    /**
+     * 私有备份目录里已有的备份/导出文件（新在前）。
+     * 旧版本导出的备份困在这个目录里用户找不到，界面列出来让用户分享/另存出去，
+     * 不用去文件管理器里翻 Android/data。
+     */
+    fun existingBackups(): List<File> =
+        backupDir().listFiles()
+            ?.filter { it.isFile && BackupFormat.isBackupFileName(it.name) }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
 
     // ============================================================
     // 导出

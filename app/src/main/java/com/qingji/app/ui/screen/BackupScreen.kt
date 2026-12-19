@@ -66,8 +66,10 @@ import com.qingji.app.ui.i18n.s
  * 2. 导出饮食 CSV —— 想在 Excel 里自己分析用；
  * 3. 导入 JSON —— 覆盖恢复（记录类数据），二次确认后才执行。
  *
- * 文件写在 App 私有外部目录，用系统分享发出去（微信/网盘/邮箱）。
- * 这样做不需要任何存储权限，安卓 10 之后的沙盒规则也能过。
+ * 导出后自动存一份到 Download/QingJi（普通文件管理器打开「下载」就能找到，
+ * 安卓 10+ 走 MediaStore 不需要存储权限），也可以「另存到」自己选位置或系统分享。
+ * 以前只写 App 私有外部目录并把路径显示给用户——那个目录普通文件管理器根本进不去，
+ * 备份等于找不到。私有目录那份保留给分享用，旧备份在页面上列出来供分享/另存。
  * ============================================================
  */
 @Composable
@@ -82,6 +84,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val backupPreview by vm.preview.collectAsState()
     val restoreReport by vm.restoreReport.collectAsState()
     val exportReport by vm.exportReport.collectAsState()
+    val existingBackups by vm.existingBackups.collectAsState()
 
     // QJ-NEXT-A：恢复方式默认覆盖，用户可改成合并（只补没有的记录）
     var restoreMode by remember { mutableStateOf(RestoreMode.REPLACE) }
@@ -117,6 +120,29 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         if (uri != null) pendingUri = uri
     }
 
+    // 「另存到」：系统文件选择器让用户自己选保存位置（默认就是下载/文档）。
+    // CreateDocument 的 MIME 在构造时定死，备份包和 CSV 各一个启动器。
+    var saveAsFile by remember { mutableStateOf<java.io.File?>(null) }
+    val createBackupDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val file = saveAsFile
+        saveAsFile = null
+        if (uri != null && file != null) vm.saveCopyTo(uri, file)
+    }
+    val createCsvDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val file = saveAsFile
+        saveAsFile = null
+        if (uri != null && file != null) vm.saveCopyTo(uri, file)
+    }
+    fun saveAs(file: java.io.File) {
+        saveAsFile = file
+        if (file.extension.lowercase() == "csv") createCsvDoc.launch(file.name)
+        else createBackupDoc.launch(file.name)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -147,7 +173,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = s("1. 旧手机：导出备份包，分享到微信 / 网盘"),
+                    text = s("1. 旧手机：导出备份包（会存到 Download/QingJi），或分享到微信 / 网盘"),
                     fontSize = 13.sp,
                     color = TextPrimary,
                     lineHeight = 19.sp
@@ -300,25 +326,101 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 color = TextSecondary
                             )
                         }
-                        Text(
-                            text = s("分享出去"),
-                            fontSize = 13.sp,
-                            color = QingJiGreen,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(androidx.compose.ui.graphics.Color.White)
-                                .clickable { BackupShare.send(context, file) }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = s("分享出去"),
+                                fontSize = 13.sp,
+                                color = QingJiGreen,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(androidx.compose.ui.graphics.Color.White)
+                                    .clickable { BackupShare.send(context, file) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = s("另存到…"),
+                                fontSize = 13.sp,
+                                color = QingJiGreen,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(androidx.compose.ui.graphics.Color.White)
+                                    .clickable { saveAs(file) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = s("目录：") + (vm.backupDirPath()),
+                    text = s("导出后会自动存到 Download/QingJi，普通文件管理器打开「下载」就能找到；也可以点「另存到…」自己选位置。"),
                     fontSize = 12.sp,
-                    color = TextSecondary
+                    color = TextSecondary,
+                    lineHeight = 17.sp
                 )
+
+                // 旧版本导出的备份困在私有目录里文件管理器找不到，这里直接列出来。
+                if (existingBackups.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = s("本机已有的备份"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = s("以前导出的也在这里，不用去文件管理器里找，点分享或另存就能拿走。"),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 17.sp
+                    )
+                    existingBackups.forEach { file ->
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(QingJiGreenLight)
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(file.name, fontSize = 12.sp, color = QingJiGreenDark)
+                                Text(
+                                    text = vm.sizeText(file.length()),
+                                    fontSize = 12.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = s("分享出去"),
+                                    fontSize = 13.sp,
+                                    color = QingJiGreen,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .clickable { BackupShare.send(context, file) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = s("另存到…"),
+                                    fontSize = 13.sp,
+                                    color = QingJiGreen,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .clickable { saveAs(file) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -407,7 +509,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         s("设置项和 AI Key 不随备份走，换机后重新设置、重新填 Key。"),
                         s("AI 聊天附件图片不打包，恢复后聊天里不显示图片。"),
                         s("CSV 只是饮食记录导出，不能用来恢复。"),
-                        s("卸载 App 会清掉私有目录，导出后请分享到别的地方保存。")
+                        s("Download/QingJi 里的备份用文件管理器就能找到；换机前再分享到微信 / 网盘留一份更稳。")
                     ).forEach { line ->
                         Row(modifier = Modifier.padding(bottom = 6.dp)) {
                             Text("· ", fontSize = 12.sp, color = QingJiGreen)

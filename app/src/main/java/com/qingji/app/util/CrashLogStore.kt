@@ -42,6 +42,36 @@ object CrashLogStore {
         true
     }.getOrDefault(false)
 
+    /**
+     * 把任意文件（二进制也行）存到 Download/QingJi，普通文件管理器打开「下载」就能找到。
+     * 安卓 10+ 走 MediaStore 不需要存储权限；更老的系统没有 Downloads 集合，
+     * 又不申请存储权限，直接返回 false，调用方让用户用「另存到」自己选位置。
+     * 写一半失败会删掉占位条目，不留 0 字节坏文件冒充备份。
+     */
+    fun saveFileToDownloads(context: Context, file: File, mimeType: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        var uri: android.net.Uri? = null
+        return runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/QingJi")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return false
+            val out = context.contentResolver.openOutputStream(uri!!) ?: return false
+            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri!!, values, null, null)
+            true
+        }.getOrElse {
+            uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            false
+        }
+    }
+
     private fun saveToMediaStore(context: Context, name: String, text: String) {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
