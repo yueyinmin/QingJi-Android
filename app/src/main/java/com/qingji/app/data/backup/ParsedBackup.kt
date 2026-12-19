@@ -533,7 +533,7 @@ private fun parseUsage(o: JSONObject): UsageStat? {
         visionModel = o.optString("visionModel", ""),
         speechModel = o.optString("speechModel", ""),
         temperature = o.optDouble("temperature", 0.2),
-        timeoutSec = o.optInt("timeoutSec", 30),
+        timeoutSec = o.optInt("timeoutSec", 90),
         dailyLimit = o.optInt("dailyLimit", 100),
         enabled = o.optBoolean("enabled", false)
     )

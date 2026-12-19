@@ -373,6 +373,17 @@ fun RecognitionTaskScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
+            // 本轮失败但旧候选还在：明确标注是上一轮结果，
+            // 免得「识别失败」和一排候选卡同时出现看着自相矛盾。
+            if (current.executionStatus == RecognitionTaskStatus.FAILED && items.isNotEmpty()) {
+                Text(
+                    text = s("下面是上一轮识别结果，本轮失败没有更新；核对无误仍可保存"),
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
             // 候选卡：确认只剩底部固定保存一处，不再有重复名单
             if (items.isNotEmpty()) {
                 EditableFoodList(
@@ -540,6 +551,8 @@ fun RecognitionTaskScreen(
                         Text(
                             text = when {
                                 running -> s("重新识别中，上一轮结果暂不可保存")
+                                current.executionStatus == RecognitionTaskStatus.FAILED ->
+                                    s("上一轮结果，本轮失败未更新")
                                 !verdict.canSave -> verdict.summary
                                 else -> s("确认后才写入记录")
                             },

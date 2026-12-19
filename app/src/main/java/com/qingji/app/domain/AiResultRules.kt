@@ -156,6 +156,36 @@ object AiResultRules {
         return NutritionAudit(true)
     }
 
+    /**
+     * 烹饪方式语义校验：多油/油炸/炒/煎的菜，脂肪不可能低到接近 0。
+     * 真实案例：炒年糕（多油）300g，模型给脂肪 1.5g（0.5g/100g），
+     * 4-9-4 反推却能对上热量，一致性校验查不出来，只能按烹饪方式查。
+     * 只标记待核对（压置信度 + 提示），不改数字、不拦截保存——
+     * 少油做法确实存在，用户核对后可照常保存。
+     */
+    fun auditCookingFat(name: String, grams: Double, fatG: Double): NutritionAudit {
+        if (!isFinite(grams) || grams < 100.0) return NutritionAudit(true)
+        val fat = safeMacro(fatG)
+        val lowOilClaim = listOf("少油", "无油", "清蒸", "水煮", "白灼", "凉拌")
+            .any { name.contains(it) }
+        if (lowOilClaim) return NutritionAudit(true)
+        val minFatPer100g = when {
+            listOf("多油", "油炸", "炸", "油泼", "干锅").any { name.contains(it) } -> 4.0
+            listOf("炒", "煎", "红烧", "焖", "烧").any { name.contains(it) } -> 2.0
+            else -> return NutritionAudit(true)
+        }
+        val fatPer100g = fat / grams * 100.0
+        return if (fatPer100g < minFatPer100g) {
+            NutritionAudit(
+                ok = false,
+                note = "「$name」是炒/炸做法，脂肪只有 ${g(fat)} g" +
+                    "（每 100 克约 ${g(fatPer100g)} g），烹调油可能没算进去，请核对脂肪和热量"
+            )
+        } else {
+            NutritionAudit(true)
+        }
+    }
+
     /** 三大营养素按 4-9-4 反推的热量，仅用于提示文案和单测。 */
     fun estimatedKcal(proteinG: Double, carbG: Double, fatG: Double): Double =
         safeMacro(proteinG) * ATWATER_PROTEIN +

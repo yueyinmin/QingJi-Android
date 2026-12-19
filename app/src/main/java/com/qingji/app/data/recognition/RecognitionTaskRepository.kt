@@ -231,7 +231,7 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
         if (ok) {
             AppErrorLog.record(
                 "识别任务",
-                "识别失败 taskId=$taskId generation=$generation code=$code stage=execute"
+                "识别失败 taskId=$taskId generation=$generation code=$code stage=execute：$message"
             )
         }
         return ok

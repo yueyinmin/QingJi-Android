@@ -195,6 +195,27 @@ class RecognitionErrorClassificationTest {
     }
 
     @Test
+    fun `硅基流动400code20012归类模型不存在不切换`() = runBlocking {
+        saveConfigs(config(1, serverA), config(2, serverB))
+        serverA.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"code":20012,"message":"Model does not exist. Please check it carefully.","data":null}""")
+        )
+        serverB.enqueue(MockResponse().setBody(okBody()))
+
+        val result = repo().recognizeText("米饭", date)
+        val error = assertFailure(result, AiError.Configuration::class)
+        assertTrue(
+            "文案要直说模型不存在并提示全名：${error.message}",
+            error.message.orEmpty().contains("不存在") &&
+                error.message.orEmpty().contains("zai-org/GLM-5.3-Flash")
+        )
+        assertEquals(1, serverA.requestCount)
+        assertEquals(0, serverB.requestCount)
+        assertNoBusinessWrites()
+    }
+
+    @Test
     fun `HTTP408映射Timeout传输层限一次重试且允许切换备用`() = runBlocking {
         saveConfigs(config(1, serverA))
         // OkHttp 对 408 会内部重试一次（有界）；每次重试都要有响应，避免 MockWebServer 空队列阻塞

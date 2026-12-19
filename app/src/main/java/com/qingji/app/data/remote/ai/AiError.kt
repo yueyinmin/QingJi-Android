@@ -69,7 +69,7 @@ sealed class AiError(
 
     class Timeout : AiError(
         code = "TIMEOUT",
-        message = "AI 响应超时，请重试",
+        message = "AI 响应超时：思考型模型（如 GLM）响应较慢，可在设置 → AI 服务配置把超时调大（建议 90 秒），或换非思考模型后重试",
         retryable = true
     )
 

@@ -139,6 +139,9 @@ fun AiConfigScreen(
     var editing by remember { mutableStateOf<AiConfig?>(null) } // null=不显示表单
     var isNew by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<AiConfig?>(null) }
+    // 点预设前若已填模型名，先确认，避免把用户填好的模型名冲掉
+    // （硅基流动用户填 zai-org/GLM-5.3-Flash 后点预设会被 Qwen 预设覆盖）。
+    var pendingPreset by remember { mutableStateOf<Preset?>(null) }
     // 填写引导：首次进入自动展示（很多人不知道 Key 怎么填），可跳过，页内「填写引导」可重看。
     var showGuide by remember { mutableStateOf(false) }
     var guideStep by remember { mutableStateOf(0) }
@@ -164,7 +167,7 @@ fun AiConfigScreen(
     var speechModel by remember { mutableStateOf("") }
     var presetHint by remember { mutableStateOf("") }
     var keyInput by remember { mutableStateOf("") }
-    var timeout by remember { mutableStateOf("30") }
+    var timeout by remember { mutableStateOf("90") }
     var dailyLimit by remember { mutableStateOf("100") }
     var enabled by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -189,13 +192,22 @@ fun AiConfigScreen(
         textModel = config?.textModel.orEmpty()
         visionModel = config?.visionModel.orEmpty()
         speechModel = config?.speechModel.orEmpty()
-        timeout = (config?.timeoutSec ?: 30).toString()
+        timeout = (config?.timeoutSec ?: 90).toString()
         dailyLimit = (config?.dailyLimit ?: 100).toString()
         enabled = config?.enabled ?: true
         keyInput = ""
         presetHint = ""
         hasKeyInForm = config?.let { keyStatus[it.id] == true } ?: false
         message = ""
+    }
+
+    fun applyPreset(p: Preset, overwriteModels: Boolean) {
+        provider = p.key(); baseUrl = p.baseUrl; presetHint = p.hint
+        if (overwriteModels) {
+            if (p.model.isNotBlank()) textModel = p.model
+            visionModel = p.visionModel
+            speechModel = p.speechModel
+        }
     }
 
     fun buildConfig(): AiConfig = AiConfig(
@@ -207,7 +219,7 @@ fun AiConfigScreen(
         visionModel = visionModel.trim(),
         speechModel = speechModel.trim(),
         temperature = editing?.temperature ?: 0.2,
-        timeoutSec = timeout.toIntOrNull()?.coerceIn(5, 120) ?: 30,
+        timeoutSec = timeout.toIntOrNull()?.coerceIn(5, 120) ?: 90,
         dailyLimit = dailyLimit.toIntOrNull()?.coerceIn(1, 10000) ?: 100,
         enabled = enabled,
         updatedAt = System.currentTimeMillis()
@@ -420,10 +432,13 @@ fun AiConfigScreen(
                                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                                         .background(if (selected) QingJiGreen else PageBackground)
                                         .clickable {
-                                            provider = p.key(); baseUrl = p.baseUrl
-                                            if (p.model.isNotBlank()) textModel = p.model
-                                            visionModel = p.visionModel
-                                            speechModel = p.speechModel; presetHint = p.hint
+                                            val hasFilledModels = textModel.isNotBlank() ||
+                                                visionModel.isNotBlank() || speechModel.isNotBlank()
+                                            val wouldOverwrite = hasFilledModels &&
+                                                (textModel != p.model || visionModel != p.visionModel ||
+                                                    speechModel != p.speechModel)
+                                            if (wouldOverwrite) pendingPreset = p
+                                            else applyPreset(p, overwriteModels = true)
                                         }.padding(vertical = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -518,7 +533,7 @@ fun AiConfigScreen(
                                 visionLauncher.launch("image/*")
                             }, contentAlignment = Alignment.Center
                     ) {
-                        Text(if (isTesting) sNow("测试中…") else sNow("测试图片识别（真实图片）"), fontSize = 13.sp, color = QingJiGreenDark)
+                        Text(if (isTesting) sNow("测试中…") else sNow("测试视觉模型（选一张图）"), fontSize = 13.sp, color = QingJiGreenDark)
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -531,6 +546,9 @@ fun AiConfigScreen(
                                 onValueChange = { dailyLimit = it }, numberOnly = true)
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Text(sNow("思考型模型（如 GLM）识图较慢，超时建议 90 秒；低于 60 秒按 60 秒生效。文本和视觉模型要分别测试。"),
+                        fontSize = 12.sp, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
@@ -552,7 +570,7 @@ fun AiConfigScreen(
                                     }
                                 }, contentAlignment = Alignment.Center
                         ) {
-                            Text(if (isTesting) sNow("测试中…") else sNow("测试连接"), fontSize = 13.sp, color = QingJiGreenDark)
+                            Text(if (isTesting) sNow("测试中…") else sNow("测试文本模型连接"), fontSize = 13.sp, color = QingJiGreenDark)
                         }
                         Box(
                             modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp))
@@ -592,6 +610,22 @@ fun AiConfigScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    pendingPreset?.let { p ->
+        AppDialog(
+            title = sNow("已填的模型名会被覆盖"),
+            confirmText = sNow("覆盖，用预设模型"),
+            dismissText = sNow("保留已填模型"),
+            onConfirm = { applyPreset(p, overwriteModels = true); pendingPreset = null },
+            onDismiss = { applyPreset(p, overwriteModels = false); pendingPreset = null }
+        ) {
+            Text(
+                sNow("你已经填了模型名。选「") + s(p.name) +
+                    sNow("」预设会把文本/视觉/语音模型换成预设值；只换服务商和接口地址、保留已填模型，点「保留已填模型」。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
         }
     }
 

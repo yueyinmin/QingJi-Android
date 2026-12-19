@@ -253,7 +253,8 @@ class OpenAiCompatibleProvider(
             // 阶段 K：这条文案会显示在配置页，同样先脱敏
             ConnectionResult(
                 false,
-                SecretRedactor.redact(e.message ?: e.code, 120),
+                "文本模型 ${config.textModel.trim()} 测试失败：" +
+                    SecretRedactor.redact(e.message ?: e.code, 120),
                 AiProviderCapabilities.NONE
             )
         } catch (e: Exception) {
@@ -262,7 +263,8 @@ class OpenAiCompatibleProvider(
             capabilityCache[cacheKey(config)] = unknownCapabilities()
             ConnectionResult(
                 false,
-                SecretRedactor.redact(error.message ?: error.code, 120),
+                "文本模型 ${config.textModel.trim()} 测试失败：" +
+                    SecretRedactor.redact(error.message ?: error.code, 120),
                 AiProviderCapabilities.NONE
             )
         }
@@ -321,11 +323,19 @@ class OpenAiCompatibleProvider(
             val caps = if (isTemporary(e)) unknownCapabilities()
             else AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.UNSUPPORTED)
             capabilityCache[cacheKey(config)] = caps
-            ConnectionResult(false, SecretRedactor.redact(e.message ?: e.code, 120), caps)
+            ConnectionResult(
+                false,
+                "视觉模型 $model 测试失败：" + SecretRedactor.redact(e.message ?: e.code, 120),
+                caps
+            )
         } catch (e: Exception) {
             val caps = unknownCapabilities()
             capabilityCache[cacheKey(config)] = caps
-            ConnectionResult(false, SecretRedactor.redact(e.message ?: "图片测试失败", 120), caps)
+            ConnectionResult(
+                false,
+                "视觉模型 $model 测试失败：" + SecretRedactor.redact(e.message ?: "图片测试失败", 120),
+                caps
+            )
         }
     }
 
@@ -671,6 +681,19 @@ class OpenAiCompatibleProvider(
         // 阶段 K：上游正文可能回显 Key / Token，先脱敏再进错误提示
         val detail = SecretRedactor.redact(result.body, 120)
         val modelHint = if (model.isBlank()) "" else "（模型 $model）"
+        // 硅基流动模型不存在不用 404，而是 400 + code 20012
+        // （{"code":20012,"message":"Model does not exist..."}）。
+        // 此前落进通用「请求参数错误」，用户看不出是模型名填错；
+        // 图片请求还会先被图片分类器误判。模型名问题优先于图片分类。
+        val bodyLower = result.body.lowercase()
+        if (bodyLower.contains("20012") || bodyLower.contains("model does not exist") ||
+            bodyLower.contains("model_not_found") || bodyLower.contains("model not found")
+        ) {
+            return AiError.Configuration(
+                "模型 $model 不存在，请核对模型名拼写和大小写" +
+                    "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
+            )
+        }
         // V4：图片请求的 400 先做结构化分类，避免把所有 400 当成多图能力不足，
         // 也避免模型不支持多图时直接终止而不尝试备用候选。
         if (result.code == 400 && hasImage) {
@@ -842,7 +865,9 @@ class OpenAiCompatibleProvider(
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
         fun defaultClient(config: AiConfig): OkHttpClient {
-            val seconds = config.timeoutSec.coerceIn(5, 120).toLong()
+            // 下限 60 秒：旧默认 30 秒对 GLM 等思考型模型识图太短，
+            // 还没想完就被断开报超时；已存的 30 秒配置也按 60 秒生效。
+            val seconds = config.timeoutSec.coerceIn(60, 120).toLong()
             return sharedClients.getOrPut(seconds) {
                 OkHttpClient.Builder()
                     // 连接不该等满整个超时：封顶 10 秒，连不上尽快失败走重试/报错。
@@ -854,10 +879,10 @@ class OpenAiCompatibleProvider(
             }
         }
 
-        /** 非流式单次调用总时限 = 配置超时（秒，钳 5..120）。 */
+        /** 非流式单次调用总时限 = 配置超时（秒，钳 60..120，理由见 defaultClient）。 */
         internal fun nonStreamClient(client: OkHttpClient, config: AiConfig): OkHttpClient =
             client.newBuilder()
-                .callTimeout(config.timeoutSec.coerceIn(5, 120).toLong(), TimeUnit.SECONDS)
+                .callTimeout(config.timeoutSec.coerceIn(60, 120).toLong(), TimeUnit.SECONDS)
                 .build()
     }
 }

@@ -2015,7 +2015,8 @@ class QingJiRepository(
                 carbG = item.carbG,
                 fatG = item.fatG
             )
-            if (audit.ok) {
+            val cookingAudit = AiResultRules.auditCookingFat(item.name, item.grams, item.fatG)
+            if (audit.ok && cookingAudit.ok) {
                 item
             } else {
                 item.copy(confidence = minOf(item.confidence, AiResultRules.SUSPECT_CONFIDENCE))

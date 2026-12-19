@@ -578,9 +578,10 @@ class OpenAiCompatibleProviderTest {
         val client = OpenAiCompatibleProvider.nonStreamClient(
             OpenAiCompatibleProvider.defaultClient(cfg), cfg
         )
-        assertEquals(30_000, client.callTimeoutMillis)
+        // 旧默认 30 秒对思考型模型太短，有效超时下限 60 秒
+        assertEquals(60_000, client.callTimeoutMillis)
         assertEquals(10_000, client.connectTimeoutMillis)
-        assertEquals(30_000, client.readTimeoutMillis)
+        assertEquals(60_000, client.readTimeoutMillis)
     }
 
     @Test

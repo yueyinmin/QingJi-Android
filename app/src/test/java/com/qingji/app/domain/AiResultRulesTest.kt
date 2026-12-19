@@ -133,6 +133,21 @@ class AiResultRulesTest {
     }
 
     @Test
+    fun `多油炒菜脂肪接近零必须标记`() {
+        // 真实案例：炒年糕（多油）300g 脂肪 1.5g，4-9-4 能对上但语义不可能
+        val audit = AiResultRules.auditCookingFat("炒年糕（鸡蛋包菜炒制，多油）", 300.0, 1.5)
+        assertFalse(audit.ok)
+        assertTrue(audit.note.contains("烹调油"))
+        // 正常炒菜脂肪够量不报
+        assertTrue(AiResultRules.auditCookingFat("番茄炒蛋", 200.0, 12.0).ok)
+        // 少油/清蒸不报；非炒炸做法不报；小份量不报
+        assertTrue(AiResultRules.auditCookingFat("少油炒青菜", 200.0, 1.0).ok)
+        assertTrue(AiResultRules.auditCookingFat("清蒸鱼", 200.0, 1.0).ok)
+        assertTrue(AiResultRules.auditCookingFat("米饭", 200.0, 0.6).ok)
+        assertTrue(AiResultRules.auditCookingFat("炒年糕", 50.0, 0.5).ok)
+    }
+
+    @Test
     fun `标记用的置信度要低于界面提示线`() {
         // RecordConfirm 在 confidence < 0.6 时亮红字「请重点核对」，
         // 这个常量必须真的低于 0.6，否则标记了用户也看不见。

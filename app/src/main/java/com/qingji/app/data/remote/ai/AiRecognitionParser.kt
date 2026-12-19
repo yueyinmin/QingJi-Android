@@ -89,6 +89,12 @@ object AiRecognitionParser {
                 notes.add("「$name」重复出现，已只保留一条")
                 continue
             }
+            val fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0) * nutritionScale)
+            val cookingAudit = AiResultRules.auditCookingFat(name, grams, fatG)
+            if (!cookingAudit.ok) {
+                confidence = minOf(confidence, AiResultRules.SUSPECT_CONFIDENCE)
+                notes.add(cookingAudit.note)
+            }
             val (unit, unitCount, gramsPerUnit) = PortionRules.saneUnit(
                 item.optString("unit", ""), item.optDouble("unit_count", 0.0),
                 item.optDouble("grams_per_unit", 0.0), grams
@@ -101,7 +107,7 @@ object AiRecognitionParser {
                     kcal = AiResultRules.saneKcal(rawKcal * nutritionScale, grams),
                     proteinG = AiResultRules.saneMacro(item.optDouble("protein_g", 0.0) * nutritionScale),
                     carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0) * nutritionScale),
-                    fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0) * nutritionScale),
+                    fatG = fatG,
                     confidence = confidence,
                     nutritionSource = nutritionSource,
                     nutritionUnknown = nutritionUnknown,

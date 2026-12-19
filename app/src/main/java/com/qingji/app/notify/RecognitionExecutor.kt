@@ -253,9 +253,15 @@ object RecognitionExecutor {
 
     private fun errorCode(message: String): String = when {
         message.contains("JSON") -> "parse_failed"
+        // 模型不存在必须先于「不存在」兜底判定，此前被误判 image_missing，
+        // 导出日志里看不出是模型名填错。
+        message.contains("模型") && message.contains("不存在") -> "model_not_found"
+        message.contains("超时") -> "timeout"
+        message.contains("API Key") -> "invalid_api_key"
         message.contains("额度") || message.contains("上限") -> "quota_exceeded"
         message.contains("网络") || message.contains("连不上") -> "network_failed"
-        message.contains("不存在") -> if (message.contains("文字")) "text_missing" else "image_missing"
+        message.contains("图片") && message.contains("不存在") -> "image_missing"
+        message.contains("文字") && message.contains("不存在") -> "text_missing"
         else -> "recognize_failed"
     }
 
