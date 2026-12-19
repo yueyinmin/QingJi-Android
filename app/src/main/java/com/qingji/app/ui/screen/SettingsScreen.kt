@@ -405,7 +405,7 @@ fun SettingsScreen(
             EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT))) }
         // 快捷按钮显示是单独页，搜索直达该页，不落首页布局页再找入口。
         add(SettingIndexItem("home_quick_actions", s("快捷按钮显示"),
-            listOf("快捷", "喝水", "记体重", "食物库", "拍照", "AI 管家", s("快捷按钮显示")),
+            listOf("快捷", "喝水", "记体重", "食物库", "拍照", "AI 管家", "语音", "文字", "扫码", "打卡", "睡眠", "有氧", "训练", "心情", s("快捷按钮显示")),
             s("显示与交互"), s("首页布局"), EntryDest.Dlg(DialogKind.QUICK_ACTIONS)))
         val navItems = listOf(s("悬浮底栏") to listOf("dock", "底栏"), s("底部导航") to listOf("tab", "底部"),
             s("左右滑动切换页面") to listOf("滑动", "手势", "翻页"))
@@ -580,11 +580,9 @@ fun SettingsScreen(
                     ToggleItem(s("本周小结"), s("进展页显示近 7 天一句话小结（本地计算）"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
                     ToggleItem(s("每餐营养素比例"), s("餐次卡片底部显示蛋白·碳水·脂肪比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
-                // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
-                // 不新增设置入口或独立页面。
-                extra = {
-                    // 快捷按钮逐颗显隐单独成页：首页布局页只留一行入口（当前显示哪几颗），
-                    // 点进去五颗逐个勾选，不把五颗开关挤进本页。
+                topExtra = {
+                    // 快捷按钮入口放本页最上方：点进单独页逐颗勾选，
+                    // 不把十三个开关挤进首页布局页。
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -596,20 +594,31 @@ fun SettingsScreen(
                             Text(s("快捷按钮显示"), fontSize = 14.sp, color = TextPrimary)
                             val shownNames = listOf(
                                 com.qingji.app.data.prefs.QuickActionIds.WATER to s("喝水"),
-                                com.qingji.app.data.prefs.QuickActionIds.WEIGHT to s("记体重"),
                                 com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY to s("食物库"),
                                 com.qingji.app.data.prefs.QuickActionIds.PHOTO to s("拍照识别"),
-                                com.qingji.app.data.prefs.QuickActionIds.AI_CHAT to s("AI 管家")
-                            ).filter { it.first !in settings.quickActionHiddenIds }.map { it.second }
+                                com.qingji.app.data.prefs.QuickActionIds.AI_CHAT to s("AI 管家"),
+                                com.qingji.app.data.prefs.QuickActionIds.VOICE to s("语音输入"),
+                                com.qingji.app.data.prefs.QuickActionIds.TEXT to s("文字录入"),
+                                com.qingji.app.data.prefs.QuickActionIds.BARCODE to s("扫条形码"),
+                                com.qingji.app.data.prefs.QuickActionIds.CHECKIN to s("每日打卡"),
+                                com.qingji.app.data.prefs.QuickActionIds.SLEEP to s("睡眠记录"),
+                                com.qingji.app.data.prefs.QuickActionIds.AEROBIC to s("记录有氧"),
+                                com.qingji.app.data.prefs.QuickActionIds.TRAINING to s("开始训练"),
+                                com.qingji.app.data.prefs.QuickActionIds.WEIGHT to s("记体重"),
+                                com.qingji.app.data.prefs.QuickActionIds.MOOD to s("记录心情")
+                            ).filter { it.first in settings.quickActionVisibleIds }.map { it.second }
                             Text(
-                                if (shownNames.isEmpty()) s("五颗都已隐藏")
+                                if (shownNames.isEmpty()) s("一颗都没显示")
                                 else s("右下角显示") + "：" + shownNames.joinToString("、"),
                                 fontSize = 12.sp, color = TextSecondary
                             )
                         }
                         Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
                     }
-                    RowDivider()
+                },
+                // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
+                // 不新增设置入口或独立页面。
+                extra = {
                     com.qingji.app.ui.screen.home.HomeDisplayMode.values().forEach { mode ->
                         val selected = com.qingji.app.ui.screen.home.HomeDisplayMode
                             .fromKey(settings.homeDisplayMode) == mode
@@ -636,30 +645,63 @@ fun SettingsScreen(
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 
-            // 快捷按钮显示单独页：右下五颗逐个勾选，首页/进展/日记三页共用同一列、一起生效。
+            // 快捷按钮显示单独页：记一笔全部记录逐个勾选，默认四颗；
+            // 首页/进展/日记三页共用同一列、一起生效。
             DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
                 title = s("快捷按钮显示"),
-                subtitle = s("右下角五颗快捷按钮逐个选，关掉的不显示；首页、进展、日记三页一起生效。五颗都关掉整列隐藏"),
+                subtitle = s("记一笔的记录都能放右下角，逐个选显示哪几颗；默认饮水、食物库、拍照、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏"),
                 items = listOf(
                     ToggleItem(s("喝水"), s("点开快速记录喝水"),
-                        com.qingji.app.data.prefs.QuickActionIds.WATER !in settings.quickActionHiddenIds) {
+                        com.qingji.app.data.prefs.QuickActionIds.WATER in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WATER, it)
                     },
-                    ToggleItem(s("记体重"), s("点开记录体重"),
-                        com.qingji.app.data.prefs.QuickActionIds.WEIGHT !in settings.quickActionHiddenIds) {
-                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WEIGHT, it)
-                    },
                     ToggleItem(s("食物库"), s("点开食物库选食物"),
-                        com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY !in settings.quickActionHiddenIds) {
+                        com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY, it)
                     },
                     ToggleItem(s("拍照识别"), s("点开拍照识别食物"),
-                        com.qingji.app.data.prefs.QuickActionIds.PHOTO !in settings.quickActionHiddenIds) {
+                        com.qingji.app.data.prefs.QuickActionIds.PHOTO in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.PHOTO, it)
                     },
                     ToggleItem(s("AI 管家"), s("点开 AI 管家"),
-                        com.qingji.app.data.prefs.QuickActionIds.AI_CHAT !in settings.quickActionHiddenIds) {
+                        com.qingji.app.data.prefs.QuickActionIds.AI_CHAT in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.AI_CHAT, it)
+                    },
+                    ToggleItem(s("语音输入"), s("点开语音记录"),
+                        com.qingji.app.data.prefs.QuickActionIds.VOICE in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.VOICE, it)
+                    },
+                    ToggleItem(s("文字录入"), s("点开文字记录"),
+                        com.qingji.app.data.prefs.QuickActionIds.TEXT in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.TEXT, it)
+                    },
+                    ToggleItem(s("扫条形码"), s("点开扫码记录"),
+                        com.qingji.app.data.prefs.QuickActionIds.BARCODE in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.BARCODE, it)
+                    },
+                    ToggleItem(s("每日打卡"), s("点开每日打卡"),
+                        com.qingji.app.data.prefs.QuickActionIds.CHECKIN in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.CHECKIN, it)
+                    },
+                    ToggleItem(s("睡眠记录"), s("点开记录睡眠"),
+                        com.qingji.app.data.prefs.QuickActionIds.SLEEP in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.SLEEP, it)
+                    },
+                    ToggleItem(s("记录有氧"), s("点开记录有氧"),
+                        com.qingji.app.data.prefs.QuickActionIds.AEROBIC in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.AEROBIC, it)
+                    },
+                    ToggleItem(s("开始训练"), s("点开开始训练"),
+                        com.qingji.app.data.prefs.QuickActionIds.TRAINING in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.TRAINING, it)
+                    },
+                    ToggleItem(s("记体重"), s("点开记录体重"),
+                        com.qingji.app.data.prefs.QuickActionIds.WEIGHT in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WEIGHT, it)
+                    },
+                    ToggleItem(s("记录心情"), s("点开记录心情"),
+                        com.qingji.app.data.prefs.QuickActionIds.MOOD in settings.quickActionVisibleIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.MOOD, it)
                     }
                 ),
                 onBack = { dialog = DialogKind.CAT_HOME_LAYOUT }, useSheet = false

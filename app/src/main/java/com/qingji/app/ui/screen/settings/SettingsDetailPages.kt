@@ -227,6 +227,8 @@ fun ToggleDetailPage(
     onBack: () -> Unit,
     /** 列表下方额外的自定义内容（比如气泡量选择器） */
     extra: (@Composable ColumnScope.() -> Unit)? = null,
+    /** 列表上方额外的自定义内容（比如首页布局页顶部的快捷按钮入口） */
+    topExtra: (@Composable ColumnScope.() -> Unit)? = null,
     useSheet: Boolean = false
 ) {
     SettingsDetailScaffold(
@@ -237,6 +239,11 @@ fun ToggleDetailPage(
     ) {
         if (subtitle.isNotBlank() && !useSheet) {
             HintBox(text = subtitle)
+            Spacer(Modifier.height(Dimens.Gap))
+        }
+
+        if (topExtra != null) {
+            SectionCard(contentPadding = 0.dp) { topExtra() }
             Spacer(Modifier.height(Dimens.Gap))
         }
 

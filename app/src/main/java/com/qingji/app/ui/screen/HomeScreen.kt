@@ -125,6 +125,14 @@ fun HomeScreen(
     onEditTrainingSession: (String) -> Unit = {},
     /** 健康体系 V1.1（工单 10.3）：点睡眠摘要卡 → 进睡眠记录页 */
     onOpenSleep: () -> Unit = {},
+    /** 右下快捷列可选入口（记一笔全部记录，设置里逐颗开关）：语音/文字/扫码/打卡/有氧/训练/心情 */
+    onOpenVoice: () -> Unit = {},
+    onOpenTextAi: () -> Unit = {},
+    onOpenBarcode: () -> Unit = {},
+    onOpenCheckin: () -> Unit = {},
+    onOpenAerobic: () -> Unit = {},
+    onStartTraining: () -> Unit = {},
+    onOpenMood: () -> Unit = {},
     /** 健康体系 V1.1：昨晚睡眠数据（null = 尚未记录）。Root 层 collect，保持和其它卡同一数据流模式 */
     lastNightSleep: com.qingji.app.data.local.entity.SleepRecordEntity? = null,
     /** 近 30 晚记录：首页睡眠评分的规律性项用（Root 层 collect，和睡眠页同源） */
@@ -544,6 +552,14 @@ fun HomeScreen(
                 onOpenFoodLibrary = onOpenFoodLibrary,
                 onPhoto = onOpenImage,
                 onOpenAiChat = onOpenAiChat,
+                onVoice = onOpenVoice,
+                onTextAi = onOpenTextAi,
+                onBarcode = onOpenBarcode,
+                onCheckin = onOpenCheckin,
+                onSleep = onOpenSleep,
+                onAerobic = onOpenAerobic,
+                onStartTraining = onStartTraining,
+                onMood = onOpenMood,
                 scrolling = scrollState.isScrollInProgress,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

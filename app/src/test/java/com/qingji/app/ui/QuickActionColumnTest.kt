@@ -7,8 +7,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 右下快捷列回归（2026-12-20 主人指定）：去掉「⋯」折叠、五颗常驻、
- * 最下面一颗进 AI 管家、滚动时变淡停稳恢复、图标放大。
+ * 右下快捷列回归（2026-12-20 主人指定）：去掉「⋯」折叠、记一笔全部记录
+ * 逐颗可选、默认四颗（饮水/食物库/拍照/AI 管家）、图标同风格、
+ * 滚动时变淡停稳恢复、图标放大。
  * 沿用项目惯例做静态源码断言，真机观感由人工验收覆盖。
  */
 class QuickActionColumnTest {
@@ -39,13 +40,16 @@ class QuickActionColumnTest {
     }
 
     @Test
-    fun `不再折叠 五颗常驻含AI管家`() {
+    fun `不再折叠 记一笔全部可选含AI管家`() {
         assertFalse(fab.contains("MoreHoriz"))
         assertFalse(fab.contains("ExpandLess"))
         assertFalse(fab.contains("var expanded"))
-        assertEquals(5, fab.split("QuickActionButton(").size - 2) // 减函数定义一处
+        // 候选 13 项 = 记一笔全部记录，列表驱动逐颗画
+        assertEquals(13, fab.split("QuickActionItem(QuickActionIds.").size - 1)
         assertTrue(fab.contains("Icons.Outlined.SmartToy"))
-        assertTrue(fab.contains("onClick = onOpenAiChat"))
+        assertTrue(fab.contains("onOpenAiChat"))
+        // 图标同风格：全部 Outlined，不用 emoji
+        assertFalse(fab.contains("Icons.Filled."))
     }
 
     @Test
@@ -57,21 +61,25 @@ class QuickActionColumnTest {
     }
 
     @Test
-    fun `五颗逐颗可选 首页布局单独页`() {
-        // 组件按隐藏集合逐颗画，五颗全关整列不占位
-        listOf("WATER", "WEIGHT", "FOOD_LIBRARY", "PHOTO", "AI_CHAT").forEach { id ->
-            assertTrue(fab.contains("QuickActionIds.$id !in hidden"))
-        }
-        assertTrue(fab.contains("if (hidden.size >= com.qingji.app.data.prefs.QuickActionIds.ALL.size) return"))
-        // 存的是被关掉的 id，老用户没存过 = 全显示；单次 edit 改串防连点覆盖
-        assertTrue(settingsStore.contains("quick_action_hidden"))
+    fun `逐颗可选 默认四颗 首页布局上方入口单独页`() {
+        // 组件只画选中的，一颗没选整列不占位；选太多整列限高可滚
+        assertTrue(fab.contains("val visible = settings.quickActionVisibleIds"))
+        assertTrue(fab.contains("if (visible.isEmpty()) return"))
+        assertTrue(fab.contains(".filter { it.id in visible }"))
+        assertTrue(fab.contains("verticalScroll(rememberScrollState())"))
+        // 存显示的 id，没存过默认四颗；单次 edit 改串防连点覆盖
+        assertTrue(settingsStore.contains("quick_action_visible"))
         assertTrue(settingsStore.contains("suspend fun setQuickActionVisible"))
-        // 设置 → 首页布局里一行入口点进单独页，单独页五颗开关，返回回首页布局
+        assertTrue(settingsStore.contains(
+            "val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO, AI_CHAT)"))
+        // 入口在首页布局页上方（topExtra），点进单独页 13 个开关，返回回首页布局
+        assertTrue(settingsScreen.contains("topExtra = {"))
         assertTrue(settingsScreen.contains("dialog = DialogKind.QUICK_ACTIONS"))
         assertTrue(settingsScreen.contains("DialogKind.QUICK_ACTIONS -> ToggleDetailPage("))
         assertTrue(settingsScreen.contains("onBack = { dialog = DialogKind.CAT_HOME_LAYOUT }"))
-        assertEquals(5, settingsScreen.split("vm.setQuickActionVisible(").size - 1)
+        assertEquals(13, settingsScreen.split("vm.setQuickActionVisible(").size - 1)
         assertFalse(settingsScreen.contains("三个圆按钮"))
+        assertFalse(settingsScreen.contains("quickActionHidden"))
     }
 
     @Test

@@ -97,6 +97,15 @@ fun ProgressScreen(
     /** 复盘入口从首页迁到进展页：今日 / 本周都进统一 AI 管家。 */
     onOpenDailyReview: (java.time.LocalDate) -> Unit = {},
     onOpenWeeklyReview: () -> Unit = {},
+    /** 右下快捷列可选入口（记一笔全部记录，设置里逐颗开关） */
+    onOpenVoice: () -> Unit = {},
+    onOpenTextAi: () -> Unit = {},
+    onOpenBarcode: () -> Unit = {},
+    onOpenCheckin: () -> Unit = {},
+    onOpenSleep: () -> Unit = {},
+    onOpenAerobic: () -> Unit = {},
+    onStartTraining: () -> Unit = {},
+    onOpenMood: () -> Unit = {},
     modifier: Modifier = Modifier,
     /** tabfix：滚动状态由 Root 持有，切 Tab 回来不丢位置。 */
     scrollState: ScrollState = rememberScrollState(),
@@ -433,6 +442,14 @@ fun ProgressScreen(
         onOpenFoodLibrary = onOpenFoodLibrary,
         onPhoto = onOpenImage,
         onOpenAiChat = onOpenAiChat,
+        onVoice = onOpenVoice,
+        onTextAi = onOpenTextAi,
+        onBarcode = onOpenBarcode,
+        onCheckin = onOpenCheckin,
+        onSleep = onOpenSleep,
+        onAerobic = onOpenAerobic,
+        onStartTraining = onStartTraining,
+        onMood = onOpenMood,
         scrolling = scrollState.isScrollInProgress,
         modifier = Modifier
             .align(Alignment.BottomEnd)

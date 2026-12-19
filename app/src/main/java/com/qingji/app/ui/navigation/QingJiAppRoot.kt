@@ -384,6 +384,17 @@ fun QingJiAppRoot(
     /** 日记页默认进「训练日记」（主人 2026-11-13 指定）；状态放 Root，切 Tab 回来不丢。 */
     var diaryTrainingTab by remember { mutableStateOf(true) }
 
+    // 每日打卡入口（记一笔与右下快捷列共用同一逻辑）：有目标进目标列表
+    // （每条带「去打卡」），没目标先进自律管理首页建目标。
+    val openCheckin: () -> Unit = {
+        val hasGoal = selfDisciplineVm.primaryGoal.value?.id != null
+        navController.navigate(
+            if (hasGoal) QingJiRoutes.SelfDisciplineGoals else QingJiRoutes.SelfDiscipline
+        )
+    }
+    // 记录心情入口（记一笔与右下快捷列共用 Root 的心情弹层）。
+    val openMood: () -> Unit = { showMoodSheet = true }
+
     // tabfix（首页→进展抖动的真正根因）：这里原来按路由切 contentWindowInsets
     // —— 首页给全 0，其他页给默认 systemBars。currentRoute 在 navigate() 那一帧
     // 就变了，可 NavHost 的转场动画才刚开始，于是：
@@ -569,6 +580,13 @@ fun QingJiAppRoot(
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
                             onOpenTraining = { navController.navigate(QingJiRoutes.TrainingHistory) },
                             onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
+                            onOpenVoice = { navController.navigate(QingJiRoutes.VoiceRecord) },
+                            onOpenTextAi = { navController.navigate(QingJiRoutes.TextAi) },
+                            onOpenBarcode = { navController.navigate(QingJiRoutes.Barcode) },
+                            onOpenCheckin = openCheckin,
+                            onOpenAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+                            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
+                            onOpenMood = openMood,
                             lastNightSleep = lastNightSleep,
                             recentSleepNights = recentSleepNights,
                             // 首页「今日自律·查看全部」进全部目标列表（可暂停/删除），
@@ -652,6 +670,14 @@ fun QingJiAppRoot(
                                     QingJiRoutes.aiChat(com.qingji.app.domain.ai.AiAnalysisLauncher.contextForWeekly())
                                 )
                             },
+                            onOpenVoice = { navController.navigate(QingJiRoutes.VoiceRecord) },
+                            onOpenTextAi = { navController.navigate(QingJiRoutes.TextAi) },
+                            onOpenBarcode = { navController.navigate(QingJiRoutes.Barcode) },
+                            onOpenCheckin = openCheckin,
+                            onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
+                            onOpenAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+                            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
+                            onOpenMood = openMood,
                             scrollState = tabScrollStates.getValue(QingJiTab.Progress),
                             weeklySummary = weeklySummary,
                             vm = progressVm
@@ -678,6 +704,12 @@ fun QingJiAppRoot(
                             onTrainingTabChange = { diaryTrainingTab = it },
                             onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
                             onEditTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
+                            onOpenVoice = { navController.navigate(QingJiRoutes.VoiceRecord) },
+                            onOpenTextAi = { navController.navigate(QingJiRoutes.TextAi) },
+                            onOpenBarcode = { navController.navigate(QingJiRoutes.Barcode) },
+                            onOpenCheckin = openCheckin,
+                            onOpenAerobic = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+                            onOpenMood = openMood,
                             trainingVm = trainingVm,
                             progressVm = progressVm,
                             scrollState = tabScrollStates.getValue(QingJiTab.Diary),
@@ -1409,17 +1441,12 @@ fun QingJiAppRoot(
             },
             onBodyPhoto = { navController.navigate(QingJiTab.Progress.route) },
             onAiChat = { navController.navigate(QingJiRoutes.aiChat("记一笔")) },
-            onMood = { showAddSheet = false; showMoodSheet = true },
+            onMood = openMood,
             // v1.4（工单 9）：睡眠从记一笔直达记录页
             onSleep = { navController.navigate(QingJiRoutes.Sleep) },
             // v1.4（工单 3）：自律管理统一入口，直达「目标与打卡」页面（SelfDisciplineGoals
             // 的目标列表里每条目标带「去打卡」）；没有目标先进模块首页建目标。
-            onSelfDiscipline = {
-                val hasGoal = selfDisciplineVm.primaryGoal.value?.id != null
-                navController.navigate(
-                    if (hasGoal) QingJiRoutes.SelfDisciplineGoals else QingJiRoutes.SelfDiscipline
-                )
-            }
+            onSelfDiscipline = openCheckin
         )
     }
 

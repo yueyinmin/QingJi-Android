@@ -94,6 +94,13 @@ fun DiaryScreen(
     onTrainingTabChange: (Boolean) -> Unit = {},
     onStartTraining: () -> Unit = {},
     onEditTraining: () -> Unit = {},
+    /** 右下快捷列可选入口（记一笔全部记录，设置里逐颗开关） */
+    onOpenVoice: () -> Unit = {},
+    onOpenTextAi: () -> Unit = {},
+    onOpenBarcode: () -> Unit = {},
+    onOpenCheckin: () -> Unit = {},
+    onOpenAerobic: () -> Unit = {},
+    onOpenMood: () -> Unit = {},
     /** 与首页 / 训练页共用同一个实例，草稿状态不打架 */
     trainingVm: TrainingViewModel = viewModel(),
     /** 训练日记里的「饮食 30 天」用进展页的数据源，保证两边口径一致 */
@@ -296,6 +303,14 @@ fun DiaryScreen(
                 onOpenFoodLibrary = onOpenFoodLibrary,
                 onPhoto = onOpenImage,
                 onOpenAiChat = onOpenAiChat,
+                onVoice = onOpenVoice,
+                onTextAi = onOpenTextAi,
+                onBarcode = onOpenBarcode,
+                onCheckin = onOpenCheckin,
+                onSleep = onOpenSleep,
+                onAerobic = onOpenAerobic,
+                onStartTraining = onStartTraining,
+                onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
                 modifier = Modifier
@@ -372,6 +387,14 @@ fun DiaryScreen(
                 onOpenFoodLibrary = onOpenFoodLibrary,
                 onPhoto = onOpenImage,
                 onOpenAiChat = onOpenAiChat,
+                onVoice = onOpenVoice,
+                onTextAi = onOpenTextAi,
+                onBarcode = onOpenBarcode,
+                onCheckin = onOpenCheckin,
+                onSleep = onOpenSleep,
+                onAerobic = onOpenAerobic,
+                onStartTraining = onStartTraining,
+                onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
                 modifier = Modifier

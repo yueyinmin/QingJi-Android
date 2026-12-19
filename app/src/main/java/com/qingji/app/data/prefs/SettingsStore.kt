@@ -104,8 +104,8 @@ object SettingsKeys {
     /** 首页底部是否显示「本周小结」卡片（v3.4.0） */
     val SHOW_WEEKLY_SUMMARY = booleanPreferencesKey("show_weekly_summary")
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
-    /** 右下快捷列被关掉的按钮 id（逗号分隔，空 = 五颗全显示；id 见 QuickActionIds） */
-    val QUICK_ACTION_HIDDEN = stringPreferencesKey("quick_action_hidden")
+    /** 右下快捷列显示的按钮 id（逗号分隔；没存过 = 默认四颗，空串 = 一颗都不显示） */
+    val QUICK_ACTION_VISIBLE = stringPreferencesKey("quick_action_visible")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
@@ -257,8 +257,8 @@ data class QingJiSettings(
     val showMealMacro: Boolean = true,
     val showWeeklySummary: Boolean = true,
     val showQuickButtons: Boolean = true,
-    /** 右下快捷列被关掉的按钮 id（逗号分隔，空 = 五颗全显示） */
-    val quickActionHidden: String = "",
+    /** 右下快捷列显示的按钮 id 串；null = 没选过，走默认四颗（饮水/食物库/拍照/AI 管家） */
+    val quickActionVisible: String? = null,
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
@@ -322,10 +322,11 @@ data class QingJiSettings(
     /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
     val aiTranscribeFallbackHintDismissed: Boolean = false
 ) {
-    /** 右下快捷列被关掉的按钮 id 集合；未知 id 直接忽略，不影响已知按钮。 */
-    val quickActionHiddenIds: Set<String>
-        get() = quickActionHidden.split(',').map { it.trim() }
-            .filter { it in QuickActionIds.ALL }.toSet()
+    /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
+    val quickActionVisibleIds: Set<String>
+        get() = quickActionVisible?.split(',')?.map { it.trim() }
+            ?.filter { it in QuickActionIds.ALL }?.toSet()
+            ?: QuickActionIds.DEFAULT_VISIBLE.toSet()
 
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
@@ -394,7 +395,7 @@ object SettingsStore {
                     showMealMacro = p[SettingsKeys.SHOW_MEAL_MACRO] ?: true,
                     showWeeklySummary = p[SettingsKeys.SHOW_WEEKLY_SUMMARY] ?: true,
                     showQuickButtons = p[SettingsKeys.SHOW_QUICK_BUTTONS] ?: true,
-                    quickActionHidden = p[SettingsKeys.QUICK_ACTION_HIDDEN] ?: "",
+                    quickActionVisible = p[SettingsKeys.QUICK_ACTION_VISIBLE],
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
@@ -510,19 +511,20 @@ object SettingsStore {
     }
 
     /**
-     * 右下快捷列单颗显隐：单次 edit 里读当前隐藏串再改，避免连点两颗时
+     * 右下快捷列单颗显隐：单次 edit 里读当前显示串再改，避免连点两颗时
      * 后一次拿旧快照覆盖前一次（设置页连拨开关是常态）。
+     * 没存过时以默认四颗为底再增减，第一次拨开关不会把其它默认颗弄丢。
      */
     suspend fun setQuickActionVisible(context: Context, id: String, visible: Boolean) {
         if (id !in QuickActionIds.ALL) return
         context.settingsDataStore.edit { p ->
-            val hidden = (p[SettingsKeys.QUICK_ACTION_HIDDEN] ?: "")
-                .split(',').map { it.trim() }.filter { it in QuickActionIds.ALL }
-                .toMutableSet()
-            if (visible) hidden.remove(id) else hidden.add(id)
-            // 按固定顺序存，串内容稳定、好排查
-            p[SettingsKeys.QUICK_ACTION_HIDDEN] =
-                QuickActionIds.ALL.filter { it in hidden }.joinToString(",")
+            val shown = p[SettingsKeys.QUICK_ACTION_VISIBLE]
+                ?.split(',')?.map { it.trim() }?.filter { it in QuickActionIds.ALL }
+                ?.toMutableSet() ?: QuickActionIds.DEFAULT_VISIBLE.toMutableSet()
+            if (visible) shown.add(id) else shown.remove(id)
+            // 按固定顺序存，串内容稳定、好排查；全关存空串（与没存过严格区分）
+            p[SettingsKeys.QUICK_ACTION_VISIBLE] =
+                QuickActionIds.ALL.filter { it in shown }.joinToString(",")
         }
     }
 
@@ -533,14 +535,29 @@ object SettingsStore {
 }
 
 /**
- * 右下快捷列五颗按钮的稳定 id（设置里逐颗勾选显示用）。
- * 顺序即列里从上到下的顺序；存的是「被关掉的 id」，老用户没存过 = 五颗全显示。
+ * 右下快捷列按钮的稳定 id（设置里逐颗勾选显示用）。
+ * 候选 = 「记一笔」全部记录入口；顺序即列里从上到下的顺序，
+ * 默认四颗（饮水/食物库/拍照/AI 管家）排在最前，其余按记一笔顺序跟在后面。
+ * 存的是「显示的 id」，没存过 = 默认四颗。
  */
 object QuickActionIds {
     const val WATER = "water"
-    const val WEIGHT = "weight"
     const val FOOD_LIBRARY = "food_library"
     const val PHOTO = "photo"
     const val AI_CHAT = "ai_chat"
-    val ALL: List<String> = listOf(WATER, WEIGHT, FOOD_LIBRARY, PHOTO, AI_CHAT)
+    const val VOICE = "voice"
+    const val TEXT = "text"
+    const val BARCODE = "barcode"
+    const val CHECKIN = "checkin"
+    const val SLEEP = "sleep"
+    const val AEROBIC = "aerobic"
+    const val TRAINING = "training"
+    const val WEIGHT = "weight"
+    const val MOOD = "mood"
+    val ALL: List<String> = listOf(
+        WATER, FOOD_LIBRARY, PHOTO, AI_CHAT,
+        VOICE, TEXT, BARCODE, CHECKIN, SLEEP, AEROBIC, TRAINING, WEIGHT, MOOD
+    )
+    /** 默认显示四颗：饮水 / 食物库 / 拍照 / AI 管家。 */
+    val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO, AI_CHAT)
 }
