@@ -13,7 +13,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -62,7 +61,7 @@ import java.time.YearMonth
  * 不内置节假日/调休。周起始跟单位设置（周一/周日）。
  * 当前月份按小组件实例存 Glance Preferences，多个实例互不影响。
  */
-class CalendarWidget : GlanceAppWidget() {
+class CalendarWidget : QingJiGlanceWidget() {
     // 必须 Exact：Single 下 LocalSize 恒为 provider 的 minWidth/minHeight
     // （250×250dp），与用户实际拉成的尺寸无关——a63bc55 按 LocalSize
     // 定格子尺寸，格子永远按 250dp 算，拉高拉宽后网格只占左上、
@@ -578,3 +577,4 @@ private fun CalendarCell(
         }
     }
 }
+

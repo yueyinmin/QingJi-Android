@@ -87,8 +87,15 @@ object WidgetRefresher {
             val t = WidgetPerf.begin("updateAll", "REFRESH")
             try {
                 widget.updateAll(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // 某个组件没被添加到桌面时 updateAll 可能失败，不能影响其它组件
+                // 某个组件没被添加到桌面时 updateAll 可能失败，不能影响其它组件；
+                // 但不能静默吞掉——刷新失败正是小组件停在加载中的一种成因，
+                // 必须进可导出日志，否则真机上无从定位（2026-12-20）。
+                com.qingji.app.util.AppErrorLog.record(
+                    "WidgetRefresh", "小组件刷新失败: ${widget.javaClass.simpleName}", e
+                )
             } finally {
                 WidgetPerf.end(t)
             }
@@ -114,3 +121,4 @@ object WidgetRefresher {
         }
     }
 }
+

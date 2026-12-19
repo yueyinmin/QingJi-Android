@@ -13,7 +13,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.action.actionParametersOf
-import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -126,14 +125,31 @@ private suspend fun loadWidgetData(context: Context): WidgetData = WidgetSnapsho
  * 数据链（Room/DataStore 的 first()）任一处卡住，桌面就一直转圈。
  * 超时直接放弃这次现查、画空态/默认外观，并记入可导出日志，
  * 下次刷新再重试——宁可显示「数据暂不可用」，不无限加载中。
+ * 读取跑在独立作用域里，卡在不响应取消的原生等待里也能到点放弃。
  */
 internal suspend fun <T> widgetLoadWithTimeout(
     label: String,
     timeoutMs: Long = 4_000L,
     block: suspend () -> T
 ): T? {
-    val result = withTimeoutOrNull(timeoutMs) { block() }
+    // 关键：block 必须跑在独立的 supervisor 作用域里再 await。
+    // 直接 withTimeoutOrNull { block() } 时，超时只是发出取消信号，
+    // withTimeoutOrNull 仍要等 block 真正结束才返回；block 若卡在
+    // 不响应取消的原生等待（Room/DataStore 锁、同步 I/O）里，
+    // 兜底就永远不生效，桌面一直转圈（2026-12-20 真机日志无超时记录证实）。
+    // 独立 async + await 超时：到点立刻返回 null 先画空态，
+    // 卡住的那次读取在后台自生自灭，取消信号照常发给它。
+    val deferred = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    ).async { block() }
+    val result = try {
+        withTimeoutOrNull(timeoutMs) { deferred.await() }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        deferred.cancel()
+        throw e
+    }
     if (result == null) {
+        deferred.cancel()
         com.qingji.app.util.AppErrorLog.record(
             "WidgetLoad",
             "小组件加载超时已兜底空态: $label (${timeoutMs}ms)",
@@ -195,7 +211,7 @@ internal fun macroProgress(
 // ============================================================
 // 1. 快捷记录 2×2
 // ============================================================
-class QuickRecordWidget : GlanceAppWidget() {
+class QuickRecordWidget : QingJiGlanceWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "QUICK")
         val appearance = loadWidgetAppearanceOrDefault(context)
@@ -325,7 +341,7 @@ private fun QuickTile(
 // ============================================================
 // 2. 今日概览 4×2
 // ============================================================
-class OverviewWidget : GlanceAppWidget() {
+class OverviewWidget : QingJiGlanceWidget() {
     /** V2.5：固定 4×2 不可调整（用户要求），SizeMode.Single + Provider XML resizeMode=none。 */
     override val sizeMode: SizeMode = SizeMode.Single
 
@@ -529,7 +545,7 @@ private fun TodayMacro(
 // ============================================================
 // 3. 体重闪记 4×1
 // ============================================================
-class WeightWidget : GlanceAppWidget() {
+class WeightWidget : QingJiGlanceWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "WEIGHT")
         val (data, appearance) = coroutineScope {
@@ -623,7 +639,7 @@ class WeightWidget : GlanceAppWidget() {
  * 体重主体 + 目标 / 体脂 / BMI / 减重进度条。
  * 数据来自 WidgetSnapshotRepo（与进展页同一套 domain 纯函数口径），不造假、失败显示 --。
  */
-class BodyWidget : GlanceAppWidget() {
+class BodyWidget : QingJiGlanceWidget() {
     /**
      * 阶段D：复用现有 Provider 身份，切换到身体数据独立投影（body_data_v1）。
      * 4×4 主档完整指标；4×3 保留 BMI/体脂；旧 4×2 实例兼容。
@@ -809,3 +825,4 @@ private fun bmiColor(category: String, palette: WidgetPalette) = when (category)
     "肥胖" -> palette.overLimit
     else -> palette.sub
 }
+

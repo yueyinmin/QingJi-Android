@@ -35,6 +35,11 @@ class QingJiApp : Application() {
                 // 工单 B2：小组件外观设置同样在 IO 线程预热，避免首次渲染主线程冷读 DataStore。
                 com.qingji.app.widget.WidgetSettingsCache.warmUp(this@QingJiApp)
 
+                // 冷启动主动刷一遍桌面小组件：装新版/系统回收后启动器可能
+                // 没把更新广播送到，小组件就停在加载转圈；打开 App 即重绘，
+                // 不用等 30 分钟周期刷新。没放小组件时 updateAll 是空操作。
+                com.qingji.app.widget.WidgetRefresher.refresh(this@QingJiApp)
+
                 // 历史图片存储清理：删旧版泄漏的临时原图、重压历史大图。
                 // 后台跑、失败不拦启动；幂等，每次启动都可跑。
                 runCatching {
@@ -163,3 +168,4 @@ class QingJiApp : Application() {
         }
     }
 }
+

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小组件组合/会话出错时的静态兜底布局（Glance errorUiLayout）。
+     不再停在加载转圈：说清状态，整块可点开 App，冷启动会主动刷新小组件。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_error_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_error_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="轻记小组件加载失败"
+        android:textColor="#1F2A24"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center"
+        android:text="点开轻记后会自动重试"
+        android:textColor="#5A6B62"
+        android:textSize="12sp" />
+</LinearLayout>
