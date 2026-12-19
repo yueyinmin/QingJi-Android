@@ -74,16 +74,18 @@ data class ModelCapabilities(
     /** 只声明「不确定」：用于从没测过的配置，宁可降级也不要假装能用。 */
     fun isVerified(): Boolean = verifiedAt > 0L
 
-    /** 显式状态优先；没有显式状态时，未验证的 false 一律是 UNKNOWN，不是 UNSUPPORTED。 */
+    /**
+     * 显式状态优先；没有显式状态时，声明为 true 是 SUPPORTED，
+     * 未声明一律是 UNKNOWN，不能因为 verifiedAt > 0 就推成 UNSUPPORTED。
+     *
+     * verifiedAt 只说明「至少有一项能力被验证过」：食物识别成功会写入
+     * IMAGE_INPUT/JSON_OUTPUT，AI 对话成功会写入 TEXT/STREAMING/TOOL_CALLING。
+     * 若把另一条链路没测过的能力推成不支持，识别成功后对话会被误拦，
+     * 对话成功后识别也会被误拦。只有实测明确否定的能力才写 UNSUPPORTED。
+     */
     fun stateOf(requirement: ModelRequirement): CapabilityState {
         states[requirement]?.let { return it }
-        // V3：多图能力不做推断——只有显式状态/声明才算结论。
-        // 其它能力已验证过（verifiedAt > 0）也不能把多图判成 UNSUPPORTED，更不能由 IMAGE_INPUT 推出支持。
-        if (requirement == ModelRequirement.MULTI_IMAGE_INPUT) {
-            return if (declares(requirement)) CapabilityState.SUPPORTED else CapabilityState.UNKNOWN
-        }
-        if (declares(requirement)) return CapabilityState.SUPPORTED
-        return if (isVerified()) CapabilityState.UNSUPPORTED else CapabilityState.UNKNOWN
+        return if (declares(requirement)) CapabilityState.SUPPORTED else CapabilityState.UNKNOWN
     }
 
     /** 只有确认支持才算支持；UNKNOWN 不能当支持用。 */

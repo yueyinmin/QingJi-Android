@@ -56,7 +56,14 @@ class ModelRouterTest {
 
     @Test
     fun `任务要工具调用时不会选只会聊天的模型`() {
-        val chatOnly = endpoint(1, caps = ModelCapabilities(text = true, streaming = true, verifiedAt = 1L))
+        // 整组实测明确不支持工具：显式 UNSUPPORTED 才排除，不能只靠 verifiedAt 推断
+        val chatOnly = endpoint(
+            1,
+            caps = ModelCapabilities(
+                text = true, streaming = true, verifiedAt = 1L,
+                states = mapOf(ModelRequirement.TOOL_CALLING to CapabilityState.UNSUPPORTED)
+            )
+        )
         val withTools = endpoint(2, priority = 9)
         val decision = ModelRouter().route(listOf(chatOnly, withTools), ModelRouter.CHAT_WITH_TOOLS) { true }
         val available = decision as RouteDecision.Available
@@ -67,7 +74,13 @@ class ModelRouterTest {
 
     @Test
     fun `不满足能力时要说清缺哪几项`() {
-        val chatOnly = endpoint(1, caps = ModelCapabilities(text = true, streaming = true, verifiedAt = 1L))
+        val chatOnly = endpoint(
+            1,
+            caps = ModelCapabilities(
+                text = true, streaming = true, verifiedAt = 1L,
+                states = mapOf(ModelRequirement.TOOL_CALLING to CapabilityState.UNSUPPORTED)
+            )
+        )
         val decision = ModelRouter().route(listOf(chatOnly), ModelRouter.CHAT_WITH_TOOLS) { true }
         val unavailable = decision as RouteDecision.Unavailable
         assertEquals(RouteUnavailable.MISSING_CAPABILITY, unavailable.reason)
@@ -143,6 +156,39 @@ class ModelRouterTest {
         router.report(1, ok = true)
         assertEquals(0, health.failures(1))
         assertFalse(router.isCoolingDown(1))
+    }
+
+    @Test
+    fun `只验证过识别能力时流式和工具仍是未知可尝试`() {
+        // 回归：食物识别成功只写 IMAGE_INPUT/JSON_OUTPUT 并刷新 verifiedAt，
+        // 不能把没测过的 STREAMING/TOOL_CALLING 推成不支持，否则 AI 管家被误拦。
+        val recognitionOnly = endpoint(
+            1,
+            caps = ModelCapabilities(
+                text = true,
+                jsonOutput = true,
+                imageInput = true,
+                verifiedAt = 1L,
+                states = mapOf(
+                    ModelRequirement.IMAGE_INPUT to CapabilityState.SUPPORTED,
+                    ModelRequirement.JSON_OUTPUT to CapabilityState.SUPPORTED
+                )
+            ),
+            visionModel = "vision-1"
+        )
+        assertEquals(
+            CapabilityState.UNKNOWN,
+            recognitionOnly.capabilities.stateOf(ModelRequirement.STREAMING)
+        )
+        assertEquals(
+            CapabilityState.UNKNOWN,
+            recognitionOnly.capabilities.stateOf(ModelRequirement.TOOL_CALLING)
+        )
+        val decision = ModelRouter().route(
+            listOf(recognitionOnly),
+            ModelRouter.CHAT_WITH_TOOLS
+        ) { true }
+        assertTrue(decision is RouteDecision.Available)
     }
 
     @Test

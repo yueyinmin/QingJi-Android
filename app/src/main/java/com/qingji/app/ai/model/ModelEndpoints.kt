@@ -49,7 +49,41 @@ object ModelEndpointMapper {
             // 只有明确 SUPPORTED 才算能看图；NOT_TESTED 一律不声明
             imageInput = capabilities.imageInput && capabilities.imageInputStatus == VisionCapabilityStatus.SUPPORTED,
             // V6.1：验证时间来自真实实测，不再恒为 0（恒 0 等于永远「未验证」）
-            verifiedAt = capabilities.verifiedAt
+            verifiedAt = capabilities.verifiedAt,
+            // 连接测试是整组实测：测过且为 false 的能力必须显式写 UNSUPPORTED。
+            // 否则 stateOf 无法区分「整组测过不支持」与「只测过别的能力、这一项没测」，
+            // 后者必须保持 UNKNOWN 允许尝试（见 ModelCapabilities.stateOf）。
+            states = if (capabilities.verifiedAt > 0L) {
+                buildMap {
+                    put(
+                        ModelRequirement.TEXT,
+                        if (capabilities.chat) CapabilityState.SUPPORTED else CapabilityState.UNSUPPORTED
+                    )
+                    put(
+                        ModelRequirement.STREAMING,
+                        if (capabilities.streaming) CapabilityState.SUPPORTED else CapabilityState.UNSUPPORTED
+                    )
+                    put(
+                        ModelRequirement.TOOL_CALLING,
+                        if (capabilities.toolCalling) CapabilityState.SUPPORTED else CapabilityState.UNSUPPORTED
+                    )
+                    put(
+                        ModelRequirement.JSON_OUTPUT,
+                        if (capabilities.jsonSchema) CapabilityState.SUPPORTED else CapabilityState.UNSUPPORTED
+                    )
+                    when (capabilities.imageInputStatus) {
+                        VisionCapabilityStatus.SUPPORTED -> put(
+                            ModelRequirement.IMAGE_INPUT,
+                            if (capabilities.imageInput) CapabilityState.SUPPORTED else CapabilityState.UNSUPPORTED
+                        )
+                        VisionCapabilityStatus.UNSUPPORTED ->
+                            put(ModelRequirement.IMAGE_INPUT, CapabilityState.UNSUPPORTED)
+                        else -> Unit
+                    }
+                }
+            } else {
+                emptyMap()
+            }
         ),
         hasKey = hasKey,
         speechModel = config.speechModel

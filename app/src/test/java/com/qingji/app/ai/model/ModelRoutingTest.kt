@@ -75,9 +75,19 @@ class ModelRoutingTest {
         val unknown = ModelCapabilities(text = true, toolCalling = false, verifiedAt = 0)
         assertEquals(CapabilityState.UNKNOWN, unknown.stateOf(ModelRequirement.TOOL_CALLING))
 
-        val verified = unknown.copy(verifiedAt = 1L)
-        assertEquals(CapabilityState.UNSUPPORTED, verified.stateOf(ModelRequirement.TOOL_CALLING))
-        assertEquals(CapabilityState.SUPPORTED, verified.stateOf(ModelRequirement.TEXT))
+        // verifiedAt 只说明至少一项被验证过；没测过的这一项仍是 UNKNOWN。
+        // 只有显式写 UNSUPPORTED（整组实测否定）才算不支持。
+        val partiallyVerified = unknown.copy(verifiedAt = 1L)
+        assertEquals(CapabilityState.UNKNOWN, partiallyVerified.stateOf(ModelRequirement.TOOL_CALLING))
+        assertEquals(CapabilityState.SUPPORTED, partiallyVerified.stateOf(ModelRequirement.TEXT))
+
+        val explicitlyUnsupported = partiallyVerified.copy(
+            states = mapOf(ModelRequirement.TOOL_CALLING to CapabilityState.UNSUPPORTED)
+        )
+        assertEquals(
+            CapabilityState.UNSUPPORTED,
+            explicitlyUnsupported.stateOf(ModelRequirement.TOOL_CALLING)
+        )
     }
 
     @Test
@@ -139,6 +149,57 @@ class ModelRoutingTest {
         assertTrue(endpoints[0].hasKey)
         assertFalse(endpoints[1].hasKey)
         assertEquals(0L, endpoints[0].capabilities.verifiedAt)
+    }
+
+    @Test
+    fun `识别成功写入部分能力后对话路由不被误拦`() {
+        val store = ModelCapabilityStore(ApplicationProvider.getApplicationContext())
+        store.clear(12)
+        val gateway = ModelGateway(store)
+        val cfg = config(id = 12, vision = "glm-5.3-flash")
+        val endpoint = gateway.endpoints(listOf(cfg)) { true }.single()
+
+        // 食物识别成功只回写图片+JSON；随后 AI 管家要流式+工具，必须仍可尝试。
+        gateway.reportSuccess(endpoint, ModelGateway.FOOD_VISION)
+
+        val reloaded = gateway.endpoints(listOf(cfg)) { true }.single()
+        assertEquals(
+            CapabilityState.UNKNOWN,
+            reloaded.capabilities.stateOf(ModelRequirement.STREAMING)
+        )
+        assertEquals(
+            CapabilityState.UNKNOWN,
+            reloaded.capabilities.stateOf(ModelRequirement.TOOL_CALLING)
+        )
+        val decision = gateway.route(
+            listOf(reloaded),
+            ModelGateway.HEALTH_CHAT
+        ) { true }
+        assertTrue(decision is RouteDecision.Available)
+        store.clear(12)
+    }
+
+    @Test
+    fun `对话成功写入部分能力后识别路由不被误拦`() {
+        val store = ModelCapabilityStore(ApplicationProvider.getApplicationContext())
+        store.clear(13)
+        val gateway = ModelGateway(store)
+        val cfg = config(id = 13, vision = "glm-5.3-flash")
+        val endpoint = gateway.endpoints(listOf(cfg)) { true }.single()
+
+        gateway.reportSuccess(endpoint, ModelGateway.HEALTH_CHAT)
+
+        val reloaded = gateway.endpoints(listOf(cfg)) { true }.single()
+        assertEquals(
+            CapabilityState.UNKNOWN,
+            reloaded.capabilities.stateOf(ModelRequirement.JSON_OUTPUT)
+        )
+        val decision = gateway.route(
+            listOf(reloaded),
+            ModelGateway.FOOD_VISION
+        ) { true }
+        assertTrue(decision is RouteDecision.Available)
+        store.clear(13)
     }
 
     @Test
