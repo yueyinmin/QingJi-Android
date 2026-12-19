@@ -3,7 +3,6 @@ package com.qingji.app.util
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
-import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import java.io.File
@@ -32,15 +31,36 @@ object CrashLogStore {
         Log.e("QingJiCrash", text)
     }
 
-    /** 把文本存到 Download/QingJi（崩溃日志与错误日志导出共用）。 */
-    fun saveTextToDownloads(context: Context, name: String, text: String): Boolean = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveToMediaStore(context, name, text)
-        } else {
-            saveToLegacyDownloads(name, text)
+    /**
+     * 把文本存到 Download/QingJi（崩溃日志与错误日志导出共用）。
+     * 返回值必须说实话：以前 MediaStore 插入失败也返回 true，界面说「已导出到
+     * Download/QingJi」，实际只有 Android/data 私有目录那份，文件管理器找不到。
+     * 安卓 10 以下没有 Downloads 集合、又不申请存储权限，直接 false，
+     * 调用方让用户用「另存到」自己选位置。
+     */
+    fun saveTextToDownloads(context: Context, name: String, text: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        var uri: android.net.Uri? = null
+        return runCatching {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/QingJi")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return false
+            val out = context.contentResolver.openOutputStream(uri!!) ?: return false
+            out.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            context.contentResolver.update(uri!!, values, null, null)
+            true
+        }.getOrElse {
+            uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            false
         }
-        true
-    }.getOrDefault(false)
+    }
 
     /**
      * 把任意文件（二进制也行）存到 Download/QingJi，普通文件管理器打开「下载」就能找到。
@@ -72,23 +92,5 @@ object CrashLogStore {
         }
     }
 
-    private fun saveToMediaStore(context: Context, name: String, text: String) {
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/QingJi")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-        values.clear()
-        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-        context.contentResolver.update(uri, values, null, null)
-    }
 
-    private fun saveToLegacyDownloads(name: String, text: String) {
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "QingJi")
-        if (!dir.exists()) dir.mkdirs()
-        File(dir, name).writeText(text, Charsets.UTF_8)
-    }
 }
