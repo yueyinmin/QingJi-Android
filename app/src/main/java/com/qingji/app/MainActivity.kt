@@ -80,7 +80,8 @@ class MainActivity : FragmentActivity() {
             val fontScaleLevel = AppFontScale.fromStored(settings.fontScaleLevel)
                 ?: AppFontScale.nearest(systemDensity.fontScale)
             LaunchedEffect(loadedSettings) {
-                if (loadedSettings != null && loadedSettings.fontScaleLevel == null) {
+                val loaded = loadedSettings
+                if (loaded != null && loaded.fontScaleLevel == null) {
                     SettingsStore.set(
                         context, SettingsKeys.FONT_SCALE_LEVEL,
                         AppFontScale.nearest(systemDensity.fontScale).storedValue
