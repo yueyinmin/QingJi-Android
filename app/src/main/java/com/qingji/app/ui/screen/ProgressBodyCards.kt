@@ -368,7 +368,8 @@ internal fun MiniBmiGauge(
 @Composable
 internal fun BodyMeasureContent(
     latest: com.qingji.app.data.local.entity.BodyMeasure?,
-    onAdd: () -> Unit
+    onAdd: () -> Unit,
+    title: String? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -377,7 +378,7 @@ internal fun BodyMeasureContent(
     ) {
         Column {
             Text(
-                text = s("身体维度"),
+                text = title ?: s("身体维度"),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
@@ -390,7 +391,7 @@ internal fun BodyMeasureContent(
             )
         }
         Text(
-            text = if (latest == null) s("+ 记录") else s("更新"),
+            text = s("+ 记录"),
             fontSize = 12.sp,
             color = QingJiGreenDark,
             modifier = Modifier
@@ -408,18 +409,17 @@ internal fun BodyMeasureContent(
             fontSize = 12.sp,
             color = TextSecondary
         )
-    } else {
-        Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            MeasureCell(s("腰围"), latest.waistCm)
-            MeasureCell(s("胸围"), latest.chestCm)
-            MeasureCell(s("臀围"), latest.hipCm)
-            MeasureCell(s("大腿"), latest.thighCm)
-            MeasureCell(s("上臂"), latest.armCm)
-        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        MeasureCell(s("腰围"), latest?.waistCm)
+        MeasureCell(s("胸围"), latest?.chestCm)
+        MeasureCell(s("臀围"), latest?.hipCm)
+        MeasureCell(s("大腿"), latest?.thighCm)
+        MeasureCell(s("上臂"), latest?.armCm)
     }
 }
 
@@ -438,12 +438,15 @@ internal fun MeasureCell(label: String, value: Double?) {
 }
 
 
-/** 围度录入弹窗。留空的项不会存。 */
+/** 身体进度合并记录表（A 版）：照片在上、五项围度在下，都可不填。 */
 @Composable
 internal fun BodyMeasureDialog(
     initial: com.qingji.app.data.local.entity.BodyMeasure?,
     onDismiss: () -> Unit,
-    onConfirm: (com.qingji.app.data.local.entity.BodyMeasure) -> Unit
+    onConfirm: (com.qingji.app.data.local.entity.BodyMeasure) -> Unit,
+    photoPath: String? = null,
+    onPickPhoto: () -> Unit = {},
+    onRemovePhoto: () -> Unit = {}
 ) {
     var waist by remember { mutableStateOf(initial?.waistCm?.toInt()?.toString().orEmpty()) }
     var chest by remember { mutableStateOf(initial?.chestCm?.toInt()?.toString().orEmpty()) }
@@ -452,9 +455,9 @@ internal fun BodyMeasureDialog(
     var arm by remember { mutableStateOf(initial?.armCm?.toInt()?.toString().orEmpty()) }
 
     com.qingji.app.ui.components.AppBottomSheet(
-        title = s("记一组围度"),
-        subtitle = s("只填量过的就行，单位厘米"),
-        confirmText = s("保存"),
+        title = s("记一次身体进度"),
+        subtitle = s("先选照片，下面顺手填围度，只填量过的就行"),
+        confirmText = s("保存照片和围度"),
         onConfirm = {
             onConfirm(
                 com.qingji.app.data.local.entity.BodyMeasure(
@@ -470,6 +473,44 @@ internal fun BodyMeasureDialog(
         onDismiss = onDismiss
     ) {
         Column {
+            if (photoPath == null) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(92.dp)
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        .background(PageBackground)
+                        .pressable { onPickPhoto() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = s("＋ 选进度照片（可不选）"), fontSize = 13.sp, color = TextSecondary)
+                }
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(160.dp)
+                        .clip(RoundedCornerShape(Dimens.ItemCorner))
+                        .background(PageBackground)
+                        .pressable { onPickPhoto() }
+                ) {
+                    coil.compose.AsyncImage(
+                        model = java.io.File(photoPath),
+                        contentDescription = s("进度照片"),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth().height(160.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(text = s("已选照片，点图换一张"), fontSize = 12.sp, color = TextSecondary)
+                    Text(
+                        text = s("移除照片"), fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.pressable { onRemovePhoto() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             MeasureField(s("腰围"), waist) { waist = it }
             MeasureField(s("胸围"), chest) { chest = it }
             MeasureField(s("臀围"), hip) { hip = it }

@@ -46,7 +46,8 @@ internal fun ProgressPhotoContent(
     photos: List<com.qingji.app.data.local.entity.ProgressPhoto>,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
-    onViewAll: () -> Unit = {}
+    onViewAll: () -> Unit = {},
+    showAddButton: Boolean = true
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -96,7 +97,7 @@ internal fun ProgressPhotoContent(
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
             }
-            Text(
+            if (showAddButton) Text(
                 text = s("+ 添加"),
                 fontSize = 12.sp,
                 color = Color.White,

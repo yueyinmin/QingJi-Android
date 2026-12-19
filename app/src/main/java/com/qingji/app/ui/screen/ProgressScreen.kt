@@ -125,11 +125,13 @@ fun ProgressScreen(
     val exerciseLedger by vm.exerciseLedger.collectAsState()
 
     var showBodyMeasure by remember { mutableStateOf(false) }
+    // 合并记录表里已选但还没保存的照片（已拷进私有目录，取消时要删掉不留孤儿文件）
+    var pendingPhotoPath by remember { mutableStateOf<String?>(null) }
     // v3.4.0：进度照片「查看全部 / 前后对比」全屏图库
     var showPhotoGallery by remember { mutableStateOf(false) }
 
-    // 选进度照片：选完立刻拷进 App 私有目录，原图删了也不影响
-    // TASK-06-B：照片存取统一走 ProgressPhotoStore，UI 不再直接做文件 IO。
+    // 选进度照片：选完先拷进 App 私有目录待保存，点保存才写记录；
+    // 取消合并记录表时删掉待保存文件。TASK-06-B：统一走 ProgressPhotoStore。
     val photoContext = androidx.compose.ui.platform.LocalContext.current
     val photoStore = remember(photoContext) { ProgressPhotoStore(photoContext) }
     val photoScope = rememberCoroutineScope()
@@ -140,12 +142,8 @@ fun ProgressScreen(
             photoScope.launch {
                 val path = photoStore.saveFromUri(uri)
                 if (path != null) {
-                    vm.addPhoto(
-                        com.qingji.app.data.local.entity.ProgressPhoto(
-                            date = AppClock.today(),
-                            path = path
-                        )
-                    )
+                    pendingPhotoPath?.let { photoStore.delete(it) }
+                    pendingPhotoPath = path
                 }
             }
         }
@@ -387,7 +385,7 @@ fun ProgressScreen(
                         onDeleteExercise = { id -> vm.deleteExercise(id) },
                         onSelectRange = { days -> vm.setRange(days) },
                         onAddMeasure = { showBodyMeasure = true },
-                        onAddPhoto = { pickPhoto.launch("image/*") },
+                        onAddPhoto = { showBodyMeasure = true },
                         onDeletePhoto = { id -> vm.deletePhoto(id) },
                         onViewAllPhotos = { showPhotoGallery = true },
                         onOpenExercise = onOpenExercise,
@@ -409,8 +407,9 @@ fun ProgressScreen(
             }
         }
 
-        // v9：悬浮底栏模式滚动尾部让出 Dock 高度，最后一块卡不被盖住
-        Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else Dimens.FabSpace))
+        // 滚动尾部让出 Dock + 右下快捷钮高度，最后一张卡（含两行运动标签）
+        // 能完整滚到浮层上方，不被底栏和「···」压住
+        Spacer(Modifier.height(if (settings.floatingBottomBar) 168.dp else 132.dp))
     }
 
     // v11：管理卡片弹层
@@ -442,11 +441,36 @@ fun ProgressScreen(
     // ---------- 录入弹窗 ----------
     if (showBodyMeasure) {
         BodyMeasureDialog(
-            initial = bodyMeasures.firstOrNull(),
-            onDismiss = { showBodyMeasure = false },
-            onConfirm = {
+            // 只预填今天已记的围度：拿旧日期的最新值预填会把旧围度悄悄抄成今天
+            initial = bodyMeasures.firstOrNull { it.date == AppClock.today() },
+            photoPath = pendingPhotoPath,
+            onPickPhoto = { pickPhoto.launch("image/*") },
+            onRemovePhoto = {
+                pendingPhotoPath?.let { photoStore.delete(it) }
+                pendingPhotoPath = null
+            },
+            onDismiss = {
+                pendingPhotoPath?.let { photoStore.delete(it) }
+                pendingPhotoPath = null
                 showBodyMeasure = false
-                vm.saveBodyMeasure(it)
+            },
+            onConfirm = { measure ->
+                showBodyMeasure = false
+                // 全空不写空围度覆盖今天已有记录；只选照片或只填围度都允许
+                val hasMeasure = listOf(
+                    measure.waistCm, measure.chestCm, measure.hipCm,
+                    measure.thighCm, measure.armCm
+                ).any { it != null }
+                if (hasMeasure) vm.saveBodyMeasure(measure)
+                pendingPhotoPath?.let { path ->
+                    vm.addPhoto(
+                        com.qingji.app.data.local.entity.ProgressPhoto(
+                            date = AppClock.today(),
+                            path = path
+                        )
+                    )
+                }
+                pendingPhotoPath = null
             }
         )
     }

@@ -227,11 +227,13 @@ fun ProgressCardRenderer(
             dailyGoal = data.dailyKcalGoal
         )
 
-        // 身体围度 + 进度照片合并一卡（2026-12-19 mulin）：分隔线分两区，入口不变
+        // 身体围度 + 进度照片合并一卡一入口（2026-12-19 mulin A 版）：
+        // 顶部「+ 记录」一次记照片+围度，照片区不再单独给添加按钮。
         ProgressCardCatalog.MEASURE -> com.qingji.app.ui.components.SectionCard {
             BodyMeasureContent(
                 latest = data.latestMeasure,
-                onAdd = actions.onAddMeasure
+                onAdd = actions.onAddMeasure,
+                title = s("身体围度 · 进度照片")
             )
             Spacer(Modifier.height(14.dp))
             Box(
@@ -241,7 +243,9 @@ fun ProgressCardRenderer(
             Spacer(Modifier.height(14.dp))
             ProgressPhotoContent(
                 photos = data.photos,
-                onAdd = actions.onAddPhoto,
+                // 空态照片区点按也进同一个合并记录表，不再单独选图直存
+                onAdd = actions.onAddMeasure,
+                showAddButton = false,
                 onDelete = { id -> actions.onDeletePhoto(id) },
                 onViewAll = actions.onViewAllPhotos
             )
@@ -497,17 +501,19 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                     // 健康同步有氧场次没有力量动作，不能变力量。
                     hasTraining = strengthExercises.isNotEmpty()
                 )
-                val labels = categoryLabels.ifEmpty {
-                    // 非力量日：按有氧明细名打标签（健康同步老名先清洗），
-                    // 明细缺失时用场次标题兜底，仍不标力量。
-                    val cardioName = daySessions.firstNotNullOfOrNull { session ->
-                        cardioBySession[session.uuid].orEmpty()
-                            .firstOrNull { it.exerciseNameSnapshot.isNotBlank() }
-                            ?.exerciseNameSnapshot
-                    } ?: daySessions.firstOrNull { it.note.isNotBlank() }?.note
-                    if (cardioName == null) emptyList()
-                    else listOf(com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(cardioName))
+                // 力量分类与有氧项目同一天都要露出来（两行标签，2026-12-19 mulin）：
+                // 以前有力量分类就把同日步行/跑步吞掉，界面又只画第一个。
+                val cardioLabels = daySessions.flatMap { session ->
+                    cardioBySession[session.uuid].orEmpty()
+                }.map { it.exerciseNameSnapshot }
+                    .filter { it.isNotBlank() }
+                    .map { com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(it) }
+                val labels = (categoryLabels + cardioLabels).distinct().ifEmpty {
+                    val note = daySessions.firstOrNull { it.note.isNotBlank() }?.note
+                    if (note == null) emptyList()
+                    else listOf(com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(note))
                 }
+                val labelRows = exerciseWeekLabelRows(labels)
                 val selected = date == data.diaryDate
                 Column(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
@@ -533,16 +539,27 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                                 else -> TextPrimary
                             }, maxLines = 1)
                     }
-                    // 只留标签一行固定行高：没标签也留空，七列永远对齐
-                    Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
-                        labels.firstOrNull()?.let { label ->
-                            Box(
-                                modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                    .background(QingJiGreenLight)
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            ) {
-                                Text(s(label.removeSuffix("训练")),
-                                    fontSize = TextSizes.Tiny, color = QingJiGreen, maxLines = 1)
+                    // 固定预留两行标签：只有一项第二行留空，超过两项第二行收纳 +N；
+                    // 两行总高固定，七列对齐、卡片不跳，大字版也不截断。
+                    Column(
+                        modifier = Modifier.height(42.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        labelRows.forEach { label ->
+                            Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                                if (label.isNotEmpty()) {
+                                    Box(
+                                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                                            .background(QingJiGreenLight)
+                                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(s(label.removeSuffix("训练")),
+                                            fontSize = TextSizes.Tiny, color = QingJiGreen,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                     }
@@ -551,4 +568,15 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/**
+ * 周历两行标签收纳：0 项两行空、1 项第二行空、2 项上下排、
+ * 超过 2 项第二行显示 +N（N 为被收起的项目数，含分类标签自带的 +N）。
+ */
+internal fun exerciseWeekLabelRows(labels: List<String>): List<String> = when {
+    labels.isEmpty() -> listOf("", "")
+    labels.size == 1 -> listOf(labels[0], "")
+    labels.size == 2 -> labels
+    else -> listOf(labels[0], "+${labels.size - 1}")
 }

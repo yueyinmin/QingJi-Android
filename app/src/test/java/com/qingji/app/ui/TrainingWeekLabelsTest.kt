@@ -1,6 +1,7 @@
 package com.qingji.app.ui
 
 import com.qingji.app.ui.screen.training.trainingCategoryLabels
+import com.qingji.app.ui.screen.progress.exerciseWeekLabelRows
 import com.qingji.app.ui.screen.training.weekTrainingLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,6 +83,30 @@ class TrainingWeekLabelsTest {
         assertEquals(emptyList<String>(), weekTrainingLabels(listOf(" ", "")))
     }
 
+    @Test
+    fun `周历两行标签收纳`() {
+        assertEquals(listOf("", ""), exerciseWeekLabelRows(emptyList()))
+        assertEquals(listOf("步行", ""), exerciseWeekLabelRows(listOf("步行")))
+        assertEquals(listOf("腿部训练", "步行"), exerciseWeekLabelRows(listOf("腿部训练", "步行")))
+        assertEquals(listOf("背部训练", "+2"),
+            exerciseWeekLabelRows(listOf("背部训练", "胸部训练", "+1")))
+    }
+
+    @Test
+    fun `围度照片合并一入口取消删待保存照片`() {
+        val renderer = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/progress/ProgressCardRenderer.kt"
+        )
+        assertTrue(renderer.contains("showAddButton = false"))
+        assertTrue(renderer.contains("身体围度 · 进度照片"))
+        val screen = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt"
+        )
+        assertTrue("只预填今天围度", screen.contains("it.date == AppClock.today()"))
+        assertTrue("取消删待保存照片", screen.contains("pendingPhotoPath?.let { photoStore.delete(it) }"))
+        assertTrue("全空不写空围度", screen.contains("if (hasMeasure) vm.saveBodyMeasure(measure)"))
+    }
+
     private fun sourceOf(relative: String): String {
         var dir = File(System.getProperty("user.dir"))
         repeat(6) {
@@ -112,7 +137,7 @@ class TrainingWeekLabelsTest {
         assertTrue("周历不显示时间和千卡、只留标签",
             !weekHeader.contains("dayMinutes") && !weekHeader.contains("dayKcal") &&
                 !weekHeader.contains("weekMinutes") && !weekHeader.contains("weekKcal") &&
-                weekHeader.contains("Modifier.height(20.dp)"))
+                weekHeader.contains("Modifier.height(42.dp)"))
         assertTrue("健康同步有氧不兜底力量、按项目名打标签",
             weekHeader.contains("hasTraining = strengthExercises.isNotEmpty()") &&
                 weekHeader.contains("HealthExerciseNames.shortLabel"))
