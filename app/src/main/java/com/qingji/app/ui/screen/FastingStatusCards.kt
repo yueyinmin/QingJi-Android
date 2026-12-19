@@ -96,7 +96,17 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
     val startDay = if (startedYesterday) s("昨天") else s("今天")
     val eatDay = if (startedYesterday) s("今天") else s("明天")
 
-    SectionCard {
+    SectionCard { TimeBannerContent(status, now) }
+}
+
+/** 时间条内容本体：独立卡与顶部重点卡共用，不重复写一份。 */
+@Composable
+internal fun TimeBannerContent(status: FastingStatus, now: java.time.LocalTime) {
+    val nowMinute = now.hour * 60 + now.minute
+    val startedYesterday = nowMinute < status.eatStartMinute
+    val startDay = if (startedYesterday) s("昨天") else s("今天")
+    val eatDay = if (startedYesterday) s("今天") else s("明天")
+    Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -134,6 +144,38 @@ internal fun TimeBanner(status: FastingStatus, now: java.time.LocalTime) {
     }
 }
 
+
+/**
+ * 顶部重点卡（2026-12-19 mulin 定顺序）：圆环 + 断食时间 + 当前状态合并一块，
+ * 打开页第一眼先看能不能吃、还剩多久、几点开始/结束；阶段说明收在卡底。
+ */
+@Composable
+internal fun FastingHeroCard(status: FastingStatus, now: java.time.LocalTime) {
+    SectionCard {
+        FastingRing(status)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            // 进食时 status.remainMinutes 是 0（那是断食剩余口径），
+            // 「还剩多久开始断食」要按当前时刻到进食窗口结束现算。
+            text = if (status.active) {
+                s("还剩 ") + FastingRules.durationLabel(status.remainMinutes) + s(" 可以进食")
+            } else {
+                val nowMinute = now.hour * 60 + now.minute
+                val untilFast = (status.eatEndMinute - nowMinute + 1440) % 1440
+                s("还剩 ") + FastingRules.durationLabel(untilFast) + s(" 开始断食")
+            },
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = QingJiGreenDark,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(12.dp))
+        TimeBannerContent(status, now)
+        Spacer(Modifier.height(12.dp))
+        PhaseContent(status)
+    }
+}
 
 /** 圆环倒计时。 */
 @Composable
@@ -205,8 +247,14 @@ internal fun FastingRing(status: FastingStatus) {
 /** 当前身体阶段的说明。 */
 @Composable
 internal fun PhaseCard(status: FastingStatus) {
+    SectionCard { PhaseContent(status) }
+}
+
+/** 阶段说明本体：独立卡与顶部重点卡共用。 */
+@Composable
+internal fun PhaseContent(status: FastingStatus) {
     val (title, detail) = FastingRules.phase(status.elapsedHours)
-    SectionCard {
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -252,8 +300,13 @@ internal fun PhaseCard(status: FastingStatus) {
  * 达成填实底、未达成浅底，一眼能看出还差多远。
  */
 @Composable
-internal fun FastingStreakCard(days: Int) {
-    SectionCard {
+internal fun FastingStreakCard(days: Int, bare: Boolean = false) {
+    if (bare) FastingStreakContent(days) else SectionCard { FastingStreakContent(days) }
+}
+
+@Composable
+internal fun FastingStreakContent(days: Int) {
+    Column {
         Row(verticalAlignment = Alignment.Bottom) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -320,6 +373,15 @@ internal fun FastingStreakCard(days: Int) {
 @Composable
 internal fun WeekBars(
     logs: List<com.qingji.app.data.local.entity.FastingLog>,
+    planHours: Int,
+    bare: Boolean = false
+) {
+    if (bare) WeekBarsContent(logs, planHours) else SectionCard { WeekBarsContent(logs, planHours) }
+}
+
+@Composable
+internal fun WeekBarsContent(
+    logs: List<com.qingji.app.data.local.entity.FastingLog>,
     planHours: Int
 ) {
     val byDate = logs.associateBy { it.date }
@@ -328,7 +390,7 @@ internal fun WeekBars(
     }
     val peak = maxOf(16, planHours)
 
-    SectionCard {
+    Column {
         Text(
             text = s("近 7 日断食"),
             fontSize = TextSizes.CardTitle,
@@ -385,5 +447,19 @@ internal fun WeekBars(
                 color = TextSecondary
             )
         }
+    }
+}
+
+/** 连续天数 + 近 7 日合并卡（2026-12-19 顺序调整）：坚持情况一块看完。 */
+@Composable
+internal fun FastingStreakWeekCard(
+    days: Int,
+    logs: List<com.qingji.app.data.local.entity.FastingLog>,
+    planHours: Int
+) {
+    SectionCard {
+        FastingStreakContent(days)
+        Spacer(Modifier.height(14.dp))
+        WeekBarsContent(logs, planHours)
     }
 }

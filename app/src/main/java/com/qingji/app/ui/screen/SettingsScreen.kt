@@ -810,6 +810,7 @@ fun SettingsScreen(
                 onSetWeighReminder = { weekday, hour, minute -> vm.setWeighWeekday(weekday, hour, minute) },
                 onSetFastingSwitch = { on -> if (on) enableReminderWithPermission { vm.setFastingReminder(true) } else vm.setFastingReminder(false) },
                 onSetFastingTime = { hour, minute -> vm.setFastingReminder(settings.fastingReminder, hour, minute, showToast = false) },
+                onSetFastingOngoing = { on -> if (on) enableReminderWithPermission { vm.setFastingOngoingNotification(true) } else vm.setFastingOngoingNotification(false) },
                 onSetKcalSwitch = { on -> if (on) enableReminderWithPermission { vm.setKcalReminder(true) } else vm.setKcalReminder(false) },
                 onSetKcalTime = { hour, minute -> vm.setKcalReminder(settings.kcalReminder, hour, minute, showToast = false) },
                 onSetWaterSwitch = { on -> if (on) enableReminderWithPermission { vm.setWaterReminder(true) } else vm.setWaterReminder(false) },

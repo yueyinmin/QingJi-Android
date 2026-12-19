@@ -337,17 +337,30 @@ internal fun NotesCard() {
         s("识别危险信号") to s("持续头晕、心悸、出冷汗、剧烈饥饿伴抖动时请立即结束并就医。")
     )
 
+    // 注意事项默认折叠在页尾（2026-12-19 顺序调整）：标题行点开才看全文，
+    // 不再一进页面就占一大张卡把重点顶走。
+    var expanded by remember { mutableStateOf(false) }
     SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }
+        ) {
             Text(text = "🛡", fontSize = 15.sp)
             Spacer(Modifier.width(8.dp))
             Text(
                 text = s("断食期间注意事项"),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (expanded) s("收起") else s("展开") + " ›",
+                fontSize = 12.sp,
+                color = QingJiGreenDark
             )
         }
+        if (!expanded) return@SectionCard
         Spacer(Modifier.height(10.dp))
         Box(
             modifier = Modifier

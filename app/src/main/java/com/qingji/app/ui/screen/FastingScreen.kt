@@ -1,10 +1,5 @@
 package com.qingji.app.ui.screen
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -21,13 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FastingRules
 import com.qingji.app.ui.components.HintBox
-import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
@@ -68,25 +60,6 @@ fun FastingScreen(
 
     // 自由断食：自定义开始时间（复用运动模块的日期+时分三列滚轮）
     var showFreeStartPicker by remember { mutableStateOf(false) }
-
-    // 打开常驻通知时顺手申请通知权限（Android 13+ 必须）。
-    // 不给权限也照常保存开关，只是通知栏看不到 —— 断食状态本身仍由时间推算。
-    val context = LocalContext.current
-    val notifyPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { vm.setOngoingNotification(true) }
-    var showNotifyRationale by remember { mutableStateOf(false) }
-    if (showNotifyRationale) {
-        PermissionRationaleDialog(
-            title = "用通知显示断食进度",
-            body = "只用来在通知栏常驻显示断食进度和结束提醒，不发广告、不推送无关内容。不授权也能正常断食，只是通知栏看不到进度。",
-            onDismiss = { showNotifyRationale = false },
-            onConfirm = {
-                showNotifyRationale = false
-                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        )
-    }
 
     // v1.0.3：今天是否在生效周期内（1..7，周一=1）
     val fastingDays = settings.fastingDays
@@ -131,10 +104,8 @@ fun FastingScreen(
         ) {
             Spacer(Modifier.height(Dimens.Gap))
 
-            // 连续断食放最上面：打开页第一眼就是「坚持了几天」
-            FastingStreakCard(days = streakDays)
-            Spacer(Modifier.height(Dimens.Gap))
-
+            // 2026-12-19 mulin 定顺序：圆环+时间+状态合并在最上，
+            // 方案紧跟圆环下，连续+近7日合并，常驻通知移进设置→通知与提醒。
             if (!settings.fastingEnabled) {
                 // 未开启：方案预览卡（含断食开始/可进食的具体时间 + 一键开启）
                 FastingPreviewCard(
@@ -143,44 +114,30 @@ fun FastingScreen(
                     eatEndMinute = settings.fastingEatEndMinute,
                     onEnable = { vm.enableFasting() }
                 )
+                Spacer(Modifier.height(Dimens.Gap))
+                FastingPlanCard(
+                    planHours = settings.fastingPlanHours,
+                    onSelect = { vm.updatePlanHours(it) }
+                )
             } else {
                 if (!isFastingDay) {
                     HintBox(text = s("今天不在你的断食周期里（可在设置里改生效星期），想吃就吃，计划明天继续。"))
                     Spacer(Modifier.height(Dimens.Gap))
                 }
-                // 断食时间（中上位置，打开一眼看到）
-                TimeBanner(status, vm.now)
+                FastingHeroCard(status, vm.now)
                 Spacer(Modifier.height(Dimens.Gap))
-                // 断食方案（点一颗直接切换，进食窗口仍在右上角设置里调）
+                // 断食方案紧跟圆环下（点一颗直接切换，进食窗口仍在右上角设置里调）
                 FastingPlanCard(
                     planHours = settings.fastingPlanHours,
                     onSelect = { vm.updatePlanHours(it) }
                 )
-                Spacer(Modifier.height(Dimens.Gap))
-                FastingRing(status)
-                Spacer(Modifier.height(Dimens.Gap))
-                PhaseCard(status)
-                Spacer(Modifier.height(Dimens.Gap))
-                WeekBars(weekLogs, settings.fastingPlanHours)
             }
-
-            // 常驻通知：放在方案下面
             Spacer(Modifier.height(Dimens.Gap))
-            FastingNotifyCard(
-                enabled = settings.fastingOngoingNotification,
-                onToggle = { enabled ->
-                    val needsPermission = enabled &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) != PackageManager.PERMISSION_GRANTED
-                    if (needsPermission) {
-                        showNotifyRationale = true
-                    } else {
-                        vm.setOngoingNotification(enabled)
-                    }
-                }
+
+            FastingStreakWeekCard(
+                days = streakDays,
+                logs = weekLogs,
+                planHours = settings.fastingPlanHours
             )
             Spacer(Modifier.height(Dimens.Gap))
 

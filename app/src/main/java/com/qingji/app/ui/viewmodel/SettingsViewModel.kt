@@ -363,6 +363,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 断食常驻通知（2026-12-19 从断食页移入通知与提醒）：与断食页原开关同键同服务。 */
+    fun setFastingOngoingNotification(enabled: Boolean) {
+        viewModelScope.launch {
+            SettingsStore.set(context, SettingsKeys.FASTING_ONGOING_NOTIFICATION, enabled)
+            com.qingji.app.notify.FastingService.sync(context)
+        }
+    }
+
     fun setKcalReminder(
         enabled: Boolean,
         hour: Int = settings.value.kcalReminderHour,

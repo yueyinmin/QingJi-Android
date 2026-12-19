@@ -300,6 +300,7 @@ internal fun ReminderPage(
     onSetWeighReminder: (Int, Int, Int) -> Unit,   // 星期、小时、分钟
     onSetFastingSwitch: (Boolean) -> Unit,
     onSetFastingTime: (Int, Int) -> Unit,         // 小时、分钟
+    onSetFastingOngoing: (Boolean) -> Unit = {},
     onSetKcalSwitch: (Boolean) -> Unit,
     onSetKcalTime: (Int, Int) -> Unit,            // 小时、分钟
     onSetWaterSwitch: (Boolean) -> Unit,
@@ -421,6 +422,19 @@ internal fun ReminderPage(
             quickPresets = listOf(8 to 0, 12 to 0, 18 to 0, 20 to 0),
             onTime = onSetFastingTime
         )
+
+        Spacer(Modifier.height(Dimens.Gap))
+
+        // 断食常驻通知（2026-12-19 从断食页移来）：通知类开关统一放这里，
+        // 断食页只留状态与方案，不再被开关卡打断顺序。
+        DetailGroupTitle(s("断食常驻通知"))
+        SectionCard(contentPadding = 0.dp) {
+            SwitchRow(
+                title = s("常驻通知"),
+                subtitle = s("通知栏显示断食计时和剩余时间，无声、不可划掉"),
+                checked = settings.fastingOngoingNotification
+            ) { onSetFastingOngoing(it) }
+        }
 
         Spacer(Modifier.height(Dimens.Gap))
 
