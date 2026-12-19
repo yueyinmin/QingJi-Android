@@ -28,4 +28,17 @@ class SettingsWaterCupPreviewTest {
         assertTrue(block.contains("animationEnabled = settings.waterCupAnimation && selected"))
         assertFalse(block.contains("bubbleLevel = 0"))
     }
+
+    @Test
+    fun cupStyleSwitchIsOptimisticAndSettingsLocalIsFineGrained() {
+        // 点完立刻变：选中态先走本地乐观值，不等 DataStore 回流
+        assertTrue(screen.contains("optimisticCupStyle = style"))
+        assertTrue(screen.contains("val selected = currentCupStyle == style"))
+        // 任一设置变化只失效读过 LocalAppSettings 的作用域，不整树重组
+        val appSettings = File(
+            "src/main/java/com/qingji/app/ui/AppSettings.kt"
+        ).readText()
+        assertTrue(appSettings.contains("compositionLocalOf { QingJiSettings() }"))
+        assertFalse(appSettings.contains("staticCompositionLocalOf"))
+    }
 }

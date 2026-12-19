@@ -1,6 +1,6 @@
 package com.qingji.app.ui
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import com.qingji.app.data.prefs.QingJiSettings
 
 /**
@@ -19,12 +19,13 @@ import com.qingji.app.data.prefs.QingJiSettings
  * 结果通过这个 CompositionLocal 往下发，所有页面读同一份值。
  * 设置一改 → DataStore 发新值 → MainActivity 重组 → 整棵树同步拿到新设置。
  *
- * 为什么用 staticCompositionLocalOf：
- * 设置是全局低频数据（改一次就几百毫秒一次重组），不需要细粒度追踪读取位置；
- * static 版本在值变化时让内容整体重组，语义最简单，也不会漏更新。
+ * 为什么用 compositionLocalOf（2026-12-19 改，勿回退 static）：
+ * static 版本在任一设置变化时让整棵 UI 树重组，水杯样式这类小切换也要
+ * 陪跑全树，点完停顿很久才变。compositionLocalOf 只失效真正读过
+ * LocalAppSettings 的组合作用域，其余子树跳过，切换立刻生效。
  *
  * 注意：只给「页面读取」用。后台服务、仓库层、系统闹钟这些拿不到 Composable
  * 上下文的地方（Repository / FastingService / Reminders），仍然直接读
  * SettingsStore.observe(context) —— 那是一次性取值或后台常驻消费，不属于页面订阅。
  */
-val LocalAppSettings = staticCompositionLocalOf { QingJiSettings() }
+val LocalAppSettings = compositionLocalOf { QingJiSettings() }

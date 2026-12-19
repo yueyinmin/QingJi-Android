@@ -621,16 +621,30 @@ fun SettingsScreen(
                 ),
                 extra = {
                     // 水杯样式选择：一行两选项，预览与首页同款（同宽高比/水蓝/气泡/动效设置），梯形默认
+                    // 乐观选中：点完先本地变选中态再落盘，不等 DataStore 回流整页重组，
+                    // 否则点完停顿很久才变（2026-12-19 真机反馈）。落盘值追上后清掉乐观值。
+                    var optimisticCupStyle by remember {
+                        mutableStateOf<com.qingji.app.ui.components.WaterCupStyle?>(null)
+                    }
+                    LaunchedEffect(settings.waterCupStyle) {
+                        if (optimisticCupStyle?.key == settings.waterCupStyle) {
+                            optimisticCupStyle = null
+                        }
+                    }
+                    val currentCupStyle = optimisticCupStyle
+                        ?: com.qingji.app.ui.components.WaterCupStyle.fromKey(settings.waterCupStyle)
                     DetailGroupTitle(s("水杯样式"))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
                         com.qingji.app.ui.components.WaterCupStyle.entries.forEach { style ->
-                            val selected = com.qingji.app.ui.components.WaterCupStyle
-                                .fromKey(settings.waterCupStyle) == style
+                            val selected = currentCupStyle == style
                             Column(
                                 modifier = Modifier.weight(1f)
                                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                     .background(if (selected) QingJiGreenDark.copy(alpha = 0.10f) else Color.Transparent)
-                                    .clickableNoRipple { vm.setWaterCupStyle(style) }
+                                    .clickableNoRipple {
+                                        optimisticCupStyle = style
+                                        vm.setWaterCupStyle(style)
+                                    }
                                     .padding(vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {

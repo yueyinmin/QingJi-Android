@@ -199,9 +199,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 水杯样式：梯形默认/直筒，首页与小组件同步（刷新总览小组件）。 */
     fun setWaterCupStyle(style: com.qingji.app.ui.components.WaterCupStyle) {
-        put(SettingsKeys.WATER_CUP_STYLE, style.key)
-        com.qingji.app.widget.WidgetRefresher.refresh(context,
-            setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        // 落盘完成后再刷小组件：refresh 的快照失效与 SharedPreferences 写
+        // 不占点击帧，小组件也保证读到新样式（不再靠 250ms 合并兜底竞态）。
+        viewModelScope.launch {
+            SettingsStore.set(context, SettingsKeys.WATER_CUP_STYLE, style.key)
+            com.qingji.app.widget.WidgetRefresher.refresh(context,
+                setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        }
     }
     fun setSwipeNavigate(enabled: Boolean) = put(SettingsKeys.SWIPE_NAVIGATE, enabled)
     fun setPageTransition(enabled: Boolean) = put(SettingsKeys.PAGE_TRANSITION, enabled)
