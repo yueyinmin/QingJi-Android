@@ -475,7 +475,11 @@ class OpenAiCompatibleProvider(
     ): HttpResult {
         var result = post(config, key, bodyJson)
 
-        if (result.code == 400 && allowFallback && JSONObject(bodyJson).has("response_format")) {
+        // 模型不存在的 400（硅基流动 code 20012）不是 response_format 问题：
+        // 降级重试只会再吃一个 400、白等一轮，必须直接归类报错。
+        if (result.code == 400 && allowFallback && !isModelNotExist(result.body) &&
+            JSONObject(bodyJson).has("response_format")
+        ) {
             if (responseFormatKey != null) responseFormatUnsupported.add(responseFormatKey)
             onResponseFormatFallback(config.textModel.trim())
             val withoutFormat = JSONObject(bodyJson).apply { remove("response_format") }.toString()
@@ -684,6 +688,12 @@ class OpenAiCompatibleProvider(
         }
     }
 
+    private fun isModelNotExist(body: String): Boolean {
+        val lower = body.lowercase()
+        return "20012" in body || "model does not exist" in lower ||
+            "model_not_found" in lower || "model not found" in lower
+    }
+
     private fun mapHttpError(
         result: HttpResult,
         model: String = "",
@@ -697,10 +707,7 @@ class OpenAiCompatibleProvider(
         // （{"code":20012,"message":"Model does not exist..."}）。
         // 此前落进通用「请求参数错误」，用户看不出是模型名填错；
         // 图片请求还会先被图片分类器误判。模型名问题优先于图片分类。
-        val bodyLower = result.body.lowercase()
-        if (bodyLower.contains("20012") || bodyLower.contains("model does not exist") ||
-            bodyLower.contains("model_not_found") || bodyLower.contains("model not found")
-        ) {
+        if (isModelNotExist(result.body)) {
             return AiError.Configuration(
                 "模型 $model 不存在，请核对模型名拼写和大小写" +
                     "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
