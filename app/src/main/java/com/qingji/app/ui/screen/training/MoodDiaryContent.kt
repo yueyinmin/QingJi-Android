@@ -115,6 +115,8 @@ fun MoodDiaryContent(
     foodDiaryDate: LocalDate = com.qingji.app.domain.AppClock.today(),
     foodLogs: List<com.qingji.app.data.local.entity.FoodLog> = emptyList(),
     onOpenSleep: () -> Unit = {},
+    onOpenSleepDate: (LocalDate) -> Unit = {},
+    onOpenMealDetail: (LocalDate, String) -> Unit = { _, _ -> },
     onOpenFoodLibrary: () -> Unit = {},
     onSelectFoodDate: (LocalDate) -> Unit = {},
     onShiftFoodDate: (Long) -> Unit = {},
@@ -393,6 +395,7 @@ fun MoodDiaryContent(
                 selectedDate = foodDiaryDate,
                 foodLogs = foodLogs,
                 onOpenFoodLibrary = onOpenFoodLibrary,
+                onOpenMealDetail = onOpenMealDetail,
                 onSelectDate = onSelectFoodDate,
                 onShiftDate = onShiftFoodDate,
                 onBackToToday = onFoodBackToToday
@@ -400,7 +403,8 @@ fun MoodDiaryContent(
             Spacer(Modifier.height(12.dp))
             com.qingji.app.ui.screen.progress.SleepDiaryCard(
                 sleepRecords = sleepRecords,
-                onOpenSleep = onOpenSleep
+                onOpenSleep = onOpenSleep,
+                onOpenSleepDate = onOpenSleepDate
             )
             // v9：悬浮底栏会盖住页尾内容，滚动尾部让出 Dock 高度
             // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。

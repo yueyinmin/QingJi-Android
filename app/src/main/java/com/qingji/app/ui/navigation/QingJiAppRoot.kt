@@ -666,6 +666,13 @@ fun QingJiAppRoot(
                             onOpenWaterSheet = openWaterSheet,
                             // 睡眠日记卡已搬进心情日记，空态直达睡眠页从这里接
                             onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
+                            // 点饮食/睡眠日记某条改选中的内容：饮食进餐详情、睡眠带日期进编辑
+                            onOpenSleepDate = { date ->
+                                navController.navigate(QingJiRoutes.sleep(date))
+                            },
+                            onOpenMealDetail = { date, meal ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            },
                             trainingTab = diaryTrainingTab,
                             onTrainingTabChange = { diaryTrainingTab = it },
                             onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
@@ -1193,6 +1200,23 @@ fun QingJiAppRoot(
                             vm = sleepVm,
                             onBack = { navController.popBackStack() },
                             privacyVm = diaryPrivacyVm
+                        )
+                    }
+                    // 睡眠日记点某条：带日期进入，定位那一晚并直接打开编辑表单
+                    composable(
+                        route = QingJiRoutes.SleepWithDate,
+                        arguments = listOf(navArgument("date") { type = NavType.StringType })
+                    ) { entry ->
+                        val sleepVm: com.qingji.app.ui.viewmodel.SleepViewModel =
+                            androidx.lifecycle.viewmodel.compose.viewModel()
+                        val initialDate = entry.arguments?.getString("date")
+                            ?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                        com.qingji.app.ui.screen.SleepScreen(
+                            vm = sleepVm,
+                            onBack = { navController.popBackStack() },
+                            privacyVm = diaryPrivacyVm,
+                            initialDate = initialDate,
+                            autoOpenEdit = initialDate != null
                         )
                     }
 

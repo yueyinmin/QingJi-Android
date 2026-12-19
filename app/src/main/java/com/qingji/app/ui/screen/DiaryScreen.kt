@@ -84,6 +84,9 @@ fun DiaryScreen(
     onOpenWaterSheet: () -> Unit = {},
     /** 睡眠日记卡空态「去记录」直达睡眠页（卡已从进展页搬进心情日记） */
     onOpenSleep: () -> Unit = {},
+    /** 点睡眠日记某条：带日期进睡眠页改那条；点饮食日记某条：进餐详情改那条。 */
+    onOpenSleepDate: (java.time.LocalDate) -> Unit = {},
+    onOpenMealDetail: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     /** 默认进训练日记（主人 2026-11-13 指定） */
     trainingTab: Boolean = true,
     onTrainingTabChange: (Boolean) -> Unit = {},
@@ -275,6 +278,8 @@ fun DiaryScreen(
                     foodDiaryDate = diaryDate,
                     foodLogs = diaryFoods,
                     onOpenSleep = onOpenSleep,
+                    onOpenSleepDate = onOpenSleepDate,
+                    onOpenMealDetail = onOpenMealDetail,
                     onOpenFoodLibrary = onOpenFoodLibrary,
                     onSelectFoodDate = { progressVm.selectDiaryDate(it) },
                     onShiftFoodDate = { progressVm.shiftDiaryDate(it) },
@@ -346,6 +351,8 @@ fun DiaryScreen(
                     foodDiaryDate = diaryDate,
                     foodLogs = diaryFoods,
                     onOpenSleep = onOpenSleep,
+                    onOpenSleepDate = onOpenSleepDate,
+                    onOpenMealDetail = onOpenMealDetail,
                     onOpenFoodLibrary = onOpenFoodLibrary,
                     onSelectFoodDate = { progressVm.selectDiaryDate(it) },
                     onShiftFoodDate = { progressVm.shiftDiaryDate(it) },

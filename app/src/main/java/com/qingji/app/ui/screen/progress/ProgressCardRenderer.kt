@@ -282,7 +282,9 @@ fun ProgressCardRenderer(
 @Composable
 fun SleepDiaryCard(
     sleepRecords: List<SleepRecordEntity>,
-    onOpenSleep: () -> Unit = {}
+    onOpenSleep: () -> Unit = {},
+    /** 点某条睡眠记录：带日期进睡眠页并打开那条的编辑表单（2026-12-19 mulin）。 */
+    onOpenSleepDate: (LocalDate) -> Unit = {}
 ) {
     val groups = DiaryGrouping.groupByDate(sleepRecords, { it.date })
     DiarySectionCard(
@@ -295,12 +297,21 @@ fun SleepDiaryCard(
         val minutes = r.durationMinutes
         val duration = "%d:%02d".format(minutes / 60, minutes % 60)
         val score = SleepScoreCalculator.score(r, sleepRecords)
-        Text("🌙 $duration · ${score.score} · ${s(score.rating)}",
-            fontSize = TextSizes.Caption, color = TextPrimary,
-            modifier = Modifier.weight(1f))
-        if (r.wakeCount > 0) {
-            Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
-                fontSize = TextSizes.Tiny, color = TextSecondary)
+        // 整行可点进编辑：以前只是纯展示，点了没反应、改不了选中的那条。
+        Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+                .softRowClickable(RoundedCornerShape(8.dp)) { onOpenSleepDate(r.date) }
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text("🌙 $duration · ${score.score} · ${s(score.rating)}",
+                fontSize = TextSizes.Caption, color = TextPrimary,
+                modifier = Modifier.weight(1f))
+            if (r.wakeCount > 0) {
+                Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
+                    fontSize = TextSizes.Tiny, color = TextSecondary)
+            }
+            Text(" ›", fontSize = TextSizes.Caption, color = TextSecondary)
         }
     }
 }
@@ -314,6 +325,8 @@ fun FoodDiaryCard(
     selectedDate: LocalDate,
     foodLogs: List<FoodLog>,
     onOpenFoodLibrary: () -> Unit = {},
+    /** 点某条饮食记录：进那天那一餐的详情页改这一条（2026-12-19 mulin）。 */
+    onOpenMealDetail: (LocalDate, String) -> Unit = { _, _ -> },
     onSelectDate: (LocalDate) -> Unit,
     onShiftDate: (Long) -> Unit,
     onBackToToday: () -> Unit
@@ -331,12 +344,23 @@ fun FoodDiaryCard(
         onShiftDate = onShiftDate,
         onBackToToday = onBackToToday
     ) { log ->
-        Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
-            fontSize = TextSizes.Caption, color = TextPrimary,
-            modifier = Modifier.weight(1f))
-        Text("${log.kcal.toInt()} ${s("千卡")}",
-            fontSize = TextSizes.Caption, color = QingJiGreen,
-            fontWeight = FontWeight.SemiBold)
+        // 整行可点进餐详情改这一条：以前只是纯展示，点了没反应。
+        Row(
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+                .softRowClickable(RoundedCornerShape(8.dp)) {
+                    onOpenMealDetail(log.date, log.mealType)
+                }
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+        ) {
+            Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
+                fontSize = TextSizes.Caption, color = TextPrimary,
+                modifier = Modifier.weight(1f))
+            Text("${log.kcal.toInt()} ${s("千卡")}",
+                fontSize = TextSizes.Caption, color = QingJiGreen,
+                fontWeight = FontWeight.SemiBold)
+            Text(" ›", fontSize = TextSizes.Caption, color = TextSecondary)
+        }
     }
 }
 

@@ -155,6 +155,9 @@ object QingJiRoutes {
 
     // ---------- 健康体系 V1.1：睡眠（工单 9，记一笔直达） ----------
     const val Sleep = "sleep"
+    /** 睡眠日记点某条带日期进入：定位到那一晚并打开编辑表单。 */
+    const val SleepWithDate = "sleep/{date}"
+    fun sleep(date: java.time.LocalDate) = "sleep/$date"
 
     // ---------- 自律管理模块（P0，SD-001） ----------
     /** 模块首页 Dashboard。 */
@@ -185,7 +188,7 @@ object QingJiRoutes {
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingActive, TrainingHistory,
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,
-        Sleep,
+        Sleep, SleepWithDate,
         SelfDiscipline, SelfDisciplineGoals, SelfDisciplineGoalEdit, SelfDisciplineCheckin,
         SelfDisciplineRegret, SelfDisciplineHistory, SelfDisciplineSettings
     )
@@ -201,6 +204,7 @@ object QingJiRoutes {
         QingJiTab.Progress.route,
         DiaryEdit,
         Sleep,
+        SleepWithDate,
         Cycle
     )
 }

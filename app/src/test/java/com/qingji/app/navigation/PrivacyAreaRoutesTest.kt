@@ -20,6 +20,14 @@ class PrivacyAreaRoutesTest {
     }
 
     @Test
+    fun `带日期睡眠页路由在隐私区域内且全屏`() {
+        // 睡眠日记点某条带日期进入同一睡眠页，隐私门与全屏口径必须与无参路由一致。
+        assertTrue(QingJiRoutes.privacyAreaRoutes.contains(QingJiRoutes.SleepWithDate))
+        assertTrue(QingJiRoutes.fullScreenRoutes.contains(QingJiRoutes.SleepWithDate))
+        assertTrue(QingJiRoutes.sleep(java.time.LocalDate.of(2026, 12, 14)) == "sleep/2026-12-14")
+    }
+
+    @Test
     fun `进展页路由在隐私区域内`() {
         assertTrue(QingJiRoutes.privacyAreaRoutes.contains(QingJiTab.Progress.route))
     }

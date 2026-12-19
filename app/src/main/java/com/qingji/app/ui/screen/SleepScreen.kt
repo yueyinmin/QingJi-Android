@@ -28,6 +28,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,7 +99,11 @@ fun SleepScreen(
     vm: SleepViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null
+    privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null,
+    /** 睡眠日记点某条带入的日期：定位到那一晚（不受近 30 天窗口限制）。 */
+    initialDate: LocalDate? = null,
+    /** 带日期进入时直接打开那条的编辑表单，用户点的就是要改的那条。 */
+    autoOpenEdit: Boolean = false
 ) {
     val selectedDate by vm.selectedDate.collectAsState()
     val night by vm.selectedNight.collectAsState()
@@ -135,6 +140,20 @@ fun SleepScreen(
     fun openEdit(record: SleepRecordEntity) {
         vm.startEdit(record)
         showForm = true
+    }
+
+    // 睡眠日记点选进入：先定位到那一晚，记录加载出来后自动打开编辑表单（只开一次）。
+    var autoOpened by remember(initialDate) { mutableStateOf(false) }
+    LaunchedEffect(initialDate) {
+        if (initialDate != null) vm.openDate(initialDate)
+    }
+    LaunchedEffect(night, initialDate, autoOpenEdit) {
+        if (autoOpenEdit && !autoOpened && initialDate != null &&
+            night != null && night.date == initialDate
+        ) {
+            autoOpened = true
+            openEdit(night)
+        }
     }
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {

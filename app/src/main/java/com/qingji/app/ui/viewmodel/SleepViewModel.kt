@@ -122,6 +122,18 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
         _weekOffset.value = next
     }
 
+    /**
+     * 睡眠日记点某条进入：定位到那一晚改那条。
+     * 与 [selectDate] 的近 30 天浏览窗口不同，这里不设下限，
+     * 否则点到更早的记录会定位失败、还是改不了选中的内容；未来日期仍拒绝。
+     */
+    fun openDate(date: LocalDate) {
+        if (date > AppClock.today()) return
+        if (date == _selectedDate.value) return
+        _selectedDate.value = date
+        _editing.value = null
+    }
+
     /** 进编辑模式：把一条历史记录载入表单。 */
     fun startEdit(record: SleepRecordEntity) { _editing.value = record }
 
