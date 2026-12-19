@@ -47,7 +47,7 @@ abstract class AiDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 6
+        const val SCHEMA_VERSION = 7
 
         /**
          * v1 → v2：只加一张记忆表与三个索引，不动老表。
@@ -182,6 +182,23 @@ abstract class AiDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6 → v7（v1.5.4 人格）：会话加人格快照列、消息加发送时人格身份列。
+         * 只 ADD COLUMN 带默认值，旧会话/旧消息原样保留，空快照读取时回退默认大肥鱼。
+         */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf(
+                    "personaId", "personaName", "personaLabel",
+                    "personaImageKey", "personaImagePath", "personaPrompt"
+                ).forEach { col ->
+                    db.execSQL("ALTER TABLE `ai_conversation` ADD COLUMN `$col` TEXT NOT NULL DEFAULT ''")
+                }
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `personaId` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `ai_message` ADD COLUMN `personaName` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AiDatabase? = null
 
@@ -192,7 +209,7 @@ abstract class AiDatabase : RoomDatabase() {
                     AiDatabase::class.java,
                     "qingji_ai.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

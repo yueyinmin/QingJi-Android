@@ -25,6 +25,17 @@ interface AiChatDao {
     @Insert
     suspend fun insertConversation(conversation: AiConversationEntity)
 
+    @Query(
+        "UPDATE ai_conversation SET personaId = :personaId, personaName = :personaName, " +
+            "personaLabel = :personaLabel, personaImageKey = :personaImageKey, " +
+            "personaImagePath = :personaImagePath, personaPrompt = :personaPrompt, " +
+            "updatedAt = :updatedAt WHERE id = :id"
+    )
+    suspend fun updateConversationPersona(
+        id: String, personaId: String, personaName: String, personaLabel: String,
+        personaImageKey: String, personaImagePath: String, personaPrompt: String, updatedAt: Long
+    )
+
     @Query("UPDATE ai_conversation SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateConversationTitle(id: String, title: String, updatedAt: Long)
 

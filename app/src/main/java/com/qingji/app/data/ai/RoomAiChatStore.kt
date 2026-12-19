@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import java.util.UUID
 
 /** 基于 qingji_ai.db v1 的会话存储。 */
@@ -31,14 +32,7 @@ class RoomAiChatStore(
 
     override fun observeConversations(): Flow<List<AiConversationSummary>> =
         dao.observeConversations().map { rows ->
-            rows.map {
-                AiConversationSummary(
-                    id = it.id,
-                    title = it.title.ifBlank { "新对话" },
-                    entryPage = it.entryPage,
-                    updatedAt = it.updatedAt
-                )
-            }
+            rows.map { summary(it) }
         }
 
     override fun observeMessages(conversationId: String): Flow<List<PersistedChatMessage>> =
@@ -65,17 +59,39 @@ class RoomAiChatStore(
         return createConversation(entryPage)
     }
 
-    override suspend fun createConversation(entryPage: String): AiConversationSummary {
+    override suspend fun createConversation(
+        entryPage: String,
+        persona: PersonaSnapshot
+    ): AiConversationSummary {
         val now = System.currentTimeMillis()
         val entity = AiConversationEntity(
             id = UUID.randomUUID().toString(),
             title = "",
             entryPage = entryPage,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            personaId = persona.personaId,
+            personaName = persona.name,
+            personaLabel = persona.label,
+            personaImageKey = persona.imageKey,
+            personaImagePath = persona.imagePath,
+            personaPrompt = persona.customPrompt
         )
         dao.insertConversation(entity)
         return summary(entity)
+    }
+
+    override suspend fun updateConversationPersona(id: String, persona: PersonaSnapshot) {
+        dao.updateConversationPersona(
+            id = id,
+            personaId = persona.personaId,
+            personaName = persona.name,
+            personaLabel = persona.label,
+            personaImageKey = persona.imageKey,
+            personaImagePath = persona.imagePath,
+            personaPrompt = persona.customPrompt,
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
     override suspend fun appendUserMessage(
@@ -251,9 +267,16 @@ class RoomAiChatStore(
     }
 
     private suspend fun append(message: AiMessageEntity) {
+        // 助手消息落发送时人格身份：取当前会话快照，之后切换人格不改写历史。
+        val stamped = if (message.role == "assistant" && message.personaId.isBlank()) {
+            val conv = dao.conversation(message.conversationId)
+            if (conv != null && conv.personaId.isNotBlank()) {
+                message.copy(personaId = conv.personaId, personaName = conv.personaName)
+            } else message
+        } else message
         database.withTransaction {
-            dao.insertMessage(message)
-            dao.touchConversation(message.conversationId, message.createdAt)
+            dao.insertMessage(stamped)
+            dao.touchConversation(stamped.conversationId, stamped.createdAt)
         }
     }
 
@@ -261,7 +284,11 @@ class RoomAiChatStore(
         id = entity.id,
         title = entity.title.ifBlank { "新对话" },
         entryPage = entity.entryPage,
-        updatedAt = entity.updatedAt
+        updatedAt = entity.updatedAt,
+        persona = PersonaSnapshot.fromStored(
+            entity.personaId, entity.personaName, entity.personaLabel,
+            entity.personaImageKey, entity.personaImagePath, entity.personaPrompt
+        )
     )
 
     private fun decode(entity: AiMessageEntity): PersistedChatMessage {
@@ -282,7 +309,9 @@ class RoomAiChatStore(
                 rich = rich,
                 clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
-                imageMime = entity.imageMime
+                imageMime = entity.imageMime,
+                personaId = entity.personaId,
+                personaName = entity.personaName
             )
         }
 
@@ -316,7 +345,9 @@ class RoomAiChatStore(
                 rich = rich,
                 clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
-                imageMime = entity.imageMime
+                imageMime = entity.imageMime,
+                personaId = entity.personaId,
+                personaName = entity.personaName
             )
         } catch (_: Exception) {
             PersistedChatMessage(
@@ -329,7 +360,9 @@ class RoomAiChatStore(
                 rich = rich,
                 clientMessageId = entity.clientMessageId.orEmpty(),
                 imagePath = entity.imagePath,
-                imageMime = entity.imageMime
+                imageMime = entity.imageMime,
+                personaId = entity.personaId,
+                personaName = entity.personaName
             )
         }
     }

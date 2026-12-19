@@ -8,7 +8,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * P1-18：AI 库迁移全链 1 → 6 CI 自动验证。
+ * P1-18：AI 库迁移全链 1 → 7 CI 自动验证。
  *
  * 此前 AiDatabase 五步里 3→4 无测试、全链从未自动验证。
  * 本文件用 v1 schema 快照回放建库（见 MigrationSchemaHarness），
@@ -26,7 +26,8 @@ class AiDatabaseMigrationFullChainTest {
         AiDatabase.MIGRATION_2_3,
         AiDatabase.MIGRATION_3_4,
         AiDatabase.MIGRATION_4_5,
-        AiDatabase.MIGRATION_5_6
+        AiDatabase.MIGRATION_5_6,
+        AiDatabase.MIGRATION_6_7
     )
 
     @Test
@@ -42,7 +43,7 @@ class AiDatabaseMigrationFullChainTest {
     }
 
     @Test
-    fun `全链1到6老数据逐项验活且终点结构与快照一致`() {
+    fun `全链1到7老数据逐项验活且终点结构与快照一致`() {
         val db = harness.openReplayed(
             "ai_migration_schema_chain_1_6_test.db",
             MigrationSchemaHarness.AI_DB_DIR,
@@ -96,6 +97,15 @@ class AiDatabaseMigrationFullChainTest {
             assertEquals(
                 0L,
                 harness.longValue(db, "SELECT COUNT(*) FROM ai_agent_task_proposal")
+            )
+            // v1.5.4：旧会话人格快照为空串，读取层回退默认大肥鱼，不破坏历史
+            assertEquals(
+                "",
+                harness.stringValue(db, "SELECT personaId FROM ai_conversation WHERE id='c1'")
+            )
+            assertEquals(
+                "",
+                harness.stringValue(db, "SELECT personaName FROM ai_message WHERE id='m1'")
             )
         } finally {
             db.close()

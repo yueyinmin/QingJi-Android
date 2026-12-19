@@ -58,6 +58,10 @@ class ContextBuilder(
         val system = buildString {
             append(com.qingji.app.domain.ai.AiPromptLayers.CORE_SYSTEM).append("\n\n")
             append(com.qingji.app.domain.ai.AiPromptLayers.intent(intent?.type ?: request.taskType)).append("\n\n")
+            // v1.5.4 人格层：排在 Core 硬规则之后、输出契约之前，优先级低于两者。
+            request.personaPrompt?.trim()?.takeIf { it.isNotBlank() }?.let {
+                append(it).append("\n\n")
+            }
             if (request.reviewMode) append(com.qingji.app.domain.ai.AiPromptLayers.REVIEW_RULE).append("\n\n")
             val domainPrompt = com.qingji.app.domain.ai.AiPromptLayers.domain(intent?.domains ?: emptySet())
             if (domainPrompt.isNotBlank()) append(domainPrompt).append("\n\n")

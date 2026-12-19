@@ -58,7 +58,14 @@ data class AiBackup(
                         title = o.optString("title"),
                         entryPage = o.optString("entryPage"),
                         createdAt = o.optLong("createdAt"),
-                        updatedAt = o.optLong("updatedAt")
+                        updatedAt = o.optLong("updatedAt"),
+                        // v1.5.4 人格快照；老备份无此键回落空串，读取时回退默认大肥鱼。
+                        // personaImagePath 是本机路径，跨机恢复不可信，不恢复。
+                        personaId = o.optString("personaId"),
+                        personaName = o.optString("personaName"),
+                        personaLabel = o.optString("personaLabel"),
+                        personaImageKey = o.optString("personaImageKey"),
+                        personaPrompt = o.optString("personaPrompt").take(2000)
                     )
                 }
 
@@ -80,7 +87,9 @@ data class AiBackup(
                     providerId = o.optString("providerId"),
                     modelId = o.optString("modelId"),
                     status = o.optString("status", "success").ifBlank { "success" },
-                    createdAt = o.optLong("createdAt")
+                    createdAt = o.optLong("createdAt"),
+                    personaId = o.optString("personaId"),
+                    personaName = o.optString("personaName")
                 )
             }
 
@@ -165,6 +174,11 @@ data class AiBackup(
                     put("entryPage", c.entryPage)
                     put("createdAt", c.createdAt)
                     put("updatedAt", c.updatedAt)
+                    put("personaId", c.personaId)
+                    put("personaName", c.personaName)
+                    put("personaLabel", c.personaLabel)
+                    put("personaImageKey", c.personaImageKey)
+                    put("personaPrompt", c.personaPrompt)
                 })
             }
         })
@@ -184,6 +198,8 @@ data class AiBackup(
                     put("modelId", m.modelId)
                     put("status", m.status)
                     put("createdAt", m.createdAt)
+                    put("personaId", m.personaId)
+                    put("personaName", m.personaName)
                 })
             }
         })

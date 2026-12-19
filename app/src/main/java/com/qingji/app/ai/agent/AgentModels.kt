@@ -61,7 +61,9 @@ data class AgentRequest(
      * 上下文压缩：早期轮次的本地规则摘要，作为一条带分隔标记的 user 级上下文注入（P1-4，不进 system）。
      * 只进本次请求，不落库、不写业务数据；null = 未触发压缩。
      */
-    val historySummary: String? = null
+    val historySummary: String? = null,
+    /** v1.5.4 人格表达层提示词（已组装）；只影响风格，不改事实/工具/契约。 */
+    val personaPrompt: String? = null
 )
 
 /** 一轮历史对话。role 只用 user / assistant。 */

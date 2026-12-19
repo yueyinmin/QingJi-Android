@@ -5,13 +5,16 @@ import com.qingji.app.ai.agent.AgentResult
 import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.data.ai.rich.AiRichMessageEnvelope
 import com.qingji.app.data.ai.rich.AiRichPayload
+import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import kotlinx.coroutines.flow.Flow
 
 data class AiConversationSummary(
     val id: String,
     val title: String,
     val entryPage: String,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** v1.5.4 会话人格快照；旧会话为空快照时已回退默认大肥鱼。 */
+    val persona: PersonaSnapshot = PersonaSnapshot()
 )
 
 data class PersistedChatMessage(
@@ -28,7 +31,10 @@ data class PersistedChatMessage(
     val imagePath: String = "",
     val imageMime: String = "",
     /** 阶段 C：从 content 解析出的富消息；null = 没有 envelope 的旧消息，按原字段展示。 */
-    val rich: AiRichMessageEnvelope? = null
+    val rich: AiRichMessageEnvelope? = null,
+    /** v1.5.4 助手消息发送时人格身份；旧消息为空。 */
+    val personaId: String = "",
+    val personaName: String = ""
 )
 
 /** AI 会话存储抽象，UI 不直接依赖 Room。 */
@@ -46,7 +52,13 @@ interface AiChatStore {
     suspend fun conversationsOnce(): List<AiConversationSummary> = emptyList()
 
     suspend fun ensureConversation(entryPage: String): AiConversationSummary
-    suspend fun createConversation(entryPage: String): AiConversationSummary
+    suspend fun createConversation(
+        entryPage: String,
+        persona: PersonaSnapshot = PersonaSnapshot()
+    ): AiConversationSummary
+
+    /** 切换当前会话人格：只更新会话快照，历史消息保留发送时身份。 */
+    suspend fun updateConversationPersona(id: String, persona: PersonaSnapshot) {}
     suspend fun appendUserMessage(
         id: String,
         conversationId: String,
