@@ -645,8 +645,14 @@ class OpenAiCompatibleProvider(
             put("temperature", temperature)
             if (isGlm53Flash && !isSiliconFlow) put("top_p", 0.95)
         }
-        // 聊天等非识别请求不干预思考深度，保持厂商默认。
-        if (!disableThinking) return
+        // 聊天等非识别请求不干预思考深度，保持厂商默认；
+        // 仅智谱原生 GLM-5.3/5.4 显式 thinking=enabled（不发 effort，保持默认 max）。
+        if (!disableThinking) {
+            if (!isSiliconFlow && (tail.startsWith("glm-5.3") || tail.startsWith("glm-5.4"))) {
+                put("thinking", JSONObject().put("type", "enabled"))
+            }
+            return
+        }
         when {
             // 硅基流动：大多数推理模型用 enable_thinking 开关。
             // GLM-5.3-Flash 在硅基流动快速识别传 false 关思考（智谱原生才强制思考）；
