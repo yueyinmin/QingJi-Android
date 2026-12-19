@@ -93,4 +93,14 @@ class ModelCapabilitiesTest {
         )
         assertTrue(p.contains("语音模型填错")); assertFalse(p.contains("1210"))
     }
+
+    @Test
+    fun `语音栏填不同文本模型也拦截 自定义转写名不误拦`() {
+        assertTrue(classifyModel("glm", "glm-4-flash", "", "glm-5.3-flash")
+            .speechModelLooksLikeTextModel)
+        assertFalse(classifyModel("custom", "some-model", "", "paraformer-v2")
+            .speechModelLooksLikeTextModel)
+        assertFalse(classifyModel("glm", "glm-5.3-flash", "", "glm-asr-2512")
+            .speechModelLooksLikeTextModel)
+    }
 }

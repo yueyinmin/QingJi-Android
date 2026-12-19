@@ -162,6 +162,8 @@ fun AiConfigScreen(
     // 点预设前若已填模型名，先确认，避免把用户填好的模型名冲掉
     // （硅基流动用户填 zai-org/GLM-5.3-Flash 后点预设会被 Qwen 预设覆盖）。
     var pendingPreset by remember { mutableStateOf<Preset?>(null) }
+    // 语音栏填了不支持转写的模型：保存时拦截，可确认继续
+    var pendingSpeechIntercept by remember { mutableStateOf(false) }
     // 填写引导：首次进入自动展示（很多人不知道 Key 怎么填），可跳过，页内「填写引导」可重看。
     var showGuide by remember { mutableStateOf(false) }
     var guideStep by remember { mutableStateOf(0) }
@@ -249,6 +251,30 @@ fun AiConfigScreen(
         enabled = enabled,
         updatedAt = System.currentTimeMillis()
     )
+
+    fun performSave() {
+        scope.launch {
+            vm.save(buildConfig(), keyInput)
+            Toast.makeText(context, sNow("已保存"), Toast.LENGTH_SHORT).show()
+            closeEditor()
+        }
+    }
+
+    fun attemptSave() {
+        if (baseUrl.isBlank() || textModel.isBlank()) {
+            message = sNow("Base URL 和模型名不能为空"); isError = true; return
+        }
+        if (!hasKeyInForm && keyInput.isBlank()) {
+            message = sNow("还没填 API Key"); isError = true; return
+        }
+        val caps = classifyModel(provider, textModel, visionModel, speechModel)
+        if (caps.speechModelLooksLikeTextModel ||
+            (speechModel.isNotBlank() && !caps.supportsSpeech)
+        ) {
+            pendingSpeechIntercept = true; return
+        }
+        performSave()
+    }
 
     LaunchedEffect(vmMessage) {
         if (vmMessage != null) { message = vmMessage!!; isError = false; vm.consumeMessage() }
@@ -607,19 +633,8 @@ fun AiConfigScreen(
                         }
                         Box(
                             modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp))
-                                .background(QingJiGreen).clickable {
-                                    if (baseUrl.isBlank() || textModel.isBlank()) {
-                                        message = sNow("Base URL 和模型名不能为空"); isError = true
-                                    } else if (!hasKeyInForm && keyInput.isBlank()) {
-                                        message = sNow("还没填 API Key"); isError = true
-                                    } else {
-                                        scope.launch {
-                                            vm.save(buildConfig(), keyInput)
-                                            Toast.makeText(context, sNow("已保存"), Toast.LENGTH_SHORT).show()
-                                            closeEditor()
-                                        }
-                                    }
-                                }, contentAlignment = Alignment.Center
+                                .background(QingJiGreen).clickable { attemptSave() },
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(sNow("保存"), fontSize = 13.sp, color = Color.White)
                         }
@@ -643,6 +658,43 @@ fun AiConfigScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (pendingSpeechIntercept) {
+        val caps = classifyModel(provider, textModel, visionModel, speechModel)
+        AppDialog(
+            title = sNow("语音模型不支持转写"),
+            confirmText = sNow("清空语音栏，用默认转写"),
+            dismissText = sNow("回去改"),
+            onConfirm = {
+                pendingSpeechIntercept = false
+                speechModel = ""
+                performSave()
+            },
+            onDismiss = { pendingSpeechIntercept = false }
+        ) {
+            Text(
+                sNow("语音栏填的「") + speechModel.trim() +
+                    sNow("」是文本/视觉模型，不能语音转写，照填会报错。") +
+                    if (caps.effectiveSpeechModel.isNotBlank())
+                        sNow("清空后按服务商默认转写模型 ") + caps.effectiveSpeechModel + sNow(" 走。")
+                    else sNow("当前服务商没有默认转写模型，语音会兜底系统语音/手打。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                sNow("非要用这个模型，确认继续保存 →"),
+                fontSize = 13.sp, color = QingJiGreenDark,
+                modifier = Modifier.clickable {
+                    pendingSpeechIntercept = false
+                    performSave()
+                }.padding(vertical = 6.dp)
+            )
+            Text(
+                sNow("继续保存后这一栏仍会被忽略、按默认转写走，不会拿它去转写。"),
+                fontSize = 12.sp, color = TextSecondary
+            )
         }
     }
 

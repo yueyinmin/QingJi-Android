@@ -48,10 +48,21 @@ fun classifyModel(
     // 模型，照填发过去必报参数错误（智谱 1210/硅基 20012）。识别出来就
     // 忽略这一栏、按服务商默认转写模型走，summary 明说，不再蓝字误导。
     val speechIsAsrLike = speechLower.hasAny(
-        "asr", "whisper", "sensevoice", "transcribe", "telespeech", "omni", "audio"
+        "asr", "whisper", "sensevoice", "transcribe", "telespeech", "omni", "audio",
+        "paraformer", "funasr", "stt"
+    )
+    // 已知文本/视觉模型名特征：哪怕和文本栏填得不一样（如文本 glm-4、
+    // 语音 glm-5.3-flash）也拦；已知服务商有默认转写模型，非转写名一律可疑。
+    val speechIsChatLike = speechLower.hasAny(
+        "glm-", "deepseek", "qwen", "kimi", "moonshot", "gpt-", "minimax-m",
+        "doubao-seed", "llama", "mistral", "claude", "gemini"
+    )
+    val providerHasDefaultSpeech = provider in setOf(
+        "glm", "siliconflow", "openai", "qwen", "deepseek", "kimi", "minimax"
     )
     val speechLooksLikeText = speech.isNotBlank() && !speechIsAsrLike && !omni &&
-        (speechLower == text || speechLower == vision)
+        (speechLower == text || speechLower == vision || speechIsChatLike ||
+            providerHasDefaultSpeech)
     val usableSpeech = if (speechLooksLikeText) "" else speech
     val (route, effective) = when {
         provider == "deepseek" -> SpeechRoute.DEEPSEEK_ASR to ""
