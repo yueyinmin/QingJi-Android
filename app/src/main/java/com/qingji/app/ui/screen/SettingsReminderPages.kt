@@ -74,6 +74,7 @@ internal fun ThemeSettingsPage(
     onSetThemeColor: (String) -> Unit,
     onSetBubbles: (Int) -> Unit,
     onSetFont: (String) -> Unit,
+    onSetFontScaleLevel: (Int) -> Unit = {},
     onOpenIcon: () -> Unit,
     onBack: () -> Unit,
     useSheet: Boolean = false
@@ -151,6 +152,46 @@ internal fun ThemeSettingsPage(
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
+            }
+        }
+
+        Spacer(Modifier.height(Dimens.Gap))
+
+        // ---------- 字体大小（四档，固定不受系统字体影响） ----------
+        DetailGroupTitle(s("字体大小"))
+        SectionCard {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.qingji.app.domain.AppFontScale.entries.forEach { level ->
+                        val selected = settings.fontScaleLevel == level.storedValue
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) QingJiGreen else PageBackground)
+                                .clickable { onSetFontScaleLevel(level.storedValue) }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = level.label,
+                                fontSize = 13.sp,
+                                color = if (selected) Color.White else TextSecondary
+                            )
+                            Text(
+                                text = "${(level.scale * 100).toInt()}%",
+                                fontSize = 10.sp,
+                                color = if (selected) Color.White else TextSecondary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = s("只在轻记里生效，改系统字体大小不会影响这里"),
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
             }
         }
 

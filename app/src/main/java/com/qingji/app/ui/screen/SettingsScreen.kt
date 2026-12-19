@@ -391,7 +391,8 @@ fun SettingsScreen(
             s("通用设置"), s("单位"), EntryDest.Dlg(DialogKind.WEEK_START)))
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
-            s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"), s("水杯气泡量") to listOf("气泡", "水杯"))
+            s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"),
+            s("字体大小") to listOf("字号", "大字", "字体", "系统字体"), s("水杯气泡量") to listOf("气泡", "水杯"))
         themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
             EntryDest.Dlg(DialogKind.CAT_THEME))) }
         val homeItems = listOf(s("AI 分析按钮") to listOf("ai", "分析"), s("饮水卡") to listOf("喝水", "水杯"),
@@ -556,6 +557,7 @@ fun SettingsScreen(
                 onSetThemeColor = { vm.setThemeColor(it) },
                 onSetBubbles = { vm.setWaterBubbles(it) },
                 onSetFont = { vm.setCustomFontPath(it) },
+                onSetFontScaleLevel = { vm.setFontScaleLevel(it) },
                 onOpenIcon = { dialog = DialogKind.ICON },
                 onBack = { dialog = null },
                 useSheet = false // 改为页面内全屏，不再底部弹窗

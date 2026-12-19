@@ -328,6 +328,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** 自定义字体文件路径（空串 = 恢复默认字体） */
     fun setCustomFontPath(path: String) = put(SettingsKeys.CUSTOM_FONT_PATH, path)
 
+    /** 字体大小档位（0 小 / 1 标准 / 2 大 / 3 特大），MainActivity 根部固定 fontScale。 */
+    fun setFontScaleLevel(level: Int) = put(
+        SettingsKeys.FONT_SCALE_LEVEL,
+        (com.qingji.app.domain.AppFontScale.fromStored(level)
+            ?: com.qingji.app.domain.AppFontScale.STANDARD).storedValue
+    )
+
     /**
      * 禁用所有通知（总开关）。
      * v1.1.0 修复：之前只存开关状态，闹钟照排、到点在 Receiver 里拦一下，

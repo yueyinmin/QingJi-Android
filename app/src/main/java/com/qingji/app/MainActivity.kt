@@ -14,7 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.qingji.app.data.prefs.QingJiSettings
+import com.qingji.app.data.prefs.SettingsKeys
+import com.qingji.app.domain.AppFontScale
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.prefs.UpdateNoticeStore
 import com.qingji.app.domain.AppClock
@@ -58,11 +63,33 @@ class MainActivity : FragmentActivity() {
         setContent {
             val context = LocalContext.current
             val settingsFlow = remember { SettingsStore.observe(context) }
-            val settings by settingsFlow.collectAsState(initial = QingJiSettings())
+            // initial 用 null 区分「还没读到 DataStore」和「读到了但没落档」：
+            // 字体落档只在读到真实设置后才写，不然冷启动会拿默认值把用户选的档覆盖掉。
+            val loadedSettings by settingsFlow.collectAsState(initial = null)
+            val settings = loadedSettings ?: QingJiSettings()
 
             // 时区设置要落到全局时钟上，页面里的「今天」才会跟着变
             SideEffect { AppClock.setZone(settings.timeZone) }
 
+            // 字体大小四档（2026-12-19 mulin 定：分四档，不受系统字体影响）：
+            // 根部把 LocalDensity.fontScale 固定成用户选的档位，整棵 UI（含弹窗、
+            // 大字版自适应布局读的 fontScale）都按这一档，系统字体再调也不影响轻记。
+            // 还没落档的老用户按当前系统字号就近落一档并存下来，升级不突然变字号；
+            // 存下之后固定。density（dp 换算）不动，只换 fontScale。
+            val systemDensity = LocalDensity.current
+            val fontScaleLevel = AppFontScale.fromStored(settings.fontScaleLevel)
+                ?: AppFontScale.nearest(systemDensity.fontScale)
+            LaunchedEffect(loadedSettings) {
+                if (loadedSettings != null && loadedSettings.fontScaleLevel == null) {
+                    SettingsStore.set(
+                        context, SettingsKeys.FONT_SCALE_LEVEL,
+                        AppFontScale.nearest(systemDensity.fontScale).storedValue
+                    )
+                }
+            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(systemDensity.density, fontScaleLevel.scale)
+            ) {
             QingJiTheme(
                 themeMode = settings.themeMode,
                 accentKey = settings.themeColor
@@ -143,6 +170,7 @@ class MainActivity : FragmentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

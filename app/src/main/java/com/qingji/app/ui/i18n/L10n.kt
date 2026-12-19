@@ -722,6 +722,8 @@ private val EN: Map<String, String> = mapOf(
     "起始体重（" to "Starting weight (",
     "主题色" to "Accent color",
     "深浅模式" to "Dark mode",
+    "字体大小" to "Font size",
+    "只在轻记里生效，改系统字体大小不会影响这里" to "Applies in QingJi only; changing the system font size won't affect it",
     "自定义字体" to "Custom font",
     "水杯气泡量" to "Cup bubbles",
     "AI 分析按钮" to "AI analysis button",

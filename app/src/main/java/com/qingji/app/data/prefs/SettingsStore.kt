@@ -188,6 +188,12 @@ object SettingsKeys {
      * dailyKcalGoal，首页/进展/小组件读档案自然一致。进备份（档案段）。
      */
     val CUSTOM_KCAL_GOAL = intPreferencesKey("custom_kcal_goal")
+    /**
+     * 轻记字体大小档位（2026-12-19）：0 小 / 1 标准 / 2 大 / 3 特大，
+     * 见 domain.AppFontScale。不存 = 还没落档，首次打开按系统字号就近落一档后固定，
+     * 之后改系统字体不影响轻记。本机显示偏好，不进备份。
+     */
+    val FONT_SCALE_LEVEL = intPreferencesKey("font_scale_level")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -300,7 +306,9 @@ data class QingJiSettings(
     val goalPlanStartEpochDay: Long = 0L,
     val goalPlanStartWeightKg: Double = 0.0,
     /** 自定义每日目标热量千卡；0 = 未启用走自动预算。 */
-    val customKcalGoal: Int = 0
+    val customKcalGoal: Int = 0,
+    /** 字体大小档位存值；null = 还没落档（首次打开按系统字号就近落档）。 */
+    val fontScaleLevel: Int? = null
 ) {
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
@@ -417,7 +425,10 @@ object SettingsStore {
                         ?.takeIf { it == "week" || it == "month" } ?: "month",
                     goalPlanStartEpochDay = p[SettingsKeys.GOAL_PLAN_START_EPOCH_DAY] ?: 0L,
                     goalPlanStartWeightKg = p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] ?: 0.0,
-                    customKcalGoal = (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0).coerceAtLeast(0)
+                    customKcalGoal = (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0).coerceAtLeast(0),
+                    // 非法存值按没落档处理，MainActivity 会重新就近落一档，绝不崩
+                    fontScaleLevel = com.qingji.app.domain.AppFontScale
+                        .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue
                 )
             }
 
