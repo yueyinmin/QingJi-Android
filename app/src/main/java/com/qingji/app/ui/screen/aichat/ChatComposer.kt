@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Mic
@@ -281,7 +281,7 @@ private fun SendButton(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (isRunning) Icons.Filled.Stop else Icons.AutoMirrored.Filled.ArrowUpward,
+            imageVector = if (isRunning) Icons.Filled.Stop else Icons.Filled.ArrowUpward,
             contentDescription = if (isRunning) s("停止生成") else s("发送"),
             tint = if (active) androidx.compose.ui.graphics.Color.White else TextSecondary,
             modifier = Modifier.size(ChatDimens.SendIcon)
