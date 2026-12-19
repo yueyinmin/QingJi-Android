@@ -141,25 +141,50 @@ class BackupManager(
      */
     internal var aiRestoreHook: suspend () -> Unit = {}
 
-    /** 备份目录：App 私有外部目录，卸载 App 会被清掉，所以务必先分享出去。 */
-    private fun backupDir(): File {
+    /**
+     * 新导出先落内部缓存暂存，不再往 Android/data 写用户文件：
+     * 那里普通文件管理器进不去，导出完留一份源文件残留等于双份还找不到。
+     * 暂存只供紧接着的「分享出去 / 另存到」用，另存成功即删，下次导出前清旧暂存；
+     * 用户真正拿到的那份在 Download/QingJi 或他自己选的位置。
+     */
+    private fun backupDir(): File =
+        File(context.cacheDir, "backup_export").apply { if (!exists()) mkdirs() }
+
+    /** 旧版本导出困住的目录（Android/data/.../files/backup），只读列出供清理，不再往里写。 */
+    private fun legacyBackupDir(): File {
         val base = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(base, "backup").apply { if (!exists()) mkdirs() }
+        return File(base, "backup")
     }
 
-    /** 目录路径。私有外部目录普通文件管理器进不去，只留作内部/兼容用途，不再展示给用户找。 */
-    fun backupDirPath(): String = backupDir().absolutePath
+    /** 旧目录路径。普通文件管理器进不去，只留作内部/兼容用途，不再展示给用户找。 */
+    fun backupDirPath(): String = legacyBackupDir().absolutePath
 
     /**
-     * 私有备份目录里已有的备份/导出文件（新在前）。
-     * 旧版本导出的备份困在这个目录里用户找不到，界面列出来让用户分享/另存出去，
-     * 不用去文件管理器里翻 Android/data。
+     * 旧目录里残留的备份/导出/日志文件（新在前）。
+     * 界面列出来让用户分享/另存/删除，不用去文件管理器里翻 Android/data。
      */
     fun existingBackups(): List<File> =
-        backupDir().listFiles()
+        legacyBackupDir().listFiles()
             ?.filter { it.isFile && BackupFormat.isBackupFileName(it.name) }
             ?.sortedByDescending { it.lastModified() }
             ?: emptyList()
+
+    /**
+     * 删一份导出源文件：只允许删旧残留目录或导出暂存目录里的文件，
+     * 另存成功后清源文件不留双份，界面上的「删除」也走这里。
+     */
+    fun deleteExportSource(file: File): Boolean {
+        val parent = runCatching { file.canonicalFile.parentFile }.getOrNull() ?: return false
+        val allowed = listOf(legacyBackupDir(), backupDir())
+            .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        if (parent !in allowed) return false
+        return runCatching { file.delete() }.getOrDefault(false)
+    }
+
+    /** 新导出前清掉上次的暂存源文件，缓存里不攒双份。 */
+    fun clearExportStaging() {
+        backupDir().listFiles()?.forEach { runCatching { it.delete() } }
+    }
 
     // ============================================================
     // 导出

@@ -90,10 +90,10 @@ internal class BackupArchive(private val manager: BackupManager) {
 
     private fun stagingBase(): File = File(context.filesDir, "backup_staging").apply { mkdirs() }
 
-    private fun backupDir(): File {
-        val base = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(base, "backup").apply { mkdirs() }
-    }
+    // 导出暂存走内部缓存，不再往 Android/data 写源文件残留；
+    // 用户拿到的那份由界面层存到 Download/QingJi 或另存自选位置。
+    private fun backupDir(): File =
+        File(context.cacheDir, "backup_export").apply { mkdirs() }
 
     // ============================================================
     // 导出

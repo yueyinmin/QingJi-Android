@@ -113,6 +113,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportJson() {
         if (_busy.value) return
+        manager.clearExportStaging()
         _busy.value = true
         viewModelScope.launch {
             archive.exportV2()
@@ -136,6 +137,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     /** CSV 导出的筛选范围（null / 空集合 = 不限），语义与改造前一致。 */
     fun exportCsv(month: YearMonth?, meals: Set<String>) {
         if (_busy.value) return
+        manager.clearExportStaging()
         _busy.value = true
         viewModelScope.launch {
             manager.exportCsv(month, meals)
@@ -183,11 +185,25 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     out.use { o -> file.inputStream().use { it.copyTo(o) } }
                 }.logFailure("备份另存").isSuccess
             }
+            if (ok) {
+                // 另存成功就清源文件：旧残留和暂存都不留双份。
+                manager.deleteExportSource(file)
+                if (_lastFile.value == file) _lastFile.value = null
+                refreshExistingBackups()
+            }
             _message.value = if (ok) {
                 UiMessage(sNow("已另存：") + file.name)
             } else {
                 UiMessage(sNow("另存失败，换个位置再试"), long = true)
             }
+        }
+    }
+
+    /** 删除旧目录里残留的一份备份/日志（界面「本机已有的备份」每行删除）。 */
+    fun deleteExisting(file: File) {
+        if (manager.deleteExportSource(file)) {
+            refreshExistingBackups()
+            _message.value = UiMessage(sNow("已删除：") + file.name)
         }
     }
 

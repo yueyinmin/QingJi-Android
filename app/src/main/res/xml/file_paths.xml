@@ -3,10 +3,12 @@
   FileProvider 暴露的目录白名单（只开放这几个，别的一概不给）。
   1. files/images  ：日记、饮食记录里保存的照片
   2. cache/images  ：拍照时的临时文件（交给系统相机写）
-  3. external-files/backup ：导出的 JSON / CSV 备份，用系统分享面板发出去
+  3. external-files/backup ：旧版本残留的备份/日志，列出来供分享/另存/删除
+  4. cache/backup_export   ：新导出的暂存源文件，只供分享/另存，完事清理
 -->
 <paths>
     <files-path name="app_images" path="images/" />
     <cache-path name="camera_cache" path="images/" />
     <external-files-path name="backup" path="backup/" />
+    <cache-path name="backup_export" path="backup_export/" />
 </paths>

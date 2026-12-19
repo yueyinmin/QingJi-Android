@@ -17,8 +17,9 @@ import java.util.Locale
  * 连接失败等）只在界面上闪一行字，关掉就没了，排查只能靠截图猜。
  * 现在报错统一走 [record] 追加到 files/logs/app-error.log（封顶滚动），
  * [export] 把错误日志 + 崩溃日志合并、脱敏后导出：
- * 一份进 Download/QingJi（文件管理器能找到），一份进外部私有 backup
- * 目录供系统分享面板发送。日志只在本机，用户主动导出才离开手机。
+ * 一份进 Download/QingJi（文件管理器能找到），暂存源文件只放内部缓存
+ * 供系统分享/另存，不再往 Android/data 留残留。日志只在本机，
+ * 用户主动导出才离开手机。
  */
 object AppErrorLog {
 
@@ -132,13 +133,17 @@ object AppErrorLog {
     data class ExportResult(val file: File, val savedToDownloads: Boolean)
 
     /**
-     * 导出日志文件：写外部私有 backup 目录（FileProvider 已开放，可分享），
-     * 同时复制一份到 Download/QingJi。返回文件供分享面板使用。
+     * 导出日志文件：暂存源文件写内部缓存（FileProvider 已开放，可分享/另存，
+     * 下次导出前清旧暂存，不留双份），同时复制一份到 Download/QingJi。
+     * 不再往 Android/data 写——普通文件管理器进不去，残留等于找不到。
      */
     fun export(context: Context): Result<ExportResult> = runCatching {
         val name = "qingji-log-${System.currentTimeMillis()}.txt"
         val text = buildExportText(context)
-        val dir = File(context.getExternalFilesDir(null), "backup").apply { mkdirs() }
+        val dir = File(context.cacheDir, "backup_export").apply { mkdirs() }
+        dir.listFiles()
+            ?.filter { it.name.startsWith("qingji-log-") }
+            ?.forEach { runCatching { it.delete() } }
         val file = File(dir, name).apply { writeText(text, Charsets.UTF_8) }
         val saved = CrashLogStore.saveTextToDownloads(context, name, text)
         ExportResult(file, saved)

@@ -54,6 +54,11 @@ fun ExportLogButton(modifier: Modifier = Modifier) {
                         out.use { o -> file.inputStream().use { it.copyTo(o) } }
                     }.onFailure { AppErrorLog.record("日志另存", it.message, it) }.isSuccess
                 }
+                if (ok) {
+                    // 另存成功清暂存源文件，不留双份。
+                    runCatching { file.delete() }
+                    exportedFile = null
+                }
                 resultText = if (ok) {
                     sNow("日志已另存：") + file.name
                 } else {

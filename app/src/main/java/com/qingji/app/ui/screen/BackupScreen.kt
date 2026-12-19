@@ -364,7 +364,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 if (existingBackups.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = s("本机已有的备份"),
+                        text = s("本机已有的备份/日志"),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
@@ -415,6 +415,17 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(androidx.compose.ui.graphics.Color.White)
                                         .clickable { saveAs(file) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = s("删除"),
+                                    fontSize = 13.sp,
+                                    color = TextSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .clickable { vm.deleteExisting(file) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }

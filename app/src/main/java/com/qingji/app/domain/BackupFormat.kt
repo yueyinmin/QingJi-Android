@@ -136,7 +136,8 @@ object BackupFormat {
      */
     fun isBackupFileName(name: String): Boolean {
         val lower = name.lowercase()
-        return lower.endsWith(".qjbackup") || lower.endsWith(".json") || lower.endsWith(".csv")
+        return lower.endsWith(".qjbackup") || lower.endsWith(".json") || lower.endsWith(".csv") ||
+            (lower.startsWith("qingji-log-") && lower.endsWith(".txt"))
     }
 
     /** 时间戳格式：20261107-2215（本地时间，不含冒号，Windows 文件名合法）。 */

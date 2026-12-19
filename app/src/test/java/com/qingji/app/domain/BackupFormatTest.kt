@@ -91,7 +91,8 @@ class BackupFormatTest {
         assertTrue(BackupFormat.isBackupFileName("qingji-food-20261219-1700.csv"))
         // 导出中途的临时包、日志、其它文件不能列给用户当备份
         assertFalse(BackupFormat.isBackupFileName("qingji-backup-v2-20261219-1700.qjbackup.tmp"))
-        assertFalse(BackupFormat.isBackupFileName("qingji-log-123.txt"))
+        assertTrue(BackupFormat.isBackupFileName("qingji-log-123.txt"))
+        assertFalse(BackupFormat.isBackupFileName("other-log.txt"))
         assertFalse(BackupFormat.isBackupFileName("photo.jpg"))
     }
 
