@@ -100,7 +100,7 @@ fun FoodLogActionCard(
     SectionCard(modifier = modifier.padding(vertical = 4.dp), contentPadding = 14.dp) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                com.qingji.app.ui.components.LeafVeinMark(modifier = Modifier.width(16.dp))
+                com.qingji.app.ui.components.QingJiLeafMark(modifier = Modifier.width(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(if (executed) s("已入账") else s("待入账凭证"), fontSize = 11.sp, color = QingJiGreenDark,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(QingJiGreenLight).padding(horizontal = 8.dp, vertical = 2.dp))

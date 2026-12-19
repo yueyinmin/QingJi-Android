@@ -20,15 +20,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
  * P2 界面特色化第一步：「本地生活账本 + 叶脉生长」装饰件。
  * 只用在首页 / AI 候选卡 / 底栏，不全局换肤：
  * - [LedgerDashedDivider] 账本凭证的虚线撕口；
- * - [LeafVeinMark] 叶片章：主脉 + 侧脉的小线条；
- * - [LedgerSectionLabel] 账本式小节标签（叶脉章 + 文字 + 虚线）。
+ * - [QingJiLeafMark] 叶片章：复用软件图标同一套三层叶子（见 QingJiLeafLogo），
+ *   不再用主脉 + 侧脉的抽象线条（mulin 2026-12-20 真机反馈太抽象）；
+ * - [LedgerSectionLabel] 账本式小节标签（叶片章 + 文字 + 虚线）。
  */
 
 @Composable
@@ -48,27 +48,16 @@ fun LedgerDashedDivider(
     }
 }
 
+/**
+ * 叶片章：软件图标同款三层叶子的小尺寸版。
+ * 直接复用 [QingJiLeafLogo] 的路径与配色（与 ic_launcher_foreground.xml 同源），
+ * zoom 放大到填满 18dp 画布，候选卡这种小尺寸下三层也分得清。
+ */
 @Composable
-fun LeafVeinMark(
-    modifier: Modifier = Modifier,
-    color: Color = QingJiGreenDark
+fun QingJiLeafMark(
+    modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.size(18.dp)) {
-        val w = size.width
-        val h = size.height
-        // 主脉：左下到右上的斜线（叶尖方向）
-        drawLine(color, Offset(w * 0.15f, h * 0.85f), Offset(w * 0.88f, h * 0.12f),
-            strokeWidth = w * 0.09f, cap = StrokeCap.Round)
-        // 侧脉：沿主脉三对短斜线
-        listOf(0.32f, 0.52f, 0.70f).forEach { t ->
-            val cx = w * (0.15f + 0.73f * t)
-            val cy = h * (0.85f - 0.73f * t)
-            drawLine(color, Offset(cx, cy), Offset(cx - w * 0.22f, cy - h * 0.10f),
-                strokeWidth = w * 0.06f, cap = StrokeCap.Round)
-            drawLine(color, Offset(cx, cy), Offset(cx + w * 0.10f, cy + h * 0.24f),
-                strokeWidth = w * 0.06f, cap = StrokeCap.Round)
-        }
-    }
+    QingJiLeafLogo(modifier = modifier.size(18.dp), progress = 1f, zoom = 1.45f)
 }
 
 @Composable
@@ -77,7 +66,7 @@ fun LedgerSectionLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LeafVeinMark()
+        QingJiLeafMark()
         Spacer(Modifier.width(6.dp))
         Text(text, fontSize = 13.sp, color = TextSecondary)
         Spacer(Modifier.width(10.dp))

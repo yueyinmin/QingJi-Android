@@ -91,14 +91,18 @@ private fun leafBottom() = Path().apply {
  * 轻记 Logo 绘制组件。
  *
  * @param progress 0 = 三片叶子分散在三个方向；1 = 完全聚拢成 Logo
+ * @param zoom 叶子在画布里的放大倍数。默认 1 与桌面图标同一留白；
+ *   App 内小尺寸标记（候选卡等）传大于 1 的值，让三层叶子填满画布、
+ *   小尺寸下也能看清层次，路径与配色仍是同一套，不另画抽象叶子。
  */
 @Composable
 fun QingJiLeafLogo(
     modifier: Modifier = Modifier,
-    progress: Float = 1f
+    progress: Float = 1f,
+    zoom: Float = 1f
 ) {
     Canvas(modifier = modifier) {
-        val scale = size.width / 512f
+        val scale = size.width / 512f * zoom
         // v1.1.2：叶子包围盒中心 (246.9,249.9) 必须对准画布中心，再整体顺时针转 8°
         // （与桌面图标 ic_launcher_foreground.xml 完全同一套变换，主人在六个渲染方案里选定了 8°）
         val centerX = size.width / 2f
