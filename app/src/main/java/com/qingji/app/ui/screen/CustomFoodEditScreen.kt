@@ -305,7 +305,7 @@ private fun BasisPicker(selected: String, onSelect: (String) -> Unit) {
 private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
     Text(s("食物分类"), fontSize = 13.sp, color = TextSecondary)
     Spacer(Modifier.height(6.dp))
-    val rows = FoodCategory.ALL.chunked(4)
+    val rows = FoodCategory.ALL.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 4, large = 3, huge = 2))
     Column {
         rows.forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {

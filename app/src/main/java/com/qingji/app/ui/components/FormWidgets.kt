@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -76,12 +77,12 @@ fun PageTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             // QJ-UI-TOPBAR-SEAMLESS：顶栏与页面共用同一背景 token。
             // 深色下页面是深炭灰，顶栏若用 CardWhite（深蓝灰），
             // 就会在状态栏与内容区之间夹一条灰带，看起来像被截断。
             .background(PageBackground)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showBack) {
@@ -107,9 +108,10 @@ fun PageTopBar(
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary,
-            modifier = Modifier.padding(start = 4.dp)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 4.dp)
         )
-        Spacer(Modifier.weight(1f))
         if (actionContent != null) {
             actionContent()
         } else if (actionText != null) {
@@ -118,6 +120,8 @@ fun PageTopBar(
                 fontSize = 14.sp,
                 color = QingJiGreenDark,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onAction() }
@@ -156,7 +160,7 @@ fun PrimaryButton(
         interactionSource = interaction,
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -193,7 +197,7 @@ fun SecondaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.heightIn(min = 44.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = QingJiGreenLight,
@@ -206,7 +210,7 @@ fun SecondaryButton(
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.size(6.dp))
         }
-        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -224,7 +228,7 @@ fun TertiaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(40.dp),
+        modifier = modifier.heightIn(min = 40.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -233,7 +237,7 @@ fun TertiaryButton(
             disabledContentColor = TextSecondary
         )
     ) {
-        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -260,7 +264,7 @@ fun LabeledTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            placeholder = { Text(hint, fontSize = 14.sp, color = TextSecondary) },
+            placeholder = { Text(hint, fontSize = 14.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             singleLine = singleLine,
             minLines = minLines,
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
@@ -291,11 +295,15 @@ fun MealSelector(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // 大字版：四餐次一行挤不下就 2x2，正常字号仍一行
+    val columns = adaptiveColumns(normal = 4, large = 4, huge = 2)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    MealRules.ALL.chunked(columns).forEach { rowTypes ->
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        MealRules.ALL.forEach { type ->
+        rowTypes.forEach { type ->
             val isSelected = type == selected
             Box(
                 modifier = Modifier
@@ -303,17 +311,21 @@ fun MealSelector(
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) QingJiGreen else PageBackground)
                     .clickable { onSelect(type) }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 10.dp, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = s(MealRules.label(type)),
                     fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                    color = if (isSelected) Color.White else TextSecondary
+                    color = if (isSelected) Color.White else TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+    }
+    }
     }
 }
 

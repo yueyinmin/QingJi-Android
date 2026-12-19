@@ -100,7 +100,7 @@ class ExerciseEntryRoutingTest {
     @Test
     fun emptyMealHidesDishCountHint() {
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        val marker = "text = s(\"查看明细\")"
+        val marker = "s(\"查看明细\")"
         val idx = source.indexOf(marker)
         assertTrue("找不到餐次明细文案", idx >= 0)
         val before = source.substring(maxOf(0, idx - 400), idx)

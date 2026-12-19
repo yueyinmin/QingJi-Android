@@ -125,7 +125,7 @@ fun FoodPreferenceScreen(
                     color = TextSecondary
                 )
                 Spacer(Modifier.height(10.dp))
-                AllergenRules.ALL.chunked(4).forEach { row ->
+                AllergenRules.ALL.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 4, large = 3, huge = 2)).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { item ->
                             val selected = item in allergens
@@ -168,7 +168,7 @@ fun FoodPreferenceScreen(
                 if (avoidFoods.isEmpty()) {
                     Text(text = s("还没有添加忌口食物"), fontSize = 12.sp, color = TextSecondary)
                 } else {
-                    avoidFoods.chunked(3).forEach { row ->
+                    avoidFoods.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { item ->
                                 Row(
@@ -241,7 +241,7 @@ fun FoodPreferenceScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 val options = listOf(0 to s("不限"), 15 to s("15 分钟内"), 30 to s("30 分钟内"), 45 to s("45 分钟内"), 60 to s("60 分钟内"))
-                options.chunked(3).forEach { row ->
+                options.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { (minutes, label) ->
                             val selected = maxCook == minutes
@@ -279,7 +279,7 @@ fun FoodPreferenceScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 val options = listOf(s("家常菜"), s("川味"), s("粤味"), s("清淡"), s("北方菜"), s("汤羹"))
-                options.chunked(3).forEach { row ->
+                options.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { item ->
                             val selected = item in cuisines

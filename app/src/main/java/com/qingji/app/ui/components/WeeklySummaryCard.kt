@@ -1,6 +1,7 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,14 +48,25 @@ fun WeeklySummaryCard(
             return@SectionCard
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            SummaryStat(s("平均摄入"), summary.avgKcal.toString(), s("千卡"))
-            SummaryStat(s("平均缺口"), summary.avgGap.toString(), s("千卡"))
-            SummaryStat(s("饮水达标"), summary.waterDays.toString(), s("天"))
-            SummaryStat(s("运动"), summary.exerciseDays.toString(), s("天"))
+        // 大字版：四项一行标签互相挤压，特大字改 2x2
+        val stats = listOf(
+            Triple(s("平均摄入"), summary.avgKcal.toString(), s("千卡")),
+            Triple(s("平均缺口"), summary.avgGap.toString(), s("千卡")),
+            Triple(s("饮水达标"), summary.waterDays.toString(), s("天")),
+            Triple(s("运动"), summary.exerciseDays.toString(), s("天"))
+        )
+        val statColumns = adaptiveColumns(normal = 4, large = 4, huge = 2)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            stats.chunked(statColumns).forEach { rowStats ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    rowStats.forEach { (label, value, unit) ->
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            SummaryStat(label, value, unit)
+                        }
+                    }
+                    repeat(statColumns - rowStats.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text(
@@ -75,8 +87,11 @@ private fun SummaryStat(label: String, value: String, unit: String) {
             text = value,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            color = QingJiGreen
+            color = QingJiGreen,
+            maxLines = 1,
+            softWrap = false
         )
-        Text(text = "$label ($unit)", fontSize = 10.sp, color = TextSecondary)
+        Text(text = "$label ($unit)", fontSize = 10.sp, color = TextSecondary,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

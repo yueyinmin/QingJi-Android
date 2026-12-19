@@ -492,7 +492,7 @@ private fun ChipRow(labels: List<String>, selected: Set<Int>, onToggle: (Int) ->
     // 等宽三列网格：芯片按内容自然宽度排会长短不一、第二行错位看着乱；
     // 每格同宽同高、文字居中，不满一行用等宽空位补齐（出血量第 4 个不拉满整行）。
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.chunked(3).forEachIndexed { rowIndex, rowLabels ->
+        labels.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEachIndexed { rowIndex, rowLabels ->
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -517,7 +517,7 @@ private fun ChipRow(labels: List<String>, selected: Set<Int>, onToggle: (Int) ->
                         )
                     }
                 }
-                repeat(3 - rowLabels.size) { Spacer(Modifier.weight(1f)) }
+                repeat(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2) - rowLabels.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

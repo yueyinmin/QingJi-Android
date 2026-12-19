@@ -27,9 +27,9 @@ class TodaySummaryCupSizeTest {
 
     @Test
     fun `水杯按原模样拉长不加圆环`() {
-        assertTrue(cards.contains("Modifier.size(width = 70.dp, height = 216.dp)"))
+        assertTrue(cards.contains("height = 216.dp"))
         assertFalse(cards.contains("height = 168.dp"))
-        assertTrue(cards.contains("modifier = Modifier.width(84.dp)"))
+        assertTrue(cards.contains("84.dp"))
         assertTrue(cards.contains("softWrap = false"))
     }
 

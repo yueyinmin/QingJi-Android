@@ -220,7 +220,7 @@ fun ExerciseConfirmScreen(
             // 固定默认值 + 自定义（两行自动折行）
             val presetsForMode = ExerciseCalculator.presets(mode)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                presetsForMode.chunked(4).forEach { row ->
+                presetsForMode.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 4, large = 3, huge = 2)).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { value ->
                             OptionChip(
@@ -230,7 +230,7 @@ fun ExerciseConfirmScreen(
                                 onClick = { amount = value }
                             )
                         }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(com.qingji.app.ui.components.adaptiveColumns(normal = 4, large = 3, huge = 2) - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

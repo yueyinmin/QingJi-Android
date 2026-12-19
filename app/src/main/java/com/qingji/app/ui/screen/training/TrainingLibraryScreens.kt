@@ -133,7 +133,7 @@ fun ExerciseLibraryScreen(
                         .background(CardWhite)
                         .padding(12.dp),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) Text(s("搜中文名 / 英文名 / 肌群 / 器械"), fontSize = TextSizes.Body, color = TextSecondary)
+                        if (query.isEmpty()) Text(s("搜中文名 / 英文名 / 肌群 / 器械"), fontSize = TextSizes.Body, color = TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         inner()
                     }
                 )
@@ -191,7 +191,8 @@ fun ExerciseLibraryScreen(
                             Spacer(Modifier.size(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(exerciseDisplayName(e.name, e.englishName), fontSize = TextSizes.CardTitle,
-                                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                                    fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text(
                                     listOf(e.primaryMuscles, e.equipment).filter { it.isNotBlank() }
                                         .joinToString(" · ").ifBlank { s("自建动作") },

@@ -166,7 +166,7 @@ fun TrainingPlanScreen(
                         TextButton(onClick = {
                             renameTarget = active!!.uuid to active!!.name
                             renameInput = active!!.name
-                        }) { Text(s("重命名"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+                        }) { Text(s("重命名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
                     }
                     Spacer(Modifier.height(10.dp))
                     days.sortedBy { it.weekday }.forEach { d ->
@@ -174,7 +174,8 @@ fun TrainingPlanScreen(
                         Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(s(WEEKDAYS[d.weekday - 1]), fontSize = TextSizes.Caption,
-                                color = TextSecondary, modifier = Modifier.weight(1f))
+                                color = TextSecondary, maxLines = 1, softWrap = false,
+                                modifier = Modifier.weight(1f))
                             Text(
                                 if (d.isRest) s("休息") else "${s(d.title)} · $count" + s(" 个动作"),
                                 fontSize = TextSizes.Body, color = TextPrimary,
@@ -183,7 +184,7 @@ fun TrainingPlanScreen(
                             TextButton(onClick = {
                                 savedCopySource = d.weekday
                                 savedCopyTargets = emptySet()
-                            }) { Text(s("复制"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+                            }) { Text(s("复制"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -227,16 +228,16 @@ fun TrainingPlanScreen(
                             Text(t.name, fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(1f))
                             TextButton(onClick = { vm.applyTemplate(t.uuid) }) {
-                                Text(s("套用"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("套用"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
                             }
                             TextButton(onClick = {
                                 templateNameInput = t.name
                                 renamingTemplate = t
                             }) {
-                                Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
                             }
                             TextButton(onClick = { deletingTemplate = t }) {
-                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -297,7 +298,7 @@ fun TrainingPlanScreen(
                                     Text("${s.durationMinutes}" + s(" 分钟"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 }
                                 TextButton(onClick = { vm.saveHistoryAsTemplate(s) }) {
-                                    Text(s("存为我的计划"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                                    Text(s("存为我的计划"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -322,6 +323,31 @@ fun TrainingPlanScreen(
                     expandText = "查看全部"
                 ) { p ->
                     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+                      if (com.qingji.app.ui.components.isHugeFont()) {
+                        Column {
+                            Text(p.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(
+                                when {
+                                    p.source.startsWith("template:") -> s("来自模板")
+                                    p.source.startsWith("history:") -> s("来自历史训练")
+                                    else -> s("自定义")
+                                },
+                                fontSize = TextSizes.Tiny, color = TextSecondary)
+                            Row(modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = {
+                                    renameTarget = p.uuid to p.name
+                                    renameInput = p.name
+                                }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
+                                TextButton(onClick = { vm.reactivate(p.uuid) }) {
+                                    Text(s("重新启用"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
+                                }
+                                TextButton(onClick = { pendingDelete = p.uuid }) {
+                                    Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+                      } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(p.name, fontSize = TextSizes.Body, color = TextPrimary)
@@ -336,14 +362,15 @@ fun TrainingPlanScreen(
                             TextButton(onClick = {
                                 renameTarget = p.uuid to p.name
                                 renameInput = p.name
-                            }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+                            }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
                             TextButton(onClick = { vm.reactivate(p.uuid) }) {
                                 Text(s("重新启用"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { pendingDelete = p.uuid }) {
-                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary)
+                                Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                             }
                         }
+                      }
                     }
                 }
             }

@@ -249,7 +249,7 @@ internal fun TodaySummaryCard(
                 },
                 fontSize = 12.sp,
                 color = TextSecondary,
-                maxLines = 1
+                maxLines = 2
             )
         }
 
@@ -293,7 +293,7 @@ internal fun TodaySummaryCard(
             Text(text = "›", fontSize = 16.sp, color = TextSecondary)
         }
         Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
             NutrientColumn(
                 name = s("蛋白质"),
                 current = state.totalProtein.toInt(),
@@ -330,11 +330,12 @@ internal fun TodaySummaryCard(
             if (showWater) {
                 Spacer(Modifier.width(10.dp))
                 Column(
-                    modifier = Modifier.width(84.dp),
+                    // 大字版水杯栏收窄，把宽度让给左侧热量/营养素文字
+                    modifier = Modifier.width(if (com.qingji.app.ui.components.isHugeFont()) 64.dp else 84.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
-                        modifier = Modifier.size(width = 70.dp, height = 216.dp),
+                        modifier = Modifier.size(width = if (com.qingji.app.ui.components.isHugeFont()) 54.dp else 70.dp, height = 216.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
@@ -482,13 +483,15 @@ internal fun NutrientColumn(
     val fraction = if (goal == 0) 0f else (current.toFloat() / goal).coerceIn(0f, 1f)
     val overGoal = goal > 0 && current > goal
     Column(modifier = modifier) {
-        Text(text = name, fontSize = 12.sp, color = TextSecondary)
+        Text(text = name, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         Text(
             text = current.toString(),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = if (overGoal) DangerRed else TextPrimary
+            color = if (overGoal) DangerRed else TextPrimary,
+            maxLines = 1,
+            softWrap = false
         )
         Spacer(Modifier.height(6.dp))
         // QJ-PROGRESS-V2：营养素条接入同一套七种特效，颜色仍用本列标注色（浅→深渐变由特效色派生）
@@ -506,7 +509,7 @@ internal fun NutrientColumn(
             fontSize = 11.sp,
             color = if (overGoal) DangerRed else TextSecondary,
             maxLines = 1,
-            softWrap = false
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -656,7 +659,7 @@ internal fun MealCard(
                             .padding(vertical = 4.dp)
                     ) {
                         Text(
-                            text = s("查看明细"),
+                            text = if (com.qingji.app.ui.components.isHugeFont()) s("明细") else s("查看明细"),
                             fontSize = 12.sp,
                             color = QingJiGreenDark,
                             maxLines = 1,
@@ -839,7 +842,10 @@ internal fun MealCard(
                     Text(
                         text = "${log.kcal.toInt()}" + s(" 千卡"),
                         fontSize = 13.sp,
-                        color = TextPrimary
+                        color = TextPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(start = 8.dp)
                     )
                     Spacer(Modifier.size(14.dp))
                 }

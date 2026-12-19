@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextSecondary
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import com.qingji.app.ui.i18n.s
 
 /**
@@ -116,11 +117,19 @@ fun ChoiceRow(
     corner: Dp = 10.dp,
     verticalPadding: Dp = 10.dp
 ) {
+    // 大字版：等分行放不下就减少列数分多行，文字单行省略不逐字断行
+    val columns = adaptiveColumns(
+        normal = options.size.coerceAtLeast(1),
+        large = minOf(options.size, 3).coerceAtLeast(1),
+        huge = minOf(options.size, 2).coerceAtLeast(1)
+    )
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+    options.chunked(columns).forEach { rowOptions ->
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        options.forEach { (label, value) ->
+        rowOptions.forEach { (label, value) ->
             val isSelected = value == selected
             Box(
                 modifier = Modifier
@@ -128,16 +137,21 @@ fun ChoiceRow(
                     .clip(RoundedCornerShape(corner))
                     .background(if (isSelected) QingJiGreen else SurfaceVariant)
                     .clickable { onSelect(value) }
-                    .padding(vertical = verticalPadding),
+                    .padding(vertical = verticalPadding, horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = s(label),
                     fontSize = 13.sp,
-                    color = if (isSelected) TextOnPrimary else TextSecondary
+                    color = if (isSelected) TextOnPrimary else TextSecondary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                 )
             }
         }
+        repeat(columns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+    }
+    }
     }
 }
 
@@ -170,6 +184,8 @@ fun LegendDot(
             text = s(label),
             fontSize = 11.sp,
             color = TextSecondary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp)
         )
     }

@@ -259,7 +259,7 @@ fun MoodDiaryContent(
                     Text(s("每一刻都值得被记录"), fontSize = TextSizes.Caption,
                         color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
-                    DiaryRules.MOOD_CHOICES.chunked(3).forEach { rowChoices ->
+                    DiaryRules.MOOD_CHOICES.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { rowChoices ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             rowChoices.forEach { choice ->
                                 val selected = picked == choice.labelKey

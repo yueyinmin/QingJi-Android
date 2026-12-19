@@ -587,14 +587,24 @@ private fun parseBirthday(text: String): LocalDate? = try {
 
 @Composable
 private fun PreviewRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = s(label), fontSize = 13.sp, color = TextSecondary)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+    // 大字版：标签与数值左右对排会互相挤断，特大字改上下堆叠
+    if (com.qingji.app.ui.components.isHugeFont()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(text = s(label), fontSize = 13.sp, color = TextSecondary)
+            Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(text = s(label), fontSize = 13.sp, color = TextSecondary,
+                modifier = Modifier.weight(1f).padding(end = 12.dp))
+            Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
     }
 }
 

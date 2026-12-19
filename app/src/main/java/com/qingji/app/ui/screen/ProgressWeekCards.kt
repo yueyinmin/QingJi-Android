@@ -146,6 +146,14 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
     val totalKcal = foodWeek.sumOf { it.kcal }
 
     SectionCard {
+        if (com.qingji.app.ui.components.isHugeFont()) {
+            Column {
+                Text(text = s("近一周营养摄入"), fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Text(text = "${s("共 ")}${totalKcal.toInt()} ${s("千卡")}",
+                    fontSize = TextSizes.Caption, color = TextSecondary)
+            }
+        } else {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -161,6 +169,7 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                 fontSize = TextSizes.Caption,
                 color = TextSecondary
             )
+        }
         }
         Spacer(Modifier.height(12.dp))
 
@@ -223,7 +232,8 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                         text = "${date.monthValue}/${date.dayOfMonth}",
                         fontSize = 10.sp,
                         color = TextSecondary,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

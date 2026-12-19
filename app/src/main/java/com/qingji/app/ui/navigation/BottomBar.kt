@@ -153,6 +153,20 @@ private const val MaxSelectedTabWeight = 2.8f
 internal fun dockPillTargetSlot(isEnglish: Boolean): Float =
     if (isEnglish) PillTargetSlotEn else PillTargetSlot
 
+/**
+ * 大字版底栏几何（2026-12-19 mulin 点名）：字号放大时 Dock/胶囊/记一笔
+ * 一起长高加宽，文字不贴边、不挤压图标；正常字号数值与原来完全一致。
+ * fontScale 增量封顶 0.6，避免极端字号把底栏撑成半屏。
+ */
+internal fun dockHeightFor(fontScale: Float): Dp =
+    (62f + (fontScale - 1f).coerceIn(0f, 0.6f) * 26f).dp
+internal fun pillHeightFor(fontScale: Float): Dp =
+    (46f + (fontScale - 1f).coerceIn(0f, 0.6f) * 22f).dp
+internal fun addButtonHeightFor(fontScale: Float): Dp =
+    (48f + (fontScale - 1f).coerceIn(0f, 0.6f) * 22f).dp
+internal fun addButtonWidthFor(fontScale: Float, narrow: Boolean): Dp =
+    ((if (narrow) 104f else 116f) + (fontScale - 1f).coerceIn(0f, 0.6f) * 28f).dp
+
 /** 选中态展开动画统一 200ms（工单要求保留原节奏）。 */
 private const val SelectMotionMs = 200
 
@@ -241,7 +255,7 @@ fun QingJiBottomBar(
                 slots = slots,
                 activeSlot = activeBarSlot(slots, currentRoute),
                 currentRoute = currentRoute,
-                barHeight = 60.dp,
+                barHeight = dockHeightFor(LocalDensity.current.fontScale) - 2.dp,
                 onTabSelected = onTabSelected,
                 onAddClick = onAddClick
             )
@@ -276,7 +290,7 @@ fun QingJiFloatingBar(
             selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0),
             expandedIndex = tabs.indexOfFirst { it.route == currentRoute },
             onSelect = { onTabSelected(tabs[it]) },
-            trailingWidth = { narrow -> if (narrow) AddButtonWidthNarrow else AddButtonWidth },
+            trailingWidth = { narrow -> addButtonWidthFor(LocalDensity.current.fontScale, narrow) },
             trailing = { width, clickGuard ->
                 AddPillButton(width = width, onClick = { if (clickGuard()) onAddClick() })
             }
@@ -380,9 +394,9 @@ fun QingJiFloatingDockSlots(
     // 长按拖动结束后子项 clickable 可能补发一次点击，用它吞掉；新手势开始自动复位。
     var suppressClick by remember { mutableStateOf(false) }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(DockHeight)) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(dockHeightFor(density.fontScale))) {
         // 窄屏（<360dp）先收留白与间距，再压按钮宽度；图标和文字一律不缩。
-        val narrow = maxWidth < 360.dp
+        val narrow = maxWidth < 360.dp || density.fontScale > 1.3f
         val isEnglish = com.qingji.app.ui.i18n.LocalUiLang.current == "en"
         val hPad = if (narrow) DockHorizontalPaddingNarrow else DockHorizontalPadding
         // 右侧独立按钮宽度由调用方给（主界面记一笔 / 食物库收藏），
@@ -393,11 +407,11 @@ fun QingJiFloatingDockSlots(
 
         // 四个槽位能分到的总宽（按钮和间距已经扣掉）。
         val tabArea = maxWidth - hPad * 2 - addWidth - gap
-        val selWeight = selectedTabWeightFor(tabArea, items.size - 1, dockPillTargetSlot(isEnglish))
+        val selWeight = selectedTabWeightFor(tabArea, items.size - 1, dockPillTargetSlot(isEnglish) * (1f + (density.fontScale - 1f).coerceIn(0f, 0.6f) * 0.45f))
         // 每个槽位「被选中时」的宽度都是同一个值，所以胶囊宽度是常量 —— 不需要宽度动画。
         // 宽度一变就要重新测量，那正是旧版每帧卡顿的来源之一。
         val slotW = tabArea * selWeight / (selWeight + (items.size - 1))
-        val pillW = minOf(if (isEnglish) PillMaxWidthEn else PillMaxWidth, slotW - 2.dp)
+        val pillW = minOf((if (isEnglish) PillMaxWidthEn else PillMaxWidth) * (1f + (density.fontScale - 1f).coerceIn(0f, 0.6f) * 0.45f), slotW - 2.dp)
             .coerceAtLeast(minOf(PillContentWidth, slotW))
         // 极窄屏权重封顶后槽位仍不够宽时，英文标签字号自适应缩小，保证整词可见不截断。
         val labelFontSize = if (isEnglish && slotW < 92.dp) 11.sp else 13.sp
@@ -470,7 +484,7 @@ fun QingJiFloatingDockSlots(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(pillW)
-                    .height(PillHeight)
+                    .height(pillHeightFor(density.fontScale))
                     .graphicsLayer {
                         // 只在这里读 pillCenter / compact：属于绘制阶段，
                         // 拖动时每帧只重绘这一层，不触发重组、不触发重新测量。
@@ -485,7 +499,7 @@ fun QingJiFloatingDockSlots(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(DragPillWidth)
-                    .height(PillHeight)
+                    .height(pillHeightFor(density.fontScale))
                     .graphicsLayer {
                         translationX = pillCenter.floatValue - dragWPx / 2f
                         val lift = pillLift.value
@@ -789,7 +803,7 @@ private fun FloatingTabItem(
         if (pressed) {
             Box(
                 modifier = Modifier
-                    .size(width = 46.dp, height = PillHeight)
+                    .size(width = 46.dp, height = pillHeightFor(LocalDensity.current.fontScale))
                     .clip(DockPillShape)
                     .background(TextSecondary.copy(alpha = 0.10f))
             )
@@ -841,7 +855,7 @@ private fun AddPillButton(width: Dp, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .width(width)
-            .height(AddButtonHeight)
+            .height(addButtonHeightFor(LocalDensity.current.fontScale))
             .clip(DockPillShape)
             .background(QingJiGreenDark)
             .clickable(interactionSource = interaction, indication = null) { onClick() },
@@ -860,7 +874,8 @@ private fun AddPillButton(width: Dp, onClick: () -> Unit) {
             lineHeight = 19.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

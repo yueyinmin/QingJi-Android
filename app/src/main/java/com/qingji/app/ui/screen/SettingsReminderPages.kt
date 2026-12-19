@@ -533,8 +533,12 @@ internal fun ExercisePctDetailPage(
                 lineHeight = 21.sp
             )
             Spacer(Modifier.height(16.dp))
+            // 大字版：五档一行会把 50% 断成两行，特大字改 3+2 两行
+            val pctColumns = com.qingji.app.ui.components.adaptiveColumns(normal = 5, large = 5, huge = 3)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 25, 50, 75, 100).chunked(pctColumns).forEach { rowOptions ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 25, 50, 75, 100).forEach { option ->
+                rowOptions.forEach { option ->
                     val selected = pct == option
                     Column(
                         modifier = Modifier
@@ -542,17 +546,22 @@ internal fun ExercisePctDetailPage(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) QingJiGreenLight else PageBackground)
                             .clickable { onSelect(option) }
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = "$option%",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (selected) QingJiGreenDark else TextPrimary
+                            color = if (selected) QingJiGreenDark else TextPrimary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
+                repeat(pctColumns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+            }
+            }
             }
             Spacer(Modifier.height(12.dp))
             Text(

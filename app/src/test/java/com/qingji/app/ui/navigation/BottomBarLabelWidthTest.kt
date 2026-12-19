@@ -34,3 +34,17 @@ class BottomBarLabelWidthTest {
         assertTrue(dockPillTargetSlot(true) > dockPillTargetSlot(false))
     }
 }
+
+/** 大字版底栏几何：正常字号原尺寸，字号越大 Dock/胶囊/记一笔越大且封顶。 */
+class BottomBarLargeFontTest {
+    @Test fun normalFontUnchanged() {
+        assertEquals(62f, dockHeightFor(1.0f).value, 0.01f)
+        assertEquals(46f, pillHeightFor(1.0f).value, 0.01f)
+        assertEquals(116f, addButtonWidthFor(1.0f, narrow = false).value, 0.01f)
+    }
+    @Test fun hugeFontGrowsAndCaps() {
+        assertTrue(dockHeightFor(1.6f) > dockHeightFor(1.0f))
+        assertTrue(addButtonWidthFor(1.6f, narrow = false) > addButtonWidthFor(1.0f, narrow = false))
+        assertEquals(dockHeightFor(1.6f).value, dockHeightFor(2.5f).value, 0.01f)
+    }
+}

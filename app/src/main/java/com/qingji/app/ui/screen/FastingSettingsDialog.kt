@@ -97,7 +97,7 @@ internal fun FastingSettingsDialog(
                 Spacer(Modifier.height(12.dp))
                 Text(text = s("方案"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
-                FastingRules.PLANS.chunked(3).forEach { rowPlans ->
+                FastingRules.PLANS.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { rowPlans ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowPlans.forEach { hours ->
                         val selected = hours == planHours
@@ -125,7 +125,7 @@ internal fun FastingSettingsDialog(
                         }
                     }
                     if (rowPlans.size < 3) {
-                        repeat(3 - rowPlans.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        repeat(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2) - rowPlans.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
                 }

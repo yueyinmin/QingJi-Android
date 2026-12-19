@@ -77,8 +77,8 @@ fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
             },
             fontSize = 11.sp,
             color = TextSecondary,
-            maxLines = 1,
-            softWrap = false
+            // 大字版允许换行，不再 softWrap=false 硬溢出盖住右侧千卡
+            maxLines = 2
         )
         Text(
             text = if (grams > 0) "${grams.toInt()} g" else s("份量未知"),

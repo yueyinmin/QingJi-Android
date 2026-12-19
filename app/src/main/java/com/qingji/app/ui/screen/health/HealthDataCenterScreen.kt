@@ -240,7 +240,7 @@ fun HealthDataCenterScreen(
                     Spacer(Modifier.height(4.dp))
                 }
                 // 暂无项保留展示（告诉用户这项没数据），三列紧凑排版不占满屏
-                metrics.chunked(3).forEach { rowItems ->
+                metrics.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEach { rowItems ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         rowItems.forEach { item ->
                             val empty = item.value == s("暂无") || !item.granted
@@ -258,7 +258,7 @@ fun HealthDataCenterScreen(
                                 }
                             }
                         }
-                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2) - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

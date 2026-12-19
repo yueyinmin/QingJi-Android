@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +43,7 @@ import com.qingji.app.data.local.entity.capabilities
 import com.qingji.app.data.local.entity.classifyModel
 import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.adaptiveColumns
 import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -475,7 +477,8 @@ fun AiConfigScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(sNow("选个服务商（自动填地址和模型名，可再手改）"), fontSize = 13.sp, color = TextPrimary)
                     Spacer(Modifier.height(8.dp))
-                    presets.chunked(4).forEach { row ->
+                    val presetColumns = adaptiveColumns(normal = 4, large = 3, huge = 2)
+                    presets.chunked(presetColumns).forEach { row ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { p ->
                                 val selected = provider == p.key()
@@ -490,14 +493,16 @@ fun AiConfigScreen(
                                                     speechModel != p.speechModel)
                                             if (wouldOverwrite) pendingPreset = p
                                             else applyPreset(p, overwriteModels = true)
-                                        }.padding(vertical = 9.dp),
+                                        }.padding(vertical = 9.dp, horizontal = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(s(p.name), fontSize = 12.sp,
-                                        color = if (selected) Color.White else TextSecondary)
+                                        color = if (selected) Color.White else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(presetColumns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                         Spacer(Modifier.height(6.dp))
                     }
@@ -587,12 +592,12 @@ fun AiConfigScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Box(
-                        modifier = Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(10.dp))
                             .background(CardWhite).clickable(enabled = !isTesting) {
                                 visionLauncher.launch("image/*")
                             }, contentAlignment = Alignment.Center
                     ) {
-                        Text(if (isTesting) sNow("测试中…") else sNow("测试视觉模型（选一张图）"), fontSize = 13.sp, color = QingJiGreenDark)
+                        Text(if (isTesting) sNow("测试中…") else sNow("测试视觉模型（选一张图）"), fontSize = 13.sp, color = QingJiGreenDark, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -611,7 +616,7 @@ fun AiConfigScreen(
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
-                            modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                                 .background(CardWhite).clickable(enabled = !isTesting) {
                                     scope.launch {
                                         isTesting = true; message = ""
@@ -629,10 +634,10 @@ fun AiConfigScreen(
                                     }
                                 }, contentAlignment = Alignment.Center
                         ) {
-                            Text(if (isTesting) sNow("测试中…") else sNow("测试文本模型连接"), fontSize = 13.sp, color = QingJiGreenDark)
+                            Text(if (isTesting) sNow("测试中…") else sNow("测试文本模型连接"), fontSize = 13.sp, color = QingJiGreenDark, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp))
                         }
                         Box(
-                            modifier = Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
                                 .background(QingJiGreen).clickable { attemptSave() },
                             contentAlignment = Alignment.Center
                         ) {
