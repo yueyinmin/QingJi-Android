@@ -427,11 +427,37 @@ object AiActionCardGenerator {
     }
 
     private fun isTrainingIntent(q: String): Boolean =
-        Regex("训练|练|运动|健身|深蹲|卧推|硬拉|提踵|划船|高位下拉|面拉|弯举|有氧|跑步").containsMatchIn(q)
+        Regex("训练|练|运动|健身|深蹲|卧推|硬拉|提踵|划船|高位下拉|面拉|弯举|有氧|跑步|慢跑|骑行|游泳|快走|走路|步行").containsMatchIn(q)
 
     private fun isFoodIntent(q: String): Boolean =
         Regex("吃|食物|饮食|餐|热量|卡路里|营养|记一笔").containsMatchIn(q)
 
+
+    /** 有氧动作名：这些绝不能套力量组次（跑步 3 组×10 次就是这么来的）。 */
+    private val CARDIO_NAMES = setOf("跑步", "慢跑", "骑行", "游泳", "快走", "走路", "步行")
+
+    /** 从用户原话解析总时长（分钟）；原话没说再看 AI 回答里的时长。 */
+    private fun durationMinutesFor(question: String, answer: String): Int {
+        fun parse(text: String): Int? {
+            Regex("(\\d+(?:\\.\\d+)?)\\s*(?:个)?小时(?:\\s*(\\d+)\\s*分钟)?").find(text)?.let { m ->
+                val h = m.groupValues[1].toDoubleOrNull() ?: return@let
+                val extra = m.groupValues[2].toIntOrNull() ?: 0
+                return (h * 60).toInt() + extra
+            }
+            chineseHoursToMinutes(text)?.let { return it }
+            val cn = mapOf("一" to 1, "二" to 2, "两" to 2, "三" to 3, "四" to 4, "五" to 5,
+                "六" to 6, "七" to 7, "八" to 8, "九" to 9, "十" to 10)
+            Regex("([一二两三四五六七八九十])个?小时").find(text)?.let { m ->
+                cn[m.groupValues[1]]?.let { return it * 60 }
+            }
+            if (text.contains("半小时")) return 30
+            Regex("(\\d+)\\s*分钟").find(text)?.let { m ->
+                m.groupValues[1].toIntOrNull()?.let { return it }
+            }
+            return null
+        }
+        return (parse(question) ?: parse(answer) ?: 0).coerceIn(0, 24 * 60)
+    }
 
     fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
@@ -440,11 +466,15 @@ object AiActionCardGenerator {
         if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
         val source = "$question\n$answer\n$contextAnswer"
         val names = Regex(
-            "高位下拉|坐姿绳索划船|面拉|锤式弯举|杠铃深蹲|哑铃罗马尼亚硬拉|腿举|提踵|深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|骑行|游泳"
+            "高位下拉|坐姿绳索划船|面拉|锤式弯举|杠铃深蹲|哑铃罗马尼亚硬拉|腿举|提踵|深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|慢跑|骑行|游泳|快走|走路|步行"
         ).findAll(source).map { it.value }.distinct().take(8).toList()
         if (names.isEmpty()) return null
+        val cardioNames = names.filter { it in CARDIO_NAMES }
+        val strengthNames = names.filter { it !in CARDIO_NAMES }
+        val durationMinutes = durationMinutesFor(question, answer)
         val items = org.json.JSONArray()
-        names.forEachIndexed { index, name ->
+        var order = 0
+        strengthNames.forEach { name ->
             val sets = (1..3).map {
                 WorkoutSet(reps = 10, completed = true, targetReps = 10)
             }
@@ -452,24 +482,54 @@ object AiActionCardGenerator {
                 itemId = java.util.UUID.randomUUID().toString(),
                 exerciseUuid = "",
                 name = name,
-                order = index,
+                order = order++,
                 sets = sets
             )
             items.put(WorkoutItem.toJson(item))
         }
+        if (cardioNames.isNotEmpty()) {
+            // 多种有氧只说总时长时合成一条混合有氧，不编造各自分钟数；
+            // 纯有氧整场时长就是有氧时长；力量+有氧混合时有氧时长先记总时长，
+            // 卡面明示可改，避免有氧时长为 0 被今日运动统计过滤掉。
+            val item = WorkoutItem.Cardio(
+                itemId = java.util.UUID.randomUUID().toString(),
+                exerciseUuid = "",
+                name = cardioNames.joinToString("+"),
+                order = order++,
+                durationSec = durationMinutes * 60L,
+                note = if (cardioNames.size > 1) "混合有氧，总时长按你说的记" else ""
+            )
+            items.put(WorkoutItem.toJson(item))
+        }
+        val pureCardio = strengthNames.isEmpty()
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
-            .put("durationMinutes", 0)
-            .put("note", "根据上一轮训练计划预填；实际重量与次数请确认。")
+            .put("durationMinutes", durationMinutes)
+            .put(
+                "note",
+                if (pureCardio) "AI 管家记录的有氧运动；时长按你说的记，确认前可改。"
+                else "根据上一轮训练计划预填；实际重量与次数请确认。"
+            )
             .put("weightKg", 0.0)
             .put("items", items)
             .toString()
+        val summaryParts = mutableListOf<String>()
+        if (cardioNames.isNotEmpty()) {
+            summaryParts += if (durationMinutes > 0) {
+                "有氧：${cardioNames.joinToString("+")}约 $durationMinutes 分钟"
+            } else {
+                "有氧：${cardioNames.joinToString("+")}，没说时长，确认前请补上分钟数"
+            }
+        }
+        if (strengthNames.isNotEmpty()) {
+            summaryParts += "力量：${strengthNames.joinToString("、")}，目标 3 组 × 10 次，重量未填"
+        }
         return Generated(
             payload = AiActionCardPayload(
                 actionType = "TRAINING_RECORD_CREATE",
                 proposalId = "",
-                title = "计入${dateLabel(question)}训练记录",
-                summary = "动作：${names.joinToString("、")}。目标 3 组 × 10 次，重量未填；确认前请按实际完成情况修改。",
+                title = if (pureCardio) "计入${dateLabel(question)}运动记录" else "计入${dateLabel(question)}训练记录",
+                summary = summaryParts.joinToString("；") + "。确认后计入今日运动，数字都可改。",
                 status = "PENDING",
                 payloadJson = JSONObject().put("exercises", org.json.JSONArray().also { arr -> names.forEach { arr.put(it) } }).toString()
             ),
@@ -477,7 +537,7 @@ object AiActionCardGenerator {
             targetTable = "workout_session",
             targetRecordId = "training-record",
             afterJson = after,
-            reason = "用户明确表示已完成训练；按上一轮计划预填动作，实际重量不得用计划目标 0kg 代替。"
+            reason = "用户明确表示已完成运动；有氧按时长生成有氧项目、力量按组次预填，实际值不得用计划目标代替。"
         )
     }
 

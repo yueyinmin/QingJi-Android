@@ -6,6 +6,7 @@ import com.qingji.app.data.repository.TrainingRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.WorkoutItem
 import com.qingji.app.data.local.entity.WorkoutSession
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -31,12 +32,26 @@ class TrainingRecordCreateProposalExecutor(
             createdAt = System.currentTimeMillis()
         )
         val strength = items.filter { it !is WorkoutItem.Cardio }
-        val cardio = items.filter { it is WorkoutItem.Cardio }.map { it as WorkoutItem.Cardio }
+        // 候选卡不带体重（weightKg=0）时用档案结算体重；以前直接传 0，
+        // saveUnifiedSession 跳过全部热量结算、不写账本，今日运动消耗纹丝不动。
+        val weightKg = o.optDouble("weightKg", 0.0).takeIf { it > 0.0 }
+            ?: repo.observeSettleWeight().first()
+        // 有氧热量要在保存前按 MET×体重×时长算好，账本汇总只认已确认的 calculatedKcal。
+        val mets = repo.health().typeMetDefaults()
+        val cardio = items.filterIsInstance<WorkoutItem.Cardio>().map { item ->
+            if (item.calculatedKcal > 0.0) item else com.qingji.app.domain.TrainingItemMapper.withCardioKcal(
+                item = item,
+                entity = null,
+                metDefaults = mets,
+                weightKg = weightKg,
+                sessionDurationSec = session.durationMinutes * 60L
+            )
+        }
         repo.saveUnifiedSession(
             session = session,
             items = strength,
             cardio = cardio,
-            settleWeightKg = o.optDouble("weightKg", 0.0)
+            settleWeightKg = weightKg
         )
         return true
     }

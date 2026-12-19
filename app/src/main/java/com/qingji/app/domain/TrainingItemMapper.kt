@@ -221,7 +221,19 @@ object TrainingItemMapper {
         val slug = entity?.slug?.takeIf { it.isNotBlank() }
         val activityType = slug?.takeIf { metDefaults.containsKey(it) }
             ?: AerobicLibrary.activityTypeForSlug(slug)
+        // AI 生成的有氧项目没有动作 uuid，按名字映射类型 MET（跑步不能按力量 5.0 算）；
+        // 混合名如「跑步+走路」取第一个命中的主要项目，估算值确认前可改。
+        val nameType = when {
+            item.name.contains("慢跑") -> "jogging"
+            item.name.contains("跑步") -> "running"
+            item.name.contains("快走") -> "walking_brisk"
+            item.name.contains("走路") || item.name.contains("步行") -> "walking_stroll"
+            item.name.contains("骑行") || item.name.contains("骑车") -> "cycling"
+            item.name.contains("游泳") -> "swimming"
+            else -> null
+        }
         val resolvedType = activityType?.takeIf { metDefaults.containsKey(it) }
+            ?: nameType?.takeIf { metDefaults.containsKey(it) }
             ?: "strength_moderate".takeIf { metDefaults.containsKey(it) }
             ?: return item.copy(calculatedKcal = 0.0, calculationMethod = "", calculationVersion = "", weightSnapshot = null)
         if (item.durationSec <= 0L || weightKg <= 0.0) {

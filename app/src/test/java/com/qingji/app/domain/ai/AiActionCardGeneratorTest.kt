@@ -107,6 +107,43 @@ class AiActionCardGeneratorTest {
     }
 
     @Test
+    fun runningAndWalkingIsCardioWithDurationNotStrengthSets() {
+        // 真机反馈：跑步被记成力量 3 组×10 次、时长 0，今日运动不计入。
+        val generated = AiActionCardGenerator.generate(
+            "我今天训练了一个小时，主要是跑步，然后走路",
+            "给你生成一张运动记录候选卡，混合有氧记 60 分钟"
+        )!!
+        assertEquals("TRAINING_RECORD_CREATE", generated.proposalType)
+        assertTrue(generated.payload.title.contains("运动记录"))
+        assertTrue(generated.payload.summary.contains("有氧"))
+        assertTrue(generated.payload.summary.contains("60 分钟"))
+        assertTrue(!generated.payload.summary.contains("3 组"))
+        val after = org.json.JSONObject(generated.afterJson)
+        assertEquals(60, after.getInt("durationMinutes"))
+        val items = after.getJSONArray("items")
+        assertEquals(1, items.length())
+        val item = com.qingji.app.domain.WorkoutItem.fromJson(items.getString(0))
+        assertTrue(item is com.qingji.app.domain.WorkoutItem.Cardio)
+        item as com.qingji.app.domain.WorkoutItem.Cardio
+        assertEquals("跑步+走路", item.name)
+        assertEquals(3600L, item.durationSec)
+    }
+
+    @Test
+    fun pureRunningMinutesParsed() {
+        val generated = AiActionCardGenerator.generate(
+            "我刚跑步了 30 分钟，帮我记一下",
+            "好的"
+        )!!
+        val after = org.json.JSONObject(generated.afterJson)
+        assertEquals(30, after.getInt("durationMinutes"))
+        val item = com.qingji.app.domain.WorkoutItem.fromJson(
+            after.getJSONArray("items").getString(0)
+        )
+        assertTrue(item is com.qingji.app.domain.WorkoutItem.Cardio)
+    }
+
+    @Test
     fun eveningMealIsDinnerNotLunch() {
         val generated = AiActionCardGenerator.generate(
             "昨天晚上吃了牛肉面，帮我记下来",
