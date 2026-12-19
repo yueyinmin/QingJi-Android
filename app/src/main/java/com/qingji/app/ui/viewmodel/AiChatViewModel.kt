@@ -33,6 +33,11 @@ import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.data.prefs.NudgePrefs
+import com.qingji.app.data.prefs.PersonaPrefs
+import com.qingji.app.domain.ai.persona.PersonaDefinition
+import com.qingji.app.domain.ai.persona.PersonaPromptComposer
+import com.qingji.app.domain.ai.persona.PersonaRegistry
+import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.data.repository.HealthRepository
@@ -269,13 +274,25 @@ class AiChatViewModel private constructor(
         }
         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
         refreshProposals()
+        if (usesRealStore) {
+            viewModelScope.launch {
+                PersonaPrefs.observe(getApplication()).collect { prefs ->
+                    _uiState.update { it.copy(customPersonas = prefs.customs) }
+                }
+            }
+        }
         viewModelScope.launch {
             store.observeConversations().collect { conversations ->
                 _uiState.update { state ->
                     val activeId = state.activeConversationId
                         ?.takeIf { id -> conversations.any { it.id == id } }
                         ?: conversations.firstOrNull()?.id
-                    state.copy(conversations = conversations, activeConversationId = activeId)
+                    val activePersona = conversations.firstOrNull { it.id == activeId }?.persona
+                    state.copy(
+                        conversations = conversations,
+                        activeConversationId = activeId,
+                        persona = activePersona ?: state.persona
+                    )
                 }
                 val activeId = _uiState.value.activeConversationId
                 if (activeId != null && messagesJob == null) observeMessages(activeId)
@@ -792,6 +809,89 @@ class AiChatViewModel private constructor(
         }
     }
 
+    /** v1.5.4 切换人格：更新当前会话快照 + 设为默认；历史消息身份不变。 */
+    fun selectPersona(definition: PersonaDefinition) {
+        val snapshot = PersonaSnapshot.of(definition)
+        _uiState.update { it.copy(persona = snapshot, error = null) }
+        val conversationId = _uiState.value.activeConversationId
+        viewModelScope.launch {
+            if (conversationId != null) {
+                runCatching { store.updateConversationPersona(conversationId, snapshot) }
+            }
+            if (usesRealStore) {
+                runCatching { PersonaPrefs.setDefault(getApplication(), definition.id) }
+            }
+        }
+    }
+
+    /**
+     * 保存自定义人物（名字 + 整段人设 + 可选图片 Base64）。
+     * 图片已由页面走压缩链路，落 filesDir/persona_images；保存后立即切到该人物。
+     */
+    fun saveCustomPersona(
+        existingId: String?,
+        name: String,
+        prompt: String,
+        imageBase64: String?
+    ) {
+        val problem = PersonaRegistry.validateCustom(name, prompt)
+        if (problem != null) {
+            _uiState.update { it.copy(error = problem) }
+            return
+        }
+        val existing = _uiState.value.customPersonas.firstOrNull { it.id == existingId }
+        val id = existing?.id ?: "custom-${UUID.randomUUID()}"
+        var imagePath = existing?.imagePath.orEmpty()
+        if (!imageBase64.isNullOrBlank()) {
+            imagePath = runCatching {
+                val dir = java.io.File(
+                    getApplication<Application>().filesDir,
+                    com.qingji.app.data.local.PhotoDirs.PERSONA_DIR
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val file = java.io.File(dir, "$id.jpg")
+                file.writeBytes(android.util.Base64.decode(imageBase64, android.util.Base64.NO_WRAP))
+                file.absolutePath
+            }.getOrElse {
+                com.qingji.app.util.AppErrorLog.record("AI管家/自定义人物图片", it.message, it)
+                imagePath
+            }
+        }
+        val definition = PersonaDefinition(
+            id = id, name = name.trim(), label = "自定义",
+            description = "用户自定义人物", styleRules = "", example = "",
+            custom = true, imagePath = imagePath, customPrompt = prompt.trim()
+        )
+        _uiState.update { state ->
+            val customs = state.customPersonas.filter { it.id != id } + definition
+            state.copy(customPersonas = customs)
+        }
+        if (usesRealStore) {
+            viewModelScope.launch {
+                runCatching { PersonaPrefs.saveCustom(getApplication(), definition) }
+                    .onFailure {
+                        com.qingji.app.util.AppErrorLog.record("AI管家/自定义人物保存", it.message, it)
+                    }
+            }
+        }
+        selectPersona(definition)
+    }
+
+    /** 删除自定义人物：图片文件一并删；当前正用它则切回默认大肥鱼。 */
+    fun deleteCustomPersona(id: String) {
+        val target = _uiState.value.customPersonas.firstOrNull { it.id == id }
+        _uiState.update { it.copy(customPersonas = it.customPersonas.filter { c -> c.id != id }) }
+        if (target != null && target.imagePath.isNotBlank() &&
+            com.qingji.app.data.local.PhotoDirs.isAllowedImagePath(getApplication<Application>(), target.imagePath)
+        ) {
+            runCatching { java.io.File(target.imagePath).takeIf { it.exists() }?.delete() }
+        }
+        if (usesRealStore) {
+            viewModelScope.launch { runCatching { PersonaPrefs.deleteCustom(getApplication(), id) } }
+        }
+        if (_uiState.value.persona.personaId == id) selectPersona(PersonaRegistry.default)
+    }
+
     fun setContext(context: String) {
         if (context.isBlank()) return
         val reviewQuestion = com.qingji.app.domain.ai.AiAnalysisLauncher.questionFor(context, clock())
@@ -818,7 +918,7 @@ class AiChatViewModel private constructor(
             val currentActive = candidates.firstOrNull { it.id == _uiState.value.activeConversationId }
             if (currentActive != null && currentActive.entryPage == context) return@launch
             val target = candidates.firstOrNull { it.entryPage == context }
-                ?: store.createConversation(context)
+                ?: store.createConversation(context, _uiState.value.persona)
             selectConversationInternal(target.id)
         }
     }
@@ -843,7 +943,7 @@ class AiChatViewModel private constructor(
 
     fun newConversation() {
         viewModelScope.launch {
-            val created = store.createConversation(_uiState.value.context)
+            val created = store.createConversation(_uiState.value.context, _uiState.value.persona)
             selectConversationInternal(created.id)
         }
     }
@@ -868,7 +968,7 @@ class AiChatViewModel private constructor(
                 val next = _uiState.value.conversations.firstOrNull { it.id != id }
                 if (next != null) selectConversationInternal(next.id)
                 else {
-                    val created = store.createConversation(_uiState.value.context)
+                    val created = store.createConversation(_uiState.value.context, _uiState.value.persona)
                     selectConversationInternal(created.id)
                 }
             }
@@ -887,7 +987,7 @@ class AiChatViewModel private constructor(
                 val next = _uiState.value.conversations.firstOrNull { it.id !in ids }
                 if (next != null) selectConversationInternal(next.id)
                 else {
-                    val created = store.createConversation(_uiState.value.context)
+                    val created = store.createConversation(_uiState.value.context, _uiState.value.persona)
                     selectConversationInternal(created.id)
                 }
             }
@@ -1528,7 +1628,10 @@ class AiChatViewModel private constructor(
             allowedToolNames = allowedTools,
             intent = intent,
             history = compacted.recent,
-            historySummary = compacted.summary
+            historySummary = compacted.summary,
+            personaPrompt = PersonaPromptComposer.compose(
+                _uiState.value.persona.toDefinition()
+            )
         )
     }
 
@@ -1556,8 +1659,10 @@ class AiChatViewModel private constructor(
     private fun selectConversationInternal(id: String) {
         messageLimit = 100
         consecutiveTruncations = 0
+        val persona = _uiState.value.conversations.firstOrNull { it.id == id }?.persona
         _uiState.update {
             it.copy(
+                persona = persona ?: it.persona,
                 activeConversationId = id,
                 pendingMessage = null,
                 error = null,

@@ -63,6 +63,9 @@ import com.qingji.app.ui.screen.aichat.ChatMessageList
 import com.qingji.app.ui.screen.aichat.ChatMoreSheet
 import com.qingji.app.ui.screen.aichat.ChatScrollPolicy
 import com.qingji.app.ui.screen.aichat.ConversationListSheet
+import com.qingji.app.ui.screen.aichat.CustomPersonaEditorDialog
+import com.qingji.app.ui.screen.aichat.PersonaHeader
+import com.qingji.app.ui.screen.aichat.PersonaPickerSheet
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -103,6 +106,11 @@ fun AiChatScreen(
     val listState = rememberLazyListState()
 
     var showConversations by remember { mutableStateOf(false) }
+    var showPersonaPicker by remember { mutableStateOf(false) }
+    var editingCustom by remember { mutableStateOf<com.qingji.app.domain.ai.persona.PersonaDefinition?>(null) }
+    var showCustomEditor by remember { mutableStateOf(false) }
+    var personaImageBase64 by remember { mutableStateOf<String?>(null) }
+    var personaImagePreviewPath by remember { mutableStateOf("") }
     var showMore by remember { mutableStateOf(false) }
     // V6.1：任务记录清理确认框
     var showClearTasks by remember { mutableStateOf(false) }
@@ -131,6 +139,29 @@ fun AiChatScreen(
             ImageRecorder.compressToBase64(appContext, uri, archive = false).fold(
                 onSuccess = { vm.attachImage(it.base64, "image/jpeg") },
                 onFailure = { com.qingji.app.util.AppErrorLog.record("AI管家/图片读取", it.message, it); vm.onInputChange(sNow("图片读取失败，请换一张")) }
+            )
+        }
+    }
+
+    val pickPersonaImage = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pickScope.launch {
+            ImageRecorder.compressToBase64(appContext, uri, archive = false).fold(
+                onSuccess = { compressed ->
+                    personaImageBase64 = compressed.base64
+                    personaImagePreviewPath = runCatching {
+                        val file = java.io.File(appContext.cacheDir, "persona_preview.jpg")
+                        file.writeBytes(
+                            android.util.Base64.decode(compressed.base64, android.util.Base64.NO_WRAP)
+                        )
+                        file.absolutePath
+                    }.getOrDefault("")
+                },
+                onFailure = {
+                    com.qingji.app.util.AppErrorLog.record("AI管家/人物图片读取", it.message, it)
+                }
             )
         }
     }
@@ -360,6 +391,11 @@ fun AiChatScreen(
             onOpenMore = { showMore = true }
         )
 
+        PersonaHeader(
+            persona = state.persona,
+            onClick = { if (!state.isRunning) showPersonaPicker = true }
+        )
+
         // Muse 式悬浮底栏：消息区铺满，输入区悬浮底部可遮挡其下内容；
         // 列表底部留白等于底栏实测高度，滚到底最后一条完整可见、不截断。
         var bottomBarHeight by remember { mutableStateOf(0.dp) }
@@ -582,6 +618,51 @@ fun AiChatScreen(
             }
         }
         }
+    }
+
+    if (showPersonaPicker) {
+        PersonaPickerSheet(
+            currentId = state.persona.personaId,
+            customs = state.customPersonas,
+            onSelect = { definition ->
+                vm.selectPersona(definition)
+                showPersonaPicker = false
+            },
+            onAddCustom = {
+                editingCustom = null
+                personaImageBase64 = null
+                personaImagePreviewPath = ""
+                showPersonaPicker = false
+                showCustomEditor = true
+            },
+            onEditCustom = { definition ->
+                editingCustom = definition
+                personaImageBase64 = null
+                personaImagePreviewPath = ""
+                showPersonaPicker = false
+                showCustomEditor = true
+            },
+            onDismiss = { showPersonaPicker = false }
+        )
+    }
+
+    if (showCustomEditor) {
+        CustomPersonaEditorDialog(
+            existing = editingCustom,
+            pickedImagePath = personaImagePreviewPath,
+            onPickImage = { pickPersonaImage.launch("image/*") },
+            onSave = { name, prompt ->
+                vm.saveCustomPersona(editingCustom?.id, name, prompt, personaImageBase64)
+                showCustomEditor = false
+            },
+            onDelete = editingCustom?.let { target ->
+                {
+                    vm.deleteCustomPersona(target.id)
+                    showCustomEditor = false
+                }
+            },
+            onDismiss = { showCustomEditor = false }
+        )
     }
 
     if (showMore) {

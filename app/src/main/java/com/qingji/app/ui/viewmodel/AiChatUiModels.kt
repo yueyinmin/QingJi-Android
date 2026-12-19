@@ -78,6 +78,11 @@ data class AiChatUiState(
      * 界面提醒用户开新对话窗口（一键新建），不静默失败。
      */
     val showNewConversationHint: Boolean = false,
+    /** v1.5.4 当前会话人格快照（顶部大图与提示词共用同一份）。 */
+    val persona: com.qingji.app.domain.ai.persona.PersonaSnapshot =
+        com.qingji.app.domain.ai.persona.PersonaSnapshot(),
+    /** v1.5.4 用户自定义人物列表。 */
+    val customPersonas: List<com.qingji.app.domain.ai.persona.PersonaDefinition> = emptyList(),
     val error: String? = null
 ) {
     val messages: List<ChatMessageUi>

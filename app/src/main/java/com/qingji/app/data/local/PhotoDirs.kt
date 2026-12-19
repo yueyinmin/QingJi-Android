@@ -26,6 +26,8 @@ object PhotoDirs {
     const val CHAT_IMAGES_DIR = "chat_images"
     /** AI 识别任务上传级图（1024，任务专属，终结清理）。 */
     const val RECOGNITION_DIR = "recognition"
+    /** v1.5.4 自定义人格人物图。 */
+    const val PERSONA_DIR = "persona_images"
 
     /**
      * 恢复出厂要整目录重建的图片目录清单，沿用 deleteRecursively() + mkdirs() 写法。
@@ -39,7 +41,8 @@ object PhotoDirs {
             File(context.filesDir, FOOD_GROUP_DIR),
             // A2：聊天附件图也是用户数据，恢复出厂必须一起清
             File(context.filesDir, CHAT_IMAGES_DIR),
-            File(context.filesDir, RECOGNITION_DIR)
+            File(context.filesDir, RECOGNITION_DIR),
+            File(context.filesDir, PERSONA_DIR)
         )
         if (includeProgress) dirs.add(File(context.filesDir, PROGRESS_DIR))
         dirs.forEach { dir ->
@@ -60,6 +63,7 @@ object PhotoDirs {
         File(context.filesDir, FOOD_GROUP_DIR),
         File(context.filesDir, CHAT_IMAGES_DIR),
         File(context.filesDir, RECOGNITION_DIR),
+        File(context.filesDir, PERSONA_DIR),
         File(context.cacheDir, IMAGES_DIR)
     )
 
