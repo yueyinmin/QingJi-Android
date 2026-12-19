@@ -72,7 +72,7 @@ class DiaryCalendarOrderTest {
         assertTrue("A版emoji月历传dateEmojis且无五色图例",
             mood.contains("dateEmojis = dateEmojis") && !mood.contains("MoodLegend"))
         assertTrue("紧凑5快捷加更多12emoji点选即存无重复保存按钮",
-            mood.contains("quickMoods") && mood.contains("MOOD_CHOICES.chunked(3)") && !mood.contains("已记下今天心情"))
+            mood.contains("quickMoods") && mood.contains("MOOD_CHOICES.chunked(com.qingji.app.ui.components.adaptiveColumns") && !mood.contains("已记下今天心情"))
         assertTrue("双Tab顶部同为整宽主按钮同高，日历同Y开始不上下跳",
             training.contains("DiaryPrimaryButton(s(\"开始训练\"), onStartTraining)") &&
                 mood.contains("DiaryPrimaryButton(s(\"写一篇日记\"))") &&

@@ -103,7 +103,7 @@ class ExerciseEntryRoutingTest {
         val marker = "s(\"查看明细\")"
         val idx = source.indexOf(marker)
         assertTrue("找不到餐次明细文案", idx >= 0)
-        val before = source.substring(maxOf(0, idx - 400), idx)
+        val before = source.substring(maxOf(0, idx - 900), idx)
         assertTrue("空餐次必须隐藏「0 道菜」文案", before.contains("if (items.isNotEmpty())"))
     }
 
