@@ -135,7 +135,8 @@ class RecognitionTaskFilesTest {
         assertFalse(sheet.contains("特殊说明（可选）"))
         assertFalse(sheet.contains("补充一句（可选）"))
         // A 版：确认只剩底部固定保存，取消/删除收进右上角菜单，旧结果只读
-        assertTrue(taskScreen.contains("全部保存（"))
+        assertTrue(taskScreen.contains("s(\"全部保存\")"))
+        assertFalse(taskScreen.contains("全部保存（"))
         assertFalse(taskScreen.contains("确认记录"))
         assertTrue(taskScreen.contains("AppDropdownMenu"))
         assertTrue(taskScreen.contains("enabled = !running"))

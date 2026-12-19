@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -541,7 +542,8 @@ fun RecognitionTaskScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = s("共 ") +
+                            // 条数记左侧，按钮只留四字不换行（mulin 2026-12-19）
+                            text = s("共 ") + items.size.toString() + s(" 条 · ") +
                                 items.sumOf { it.kcal.toDoubleOrNull() ?: 0.0 }
                                     .toInt().toString() + s(" 千卡"),
                             fontSize = 15.sp,
@@ -568,10 +570,10 @@ fun RecognitionTaskScreen(
                     }
                     Spacer(Modifier.size(12.dp))
                     PrimaryButton(
-                        text = s("全部保存（") + items.size.toString() + s(" 条）"),
+                        text = s("全部保存"),
                         enabled = !running && verdict.canSave,
                         onClick = { vm.confirmAll() },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.width(132.dp)
                     )
                 }
             }

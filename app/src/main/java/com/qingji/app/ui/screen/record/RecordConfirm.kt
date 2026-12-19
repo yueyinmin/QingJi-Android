@@ -1028,11 +1028,25 @@ fun ConfirmSaveBar(
     hint: String = sNow("保存后自动回到首页，数据只存本机")
 ) {
     val verdict = items.verdict()
-    PrimaryButton(
-        text = if (verdict.canSave) s("全部保存（") + (items.size).toString() + s(" 条）") else s("请先核对标红的数据"),
-        enabled = items.isNotEmpty() && verdict.canSave,
-        onClick = onSave
-    )
+    // 与识别任务页同口径：条数和千卡记左侧，按钮缩小只留「全部保存」四字不换行；
+    // 数据不自洽时按钮禁用，原因仍写在下方红字
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = s("共 ") + items.size.toString() + s(" 条 · ") +
+                items.sumOf { it.kcal.toDoubleOrNull() ?: 0.0 }.toInt().toString() + s(" 千卡"),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(12.dp))
+        PrimaryButton(
+            text = s("全部保存"),
+            enabled = items.isNotEmpty() && verdict.canSave,
+            onClick = onSave,
+            modifier = Modifier.width(132.dp)
+        )
+    }
     if (!verdict.canSave && items.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
         Text(text = verdict.summary, fontSize = 11.sp, color = DangerRed)
