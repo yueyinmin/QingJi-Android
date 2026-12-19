@@ -282,7 +282,6 @@ fun DiaryEditScreen(
                                     id = diaryId,           // 0 = 新增；非 0 = 覆盖同一行
                                     date = date,
                                     rating = rating,
-                                mood = mood,
                                     mood = mood,
                                     content = content.trim(),
                                     imagePaths = imagePaths.joinToString(","),
@@ -456,6 +455,7 @@ fun DiaryEditScreen(
                                 id = diaryId,           // 0 = 新增；非 0 = 覆盖同一行
                                 date = date,
                                 rating = rating,
+                                mood = mood,
                                 content = content.trim(),
                                 imagePaths = imagePaths.joinToString(","),
                                 weightKg = if (includeWeight) weightValue else null,
