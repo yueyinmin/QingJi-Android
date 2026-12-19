@@ -148,11 +148,12 @@ fun SleepScreen(
         if (initialDate != null) vm.openDate(initialDate)
     }
     LaunchedEffect(night, initialDate, autoOpenEdit) {
+        val currentNight = night
         if (autoOpenEdit && !autoOpened && initialDate != null &&
-            night != null && night.date == initialDate
+            currentNight != null && currentNight.date == initialDate
         ) {
             autoOpened = true
-            openEdit(night)
+            openEdit(currentNight)
         }
     }
 
