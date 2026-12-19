@@ -38,6 +38,8 @@ import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaPromptComposer
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.domain.ai.persona.PersonaStyleProfile
+import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.data.remote.ai.AiError
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.data.repository.HealthRepository
@@ -277,7 +279,7 @@ class AiChatViewModel private constructor(
         if (usesRealStore) {
             viewModelScope.launch {
                 PersonaPrefs.observe(getApplication()).collect { prefs ->
-                    _uiState.update { it.copy(customPersonas = prefs.customs) }
+                    _uiState.update { it.copy(customPersonas = prefs.customs, personaStyles = prefs.styleByPersona) }
                 }
             }
         }
@@ -824,6 +826,36 @@ class AiChatViewModel private constructor(
         }
     }
 
+    /** 当前人格的风格滑杆值（用户调过的优先，否则出厂默认）。 */
+    fun currentPersonaStyle(): PersonaStyleSettings {
+        val id = _uiState.value.persona.personaId
+        return _uiState.value.personaStyles[id] ?: PersonaRegistry.defaultStyleFor(id)
+    }
+
+    /**
+     * v1.5.4 风格滑杆细调：只改当前人格那一份，乐观更新、当前会话下一条消息立刻生效，
+     * 历史消息不动；落盘到 qingji_persona，不升 Room。
+     */
+    fun updatePersonaStyle(settings: PersonaStyleSettings) {
+        val id = _uiState.value.persona.personaId
+        if (id.isBlank()) return
+        val normalized = settings.normalized()
+        _uiState.update { it.copy(personaStyles = it.personaStyles + (id to normalized)) }
+        if (usesRealStore) {
+            viewModelScope.launch {
+                runCatching { PersonaPrefs.setStyle(getApplication(), id, normalized) }
+                    .onFailure {
+                        com.qingji.app.util.AppErrorLog.record("AI管家/风格滑杆保存", it.message, it)
+                    }
+            }
+        }
+    }
+
+    /** B 版快捷档：温和 / 均衡 / 犀利，一点五维全变，之后仍可细调。 */
+    fun applyPersonaStyleProfile(profile: PersonaStyleProfile) {
+        updatePersonaStyle(profile.settings)
+    }
+
     /**
      * 保存自定义人物（名字 + 整段人设 + 可选图片 Base64）。
      * 图片已由页面走压缩链路，落 filesDir/persona_images；保存后立即切到该人物。
@@ -880,7 +912,7 @@ class AiChatViewModel private constructor(
     /** 删除自定义人物：图片文件一并删；当前正用它则切回默认大肥鱼。 */
     fun deleteCustomPersona(id: String) {
         val target = _uiState.value.customPersonas.firstOrNull { it.id == id }
-        _uiState.update { it.copy(customPersonas = it.customPersonas.filter { c -> c.id != id }) }
+        _uiState.update { it.copy(customPersonas = it.customPersonas.filter { c -> c.id != id }, personaStyles = it.personaStyles - id) }
         if (target != null && target.imagePath.isNotBlank() &&
             com.qingji.app.data.local.PhotoDirs.isAllowedImagePath(getApplication<Application>(), target.imagePath)
         ) {
@@ -1630,7 +1662,8 @@ class AiChatViewModel private constructor(
             history = compacted.recent,
             historySummary = compacted.summary,
             personaPrompt = PersonaPromptComposer.compose(
-                _uiState.value.persona.toDefinition()
+                _uiState.value.persona.toDefinition(),
+                currentPersonaStyle()
             )
         )
     }

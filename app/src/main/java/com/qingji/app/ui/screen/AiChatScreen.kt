@@ -623,11 +623,15 @@ fun AiChatScreen(
     if (showPersonaPicker) {
         PersonaPickerSheet(
             currentId = state.persona.personaId,
+            currentName = state.persona.name,
             customs = state.customPersonas,
-            onSelect = { definition ->
-                vm.selectPersona(definition)
-                showPersonaPicker = false
-            },
+            style = state.personaStyles[state.persona.personaId]
+                ?: com.qingji.app.domain.ai.persona.PersonaRegistry
+                    .defaultStyleFor(state.persona.personaId),
+            // 选完人物不关抽屉：下面就是这个人物的风格滑杆，可顺手调；下滑/点外关闭。
+            onSelect = { definition -> vm.selectPersona(definition) },
+            onStyleChange = { vm.updatePersonaStyle(it) },
+            onStyleProfile = { vm.applyPersonaStyleProfile(it) },
             onAddCustom = {
                 editingCustom = null
                 personaImageBase64 = null

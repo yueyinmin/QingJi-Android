@@ -83,6 +83,8 @@ data class AiChatUiState(
         com.qingji.app.domain.ai.persona.PersonaSnapshot(),
     /** v1.5.4 用户自定义人物列表。 */
     val customPersonas: List<com.qingji.app.domain.ai.persona.PersonaDefinition> = emptyList(),
+    /** v1.5.4 风格滑杆：每个人格各一份，没调过的走出厂默认值。 */
+    val personaStyles: Map<String, com.qingji.app.domain.ai.persona.PersonaStyleSettings> = emptyMap(),
     val error: String? = null
 ) {
     val messages: List<ChatMessageUi>

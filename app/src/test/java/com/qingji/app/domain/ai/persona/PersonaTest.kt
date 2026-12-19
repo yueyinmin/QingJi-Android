@@ -43,4 +43,32 @@ class PersonaTest {
         assertTrue(PersonaRegistry.validateCustom("", "人设") != null)
         assertTrue(PersonaRegistry.validateCustom("小厨", "x".repeat(2001)) != null)
     }
+
+    @Test fun `风格滑杆每人格默认值与快捷档`() {
+        assertEquals(75, PersonaRegistry.defaultStyleFor("humorous").humor)
+        assertEquals(90, PersonaRegistry.defaultStyleFor("coach").directness)
+        assertEquals(90, PersonaRegistry.defaultStyleFor("gentle").warmth)
+        // 自定义/未知走均衡
+        assertEquals(PersonaStyleProfile.BALANCED.settings, PersonaRegistry.defaultStyleFor("custom-1"))
+        assertEquals(PersonaStyleProfile.SHARP, PersonaStyleProfile.SHARP.settings.matchingProfile())
+        assertEquals(null, PersonaStyleSettings(warmth = 61).matchingProfile())
+        // 越界钳制
+        val clamped = PersonaStyleSettings(warmth = 999, humor = -5).normalized()
+        assertEquals(100, clamped.warmth)
+        assertEquals(0, clamped.humor)
+    }
+
+    @Test fun `风格滑杆进提示词转三档且场景降强度优先`() {
+        val sharp = PersonaPromptComposer.compose(
+            PersonaRegistry.byId("coach")!!, PersonaStyleProfile.SHARP.settings
+        )
+        assertTrue(sharp.contains("直接高"))
+        assertTrue(sharp.contains("场景降强度优先于滑杆"))
+        assertTrue(sharp.contains("候选确认写入"))
+        val gentle = PersonaPromptComposer.compose(
+            PersonaRegistry.byId("gentle")!!, PersonaStyleProfile.GENTLE.settings
+        )
+        assertTrue(gentle.contains("温暖高"))
+        assertTrue(gentle.contains("直接低"))
+    }
 }

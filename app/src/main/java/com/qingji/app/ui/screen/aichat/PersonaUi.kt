@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +55,8 @@ import com.qingji.app.R
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.domain.ai.persona.PersonaStyleProfile
+import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
@@ -188,8 +192,12 @@ fun PersonaHeader(
 @Composable
 fun PersonaPickerSheet(
     currentId: String,
+    currentName: String,
     customs: List<PersonaDefinition>,
+    style: PersonaStyleSettings,
     onSelect: (PersonaDefinition) -> Unit,
+    onStyleChange: (PersonaStyleSettings) -> Unit,
+    onStyleProfile: (PersonaStyleProfile) -> Unit,
     onAddCustom: () -> Unit,
     onEditCustom: (PersonaDefinition) -> Unit,
     onDismiss: () -> Unit
@@ -199,7 +207,13 @@ fun PersonaPickerSheet(
         subtitle = s("只换说话风格，记录和确认规则不变"),
         onDismiss = onDismiss
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 12.dp)
+        ) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -235,6 +249,14 @@ fun PersonaPickerSheet(
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            PersonaStyleSection(
+                currentId = currentId,
+                currentName = currentName,
+                style = style,
+                onStyleChange = onStyleChange,
+                onStyleProfile = onStyleProfile
+            )
             Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
@@ -249,6 +271,104 @@ fun PersonaPickerSheet(
                 Text(s("+ 自定义人物（上传图片 + 写人设）"), fontSize = 13.sp, color = QingJiGreenDark)
             }
         }
+    }
+}
+
+/**
+ * v1.5.4 风格滑杆 B 版：温和/均衡/犀利快捷档一点全变，下面五根细调。
+ * 拖动时只改本地草稿，松手才落盘，避免每帧写 DataStore；改完当前会话立刻生效。
+ * 每个人格各记一份，标题带当前人物名避免调错人。
+ */
+@Composable
+private fun PersonaStyleSection(
+    currentId: String,
+    currentName: String,
+    style: PersonaStyleSettings,
+    onStyleChange: (PersonaStyleSettings) -> Unit,
+    onStyleProfile: (PersonaStyleProfile) -> Unit
+) {
+    var draft by remember(currentId, style) { mutableStateOf(style) }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                s("说话风格") + " · " + currentName,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                s("恢复默认"),
+                fontSize = 11.sp, color = QingJiGreenDark,
+                modifier = Modifier
+                    .clickable { onStyleChange(PersonaRegistry.defaultStyleFor(currentId)) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PersonaStyleProfile.entries.forEach { profile ->
+                val selected = draft.matchingProfile() == profile
+                Text(
+                    s(profile.label),
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) QingJiGreenDark else TextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) QingJiGreenLight else CardWhite)
+                        .then(
+                            if (selected) Modifier.border(1.dp, QingJiGreenDark, RoundedCornerShape(999.dp))
+                            else Modifier
+                        )
+                        .clickable { draft = profile.settings; onStyleProfile(profile) }
+                        .padding(horizontal = 18.dp, vertical = 7.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        StyleSliderRow(s("温暖"), draft.warmth, { draft = draft.copy(warmth = it) }) { onStyleChange(draft) }
+        StyleSliderRow(s("幽默"), draft.humor, { draft = draft.copy(humor = it) }) { onStyleChange(draft) }
+        StyleSliderRow(s("直接"), draft.directness, { draft = draft.copy(directness = it) }) { onStyleChange(draft) }
+        StyleSliderRow(s("主动"), draft.proactivity, { draft = draft.copy(proactivity = it) }) { onStyleChange(draft) }
+        StyleSliderRow(s("表达长度"), draft.verbosity, { draft = draft.copy(verbosity = it) }) { onStyleChange(draft) }
+        Text(
+            s("只改说话方式，不改记录、计算和确认规则；每个人物各记一份，改完立刻生效。"),
+            fontSize = 11.sp, color = TextSecondary, lineHeight = 15.sp
+        )
+    }
+}
+
+@Composable
+private fun StyleSliderRow(
+    label: String,
+    value: Int,
+    onDraftChange: (Int) -> Unit,
+    onFinished: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            label, fontSize = 13.sp, color = TextPrimary,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(64.dp)
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onDraftChange(it.toInt().coerceIn(0, 100)) },
+            onValueChangeFinished = onFinished,
+            valueRange = 0f..100f,
+            colors = SliderDefaults.colors(
+                thumbColor = QingJiGreenDark,
+                activeTrackColor = QingJiGreenDark
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            value.toString(), fontSize = 12.sp, color = TextSecondary,
+            maxLines = 1, modifier = Modifier.width(32.dp)
+        )
     }
 }
 

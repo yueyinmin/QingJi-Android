@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaRegistry
+import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -24,12 +25,18 @@ private val Context.personaDataStore: DataStore<Preferences> by preferencesDataS
 
 data class PersonaPrefsState(
     val defaultPersonaId: String = PersonaRegistry.DEFAULT_ID,
-    val customs: List<PersonaDefinition> = emptyList()
-)
+    val customs: List<PersonaDefinition> = emptyList(),
+    /** 风格滑杆：每个人格各一份，key 为 personaId；没存过的走出厂默认值。 */
+    val styleByPersona: Map<String, PersonaStyleSettings> = emptyMap()
+) {
+    fun styleFor(personaId: String): PersonaStyleSettings =
+        styleByPersona[personaId] ?: PersonaRegistry.defaultStyleFor(personaId)
+}
 
 object PersonaPrefs {
     private val KEY_DEFAULT = stringPreferencesKey("default_persona_id")
     private val KEY_CUSTOMS = stringPreferencesKey("custom_personas_json")
+    private val KEY_STYLES = stringPreferencesKey("style_settings_json")
 
     fun observe(context: Context): Flow<PersonaPrefsState> =
         context.personaDataStore.data
@@ -38,12 +45,22 @@ object PersonaPrefs {
                 PersonaPrefsState(
                     defaultPersonaId = prefs[KEY_DEFAULT]?.takeIf { it.isNotBlank() }
                         ?: PersonaRegistry.DEFAULT_ID,
-                    customs = parseCustoms(prefs[KEY_CUSTOMS])
+                    customs = parseCustoms(prefs[KEY_CUSTOMS]),
+                    styleByPersona = parseStyles(prefs[KEY_STYLES])
                 )
             }
 
     suspend fun setDefault(context: Context, personaId: String) {
         context.personaDataStore.edit { it[KEY_DEFAULT] = personaId }
+    }
+
+    suspend fun setStyle(context: Context, personaId: String, settings: PersonaStyleSettings) {
+        if (personaId.isBlank()) return
+        context.personaDataStore.edit { prefs ->
+            val current = parseStyles(prefs[KEY_STYLES]).toMutableMap()
+            current[personaId] = settings.normalized()
+            prefs[KEY_STYLES] = encodeStyles(current)
+        }
     }
 
     suspend fun saveCustom(context: Context, definition: PersonaDefinition) {
@@ -59,9 +76,43 @@ object PersonaPrefs {
         context.personaDataStore.edit { prefs ->
             val current = parseCustoms(prefs[KEY_CUSTOMS]).filter { it.id != id }
             prefs[KEY_CUSTOMS] = encodeCustoms(current)
+            prefs[KEY_STYLES] = encodeStyles(parseStyles(prefs[KEY_STYLES]) - id)
             if (prefs[KEY_DEFAULT] == id) prefs[KEY_DEFAULT] = PersonaRegistry.DEFAULT_ID
         }
     }
+
+    private fun parseStyles(raw: String?): Map<String, PersonaStyleSettings> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                root.keys().forEach { id ->
+                    val o = root.optJSONObject(id) ?: return@forEach
+                    if (id.isBlank()) return@forEach
+                    put(
+                        id, PersonaStyleSettings(
+                            warmth = o.optInt("warmth", 60),
+                            humor = o.optInt("humor", 50),
+                            directness = o.optInt("directness", 50),
+                            proactivity = o.optInt("proactivity", 50),
+                            verbosity = o.optInt("verbosity", 50)
+                        ).normalized()
+                    )
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeStyles(styles: Map<String, PersonaStyleSettings>): String =
+        JSONObject().apply {
+            styles.forEach { (id, s) ->
+                put(id, JSONObject().apply {
+                    put("warmth", s.warmth); put("humor", s.humor)
+                    put("directness", s.directness); put("proactivity", s.proactivity)
+                    put("verbosity", s.verbosity)
+                })
+            }
+        }.toString()
 
     private fun parseCustoms(raw: String?): List<PersonaDefinition> {
         if (raw.isNullOrBlank()) return emptyList()
