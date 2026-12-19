@@ -6,9 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PersonaTest {
-    @Test fun `七预设齐全且默认是鲸鱼大肥鱼幽默损友`() {
-        assertEquals(7, PersonaRegistry.presets.size)
-        assertEquals(7, PersonaRegistry.presets.map { it.id }.toSet().size)
+    @Test fun `八预设定名齐全且默认是鲸鱼大肥鱼幽默损友`() {
+        assertEquals(8, PersonaRegistry.presets.size)
+        assertEquals(8, PersonaRegistry.presets.map { it.id }.toSet().size)
+        assertEquals(
+            listOf("GPT", "grok", "克劳德", "千问", "大肥鱼", "kimi", "智谱", "哈基米"),
+            PersonaRegistry.presets.map { it.name }
+        )
+        assertEquals("撒娇陪伴", PersonaRegistry.byId("clingy")!!.label)
         assertEquals("humorous", PersonaRegistry.DEFAULT_ID)
         assertEquals("大肥鱼", PersonaRegistry.default.name)
         assertEquals("幽默损友", PersonaRegistry.default.label)
@@ -48,6 +53,7 @@ class PersonaTest {
         assertEquals(75, PersonaRegistry.defaultStyleFor("humorous").humor)
         assertEquals(90, PersonaRegistry.defaultStyleFor("coach").directness)
         assertEquals(90, PersonaRegistry.defaultStyleFor("gentle").warmth)
+        assertEquals(90, PersonaRegistry.defaultStyleFor("clingy").warmth)
         // 自定义/未知走均衡
         assertEquals(PersonaStyleProfile.BALANCED.settings, PersonaRegistry.defaultStyleFor("custom-1"))
         assertEquals(PersonaStyleProfile.SHARP, PersonaStyleProfile.SHARP.settings.matchingProfile())
@@ -70,5 +76,10 @@ class PersonaTest {
         )
         assertTrue(gentle.contains("温暖高"))
         assertTrue(gentle.contains("直接低"))
+        // 口语化与口癖：每个预设提示词都带说话方式，口癖偶尔用
+        assertTrue(gentle.contains("口语化"))
+        assertTrue(gentle.contains("必要时用数据说话"))
+        assertTrue(PersonaPromptComposer.compose(PersonaRegistry.byId("clingy")!!).contains("一起记嘛"))
+        assertTrue(PersonaPromptComposer.compose(PersonaRegistry.byId("tsundere")!!).contains("才不是担心你"))
     }
 }

@@ -75,6 +75,7 @@ fun personaDrawableRes(imageKey: String): Int = when (imageKey) {
     "strategist" -> R.drawable.persona_strategist
     "literary" -> R.drawable.persona_literary
     "coach" -> R.drawable.persona_coach
+    "clingy" -> R.drawable.persona_clingy
     else -> R.drawable.persona_humorous
 }
 
