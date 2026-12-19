@@ -87,6 +87,10 @@ fun QuickActionColumn(
     // 才能让最下面一颗露在 Dock 上方；经典款底栏由页面 innerPadding 让位，不加。
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
+    // 设置 → 首页布局 → 快捷按钮显示：逐颗勾选，被关掉的不画；
+    // 五颗全关时整列不占位（连底部让位一起去掉）。
+    val hidden = settings.quickActionHiddenIds
+    if (hidden.size >= com.qingji.app.data.prefs.QuickActionIds.ALL.size) return
     // v10：主人反馈「有点太高」——与 Dock 的间距从 12dp 收到 4dp
     val bottomGap = if (settings.floatingBottomBar) 98.dp else 0.dp
     Column(
@@ -95,7 +99,7 @@ fun QuickActionColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // 按功能固定配色，不跟主题开关变 —— 靠颜色区分功能
-            QuickActionButton(
+            if (com.qingji.app.data.prefs.QuickActionIds.WATER !in hidden) QuickActionButton(
                 icon = Icons.Outlined.WaterDrop,
                 color = MultiColor.QuickWater,
                 buttonSize = buttonSize,
@@ -103,7 +107,7 @@ fun QuickActionColumn(
                 label = com.qingji.app.ui.i18n.s("喝水"),
                 onClick = onWater
             )
-            QuickActionButton(
+            if (com.qingji.app.data.prefs.QuickActionIds.WEIGHT !in hidden) QuickActionButton(
                 icon = Icons.Outlined.MonitorWeight,
                 color = MultiColor.QuickWeight,
                 buttonSize = buttonSize,
@@ -111,7 +115,7 @@ fun QuickActionColumn(
                 label = com.qingji.app.ui.i18n.s("记体重"),
                 onClick = onWeight
             )
-            QuickActionButton(
+            if (com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY !in hidden) QuickActionButton(
                 icon = Icons.AutoMirrored.Outlined.MenuBook,
                 color = MultiColor.QuickBook,
                 buttonSize = buttonSize,
@@ -119,7 +123,7 @@ fun QuickActionColumn(
                 label = com.qingji.app.ui.i18n.s("食物库"),
                 onClick = onOpenFoodLibrary
             )
-            QuickActionButton(
+            if (com.qingji.app.data.prefs.QuickActionIds.PHOTO !in hidden) QuickActionButton(
                 icon = Icons.Outlined.PhotoCamera,
                 color = MultiColor.QuickCamera,
                 buttonSize = buttonSize,
@@ -127,7 +131,7 @@ fun QuickActionColumn(
                 label = com.qingji.app.ui.i18n.s("拍照识别"),
                 onClick = onPhoto
             )
-            QuickActionButton(
+            if (com.qingji.app.data.prefs.QuickActionIds.AI_CHAT !in hidden) QuickActionButton(
                 icon = Icons.Outlined.SmartToy,
                 color = MultiColor.TextAi,
                 buttonSize = buttonSize,

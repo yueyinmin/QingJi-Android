@@ -31,6 +31,12 @@ class QuickActionColumnTest {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt")
     }
     private val diary by lazy { sourceOf("app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt") }
+    private val settingsScreen by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/SettingsScreen.kt")
+    }
+    private val settingsStore by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/data/prefs/SettingsStore.kt")
+    }
 
     @Test
     fun `不再折叠 五颗常驻含AI管家`() {
@@ -48,6 +54,24 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("graphicsLayer { alpha = columnAlpha }"))
         assertTrue(fab.contains("val buttonSize = if (compact) 50.dp else 56.dp"))
         assertTrue(fab.contains("val iconSize = if (compact) 24.dp else 28.dp"))
+    }
+
+    @Test
+    fun `五颗逐颗可选 首页布局单独页`() {
+        // 组件按隐藏集合逐颗画，五颗全关整列不占位
+        listOf("WATER", "WEIGHT", "FOOD_LIBRARY", "PHOTO", "AI_CHAT").forEach { id ->
+            assertTrue(fab.contains("QuickActionIds.$id !in hidden"))
+        }
+        assertTrue(fab.contains("if (hidden.size >= com.qingji.app.data.prefs.QuickActionIds.ALL.size) return"))
+        // 存的是被关掉的 id，老用户没存过 = 全显示；单次 edit 改串防连点覆盖
+        assertTrue(settingsStore.contains("quick_action_hidden"))
+        assertTrue(settingsStore.contains("suspend fun setQuickActionVisible"))
+        // 设置 → 首页布局里一行入口点进单独页，单独页五颗开关，返回回首页布局
+        assertTrue(settingsScreen.contains("dialog = DialogKind.QUICK_ACTIONS"))
+        assertTrue(settingsScreen.contains("DialogKind.QUICK_ACTIONS -> ToggleDetailPage("))
+        assertTrue(settingsScreen.contains("onBack = { dialog = DialogKind.CAT_HOME_LAYOUT }"))
+        assertEquals(5, settingsScreen.split("vm.setQuickActionVisible(").size - 1)
+        assertFalse(settingsScreen.contains("三个圆按钮"))
     }
 
     @Test

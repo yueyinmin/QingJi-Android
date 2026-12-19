@@ -135,7 +135,7 @@ private enum class DialogKind {
     // 具体设置弹层
     PRIVACY, MACRO, CUSTOM_KCAL, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
-    PROGRESS_STYLE, PORTION_CALIBRATION
+    PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -254,6 +254,8 @@ fun SettingsScreen(
     BackHandler(enabled = dialog != null || expandedCategories.isNotEmpty()) {
         // 进度条特效是动效页的子页，系统返回先回动效页，不直接跳回设置首页。
         if (dialog == DialogKind.PROGRESS_STYLE) dialog = DialogKind.CAT_MOTION
+        // 快捷按钮显示是首页布局页的子页，系统返回先回首页布局页。
+        else if (dialog == DialogKind.QUICK_ACTIONS) dialog = DialogKind.CAT_HOME_LAYOUT
         else if (dialog != null) dialog = null else expandedCategories = emptySet()
     }
 
@@ -396,10 +398,15 @@ fun SettingsScreen(
         themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
             EntryDest.Dlg(DialogKind.CAT_THEME))) }
         val homeItems = listOf(s("AI 分析按钮") to listOf("ai", "分析"), s("饮水卡") to listOf("喝水", "水杯"),
-            s("悬浮快捷按钮") to listOf("悬浮", "快捷"), s("本周小结") to listOf("每周小结", "小结"),
+            s("悬浮快捷按钮") to listOf("悬浮", "快捷"),
+            s("本周小结") to listOf("每周小结", "小结"),
             s("每餐营养素比例") to listOf(s("营养素"), "蛋白", s("碳水"), s("脂肪")))
         homeItems.forEach { (t, kw) -> add(SettingIndexItem("home_$t", s(t), kw + t + s(t), s("显示与交互"), s("首页布局"),
             EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT))) }
+        // 快捷按钮显示是单独页，搜索直达该页，不落首页布局页再找入口。
+        add(SettingIndexItem("home_quick_actions", s("快捷按钮显示"),
+            listOf("快捷", "喝水", "记体重", "食物库", "拍照", "AI 管家", s("快捷按钮显示")),
+            s("显示与交互"), s("首页布局"), EntryDest.Dlg(DialogKind.QUICK_ACTIONS)))
         val navItems = listOf(s("悬浮底栏") to listOf("dock", "底栏"), s("底部导航") to listOf("tab", "底部"),
             s("左右滑动切换页面") to listOf("滑动", "手势", "翻页"))
         navItems.forEach { (t, kw) -> add(SettingIndexItem("nav_$t", s(t), kw + t + s(t), s("显示与交互"), s("导航设置"),
@@ -569,13 +576,40 @@ fun SettingsScreen(
                 items = listOf(
                     ToggleItem(s("AI 分析按钮"), s("不配 AI 可以关掉"), settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
                     ToggleItem(s("饮水卡"), s("不记喝水可以关掉"), settings.showWaterCard) { vm.setShowWaterCard(it) },
-                    ToggleItem(s("悬浮快捷按钮"), s("首页右下角三个圆按钮（喝水/体重/拍照）"), settings.showQuickButtons) { vm.setShowQuickButtons(it) },
+                    ToggleItem(s("悬浮快捷按钮"), s("首页右下角快捷按钮总开关"), settings.showQuickButtons) { vm.setShowQuickButtons(it) },
                     ToggleItem(s("本周小结"), s("进展页显示近 7 天一句话小结（本地计算）"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
                     ToggleItem(s("每餐营养素比例"), s("餐次卡片底部显示蛋白·碳水·脂肪比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
                 // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
                 // 不新增设置入口或独立页面。
                 extra = {
+                    // 快捷按钮逐颗显隐单独成页：首页布局页只留一行入口（当前显示哪几颗），
+                    // 点进去五颗逐个勾选，不把五颗开关挤进本页。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickableNoRipple { dialog = DialogKind.QUICK_ACTIONS }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(s("快捷按钮显示"), fontSize = 14.sp, color = TextPrimary)
+                            val shownNames = listOf(
+                                com.qingji.app.data.prefs.QuickActionIds.WATER to s("喝水"),
+                                com.qingji.app.data.prefs.QuickActionIds.WEIGHT to s("记体重"),
+                                com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY to s("食物库"),
+                                com.qingji.app.data.prefs.QuickActionIds.PHOTO to s("拍照识别"),
+                                com.qingji.app.data.prefs.QuickActionIds.AI_CHAT to s("AI 管家")
+                            ).filter { it.first !in settings.quickActionHiddenIds }.map { it.second }
+                            Text(
+                                if (shownNames.isEmpty()) s("五颗都已隐藏")
+                                else s("右下角显示") + "：" + shownNames.joinToString("、"),
+                                fontSize = 12.sp, color = TextSecondary
+                            )
+                        }
+                        Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                    }
+                    RowDivider()
                     com.qingji.app.ui.screen.home.HomeDisplayMode.values().forEach { mode ->
                         val selected = com.qingji.app.ui.screen.home.HomeDisplayMode
                             .fromKey(settings.homeDisplayMode) == mode
@@ -600,6 +634,35 @@ fun SettingsScreen(
                     }
                 },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
+            )
+
+            // 快捷按钮显示单独页：右下五颗逐个勾选，首页/进展/日记三页共用同一列、一起生效。
+            DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
+                title = s("快捷按钮显示"),
+                subtitle = s("右下角五颗快捷按钮逐个选，关掉的不显示；首页、进展、日记三页一起生效。五颗都关掉整列隐藏"),
+                items = listOf(
+                    ToggleItem(s("喝水"), s("点开快速记录喝水"),
+                        com.qingji.app.data.prefs.QuickActionIds.WATER !in settings.quickActionHiddenIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WATER, it)
+                    },
+                    ToggleItem(s("记体重"), s("点开记录体重"),
+                        com.qingji.app.data.prefs.QuickActionIds.WEIGHT !in settings.quickActionHiddenIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WEIGHT, it)
+                    },
+                    ToggleItem(s("食物库"), s("点开食物库选食物"),
+                        com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY !in settings.quickActionHiddenIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY, it)
+                    },
+                    ToggleItem(s("拍照识别"), s("点开拍照识别食物"),
+                        com.qingji.app.data.prefs.QuickActionIds.PHOTO !in settings.quickActionHiddenIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.PHOTO, it)
+                    },
+                    ToggleItem(s("AI 管家"), s("点开 AI 管家"),
+                        com.qingji.app.data.prefs.QuickActionIds.AI_CHAT !in settings.quickActionHiddenIds) {
+                        vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.AI_CHAT, it)
+                    }
+                ),
+                onBack = { dialog = DialogKind.CAT_HOME_LAYOUT }, useSheet = false
             )
 
             DialogKind.CAT_NAVIGATION -> ToggleDetailPage(

@@ -104,6 +104,8 @@ object SettingsKeys {
     /** 首页底部是否显示「本周小结」卡片（v3.4.0） */
     val SHOW_WEEKLY_SUMMARY = booleanPreferencesKey("show_weekly_summary")
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
+    /** 右下快捷列被关掉的按钮 id（逗号分隔，空 = 五颗全显示；id 见 QuickActionIds） */
+    val QUICK_ACTION_HIDDEN = stringPreferencesKey("quick_action_hidden")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
@@ -255,6 +257,8 @@ data class QingJiSettings(
     val showMealMacro: Boolean = true,
     val showWeeklySummary: Boolean = true,
     val showQuickButtons: Boolean = true,
+    /** 右下快捷列被关掉的按钮 id（逗号分隔，空 = 五颗全显示） */
+    val quickActionHidden: String = "",
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
@@ -318,6 +322,11 @@ data class QingJiSettings(
     /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
     val aiTranscribeFallbackHintDismissed: Boolean = false
 ) {
+    /** 右下快捷列被关掉的按钮 id 集合；未知 id 直接忽略，不影响已知按钮。 */
+    val quickActionHiddenIds: Set<String>
+        get() = quickActionHidden.split(',').map { it.trim() }
+            .filter { it in QuickActionIds.ALL }.toSet()
+
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
         get() = com.qingji.app.domain.NutritionCalculator.planDays(goalPlanValue, goalPlanUnit)
@@ -385,6 +394,7 @@ object SettingsStore {
                     showMealMacro = p[SettingsKeys.SHOW_MEAL_MACRO] ?: true,
                     showWeeklySummary = p[SettingsKeys.SHOW_WEEKLY_SUMMARY] ?: true,
                     showQuickButtons = p[SettingsKeys.SHOW_QUICK_BUTTONS] ?: true,
+                    quickActionHidden = p[SettingsKeys.QUICK_ACTION_HIDDEN] ?: "",
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
@@ -499,8 +509,38 @@ object SettingsStore {
         }
     }
 
+    /**
+     * 右下快捷列单颗显隐：单次 edit 里读当前隐藏串再改，避免连点两颗时
+     * 后一次拿旧快照覆盖前一次（设置页连拨开关是常态）。
+     */
+    suspend fun setQuickActionVisible(context: Context, id: String, visible: Boolean) {
+        if (id !in QuickActionIds.ALL) return
+        context.settingsDataStore.edit { p ->
+            val hidden = (p[SettingsKeys.QUICK_ACTION_HIDDEN] ?: "")
+                .split(',').map { it.trim() }.filter { it in QuickActionIds.ALL }
+                .toMutableSet()
+            if (visible) hidden.remove(id) else hidden.add(id)
+            // 按固定顺序存，串内容稳定、好排查
+            p[SettingsKeys.QUICK_ACTION_HIDDEN] =
+                QuickActionIds.ALL.filter { it in hidden }.joinToString(",")
+        }
+    }
+
     /** 导出备份时不含任何设置里的敏感内容；Key 本来也不在这里。 */
     suspend fun clear(context: Context) {
         context.settingsDataStore.edit { it.clear() }
     }
+}
+
+/**
+ * 右下快捷列五颗按钮的稳定 id（设置里逐颗勾选显示用）。
+ * 顺序即列里从上到下的顺序；存的是「被关掉的 id」，老用户没存过 = 五颗全显示。
+ */
+object QuickActionIds {
+    const val WATER = "water"
+    const val WEIGHT = "weight"
+    const val FOOD_LIBRARY = "food_library"
+    const val PHOTO = "photo"
+    const val AI_CHAT = "ai_chat"
+    val ALL: List<String> = listOf(WATER, WEIGHT, FOOD_LIBRARY, PHOTO, AI_CHAT)
 }

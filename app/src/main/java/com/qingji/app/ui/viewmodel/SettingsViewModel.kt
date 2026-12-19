@@ -402,6 +402,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowQuickButtons(show: Boolean) = put(SettingsKeys.SHOW_QUICK_BUTTONS, show)
 
+    /** 右下快捷列单颗显隐（设置 → 首页布局 → 快捷按钮显示单独页）。 */
+    fun setQuickActionVisible(id: String, visible: Boolean) {
+        viewModelScope.launch {
+            SettingsStore.setQuickActionVisible(context, id, visible)
+        }
+    }
+
     /** 底部导航显隐：首页不能关（关了就没地方可去了）。 */
     fun setTabVisible(tab: String, visible: Boolean) {
         when (tab) {
