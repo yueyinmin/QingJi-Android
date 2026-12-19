@@ -4,6 +4,7 @@ import com.qingji.app.domain.AppClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.qingji.app.data.local.entity.Diary
+import com.qingji.app.domain.DiaryRules
 import com.qingji.app.data.remote.ImageRecorder
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
@@ -48,6 +50,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -78,6 +81,7 @@ fun DiaryEditScreen(
 
     var dateText by remember { mutableStateOf(AppClock.today().toString()) }
     var rating by remember { mutableStateOf(3) }
+    var mood by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
     var imagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
     var includeWeight by remember { mutableStateOf(false) }
@@ -90,6 +94,7 @@ fun DiaryEditScreen(
             vm.load(diaryId)?.let { old ->
                 dateText = old.date.toString()
                 rating = old.rating.coerceIn(0, 5)
+                mood = old.mood
                 content = old.content
                 imagePaths = old.imagePaths.split(",").filter { it.isNotBlank() }
                 old.weightKg?.let { includeWeight = true; weightValue = it }
@@ -158,6 +163,8 @@ fun DiaryEditScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    MoodPicker(mood = mood, onPick = { choice -> mood = choice.labelKey; rating = choice.rating })
                     Spacer(Modifier.height(14.dp))
                     LabeledTextField(
                         label = s("写点什么"),
@@ -275,6 +282,8 @@ fun DiaryEditScreen(
                                     id = diaryId,           // 0 = 新增；非 0 = 覆盖同一行
                                     date = date,
                                     rating = rating,
+                                mood = mood,
+                                    mood = mood,
                                     content = content.trim(),
                                     imagePaths = imagePaths.joinToString(","),
                                     weightKg = if (includeWeight) weightValue else null,
@@ -328,6 +337,8 @@ fun DiaryEditScreen(
                         }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                MoodPicker(mood = mood, onPick = { choice -> mood = choice.labelKey; rating = choice.rating })
                 Spacer(Modifier.height(14.dp))
                 LabeledTextField(
                     label = s("写点什么"),
@@ -459,5 +470,74 @@ fun DiaryEditScreen(
             Spacer(Modifier.height(24.dp))
         }
         }
+    }
+}
+
+
+/**
+ * 心情选择（2026-12-19 mulin：写日记页只有打分、没有设心情的地方）。
+ * 与心情日记页同一套：默认一行 5 个快捷 emoji +「更多」展开 12 种，
+ * 选中绿底描边；点选同步打分到该心情映射档，之后仍可手动改星。
+ * 只改本地状态，随保存日记一起落库，不点选即存。
+ */
+@Composable
+private fun MoodPicker(mood: String, onPick: (DiaryRules.MoodChoice) -> Unit) {
+    var showAll by remember { mutableStateOf(false) }
+    val quick = listOf("开心", "平静", "焦虑", "难过", "生气")
+        .mapNotNull { label -> DiaryRules.MOOD_CHOICES.firstOrNull { it.labelKey == label } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = s("此刻的心情是？"), fontSize = 13.sp, color = TextSecondary)
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = s(if (showAll) "收起" else "更多"),
+            fontSize = 12.sp, color = QingJiGreen,
+            modifier = Modifier.clickable { showAll = !showAll }
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+    if (!showAll) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            quick.forEach { choice ->
+                MoodCell(choice, selected = mood == choice.labelKey, emojiSize = 28, modifier = Modifier.weight(1f)) { onPick(choice) }
+            }
+        }
+        val current = DiaryRules.MOOD_CHOICES.firstOrNull { it.labelKey == mood }
+        if (current != null && quick.none { it.labelKey == mood }) {
+            Spacer(Modifier.height(6.dp))
+            Text(text = "${current.emoji} ${s(current.labelKey)}", fontSize = 12.sp, color = QingJiGreen)
+        }
+    } else {
+        DiaryRules.MOOD_CHOICES.chunked(3).forEach { rowChoices ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                rowChoices.forEach { choice ->
+                    MoodCell(choice, selected = mood == choice.labelKey, emojiSize = 34, modifier = Modifier.weight(1f)) { onPick(choice) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun MoodCell(
+    choice: DiaryRules.MoodChoice,
+    selected: Boolean,
+    emojiSize: Int,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) QingJiGreenLight else Color.Transparent)
+            .then(if (selected) Modifier.border(1.5.dp, QingJiGreen, RoundedCornerShape(12.dp)) else Modifier)
+            .clickable { onClick() }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(choice.emoji, fontSize = emojiSize.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(s(choice.labelKey), fontSize = 11.sp, color = TextSecondary, maxLines = 1)
     }
 }
