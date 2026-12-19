@@ -35,6 +35,7 @@ import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExerciseLedgerCalculator
 import com.qingji.app.domain.ExerciseRangeCalculator
+import com.qingji.app.ui.components.ExerciseIcon
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
@@ -536,7 +537,16 @@ fun ExerciseWeekContent(
                         .padding(vertical = 5.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val asset = com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
+                    // 线稿别名：官方类型名（步行/游泳/骑行）与预设名（快走/自由泳）
+                    // 对不上时先按别名找图，再按预设名找；都没有才走矢量图标。
+                    val assetAlias = listOf(
+                        "步行" to "exercises/legs/walking/frame-1.svg",
+                        "游泳" to "exercises/back/swimming/frame-1.svg",
+                        "骑行" to "exercises/legs/cycling/frame-1.svg",
+                        "划船" to "exercises/back/rowing/frame-1.svg",
+                        "跑步" to "exercises/legs/running/frame-1.svg"
+                    ).firstOrNull { row.title.contains(it.first) }?.second
+                    val asset = assetAlias ?: com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
                         .firstOrNull { row.title.contains(it.key.substringBefore(" (")) }?.value
                     // 动作线稿是白线透明底，不染色在白卡上看不见（深蹲行图标
                     // 「消失」就是这个原因）；与动作库同口径染主题色。
@@ -557,7 +567,15 @@ fun ExerciseWeekContent(
                                 modifier = Modifier.size(28.dp)
                             )
                         } else {
-                            Text(text = if (row.sessionUuid != null) "🏋️" else "🏃", fontSize = 14.sp)
+                            // 按运动名配图标（2026-12-19）：以前只按是不是训练场次
+                            // 给 🏋️/🏃，同步的步行就配了举重；现在步行是步行、
+                            // 游泳是游泳，没对应的用通用运动图标。
+                            androidx.compose.material3.Icon(
+                                imageVector = ExerciseIcon.of(row.title),
+                                contentDescription = null,
+                                tint = QingJiGreenDark,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                     Spacer(Modifier.size(8.dp))
