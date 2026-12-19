@@ -80,6 +80,6 @@ class PersonaTest {
         assertTrue(gentle.contains("口语化"))
         assertTrue(gentle.contains("必要时用数据说话"))
         assertTrue(PersonaPromptComposer.compose(PersonaRegistry.byId("clingy")!!).contains("一起记嘛"))
-        assertTrue(PersonaPromptComposer.compose(PersonaRegistry.byId("tsundere")!!).contains("才不是担心你"))
+        assertTrue(PersonaPromptComposer.compose(PersonaRegistry.byId("tsundere")!!).contains("哼，不理你了"))
     }
 }
