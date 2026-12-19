@@ -75,18 +75,24 @@ class CalendarWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "CALENDAR")
-        val appearance = loadWidgetAppearance(context)
-        val settings = try {
-            WidgetSettingsCache.get(context)
-        } catch (e: Exception) {
-            null
+        // 超时兜底：数据链卡住时先画空日历 + 失败标记，不让桌面一直转圈。
+        val appearance = loadWidgetAppearanceOrDefault(context)
+        val settings = widgetLoadWithTimeout("calendar-settings", 2_500L) {
+            try {
+                WidgetSettingsCache.get(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
         }
         val weekStartDay = WeekStart.normalize(settings?.weekStartDay)
         val today = AppClock.today()
         // 先按本月取数，切月后 provideGlance 会重跑并按新月份取数；
         // 取数范围覆盖 42 格（含上下月补位日），一次查全量再内存过滤，
         // 与训练日记页同一数据源（sessions + 动作明细 + 动作库分类）。
-        val loaded = loadCalendarLabels(context)
+        val loaded = widgetLoadWithTimeout("calendar") { loadCalendarLabels(context) }
+            ?: CalendarLoaded(emptyMap(), failed = true)
         WidgetPerf.end(trace, cache = if (loaded.failed) "failed" else "fresh")
         provideContent {
             val prefs = currentState<Preferences>()

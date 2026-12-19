@@ -42,7 +42,10 @@ import androidx.glance.unit.ColorProvider
 import com.qingji.app.MainActivity
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.WeightUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.qingji.app.ui.i18n.sNow
 
 /**
@@ -109,12 +112,41 @@ internal suspend fun loadWidgetAppearance(context: Context): WidgetAppearance = 
         showMacro = s.widgetShowMacro,
         showWeight = s.widgetShowWeight
     )
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
 } catch (e: Exception) {
     WidgetAppearance()
 }
 
 /** 统一数据入口：现查 + 当天有效快照降级 + 明确空态（见 WidgetSnapshotRepo）。 */
 private suspend fun loadWidgetData(context: Context): WidgetData = WidgetSnapshotRepo.load(context)
+
+/**
+ * 小组件加载超时兜底：provideGlance 必须先拿到数据才画，
+ * 数据链（Room/DataStore 的 first()）任一处卡住，桌面就一直转圈。
+ * 超时直接放弃这次现查、画空态/默认外观，并记入可导出日志，
+ * 下次刷新再重试——宁可显示「数据暂不可用」，不无限加载中。
+ */
+internal suspend fun <T> widgetLoadWithTimeout(
+    label: String,
+    timeoutMs: Long = 4_000L,
+    block: suspend () -> T
+): T? {
+    val result = withTimeoutOrNull(timeoutMs) { block() }
+    if (result == null) {
+        com.qingji.app.util.AppErrorLog.record(
+            "WidgetLoad",
+            "小组件加载超时已兜底空态: $label (${timeoutMs}ms)",
+            IllegalStateException("widget load timeout: $label")
+        )
+    }
+    return result
+}
+
+/** 外观读取同样带超时：设置链卡住时用默认外观先画出来。 */
+internal suspend fun loadWidgetAppearanceOrDefault(context: Context): WidgetAppearance =
+    widgetLoadWithTimeout("appearance", 2_500L) { loadWidgetAppearance(context) }
+        ?: WidgetAppearance()
 
 /**
  * W-03：stale 文案按新鲜度区分，并带上快照更新时间。
@@ -166,7 +198,7 @@ internal fun macroProgress(
 class QuickRecordWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "QUICK")
-        val appearance = loadWidgetAppearance(context)
+        val appearance = loadWidgetAppearanceOrDefault(context)
         WidgetPerf.end(trace, cache = "appearance")
         provideContent {
             val size = LocalSize.current
@@ -299,8 +331,14 @@ class OverviewWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "OVERVIEW")
-        val data = WidgetSnapshotRepo.loadToday(context)
-        val appearance = loadWidgetAppearance(context)
+        val (data, appearance) = coroutineScope {
+            val d = async {
+                widgetLoadWithTimeout("overview") { WidgetSnapshotRepo.loadToday(context) }
+                    ?: TodayRemainingWidgetData(stale = true, hasSnapshot = false)
+            }
+            val a = async { loadWidgetAppearanceOrDefault(context) }
+            d.await() to a.await()
+        }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh",
             extra = "hasSnapshot=${data.hasSnapshot}")
         provideContent {
@@ -494,8 +532,14 @@ private fun TodayMacro(
 class WeightWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "WEIGHT")
-        val data = loadWidgetData(context)
-        val appearance = loadWidgetAppearance(context)
+        val (data, appearance) = coroutineScope {
+            val d = async {
+                widgetLoadWithTimeout("weight") { loadWidgetData(context) }
+                    ?: WidgetData(stale = true, hasSnapshot = false)
+            }
+            val a = async { loadWidgetAppearanceOrDefault(context) }
+            d.await() to a.await()
+        }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh")
         provideContent {
             val palette = WidgetTheme.of(context)
@@ -589,8 +633,14 @@ class BodyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val trace = WidgetPerf.begin("provideGlance", "BODY")
-        val data = WidgetSnapshotRepo.loadBody(context)
-        val appearance = loadWidgetAppearance(context)
+        val (data, appearance) = coroutineScope {
+            val d = async {
+                widgetLoadWithTimeout("body") { WidgetSnapshotRepo.loadBody(context) }
+                    ?: BodyDataWidgetData(stale = true, hasSnapshot = false)
+            }
+            val a = async { loadWidgetAppearanceOrDefault(context) }
+            d.await() to a.await()
+        }
         WidgetPerf.end(trace, cache = if (data.stale) "stale" else "fresh")
         provideContent {
             val palette = WidgetTheme.of(context)

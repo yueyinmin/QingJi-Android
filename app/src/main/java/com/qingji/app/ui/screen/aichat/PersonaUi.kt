@@ -1,7 +1,10 @@
 package com.qingji.app.ui.screen.aichat
 
 import android.provider.Settings
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -133,104 +138,97 @@ fun PersonaAvatar(
 }
 
 /**
- * v1.5.4 顶部人物大图（A 版）：圆形大图 + 名字 + 人格标签，点开抽屉换人。
+ * v1.5.4 顶部人物（仿 Muse 排法）：头像居中浮在渐变遮挡上，
+ * 胶囊压在头像下半部——平时只显示 AI 管家姓名，工作时同一颗胶囊
+ * 换成绿点呼吸 + 动态（思考中/查记录中/生成中/等你确认），
+ * 做完换回姓名。点头像或胶囊打开换人物抽屉，不再单独挂按钮。
+ * 胶囊宽度随文字伸缩、中心不动，本身不跟头像浮，免得文字晃。
  * 呼吸浮动只在页面可见时跑（离屏即不组合），系统关动画时静止。
- * 大字版缩小图径，不遮挡消息区。
  */
 @Composable
 fun PersonaHeader(
     persona: PersonaSnapshot,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 头像下动态状态（思考中/查记录中/生成中）；null = 空闲，显示人格标签。 */
+    /** 头像下动态状态（思考中/查记录中/生成中）；null = 空闲，胶囊显示姓名。 */
     statusLabel: String? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val avatarSize = if (fontScale > 1.3f) 52.dp else 68.dp
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(CardWhite)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val avatarSize = if (fontScale > 1.3f) 76.dp else 92.dp
+    Column(
+        modifier = modifier.clickable { onClick() },
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        PersonaAvatar(
-            imageKey = persona.imageKey,
-            imagePath = persona.imagePath,
-            breathing = true,
-            modifier = Modifier.size(avatarSize)
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = persona.name,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Box(contentAlignment = Alignment.BottomCenter) {
+            PersonaAvatar(
+                imageKey = persona.imageKey,
+                imagePath = persona.imagePath,
+                breathing = true,
+                modifier = Modifier
+                    .size(avatarSize)
+                    .shadow(10.dp, CircleShape)
+                    .border(3.dp, CardWhite.copy(alpha = 0.95f), CircleShape)
             )
-            if (statusLabel != null) {
-                // 动态状态占原来标签那一行，高度不变、消息区不跳版；
-                // 绿点轻微呼吸，系统关动画时静止（与大图同口径）。
-                val context = LocalContext.current
-                val reduceMotion = remember {
-                    runCatching {
-                        Settings.Global.getFloat(
-                            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-                        ) == 0f
-                    }.getOrDefault(false)
-                }
-                var dotAlpha = 1f
-                if (!reduceMotion) {
-                    val transition = rememberInfiniteTransition(label = "persona-status-dot")
-                    val a by transition.animateFloat(
-                        initialValue = 0.35f, targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 700),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "persona-status-dot-alpha"
+            // 胶囊压头像下半部：负偏移让它骑在头像下沿上
+            Row(
+                modifier = Modifier
+                    .offset(y = 14.dp)
+                    .shadow(8.dp, RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(CardWhite.copy(alpha = 0.96f))
+                    .animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
                     )
-                    dotAlpha = a
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (statusLabel != null) {
+                    val context = LocalContext.current
+                    val reduceMotion = remember {
+                        runCatching {
+                            Settings.Global.getFloat(
+                                context.contentResolver,
+                                Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+                            ) == 0f
+                        }.getOrDefault(false)
+                    }
+                    var dotAlpha = 1f
+                    if (!reduceMotion) {
+                        val transition = rememberInfiniteTransition(label = "persona-status-dot")
+                        val a by transition.animateFloat(
+                            initialValue = 0.35f, targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 700),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "persona-status-dot-alpha"
+                        )
+                        dotAlpha = a
+                    }
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(8.dp)
                             .graphicsLayer { alpha = dotAlpha }
                             .clip(CircleShape)
                             .background(QingJiGreenDark)
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = statusLabel,
-                        fontSize = 12.sp,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(Modifier.width(7.dp))
                 }
-            } else {
                 Text(
-                    text = s(persona.label) + s(" · 陪你记减脂"),
-                    fontSize = 12.sp,
-                    color = TextSecondary,
+                    text = statusLabel ?: persona.name,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        Text(
-            text = s("换人物"),
-            fontSize = 12.sp,
-            color = QingJiGreenDark,
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(QingJiGreenLight)
-                .padding(horizontal = 10.dp, vertical = 5.dp)
-        )
+        // 给压下来的胶囊留位，避免盖住下面第一条消息
+        Spacer(Modifier.height(18.dp))
     }
 }
 

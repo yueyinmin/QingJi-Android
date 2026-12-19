@@ -1,17 +1,21 @@
 package com.qingji.app.ui.screen.aichat
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,9 +24,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,31 +38,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
-import com.qingji.app.ui.i18n.s
 
 /**
- * 统一输入容器（工单 5.1~5.5）。
+ * 输入框（仿 Muse 参考视频的变高方式）：
+ * · 单行时一条线排开：左边加号、中间输入、右边语音 + 圆形发送；
+ * · 文字超出单行宽度（或手动换行）时，输入区升到上方整宽变高，
+ *   加号沉到左下、语音和发送沉到右下，容器高度带弹簧动画平滑长高；
+ * · 删回单行宽度内自动收回一条线。
  *
- * 结构：一个圆角容器里，上面是自动增高的输入框，下面是一排固定尺寸的图标按钮。
- * 为什么这么改：旧实现是「输入框 + 一行 Material Button」两个独立控件，
- * 四个按钮各占 weight，窄屏下「停止生成」这种四字标签会被挤成两行，
- * 整个操作区高度一变，聊天区就被顶得跳一下。
- *
- * 现在：
- * · 图标按钮固定 40dp 触控区，永远不会被文字撑开；
- * · 输入框 maxLines 到时内部滚动，不会把容器无限拉高；
- * · 重试不再放在这里（见 ChatBubble 里的气泡内入口）。
+ * 实现上不切换布局结构（换结构会重建 BasicTextField、丢焦点和光标）：
+ * 按钮始终锚在容器底部两角，靠动画增减输入区的左右/底部内边距
+ * 让文字在「一条线」和「上方整宽」之间平滑让位。
+ * 是否超宽用 TextMeasurer 按单行可用宽度实测，不靠行数猜，
+ * 避免展开后宽度变大、行数变回 1 造成的来回跳。
  */
 @Composable
 fun ChatComposer(
@@ -76,117 +80,168 @@ fun ChatComposer(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(ChatDimens.ComposerCorner)
+    val textStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = TextPrimary)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(CardWhite)
-            .border(
-                width = 1.dp,
-                color = if (focused) QingJiGreen.copy(alpha = 0.45f) else ChatComposerBorder,
-                shape = shape
-            )
-            .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
-    ) {
-        if (hasAttachment) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = s("已附图片"),
-                    fontSize = 11.sp,
-                    color = QingJiGreenDark,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 单行形态下文字能用的宽度：容器宽 - 加号区 - 语音/发送区 - 两侧留白
+        val singleLineTextWidthPx = with(density) {
+            (maxWidth - 52.dp - 92.dp).toPx()
+        }
+        val expanded = remember(input, singleLineTextWidthPx) {
+            if (input.contains('\n')) {
+                true
+            } else if (input.isEmpty()) {
+                false
+            } else {
+                val measured = measurer.measure(
+                    text = input,
+                    style = textStyle,
+                    maxLines = 1,
+                    softWrap = false
                 )
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = s("移除"),
-                    fontSize = 11.sp,
-                    color = TextSecondary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(enabled = !isRunning) { onClearAttachment() }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+                measured.size.width > singleLineTextWidthPx
             }
         }
+        val animSpec = spring<androidx.compose.ui.unit.Dp>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        )
+        // 展开时文字整宽（只留小边距），底部让出按钮行；单行时左右让给按钮
+        val textStartPad by animateDpAsState(if (expanded) 14.dp else 52.dp, animSpec, label = "composer-start")
+        val textEndPad by animateDpAsState(if (expanded) 14.dp else 92.dp, animSpec, label = "composer-end")
+        val textBottomPad by animateDpAsState(if (expanded) 52.dp else 14.dp, animSpec, label = "composer-bottom")
 
-        BasicTextField(
-            value = input,
-            onValueChange = onInputChange,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 2.dp),
-            textStyle = TextStyle(
-                fontSize = 15.sp,
-                lineHeight = 22.sp,
-                color = TextPrimary
-            ),
-            cursorBrush = SolidColor(QingJiGreen),
-            maxLines = ChatDimens.ComposerMaxLines,
-            interactionSource = interaction,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (!isRunning) onSend() }),
-            decorationBox = { innerTextField ->
-                Box {
-                    if (input.isEmpty()) {
-                        Text(
-                            text = s("问一句今天的饮食、训练或计划…"),
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                            color = TextSecondary
-                        )
-                    }
-                    innerTextField()
+                .animateContentSize(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+                .clip(shape)
+                .background(CardWhite)
+                .border(
+                    width = 1.dp,
+                    color = if (focused) QingJiGreen.copy(alpha = 0.45f) else ChatComposerBorder,
+                    shape = shape
+                )
+        ) {
+            if (hasAttachment) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("已附图片"),
+                        fontSize = 11.sp,
+                        color = com.qingji.app.ui.theme.QingJiGreenDark,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(com.qingji.app.ui.theme.QingJiGreenLight)
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = s("移除"),
+                        fontSize = 11.sp,
+                        color = TextSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable(enabled = !isRunning) { onClearAttachment() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
-        )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            ComposerIconButton(
-                icon = Icons.Outlined.Image,
-                description = s("选择图片"),
-                enabled = !isRunning,
-                onClick = onPickImage
-            )
-            ComposerIconButton(
-                icon = Icons.Outlined.Mic,
-                description = s("语音输入"),
-                enabled = !isRunning,
-                onClick = onStartVoice
-            )
-            Spacer(Modifier.weight(1f))
-            SendButton(
-                isRunning = isRunning,
-                enabled = input.isNotBlank(),
-                onSend = onSend,
-                onCancel = onCancel
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                BasicTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .padding(
+                            start = textStartPad,
+                            end = textEndPad,
+                            top = 16.dp,
+                            bottom = textBottomPad
+                        ),
+                    textStyle = textStyle,
+                    cursorBrush = SolidColor(QingJiGreen),
+                    maxLines = ChatDimens.ComposerMaxLines,
+                    interactionSource = interaction,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { if (!isRunning) onSend() }),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (input.isEmpty()) {
+                                Text(
+                                    text = s("问一句今天的饮食、训练或计划…"),
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    color = TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
+                )
+
+                // 加号：始终锚左下（单行时与文字同排，展开时沉到左下角）
+                ComposerIconButton(
+                    icon = Icons.Outlined.Add,
+                    description = s("选择图片"),
+                    enabled = !isRunning,
+                    onClick = onPickImage,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, bottom = 8.dp)
+                )
+
+                // 语音 + 发送：始终锚右下
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ComposerIconButton(
+                        icon = Icons.Outlined.Mic,
+                        description = s("语音输入"),
+                        enabled = !isRunning,
+                        onClick = onStartVoice
+                    )
+                    Spacer(Modifier.size(2.dp))
+                    SendButton(
+                        isRunning = isRunning,
+                        enabled = input.isNotBlank(),
+                        onSend = onSend,
+                        onCancel = onCancel
+                    )
+                }
+            }
         }
     }
 }
 
-/** 输入区左侧图标按钮：40dp 触控区 / 20dp 图标，禁用态变淡。 */
+/** 输入区图标按钮：40dp 触控区 / 22dp 图标，禁用态变淡。 */
 @Composable
 private fun ComposerIconButton(
     icon: ImageVector,
     description: String,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(ChatDimens.ActionSize)
             .clip(CircleShape)
             .clickable(enabled = enabled) { onClick() },
@@ -195,17 +250,17 @@ private fun ComposerIconButton(
         Icon(
             imageVector = icon,
             contentDescription = description,
-            tint = if (enabled) TextSecondary else TextSecondary.copy(alpha = 0.4f),
-            modifier = Modifier.size(ChatDimens.ActionIcon)
+            tint = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.4f),
+            modifier = Modifier.size(22.dp)
         )
     }
 }
 
 /**
- * 圆形发送按钮：三种状态
+ * 圆形发送按钮（参考视频的向上箭头）：
  * · 空输入 → 灰底禁用
  * · 有输入 → 主题色可点
- * · 生成中 → 主题色 + 停止图标（点一下取消，能力与旧「停止生成」一致）
+ * · 生成中 → 主题色 + 停止图标（点一下取消）
  */
 @Composable
 private fun SendButton(
@@ -226,7 +281,7 @@ private fun SendButton(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (isRunning) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+            imageVector = if (isRunning) Icons.Filled.Stop else Icons.AutoMirrored.Filled.ArrowUpward,
             contentDescription = if (isRunning) s("停止生成") else s("发送"),
             tint = if (active) androidx.compose.ui.graphics.Color.White else TextSecondary,
             modifier = Modifier.size(ChatDimens.SendIcon)

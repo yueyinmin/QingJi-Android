@@ -14,7 +14,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Psychology
@@ -44,6 +46,8 @@ import com.qingji.app.ui.i18n.s
 @Composable
 fun ChatMoreSheet(
     historyEnabled: Boolean,
+    onNewConversation: () -> Unit = {},
+    onOpenPersona: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onOpenMemory: () -> Unit,
     onOpenNudge: () -> Unit,
@@ -54,13 +58,27 @@ fun ChatMoreSheet(
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
-        title = s("更多"),
+        title = s("设置"),
         onDismiss = onDismiss
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            MoreRow(
+                icon = Icons.Outlined.Add,
+                title = s("新建会话"),
+                subtitle = s("开一段新对话，旧对话还在历史里"),
+                enabled = historyEnabled,
+                onClick = onNewConversation
+            )
+            MoreRow(
+                icon = Icons.Outlined.Face,
+                title = s("换人物"),
+                subtitle = s("换陪你记录的人物和说话风格"),
+                enabled = historyEnabled,
+                onClick = onOpenPersona
+            )
             MoreRow(
                 icon = Icons.Outlined.History,
                 title = s("历史会话"),

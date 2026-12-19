@@ -14,8 +14,11 @@ import com.qingji.app.ui.theme.QingJiGreenLight
  * 但颜色一律复用主题变量，不新造色板——换肤、深色模式都自动跟随。
  */
 object ChatDimens {
-    /** 顶栏高度：固定，不随键盘与内容变化（工单 3.1） */
-    val BarHeight = 56.dp
+    /** 渐变遮挡在状态栏以下的高度：头像浮层占上段，下段淡出盖住滚动内容 */
+    val MaskHeight = 176.dp
+
+    /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再被遮挡盖住 */
+    val ListTopPad = 158.dp
 
     /** 页面左右留白 */
     val HPad = 16.dp

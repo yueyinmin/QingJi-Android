@@ -56,7 +56,9 @@ fun ChatMessageList(
     onEditAndConfirmProposal: (String, String) -> Unit = { _, _ -> },
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> },
     /** 悬浮底栏高度：列表滚到最后一条时不被底栏遮挡 */
-    bottomPadding: Dp = 6.dp
+    bottomPadding: Dp = 6.dp,
+    /** 顶部渐变遮挡 + 头像浮层高度：第一条消息从胶囊下方开始 */
+    topPadding: Dp = 6.dp
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val maxBubbleWidth = maxWidth * ChatDimens.BubbleMaxWidthAi
@@ -66,7 +68,7 @@ fun ChatMessageList(
             contentPadding = PaddingValues(
                 start = ChatDimens.ListHPad,
                 end = ChatDimens.ListHPad,
-                top = 6.dp,
+                top = topPadding,
                 bottom = bottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(ChatDimens.ListGap)

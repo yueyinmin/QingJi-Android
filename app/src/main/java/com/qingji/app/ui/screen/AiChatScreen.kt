@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,7 +58,9 @@ import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.PermissionRationaleDialog
-import com.qingji.app.ui.screen.aichat.AiChatTopBar
+import com.qingji.app.ui.screen.aichat.AiChatCircleBar
+import com.qingji.app.ui.screen.aichat.AiChatGradientMask
+import com.qingji.app.ui.screen.aichat.ChatDimens
 import com.qingji.app.ui.screen.aichat.ChatComposer
 import com.qingji.app.ui.screen.aichat.ChatMessageList
 import com.qingji.app.ui.screen.aichat.ChatMoreSheet
@@ -100,6 +103,8 @@ fun AiChatScreen(
     onOpenNudge: () -> Unit = {},
     /** 阶段 D：去记一笔深链，参数是原始描述；只预填，不写库。 */
     onOpenRecord: (com.qingji.app.ui.viewmodel.RecordDeepLink) -> Unit = {},
+    /** 状态栏高度（宿主 Scaffold 外读好）：渐变遮挡靠它补画到状态栏背后。 */
+    statusBarTop: Dp = 0.dp,
     vm: AiChatViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -378,31 +383,16 @@ fun AiChatScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeExtra = if (imeBottom > navBottom) imeBottom - navBottom else 0.dp
 
-    Column(
+    // 仿 Muse 排法：消息区铺满整页（含状态栏下），顶部渐变遮挡盖住
+    // 滚上去的内容，头像浮在遮挡上、胶囊压下半部，左右圆钮；
+    // 底部输入区悬浮，列表上下留白分别等于浮层高度，首尾消息完整可见。
+    var bottomBarHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        AiChatTopBar(
-            title = s("轻记 AI 管家"),
-            onBack = onBack,
-            onNewConversation = { vm.newConversation() },
-            newEnabled = !state.isRunning,
-            onOpenMore = { showMore = true }
-        )
-
-        PersonaHeader(
-            persona = state.persona,
-            onClick = { if (!state.isRunning) showPersonaPicker = true },
-            // 头像下动态：运行中显示当前阶段，空闲回到人格标签
-            statusLabel = if (state.isRunning) state.stageLabel ?: s("思考中…") else null
-        )
-
-        // Muse 式悬浮底栏：消息区铺满，输入区悬浮底部可遮挡其下内容；
-        // 列表底部留白等于底栏实测高度，滚到底最后一条完整可见、不截断。
-        var bottomBarHeight by remember { mutableStateOf(0.dp) }
-        val density = LocalDensity.current
-        Box(modifier = Modifier.weight(1f)) {
         ChatMessageList(
             messages = state.messages,
             context = state.context,
@@ -413,6 +403,7 @@ fun AiChatScreen(
             onRetry = { messageId -> vm.retryFrom(messageId) },
             modifier = Modifier.fillMaxSize(),
             bottomPadding = bottomBarHeight + 12.dp,
+            topPadding = ChatDimens.ListTopPad,
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,
@@ -423,6 +414,29 @@ fun AiChatScreen(
             onRecordRecommendation = { date, meal, items ->
                 vm.queueRecommendationForRecord(date, meal, items)
             }
+        )
+
+        // 渐变遮挡（不拦触摸，内容从它下面滚过被盖住）
+        AiChatGradientMask(
+            statusBarTop = statusBarTop,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
+
+        // 头像浮在遮挡上居中，胶囊平时姓名、工作时动态；点头像换人物
+        PersonaHeader(
+            persona = state.persona,
+            onClick = { if (!state.isRunning) showPersonaPicker = true },
+            statusLabel = if (state.isRunning) state.stageLabel ?: s("思考中…") else null,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 2.dp)
+        )
+
+        // 左圆返回、右圆设置（新建会话/换人物/历史等收进设置面板）
+        AiChatCircleBar(
+            onBack = onBack,
+            onOpenSettings = { showMore = true },
+            modifier = Modifier.align(Alignment.TopCenter)
         )
 
         Column(
@@ -620,7 +634,6 @@ fun AiChatScreen(
                 )
             }
         }
-        }
     }
 
     if (showPersonaPicker) {
@@ -675,6 +688,14 @@ fun AiChatScreen(
     if (showMore) {
         ChatMoreSheet(
             historyEnabled = !state.isRunning,
+            onNewConversation = {
+                showMore = false
+                vm.newConversation()
+            },
+            onOpenPersona = {
+                showMore = false
+                showPersonaPicker = true
+            },
             onOpenHistory = {
                 showMore = false
                 showConversations = true
