@@ -295,7 +295,7 @@ class OpenAiCompatibleProvider(
                 put("model", model)
                 // GLM-5.3-Flash 思考不可关闭，300 token 会被思考吃完导致正文为空；
                 // 测试预算提高到 2048，并按官方推荐带 temperature/top_p/thinking。
-                putModelParams(model, temperature = 0.1, hasImage = true, disableThinking = true)
+                putModelParams(model, config.provider, config.baseUrl, temperature = 0.1, hasImage = true, disableThinking = true)
                 put("max_tokens", cappedMaxTokens(model, 2048))
                 put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", "你是食物识别助手。只输出 JSON，items 数组中给出食物名称。"))
@@ -374,7 +374,7 @@ class OpenAiCompatibleProvider(
         val model = modelFor(request)
         return JSONObject().apply {
             put("model", model)
-            putModelParams(model, request.temperature, request.messages.hasImagePart(), request.disableThinking, request.deepRecognition)
+            putModelParams(model, request.config.provider, request.config.baseUrl, request.temperature, request.messages.hasImagePart(), request.disableThinking, request.deepRecognition)
             request.maxTokens?.let { put("max_tokens", cappedMaxTokens(model, it)) }
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
@@ -616,59 +616,71 @@ class OpenAiCompatibleProvider(
     internal fun cappedMaxTokens(model: String, requested: Int): Int =
         AiTokenBudget.cappedForModel(model, requested)
 
-    private fun JSONObject.putModelParams(model: String, temperature: Double, hasImage: Boolean, disableThinking: Boolean = false, deepRecognition: Boolean = false) {
-        // 网关常带厂商前缀（zhipu/glm-5.3-flash），按尾段判定。
-        val tail = model.lowercase().substringAfterLast('/')
+    private fun JSONObject.putModelParams(
+        model: String,
+        provider: String,
+        baseUrl: String,
+        temperature: Double,
+        hasImage: Boolean,
+        disableThinking: Boolean = false,
+        deepRecognition: Boolean = false
+    ) {
+        // 网关常带厂商前缀（zhipu/glm-5.3-flash、zai-org/GLM-5.3-Flash），按尾段判定型号；
+        // 思考参数按厂商分发，未知厂商不传，避免整请求被 400 拒。
+        val m = model.lowercase()
+        val tail = m.substringAfterLast('/')
+        val host = baseUrl.lowercase()
+        val isSiliconFlow = provider == "siliconflow" || "siliconflow.cn" in host
+        val isMiniMax = provider == "minimax" || "minimax.cn" in host || "minimax.io" in host ||
+            tail.startsWith("minimax-")
         val isGlm53Flash = tail.startsWith("glm-5.3-flash")
-        // 官方文档：GLM-5.3 / 5.3-Flash(X) / 5.4 强制思考，thinking.type=disabled
-        // 会整请求报错，只能用 reasoning_effort 控制深度，且默认是 max（最深）。
-        // 此前识别请求只发 thinking=enabled、不发 reasoning_effort，等于让
-        // 「两个包子一个鸡蛋」按 max 深度思考——非流式下服务端长时间不回字节，
-        // 轻则十几秒，重则被网关/移动网络当空闲连接断开，报「连不上」。
-        // 识别类请求（disableThinking=true）改发 low；聊天不发，保持默认深度。
-        // clear_thinking=false 是保留式思考（须回传完整 reasoning_content），
-        // 识别是无状态单轮、不回传思考内容，发它没有意义，故不再发送。
-        val forcedThinking = tail.startsWith("glm-5.3") || tail.startsWith("glm-5.4")
-        if (isGlm53Flash && hasImage) {
+        if (isGlm53Flash && hasImage && !isSiliconFlow) {
             put("temperature", 1.0)
             put("top_p", 0.95)
         } else {
             put("temperature", temperature)
-            if (isGlm53Flash) put("top_p", 0.95)
+            if (isGlm53Flash && !isSiliconFlow) put("top_p", 0.95)
         }
-        if (forcedThinking) {
-            put("thinking", JSONObject().put("type", "enabled"))
-            if (disableThinking) put("reasoning_effort", if (deepRecognition) "medium" else "low")
-        } else if (disableThinking) {
-            putDisableThinking(model)
-        }
-    }
-
-    /**
-     * 能关思考的模型关掉思考：思考型模型会把 max_tokens 耗在思考上，
-     * 正文还没写完就 finish_reason=length（自助菜单/黄焖鸡文字识别截断）。
-     * 只对已知支持关闭参数的模型发送，避免不支持的模型整请求被拒：
-     * GLM-4.5/4.6/5 系（5.3-flash 思考只能开启，已在上方单独处理）、
-     * Qwen（enable_thinking）、DeepSeek / Kimi / 豆包（thinking.type=disabled，
-     * 均为各家官方参数）。此前只覆盖 GLM/Qwen，用户用 DeepSeek/Kimi/豆包
-     * 做文字识别时思考全程开启，是三分钟耗时的主因之一。
-     * 网关常带厂商前缀（moonshot/kimi-k2.6），故按包含匹配；
-     * 思考不可关的型号（kimi-k3、k2.7-code、deepseek-reasoner、
-     * 带 thinking 的专用思考型号）不发，避免整请求被拒。
-     */
-    private fun JSONObject.putDisableThinking(model: String) {
-        val m = model.lowercase()
-        val thinkingOnly = "thinking" in m || "reasoner" in m ||
-            "kimi-k3" in m || "k2.7-code" in m
+        // 聊天等非识别请求不干预思考深度，保持厂商默认。
+        if (!disableThinking) return
         when {
-            m.startsWith("glm-4.5") || m.startsWith("glm-4.6") ||
-                (m.startsWith("glm-5") && !m.startsWith("glm-5.3") &&
-                    !m.startsWith("glm-5.4")) ->
-                put("thinking", JSONObject().put("type", "disabled"))
-            m.startsWith("qwen") || "/qwen" in m -> put("enable_thinking", false)
-            !thinkingOnly && ("deepseek" in m || "kimi" in m ||
-                "moonshot" in m || "doubao" in m) ->
-                put("thinking", JSONObject().put("type", "disabled"))
+            // 硅基流动：大多数推理模型用 enable_thinking 开关。
+            // GLM-5.3-Flash 在硅基流动快速识别传 false 关思考（智谱原生才强制思考）；
+            // 深度识别开思考并给 budget 上限，防 max 深度拖到超时。
+            isSiliconFlow -> {
+                put("enable_thinking", deepRecognition)
+                if (deepRecognition) put("thinking_budget", 4096)
+            }
+            // MiniMax M3.1-Flash/M4：思考不能关，省略 reasoning_effort 默认 max 是超时大坑；
+            // 快速识别显式 low，深度识别 medium。
+            isMiniMax -> put("reasoning_effort", if (deepRecognition) "medium" else "low")
+            // 智谱原生 GLM-5.3/5.4 强制思考，thinking.type=disabled 会报错，
+            // 只能 reasoning_effort 控制（仅 low/high/max，medium 会报错）。
+            tail.startsWith("glm-5.3") || tail.startsWith("glm-5.4") -> {
+                put("thinking", JSONObject().put("type", "enabled"))
+                put("reasoning_effort", if (deepRecognition) "high" else "low")
+            }
+            // Kimi K3 始终思考且不接受 thinking 字段，用 reasoning_effort；
+            // K2.7-code 始终思考，不传参数；K2.6/K2.5 可 thinking 开关。
+            tail.startsWith("kimi-k3") ->
+                put("reasoning_effort", if (deepRecognition) "high" else "low")
+            tail.startsWith("k2.7-code") || "thinking" in tail || "reasoner" in tail -> Unit
+            // 通义千问混合思考：enable_thinking 开关，深度给 budget。
+            tail.startsWith("qwen") -> {
+                put("enable_thinking", deepRecognition)
+                if (deepRecognition) put("thinking_budget", 4096)
+            }
+            // OpenAI GPT-5 系：reasoning_effort minimal 最快，深度 medium。
+            tail.startsWith("gpt-5") ->
+                put("reasoning_effort", if (deepRecognition) "medium" else "minimal")
+            // DeepSeek / Kimi K2.x / 豆包 / 旧 GLM：thinking.type 开关（各家官方参数）。
+            "deepseek" in m || "kimi" in m || "moonshot" in m || "doubao" in m ||
+                tail.startsWith("glm-") ->
+                put(
+                    "thinking",
+                    JSONObject().put("type", if (deepRecognition) "enabled" else "disabled")
+                )
+            else -> Unit
         }
     }
 

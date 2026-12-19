@@ -573,6 +573,70 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun generate_recognitionThinkingParams_perVendor() = runTest {
+        // MiniMax M3.1-Flash：思考不能关，快速识别 reasoning_effort=low，不传 thinking
+        server.enqueue(MockResponse().setBody(successBody()))
+        val minimax = config().copy(
+            provider = "minimax", textModel = "MiniMax-M3.1-Flash",
+            visionModel = "MiniMax-M3.1-Flash"
+        )
+        OpenAiCompatibleProvider().generate(
+            simpleRequest(minimax).copy(disableThinking = true)
+        )
+        var body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("MiniMax-M3.1-Flash", body.getString("model"))
+        assertEquals("low", body.getString("reasoning_effort"))
+        assertFalse(body.has("thinking"))
+
+        // 硅基流动 GLM：快速识别 enable_thinking=false，不传智谱原生的 thinking/reasoning_effort
+        server.enqueue(MockResponse().setBody(successBody()))
+        val silicon = config().copy(
+            provider = "siliconflow", textModel = "zai-org/GLM-5.3-Flash",
+            visionModel = "zai-org/GLM-5.3-Flash"
+        )
+        OpenAiCompatibleProvider().generate(
+            simpleRequest(silicon).copy(disableThinking = true)
+        )
+        body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("zai-org/GLM-5.3-Flash", body.getString("model"))
+        assertEquals(false, body.getBoolean("enable_thinking"))
+        assertFalse(body.has("thinking"))
+        assertFalse(body.has("reasoning_effort"))
+
+        // 硅基流动深度识别：开思考 + budget 上限
+        server.enqueue(MockResponse().setBody(successBody()))
+        OpenAiCompatibleProvider().generate(
+            simpleRequest(silicon).copy(disableThinking = true, deepRecognition = true)
+        )
+        body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals(true, body.getBoolean("enable_thinking"))
+        assertEquals(4096, body.getInt("thinking_budget"))
+
+        // Kimi K3：reasoning_effort=low，不传 thinking（传了会被拒）
+        server.enqueue(MockResponse().setBody(successBody()))
+        val kimi = config().copy(provider = "kimi", textModel = "kimi-k3", visionModel = "kimi-k3")
+        OpenAiCompatibleProvider().generate(simpleRequest(kimi).copy(disableThinking = true))
+        body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("low", body.getString("reasoning_effort"))
+        assertFalse(body.has("thinking"))
+
+        // 通义千问：enable_thinking=false
+        server.enqueue(MockResponse().setBody(successBody()))
+        val qwen = config().copy(provider = "qwen", textModel = "qwen-plus", visionModel = "qwen3-vl-plus")
+        OpenAiCompatibleProvider().generate(simpleRequest(qwen).copy(disableThinking = true))
+        body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals(false, body.getBoolean("enable_thinking"))
+
+        // 未知厂商未知模型：不传任何思考参数，防 400
+        server.enqueue(MockResponse().setBody(successBody()))
+        OpenAiCompatibleProvider().generate(simpleRequest().copy(disableThinking = true))
+        body = JSONObject(server.takeRequest().body.readUtf8())
+        assertFalse(body.has("thinking"))
+        assertFalse(body.has("enable_thinking"))
+        assertFalse(body.has("reasoning_effort"))
+    }
+
+    @Test
     fun nonStreamClient_capsTotalCallTimeAndConnect() {
         val cfg = config(timeoutSec = 30)
         val client = OpenAiCompatibleProvider.nonStreamClient(

@@ -197,6 +197,7 @@ fun looksMultimodalModel(raw: String): Boolean {
     val name = normalizeModelName(raw).lowercase()
     return listOf(
         "deepseek-flash", "glm-5.3-flash", "glm-4v", "qwen-vl", "qwen2-vl", "qwen2.5-vl",
+        "minimax-m", "kimi-k2", "kimi-k3", "gpt-5",
         "omni", "seed-2-0-lite", "seed-2-1-lite", "seed-2-2",
         "gpt-4o", "gpt-4.1", "gemini", "claude", "vision", "-vl", "vl-",
         "multimodal", "pixtral", "llava"
@@ -232,7 +233,7 @@ data class AiConfig(
     @PrimaryKey val id: Int = 0,
     /** 用户自定义服务名（如「公益站 A」），与 provider 解耦：同一 provider 可存多条不同 Base URL。 */
     @androidx.room.ColumnInfo(defaultValue = "") val displayName: String = "",
-    val provider: String = "custom",     // deepseek / qwen / doubao / kimi / glm / siliconflow / openai / custom
+    val provider: String = "custom",     // deepseek / qwen / doubao / kimi / glm / minimax / siliconflow / openai / custom
     val baseUrl: String = "",            // 例如 https://api.deepseek.com/v1
     val textModel: String = "",          // 纯文字识别用的模型名
     val visionModel: String = "",        // 图片识别用的模型名

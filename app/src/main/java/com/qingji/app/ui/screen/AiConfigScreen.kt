@@ -78,46 +78,65 @@ private data class Preset(
     val model: String,
     val visionModel: String = "",
     val speechModel: String = "",
-    val hint: String = ""
+    val hint: String = "",
+    /** 按厂商响应速度给的超时（秒）：思考型/网关慢的给 120，其余 90。 */
+    val timeoutSec: Int = 90
 )
 
 private val presets = listOf(
     // 能力口径：全模态=同模型吃文本+图片+音频；文本+识图只是多模态，
     // 语音另走服务商转写模型/端点。预设语音模型与 classifyModel 默认一致。
+    // 模型名按 2026-12-19 各厂商官方文档核对；上下线频繁，填好后可手改，
+    // 连接测试失败先去厂商模型广场核对全名与大小写。
     Preset(
         "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash", "deepseek-flash",
-        hint = "deepseek-flash 文本+识图（非全模态）；语音走 DeepSeek 转写接口，无需填语音模型"
+        hint = "deepseek-flash 文本+识图（非全模态）；识别自动关思考提速，深度识别才开；" +
+            "语音走 DeepSeek 转写接口，无需填语音模型"
     ),
     Preset(
-        "通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen-vl-plus",
+        "通义千问", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", "qwen3-vl-plus",
         speechModel = "qwen3-asr-flash",
-        hint = "qwen-plus 纯文本、qwen-vl-plus 识图，均非全模态；语音用 qwen3-asr-flash 转写。" +
-            "换 qwen3-omni-flash 才是全模态"
+        hint = "qwen-plus 纯文本、qwen3-vl-plus 识图，均非全模态；识别自动关思考；" +
+            "语音用 qwen3-asr-flash 转写。换 qwen3-omni-flash 才是全模态"
     ),
     Preset(
-        "Kimi", "https://api.moonshot.cn/v1", "moonshot-v1-8k", "moonshot-v1-8k-vision-preview",
-        hint = "Kimi 托管 API 无语音转写接口（非全模态），语音输入会兜底系统语音/手打"
+        "Kimi", "https://api.moonshot.cn/v1", "kimi-k2.6", "kimi-k2.6",
+        hint = "kimi-k2.6 文本+识图，识别自动关思考；旧 moonshot-v1 系列已下线不要再填；" +
+            "Kimi 无语音转写接口，语音输入会兜底系统语音/手打"
     ),
     Preset(
         "智谱", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", "glm-5.3-flash",
         speechModel = "glm-asr-2512",
-        hint = "glm-5.3-flash 文本+识图（非全模态），语音用 glm-asr-2512 转写；" +
-            "想省钱识图可把视觉模型改成 glm-4v-flash（免费但估算较粗）"
+        hint = "glm-5.3-flash 文本+识图（非全模态），思考强制开启，识别自动降到 low 档；" +
+            "语音用 glm-asr-2512 转写；想省钱识图可把视觉模型改成 glm-4v-flash（免费但估算较粗）"
     ),
     Preset(
-        "硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct", "Qwen/Qwen2-VL-7B-Instruct",
+        "MiniMax", "https://api.minimax.cn/v1", "MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash",
+        hint = "MiniMax-M3.1-Flash 文本+识图，模型名大小写敏感照抄；思考不能关，" +
+            "识别自动传 reasoning_effort=low（不传默认 max 会超时）；无语音转写，语音兜底系统语音/手打；" +
+            "国际站把地址改成 api.minimax.io",
+        timeoutSec = 120
+    ),
+    Preset(
+        "硅基流动", "https://api.siliconflow.cn/v1", "zai-org/GLM-5.3-Flash", "zai-org/GLM-5.3-Flash",
         speechModel = "FunAudioLLM/SenseVoiceSmall",
-        hint = "文本/识图为两个模型（非全模态），语音用 SenseVoiceSmall 转写"
+        hint = "zai-org/GLM-5.3-Flash 文本+识图，必须填全名、大小写不能错；" +
+            "识别自动关思考（enable_thinking=false）；语音用 SenseVoiceSmall 免费转写；" +
+            "免费兜底可改 Qwen/Qwen2.5-7B-Instruct + THUDM/GLM-4.1V-9B-Thinking（慢）",
+        timeoutSec = 120
     ),
     Preset(
-        "豆包", "https://ark.cn-beijing.volces.com/api/v3", "",
-        speechModel = "doubao-seed-2-0-lite",
-        hint = "豆包需在火山方舟开通模型后填模型名；doubao-seed-2-0-lite 支持文本+图片+音频（全模态），语音直接用它"
+        "豆包", "https://ark.cn-beijing.volces.com/api/v3",
+        "doubao-seed-2-2-turbo-261215", "doubao-seed-2-2-turbo-261215",
+        speechModel = "doubao-seed-2-2-turbo-261215",
+        hint = "豆包需先在火山方舟开通该模型；doubao-seed-2-2-turbo 支持文本+图片+音频（全模态），" +
+            "识别自动关思考，语音直接用它；模型 ID 以方舟模型列表为准，可手改"
     ),
     Preset(
-        "OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", "gpt-4o-mini",
+        "OpenAI", "https://api.openai.com/v1", "gpt-5-mini", "gpt-5-mini",
         speechModel = "gpt-4o-mini-transcribe",
-        hint = "gpt-4o-mini 文本+识图（非全模态），语音用 gpt-4o-mini-transcribe 转写"
+        hint = "gpt-5-mini 文本+识图（非全模态），识别自动用 minimal 推理档提速；" +
+            "语音用 gpt-4o-mini-transcribe 转写"
     ),
     Preset("自定义", "", "")
 )
@@ -203,6 +222,7 @@ fun AiConfigScreen(
 
     fun applyPreset(p: Preset, overwriteModels: Boolean) {
         provider = p.key(); baseUrl = p.baseUrl; presetHint = p.hint
+        if (p.baseUrl.isNotBlank()) timeout = p.timeoutSec.toString()
         if (overwriteModels) {
             if (p.model.isNotBlank()) textModel = p.model
             visionModel = p.visionModel
@@ -656,6 +676,7 @@ private fun providerName(provider: String): String = when (provider) {
     "kimi" -> "Kimi"
     "glm" -> sNow("智谱")
     "siliconflow" -> sNow("硅基流动")
+    "minimax" -> "MiniMax"
     "doubao" -> sNow("豆包")
     "openai" -> "OpenAI"
     else -> sNow("自定义")
@@ -667,6 +688,7 @@ private fun Preset.key(): String = when (name) {
     "Kimi" -> "kimi"
     "智谱" -> "glm"
     "硅基流动" -> "siliconflow"
+    "MiniMax" -> "minimax"
     "豆包" -> "doubao"
     "OpenAI" -> "openai"
     else -> "custom"

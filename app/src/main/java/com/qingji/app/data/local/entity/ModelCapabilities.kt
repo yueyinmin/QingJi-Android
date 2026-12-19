@@ -54,6 +54,8 @@ fun classifyModel(
         provider == "openai" ->
             SpeechRoute.TRANSCRIPTION to speech.ifBlank { "gpt-4o-mini-transcribe" }
         provider == "doubao" -> SpeechRoute.NONE to speech
+        // MiniMax 只有 TTS 合成、无 ASR 转写，不要把语音模型填给它
+        provider == "minimax" -> SpeechRoute.NONE to ""
         speech.isNotBlank() -> SpeechRoute.TRANSCRIPTION to speech
         else -> SpeechRoute.NONE to ""
     }
@@ -66,7 +68,9 @@ fun classifyModel(
                 SpeechRoute.TRANSCRIPTION -> "语音：转写模型 $effective"
                 SpeechRoute.CHAT_AUDIO -> "语音：音频输入 $effective"
                 SpeechRoute.DEEPSEEK_ASR -> "语音：DeepSeek 转写接口"
-                SpeechRoute.NONE -> if (provider == "doubao")
+                SpeechRoute.NONE -> if (provider == "minimax")
+                    "语音：MiniMax 无转写接口，兜底系统语音/手打"
+                else if (provider == "doubao")
                     "语音：需填支持音频的模型（如 doubao-seed-2-0-lite）"
                 else "语音：当前服务商无可用转写接口"
             }

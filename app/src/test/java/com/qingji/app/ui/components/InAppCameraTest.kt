@@ -243,8 +243,10 @@ class InAppCameraTest {
         val executor = read("src/main/java/com/qingji/app/notify/RecognitionExecutor.kt")
         assertTrue(executor.contains("settings.toHint()"))
         assertTrue(executor.contains("deepRecognition = settings.deep"))
-        // 深度识别升推理档 low -> medium，不是只改文案。
+        // 深度识别升推理档：智谱 GLM low -> high（medium 不在官方取值内会报错），
+        // MiniMax low -> medium，不是只改文案。
         val provider = read("src/main/java/com/qingji/app/data/remote/ai/OpenAiCompatibleProvider.kt")
+        assertTrue(provider.contains("if (deepRecognition) \"high\" else \"low\""))
         assertTrue(provider.contains("if (deepRecognition) \"medium\" else \"low\""))
     }
 
