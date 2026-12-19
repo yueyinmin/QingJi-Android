@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
 import android.speech.SpeechRecognizer
+import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -142,14 +143,15 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `语音记录页系统识别优先 AI转写显式可选且保留录音权限`() {
+    fun `语音记录页系统识别优先 无系统语音自动AI转写且保留录音权限`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
         assertTrue("主按钮应走系统 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
-        assertTrue("AI 转写保留为显式可选入口", "ProviderVoiceRecorder" in screen &&
-            "transcribeSpeech" in screen && "使用 AI 转写" in screen)
+        assertTrue("AI 转写走自动切换，不再有漂浮入口", "ProviderVoiceRecorder" in screen &&
+            "transcribeSpeech" in screen && "AiTranscribeFallbackHint" in screen &&
+            "使用 AI 转写（" !in screen)
         assertTrue(
             "系统语音界面只作用户主动选择的次入口",
             "launchSystemVoice" in screen && "改用系统语音输入界面" in screen
@@ -175,6 +177,35 @@ class VoiceRecognitionAvailabilityTest {
             "queryIntentServices" in helper &&
                 "createSpeechRecognizer(appContext, it)" in helper
         )
+    }
+
+    @Test
+    fun `无系统语音才自动AI转写 提示可不再提示 两页无漂浮入口`() {
+        // 判定：有系统语音且没全失败 -> 不自动走 AI（不耗额度）；
+        // 没系统语音 / 全部候选失败 -> 自动改 AI 转写。
+        assertFalse(AiTranscribeFallbackRules.shouldAutoTranscribe(
+            systemAvailable = true, allServicesFailed = false))
+        assertTrue(AiTranscribeFallbackRules.shouldAutoTranscribe(
+            systemAvailable = false, allServicesFailed = false))
+        assertTrue(AiTranscribeFallbackRules.shouldAutoTranscribe(
+            systemAvailable = true, allServicesFailed = true))
+        assertTrue(AiTranscribeFallbackRules.shouldShowHint(false))
+        assertFalse(AiTranscribeFallbackRules.shouldShowHint(true))
+
+        val chat = readSource(
+            "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
+        )
+        assertTrue("AI管家自动切换须带提示行", "AiTranscribeFallbackHint" in chat &&
+            "AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED" in chat)
+        assertFalse("AI管家不得再有漂浮的 AI 转写入口",
+            "使用 AI 转写（会消耗 AI 调用额度）→" in chat)
+        val store = readSource(
+            "src/main/java/com/qingji/app/data/prefs/SettingsStore.kt",
+            "app/src/main/java/com/qingji/app/data/prefs/SettingsStore.kt"
+        )
+        assertTrue("以后不再提示须落本机设置",
+            "ai_transcribe_fallback_hint_dismissed" in store)
     }
 
     @Test

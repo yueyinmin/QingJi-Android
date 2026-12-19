@@ -52,6 +52,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.remote.ImageRecorder
 import com.qingji.app.domain.ai.AiAnalysisLauncher
+import com.qingji.app.data.prefs.SettingsKeys
+import com.qingji.app.data.prefs.SettingsStore
+import com.qingji.app.ui.LocalAppSettings
+import com.qingji.app.ui.components.AiTranscribeFallbackHint
+import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
 import com.qingji.app.ui.components.NudgeCard
@@ -173,6 +178,12 @@ fun AiChatScreen(
 
     var showMicRationale by remember { mutableStateOf(false) }
     var pendingAiTranscribe by remember { mutableStateOf(false) }
+    // 无系统语音自动改 AI 转写（2026-12-20）：不再有漂浮的「使用 AI 转写」
+    // 入口，点麦克风发现没系统语音就自动切换，提示行带「以后不再提示」。
+    val aiFallbackHintDismissed =
+        LocalAppSettings.current.aiTranscribeFallbackHintDismissed
+    var showAiFallbackHint by remember { mutableStateOf(false) }
+    var aiFallbackPending by remember { mutableStateOf(false) }
     var voiceFallbackPending by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -211,8 +222,14 @@ fun AiChatScreen(
             voiceHint = null
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
-            voiceHint = sNow("这台设备没有语音识别，请手动输入")
+        if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                systemAvailable = SpeechRecognizer.isRecognitionAvailable(appContext),
+                allServicesFailed = false
+            )
+        ) {
+            // 没有系统语音：自动改 AI 转写录音，不再让用户点漂浮入口。
+            // 有系统语音则继续走下面的应用内识别，不耗 AI 额度。
+            aiFallbackPending = true
             return
         }
         // 与语音记录页共用：逐个尝试已注册服务，默认服务启动即失败时
@@ -229,7 +246,16 @@ fun AiChatScreen(
                 voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
             },
             onUnavailable = { error ->
-                voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
+                // 已注册的系统服务全部失败 = 这台手机没有能用的系统语音，
+                // 自动改 AI 转写；错误码进可导出日志，不甩给用户看。
+                com.qingji.app.util.AppErrorLog.record(
+                    "语音识别", "AI管家系统语音全部候选失败 error=$error，自动改 AI 转写", null
+                )
+                if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                        systemAvailable = true, allServicesFailed = true
+                    )
+                ) aiFallbackPending = true
+                else voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
             }
         ).also { fallbackRecognizer = it }
         voiceHint = sNow("正在打开语音识别…")
@@ -294,25 +320,44 @@ fun AiChatScreen(
     }
 
     fun startVoice() {
-        // 主路径：系统 SpeechRecognizer，不消耗 AI 额度。
+        // AI 转写录音中再点麦克风 = 停录音去转写，不能又去试系统识别。
+        if (voiceRecorder?.isRecording == true) {
+            toggleProviderVoice()
+            return
+        }
+        // 主路径：系统 SpeechRecognizer，不消耗 AI 额度；没有系统语音时
+        // startInAppVoice 会自动改 AI 转写。
         pendingAiTranscribe = false
         if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) startInAppVoice() else showMicRationale = true
     }
 
-    fun startAiTranscribe() {
-        // 显式可选：录音发给已配置 AI 服务商，会消耗 AI 调用额度。
+    fun startAiTranscribe(autoFallback: Boolean = false) {
+        // 录音发给已配置 AI 服务商，会消耗 AI 调用额度。自动切换时提示一句，
+        // 用户点过「以后不再提示」就不再提示（本机设置，见 SettingsStore）。
+        if (autoFallback &&
+            AiTranscribeFallbackRules.shouldShowHint(aiFallbackHintDismissed)
+        ) showAiFallbackHint = true
         pendingAiTranscribe = true
         if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         ) toggleProviderVoice() else showMicRationale = true
     }
 
+    // 无系统语音的自动切换延到组合外执行：startInAppVoice 的回调里
+    // 直接开录音会和识别器收尾打架，和 voiceFallbackPending 同一口径。
+    androidx.compose.runtime.LaunchedEffect(aiFallbackPending) {
+        if (aiFallbackPending) {
+            aiFallbackPending = false
+            startAiTranscribe(autoFallback = true)
+        }
+    }
+
     if (showMicRationale) {
         PermissionRationaleDialog(
             title = "用麦克风说一句",
-            body = if (pendingAiTranscribe) "只在你点「使用 AI 转写」说话时用麦克风，录音发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。",
+            body = if (pendingAiTranscribe) "这台手机没有系统语音，录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。",
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false
@@ -322,6 +367,8 @@ fun AiChatScreen(
     }
 
     fun sendNow(question: String? = null, clientMessageId: String? = null) {
+        // 提示只陪这一轮语音，发出去就收起；没点「以后不再提示」下次还提示。
+        showAiFallbackHint = false
         vm.send(overrideQuestion = question, clientMessageId = clientMessageId)
         forceScrollTick++
     }
@@ -603,14 +650,21 @@ fun AiChatScreen(
                 }
             }
 
-            Text(
-                text = s("使用 AI 转写（会消耗 AI 调用额度）→"),
-                fontSize = 11.sp,
-                color = TextSecondary,
-                modifier = Modifier
-                    .clickable(enabled = !isTranscribingVoice) { startAiTranscribe() }
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-            )
+            if (showAiFallbackHint && !aiFallbackHintDismissed) {
+                AiTranscribeFallbackHint(
+                    onDismissForever = {
+                        showAiFallbackHint = false
+                        pickScope.launch {
+                            SettingsStore.set(
+                                appContext,
+                                SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED,
+                                true
+                            )
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
 
             ChatComposer(
                 input = state.input,

@@ -194,6 +194,12 @@ object SettingsKeys {
      * 之后改系统字体不影响轻记。本机显示偏好，不进备份。
      */
     val FONT_SCALE_LEVEL = intPreferencesKey("font_scale_level")
+    /**
+     * 无系统语音自动改 AI 转写的耗额度提示（2026-12-20）：用户点
+     * 「以后不再提示」后为 true，之后自动切换不再弹提示行。本机偏好，不进备份。
+     */
+    val AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED =
+        booleanPreferencesKey("ai_transcribe_fallback_hint_dismissed")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -308,7 +314,9 @@ data class QingJiSettings(
     /** 自定义每日目标热量千卡；0 = 未启用走自动预算。 */
     val customKcalGoal: Int = 0,
     /** 字体大小档位存值；null = 还没落档（首次打开按系统字号就近落档）。 */
-    val fontScaleLevel: Int? = null
+    val fontScaleLevel: Int? = null,
+    /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
+    val aiTranscribeFallbackHintDismissed: Boolean = false
 ) {
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
@@ -428,7 +436,9 @@ object SettingsStore {
                     customKcalGoal = (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0).coerceAtLeast(0),
                     // 非法存值按没落档处理，MainActivity 会重新就近落一档，绝不崩
                     fontScaleLevel = com.qingji.app.domain.AppFontScale
-                        .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue
+                        .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue,
+                    aiTranscribeFallbackHintDismissed =
+                        p[SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED] ?: false
                 )
             }
 

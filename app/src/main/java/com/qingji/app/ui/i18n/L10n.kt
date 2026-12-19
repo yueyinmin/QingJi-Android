@@ -3673,6 +3673,9 @@ private val EN: Map<String, String> = mapOf(
     "点开回到轻记重试" to "Tap to return to QingJi and retry",
     "AI 识别结果" to "AI recognition result",
     "已有识别在后台进行，等它完成再试" to "A recognition is already running in the background — wait for it to finish",
+    "这台手机没有系统语音，已改用 AI 转写，会消耗 AI 调用额度" to "No system speech recognition on this phone — switched to AI transcription, which uses your AI quota",
+    "以后不再提示" to "Don't show again",
+    "这台手机没有系统语音，点开始说话会自动用 AI 转写，会消耗 AI 调用额度；食物拆解也使用 AI。" to "No system speech recognition on this phone — tap to talk and AI transcription will be used automatically, which uses your AI quota; food breakdown also uses AI.",
     "退出本页也会继续识别，完成后通知你" to "Recognition keeps running if you leave; we'll notify you when done",
 )
 

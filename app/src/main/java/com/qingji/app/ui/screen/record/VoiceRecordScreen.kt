@@ -39,6 +39,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.MealRules
+import com.qingji.app.data.prefs.SettingsKeys
+import com.qingji.app.data.prefs.SettingsStore
+import com.qingji.app.ui.LocalAppSettings
+import com.qingji.app.ui.components.AiTranscribeFallbackHint
+import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
@@ -68,8 +73,9 @@ import com.qingji.app.ui.i18n.sNow
  * ============================================================
  * 语音记录（M3.3）
  * ------------------------------------------------------------
- * 系统 SpeechRecognizer 优先转文字（不消耗 AI 额度）；AI 服务商
- * 转写是用户主动选择的次入口。转出来的文字可手改，再走文字 AI 拆条。
+ * 系统 SpeechRecognizer 优先转文字（不消耗 AI 额度）；没有系统语音
+ * （或系统服务全部失败）时自动改 AI 服务商转写并提示耗额度，可选
+ * 以后不再提示，不再有单独的漂浮入口。转出来的文字可手改，再走文字 AI 拆条。
  * ============================================================
  */
 @Composable
@@ -104,6 +110,9 @@ fun VoiceRecordScreen(
     var sessionBaseText by remember { mutableStateOf("") }
     var userEditedDuringListening by remember { mutableStateOf(false) }
     var pendingAiTranscribe by remember { mutableStateOf(false) }
+    val aiFallbackHintDismissed =
+        LocalAppSettings.current.aiTranscribeFallbackHintDismissed
+    var showAiFallbackHint by remember { mutableStateOf(false) }
     // isListening 系统/AI 共用，必须分清当前是哪种在听，否则点大按钮
     // 停的是没在跑的那个，正在录的停不下来（2026-12-19 真机）。
     var aiRecording by remember { mutableStateOf(false) }
@@ -162,16 +171,19 @@ fun VoiceRecordScreen(
         }.getOrDefault(false)
         if (!resolvable) {
             isListening = false
-            errorText = sNow("这台手机没有系统语音输入界面，可以用上面的聆听、AI 转写，或直接在下面手打")
+            errorText = sNow("这台手机没有系统语音输入界面，点上面的开始说话会自动用 AI 转写，或直接在下面手打")
             return
         }
         runCatching { systemVoiceLauncher.launch(intent) }.onFailure {
             isListening = false
-            errorText = sNow("这台手机没有系统语音输入界面，可以用上面的聆听、AI 转写，或直接在下面手打")
+            errorText = sNow("这台手机没有系统语音输入界面，点上面的开始说话会自动用 AI 转写，或直接在下面手打")
         }
     }
 
-    fun startAiTranscribe() {
+    fun startAiTranscribe(autoFallback: Boolean = false) {
+        if (autoFallback &&
+            AiTranscribeFallbackRules.shouldShowHint(aiFallbackHintDismissed)
+        ) showAiFallbackHint = true
         errorText = ""
         if (isTranscribing || isListening) return
         val existing = voiceRecorder
@@ -197,11 +209,15 @@ fun VoiceRecordScreen(
             voiceRecognizer?.stop()
             return
         }
-        if (!canRecognize) {
-            com.qingji.app.util.AppErrorLog.record(
-                "语音识别", "系统识别不可用 " + voiceDiagnosticSummary(context), null
+        if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                systemAvailable = canRecognize, allServicesFailed = false
             )
-            errorText = sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字，或使用 AI 转写。")
+        ) {
+            // 没有系统语音：自动改 AI 转写录音（提示耗额度，可不再提示）。
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别", "系统识别不可用，自动改 AI 转写 " + voiceDiagnosticSummary(context), null
+            )
+            startAiTranscribe(autoFallback = true)
             return
         }
         sessionBaseText = recognizedText.trim()
@@ -230,9 +246,15 @@ fun VoiceRecordScreen(
                 isListening = false
                 com.qingji.app.util.AppErrorLog.record(
                     "语音识别",
-                    "全部系统候选失败 error=$error " + voiceDiagnosticSummary(context), null
+                    "全部系统候选失败 error=$error，自动改 AI 转写 " +
+                        voiceDiagnosticSummary(context), null
                 )
-                errorText = sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字，或使用 AI 转写。")
+                if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                        systemAvailable = true, allServicesFailed = true
+                    )
+                ) startAiTranscribe(autoFallback = true)
+                else errorText =
+                    sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字。")
             }
         ).also { voiceRecognizer = it }
         isListening = true
@@ -253,7 +275,7 @@ fun VoiceRecordScreen(
     if (showMicRationale) {
         PermissionRationaleDialog(
             title = "用麦克风说一句",
-            body = if (pendingAiTranscribe) "只在你点「使用 AI 转写」说话时用麦克风，录音发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。不授权也可以直接在下面手打。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。不授权也可以直接在下面手打。",
+            body = if (pendingAiTranscribe || !canRecognize) "这台手机没有系统语音，录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。不授权也可以直接在下面手打。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。不授权也可以直接在下面手打。",
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false
@@ -277,7 +299,8 @@ fun VoiceRecordScreen(
         ) {
             Spacer(Modifier.height(14.dp))
             HintBox(
-                text = s("说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。")
+                text = if (canRecognize) s("说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。")
+                else s("这台手机没有系统语音，点开始说话会自动用 AI 转写，会消耗 AI 调用额度；食物拆解也使用 AI。")
             )
             Spacer(Modifier.height(12.dp))
 
@@ -325,23 +348,22 @@ fun VoiceRecordScreen(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = s("使用 AI 转写（需要配置支持语音转写的模型，会消耗 AI 调用额度）→"),
-                    fontSize = 12.sp, color = QingJiGreenDark,
-                    modifier = Modifier.clickable {
-                        if (aiRecording) {
-                            voiceRecorder?.stop()?.let { transcribe(it) }
-                                ?: run { isListening = false; aiRecording = false }
-                        } else if (!isListening && !isTranscribing) {
-                            pendingAiTranscribe = true
-                            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
-                                voiceContext, Manifest.permission.RECORD_AUDIO
-                            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                            if (granted) startAiTranscribe() else showMicRationale = true
-                        }
-                    }.padding(4.dp)
-                )
+                if (showAiFallbackHint && !aiFallbackHintDismissed) {
+                    Spacer(Modifier.height(8.dp))
+                    AiTranscribeFallbackHint(
+                        onDismissForever = {
+                            showAiFallbackHint = false
+                            scope.launch {
+                                SettingsStore.set(
+                                    context,
+                                    SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED,
+                                    true
+                                )
+                            }
+                        },
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
                 Text(
                     text = s("改用系统语音输入界面 →"),
                     fontSize = 12.sp, color = TextSecondary,
