@@ -284,13 +284,14 @@ fun QingJiFloatingBar(
 ) {
     // 悬浮款没有中央加号槽——「记一笔」独立成右侧按钮，Tab 列表不含 null。
     val tabs = buildBarSlots(settings).filterNotNull()
+    val fontScale = LocalDensity.current.fontScale
     QingJiFloatingDockShell {
         QingJiFloatingDockSlots(
             items = tabs.map { FloatingDockItem(com.qingji.app.ui.i18n.s(it.label), it.icon) },
             selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0),
             expandedIndex = tabs.indexOfFirst { it.route == currentRoute },
             onSelect = { onTabSelected(tabs[it]) },
-            trailingWidth = { narrow -> addButtonWidthFor(LocalDensity.current.fontScale, narrow) },
+            trailingWidth = { narrow -> addButtonWidthFor(fontScale, narrow) },
             trailing = { width, clickGuard ->
                 AddPillButton(width = width, onClick = { if (clickGuard()) onAddClick() })
             }
