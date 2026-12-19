@@ -69,16 +69,20 @@ private fun leafOuter() = Path().apply {
 
 private fun leafMiddle() = Path().apply {
     moveTo(102f, 337f)
-    cubicTo(151f, 282f, 271f, 241f, 385f, 207f)
-    cubicTo(381f, 279f, 354f, 345f, 276f, 382f)
+    // 右端点落在外层边界上（y=207 时外层 x=381.7，不是 385），
+    // 往下走外层同一段曲线的后半段（de Casteljau 分割），三层右边缘重合不突出。
+    cubicTo(151f, 282f, 271f, 241f, 381.7f, 207f)
+    cubicTo(370.4f, 281.7f, 334.9f, 354.1f, 276f, 382f)
     cubicTo(207f, 415f, 133f, 389f, 102f, 337f)
     close()
 }
 
 private fun leafBottom() = Path().apply {
     moveTo(102f, 337f)
-    cubicTo(167f, 296f, 270f, 288f, 365f, 301f)
-    cubicTo(343f, 348f, 310f, 381f, 276f, 382f)
+    // 同上：y=301 时外层边界 x=352.6，旧值 365 突出外层 12 个单位，
+    // 往下走外层同一段曲线的后半段，深绿层不再从右下角顶出来。
+    cubicTo(167f, 296f, 270f, 288f, 352.6f, 301f)
+    cubicTo(334.5f, 337f, 308.9f, 366.4f, 276f, 382f)
     cubicTo(207f, 415f, 133f, 389f, 102f, 337f)
     close()
 }
@@ -95,12 +99,12 @@ fun QingJiLeafLogo(
 ) {
     Canvas(modifier = modifier) {
         val scale = size.width / 512f
-        // v1.1.2：叶子几何中心 (246.5,257) 必须对准画布中心，再整体顺时针转 8°
+        // v1.1.2：叶子包围盒中心 (246.9,249.9) 必须对准画布中心，再整体顺时针转 8°
         // （与桌面图标 ic_launcher_foreground.xml 完全同一套变换，主人在六个渲染方案里选定了 8°）
         val centerX = size.width / 2f
         val centerY = size.height / 2f
-        val centerOffsetX = centerX - 246.5f * scale
-        val centerOffsetY = centerY - 257f * scale
+        val centerOffsetX = centerX - 246.9f * scale
+        val centerOffsetY = centerY - 249.9f * scale
 
         fun drawLeaf(
             path: Path,
