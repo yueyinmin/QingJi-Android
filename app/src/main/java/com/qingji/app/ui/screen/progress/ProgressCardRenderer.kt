@@ -42,10 +42,8 @@ import com.qingji.app.data.local.entity.WorkoutSession
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.SleepScoreCalculator
-import com.qingji.app.domain.WeightForecastCalculator
 import com.qingji.app.domain.progress.DiaryGrouping
 import com.qingji.app.domain.progress.ProgressCardCatalog
-import com.qingji.app.ui.components.WeightForecastCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.QingJiGreen
@@ -54,15 +52,14 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.softRowClickable
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
-import com.qingji.app.ui.screen.BodyMeasureCard
+import com.qingji.app.ui.screen.BodyMeasureContent
 import com.qingji.app.ui.screen.DietHeatmapCard
 import com.qingji.app.ui.screen.NutritionWeekCard
-import com.qingji.app.ui.screen.ProgressPhotoCard
+import com.qingji.app.ui.screen.ProgressPhotoContent
 import com.qingji.app.ui.screen.SessionExerciseDetail
 import com.qingji.app.ui.screen.StrengthCurveCard
 import com.qingji.app.ui.screen.sessionDisplayTitle
 import com.qingji.app.ui.screen.sessionExerciseNames
-import com.qingji.app.ui.screen.TimeRangeChips
 import com.qingji.app.ui.screen.WaterWeekCard
 import com.qingji.app.ui.screen.WeightChart
 import java.time.LocalDate
@@ -206,29 +203,15 @@ fun ProgressCardRenderer(
 
         // v13：「本周运动消耗」卡已按工单搬到首页「今日训练」正上方，
         // 进展页不再渲染，避免出现两个相同的运动消耗入口。
-        ProgressCardCatalog.FORECAST -> {
-            // 近 14 天趋势；数据不足时只给说明，不硬凑日期
-            val forecast = WeightForecastCalculator.forecast(
-                points = data.weightLogs.map {
-                    WeightForecastCalculator.Point(it.date, it.weightKg)
-                },
-                currentWeight = data.currentWeight,
-                targetWeight = data.targetWeight,
-                today = AppClock.today()
-            )
-            WeightForecastCard(forecast = forecast)
-        }
-
-        ProgressCardCatalog.CHART -> Column {
-            TimeRangeChips(selectedDays = data.rangeDays, onSelect = actions.onSelectRange)
-            Spacer(Modifier.height(14.dp))
-            WeightChart(
-                logs = data.weightLogs,
-                targetWeight = data.targetWeight,
-                fallbackWeight = data.startWeight,
-                unit = data.unit
-            )
-        }
+        // 体重走势 + 日期选择合并一卡（2026-12-19 mulin）：胶囊进卡内标题下
+        ProgressCardCatalog.CHART -> WeightChart(
+            logs = data.weightLogs,
+            targetWeight = data.targetWeight,
+            fallbackWeight = data.startWeight,
+            unit = data.unit,
+            rangeDays = data.rangeDays,
+            onSelectRange = actions.onSelectRange
+        )
 
         ProgressCardCatalog.WATER -> WaterWeekCard(
             week = data.waterWeek,
@@ -244,17 +227,25 @@ fun ProgressCardRenderer(
             dailyGoal = data.dailyKcalGoal
         )
 
-        ProgressCardCatalog.MEASURE -> BodyMeasureCard(
-            latest = data.latestMeasure,
-            onAdd = actions.onAddMeasure
-        )
-
-        ProgressCardCatalog.PHOTOS -> ProgressPhotoCard(
-            photos = data.photos,
-            onAdd = actions.onAddPhoto,
-            onDelete = { id -> actions.onDeletePhoto(id) },
-            onViewAll = actions.onViewAllPhotos
-        )
+        // 身体围度 + 进度照片合并一卡（2026-12-19 mulin）：分隔线分两区，入口不变
+        ProgressCardCatalog.MEASURE -> com.qingji.app.ui.components.SectionCard {
+            BodyMeasureContent(
+                latest = data.latestMeasure,
+                onAdd = actions.onAddMeasure
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(1.dp)
+                    .background(com.qingji.app.ui.theme.DividerColor)
+            )
+            Spacer(Modifier.height(14.dp))
+            ProgressPhotoContent(
+                photos = data.photos,
+                onAdd = actions.onAddPhoto,
+                onDelete = { id -> actions.onDeletePhoto(id) },
+                onViewAll = actions.onViewAllPhotos
+            )
+        }
 
         ProgressCardCatalog.EXERCISE_DIARY ->  {
             // 统一账本口径：优先账本（训练场次 + 独立运动记录镜像），

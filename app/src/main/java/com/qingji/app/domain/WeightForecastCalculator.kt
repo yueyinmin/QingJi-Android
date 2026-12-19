@@ -7,6 +7,7 @@ import kotlin.math.ceil
 /**
  * ============================================================
  * 体重趋势预测（v3.4.0 · R3）—— 纯本地算，不调 AI、不联网
+ * 2026-12-19 mulin：不再单独成卡，短文案并入身体数据卡减重进度小字，故 message 保持一句话长度。
  * ------------------------------------------------------------
  * 取近 14 天有效体重，用「相邻记录日变化率的中位数」当速度：
  * 中位数天然抗单点称错 / 水肿这类极值，比直接线性回归稳，也不用引第三方库。
@@ -41,9 +42,9 @@ object WeightForecastCalculator {
         targetWeight: Double,
         today: LocalDate
     ): Forecast {
-        if (targetWeight <= 0.0) return Forecast(false, "先设一个目标体重")
+        if (targetWeight <= 0.0) return Forecast(false, "先设目标体重")
         if (currentWeight <= 0.0) return Forecast(false, "先记一次体重")
-        if (targetWeight >= currentWeight) return Forecast(false, "已经达到目标体重啦")
+        if (targetWeight >= currentWeight) return Forecast(false, "已达成目标")
 
         val from = today.minusDays(WINDOW_DAYS - 1)
         // 同一天可能有多条（唯一索引其实挡住了，这里仍做一次防御），取最后一条
@@ -55,11 +56,11 @@ object WeightForecastCalculator {
             .sortedBy { it.date }
 
         if (clean.size < MIN_SAMPLES) {
-            return Forecast(false, "再记 ${MIN_SAMPLES - clean.size} 天体重，就能看到趋势预测")
+            return Forecast(false, "再记 ${MIN_SAMPLES - clean.size} 天体重看预测")
         }
         val last = clean.last()
         if (ChronoUnit.DAYS.between(last.date, today) >= STALE_DAYS) {
-            return Forecast(false, "最近一周没记体重，暂不预测")
+            return Forecast(false, "最近一周没记体重")
         }
 
         val rates = mutableListOf<Double>()
@@ -69,21 +70,21 @@ object WeightForecastCalculator {
                 rates.add((clean[i].weightKg - clean[i - 1].weightKg) / span.toDouble())
             }
         }
-        if (rates.isEmpty()) return Forecast(false, "体重记录太集中，暂不预测")
+        if (rates.isEmpty()) return Forecast(false, "体重记录太集中")
 
         val delta = median(rates)
         // delta >= 0 表示没在下降；目标比当前轻时不该给「达成日期」
-        if (delta >= -0.0001) return Forecast(false, "当前是上升趋势，暂不预测")
+        if (delta >= -0.0001) return Forecast(false, "上升趋势，暂不预测")
 
         val days = (targetWeight - currentWeight) / delta  // 负数 ÷ 负数 = 正数
-        if (days > MAX_FORECAST_DAYS) return Forecast(false, "按当前速度暂难估算")
+        if (days > MAX_FORECAST_DAYS) return Forecast(false, "速度太慢，暂难估算")
 
         // 浮点误差会让 44.00000000000006 被 ceil 成 45，先减一个极小量再取整
         val weeks = ceil(days / 7.0 - 1e-9).toInt().coerceAtLeast(1)
         val date = today.plusDays(ceil(days - 1e-9).toLong())
         return Forecast(
             show = true,
-            message = "按最近速度，约 $weeks 周后到目标体重（预计 $date）",
+            message = "约 $weeks 周后到目标体重（预计 $date）",
             weeks = weeks,
             estimatedDate = date
         )

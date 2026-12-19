@@ -71,7 +71,8 @@ internal fun BodyDataCard(
     categoryColor: Color,
     progress: Float,
     remain: Double,
-    recordCount: Int,
+    /** 目标预估短文案（2026-12-19 并入减重进度小字，不再单独成卡）；空串不显示 */
+    forecastText: String = "",
     unit: String,
     /** 体脂展示（实测优先，无实测则 Deurenberg 估算；含来源状态） */
     bodyFatDisplay: com.qingji.app.domain.BodyMetricsCalculator.BodyFatDisplay =
@@ -128,7 +129,7 @@ internal fun BodyDataCard(
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(DividerColor))
         Spacer(Modifier.height(12.dp))
 
-        WeightLossProgressSection(animProgress, remain, unit, recordCount, goalReached, progressBarStyle, progressAnimation)
+        WeightLossProgressSection(animProgress, remain, unit, forecastText, goalReached, progressBarStyle, progressAnimation)
         if (profile == null) {
             Spacer(Modifier.height(6.dp))
             Text(text = s("个人资料还没填完整，进度可能显示为 0"), fontSize = 11.sp, color = WarnOrange)
@@ -237,7 +238,7 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
 /** 底部：减重进度（百分比 / 进度条 / 还差多少） */
 @Composable
 private fun WeightLossProgressSection(
-    progress: Float, remain: Double, unit: String, recordCount: Int, goalReached: Boolean,
+    progress: Float, remain: Double, unit: String, forecastText: String, goalReached: Boolean,
     progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle =
         com.qingji.app.ui.components.ProgressBarStyle.SIMPLE,
     progressAnimation: Boolean = true
@@ -258,13 +259,17 @@ private fun WeightLossProgressSection(
         animationEnabled = progressAnimation
     )
     Spacer(Modifier.height(8.dp))
+    // 2026-12-19 mulin：小字缩短——不显示记录次数（「记 4 次」不明确），
+    // 目标预估并进这一行：「还差 32.0 斤 · 再记 3 天体重看预测」
     Text(
         text = when {
-            recordCount == 0 -> s("还没有体重记录")
-            goalReached -> s("已达成目标") + " · " + s("已记录") + " $recordCount " + s("次")
+            goalReached -> s("已达成目标")
+            forecastText.isBlank() -> s("还差 ") +
+                com.qingji.app.domain.WeightUnit.format(remain, unit) +
+                " " + com.qingji.app.domain.WeightUnit.symbol(unit)
             else -> s("还差 ") + com.qingji.app.domain.WeightUnit.format(remain, unit) +
                 " " + com.qingji.app.domain.WeightUnit.symbol(unit) +
-                " · " + s("已记录") + " $recordCount " + s("次")
+                " · " + forecastText
         },
         fontSize = 12.sp, color = TextSecondary
     )
@@ -359,67 +364,64 @@ internal fun MiniBmiGauge(
 }
 
 
-/** 身体维度：最新一次量的五个围度。 */
+/** 身体维度内容（2026-12-19 与进度照片合并一卡，不再自带 SectionCard）：最新一次量的五个围度。 */
 @Composable
-internal fun BodyMeasureCard(
+internal fun BodyMeasureContent(
     latest: com.qingji.app.data.local.entity.BodyMeasure?,
     onAdd: () -> Unit
 ) {
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = s("身体维度"),
-                    fontSize = TextSizes.CardTitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (latest == null) s("还没量过围度") else "${s("最近一次：")}${latest.date}",
-                    fontSize = TextSizes.Caption,
-                    color = TextSecondary
-                )
-            }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
             Text(
-                text = if (latest == null) s("+ 记录") else s("更新"),
-                fontSize = 12.sp,
-                color = QingJiGreenDark,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(Dimens.TinyCorner))
-                    .background(QingJiGreenLight)
-                    .pressable { onAdd() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                text = s("身体维度"),
+                fontSize = TextSizes.CardTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
             )
-        }
-
-        if (latest == null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = s("量一次腰围、胸围、臀围，变化比体重更早看得出来"),
-                fontSize = 12.sp,
+                text = if (latest == null) s("还没量过围度") else "${s("最近一次：")}${latest.date}",
+                fontSize = TextSizes.Caption,
                 color = TextSecondary
             )
-        } else {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                MeasureCell(s("腰围"), latest.waistCm)
-                MeasureCell(s("胸围"), latest.chestCm)
-                MeasureCell(s("臀围"), latest.hipCm)
-                MeasureCell(s("大腿"), latest.thighCm)
-                MeasureCell(s("上臂"), latest.armCm)
-            }
+        }
+        Text(
+            text = if (latest == null) s("+ 记录") else s("更新"),
+            fontSize = 12.sp,
+            color = QingJiGreenDark,
+            modifier = Modifier
+                .clip(RoundedCornerShape(Dimens.TinyCorner))
+                .background(QingJiGreenLight)
+                .pressable { onAdd() }
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+
+    if (latest == null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = s("量一次腰围、胸围、臀围，变化比体重更早看得出来"),
+            fontSize = 12.sp,
+            color = TextSecondary
+        )
+    } else {
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            MeasureCell(s("腰围"), latest.waistCm)
+            MeasureCell(s("胸围"), latest.chestCm)
+            MeasureCell(s("臀围"), latest.hipCm)
+            MeasureCell(s("大腿"), latest.thighCm)
+            MeasureCell(s("上臂"), latest.armCm)
         }
     }
 }
-
 
 @Composable
 internal fun MeasureCell(label: String, value: Double?) {

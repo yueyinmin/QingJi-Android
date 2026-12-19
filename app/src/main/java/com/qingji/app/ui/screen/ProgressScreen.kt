@@ -253,8 +253,16 @@ fun ProgressScreen(
             categoryColor = categoryColor,
             progress = progress,
             remain = remain,
-            // 身体数据卡的记录次数也取全量，不随曲线范围变化
-            recordCount = allLogs.size,
+            // 目标预估并入减重进度小字（2026-12-19 mulin，不再单独成卡）；
+            // 取全量记录算，不随曲线 rangeDays 过滤（旧预估卡用过滤后数据，选近一周会误判样本不足）
+            forecastText = com.qingji.app.domain.WeightForecastCalculator.forecast(
+                points = allLogs.map {
+                    com.qingji.app.domain.WeightForecastCalculator.Point(it.date, it.weightKg)
+                },
+                currentWeight = currentWeight,
+                targetWeight = targetWeight,
+                today = AppClock.today()
+            ).message,
             unit = unit,
             bodyFatDisplay = bodyFatDisplay,
             goalReached = goalReached,

@@ -30,13 +30,16 @@ object ProgressCardCatalog {
 
     /** 已退役：v13 起「本周运动消耗」卡搬到首页，不再进入进展页默认顺序 / 管理列表。保留常量仅为兼容历史配置 ID。 */
     const val EXERCISE = "exercise"
+    /** 已退役：2026-12-19 mulin 目标预估并入身体数据卡减重进度小字，不再单独成卡。保留常量兼容历史配置。 */
     const val FORECAST = "forecast"
     const val CHART = "chart"
     const val WATER = "water"
     const val NUTRITION = "nutrition"
     /** 饮食近 30 天热力图（从训练日记移入，与周营养同区，管理卡片可关） */
     const val DIET_HEATMAP = "diet_heatmap"
+    /** 身体围度·进度照片合并卡（2026-12-19 mulin 合并）。沿用旧 measure ID，老顺序位置不跳。 */
     const val MEASURE = "measure"
+    /** 已退役：进度照片并入 MEASURE 合并卡。保留常量兼容历史配置，parseOrder/parseHidden 做迁移。 */
     const val PHOTOS = "photos"
     // 2026-11-18：三种日记卡（工单 P1a/P1b），日记页形式按日期分组的滚动流。
     // 2026-12-19 mulin：进展页太杂，饮食/睡眠日记搬进心情日记页，进展页只留运动日记。
@@ -54,7 +57,7 @@ object ProgressCardCatalog {
      * 不会因为旧设置而看不见新卡（见下方 parseOrder 注释）。
      */
     val DEFAULT_ORDER: List<String> = listOf(
-        STRENGTH_CURVE, FORECAST, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE, PHOTOS,
+        STRENGTH_CURVE, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE,
         EXERCISE_DIARY
     )
 
@@ -68,9 +71,8 @@ object ProgressCardCatalog {
      * 这样新版本新增的卡片对老用户也会显示，不会因为旧设置而被永久藏起来。
      */
     fun parseOrder(raw: String?): List<String> {
-        val parsed = raw.orEmpty()
-            .split(",")
-            .filter { it in DEFAULT_ORDER }
+        val rawIds = raw.orEmpty().split(",")
+        val parsed = rawIds.filter { it in DEFAULT_ORDER }
         val missing = DEFAULT_ORDER.filter { it !in parsed }
         val result = (parsed + missing).toMutableList()
         // 饮食近30天是后加的卡：老设置里缺失时插到周营养正后方（同区），不沉底
@@ -83,12 +85,25 @@ object ProgressCardCatalog {
             result.remove(DIET_HEATMAP)
             result.add(result.indexOf(NUTRITION) + 1, DIET_HEATMAP)
         }
+        // 合并卡迁移：老顺序只有 photos 没有 measure 时，合并卡占 photos 原位，不沉底
+        if (MEASURE in missing && PHOTOS in rawIds) {
+            result.remove(MEASURE)
+            val before = rawIds.takeWhile { it != PHOTOS }.count { it in DEFAULT_ORDER }
+            result.add(before.coerceIn(0, result.size), MEASURE)
+        }
         return result
     }
 
-    /** 把 DataStore 里存的隐藏列表解析成集合；空白项忽略。 */
-    fun parseHidden(raw: String?): Set<String> =
-        raw.orEmpty().split(",").filter { it.isNotBlank() }.toSet()
+    /**
+     * 把 DataStore 里存的隐藏列表解析成集合；空白项忽略。
+     * 合并卡迁移：老设置隐藏过围度或照片任一张，合并卡都隐藏——
+     * 尤其照片可能是隐私原因藏的，不能因为合并就露出来；用户可在管理卡片重新打开。
+     */
+    fun parseHidden(raw: String?): Set<String> {
+        val parsed = raw.orEmpty().split(",").filter { it.isNotBlank() }.toMutableSet()
+        if (parsed.remove(PHOTOS)) parsed.add(MEASURE)
+        return parsed
+    }
 
     /**
      * 拖拽排序的纯换位函数（QJ-UI-PROGRESS-DRAG-001）。

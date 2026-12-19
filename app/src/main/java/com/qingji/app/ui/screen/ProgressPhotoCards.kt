@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
@@ -41,110 +40,108 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.pressable
 
 
-/** 进度照片：横向缩略图。 */
+/** 进度照片内容（2026-12-19 与身体围度合并一卡，不再自带 SectionCard）：横向缩略图。 */
 @Composable
-internal fun ProgressPhotoCard(
+internal fun ProgressPhotoContent(
     photos: List<com.qingji.app.data.local.entity.ProgressPhoto>,
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit,
     onViewAll: () -> Unit = {}
 ) {
-    SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = s("进度照片"),
+                    fontSize = TextSizes.CardTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                if (photos.isNotEmpty()) {
+                    Spacer(Modifier.size(8.dp))
                     Text(
-                        text = s("进度照片"),
-                        fontSize = TextSizes.CardTitle,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                    if (photos.isNotEmpty()) {
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            text = "${photos.size} ${s("张")}",
-                            fontSize = TextSizes.Caption,
-                            color = TextSecondary
-                        )
-                    }
-                }
-                if (photos.isEmpty()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = s("拍一张留个底，过段时间对比最有感觉"),
+                        text = "${photos.size} ${s("张")}",
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
                 }
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (photos.isNotEmpty()) {
-                    Text(
-                        text = s("查看全部"),
-                        fontSize = 12.sp,
-                        color = QingJiGreenDark,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(Dimens.TinyCorner))
-                            .background(SurfacePrimary)
-                            .border(1.dp, QingJiGreenDark, RoundedCornerShape(Dimens.TinyCorner))
-                            .pressable { onViewAll() }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
+            if (photos.isEmpty()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = s("+ 添加"),
-                    fontSize = 12.sp,
-                    color = Color.White,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Dimens.TinyCorner))
-                        .background(QingJiGreenDark)
-                        .pressable { onAdd() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                    text = s("拍一张留个底，过段时间对比最有感觉"),
+                    fontSize = TextSizes.Caption,
+                    color = TextSecondary
                 )
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        if (photos.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(Dimens.ItemCorner))
-                    .background(PageBackground)
-                    .pressable { onAdd() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = s("点这里从相册选一张"), fontSize = 12.sp, color = TextSecondary)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (photos.isNotEmpty()) {
+                Text(
+                    text = s("查看全部"),
+                    fontSize = 12.sp,
+                    color = QingJiGreenDark,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(Dimens.TinyCorner))
+                        .background(SurfacePrimary)
+                        .border(1.dp, QingJiGreenDark, RoundedCornerShape(Dimens.TinyCorner))
+                        .pressable { onViewAll() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
             }
-        } else {
-            // 3 列大图网格（最多展示 6 张，更多走查看全部），避免单图时右侧大片空白
-            val shown = photos.take(6)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.chunked(3).forEach { rowPhotos ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPhotos.forEach { photo ->
-                            ProgressPhotoThumb(
-                                photo = photo,
-                                modifier = Modifier.weight(1f),
-                                onClick = onViewAll,
-                                onDelete = { onDelete(photo.id) }
-                            )
-                        }
-                        repeat(3 - rowPhotos.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
+            Text(
+                text = s("+ 添加"),
+                fontSize = 12.sp,
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(Dimens.TinyCorner))
+                    .background(QingJiGreenDark)
+                    .pressable { onAdd() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+
+    if (photos.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(Dimens.ItemCorner))
+                .background(PageBackground)
+                .pressable { onAdd() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = s("点这里从相册选一张"), fontSize = 12.sp, color = TextSecondary)
+        }
+    } else {
+        // 3 列大图网格（最多展示 6 张，更多走查看全部），避免单图时右侧大片空白
+        val shown = photos.take(6)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            shown.chunked(3).forEach { rowPhotos ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowPhotos.forEach { photo ->
+                        ProgressPhotoThumb(
+                            photo = photo,
+                            modifier = Modifier.weight(1f),
+                            onClick = onViewAll,
+                            onDelete = { onDelete(photo.id) }
+                        )
+                    }
+                    repeat(3 - rowPhotos.size) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }

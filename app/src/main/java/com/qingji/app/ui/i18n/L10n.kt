@@ -379,6 +379,7 @@ private val EN: Map<String, String> = mapOf(
     "调用统计" to "Call stats",
     "身体数据" to "Body data",
     "身体维度" to "Measurements",
+    "身体围度 · 进度照片" to "Measurements · Progress photos",
     "近 30 天" to "Last 30 days",
     "近一周营养摄入" to "Nutrition this week",
     "近一周饮水" to "Water this week",

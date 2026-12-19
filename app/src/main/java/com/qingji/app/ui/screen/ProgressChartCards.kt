@@ -52,6 +52,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
@@ -80,7 +81,7 @@ internal fun TimeRangeChips(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            .background(CardWhite)
+            .background(PageBackground)
             .padding(4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -115,7 +116,10 @@ internal fun WeightChart(
     targetWeight: Double,
     /** 一条记录都没有时（例如刚引导完 / 清除过记录），用档案里的当前体重当起点 */
     fallbackWeight: Double = 0.0,
-    unit: String = "kg"
+    unit: String = "kg",
+    /** 日期范围选择（2026-12-19 mulin 合并进本卡，不再是卡外独立胶囊行） */
+    rangeDays: Int? = null,
+    onSelectRange: ((Int?) -> Unit)? = null
 ) {
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     // 换了时间范围导致条数变化，清掉旧选中，避免指向不存在的下标
@@ -142,6 +146,10 @@ internal fun WeightChart(
         ) {
             Text(text = s("体重走势"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Text(text = "${s("共 ")}${logs.size}${s(" 条记录")}", fontSize = 12.sp, color = TextSecondary)
+        }
+        if (onSelectRange != null) {
+            Spacer(Modifier.height(10.dp))
+            TimeRangeChips(selectedDays = rangeDays, onSelect = onSelectRange)
         }
         Spacer(Modifier.height(12.dp))
 
