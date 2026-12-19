@@ -393,7 +393,9 @@ fun AiChatScreen(
 
         PersonaHeader(
             persona = state.persona,
-            onClick = { if (!state.isRunning) showPersonaPicker = true }
+            onClick = { if (!state.isRunning) showPersonaPicker = true },
+            // 头像下动态：运行中显示当前阶段，空闲回到人格标签
+            statusLabel = if (state.isRunning) state.stageLabel ?: s("思考中…") else null
         )
 
         // Muse 式悬浮底栏：消息区铺满，输入区悬浮底部可遮挡其下内容；
@@ -507,7 +509,8 @@ fun AiChatScreen(
                 }
             }
 
-            state.stageLabel?.let { label ->
+            // 运行中的阶段已显示在头像下，这里只留终态（已取消等），不重复播报
+            if (!state.isRunning) state.stageLabel?.let { label ->
                 Text(
                     text = label,
                     fontSize = 11.sp,

@@ -51,14 +51,36 @@ sealed interface AgentEvent {
     data object Cancelled : AgentEvent
 
     /**
-     * 给 UI 的一行摘要。思考/查本地记录等过程不展示（生成中只显示呼吸点动画），
-     * 过程事件一律返回空；只有失败/取消这类终态才给文案。
-     * 事件本身仍落任务表供排查，只是不再播报给用户。
+     * 给 UI 的一行动态（头像下状态，mulin 2026-12-19 定：像 Muse 一样显示当前在做什么）。
+     * 文案只由真实事件驱动：没执行工具就不会出现「查记录中」，
+     * 工具名只映射成用户能懂的记录类别，不暴露内部工具名。
+     * Completed 返回空，由调用方在收尾时清掉状态行。
      */
     fun uiLabel(): String = when (this) {
-        RequestReceived, is Planned, is ToolStarted, is ToolCompleted,
-        Streaming, Analyzing, is WaitingConfirmation, is Completed -> ""
+        RequestReceived, is Planned -> sNow("思考中…")
+        is ToolStarted -> sNow(toolStatusLabel(name))
+        // 工具查完回到模型下一轮：如实回到思考，不假装还在查
+        is ToolCompleted -> sNow("思考中…")
+        Streaming -> sNow("生成中…")
+        Analyzing -> sNow("整理中…")
+        is WaitingConfirmation -> sNow("等你确认")
+        is Completed -> ""
         is Failed -> sNow("出错了：") + (reason)
         Cancelled -> sNow("已取消")
+    }
+
+    private fun toolStatusLabel(toolName: String): String = when (toolName) {
+        "get_today_summary", "get_daily_health_summary" -> "查今日记录中…"
+        "get_daily_nutrition", "get_nutrition_summary" -> "查饮食记录中…"
+        "get_weight_trend", "get_body_metrics" -> "查体重记录中…"
+        "get_water_summary" -> "查饮水记录中…"
+        "get_training_history", "get_training_load", "get_training_plan",
+        "analyze_training", "get_strength_estimates", "get_exercise_library" -> "查训练记录中…"
+        "get_sleep_summary" -> "查睡眠记录中…"
+        "get_steps_summary", "get_distance_summary", "get_energy_expenditure",
+        "get_heart_rate_summary", "get_external_health_data" -> "查健康数据中…"
+        "get_health_goals", "get_health_profile", "get_health_report" -> "查健康档案中…"
+        "suggest_plan_change" -> "整理建议中…"
+        else -> "查记录中…"
     }
 }

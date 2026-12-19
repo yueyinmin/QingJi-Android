@@ -141,7 +141,9 @@ fun PersonaAvatar(
 fun PersonaHeader(
     persona: PersonaSnapshot,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** 头像下动态状态（思考中/查记录中/生成中）；null = 空闲，显示人格标签。 */
+    statusLabel: String? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
     val avatarSize = if (fontScale > 1.3f) 52.dp else 68.dp
@@ -169,13 +171,56 @@ fun PersonaHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = s(persona.label) + s(" · 陪你记减脂"),
-                fontSize = 12.sp,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (statusLabel != null) {
+                // 动态状态占原来标签那一行，高度不变、消息区不跳版；
+                // 绿点轻微呼吸，系统关动画时静止（与大图同口径）。
+                val context = LocalContext.current
+                val reduceMotion = remember {
+                    runCatching {
+                        Settings.Global.getFloat(
+                            context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+                        ) == 0f
+                    }.getOrDefault(false)
+                }
+                var dotAlpha = 1f
+                if (!reduceMotion) {
+                    val transition = rememberInfiniteTransition(label = "persona-status-dot")
+                    val a by transition.animateFloat(
+                        initialValue = 0.35f, targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 700),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "persona-status-dot-alpha"
+                    )
+                    dotAlpha = a
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .graphicsLayer { alpha = dotAlpha }
+                            .clip(CircleShape)
+                            .background(QingJiGreenDark)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = statusLabel,
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else {
+                Text(
+                    text = s(persona.label) + s(" · 陪你记减脂"),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Text(
             text = s("换人物"),

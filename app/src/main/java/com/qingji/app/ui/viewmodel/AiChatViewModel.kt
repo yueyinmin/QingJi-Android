@@ -1129,7 +1129,7 @@ class AiChatViewModel private constructor(
                 error = null,
                 justRemembered = null,
                 isRunning = true,
-                stageLabel = null,
+                stageLabel = sNow("思考中…"),
                 attachedImageBase64 = null,
                 attachedImageMime = "image/jpeg",
                 attachedImagePath = "",
@@ -1218,7 +1218,10 @@ class AiChatViewModel private constructor(
                                     val current = state.pendingMessage ?: return@update state
                                     val text = if (streamStarted) current.text + delta else delta
                                     streamStarted = true
-                                    state.copy(pendingMessage = current.copy(text = text, pending = true))
+                                    state.copy(
+                                        pendingMessage = current.copy(text = text, pending = true),
+                                        stageLabel = sNow("生成中…")
+                                    )
                                 }
                             }
                         },
@@ -1232,7 +1235,7 @@ class AiChatViewModel private constructor(
                             it is java.io.IOException
                         }
                         if (!net) throw e
-                        _uiState.update { it.copy(stageLabel = null) }
+                        _uiState.update { it.copy(stageLabel = sNow("重新连接中…")) }
                         kotlinx.coroutines.delay(1500)
                         streamStarted = false
                         runner(
@@ -1243,7 +1246,10 @@ class AiChatViewModel private constructor(
                                         val current = state.pendingMessage ?: return@update state
                                         val text = if (streamStarted) current.text + delta else delta
                                         streamStarted = true
-                                        state.copy(pendingMessage = current.copy(text = text, pending = true))
+                                        state.copy(
+                                        pendingMessage = current.copy(text = text, pending = true),
+                                        stageLabel = sNow("生成中…")
+                                    )
                                     }
                                 }
                             },

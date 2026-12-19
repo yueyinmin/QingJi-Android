@@ -93,8 +93,20 @@ class QingJiAgentEventTest {
         assertEquals("get_today_summary", started.first().name)
         assertEquals(1, completed.size)
         assertTrue(completed.first().ok)
-        assertEquals("", started.first().uiLabel()) // 查本地记录过程不展示，只显示思考动画
+        assertEquals("查今日记录中…", started.first().uiLabel()) // 头像下动态：按真实工具映射，不暴露工具名
+        assertEquals("思考中…", completed.first().uiLabel()) // 查完回到模型下一轮，如实回思考
         assertTrue(events.last() is AgentEvent.Completed)
+    }
+
+    @Test
+    fun `头像下动态文案按真实事件映射`() {
+        assertEquals("思考中…", AgentEvent.RequestReceived.uiLabel())
+        assertEquals("思考中…", AgentEvent.Planned(emptyList(), emptyList()).uiLabel())
+        assertEquals("查训练记录中…", AgentEvent.ToolStarted("get_training_history", "c").uiLabel())
+        assertEquals("查记录中…", AgentEvent.ToolStarted("unknown_tool", "c").uiLabel())
+        assertEquals("生成中…", AgentEvent.Streaming.uiLabel())
+        assertEquals("等你确认", AgentEvent.WaitingConfirmation("p1").uiLabel())
+        assertEquals("", AgentEvent.Completed(1, 0).uiLabel())
     }
 
     @Test
@@ -138,6 +150,6 @@ class QingJiAgentEventTest {
 
         val completed = events.filterIsInstance<AgentEvent.ToolCompleted>().single()
         assertEquals(false, completed.ok)
-        assertEquals("", completed.uiLabel()) // 工具失败过程不播报，最终结果里说明
+        assertEquals("思考中…", completed.uiLabel()) // 工具失败不单独播报，状态如实回到思考，最终结果里说明
     }
 }
