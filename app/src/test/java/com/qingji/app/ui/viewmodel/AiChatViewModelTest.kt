@@ -51,17 +51,30 @@ private class FakeAiChatStore(private val suppressConversationFlow: Boolean = fa
     override suspend fun ensureConversation(entryPage: String): AiConversationSummary =
         conversationsFlow.value.firstOrNull { it.entryPage == entryPage } ?: createConversation(entryPage)
 
-    override suspend fun createConversation(entryPage: String): AiConversationSummary {
+    override suspend fun createConversation(
+        entryPage: String,
+        persona: com.qingji.app.domain.ai.persona.PersonaSnapshot
+    ): AiConversationSummary {
         val summary = AiConversationSummary(
             id = UUID.randomUUID().toString(),
             title = "新对话",
             entryPage = entryPage,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            persona = persona
         )
         conversationsFlow.value = listOf(summary) + conversationsFlow.value
         messages[summary.id] = mutableListOf()
         messageFlows[summary.id] = MutableStateFlow(emptyList())
         return summary
+    }
+
+    override suspend fun updateConversationPersona(
+        id: String,
+        persona: com.qingji.app.domain.ai.persona.PersonaSnapshot
+    ) {
+        conversationsFlow.value = conversationsFlow.value.map {
+            if (it.id == id) it.copy(persona = persona) else it
+        }
     }
 
     override suspend fun appendUserMessage(
