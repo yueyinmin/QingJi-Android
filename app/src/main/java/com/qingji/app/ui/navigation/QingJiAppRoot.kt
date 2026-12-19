@@ -558,6 +558,7 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             onOpenRecognitionTask = { taskId ->
                                 navController.navigate(QingJiRoutes.recognitionTask(taskId))
                             },
@@ -673,6 +674,7 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             trainingTab = diaryTrainingTab,
                             onTrainingTabChange = { diaryTrainingTab = it },
                             onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
@@ -928,6 +930,7 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             onOpenAiAdvice = { dateIso ->
                                 val target = runCatching { java.time.LocalDate.parse(dateIso) }
                                     .getOrDefault(com.qingji.app.domain.AppClock.today())

@@ -543,6 +543,8 @@ fun HomeScreen(
                 onWeight = { onOpenWeight() },
                 onOpenFoodLibrary = onOpenFoodLibrary,
                 onPhoto = onOpenImage,
+                onOpenAiChat = onOpenAiChat,
+                scrolling = scrollState.isScrollInProgress,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     // 2026-11-13：和进展 / 日记两页统一成 end=16 / bottom=20

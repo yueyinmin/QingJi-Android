@@ -408,7 +408,7 @@ fun ProgressScreen(
         }
 
         // 滚动尾部让出 Dock + 右下快捷钮高度，最后一张卡（含两行运动标签）
-        // 能完整滚到浮层上方，不被底栏和「···」压住
+        // 能完整滚到浮层上方，不被底栏和快捷钮压住
         Spacer(Modifier.height(if (settings.floatingBottomBar) 168.dp else 132.dp))
     }
 
@@ -425,13 +425,15 @@ fun ProgressScreen(
             onDismiss = { showCardManager = false }
         )
     }
-    // 和首页一样的三个快捷按钮：在进展页也能顺手记水、记体重、拍照
+    // 和首页一样的五颗快捷按钮：在进展页也能顺手记水、记体重、拍照、进 AI 管家
     // V2：喝水统一走确认式弹层，点击本身不写任何数据
     QuickActionColumn(
         onWater = onOpenWaterSheet,
         onWeight = onOpenWeight,
         onOpenFoodLibrary = onOpenFoodLibrary,
         onPhoto = onOpenImage,
+        onOpenAiChat = onOpenAiChat,
+        scrolling = scrollState.isScrollInProgress,
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(end = 16.dp, bottom = 20.dp)

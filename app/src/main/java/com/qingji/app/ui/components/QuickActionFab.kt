@@ -10,21 +10,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material3.Icon
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -33,7 +32,7 @@ import com.qingji.app.ui.theme.MultiColor
 
 /**
  * ============================================================
- * 右侧四颗快捷圆按钮：喝水 / 记体重 / 食物库 / 拍照
+ * 右侧五颗快捷圆按钮：喝水 / 记体重 / 食物库 / 拍照 / AI 管家
  * ------------------------------------------------------------
  * 首页、进展、日记三个页面共用同一套，长得一样、行为一样。
  * v3.2.1 起换成矢量图形图标（以前是「水 / 秤 / 拍」三个字）。
@@ -67,33 +66,41 @@ fun QuickActionColumn(
     onWeight: () -> Unit,
     onOpenFoodLibrary: () -> Unit,
     onPhoto: () -> Unit,
+    onOpenAiChat: () -> Unit = {},
+    /** 页面内容滚动中：整列变淡让出内容，停稳后恢复（主人 2026-12-20 指定）。 */
+    scrolling: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    // 360dp 小屏上 50dp 会占掉太多右侧空间，自动缩到 44dp
+    // 图标稍微放大（主人 2026-12-20 指定）：常规 50→56dp、图标 24→28dp；
+    // 360dp 小屏 44→50dp、图标 21→24dp，仍给内容留出宽度。
     val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 380
-    val buttonSize = if (compact) 44.dp else 50.dp
-    val iconSize = if (compact) 21.dp else 24.dp
-    // v7：默认收起——只露一颗「⋯」展开钮，点开才浮出四颗快捷入口，
-    // 不再常驻占掉右半屏（主人 2026-11-14 指定）。图标顺序和配色不变。
-    var expanded by remember { mutableStateOf(false) }
+    val buttonSize = if (compact) 50.dp else 56.dp
+    val iconSize = if (compact) 24.dp else 28.dp
+    // 不再折叠：去掉「⋯」展开钮，五颗常驻（主人 2026-12-20 指定）。
+    // 滚动时淡到 35% 不完全消失、仍可点，停稳后平滑恢复不透明。
+    val columnAlpha by animateFloatAsState(
+        targetValue = if (scrolling) 0.35f else 1f,
+        animationSpec = tween(durationMillis = 220),
+        label = "quickActionAlpha"
+    )
     // 悬浮底栏会盖住列的底部：整列让出 Dock 高度（60 + 底悬 10 + 手势条 24 + 间距 12）
-    // 才能让「⋯」露在 Dock 上方；经典款底栏由页面 innerPadding 让位，不加。
+    // 才能让最下面一颗露在 Dock 上方；经典款底栏由页面 innerPadding 让位，不加。
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
     // v10：主人反馈「有点太高」——与 Dock 的间距从 12dp 收到 4dp
     val bottomGap = if (settings.floatingBottomBar) 98.dp else 0.dp
     Column(
-        modifier = modifier.padding(bottom = bottomGap),
+        modifier = modifier.padding(bottom = bottomGap).graphicsLayer { alpha = columnAlpha },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (expanded) {
-            // 按功能固定配色，不跟主题开关变 —— 靠颜色区分功能
+        // 按功能固定配色，不跟主题开关变 —— 靠颜色区分功能
             QuickActionButton(
                 icon = Icons.Outlined.WaterDrop,
                 color = MultiColor.QuickWater,
                 buttonSize = buttonSize,
                 iconSize = iconSize,
+                label = com.qingji.app.ui.i18n.s("喝水"),
                 onClick = onWater
             )
             QuickActionButton(
@@ -101,6 +108,7 @@ fun QuickActionColumn(
                 color = MultiColor.QuickWeight,
                 buttonSize = buttonSize,
                 iconSize = iconSize,
+                label = com.qingji.app.ui.i18n.s("记体重"),
                 onClick = onWeight
             )
             QuickActionButton(
@@ -108,6 +116,7 @@ fun QuickActionColumn(
                 color = MultiColor.QuickBook,
                 buttonSize = buttonSize,
                 iconSize = iconSize,
+                label = com.qingji.app.ui.i18n.s("食物库"),
                 onClick = onOpenFoodLibrary
             )
             QuickActionButton(
@@ -115,16 +124,17 @@ fun QuickActionColumn(
                 color = MultiColor.QuickCamera,
                 buttonSize = buttonSize,
                 iconSize = iconSize,
+                label = com.qingji.app.ui.i18n.s("拍照识别"),
                 onClick = onPhoto
             )
-        }
-        QuickActionButton(
-            icon = if (expanded) Icons.Filled.ExpandLess else Icons.Outlined.MoreHoriz,
-            color = if (expanded) MultiColor.QuickBook else Color(0xFF98A2AB),
-            buttonSize = buttonSize,
-            iconSize = iconSize,
-            onClick = { expanded = !expanded }
-        )
+            QuickActionButton(
+                icon = Icons.Outlined.SmartToy,
+                color = MultiColor.TextAi,
+                buttonSize = buttonSize,
+                iconSize = iconSize,
+                label = com.qingji.app.ui.i18n.s("AI 管家"),
+                onClick = onOpenAiChat
+            )
     }
 }
 
@@ -142,6 +152,7 @@ private fun QuickActionButton(
     color: Color,
     buttonSize: androidx.compose.ui.unit.Dp,
     iconSize: androidx.compose.ui.unit.Dp,
+    label: String,
     onClick: () -> Unit
 ) {
     Box(
@@ -167,7 +178,7 @@ private fun QuickActionButton(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
+                contentDescription = label,
                 tint = color,
                 modifier = Modifier.fillMaxSize()
             )
