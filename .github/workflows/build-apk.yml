@@ -168,7 +168,7 @@ jobs:
           # 把当前 Room schema 一起挂出来，本地拿到后提交进仓库
           SCHEMA1=$(find app/schemas -path '*AppDatabase/33.json' | head -1 || true)
           SCHEMA2=$(find app/schemas -path '*FoodCatalogDatabase/6.json' | head -1 || true)
-          SCHEMA3=$(find app/schemas -path '*AiDatabase/6.json' | head -1 || true)
+          SCHEMA3=$(find app/schemas -path '*AiDatabase/7.json' | head -1 || true)
           if [ -n "$SCHEMA1" ]; then
             gh release upload ci-latest "$SCHEMA1#AppDatabase-33.json" --clobber
           fi
@@ -176,6 +176,6 @@ jobs:
             gh release upload ci-latest "$SCHEMA2#FoodCatalogDatabase-6.json" --clobber
           fi
           if [ -n "$SCHEMA3" ]; then
-            gh release upload ci-latest "$SCHEMA3#AiDatabase-6.json" --clobber
+            gh release upload ci-latest "$SCHEMA3#AiDatabase-7.json" --clobber
           fi
           gh release view ci-latest --json assets --jq '.assets[].name'
