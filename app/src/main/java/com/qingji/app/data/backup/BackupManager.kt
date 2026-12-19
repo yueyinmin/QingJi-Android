@@ -39,7 +39,9 @@ import com.qingji.app.ui.i18n.sNow
  * 不放进 ParsedBackup，也不写新表——只是一次性把待写值带回调用方。
  */
 internal data class RestoreSideEffects(
-    val aiActiveProviderId: Int? = null
+    val aiActiveProviderId: Int? = null,
+    /** 自定义每日目标热量标记，事务提交后写 DataStore；null = 备份没写档案段，不动本机。 */
+    val customKcalGoal: Int? = null
 )
 
 /**
@@ -222,6 +224,8 @@ class BackupManager(
     private suspend fun buildJson(): ExportJsonResult {
         val warnings = mutableListOf<String>()
         val profile = db.userProfileDao().get()
+        val customKcalGoal = com.qingji.app.data.prefs.SettingsStore
+            .observe(context).first().customKcalGoal
         val weights = db.weightLogDao().findAll()
         // v1.0.4：只备份「用户自己的」食物。标准食物随 App 预置，不进备份文件，
         // 备份体积从几百条缩到几条，也不会因为换食物库版本把旧数据带回来。
@@ -300,6 +304,8 @@ class BackupManager(
                 put("targetWeight", profile.targetWeight)
                 put("activityLevel", profile.activityLevel)
                 put("dailyKcalGoal", profile.dailyKcalGoal)
+                // 自定义标记随档案走：只恢复数值不恢复标记，下次改资料会被自动值冲掉
+                put("customKcalGoal", customKcalGoal)
                 put("proteinGoalG", profile.proteinGoalG)
                 put("carbGoalG", profile.carbGoalG)
                 put("fatGoalG", profile.fatGoalG)
@@ -990,7 +996,10 @@ class BackupManager(
         // 不能整表清丢用户参数；只清对应动作已不存在的孤儿覆盖行。
         target.exerciseCalorieConfigDao().deleteOrphanUserOverrides()
 
-        return RestoreSideEffects(pendingAiActiveProviderId)
+        return RestoreSideEffects(
+            pendingAiActiveProviderId,
+            customKcalGoal = if (p.hasProfile) p.customKcalGoal else null
+        )
     }
 
     /**
@@ -1064,6 +1073,17 @@ class BackupManager(
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
             warnings += sNow("AI 激活服务设置写入失败：") + (reason) + sNow("，请手动检查 AI 设置")
+        }
+        runCatching {
+            sideEffects.customKcalGoal?.let { kcal ->
+                com.qingji.app.data.prefs.SettingsStore.set(
+                    context, com.qingji.app.data.prefs.SettingsKeys.CUSTOM_KCAL_GOAL, kcal
+                )
+            }
+        }.onFailure { e ->
+            val reason = e.message ?: sNow("未知原因")
+            com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：自定义目标热量标记写入失败（$reason），请手动检查设置", e)
+            warnings += sNow("自定义目标热量标记写入失败：") + (reason) + sNow("，请手动检查设置")
         }
         runCatching { widgetRefresher() }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")

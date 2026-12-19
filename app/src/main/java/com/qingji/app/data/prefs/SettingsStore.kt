@@ -182,6 +182,12 @@ object SettingsKeys {
     val GOAL_PLAN_UNIT = stringPreferencesKey("goal_plan_unit")
     val GOAL_PLAN_START_EPOCH_DAY = longPreferencesKey("goal_plan_start_epoch_day")
     val GOAL_PLAN_START_WEIGHT_KG = doublePreferencesKey("goal_plan_start_weight_kg")
+    /**
+     * 自定义每日目标热量（2026-12-19）：0 = 未启用，按自动预算（固定缺口/
+     * 目标时长计划）；>0 = 用户在设置里定的值，覆盖自动预算并写进档案
+     * dailyKcalGoal，首页/进展/小组件读档案自然一致。进备份（档案段）。
+     */
+    val CUSTOM_KCAL_GOAL = intPreferencesKey("custom_kcal_goal")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -292,7 +298,9 @@ data class QingJiSettings(
     val goalPlanValue: Int = 0,
     val goalPlanUnit: String = "month",
     val goalPlanStartEpochDay: Long = 0L,
-    val goalPlanStartWeightKg: Double = 0.0
+    val goalPlanStartWeightKg: Double = 0.0,
+    /** 自定义每日目标热量千卡；0 = 未启用走自动预算。 */
+    val customKcalGoal: Int = 0
 ) {
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
@@ -408,7 +416,8 @@ object SettingsStore {
                     goalPlanUnit = p[SettingsKeys.GOAL_PLAN_UNIT]
                         ?.takeIf { it == "week" || it == "month" } ?: "month",
                     goalPlanStartEpochDay = p[SettingsKeys.GOAL_PLAN_START_EPOCH_DAY] ?: 0L,
-                    goalPlanStartWeightKg = p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] ?: 0.0
+                    goalPlanStartWeightKg = p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] ?: 0.0,
+                    customKcalGoal = (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0).coerceAtLeast(0)
                 )
             }
 

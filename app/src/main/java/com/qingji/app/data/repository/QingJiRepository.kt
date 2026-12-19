@@ -648,6 +648,14 @@ class QingJiRepository(
     }
     suspend fun latestWeight(): WeightLog? = db.weightLogDao().latest()
 
+    /** AI 提案确认改每日热量后同步自定义标记，避免下次改资料被自动值冲掉。 */
+    suspend fun syncCustomKcalGoal(kcal: Int) {
+        com.qingji.app.data.prefs.SettingsStore.set(
+            context, com.qingji.app.data.prefs.SettingsKeys.CUSTOM_KCAL_GOAL,
+            kcal.coerceAtLeast(0)
+        )
+    }
+
     /**
      * Widget 专用当前有效体重（工单 A3）：排除未来日期回填/误录，同日多条取最新一条。
      * 既有 latest() 保持不变，避免影响首页/曲线页的历史语义。

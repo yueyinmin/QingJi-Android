@@ -141,6 +141,113 @@ internal fun MacroRatioPage(
 }
 
 
+
+/**
+ * 每日目标热量（2026-12-19 露露铭需求）：设置里定，首页不给点击入口。
+ * 两个都要：数字键直接填数字覆盖自动值，键盘自带 −/+ 在当前值上加减
+ * （步长 50 千卡）；初始值就是自动值，从自动值加减也顺手。
+ * 填得低于安全下限时保存前柔和提醒一次，可坚持可改回，不硬拦不吓人。
+ * 关开关恢复自动计算。
+ */
+@Composable
+internal fun CustomKcalGoalPage(
+    autoKcal: Int,
+    safetyFloorKcal: Int,
+    customKcal: Int,
+    onSaveCustom: (Int) -> Unit,
+    onClearCustom: () -> Unit,
+    onBack: () -> Unit,
+    useSheet: Boolean = false
+) {
+    var enabled by remember { mutableStateOf(customKcal > 0) }
+    var valueText by remember {
+        mutableStateOf((if (customKcal > 0) customKcal else autoKcal).toString())
+    }
+    var showLowConfirm by remember { mutableStateOf(false) }
+    val value = valueText.toIntOrNull() ?: 0
+
+    SettingsDetailScaffold(title = s("每日目标热量"), onBack = onBack, useSheet = useSheet) {
+        HintBox(
+            text = s("自动计算是 ") + autoKcal + s(" 千卡。想自己定就打开自定义，直接填数字，或者用加减在自动值上调。")
+        )
+        Spacer(Modifier.height(Dimens.Gap))
+        SectionCard {
+            com.qingji.app.ui.screen.settings.SwitchRow(
+                title = s("自定义每日目标热量"),
+                subtitle = if (enabled) s("首页预算按你定的值算") else s("现在按自动计算的 ") + autoKcal + s(" 千卡"),
+                checked = enabled,
+                onCheckedChange = { on ->
+                    enabled = on
+                    if (!on) {
+                        onClearCustom()
+                        valueText = autoKcal.toString()
+                    }
+                }
+            )
+        }
+        if (enabled) {
+            Spacer(Modifier.height(Dimens.Gap))
+            SectionCard {
+                com.qingji.app.ui.components.NumericKeypadInput(
+                    value = valueText,
+                    onValueChange = { valueText = it },
+                    unit = s("千卡"),
+                    min = com.qingji.app.domain.NutritionCalculator.CUSTOM_KCAL_MIN.toDouble(),
+                    max = com.qingji.app.domain.NutritionCalculator.CUSTOM_KCAL_MAX.toDouble(),
+                    step = 50.0,
+                    decimals = 0
+                )
+                if (value in 1 until safetyFloorKcal) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = s("这个数比建议的安全下限 ") + safetyFloorKcal +
+                            s(" 千卡低一些，吃太少容易饿、也难坚持。保存时会再跟你确认一次。"),
+                        fontSize = 12.sp, color = TextSecondary
+                    )
+                }
+            }
+            Spacer(Modifier.height(Dimens.Gap))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Dimens.ItemCorner))
+                    .background(if (value > 0) QingJiGreen else DividerColor)
+                    .clickable(enabled = value > 0) {
+                        if (value < safetyFloorKcal) showLowConfirm = true
+                        else {
+                            onSaveCustom(value)
+                            onBack()
+                        }
+                    }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = s("保存"), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            }
+        }
+    }
+
+    if (showLowConfirm) {
+        AppDialog(
+            title = s("这个目标有点低"),
+            onDismiss = { showLowConfirm = false },
+            confirmText = s("就按这个"),
+            onConfirm = {
+                showLowConfirm = false
+                onSaveCustom(value)
+                onBack()
+            },
+            dismissText = s("我再改改")
+        ) {
+            Text(
+                text = s("每天 ") + value + s(" 千卡低于建议的安全下限 ") + safetyFloorKcal +
+                    s(" 千卡。偶尔几天没关系，长期吃这么少容易饿、掉肌肉，也很难坚持。你要是心里有数，就按这个来；不确定就先定在下限附近，慢慢往下调。"),
+                fontSize = 14.sp, color = TextPrimary
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MacroField(label: String, value: String, unit: String = "%", onChange: (String) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {

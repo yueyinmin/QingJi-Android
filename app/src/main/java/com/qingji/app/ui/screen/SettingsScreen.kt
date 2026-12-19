@@ -133,7 +133,7 @@ private enum class DialogKind {
     // 显示与交互下的 4 个二级分类
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
-    PRIVACY, MACRO, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
+    PRIVACY, MACRO, CUSTOM_KCAL, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
     PROGRESS_STYLE, PORTION_CALIBRATION
 }
@@ -302,6 +302,8 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.PRIVACY))
         ),
         DialogKind.CAT_HEALTH to listOf(
+            EntryRow(s("每日目标热量"), s("自动计算，或自己定一个数"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
+                EntryDest.Dlg(DialogKind.CUSTOM_KCAL)),
             EntryRow(s("营养素分配"), s("蛋白 / 碳水 / 脂肪比例与目标克数"), Icons.Filled.PieChart, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.MACRO)),
             EntryRow(s("运动消耗补偿"), s("运动消耗按多少比例加回额度"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
@@ -782,6 +784,38 @@ fun SettingsScreen(
                 },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
+
+            DialogKind.CUSTOM_KCAL -> {
+                // 自动值与安全下限按当前档案实时算，与资料页保存同一口径；
+                // 自定义启用时档案里是自定义值，自动值不能拿档案冒充。
+                val latestWeightKg by vm.latestWeightKg.collectAsState()
+                val p = profile
+                val weightKg = latestWeightKg ?: p?.startWeight?.takeIf { it > 0 } ?: 70.0
+                val age = p?.birthday?.let {
+                    java.time.Period.between(it, com.qingji.app.domain.AppClock.today()).years
+                } ?: 25
+                val autoGoal = if (p != null) {
+                    com.qingji.app.domain.NutritionCalculator.computeAuto(
+                        gender = p.gender, age = age, heightCm = p.heightCm,
+                        currentWeightKg = weightKg, targetWeightKg = p.targetWeight,
+                        activityLevel = p.activityLevel, mode = settings.goalMode,
+                        planDays = settings.goalPlanDays
+                    ) ?: com.qingji.app.domain.NutritionCalculator.compute(
+                        p.gender, age, p.heightCm, weightKg, p.activityLevel, settings.goalMode
+                    )
+                } else null
+                CustomKcalGoalPage(
+                    autoKcal = autoGoal?.kcal ?: 2000,
+                    safetyFloorKcal = autoGoal?.let {
+                        com.qingji.app.domain.NutritionCalculator
+                            .safetyFloorKcalInt(p?.gender ?: "male", it.bmr)
+                    } ?: 1500,
+                    customKcal = settings.customKcalGoal,
+                    onSaveCustom = { vm.setCustomKcalGoal(it) },
+                    onClearCustom = { vm.clearCustomKcalGoal() },
+                    onBack = { dialog = null }, useSheet = false
+                )
+            }
 
             DialogKind.MACRO -> MacroRatioPage(
                 proteinInit = settings.proteinPct, carbInit = settings.carbPct, fatInit = settings.fatPct,

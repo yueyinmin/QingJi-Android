@@ -96,26 +96,20 @@ class MineViewModel(app: Application) : AndroidViewModel(app) {
             val stored = SettingsStore.observe(getApplication()).first()
             val planDays = if (mode == NutritionCalculator.MODE_KEEP) null
                 else stored.goalPlanDays
-            val goal = if (planDays != null) {
-                NutritionCalculator.computePlan(
-                    gender = current.gender,
-                    age = age,
-                    heightCm = current.heightCm,
-                    currentWeightKg = weight,
-                    targetWeightKg = targetWeightKg,
-                    planDays = planDays,
-                    activityLevel = activityLevel
-                )?.goal ?: error("目标时长计划参数不合法，无法反推预算")
-            } else {
-                NutritionCalculator.compute(
-                    gender = current.gender,
-                    age = age,
-                    heightCm = current.heightCm,
-                    weightKg = weight,
-                    activityLevel = activityLevel,
-                    mode = mode
-                )
-            }
+            val autoGoal = NutritionCalculator.computeAuto(
+                gender = current.gender,
+                age = age,
+                heightCm = current.heightCm,
+                currentWeightKg = weight,
+                targetWeightKg = targetWeightKg,
+                activityLevel = activityLevel,
+                mode = mode,
+                planDays = planDays
+            ) ?: error("目标时长计划参数不合法，无法反推预算")
+            // 自定义每日目标热量启用时覆盖自动预算，与资料页保存同一口径。
+            val goal = NutritionCalculator.applyCustomKcal(
+                autoGoal, stored.customKcalGoal, weight, current.heightCm
+            )
             repo.saveProfile(
                 current.copy(
                     targetWeight = targetWeightKg,

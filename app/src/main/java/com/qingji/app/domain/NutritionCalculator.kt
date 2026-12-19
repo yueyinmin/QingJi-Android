@@ -111,6 +111,65 @@ object NutritionCalculator {
         return goalForKcal(bmr, tdee, kcal, safeWeight, safeHeight)
     }
 
+    // ---------- 自定义每日目标热量（2026-12-19 小黑盒用户露露铭需求） ----------
+    // 用户在设置里直接填数字、或在自动值基础上加减，覆盖自动预算。
+    // 自定义值只覆盖热量与三大营养素克数，BMR/TDEE 仍是自动口径，
+    // 进展页目标时长预计达成按档案里的每日预算算，口径自然一致。
+    // 填得低于安全下限时界面柔和提醒一次，用户坚持可以保存，不硬拦。
+
+    /** 自定义热量可填范围（千卡）：下限只防误填 0/个位数，上限防多打一位。 */
+    const val CUSTOM_KCAL_MIN = 500
+    const val CUSTOM_KCAL_MAX = 6000
+
+    /** 自定义值是否低于安全下限 max(BMR×1.1, 女1200/男1500)，界面据此柔和提醒。 */
+    fun isBelowSafetyFloor(gender: String, bmr: Int, kcal: Int): Boolean =
+        kcal < safetyFloorKcal(gender, bmr.toDouble())
+
+    /** 安全下限取整展示用。 */
+    fun safetyFloorKcalInt(gender: String, bmr: Int): Int =
+        safetyFloorKcal(gender, bmr.toDouble()).toInt()
+
+    /**
+     * 自动目标 + 自定义热量 → 最终目标。customKcal<=0 表示未启用自定义，
+     * 原样返回自动目标（老用户行为不变）；启用时热量换成自定义值，
+     * 三大营养素按同一套 goalForKcal 口径重算，不另造一套比例。
+     */
+    fun applyCustomKcal(
+        auto: Goal,
+        customKcal: Int,
+        weightKg: Double,
+        heightCm: Double
+    ): Goal {
+        if (customKcal <= 0) return auto
+        val safeWeight = weightKg.takeIf { it.isSane() && it in 20.0..400.0 } ?: 70.0
+        val safeHeight = heightCm.takeIf { it.isSane() && it in 80.0..250.0 } ?: 170.0
+        return goalForKcal(
+            auto.bmr.toDouble(), auto.tdee.toDouble(),
+            customKcal.coerceIn(CUSTOM_KCAL_MIN, CUSTOM_KCAL_MAX).toDouble(),
+            safeWeight, safeHeight
+        )
+    }
+
+    /**
+     * 自动预算统一入口：目标时长计划启用时按计划反推，否则固定缺口/盈余。
+     * 资料页、我的目标、设置关自定义恢复自动三处共用，避免口径漂移。
+     * 计划参数不合法返回 null，由调用方走校验/日志，不假装算出来了。
+     */
+    fun computeAuto(
+        gender: String,
+        age: Int,
+        heightCm: Double,
+        currentWeightKg: Double,
+        targetWeightKg: Double,
+        activityLevel: Int,
+        mode: String,
+        planDays: Int?
+    ): Goal? = if (planDays != null && mode != MODE_KEEP) {
+        computePlan(gender, age, heightCm, currentWeightKg, targetWeightKg, planDays, activityLevel)?.goal
+    } else {
+        compute(gender, age, heightCm, currentWeightKg, activityLevel, mode)
+    }
+
     /** 已定热量 → 三大营养素目标。固定模式与目标时长计划共用，避免两套宏量口径。 */
     private fun goalForKcal(
         bmr: Double,

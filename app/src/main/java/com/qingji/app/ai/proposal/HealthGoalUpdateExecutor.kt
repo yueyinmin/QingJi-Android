@@ -144,6 +144,9 @@ class HealthGoalUpdateExecutor(
             baseVersion = proposal.baseVersion.toLong()
         )
         if (!ok) return false
+        // 用户确认 AI 改每日热量 = 自己定的值，同步自定义标记，
+        // 否则下次保存资料/目标会按自动预算把它冲掉。
+        if (kcal != null) repo.syncCustomKcalGoal(kcal)
 
         // 重新读取验证：CAS 成功但值没写对（例如字段名拼错）也要报失败
         val saved = repo.currentProfile() ?: return false

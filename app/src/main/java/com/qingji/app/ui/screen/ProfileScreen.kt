@@ -181,7 +181,13 @@ fun ProfileScreen(
             )
         }
     } else null
-    val preview = planPreview?.goal ?: fixedPreview
+    val autoPreview = planPreview?.goal ?: fixedPreview
+    // 自定义每日目标热量启用时预览就是最终预算，与保存口径一致；
+    // 目标时长速度/预计达成仍按自动计划展示，进展页预计按自定义预算算。
+    val preview = NutritionCalculator.applyCustomKcal(
+        autoPreview, settings.customKcalGoal, planCurrentKg,
+        height.toDoubleOrNull() ?: 0.0
+    )
 
     Column(
         modifier = Modifier
@@ -376,7 +382,18 @@ fun ProfileScreen(
                 Spacer(Modifier.height(10.dp))
                 PreviewRow(s("基础代谢 BMR"), "" + (preview.bmr) + s(" 千卡"))
                 PreviewRow(s("每日总消耗 TDEE"), "" + (preview.tdee) + s(" 千卡"))
-                PreviewRow(s("热量预算"), "" + (preview.kcal) + s(" 千卡"))
+                PreviewRow(
+                    if (settings.customKcalGoal > 0) s("热量预算（自定义）") else s("热量预算"),
+                    "" + (preview.kcal) + s(" 千卡")
+                )
+                if (settings.customKcalGoal > 0) {
+                    Text(
+                        text = s("自动计算是 ") + autoPreview.kcal +
+                            s(" 千卡，你在设置里定了自定义值，保存资料不会冲掉它；想改去设置 → 饮食与健康 → 每日目标热量。"),
+                        fontSize = 11.sp, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 PreviewRow(s("蛋白 / 碳水 / 脂肪"), "${preview.proteinG} / ${preview.carbG} / ${preview.fatG} g")
                 if (planPreview != null) {
                     PreviewRow(

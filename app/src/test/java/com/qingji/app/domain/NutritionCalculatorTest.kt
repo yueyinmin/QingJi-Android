@@ -305,4 +305,59 @@ class NutritionCalculatorTest {
             NutritionCalculator.planProgress(90.0, 88.0, 90.0, 1000L, 90, 1030L, 2000, 2500)
         )
     }
+
+    @Test
+    fun `自定义热量覆盖自动值且宏量同口径重算`() {
+        val auto = NutritionCalculator.compute("male", 25, 175.0, 92.0, 2, NutritionCalculator.MODE_LOSE)
+        val custom = NutritionCalculator.applyCustomKcal(auto, 1800, 92.0, 175.0)
+        assertEquals(1800, custom.kcal)
+        assertEquals(auto.bmr, custom.bmr)
+        assertEquals(auto.tdee, custom.tdee)
+        // 脂肪 25% 热量：1800*0.25/9=50g
+        assertEquals(50, custom.fatG)
+        assertTrue(custom.proteinG > 0 && custom.carbG >= 0)
+        // 未启用（0）原样返回自动目标，老用户行为不变
+        assertEquals(auto, NutritionCalculator.applyCustomKcal(auto, 0, 92.0, 175.0))
+        // 超范围钳制防误填
+        assertEquals(
+            NutritionCalculator.CUSTOM_KCAL_MAX,
+            NutritionCalculator.applyCustomKcal(auto, 99999, 92.0, 175.0).kcal
+        )
+    }
+
+    @Test
+    fun `低于安全下限判定复用现有口径`() {
+        // 男 BMR 1893，下限 max(1893*1.1,1500)=2082
+        assertEquals(2082, NutritionCalculator.safetyFloorKcalInt("male", 1893))
+        assertTrue(NutritionCalculator.isBelowSafetyFloor("male", 1893, 800))
+        assertTrue(!NutritionCalculator.isBelowSafetyFloor("male", 1893, 2100))
+        // 女 BMR 1000，下限 max(1100,1200)=1200
+        assertEquals(1200, NutritionCalculator.safetyFloorKcalInt("female", 1000))
+    }
+
+    @Test
+    fun `自动预算统一入口计划与固定一致`() {
+        val fixed = NutritionCalculator.computeAuto(
+            "male", 25, 175.0, 92.0, 85.0, 2, NutritionCalculator.MODE_LOSE, null
+        )
+        assertEquals(
+            NutritionCalculator.compute("male", 25, 175.0, 92.0, 2, NutritionCalculator.MODE_LOSE),
+            fixed
+        )
+        val planned = NutritionCalculator.computeAuto(
+            "male", 25, 175.0, 92.0, 85.0, 2, NutritionCalculator.MODE_LOSE, 90
+        )
+        assertEquals(
+            NutritionCalculator.computePlan("male", 25, 175.0, 92.0, 85.0, 90, 2)?.goal,
+            planned
+        )
+        // 保持模式不启用计划
+        val keep = NutritionCalculator.computeAuto(
+            "male", 25, 175.0, 92.0, 85.0, 2, NutritionCalculator.MODE_KEEP, 90
+        )
+        assertEquals(
+            NutritionCalculator.compute("male", 25, 175.0, 92.0, 2, NutritionCalculator.MODE_KEEP),
+            keep
+        )
+    }
 }

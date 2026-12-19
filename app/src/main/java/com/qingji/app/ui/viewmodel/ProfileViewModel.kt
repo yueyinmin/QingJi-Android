@@ -56,30 +56,25 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             // 一份和当前模式矛盾的计划在进展页继续显示。
             val planDays = if (mode == NutritionCalculator.MODE_KEEP) null
                 else NutritionCalculator.planDays(planValue, planUnit)
-            val goal = if (planDays != null) {
-                NutritionCalculator.computePlan(
-                    gender = profile.gender,
-                    age = age,
-                    heightCm = profile.heightCm,
-                    currentWeightKg = currentWeight,
-                    targetWeightKg = profile.targetWeight,
-                    planDays = planDays,
-                    activityLevel = profile.activityLevel
-                )?.goal ?: error("目标时长计划参数不合法，无法反推预算")
-            } else {
-                NutritionCalculator.compute(
-                    gender = profile.gender,
-                    age = age,
-                    heightCm = profile.heightCm,
-                    weightKg = currentWeight,
-                    activityLevel = profile.activityLevel,
-                    mode = mode
-                )
-            }
+            val autoGoal = NutritionCalculator.computeAuto(
+                gender = profile.gender,
+                age = age,
+                heightCm = profile.heightCm,
+                currentWeightKg = currentWeight,
+                targetWeightKg = profile.targetWeight,
+                activityLevel = profile.activityLevel,
+                mode = mode,
+                planDays = planDays
+            ) ?: error("目标时长计划参数不合法，无法反推预算")
 
             // 起点快照只在计划本身变了（时长/单位/目标体重）或还没有快照时重置；
             // 只改饮水目标之类无关项保存时，不能把进展页的「已减」清零重来。
             val stored = SettingsStore.observe(getApplication()).first()
+            // 自定义每日目标热量启用时覆盖自动预算：改资料不悄悄把用户定的值冲掉，
+            // 关自定义在设置里操作、关时恢复自动（见 SettingsViewModel）。
+            val goal = NutritionCalculator.applyCustomKcal(
+                autoGoal, stored.customKcalGoal, currentWeight, profile.heightCm
+            )
             val savedProfile = repo.observeProfile().first()
             val planUnchanged = planDays != null &&
                 stored.goalPlanValue == planValue &&

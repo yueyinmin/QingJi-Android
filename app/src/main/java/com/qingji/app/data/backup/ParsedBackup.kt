@@ -51,6 +51,8 @@ data class ParsedBackup(
     val profile: UserProfile? = null,
     /** v1.1.0：备份 JSON 里是否真的写了 profile 段（区分「明确无档案」与「第三方工具生成的文件缺这段」）。 */
     val hasProfile: Boolean = true,
+    /** 自定义每日目标热量（档案段 customKcalGoal）；0 = 未启用/老备份没有此字段。 */
+    val customKcalGoal: Int = 0,
     val weights: List<WeightLog> = emptyList(),
     val foods: List<UserFood> = emptyList(),
     val favorites: List<String> = emptyList(),
@@ -223,6 +225,8 @@ fun parseBackup(text: String): Result<ParsedBackup> {
                 exportedAt = root.optString("exportedAt", ""),
                 profile = parseProfile(root.optJSONObject("profile")),
                 hasProfile = root.has("profile"),
+                customKcalGoal = root.optJSONObject("profile")
+                    ?.optInt("customKcalGoal", 0)?.coerceAtLeast(0) ?: 0,
                 weights = parseArray(root, "weights") { o -> parseWeight(o) },
                 foods = parseArray(root, "foods") { o -> parseUserFood(o) },
                 favorites = parseStringArray(root, "foodFavorites"),
