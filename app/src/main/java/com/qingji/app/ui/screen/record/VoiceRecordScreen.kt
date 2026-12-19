@@ -1,7 +1,5 @@
 package com.qingji.app.ui.screen.record
 
-import com.qingji.app.util.logFailure
-
 import com.qingji.app.domain.AppClock
 import android.Manifest
 import android.speech.RecognizerIntent
@@ -106,6 +104,9 @@ fun VoiceRecordScreen(
     var sessionBaseText by remember { mutableStateOf("") }
     var userEditedDuringListening by remember { mutableStateOf(false) }
     var pendingAiTranscribe by remember { mutableStateOf(false) }
+    // isListening 系统/AI 共用，必须分清当前是哪种在听，否则点大按钮
+    // 停的是没在跑的那个，正在录的停不下来（2026-12-19 真机）。
+    var aiRecording by remember { mutableStateOf(false) }
 
     // 兜底：调系统的「语音输入」界面，它通常会弹一个对话框让你说话
     val systemVoiceLauncher = rememberLauncherForActivityResult(
@@ -135,6 +136,7 @@ fun VoiceRecordScreen(
 
     fun transcribe(wav: ByteArray) {
         isListening = false
+        aiRecording = false
         isTranscribing = true
         errorText = ""
         scope.launch {
@@ -152,11 +154,21 @@ fun VoiceRecordScreen(
     }
 
     fun launchSystemVoice() {
-        runCatching { systemVoiceLauncher.launch(systemVoiceIntent(sNow("说说你吃了什么"))) }
-            .logFailure("语音记录").onFailure {
-                isListening = false
-                errorText = sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字，或使用 AI 转写。")
-            }
+        // 荣耀等机型没有系统语音输入界面（ActivityNotFound）：先查有没有
+        // 处理者，没有就友好提示，不抛错、不进错误日志吓人。
+        val intent = systemVoiceIntent(sNow("说说你吃了什么"))
+        val resolvable = runCatching {
+            context.packageManager.queryIntentActivities(intent, 0).isNotEmpty()
+        }.getOrDefault(false)
+        if (!resolvable) {
+            isListening = false
+            errorText = sNow("这台手机没有系统语音输入界面，可以用上面的聆听、AI 转写，或直接在下面手打")
+            return
+        }
+        runCatching { systemVoiceLauncher.launch(intent) }.onFailure {
+            isListening = false
+            errorText = sNow("这台手机没有系统语音输入界面，可以用上面的聆听、AI 转写，或直接在下面手打")
+        }
     }
 
     fun startAiTranscribe() {
@@ -169,10 +181,10 @@ fun VoiceRecordScreen(
         }
         val recorder = ProviderVoiceRecorder(
             onAutoStop = { wav -> transcribe(wav) },
-            onError = { msg -> isListening = false; errorText = sNow(msg) }
+            onError = { msg -> isListening = false; aiRecording = false; errorText = sNow(msg) }
         )
         voiceRecorder = recorder
-        if (recorder.start()) isListening = true
+        if (recorder.start()) { isListening = true; aiRecording = true }
     }
 
     fun startListening() {
@@ -180,6 +192,8 @@ fun VoiceRecordScreen(
         errorText = ""
         if (isTranscribing) return
         if (isListening) {
+            // 立刻复位界面：服务收尾慢/不回调时也不能卡在「正在聆听」
+            isListening = false
             voiceRecognizer?.stop()
             return
         }
@@ -283,7 +297,11 @@ fun VoiceRecordScreen(
                                 voiceContext, Manifest.permission.RECORD_AUDIO
                             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                             pendingAiTranscribe = false
-                            if (granted) startListening() else showMicRationale = true
+                            if (aiRecording) {
+                                // AI 录音中点大按钮 = 停录音去转写
+                                voiceRecorder?.stop()?.let { transcribe(it) }
+                                    ?: run { isListening = false; aiRecording = false }
+                            } else if (granted) startListening() else showMicRationale = true
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -312,7 +330,10 @@ fun VoiceRecordScreen(
                     text = s("使用 AI 转写（需要配置支持语音转写的模型，会消耗 AI 调用额度）→"),
                     fontSize = 12.sp, color = QingJiGreenDark,
                     modifier = Modifier.clickable {
-                        if (!isListening && !isTranscribing) {
+                        if (aiRecording) {
+                            voiceRecorder?.stop()?.let { transcribe(it) }
+                                ?: run { isListening = false; aiRecording = false }
+                        } else if (!isListening && !isTranscribing) {
                             pendingAiTranscribe = true
                             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                                 voiceContext, Manifest.permission.RECORD_AUDIO

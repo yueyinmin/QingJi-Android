@@ -225,12 +225,14 @@ class InAppVoiceRecognizer(
     private var hasPartialResult = false
     private var destroyed = false
     private var active = false
+    private var stopping = false
     private var generation = 0
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun start(language: String? = "zh-CN", partialResults: Boolean = true) {
         if (destroyed || active) return
         active = true
+        stopping = false
         this.language = language
         this.partialResults = partialResults
         candidates = recognitionServiceCandidates(appContext)
@@ -297,7 +299,8 @@ class InAppVoiceRecognizer(
         // （回调分发中销毁 recognizer 在部分 ROM 上会崩），也避免多个候选
         // 同步 bind 失败时递归套娃。
         mainHandler.post {
-            if (destroyed) return@post
+            // 用户已点停止：不要再换服务把聆听拉起来
+            if (destroyed || !active || stopping) return@post
             // 语言类错误先去掉指定语言重试同一服务，再换服务
             if (VoiceRecognitionRules.isLanguageError(error) && language != null) {
                 language = null
@@ -356,6 +359,7 @@ class InAppVoiceRecognizer(
                 tryNextOrUnavailable(error)
             } else {
                 active = false
+                stopping = false
                 // 必须限定外层回调：监听器自身的 onError(Int) 成员函数会遮蔽
                 // 构造参数 onError，裸写 onError(error) 是在递归调用自己，
                 // 真机日志 StackOverflowError 堆栈全是同一行 onError。
@@ -366,6 +370,7 @@ class InAppVoiceRecognizer(
         override fun onResults(results: Bundle?) {
             if (gen != generation) return
             active = false
+            stopping = false
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -387,14 +392,32 @@ class InAppVoiceRecognizer(
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
+    /**
+     * 点停止必须真停：stopListening 只是请服务收尾，部分厂商服务
+     * 不回 onResults/onError，界面就一直卡在「正在聆听」点不动
+     * （2026-12-19 真机）。先请服务收尾拿最终结果，900ms 没回
+     * 就强制 cancel，partial 文字已在页面上不丢。
+     */
     fun stop() {
-        if (!active) return
+        if (!active || stopping) return
+        stopping = true
         runCatching { recognizer?.stopListening() }
+        val gen = generation
+        mainHandler.postDelayed({
+            if (!destroyed && active && stopping && gen == generation) {
+                active = false
+                stopping = false
+                generation++
+                runCatching { recognizer?.cancel() }
+                destroyRecognizerSafely()
+            }
+        }, 900L)
     }
 
     fun cancel() {
         if (!active) return
         active = false
+        stopping = false
         generation++
         runCatching { recognizer?.cancel() }
         destroyRecognizerSafely()

@@ -169,6 +169,12 @@ fun AiChatScreen(
     }
 
     fun startInAppVoice() {
+        // 正在听时再点麦克风 = 停止（与语音记录页同口径）
+        if (fallbackRecognizer?.isActive == true) {
+            fallbackRecognizer?.stop()
+            voiceHint = null
+            return
+        }
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
             voiceHint = sNow("这台设备没有语音识别，请手动输入")
             return

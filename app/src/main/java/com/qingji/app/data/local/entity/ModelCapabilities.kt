@@ -14,7 +14,9 @@ data class ModelCapabilities(
     val isOmni: Boolean,
     val speechRoute: SpeechRoute,
     val effectiveSpeechModel: String,
-    val summary: String
+    val summary: String,
+    /** 语音栏填的是文本/视觉模型（非全模态、非转写模型）：已忽略并按服务商默认转写。 */
+    val speechModelLooksLikeTextModel: Boolean = false
 )
 
 private fun String.hasAny(vararg keys: String): Boolean = keys.any { contains(it) }
@@ -42,21 +44,31 @@ fun classifyModel(
             normalizeModelName(textModel)
         else -> ""
     }
+    // 语音栏填了文本/视觉模型（如三栏都填 glm-5.3-flash）：它不是转写
+    // 模型，照填发过去必报参数错误（智谱 1210/硅基 20012）。识别出来就
+    // 忽略这一栏、按服务商默认转写模型走，summary 明说，不再蓝字误导。
+    val speechIsAsrLike = speechLower.hasAny(
+        "asr", "whisper", "sensevoice", "transcribe", "telespeech", "omni", "audio"
+    )
+    val speechLooksLikeText = speech.isNotBlank() && !speechIsAsrLike && !omni &&
+        (speechLower == text || speechLower == vision)
+    val usableSpeech = if (speechLooksLikeText) "" else speech
     val (route, effective) = when {
         provider == "deepseek" -> SpeechRoute.DEEPSEEK_ASR to ""
         speechLower.hasAny("asr", "whisper", "sensevoice", "transcribe", "telespeech") &&
             provider != "qwen" -> SpeechRoute.TRANSCRIPTION to speech
-        audioChatModel.isNotBlank() -> SpeechRoute.CHAT_AUDIO to audioChatModel
-        provider == "qwen" -> SpeechRoute.CHAT_AUDIO to speech.ifBlank { "qwen3-asr-flash" }
-        provider == "glm" -> SpeechRoute.TRANSCRIPTION to speech.ifBlank { "glm-asr-2512" }
+        audioChatModel.isNotBlank() && !speechLooksLikeText ->
+            SpeechRoute.CHAT_AUDIO to audioChatModel
+        provider == "qwen" -> SpeechRoute.CHAT_AUDIO to usableSpeech.ifBlank { "qwen3-asr-flash" }
+        provider == "glm" -> SpeechRoute.TRANSCRIPTION to usableSpeech.ifBlank { "glm-asr-2512" }
         provider == "siliconflow" ->
-            SpeechRoute.TRANSCRIPTION to speech.ifBlank { "FunAudioLLM/SenseVoiceSmall" }
+            SpeechRoute.TRANSCRIPTION to usableSpeech.ifBlank { "FunAudioLLM/SenseVoiceSmall" }
         provider == "openai" ->
-            SpeechRoute.TRANSCRIPTION to speech.ifBlank { "gpt-4o-mini-transcribe" }
-        provider == "doubao" -> SpeechRoute.NONE to speech
+            SpeechRoute.TRANSCRIPTION to usableSpeech.ifBlank { "gpt-4o-mini-transcribe" }
+        provider == "doubao" -> SpeechRoute.NONE to usableSpeech
         // MiniMax 只有 TTS 合成、无 ASR 转写，不要把语音模型填给它
         provider == "minimax" -> SpeechRoute.NONE to ""
-        speech.isNotBlank() -> SpeechRoute.TRANSCRIPTION to speech
+        usableSpeech.isNotBlank() -> SpeechRoute.TRANSCRIPTION to usableSpeech
         else -> SpeechRoute.NONE to ""
     }
     val speechOk = route != SpeechRoute.NONE
@@ -75,8 +87,13 @@ fun classifyModel(
                 else "语音：当前服务商无可用转写接口"
             }
         )
+        if (speechLooksLikeText) {
+            append("（语音栏填的是文本模型 $speech，已忽略）")
+        }
     }
-    return ModelCapabilities(visionOk, speechOk, omni, route, effective, summary)
+    return ModelCapabilities(
+        visionOk, speechOk, omni, route, effective, summary, speechLooksLikeText
+    )
 }
 
 fun AiConfig.capabilities(): ModelCapabilities =

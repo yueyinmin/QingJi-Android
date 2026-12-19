@@ -64,4 +64,33 @@ class ModelCapabilitiesTest {
         assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
         assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
     }
+
+    @Test
+    fun `语音栏填文本模型被忽略走默认转写`() {
+        val g = classifyModel("glm", "glm-5.3-flash", "glm-5.3-flash", "glm-5.3-flash")
+        assertTrue(g.speechModelLooksLikeTextModel)
+        assertEquals("glm-asr-2512", g.effectiveSpeechModel)
+        assertTrue(g.summary.contains("已忽略"))
+        val s = classifyModel(
+            "siliconflow", "zai-org/GLM-5.3-Flash", "zai-org/GLM-5.3-Flash",
+            "zai-org/GLM-5.3-Flash"
+        )
+        assertTrue(s.speechModelLooksLikeTextModel)
+        assertEquals("FunAudioLLM/SenseVoiceSmall", s.effectiveSpeechModel)
+        // 全模态同模型填语音栏不误判
+        val omni = classifyModel("qwen", "qwen3-omni-flash", "", "qwen3-omni-flash")
+        assertFalse(omni.speechModelLooksLikeTextModel)
+    }
+
+    @Test
+    fun `转写失败文案不甩原始JSON`() {
+        val m = SpeechTranscriber.friendlyTranscribeError(
+            400, """{"code":20012,"message":"Model does not exist."}""", "glm-5.3-flash"
+        )
+        assertTrue(m.contains("模型不存在")); assertFalse(m.contains("{"))
+        val p = SpeechTranscriber.friendlyTranscribeError(
+            400, """{"error":{"code":"1210","message":"API 调用参数有误"}}""", "glm-5.3-flash"
+        )
+        assertTrue(p.contains("语音模型填错")); assertFalse(p.contains("1210"))
+    }
 }

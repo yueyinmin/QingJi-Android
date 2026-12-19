@@ -50,8 +50,15 @@ object SpeechTranscriber {
             client.newCall(request).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    // 原始 JSON 只进可导出日志，界面给人话（2026-12-19：
+                    // 智谱 1210/硅基 20012 原样甩给用户看不懂）。
+                    com.qingji.app.util.AppErrorLog.record(
+                        "语音识别/服务商转写",
+                        "HTTP ${resp.code} 模型 ${caps.effectiveSpeechModel}：" +
+                            SecretRedactor.redact(text, 200), null
+                    )
                     throw IllegalStateException(
-                        "语音转写失败(${resp.code})：${SecretRedactor.redact(text, 120)}"
+                        friendlyTranscribeError(resp.code, text, caps.effectiveSpeechModel)
                     )
                 }
                 text
@@ -109,6 +116,23 @@ object SpeechTranscriber {
             .addHeader("Content-Type", "application/json")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
+    }
+
+    /** 服务商错误 → 人话：模型不存在/参数有误多半是语音栏填错模型。 */
+    internal fun friendlyTranscribeError(code: Int, body: String, model: String): String {
+        val lower = body.lowercase()
+        return when {
+            "20012" in body || "model does not exist" in lower ||
+                "model_not_found" in lower || "model not found" in lower ->
+                "语音转写模型不存在（$model），去设置 → AI 服务配置核对语音模型名，" +
+                    "硅基流动填 FunAudioLLM/SenseVoiceSmall，智谱填 glm-asr-2512"
+            code == 401 || code == 403 -> "语音转写失败：API Key 无效或没有权限，去设置 → AI 服务配置核对"
+            code == 429 -> "语音转写失败：服务商限流了，稍等一下再试"
+            code in 400..499 ->
+                "语音转写失败：服务商不接受这个请求，多半是语音模型填错了" +
+                    "（当前 $model，文本模型不能转写），去设置 → AI 服务配置核对语音模型名"
+            else -> "语音转写失败：服务商那边出错了（$code），稍后再试"
+        }
     }
 
     /** 转写端点回 {text}，chat 音频回 choices[0].message.content。 */

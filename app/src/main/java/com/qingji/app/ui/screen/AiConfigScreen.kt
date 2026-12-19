@@ -49,6 +49,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -218,13 +219,17 @@ fun AiConfigScreen(
         presetHint = ""
         hasKeyInForm = config?.let { keyStatus[it.id] == true } ?: false
         message = ""
+        isError = false
+        isTesting = false
     }
 
     fun applyPreset(p: Preset, overwriteModels: Boolean) {
         provider = p.key(); baseUrl = p.baseUrl; presetHint = p.hint
         if (p.baseUrl.isNotBlank()) timeout = p.timeoutSec.toString()
         if (overwriteModels) {
-            if (p.model.isNotBlank()) textModel = p.model
+            // 自定义预设 model 为空也要清：旧写法不覆盖，切到自定义会
+            // 带入上一个服务商的文本模型（2026-12-19 mulin 反馈）。
+            textModel = p.model
             visionModel = p.visionModel
             speechModel = p.speechModel
         }
@@ -485,9 +490,17 @@ fun AiConfigScreen(
                     LabeledTextField(label = sNow("语音模型名（语音转文字用，可留空）"), value = speechModel,
                         onValueChange = { speechModel = it },
                         hint = sNow("留空按服务商默认（如 glm-asr-2512）；全模态模型可直接填它自己"))
+                    val caps = classifyModel(provider, textModel, visionModel, speechModel)
+                    if (caps.speechModelLooksLikeTextModel) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            sNow("语音栏填的是文本模型，不能转写，已忽略并按服务商默认转写模型走；") +
+                                sNow("也可以清空这一栏，或填转写模型（如 glm-asr-2512）"),
+                            fontSize = 12.sp, color = DangerRed
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
-                    Text(s(classifyModel(provider, textModel, visionModel, speechModel).summary),
-                        fontSize = 12.sp, color = QingJiGreenDark)
+                    Text(s(caps.summary), fontSize = 12.sp, color = QingJiGreenDark)
                     Spacer(Modifier.height(10.dp))
                     LabeledTextField(
                         label = if (hasKeyInForm) sNow("API Key（已保存，留空表示不改）") else "API Key",
@@ -637,14 +650,24 @@ fun AiConfigScreen(
         AppDialog(
             title = sNow("已填的模型名会被覆盖"),
             confirmText = sNow("覆盖，用预设模型"),
-            dismissText = sNow("保留已填模型"),
+            dismissText = sNow("取消切换"),
             onConfirm = { applyPreset(p, overwriteModels = true); pendingPreset = null },
-            onDismiss = { applyPreset(p, overwriteModels = false); pendingPreset = null }
+            // 点弹窗外/返回 = 取消切换。旧写法 onDismiss 直接套用预设并
+            // 保留旧模型，切服务商却带入之前模型信息（2026-12-19 反馈）。
+            onDismiss = { pendingPreset = null }
         ) {
             Text(
                 sNow("你已经填了模型名。选「") + s(p.name) +
-                    sNow("」预设会把文本/视觉/语音模型换成预设值；只换服务商和接口地址、保留已填模型，点「保留已填模型」。"),
+                    sNow("」预设会把文本/视觉/语音模型换成预设值。"),
                 fontSize = 13.sp, color = TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                sNow("只换服务商和接口地址，保留已填模型 →"),
+                fontSize = 13.sp, color = QingJiGreenDark,
+                modifier = Modifier.clickable {
+                    applyPreset(p, overwriteModels = false); pendingPreset = null
+                }.padding(vertical = 6.dp)
             )
         }
     }
