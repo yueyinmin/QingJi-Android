@@ -88,8 +88,10 @@ object ProgressCardCatalog {
         // 合并卡迁移：老顺序只有 photos 没有 measure 时，合并卡占 photos 原位，不沉底
         if (MEASURE in missing && PHOTOS in rawIds) {
             result.remove(MEASURE)
-            val before = rawIds.takeWhile { it != PHOTOS }.count { it in DEFAULT_ORDER }
-            result.add(before.coerceIn(0, result.size), MEASURE)
+            // 插到 photos 前最后一张已知卡之后（力量曲线插最前等补位已在 result 里，不能只数 raw）
+            val anchor = rawIds.takeWhile { it != PHOTOS }.lastOrNull { it in result }
+            val at = if (anchor == null) 0 else result.indexOf(anchor) + 1
+            result.add(at.coerceIn(0, result.size), MEASURE)
         }
         return result
     }

@@ -124,7 +124,7 @@ class ProgressCardCatalogTest {
         // 旧实现 dragFrom 索引在换位后会错位，这里锁住按 ID 的结果稳定。
         val card = ten[2]
         var order = ten
-        for (target in listOf(3, 4, 5, 6, 7)) {
+        for (target in listOf(3, 4, 5, 6)) {
             order = ProgressCardCatalog.moveToIndex(order, card, target)
             assertEquals(target, order.indexOf(card))
             assertEquals(7, order.size)
@@ -145,7 +145,7 @@ class ProgressCardCatalogTest {
         // UI 的 onDragCancel 用 dragStartOrder 覆盖 localOrder；
         // 这里验证"基于原顺序重新换位"得到的目标是确定且可回退的。
         val startOrder = ten
-        val afterDrag = ProgressCardCatalog.moveToIndex(startOrder, ten[1], 8)
+        val afterDrag = ProgressCardCatalog.moveToIndex(startOrder, ten[1], 6)
         assert(afterDrag != startOrder)
         // 回滚：直接用保存的原顺序，UI 无需增量逆操作
         val restored = startOrder
