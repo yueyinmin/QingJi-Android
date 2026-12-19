@@ -82,6 +82,8 @@ fun DiaryScreen(
     onOpenFoodLibrary: () -> Unit = {},
     /** V2 工单：点水滴只打开「记录饮水」弹层，不再直接 addWater(200)。 */
     onOpenWaterSheet: () -> Unit = {},
+    /** 睡眠日记卡空态「去记录」直达睡眠页（卡已从进展页搬进心情日记） */
+    onOpenSleep: () -> Unit = {},
     /** 默认进训练日记（主人 2026-11-13 指定） */
     trainingTab: Boolean = true,
     onTrainingTabChange: (Boolean) -> Unit = {},
@@ -101,6 +103,10 @@ fun DiaryScreen(
 ) {
     val diaries by vm.diaries.collectAsState()
     val activityByDate by vm.activityByDate.collectAsState()
+    // 饮食/睡眠日记数据：复用 progressVm 既有数据流（与进展页运动日记共用日期状态）
+    val sleepMonth by progressVm.sleepMonth.collectAsState()
+    val diaryDate by progressVm.diaryDate.collectAsState()
+    val diaryFoods by progressVm.diaryFoods.collectAsState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
@@ -265,6 +271,14 @@ fun DiaryScreen(
                     onMonthChange = { diaryMonth = it },
                     activityByDate = activityByDate,
                     onQuickMood = { vm.quickMood(it) },
+                    sleepRecords = sleepMonth,
+                    foodDiaryDate = diaryDate,
+                    foodLogs = diaryFoods,
+                    onOpenSleep = onOpenSleep,
+                    onOpenFoodLibrary = onOpenFoodLibrary,
+                    onSelectFoodDate = { progressVm.selectDiaryDate(it) },
+                    onShiftFoodDate = { progressVm.shiftDiaryDate(it) },
+                    onFoodBackToToday = { progressVm.backToDiaryToday() },
                     scrollState = scrollState
                 )
             }
@@ -328,6 +342,14 @@ fun DiaryScreen(
                     onMonthChange = { diaryMonth = it },
                     activityByDate = activityByDate,
                     onQuickMood = { vm.quickMood(it) },
+                    sleepRecords = sleepMonth,
+                    foodDiaryDate = diaryDate,
+                    foodLogs = diaryFoods,
+                    onOpenSleep = onOpenSleep,
+                    onOpenFoodLibrary = onOpenFoodLibrary,
+                    onSelectFoodDate = { progressVm.selectDiaryDate(it) },
+                    onShiftFoodDate = { progressVm.shiftDiaryDate(it) },
+                    onFoodBackToToday = { progressVm.backToDiaryToday() },
                     scrollState = scrollState
                 )
             }

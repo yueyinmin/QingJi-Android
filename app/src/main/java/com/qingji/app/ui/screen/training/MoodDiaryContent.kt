@@ -107,6 +107,18 @@ fun MoodDiaryContent(
     activityByDate: Map<LocalDate, DiaryRules.DayActivity> = emptyMap(),
     /** 点选即存：选一种 emoji 心情即存今天。 */
     onQuickMood: (DiaryRules.MoodChoice) -> Unit = {},
+    /**
+     * 饮食/睡眠日记（2026-12-19 mulin：从进展页搬进心情日记，不改名）。
+     * 数据与日期状态复用 ProgressViewModel 那套，卡片复用原组件，口径不变。
+     */
+    sleepRecords: List<com.qingji.app.data.local.entity.SleepRecordEntity> = emptyList(),
+    foodDiaryDate: LocalDate = com.qingji.app.domain.AppClock.today(),
+    foodLogs: List<com.qingji.app.data.local.entity.FoodLog> = emptyList(),
+    onOpenSleep: () -> Unit = {},
+    onOpenFoodLibrary: () -> Unit = {},
+    onSelectFoodDate: (LocalDate) -> Unit = {},
+    onShiftFoodDate: (Long) -> Unit = {},
+    onFoodBackToToday: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     modifier: Modifier = Modifier
 ) {
@@ -374,6 +386,22 @@ fun MoodDiaryContent(
             }
             }   // DateFadeBox 结束
             }   // animateContentSize 包裹结束
+            Spacer(Modifier.height(12.dp))
+            // 饮食/睡眠日记：原进展页两卡搬到这里（进展页只留运动日记），
+            // 排在心情记录之后，不抢心情月历与点选的重点位置。
+            com.qingji.app.ui.screen.progress.FoodDiaryCard(
+                selectedDate = foodDiaryDate,
+                foodLogs = foodLogs,
+                onOpenFoodLibrary = onOpenFoodLibrary,
+                onSelectDate = onSelectFoodDate,
+                onShiftDate = onShiftFoodDate,
+                onBackToToday = onFoodBackToToday
+            )
+            Spacer(Modifier.height(12.dp))
+            com.qingji.app.ui.screen.progress.SleepDiaryCard(
+                sleepRecords = sleepRecords,
+                onOpenSleep = onOpenSleep
+            )
             // v9：悬浮底栏会盖住页尾内容，滚动尾部让出 Dock 高度
             // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
             val settings = com.qingji.app.ui.LocalAppSettings.current

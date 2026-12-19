@@ -92,8 +92,6 @@ fun ProgressScreen(
     trainingCategoryByExerciseUuid: Map<String, String> = emptyMap(),
     onEditTrainingSession: (com.qingji.app.data.local.entity.WorkoutSession) -> Unit = {},
     onDeleteTrainingSession: (String) -> Unit = {},
-    /** P1：睡眠日记卡空态的「去记录」直达睡眠页 */
-    onOpenSleepDiary: () -> Unit = {},
     /** D 阶段：从统计页进入 AI 管家，带上页面上下文。 */
     onOpenAiChat: () -> Unit = {},
     /** 复盘入口从首页迁到进展页：今日 / 本周都进统一 AI 管家。 */
@@ -120,11 +118,8 @@ fun ProgressScreen(
     val exerciseWeek by vm.exerciseWeek.collectAsState()
     val bodyMeasures by vm.bodyMeasures.collectAsState()
     val photos by vm.photos.collectAsState()
-    // P1：三种日记卡的近 30 天数据（只读展示）
-    val sleepMonth by vm.sleepMonth.collectAsState()
-    // QJ 日记日期查询：饮食/运动卡改用独立的单日数据（睡眠卡仍用 sleepMonth 30天方案，不动）
+    // QJ 日记日期查询：运动卡用独立的单日数据（饮食/睡眠日记已搬心情日记页）
     val diaryDate by vm.diaryDate.collectAsState()
-    val diaryFoods by vm.diaryFoods.collectAsState()
     val diaryExercises by vm.diaryExercises.collectAsState()
     // 统一运动消耗账本（力量+有氧），运动消耗卡统计口径
     val exerciseLedger by vm.exerciseLedger.collectAsState()
@@ -367,10 +362,8 @@ fun ProgressScreen(
                         dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                         latestMeasure = bodyMeasures.firstOrNull(),
                         photos = photos,
-                        sleepRecords = sleepMonth,
-                        // 饮食/运动日记：只传选中日期的单日记录（不再平铺 30 天）
+                        // 运动日记：只传选中日期的单日记录（不再平铺 30 天）
                         exerciseLogs = diaryExercises,
-                        foodLogs = diaryFoods,
                         exerciseLedger = exerciseLedger,
                         exerciseSessions = trainingSessions,
                         workoutExercises = trainingWorkoutExercises,
@@ -389,9 +382,7 @@ fun ProgressScreen(
                         onAddPhoto = { pickPhoto.launch("image/*") },
                         onDeletePhoto = { id -> vm.deletePhoto(id) },
                         onViewAllPhotos = { showPhotoGallery = true },
-                        onOpenSleep = onOpenSleepDiary,
                         onOpenExercise = onOpenExercise,
-                        onOpenFoodLibrary = onOpenFoodLibrary,
                         onSelectDiaryDate = { vm.selectDiaryDate(it) },
                         onShiftDiaryDate = { vm.shiftDiaryDate(it) },
                         onDiaryBackToToday = { vm.backToDiaryToday() }

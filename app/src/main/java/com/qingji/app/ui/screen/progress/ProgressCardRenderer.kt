@@ -88,10 +88,8 @@ data class ProgressCardData(
     val dailyKcalGoal: Double = 2000.0,
     val latestMeasure: BodyMeasure? = null,
     val photos: List<ProgressPhoto> = emptyList(),
-    /** 三种日记卡的近 30 天数据（只读展示，不改表） */
-    val sleepRecords: List<SleepRecordEntity> = emptyList(),
+    /** 运动日记卡的单日数据（只读展示，不改表）；饮食/睡眠日记已搬心情日记页 */
     val exerciseLogs: List<ExerciseLog> = emptyList(),
-    val foodLogs: List<FoodLog> = emptyList(),
     /** 统一运动消耗账本（力量+有氧），运动消耗卡统计口径 */
     val exerciseLedger: List<ExerciseSessionCalorieEntity> = emptyList(),
     /** 训练场次：账本 sourceId 指向它时用来还原训练标题 */
@@ -101,7 +99,7 @@ data class ProgressCardData(
     val workoutCardio: List<WorkoutCardioDetail> = emptyList(),
     /** 动作库分类（exerciseUuid→category）：运动日记周历按分类打训练标签，与训练日记同口径 */
     val categoryByExerciseUuid: Map<String, String> = emptyMap(),
-    /** 日记日期查询：饮食/运动卡当前查看日期（独立于首页） */
+    /** 日记日期查询：运动卡当前查看日期（独立于首页） */
     val diaryDate: LocalDate = AppClock.today()
 )
 
@@ -119,11 +117,9 @@ data class ProgressCardActions(
     val onAddPhoto: () -> Unit = {},
     val onDeletePhoto: (Long) -> Unit = {},
     val onViewAllPhotos: () -> Unit = {},
-    /** 三种日记卡空态的直达按钮 */
-    val onOpenSleep: () -> Unit = {},
+    /** 运动日记卡空态的直达按钮 */
     val onOpenExercise: () -> Unit = {},
-    val onOpenFoodLibrary: () -> Unit = {},
-    /** 日记日期查询回调（饮食/运动共用一套日期） */
+    /** 日记日期查询回调（运动日记与心情页饮食日记共用一套日期） */
     val onSelectDiaryDate: (LocalDate) -> Unit = {},
     val onShiftDiaryDate: (Long) -> Unit = {},
     val onDiaryBackToToday: () -> Unit = {}
@@ -198,7 +194,7 @@ fun ProgressCardRenderer(
     cardId: String,
     data: ProgressCardData,
     actions: ProgressCardActions,
-    /** 日记隐私锁：三张日记卡（睡眠/运动/饮食）受统一门控保护。 */
+    /** 日记隐私锁：运动日记卡受统一门控保护（饮食/睡眠在心情日记页整页门控内）。 */
     privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null
 ) {
     when (cardId) {
@@ -260,56 +256,6 @@ fun ProgressCardRenderer(
             onViewAll = actions.onViewAllPhotos
         )
 
-        ProgressCardCatalog.SLEEP_DIARY ->  {
-            if (privacyVm != null) {
-                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("睡眠日记已隐藏")) {
-    
-                val groups = DiaryGrouping.groupByDate(data.sleepRecords, { it.date })
-                DiarySectionCard(
-                    title = s("睡眠日记"),
-                    groups = groups,
-                    emptyText = s("还没有睡眠日记，记第一晚吧"),
-                    emptyActionText = s("去记录"),
-                    onEmptyAction = actions.onOpenSleep
-                ) { r ->
-                    val minutes = r.durationMinutes
-                    val duration = "%d:%02d".format(minutes / 60, minutes % 60)
-                    val score = SleepScoreCalculator.score(r, data.sleepRecords)
-                    Text("🌙 $duration · ${score.score} · ${s(score.rating)}",
-                        fontSize = TextSizes.Caption, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    if (r.wakeCount > 0) {
-                        Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
-                            fontSize = TextSizes.Tiny, color = TextSecondary)
-                    }
-                }
-            
-                }
-            } else {
-    
-                val groups = DiaryGrouping.groupByDate(data.sleepRecords, { it.date })
-                DiarySectionCard(
-                    title = s("睡眠日记"),
-                    groups = groups,
-                    emptyText = s("还没有睡眠日记，记第一晚吧"),
-                    emptyActionText = s("去记录"),
-                    onEmptyAction = actions.onOpenSleep
-                ) { r ->
-                    val minutes = r.durationMinutes
-                    val duration = "%d:%02d".format(minutes / 60, minutes % 60)
-                    val score = SleepScoreCalculator.score(r, data.sleepRecords)
-                    Text("🌙 $duration · ${score.score} · ${s(score.rating)}",
-                        fontSize = TextSizes.Caption, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    if (r.wakeCount > 0) {
-                        Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
-                            fontSize = TextSizes.Tiny, color = TextSecondary)
-                    }
-                }
-            
-            }
-        }
-
         ProgressCardCatalog.EXERCISE_DIARY ->  {
             // 统一账本口径：优先账本（训练场次 + 独立运动记录镜像），
             // 当天没有账本行时退回 ExerciseLog；标题按 session / log 还原。
@@ -331,59 +277,71 @@ fun ProgressCardRenderer(
             }
         }
 
-        ProgressCardCatalog.FOOD_DIARY ->  {
-            if (privacyVm != null) {
-                com.qingji.app.ui.components.DiaryPrivacyGate(vm = privacyVm, hiddenText = s("饮食日记已隐藏")) {
-    
-                // QJ 日记日期查询：只显示选中日期的饮食记录，同一食物多次录入各自显示不合并
-                DayQueryDiaryCard(
-                    title = s("饮食日记"),
-                    selectedDate = data.diaryDate,
-                    items = data.foodLogs.filter { it.date == data.diaryDate },
-                    dayTotalKcal = data.foodLogs.filter { it.date == data.diaryDate }
-                        .sumOf { it.kcal.toInt() },
-                    emptyText = s("这天还没有饮食记录"),
-                    emptyActionText = s("去记录"),
-                    onEmptyAction = actions.onOpenFoodLibrary,
-                    onSelectDate = actions.onSelectDiaryDate,
-                    onShiftDate = actions.onShiftDiaryDate,
-                    onBackToToday = actions.onDiaryBackToToday
-                ) { log ->
-                    Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
-                        fontSize = TextSizes.Caption, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    Text("${log.kcal.toInt()} ${s("千卡")}",
-                        fontSize = TextSizes.Caption, color = QingJiGreen,
-                        fontWeight = FontWeight.SemiBold)
-                }
-            
-                }
-            } else {
-    
-                // QJ 日记日期查询：只显示选中日期的饮食记录，同一食物多次录入各自显示不合并
-                DayQueryDiaryCard(
-                    title = s("饮食日记"),
-                    selectedDate = data.diaryDate,
-                    items = data.foodLogs.filter { it.date == data.diaryDate },
-                    dayTotalKcal = data.foodLogs.filter { it.date == data.diaryDate }
-                        .sumOf { it.kcal.toInt() },
-                    emptyText = s("这天还没有饮食记录"),
-                    emptyActionText = s("去记录"),
-                    onEmptyAction = actions.onOpenFoodLibrary,
-                    onSelectDate = actions.onSelectDiaryDate,
-                    onShiftDate = actions.onShiftDiaryDate,
-                    onBackToToday = actions.onDiaryBackToToday
-                ) { log ->
-                    Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
-                        fontSize = TextSizes.Caption, color = TextPrimary,
-                        modifier = Modifier.weight(1f))
-                    Text("${log.kcal.toInt()} ${s("千卡")}",
-                        fontSize = TextSizes.Caption, color = QingJiGreen,
-                        fontWeight = FontWeight.SemiBold)
-                }
-            
-            }
+    }
+}
+
+/**
+ * 睡眠日记卡（2026-12-19 从进展页搬到心情日记页，mulin：进展页只留运动日记）。
+ * 近 30 晚按日期分组，评分口径与搬家前一致；隐私门控由心情日记整页承担。
+ */
+@Composable
+fun SleepDiaryCard(
+    sleepRecords: List<SleepRecordEntity>,
+    onOpenSleep: () -> Unit = {}
+) {
+    val groups = DiaryGrouping.groupByDate(sleepRecords, { it.date })
+    DiarySectionCard(
+        title = s("睡眠日记"),
+        groups = groups,
+        emptyText = s("还没有睡眠日记，记第一晚吧"),
+        emptyActionText = s("去记录"),
+        onEmptyAction = onOpenSleep
+    ) { r ->
+        val minutes = r.durationMinutes
+        val duration = "%d:%02d".format(minutes / 60, minutes % 60)
+        val score = SleepScoreCalculator.score(r, sleepRecords)
+        Text("🌙 $duration · ${score.score} · ${s(score.rating)}",
+            fontSize = TextSizes.Caption, color = TextPrimary,
+            modifier = Modifier.weight(1f))
+        if (r.wakeCount > 0) {
+            Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
+                fontSize = TextSizes.Tiny, color = TextSecondary)
         }
+    }
+}
+
+/**
+ * 饮食日记卡（2026-12-19 从进展页搬到心情日记页）。
+ * 单日查询形式不变：只显示选中日期，日期状态与运动日记共用 ProgressViewModel 那套。
+ */
+@Composable
+fun FoodDiaryCard(
+    selectedDate: LocalDate,
+    foodLogs: List<FoodLog>,
+    onOpenFoodLibrary: () -> Unit = {},
+    onSelectDate: (LocalDate) -> Unit,
+    onShiftDate: (Long) -> Unit,
+    onBackToToday: () -> Unit
+) {
+    DayQueryDiaryCard(
+        title = s("饮食日记"),
+        selectedDate = selectedDate,
+        items = foodLogs.filter { it.date == selectedDate },
+        dayTotalKcal = foodLogs.filter { it.date == selectedDate }
+            .sumOf { it.kcal.toInt() },
+        emptyText = s("这天还没有饮食记录"),
+        emptyActionText = s("去记录"),
+        onEmptyAction = onOpenFoodLibrary,
+        onSelectDate = onSelectDate,
+        onShiftDate = onShiftDate,
+        onBackToToday = onBackToToday
+    ) { log ->
+        Text("${FoodIcon.emoji(log.foodName)} ${log.foodName} · ${log.grams.toInt()}g",
+            fontSize = TextSizes.Caption, color = TextPrimary,
+            modifier = Modifier.weight(1f))
+        Text("${log.kcal.toInt()} ${s("千卡")}",
+            fontSize = TextSizes.Caption, color = QingJiGreen,
+            fontWeight = FontWeight.SemiBold)
     }
 }
 

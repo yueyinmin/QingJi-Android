@@ -39,6 +39,8 @@ object ProgressCardCatalog {
     const val MEASURE = "measure"
     const val PHOTOS = "photos"
     // 2026-11-18：三种日记卡（工单 P1a/P1b），日记页形式按日期分组的滚动流。
+    // 2026-12-19 mulin：进展页太杂，饮食/睡眠日记搬进心情日记页，进展页只留运动日记。
+    // 两个常量保留仅为兼容历史配置 ID，parseOrder 会把存过的旧 ID 当未知丢弃。
     const val SLEEP_DIARY = "sleep_diary"
     const val EXERCISE_DIARY = "exercise_diary"
     const val FOOD_DIARY = "food_diary"
@@ -53,7 +55,7 @@ object ProgressCardCatalog {
      */
     val DEFAULT_ORDER: List<String> = listOf(
         STRENGTH_CURVE, FORECAST, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE, PHOTOS,
-        SLEEP_DIARY, EXERCISE_DIARY, FOOD_DIARY
+        EXERCISE_DIARY
     )
 
     /** 卡片 ID 是否属于可管理卡片。 */

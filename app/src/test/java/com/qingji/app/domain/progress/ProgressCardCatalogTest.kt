@@ -8,24 +8,26 @@ import org.junit.Test
  *
  * 这些断言锁的是「改造前后行为一致」：
  * 空值、未知 ID、缺卡补位、隐藏过滤 —— 任何一条变了，用户的卡片布局就会乱。
- * 2026-11-18 追加三种日记卡（sleep/exercise/food_diary）：老设置缺卡要自动补到末尾。
+ * 2026-11-18 追加三种日记卡；2026-12-19 饮食/睡眠日记搬心情日记页，进展页只留运动日记，老设置里的旧 ID 当未知丢弃。
  */
 class ProgressCardCatalogTest {
 
     @Test
-    fun `默认顺序包含十一张可管理卡片且身体数据不在其中`() {
-        assertEquals(11, ProgressCardCatalog.DEFAULT_ORDER.size)
+    fun `默认顺序包含九张可管理卡片且身体数据不在其中`() {
+        assertEquals(9, ProgressCardCatalog.DEFAULT_ORDER.size)
         assertEquals(
             listOf(
                 "strength_curve", "forecast", "chart", "water", "nutrition", "diet_heatmap",
-                "measure", "photos", "sleep_diary", "exercise_diary", "food_diary"
+                "measure", "photos", "exercise_diary"
             ),
             ProgressCardCatalog.DEFAULT_ORDER
         )
         // 身体数据卡固定最上，不属于可管理卡片
         assertEquals(false, ProgressCardCatalog.isKnown("body"))
         assertEquals(true, ProgressCardCatalog.isKnown("photos"))
-        assertEquals(true, ProgressCardCatalog.isKnown("sleep_diary"))
+        assertEquals(false, ProgressCardCatalog.isKnown("sleep_diary"))
+        assertEquals(false, ProgressCardCatalog.isKnown("food_diary"))
+        assertEquals(true, ProgressCardCatalog.isKnown("exercise_diary"))
         assertEquals(true, ProgressCardCatalog.isKnown("strength_curve"))
     }
 
@@ -37,11 +39,11 @@ class ProgressCardCatalogTest {
 
     @Test
     fun `未知ID被丢弃不报错`() {
-        val raw = "chart,not_a_card,water"
+        val raw = "chart,not_a_card,water,sleep_diary,food_diary"
         assertEquals(
             listOf(
                 "strength_curve", "chart", "water", "forecast", "nutrition", "diet_heatmap",
-                "measure", "photos", "sleep_diary", "exercise_diary", "food_diary"
+                "measure", "photos", "exercise_diary"
             ),
             ProgressCardCatalog.parseOrder(raw)
         )
@@ -57,11 +59,11 @@ class ProgressCardCatalogTest {
         assertEquals(
             listOf(
                 "forecast", "nutrition", "diet_heatmap", "measure", "photos",
-                "sleep_diary", "exercise_diary", "food_diary"
+                "exercise_diary"
             ),
             order.drop(3)
         )
-        assertEquals(11, order.size)
+        assertEquals(9, order.size)
     }
 
     @Test
@@ -75,12 +77,12 @@ class ProgressCardCatalogTest {
     fun `可见卡片等于排序后去掉隐藏项`() {
         val visible = ProgressCardCatalog.visibleCards(
             rawOrder = "photos,chart",
-            rawHidden = "water,nutrition,sleep_diary"
+            rawHidden = "water,nutrition"
         )
         assertEquals(
             listOf(
                 "strength_curve", "photos", "chart", "forecast", "diet_heatmap", "measure",
-                "exercise_diary", "food_diary"
+                "exercise_diary"
             ),
             visible
         )
@@ -97,13 +99,13 @@ class ProgressCardCatalogTest {
 
     // ========== QJ-UI-PROGRESS-DRAG-001 拖拽排序回归（按稳定 ID 换位） ==========
 
-    private val ten = ProgressCardCatalog.DEFAULT_ORDER // 现 11 张
+    private val ten = ProgressCardCatalog.DEFAULT_ORDER // 现 9 张
 
     @Test
     fun `第一张卡可以移到最后`() {
         val moved = ProgressCardCatalog.moveToIndex(ten, ten.first(), ten.lastIndex)
         assertEquals(ten.drop(1) + ten.first(), moved)
-        assertEquals(11, moved.size)
+        assertEquals(9, moved.size)
         assertEquals(ten.toSet(), moved.toSet()) // 不丢不重
     }
 
@@ -111,7 +113,7 @@ class ProgressCardCatalogTest {
     fun `最后一张卡可以移到第一`() {
         val moved = ProgressCardCatalog.moveToIndex(ten, ten.last(), 0)
         assertEquals(listOf(ten.last()) + ten.dropLast(1), moved)
-        assertEquals(11, moved.size)
+        assertEquals(9, moved.size)
     }
 
     @Test
@@ -123,7 +125,7 @@ class ProgressCardCatalogTest {
         for (target in listOf(3, 4, 5, 6, 7)) {
             order = ProgressCardCatalog.moveToIndex(order, card, target)
             assertEquals(target, order.indexOf(card))
-            assertEquals(11, order.size)
+            assertEquals(9, order.size)
         }
     }
 

@@ -640,8 +640,6 @@ fun QingJiAppRoot(
                                 }
                             },
                             onDeleteTrainingSession = { uuid -> trainingVm.deleteSession(uuid) },
-                            // P1：睡眠日记卡空态直达睡眠页
-                            onOpenSleepDiary = { navController.navigate(QingJiRoutes.Sleep) },
                             privacyVm = diaryPrivacyVm,
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("统计页")) },
                             onOpenDailyReview = { date ->
@@ -666,6 +664,8 @@ fun QingJiAppRoot(
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
                             onOpenWaterSheet = openWaterSheet,
+                            // 睡眠日记卡已搬进心情日记，空态直达睡眠页从这里接
+                            onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
                             trainingTab = diaryTrainingTab,
                             onTrainingTabChange = { diaryTrainingTab = it },
                             onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
