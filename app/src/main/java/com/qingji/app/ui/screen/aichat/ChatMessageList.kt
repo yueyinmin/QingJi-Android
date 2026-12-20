@@ -57,7 +57,7 @@ fun ChatMessageList(
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> },
     /** 悬浮底栏高度：列表滚到最后一条时不被底栏遮挡 */
     bottomPadding: Dp = 6.dp,
-    /** 顶部渐变遮挡 + 头像浮层高度：第一条消息从胶囊下方开始 */
+    /** 头像浮层高度：第一条消息从胶囊下方开始，滚上去在头像区透明淡出 */
     topPadding: Dp = 6.dp
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {

@@ -45,7 +45,8 @@ class TopBarSeamlessTest {
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
         // 2026-12-20 mulin：所有页面渐变去掉。根层只用纯色盖状态栏，
-        // 首页不再画 250dp 顶部渐变层；AI 头像遮挡是另一回事，保留。
+        // 首页不再画 250dp 顶部渐变层；AI 头像上方白色遮挡也已去掉
+        // （气泡透明淡出，断言在 ChatComposerDockHeightTest）。
         assertFalse(root.contains("Brush.verticalGradient"))
         assertFalse(root.contains("GradientStart"))
         assertTrue(root.contains(".height(statusBarTopDp)"))

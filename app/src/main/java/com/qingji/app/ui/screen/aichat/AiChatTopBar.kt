@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -19,56 +17,49 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextPrimary
 
 /**
- * AI 管家顶部渐变遮挡（仿 Muse / 首页顶部渐变口径）：
- * 主题色渐变从状态栏实色往下淡到页面背景透明，聊天内容滚到顶部
- * 被渐变盖住，不再硬切一条标题栏。头像浮在这层遮挡之上
- * （见 PersonaHeader，由页面叠在同一 Box 里）。
+ * AI 管家消息列表顶部透明淡出（2026-12-20 mulin 定：上面白色的也去掉）。
  *
- * statusBarTop 由宿主在 Scaffold 外读好传入：内容区顶部已是状态栏
- * 下沿，负 offset 把渐变补画回状态栏背后，与首页同一做法。
+ * 以前这里是一层 PageBackground 近实心遮罩：没设背景图时和页面底同色看不出，
+ * 设了自定义背景（蓝天树枝）后顶部就是一块白色、和背景硬切，胶囊下沿还留白边。
+ * 现在不画任何颜色：气泡滚进头像区时自身透明度渐隐到 0，露出根层画的
+ * 自定义背景图+蒙版（没设图时是页面底色，夜间纯黑），头像/胶囊/圆钮浮在
+ * 背景上；气泡在头像下层，头像两侧也不透出乱字，字在胶囊下方完整露出。
+ *
+ * DstIn 只保留目标已画内容与渐变的交集，必须配 Offscreen 离屏层，
+ * 否则会把根层背景一起擦掉。淡出区间见 ChatDimens.topFadeStart/End。
  */
-@Composable
-fun AiChatGradientMask(
-    statusBarTop: Dp,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .offset(y = -statusBarTop)
-            .height(
-                statusBarTop + ChatDimens.maskHeight(
-                    androidx.compose.ui.platform.LocalDensity.current.fontScale
-                )
-            )
-            .background(
-                // 同 Muse：头像区遮挡近实心，气泡滚到头像下层时
-                // 头像两侧也不露字；只在胶囊下沿最后一段淡出到透明，
-                // 分割线被盖住、下面内容完整露出。有/无自定义背景同口径，
-                // 都用页面底色，不压主题色带到背景图上。
-                Brush.verticalGradient(
-                    0f to PageBackground.copy(alpha = 1f),
-                    0.62f to PageBackground.copy(alpha = 0.99f),
-                    0.82f to PageBackground.copy(alpha = 0.92f),
-                    1f to PageBackground.copy(alpha = 0f)
-                )
-            )
-    )
-}
+fun Modifier.aiChatMessageTopFade(fontScale: Float): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val startY = ChatDimens.topFadeStart(fontScale).toPx()
+        val endY = ChatDimens.topFadeEnd(fontScale).toPx()
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color.Black),
+                startY = startY,
+                endY = endY
+            ),
+            blendMode = BlendMode.DstIn
+        )
+    }
 
 /**
- * 遮挡层上的左右圆钮：左上圆返回键（圆 + 后退号，像 Muse），
+ * 头像层上的左右圆钮：左上圆返回键（圆 + 后退号，像 Muse），
  * 右上圆设置键。新建会话 / 换人物 / 历史等收进设置面板，不再占顶栏。
  */
 @Composable

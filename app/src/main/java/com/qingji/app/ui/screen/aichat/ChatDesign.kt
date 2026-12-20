@@ -15,22 +15,26 @@ import com.qingji.app.ui.theme.QingJiGreenLight
  */
 object ChatDimens {
     /**
-     * 渐变遮挡在状态栏以下的高度：只遮消息滚到头像胶囊下方的分割线，
-     * 不需要长渐变（2026-12-20 mulin 定）：132dp 到胶囊下沿附近淡完，
-     * 越往上逐渐变浓；头像胶囊与圆钮画在遮挡上层，不被盖。
+     * 消息顶部透明淡出区间（状态栏以下）：气泡滚到 TopFadeStart 以上完全
+     * 透明（头像/胶囊区只露背景，不透乱字），到 TopFadeEnd 完全露出。
+     * 不再画白色遮罩（2026-12-20 mulin 定），淡出的是气泡自身透明度，
+     * 露出的是根层自定义背景/页面底色。首条消息顶距 ListTopPad 不变。
      */
-    val MaskHeight = 132.dp
+    val TopFadeStart = 104.dp
+    val TopFadeEnd = 146.dp
 
-    /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再被遮挡盖住 */
+    /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再淡出 */
     val ListTopPad = 158.dp
 
     /**
-     * 大字档（115%/130%）顶部适配：胶囊字变大、头像排法不变时，
-     * 固定遮罩高会让渐变淡出段压在胶囊和首条消息之间、边缘发硬。
-     * 遮罩和列表顶距随字号一起拉长，淡出更缓；标准档数值不变。
+     * 大字档（115%/130%）顶部适配：胶囊字变大、头像略缩小，淡出区间和
+     * 列表顶距随字号一起拉长，淡出不发硬；标准档数值不变。
      */
-    fun maskHeight(fontScale: Float) =
-        MaskHeight + ((fontScale - 1f).coerceIn(0f, 0.3f) * 45f).dp
+    fun topFadeStart(fontScale: Float) =
+        TopFadeStart + ((fontScale - 1f).coerceIn(0f, 0.3f) * 45f).dp
+
+    fun topFadeEnd(fontScale: Float) =
+        TopFadeEnd + ((fontScale - 1f).coerceIn(0f, 0.3f) * 55f).dp
 
     fun listTopPad(fontScale: Float) =
         ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 60f).dp

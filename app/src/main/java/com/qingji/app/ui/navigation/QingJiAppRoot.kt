@@ -887,7 +887,6 @@ fun QingJiAppRoot(
                         AiChatScreen(
                             onBack = { navController.popBackStack() },
                             context = context,
-                            statusBarTop = statusBarTopDp,
                             onOpenMemory = { navController.navigate(QingJiRoutes.AiMemory) },
                             onOpenNudge = { navController.navigate(QingJiRoutes.AiNudge) },
                             // 阶段 D：去记一笔深链。只带原始描述预填，不在这里写任何库。

@@ -50,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,7 +69,7 @@ import com.qingji.app.ui.components.VoiceRecognitionRules
 import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.screen.aichat.AiChatCircleBar
-import com.qingji.app.ui.screen.aichat.AiChatGradientMask
+import com.qingji.app.ui.screen.aichat.aiChatMessageTopFade
 import com.qingji.app.ui.screen.aichat.ChatDimens
 import com.qingji.app.ui.screen.aichat.ChatComposer
 import com.qingji.app.ui.screen.aichat.ChatMessageList
@@ -115,8 +114,6 @@ fun AiChatScreen(
     onOpenNudge: () -> Unit = {},
     /** 阶段 D：去记一笔深链，参数是原始描述；只预填，不写库。 */
     onOpenRecord: (com.qingji.app.ui.viewmodel.RecordDeepLink) -> Unit = {},
-    /** 状态栏高度（宿主 Scaffold 外读好）：渐变遮挡靠它补画到状态栏背后。 */
-    statusBarTop: Dp = 0.dp,
     vm: AiChatViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
@@ -437,9 +434,9 @@ fun AiChatScreen(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeExtra = if (imeBottom > navBottom) imeBottom - navBottom else 0.dp
 
-    // 仿 Muse 排法：消息区铺满整页（含状态栏下），顶部渐变遮挡盖住
-    // 滚上去的内容，头像浮在遮挡上、胶囊压下半部，左右圆钮；
-    // 底部输入区悬浮，列表上下留白分别等于浮层高度，首尾消息完整可见。
+    // 仿 Muse 排法：消息区铺满整页，气泡滚进头像区时透明淡出（不画
+    // 白色遮罩，露出根层自定义背景/页面底色），头像浮在背景上、胶囊压
+    // 下半部，左右圆钮；底部输入区悬浮，首尾消息完整可见。
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
     val focusManager = LocalFocusManager.current
@@ -457,7 +454,8 @@ fun AiChatScreen(
             listState = listState,
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
-            modifier = Modifier.fillMaxSize().zIndex(0f),
+            modifier = Modifier.fillMaxSize().zIndex(0f)
+                .aiChatMessageTopFade(density.fontScale),
             bottomPadding = bottomBarHeight + 12.dp,
             topPadding = ChatDimens.listTopPad(density.fontScale),
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
@@ -494,14 +492,7 @@ fun AiChatScreen(
             )
         }
 
-        // 渐变遮挡（不拦触摸，内容从它下面滚过被盖住）
-        AiChatGradientMask(
-            statusBarTop = statusBarTop,
-            modifier = Modifier.align(Alignment.TopCenter)
-                .zIndex(1f)
-        )
-
-        // 头像浮在遮挡上居中，胶囊平时姓名、工作时动态；点头像换人物
+        // 头像浮在背景上居中（气泡在其下层淡出），胶囊平时姓名、工作时动态；点头像换人物
         PersonaHeader(
             persona = state.persona,
             onClick = { if (!state.isRunning) showPersonaPicker = true },
@@ -520,8 +511,8 @@ fun AiChatScreen(
                 .zIndex(3f)
         )
 
-        // 底部功能区（提醒卡 / 快捷发送 / 输入栏）层级在渐变遮挡之上：
-        // 渐变只盖滚动的消息内容，不盖功能按钮。
+        // 底部功能区（提醒卡 / 快捷发送 / 输入栏）层级在消息之上，
+        // 不被顶部淡出影响。
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)

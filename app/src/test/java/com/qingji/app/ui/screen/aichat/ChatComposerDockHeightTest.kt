@@ -11,7 +11,7 @@ import java.io.File
 /**
  * AI 输入栏与首页底部导航栏同高同位（2026-12-20 mulin 点名「输入栏太低」）：
  * 单行高度共用 dockHeightFor、边距共用 Dock*Margin，不许各写一份漂移；
- * 顶部渐变只盖消息内容，功能按钮（头像胶囊 / 圆钮 / 底部输入区）层级在其上。
+ * 顶部无白色遮罩：气泡滚进头像区透明淡出露背景，头像胶囊 / 圆钮 / 底部输入区层级在其上。
  */
 class ChatComposerDockHeightTest {
 
@@ -50,31 +50,36 @@ class ChatComposerDockHeightTest {
     }
 
     @Test
-    fun gradientCoversContentOnlyNotFunctionalButtons() {
+    fun noWhiteMaskBubblesFadeUnderAvatar() {
         val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt")
-        // 消息内容 0 < 渐变遮挡 1 < 头像胶囊 2 < 返回/设置圆钮 3 < 底部功能区 4
+        // 气泡 0 < 头像胶囊 2 < 返回/设置圆钮 3 < 底部功能区 4，无遮罩层
         val list = screen.indexOf(".zIndex(0f)")
-        val mask = screen.indexOf(".zIndex(1f)")
         val persona = screen.indexOf(".zIndex(2f)")
         val circleBar = screen.indexOf(".zIndex(3f)")
         val bottomColumn = screen.indexOf(".zIndex(4f)")
-        assertTrue(list in 0 until mask)
-        assertTrue(mask < persona)
+        assertTrue(list in 0 until persona)
         assertTrue(persona < circleBar)
         assertTrue(circleBar < bottomColumn)
+        assertTrue("白色遮罩不许回来", !screen.contains("AiChatGradientMask"))
+        assertTrue(screen.contains(".aiChatMessageTopFade(density.fontScale)"))
     }
 
     @Test
-    fun aiGradientMaskIsShortAndOnlyCoversDivider() {
-        // 短渐变只遮分割线、越往上逐渐变浓，不许回到 176dp 长渐变。
-        val design = sourceOf(
-            "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
-        )
-        assertTrue(design.contains("val MaskHeight = 132.dp"))
+    fun topFadeIsTransparentNotWhiteBlock() {
+        // 2026-12-20 mulin：AI 页上面白色的也去掉。淡出的是气泡自身透明度
+        // （DstIn + 离屏层），露出根层自定义背景/页面底色，不画 PageBackground。
         val topBar = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/AiChatTopBar.kt"
         )
-        assertTrue(topBar.contains("0.62f to PageBackground.copy(alpha = 0.99f)"))
-        assertTrue(topBar.contains("0.82f to PageBackground.copy(alpha = 0.92f)"))
+        assertTrue(topBar.contains("BlendMode.DstIn"))
+        assertTrue(topBar.contains("CompositingStrategy.Offscreen"))
+        assertTrue(topBar.contains("Color.Transparent"))
+        assertTrue("顶部不许再画页面底色白块", !topBar.contains("PageBackground"))
+        val design = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
+        )
+        assertTrue(design.contains("val TopFadeStart = 104.dp"))
+        assertTrue(design.contains("val TopFadeEnd = 146.dp"))
+        assertTrue(design.contains("val ListTopPad = 158.dp"))
     }
 }
