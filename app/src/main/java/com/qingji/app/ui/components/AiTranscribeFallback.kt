@@ -1,7 +1,7 @@
 package com.qingji.app.ui.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,7 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.theme.QingJiGreenDark
+import com.qingji.app.ui.theme.pressable
+import androidx.compose.ui.draw.clip
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
@@ -18,8 +19,8 @@ import com.qingji.app.ui.theme.TextSecondary
  * 以前 AI 管家输入框上方、语音记录页大按钮下各飘一行「使用 AI 转写 →」
  * 让用户自己选，位置像浮在页面上。现在入口去掉：点语音先走系统识别，
  * 只有这台手机没有系统语音服务、或已注册的系统服务全部失败时，才自动
- * 改走 AI 转写录音；切换时提示一句会消耗 AI 调用额度，用户点
- * 「以后不再提示」后（SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED）
+ * 改走 AI 转写录音；切换时弹独立弹窗提示会消耗 AI 调用额度，用户点
+ * 「不再提示」后（SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED）
  * 之后自动切换不再提示。系统语音可用时永远不自动走 AI、不耗额度。
  */
 object AiTranscribeFallbackRules {
@@ -32,26 +33,62 @@ object AiTranscribeFallbackRules {
     fun shouldShowHint(hintDismissedForever: Boolean): Boolean = !hintDismissedForever
 }
 
-/** 自动切换时的一行提示：说明已改 AI 转写 + 可点「以后不再提示」。 */
+/**
+ * 自动切换时的独立弹窗（2026-12-20 mulin 定）：不再是输入框上方一行小字。
+ * 「确定」只关这一次，下次自动切换还提示；「不再提示」落本机设置，
+ * 之后自动切换直接录音不弹窗。弹窗不拦录音，关掉后照常说话。
+ */
 @Composable
-fun AiTranscribeFallbackHint(
-    onDismissForever: () -> Unit,
-    modifier: Modifier = Modifier
+fun AiTranscribeFallbackDialog(
+    onConfirm: () -> Unit,
+    onDismissForever: () -> Unit
 ) {
-    Row(modifier = modifier) {
-        Text(
-            text = s("这台手机没有系统语音，已改用 AI 转写，会消耗 AI 调用额度"),
-            fontSize = 11.sp,
-            color = TextSecondary,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = s("以后不再提示"),
-            fontSize = 11.sp,
-            color = QingJiGreenDark,
-            modifier = Modifier
-                .clickable { onDismissForever() }
-                .padding(start = 12.dp)
-        )
-    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onConfirm,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+        containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+        title = {
+            Text(
+                text = s("改用 AI 转写"),
+                fontSize = 18.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                color = com.qingji.app.ui.theme.TextPrimary
+            )
+        },
+        text = {
+            Text(
+                text = s("这台手机没有系统语音，已改用 AI 转写，会消耗 AI 调用额度"),
+                fontSize = 14.sp,
+                color = TextSecondary
+            )
+        },
+        confirmButton = {
+            Box(
+                modifier = Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                    .background(com.qingji.app.ui.theme.QingJiGreen)
+                    .pressable { onConfirm() }
+                    .padding(horizontal = 22.dp, vertical = 9.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text(
+                    text = s("确定"),
+                    fontSize = 14.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    color = com.qingji.app.ui.theme.TextOnPrimary
+                )
+            }
+        },
+        dismissButton = {
+            Box(
+                modifier = Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                    .pressable { onDismissForever() }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                Text(text = s("不再提示"), fontSize = 14.sp, color = TextSecondary)
+            }
+        }
+    )
 }

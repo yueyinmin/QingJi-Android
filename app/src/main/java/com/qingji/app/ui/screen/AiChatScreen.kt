@@ -56,7 +56,7 @@ import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.data.prefs.SettingsKeys
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.LocalAppSettings
-import com.qingji.app.ui.components.AiTranscribeFallbackHint
+import com.qingji.app.ui.components.AiTranscribeFallbackDialog
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
@@ -580,8 +580,7 @@ fun AiChatScreen(
                 Text(
                     text = label,
                     fontSize = 11.sp,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    color = TextSecondary
                 )
             }
 
@@ -589,8 +588,7 @@ fun AiChatScreen(
                 Text(
                     text = hint,
                     fontSize = 11.sp,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    color = TextSecondary
                 )
             }
 
@@ -656,7 +654,8 @@ fun AiChatScreen(
             }
 
             if (showAiFallbackHint && !aiFallbackHintDismissed) {
-                AiTranscribeFallbackHint(
+                AiTranscribeFallbackDialog(
+                    onConfirm = { showAiFallbackHint = false },
                     onDismissForever = {
                         showAiFallbackHint = false
                         pickScope.launch {
@@ -666,8 +665,7 @@ fun AiChatScreen(
                                 true
                             )
                         }
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    }
                 )
             }
 
@@ -688,8 +686,7 @@ fun AiChatScreen(
                 Text(
                     text = error,
                     fontSize = 11.sp,
-                    color = DangerRed,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    color = DangerRed
                 )
             }
         }

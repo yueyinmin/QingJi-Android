@@ -42,7 +42,7 @@ import com.qingji.app.domain.MealRules
 import com.qingji.app.data.prefs.SettingsKeys
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.LocalAppSettings
-import com.qingji.app.ui.components.AiTranscribeFallbackHint
+import com.qingji.app.ui.components.AiTranscribeFallbackDialog
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.InAppVoiceRecognizer
@@ -350,8 +350,8 @@ fun VoiceRecordScreen(
                 }
 
                 if (showAiFallbackHint && !aiFallbackHintDismissed) {
-                    Spacer(Modifier.height(8.dp))
-                    AiTranscribeFallbackHint(
+                    AiTranscribeFallbackDialog(
+                        onConfirm = { showAiFallbackHint = false },
                         onDismissForever = {
                             showAiFallbackHint = false
                             scope.launch {
@@ -361,8 +361,7 @@ fun VoiceRecordScreen(
                                     true
                                 )
                             }
-                        },
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        }
                     )
                 }
                 Text(

@@ -150,7 +150,7 @@ class VoiceRecognitionAvailabilityTest {
         )
         assertTrue("主按钮应走系统 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
         assertTrue("AI 转写走自动切换，不再有漂浮入口", "ProviderVoiceRecorder" in screen &&
-            "transcribeSpeech" in screen && "AiTranscribeFallbackHint" in screen &&
+            "transcribeSpeech" in screen && "AiTranscribeFallbackDialog" in screen &&
             "使用 AI 转写（" !in screen)
         assertTrue(
             "系统语音界面只作用户主动选择的次入口",
@@ -196,7 +196,7 @@ class VoiceRecognitionAvailabilityTest {
             "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
         )
-        assertTrue("AI管家自动切换须带提示行", "AiTranscribeFallbackHint" in chat &&
+        assertTrue("AI管家自动切换须弹独立弹窗", "AiTranscribeFallbackDialog" in chat &&
             "AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED" in chat)
         assertFalse("AI管家不得再有漂浮的 AI 转写入口",
             "使用 AI 转写（会消耗 AI 调用额度）→" in chat)

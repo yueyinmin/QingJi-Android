@@ -755,6 +755,8 @@ private val EN: Map<String, String> = mapOf(
     "深色模式" to "Dark mode",
     "蒙版透明度" to "Mask opacity",
     "卡片透明度" to "Card opacity",
+    "改用 AI 转写" to "Switched to AI transcription",
+    "不再提示" to "Don't show again",
     "移除图片" to "Remove image",
     "更换图片" to "Change image",
     "深色蒙版" to "Dark mask",
