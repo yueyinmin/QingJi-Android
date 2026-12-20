@@ -229,9 +229,11 @@ fun DiaryScreen(
         //   1) 选中层 zIndex 恒为顶层。旧版靠顶层不透明盖住下层，但自定义
         //      背景上线后页面底透明、卡片半透明（透明度还可调到 40%），
         //      下层会从卡片和卡间空隙透出来，两个 Tab 静止时也重叠残影
-        //      （2026-12-20 真机截图）。现在两层 alpha 随同一个 progress
-        //      交叉淡入淡出：静止时非选中层 alpha=0 完全不画，切换中
-        //      200ms 内是正常交叉淡化；静止后同时清掉非选中层语义，
+        //      （2026-12-20 真机截图）。交叉淡入淡出中段两层都半透明、
+        //      总不透明度掉下去露出背景，看着闪（同日 mulin 点名）。
+        //      现在入层在下层保持不透明、出层在上层单向淡出，
+        //      全程总覆盖不掉、z 序不翻转；静止时非选中层 alpha=0，
+        //      静止后同时清掉非选中层语义，
         //      读屏也不会读到另一 Tab。两层仍常驻不 dispose，
         //      内部状态（展开心情、详情弹窗、缓存）切回来不丢；
         //   2) 只滑入容器宽度的 4%（约 16dp）的轻微位移，滑到中段旧页最多露出
@@ -251,14 +253,14 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 1f else 0f)
+                    .zIndex(if (trainingTab) 0f else 1f)
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
                         translationX = -progress.value * w * 0.04f
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
-                        alpha = 1f - progress.value
+                        alpha = if (trainingTab) 1f else 1f - progress.value
                     }
                     .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
@@ -279,12 +281,12 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 0f else 1f)
+                    .zIndex(if (trainingTab) 1f else 0f)
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - progress.value) * w * 0.04f
-                        alpha = progress.value
+                        alpha = if (trainingTab) progress.value else 1f
                     }
                     .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)
@@ -345,14 +347,14 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 1f else 0f)
+                    .zIndex(if (trainingTab) 0f else 1f)
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
                         translationX = -progress.value * w * 0.04f
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
-                        alpha = 1f - progress.value
+                        alpha = if (trainingTab) 1f else 1f - progress.value
                     }
                     .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
@@ -373,12 +375,12 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 0f else 1f)
+                    .zIndex(if (trainingTab) 1f else 0f)
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - progress.value) * w * 0.04f
-                        alpha = progress.value
+                        alpha = if (trainingTab) progress.value else 1f
                     }
                     .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)

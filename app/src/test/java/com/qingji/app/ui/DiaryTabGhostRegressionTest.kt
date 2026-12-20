@@ -8,8 +8,9 @@ import org.junit.Test
  * 训练/心情两层常驻、只错开 4% 宽度，旧版靠顶层不透明盖住下层；
  * 自定义背景上线后页面底透明、卡片半透明（可调到 40%），
  * 非选中层从卡片和卡间空隙透出来，静止时两个 Tab 也重叠。
- * 修复口径：两层 alpha 随同一个 progress 交叉淡入淡出，
- * 静止时非选中层 alpha=0 且清语义；隐私锁开/关两条分支都要有。
+ * 修复口径：入层在下保持不透明、出层在上单向淡出（交叉淡化
+ * 中段两层都半透明会闪，2026-12-20 mulin 点名），静止时非选中层
+ * alpha=0 且清语义；隐私锁开/关两条分支都要有。
  */
 class DiaryTabGhostRegressionTest {
 
@@ -30,12 +31,17 @@ class DiaryTabGhostRegressionTest {
         )
         // 隐私锁 / 无隐私锁两条分支各一份，少一份就是漏修
         assertTrue(
-            "训练层 alpha 必须随 progress 淡出（两条分支）",
-            src.split("alpha = 1f - progress.value").size - 1 >= 2
+            "训练层：选中时不透明入层、未选中时上层淡出（两条分支）",
+            src.split("alpha = if (trainingTab) 1f else 1f - progress.value").size - 1 >= 2
         )
         assertTrue(
-            "心情层 alpha 必须随 progress 淡入（两条分支）",
-            src.split("alpha = progress.value").size - 1 >= 2
+            "心情层：选中时不透明入层、未选中时上层淡出（两条分支）",
+            src.split("alpha = if (trainingTab) progress.value else 1f").size - 1 >= 2
+        )
+        assertTrue(
+            "出层恒在上层、z 序不翻转（两条分支各两层）",
+            src.split(".zIndex(if (trainingTab) 0f else 1f)").size - 1 >= 2 &&
+                src.split(".zIndex(if (trainingTab) 1f else 0f)").size - 1 >= 2
         )
         assertTrue(
             "静止时非选中层语义必须清掉，读屏不读另一 Tab",
