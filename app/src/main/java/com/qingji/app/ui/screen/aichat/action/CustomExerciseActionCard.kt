@@ -69,6 +69,8 @@ fun CustomExerciseActionCard(
         AerobicExerciseValidator.validate(name, mode)
     }
     val executed = proposal.status == com.qingji.app.ai.proposal.ProposalStatus.EXECUTED
+    // 与饮食候选卡同一口径：只有 PENDING 能确认/忽略，终态不留点了没反应的按钮。
+    val decidable = ProposalUiRules.canDecide(proposal.status)
 
     fun buildJson(): String = JSONObject(initial.toString()).apply {
         put("name", name.trim())
@@ -122,6 +124,11 @@ fun CustomExerciseActionCard(
             Spacer(Modifier.height(10.dp))
             if (executed) {
                 Text(s("✓ 已成功添加到我的自定义") + s(if (isStrength) "力量动作" else "有氧动作") + s("库"), fontSize = 12.sp, color = QingJiGreenDark)
+            } else if (!decidable) {
+                Text(
+                    sNow(ProposalUiRules.label(proposal.status)) + sNow("，这张卡不再处理；想改的话重新跟管家说一句"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
             } else {
                 PrimaryButton(text = sNow("保存修改"), enabled = !busy && validation.isValid, onClick = { onEdit(buildJson()) })
                 Spacer(Modifier.height(6.dp))

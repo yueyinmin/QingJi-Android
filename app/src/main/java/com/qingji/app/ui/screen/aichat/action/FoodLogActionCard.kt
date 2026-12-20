@@ -76,6 +76,11 @@ fun FoodLogActionCard(
     var error by remember(cardKey) { mutableStateOf<String?>(null) }
     var confirming by remember(cardKey) { mutableStateOf(false) }
     val executed = proposal.status == com.qingji.app.ai.proposal.ProposalStatus.EXECUTED
+    // 只有 PENDING 能确认/忽略（与饮水等业务卡同一口径）。已忽略等终态若还留着按钮，
+    // 点确认会被状态机挡回且 updatedAt 不变，本地 confirming 永远不复位，卡死在「正在保存…」。
+    val decidable = ProposalUiRules.canDecide(proposal.status)
+    // 保存中由 busy 派生，不靠本地 latch：busy 结束（成功/失败/被挡回）按钮立刻恢复。
+    val saving = confirming && busy
 
     val grams = gramsText.toDoubleOrNull()
     val ratio = if (grams != null && grams > 0) grams / baseGrams else 1.0
@@ -125,18 +130,18 @@ fun FoodLogActionCard(
             com.qingji.app.ui.components.LedgerDashedDivider()
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(s("食物名称")) }, singleLine = true,
-                modifier = Modifier.fillMaxWidth(), enabled = !busy)
+                modifier = Modifier.fillMaxWidth(), enabled = !busy && decidable)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text(s("份量（g）")) }, singleLine = true,
-                    modifier = Modifier.weight(1f), enabled = !busy)
+                    modifier = Modifier.weight(1f), enabled = !busy && decidable)
                 Spacer(Modifier.width(8.dp))
                 Text(initial.optString("date").ifBlank { s("日期待确认") },
                     fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(8.dp))
             // P1-6：餐次确认前可改（克数此前已可改）；只写回 afterJson 既有字段
-            if (executed) {
+            if (!decidable) {
                 Text(s("餐次：") + s(MealRules.label(mealType)), fontSize = 12.sp, color = TextSecondary)
             } else {
                 MealSelector(selected = mealType, onSelect = { mealType = it })
@@ -152,7 +157,7 @@ fun FoodLogActionCard(
             Text(if (source.equals("catalog", true)) s("本地食物库数据") else s("AI 估算 · 可在确认前修改份量"), fontSize = 11.sp, color = TextSecondary)
             // P1-6：默认/缺失填充的字段卡面明示待核对，不能让用户误以为是模型真实估算。
             val defaultedLabels = defaultedFieldLabels(initial)
-            if (!executed && defaultedLabels.isNotEmpty()) {
+            if (decidable && defaultedLabels.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     s("待核对：") + defaultedLabels.joinToString("、") { sNow(it) } +
@@ -164,14 +169,19 @@ fun FoodLogActionCard(
             Spacer(Modifier.height(10.dp))
             if (executed) {
                 Text(s("✓ 已记录到") + s(MealRules.label(mealType)) + s("，可在首页查看"), fontSize = 12.sp, color = QingJiGreenDark)
+            } else if (!decidable) {
+                Text(
+                    s(ProposalUiRules.label(proposal.status)) + s("，这张卡不再记录；想记的话重新跟管家说一句"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
             } else {
-                PrimaryButton(text = if (confirming) s("正在保存…") else s("确认记录"), enabled = !busy && !confirming, onClick = {
+                PrimaryButton(text = if (saving) s("正在保存…") else s("确认记录"), enabled = !busy, onClick = {
                     val json = buildAfterJson() ?: return@PrimaryButton
                     confirming = true
                     onEditAndConfirm(json)
                 })
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(text = s("忽略"), enabled = !busy && !confirming, onClick = onIgnore)
+                SecondaryButton(text = s("忽略"), enabled = !busy, onClick = onIgnore)
             }
         }
     }

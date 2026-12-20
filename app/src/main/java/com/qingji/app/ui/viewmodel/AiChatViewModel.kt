@@ -716,7 +716,12 @@ class AiChatViewModel private constructor(
     /** V3.2：编辑 PENDING 提案数据；真实状态仍由 ProposalManager 决定。 */
     fun editProposal(proposalId: String, afterJson: String) {
         val manager = proposalManager ?: return
-        val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
+        val current = _uiState.value.proposals.firstOrNull { it.id == proposalId }
+        if (current != null && !ProposalUiRules.canDecide(current.status)) {
+            _uiState.update { it.copy(error = sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")) }
+            return
+        }
+        val title = current?.title.orEmpty()
         if (_uiState.value.proposalBusyId != null) return
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
@@ -736,7 +741,14 @@ class AiChatViewModel private constructor(
     fun editAndConfirmProposal(proposalId: String, afterJson: String) {
         val manager = proposalManager ?: return
         if (_uiState.value.proposalBusyId != null) return
-        val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
+        val current = _uiState.value.proposals.firstOrNull { it.id == proposalId }
+        // 已忽略等终态不能再确认：以前这里不拦，状态机把终态原样返回 Done，
+        // 界面既不报错、按钮又卡在「正在保存…」，看起来像点了没反应。
+        if (current != null && !ProposalUiRules.canDecide(current.status)) {
+            _uiState.update { it.copy(error = sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")) }
+            return
+        }
+        val title = current?.title.orEmpty()
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
@@ -744,6 +756,16 @@ class AiChatViewModel private constructor(
             if (edited is ProposalResult.Error) {
                 refreshProposals()
                 _uiState.update { it.copy(proposalBusyId = null, error = edited.reason) }
+                return@launch
+            }
+            if (edited.status != ProposalStatus.PENDING) {
+                refreshProposals()
+                _uiState.update {
+                    it.copy(
+                        proposalBusyId = null,
+                        error = sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")
+                    )
+                }
                 return@launch
             }
             val result = runCatching { manager.confirm(proposalId) }
@@ -758,7 +780,14 @@ class AiChatViewModel private constructor(
             }
             refreshProposals()
             _uiState.update { state ->
-                state.copy(proposalBusyId = null, error = (result as? ProposalResult.Error)?.reason)
+                state.copy(
+                    proposalBusyId = null,
+                    error = when (result) {
+                        is ProposalResult.Error -> result.reason
+                        is ProposalResult.Done -> if (result.status == ProposalStatus.EXECUTED) null
+                        else sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")
+                    }
+                )
             }
         }
     }
@@ -767,7 +796,10 @@ class AiChatViewModel private constructor(
     fun confirmProposal(proposalId: String) {
         val manager = proposalManager ?: return
         val status = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.status
-        if (!ProposalUiRules.canDecide(status.orEmpty())) return
+        if (!ProposalUiRules.canDecide(status.orEmpty())) {
+            _uiState.update { it.copy(error = sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")) }
+            return
+        }
         if (_uiState.value.proposalBusyId != null) return
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {

@@ -51,6 +51,8 @@ fun CustomCardioMetUpdateActionCard(
     val valid = clear || metCheck.error == null
     val before = runCatching { JSONObject(payload.payloadJson).opt("beforeMet") }.getOrNull()
     val executed = proposal.status == com.qingji.app.ai.proposal.ProposalStatus.EXECUTED
+    // 与饮食候选卡同一口径：只有 PENDING 能确认/忽略，终态不留点了没反应的按钮。
+    val decidable = com.qingji.app.ai.proposal.ProposalUiRules.canDecide(proposal.status)
 
     fun buildJson(): String = JSONObject(initial.toString()).apply {
         put("met", if (clear) "" else met.trim())
@@ -95,6 +97,12 @@ fun CustomCardioMetUpdateActionCard(
             Spacer(Modifier.height(10.dp))
             if (executed) {
                 Text(sNow("✓ MET 已更新，后续训练采用新参数"), fontSize = 12.sp, color = QingJiGreenDark)
+            } else if (!decidable) {
+                Text(
+                    sNow(com.qingji.app.ai.proposal.ProposalUiRules.label(proposal.status)) +
+                        sNow("，这张卡不再处理；想改的话重新跟管家说一句"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
             } else {
                 PrimaryButton(text = sNow("保存修改"), enabled = !busy && valid, onClick = { onEdit(buildJson()) })
                 Spacer(Modifier.height(6.dp))

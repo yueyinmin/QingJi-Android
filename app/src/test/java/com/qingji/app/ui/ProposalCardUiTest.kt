@@ -73,6 +73,26 @@ class ProposalCardUiTest {
     }
 
     @Test
+    fun `饮食与自定义候选卡终态不再给确认忽略按钮`() {
+        // 2026-12-20 真机：饮食卡已忽略后按钮还留着，点确认卡死「正在保存…」、忽略也禁用。
+        val cards = listOf(
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/action/FoodLogActionCard.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/action/CustomExerciseActionCard.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/action/CustomCardioMetUpdateActionCard.kt"
+        ).map { sourceOf(it) }
+        cards.forEach { source ->
+            assertTrue(source.contains("canDecide(proposal.status)"))
+            assertTrue(source.contains("else if (!decidable)"))
+        }
+        val food = cards.first()
+        // 保存中必须由 busy 派生，本地 latch 会在终态被挡回时永不复位。
+        assertTrue(food.contains("val saving = confirming && busy"))
+        assertFalse(food.contains("enabled = !busy && !confirming"))
+        // ViewModel 对终态确认要明说，不能静默返回让界面假卡住。
+        assertTrue(viewModel.contains("这张卡已处理，不能再记录"))
+    }
+
+    @Test
     fun `终态提案不再给确认入口`() {
         listOf(goalCard, planCard).forEach { source ->
             assertTrue(source.contains("ProposalStatus.STALE"))
