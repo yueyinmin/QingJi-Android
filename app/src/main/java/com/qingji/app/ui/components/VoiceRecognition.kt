@@ -51,29 +51,43 @@ object VoiceRecognitionRules {
      * 但若 onReady 后极快（<1.2 秒）且没检测到说话就回这两个码，
      * 说明该服务根本没真正采集（部分 ROM 占位服务如此），换下一个。
      */
+    /** 错误终局分类：换服务 / 直接提示（不兜底）。全部候选换完由调度器统一 onUnavailable 兜底。 */
+    enum class ErrorAction { TRY_NEXT_SERVICE, TERMINAL }
+
+    /**
+     * 2026-12-21 审计 P0：旧白名单外的错误码（未知码、ERROR_CANNOT_CHECK_SUPPORT 等）
+     * 直接 onError 只显示提示，永远进不了 AI 转写兜底。现改为黑名单终局：
+     * 只有「没听清/没说话」（真听过）与权限错误是终局，其余一律视为服务类
+     * 故障换下一个候选，全部失败统一 onUnavailable。已有 partial 不重录，
+     * 保留已听到的文字直接提示。用户取消不走 onError（stop/cancel 自行复位）。
+     */
+    fun classifyError(
+        error: Int,
+        hasPartialResult: Boolean,
+        elapsedSinceReadyMs: Long = Long.MAX_VALUE,
+        beganSpeech: Boolean = false
+    ): ErrorAction {
+        if (hasPartialResult) return ErrorAction.TERMINAL
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            return ErrorAction.TERMINAL
+        }
+        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+        ) {
+            return if (!beganSpeech && elapsedSinceReadyMs in 0 until 1_200L) {
+                ErrorAction.TRY_NEXT_SERVICE
+            } else ErrorAction.TERMINAL
+        }
+        return ErrorAction.TRY_NEXT_SERVICE
+    }
+
     fun shouldTryNextService(
         error: Int,
         hasPartialResult: Boolean,
         elapsedSinceReadyMs: Long = Long.MAX_VALUE,
         beganSpeech: Boolean = false
-    ): Boolean {
-        if (hasPartialResult) return false
-        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
-            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        ) {
-            return !beganSpeech && elapsedSinceReadyMs in 0 until 1_200L
-        }
-        return error == SpeechRecognizer.ERROR_CLIENT ||
-            error == SpeechRecognizer.ERROR_SERVER ||
-            error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
-            error == SpeechRecognizer.ERROR_NETWORK ||
-            error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ||
-            error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ||
-            error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ||
-            error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-            error == SpeechRecognizer.ERROR_AUDIO
-    }
+    ): Boolean = classifyError(error, hasPartialResult, elapsedSinceReadyMs, beganSpeech) ==
+        ErrorAction.TRY_NEXT_SERVICE
 
     /** 系统语音界面返回的 RecognizerIntent.RESULT_* 错误码（1..5），应转应用内识别兜底。 */
     fun isSystemUiErrorResult(resultCode: Int): Boolean = resultCode in 1..5

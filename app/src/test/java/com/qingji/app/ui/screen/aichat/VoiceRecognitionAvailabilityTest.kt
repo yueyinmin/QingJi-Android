@@ -110,6 +110,27 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
+    fun `未知与终局服务错误码也换服务 全失败才统一兜底`() {
+        for (error in listOf(14, 15, 99, -1)) {
+            assertEquals(
+                VoiceRecognitionRules.ErrorAction.TRY_NEXT_SERVICE,
+                VoiceRecognitionRules.classifyError(error, hasPartialResult = false,
+                    elapsedSinceReadyMs = 3_000, beganSpeech = true)
+            )
+        }
+        for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) {
+            assertEquals(VoiceRecognitionRules.ErrorAction.TERMINAL,
+                VoiceRecognitionRules.classifyError(error, hasPartialResult = false,
+                    elapsedSinceReadyMs = 4_000, beganSpeech = true))
+        }
+        assertEquals(VoiceRecognitionRules.ErrorAction.TERMINAL,
+            VoiceRecognitionRules.classifyError(99, hasPartialResult = true,
+                elapsedSinceReadyMs = 3_000, beganSpeech = true))
+    }
+
+    @Test
     fun `识别Intent带calling package 且有离线识别兜底`() {
         val helper = readSource(
             "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",

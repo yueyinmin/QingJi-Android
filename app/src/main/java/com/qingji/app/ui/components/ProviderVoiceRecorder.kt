@@ -60,7 +60,14 @@ class ProviderVoiceRecorder(
         record = rec
         synchronized(pcm) { pcm.reset() }
         recording = true
-        rec.startRecording()
+        try {
+            rec.startRecording()
+        } catch (e: Exception) {
+            recording = false; record = null
+            runCatching { rec.release() }
+            onError("录音启动失败：${e.message ?: "未知错误"}")
+            return false
+        }
         thread = Thread { loop(rec) }.apply { isDaemon = true; start() }
         return true
     }
@@ -72,7 +79,11 @@ class ProviderVoiceRecorder(
         var totalMs = 0L
         while (recording) {
             val n = try { rec.read(buf, 0, buf.size) } catch (_: Exception) { -1 }
-            if (n <= 0) break
+            if (n < 0) {
+                if (recording) fail(rec)
+                return
+            }
+            if (n == 0) continue
             synchronized(pcm) { pcm.write(buf, 0, n) }
             totalMs += 100
             // RMS 粗判有没有开口：阈值低一点，轻声说话也算。
@@ -89,6 +100,14 @@ class ProviderVoiceRecorder(
             }
             if (totalMs >= 60_000) { finish(auto = true); return }
         }
+    }
+
+    private fun fail(rec: AudioRecord) {
+        recording = false
+        if (record === rec) record = null
+        runCatching { rec.stop() }
+        runCatching { rec.release() }
+        onError("录音中断了，检查麦克风后重试，也可以直接手打")
     }
 
     /** 手动结束，返回 WAV；没在录返回 null。 */

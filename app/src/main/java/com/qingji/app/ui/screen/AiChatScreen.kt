@@ -2,9 +2,7 @@ package com.qingji.app.ui.screen
 
 import androidx.compose.ui.zIndex
 import android.Manifest
-import android.app.Activity
 import android.content.pm.PackageManager
-import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -189,28 +187,6 @@ fun AiChatScreen(
         LocalAppSettings.current.aiTranscribeFallbackHintDismissed
     var showAiFallbackHint by remember { mutableStateOf(false) }
     var aiFallbackPending by remember { mutableStateOf(false) }
-    var voiceFallbackPending by remember { mutableStateOf(false) }
-    val voiceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        voiceHint = null
-        if (VoiceRecognitionRules.isSystemUiErrorResult(result.resultCode)) {
-            // 系统语音界面内部失败（连不上/不支持语言等 RESULT_* 错误码）：
-            // 旧代码只认 RESULT_OK，失败就静默清提示，用户只看到「没反应」。
-            // 转应用内识别逐个试已注册服务+离线识别，权限按需申请。
-            com.qingji.app.util.AppErrorLog.record(
-                "语音识别", "AI管家系统语音界面返回错误码 ${result.resultCode}，转应用内识别", null
-            )
-            voiceFallbackPending = true
-        } else if (result.resultCode == Activity.RESULT_OK) {
-            val text = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                .orEmpty()
-            vm.onVoiceResult(text)
-        }
-    }
-
     // 兜底：系统识别界面（ACTION_RECOGNIZE_SPEECH）在部分国产 ROM 上没有
     // Activity 处理者，但厂商语音服务可能只提供 RecognitionService。
     // 界面拉不起来时改走应用内 SpeechRecognizer（与语音记录页同一套），
@@ -265,15 +241,6 @@ fun AiChatScreen(
         ).also { fallbackRecognizer = it }
         voiceHint = sNow("正在打开语音识别…")
         recognizer.start(language = "zh-CN", partialResults = false)
-    }
-
-    androidx.compose.runtime.LaunchedEffect(voiceFallbackPending) {
-        if (voiceFallbackPending) {
-            voiceFallbackPending = false
-            if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-            ) startInAppVoice() else { pendingAiTranscribe = false; showMicRationale = true }
-        }
     }
 
     var voiceRecorder by remember { mutableStateOf<ProviderVoiceRecorder?>(null) }
@@ -351,7 +318,7 @@ fun AiChatScreen(
     }
 
     // 无系统语音的自动切换延到组合外执行：startInAppVoice 的回调里
-    // 直接开录音会和识别器收尾打架，和 voiceFallbackPending 同一口径。
+    // 直接开录音会和识别器收尾打架，同一口径。
     androidx.compose.runtime.LaunchedEffect(aiFallbackPending) {
         if (aiFallbackPending) {
             aiFallbackPending = false
