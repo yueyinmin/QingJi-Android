@@ -1,7 +1,9 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,29 +19,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenLight
-import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
  * ============================================================
- * 食物库通用双栏骨架（v1.6 · TASK-01/02/03）
+ * 食物库通用双栏骨架（v1.6 · TASK-01/02/03，2026-12-20 玻璃双栏）
  * ------------------------------------------------------------
- * 主人明确要双栏：单列显示效果差。标准库 / 家庭厨房 / 外卖三处统一用它。
+ * 家庭厨房 / 外卖快餐统一用它：左分类、右内容，左右独立滚动，
+ * 切分类只换右侧数据、不重建整页。
  *
- * 结构：左侧固定宽度的竖排分类导航（独立滚动），右侧内容区（独立滚动，
- * 互不影响）。左侧选中项高亮，切分类只换右侧数据、不重建整页。
- *
- * 不绑定任何业务数据，只负责「左分类 + 右内容」的排布和交互，
- * 具体分类渲染、右侧列表由调用方用 slot 提供，避免复制业务逻辑。
+ * 玻璃双栏（mulin 定）：左右各一块半透明玻璃面板（吃卡片透明度，
+ * 设了自定义背景时背景图透出来）+ 细描边，面板之间留缝；
+ * 右侧面板比行卡更透一档，行卡在玻璃上仍分得清；
+ * 左侧选中分类实心绿胶囊白字。Compose 没有现成 backdrop blur，
+ * 玻璃感靠半透明 + 描边，不做假模糊。
  * ============================================================
  */
 @Composable
@@ -55,13 +56,24 @@ fun FoodTwoPane(
     /** 右侧内容（顶部筛选 + 列表），占满剩余宽度与高度。 */
     rightContent: @Composable () -> Unit
 ) {
-    Row(modifier = modifier.fillMaxSize()) {
-        // ---------- 左侧：竖排分类导航 ----------
+    // 玻璃面板比行卡更透：行卡 CardWhite 全档，面板取其约四成半。
+    val glass = CardWhite.copy(alpha = CardWhite.alpha * 0.45f)
+    val glassBorder = DividerColor.copy(alpha = 0.55f)
+    Row(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // ---------- 左侧：竖排分类导航（玻璃面板） ----------
         LazyColumn(
             modifier = Modifier
-                .width(92.dp)
+                .width(88.dp)
                 .fillMaxHeight()
-                .background(PageBackground)
+                .clip(RoundedCornerShape(20.dp))
+                .background(glass)
+                .border(1.dp, glassBorder, RoundedCornerShape(20.dp))
+                .padding(vertical = 6.dp)
         ) {
             items(categories, key = { it }) { cat ->
                 val active = cat == selected
@@ -69,16 +81,17 @@ fun FoodTwoPane(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) CardWhite else androidx.compose.ui.graphics.Color.Transparent)
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) QingJiGreen else Color.Transparent)
                         .clickable { onSelect(cat) }
-                        .padding(horizontal = 6.dp, vertical = 14.dp),
+                        .padding(horizontal = 4.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         fontSize = 12.sp,
-                        color = if (active) QingJiGreenDark else TextSecondary,
+                        color = if (active) Color.White else TextSecondary,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         maxLines = 2
@@ -87,12 +100,14 @@ fun FoodTwoPane(
             }
         }
 
-        // ---------- 右侧：内容区（独立滚动/组合） ----------
+        // ---------- 右侧：内容区（玻璃面板，独立滚动/组合） ----------
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(CardWhite)
+                .clip(RoundedCornerShape(20.dp))
+                .background(glass)
+                .border(1.dp, glassBorder, RoundedCornerShape(20.dp))
         ) {
             rightContent()
         }

@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
+import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
@@ -570,6 +572,7 @@ private fun Segmented(
             .padding(horizontal = Dimens.ScreenPadding)
             .clip(RoundedCornerShape(Dimens.PillCorner))
             .background(CardWhite)
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(Dimens.PillCorner))
             .padding(4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -609,6 +612,7 @@ private fun LibraryFoodRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.ItemCorner))
             .background(CardWhite)
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(Dimens.ItemCorner))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -661,8 +665,8 @@ private fun LibraryFoodRow(
         }
         if (onQuickAdd != null) {
             Spacer(Modifier.width(4.dp))
-            Box(modifier=Modifier.size(34.dp).clip(CircleShape).background(QingJiGreen).clickable{onQuickAdd()},contentAlignment=Alignment.Center){
-                Text(text="+",fontSize=20.sp,color=Color.White,fontWeight=FontWeight.Bold)
+            Box(modifier=Modifier.size(34.dp).clip(CircleShape).background(QingJiGreenLight).clickable{onQuickAdd()},contentAlignment=Alignment.Center){
+                Text(text="+",fontSize=20.sp,color=QingJiGreen,fontWeight=FontWeight.Bold)
             }
         }
     }
@@ -676,6 +680,7 @@ private fun EatenRow(item: EatenFood, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.ItemCorner))
             .background(CardWhite)
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(Dimens.ItemCorner))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

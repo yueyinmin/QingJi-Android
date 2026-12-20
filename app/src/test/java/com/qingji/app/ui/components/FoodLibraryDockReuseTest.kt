@@ -19,4 +19,20 @@ class FoodLibraryDockReuseTest {
         assertTrue(bar.contains("fun QingJiFloatingDockSlots"))
         assertTrue(bar.contains("QingJiFloatingDockSlots("))
     }
+
+    @Test
+    fun `家庭厨房外卖快餐共用玻璃双栏`() {
+        val pane = File("src/main/java/com/qingji/app/ui/components/FoodTwoPane.kt").readText()
+        // 玻璃面板：半透明 + 描边，选中分类实心绿；左右两块面板。
+        assertTrue(pane.contains("CardWhite.alpha * 0.45f"))
+        assertTrue(pane.contains("glassBorder"))
+        assertTrue(pane.contains("if (active) QingJiGreen"))
+        val home = File("src/main/java/com/qingji/app/ui/screen/FoodLibraryScreen.kt").readText()
+        val brand = File("src/main/java/com/qingji/app/ui/screen/BrandMenuScreen.kt").readText()
+        assertTrue("家庭厨房须用双栏", home.contains("FoodTwoPane("))
+        assertTrue("外卖快餐须用双栏", brand.contains("FoodTwoPane("))
+        // 行卡玻璃描边两边都有。
+        assertTrue(home.contains("DividerColor.copy(alpha = 0.55f)"))
+        assertTrue(brand.contains("DividerColor.copy(alpha = 0.55f)"))
+    }
 }

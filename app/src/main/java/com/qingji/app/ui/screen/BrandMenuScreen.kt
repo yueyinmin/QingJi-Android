@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ import com.qingji.app.ui.i18n.foodNameMatches
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
+import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -149,7 +151,7 @@ fun BrandMenuScreen(
                             Text(
                                 text = s(cat),
                                 fontSize = 12.sp,
-                                color = if (selected) CardWhite else QingJiGreenDark,
+                                color = if (selected) Color.White else QingJiGreenDark,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
@@ -193,6 +195,7 @@ private fun BrandDishRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.ItemCorner))
             .background(CardWhite)
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(Dimens.ItemCorner))
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
