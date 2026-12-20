@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -225,8 +226,14 @@ fun DiaryScreen(
         //   被感知为「右侧残留内容」「横向错位」；且动画中途反方向点击时 zIndex
         //   瞬间翻转，顶层带着大偏移突然出现 → 「闪烁、短暂回退」。
         // · 新方案（覆盖式）：
-        //   1) 选中层 zIndex 恒为顶层，且**完全不透明**——从第一帧就盖住旧页，
-        //      不存在任何透明度叠加，重影在数学上不可能发生；
+        //   1) 选中层 zIndex 恒为顶层。旧版靠顶层不透明盖住下层，但自定义
+        //      背景上线后页面底透明、卡片半透明（透明度还可调到 40%），
+        //      下层会从卡片和卡间空隙透出来，两个 Tab 静止时也重叠残影
+        //      （2026-12-20 真机截图）。现在两层 alpha 随同一个 progress
+        //      交叉淡入淡出：静止时非选中层 alpha=0 完全不画，切换中
+        //      200ms 内是正常交叉淡化；静止后同时清掉非选中层语义，
+        //      读屏也不会读到另一 Tab。两层仍常驻不 dispose，
+        //      内部状态（展开心情、详情弹窗、缓存）切回来不丢；
         //   2) 只滑入容器宽度的 4%（约 16dp）的轻微位移，滑到中段旧页最多露出
         //      2% 宽的窄条，肉眼几乎不可见；
         //   3) clipToBounds() 把滑动层裁在内容区边界内，任何东西都不会越界绘制；
@@ -249,7 +256,11 @@ fun DiaryScreen(
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
                         translationX = -progress.value * w * 0.04f
+                        // 半透明卡片盖不住下层：非选中层必须淡到 0，
+                        // 否则静止时另一 Tab 从卡片里透出来重叠残影
+                        alpha = 1f - progress.value
                     }
+                    .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
             ) {
                 TrainingDiaryContent(
@@ -273,7 +284,9 @@ fun DiaryScreen(
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - progress.value) * w * 0.04f
+                        alpha = progress.value
                     }
+                    .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)
             ) {
                 MoodDiaryContent(
@@ -333,7 +346,11 @@ fun DiaryScreen(
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
                         translationX = -progress.value * w * 0.04f
+                        // 半透明卡片盖不住下层：非选中层必须淡到 0，
+                        // 否则静止时另一 Tab 从卡片里透出来重叠残影
+                        alpha = 1f - progress.value
                     }
+                    .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
             ) {
                 TrainingDiaryContent(
@@ -357,7 +374,9 @@ fun DiaryScreen(
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - progress.value) * w * 0.04f
+                        alpha = progress.value
                     }
+                    .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)
             ) {
                 MoodDiaryContent(
