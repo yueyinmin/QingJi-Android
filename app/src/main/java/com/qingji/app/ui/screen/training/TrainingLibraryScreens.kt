@@ -57,6 +57,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -100,7 +101,7 @@ fun ExerciseLibraryScreen(
                 e.equipment.contains(q, ignoreCase = true))
     }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = if (favoritesOnly) s("我的动作收藏") else s("力量动作库"),
             onBack = onBack
@@ -241,7 +242,7 @@ fun ExerciseDetailScreen(
     }
     val e = (all + extra).firstOrNull { it.uuid == uuid }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = e?.let { exerciseDisplayName(it.name, it.englishName) } ?: s("动作详情"), onBack = onBack)
         if (e == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

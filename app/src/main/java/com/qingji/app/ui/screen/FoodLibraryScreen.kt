@@ -55,6 +55,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -158,7 +159,7 @@ fun FoodLibraryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部标题栏：返回 / 居中标题 / 搜索（参考吃有数）

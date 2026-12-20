@@ -35,6 +35,7 @@ import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -103,7 +104,7 @@ fun AiAnalysisScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = s("AI 分析"), onBack = onBack)
 

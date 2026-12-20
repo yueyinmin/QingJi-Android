@@ -50,6 +50,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -119,7 +120,7 @@ fun DiaryEditScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = if (diaryId > 0) s("编辑日记") else s("写一篇日记"), onBack = onBack)
 

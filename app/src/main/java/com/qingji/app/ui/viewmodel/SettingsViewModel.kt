@@ -212,6 +212,18 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** 主题色：green / blue / purple / orange / pink */
     fun setThemeColor(key: String) = put(SettingsKeys.THEME_COLOR, key)
 
+    /** 自定义背景图相对文件名（空串 = 清除，回默认底色）；图片本体不进备份。 */
+    fun setBackgroundFile(dark: Boolean, fileName: String) = put(
+        if (dark) SettingsKeys.BACKGROUND_DARK_FILE else SettingsKeys.BACKGROUND_LIGHT_FILE,
+        fileName
+    )
+
+    /** 蒙版不透明度百分比 0..95，浅/深各记一份。 */
+    fun setBackgroundMask(dark: Boolean, pct: Int) = put(
+        if (dark) SettingsKeys.BACKGROUND_MASK_DARK else SettingsKeys.BACKGROUND_MASK_LIGHT,
+        pct.coerceIn(0, 95)
+    )
+
     /** 首页每餐卡片是否显示营养素比例条 */
     fun setShowMealMacro(show: Boolean) = put(SettingsKeys.SHOW_MEAL_MACRO, show)
 

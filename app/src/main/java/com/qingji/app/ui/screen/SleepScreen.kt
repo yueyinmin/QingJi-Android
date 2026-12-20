@@ -64,6 +64,7 @@ import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.NormalGreen
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -157,7 +158,7 @@ fun SleepScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = s("睡眠记录"),
             onBack = onBack,

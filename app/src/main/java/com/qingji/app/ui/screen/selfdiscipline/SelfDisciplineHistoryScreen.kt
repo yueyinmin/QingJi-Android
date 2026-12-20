@@ -33,6 +33,7 @@ import com.qingji.app.ui.screen.training.TrainingCalendarCard
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -100,7 +101,7 @@ fun SelfDisciplineHistoryScreen(
             .forEach { put(it, DangerRed) }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("历史记录"), onBack = onBack)
 
         Column(

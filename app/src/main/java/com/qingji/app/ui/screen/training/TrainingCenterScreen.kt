@@ -22,6 +22,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 
 /**
  * 训练中心（2026-12-20 入口整理批次 2）：原来「我的」页训练管理一组
@@ -48,7 +49,7 @@ fun TrainingCenterScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
             .verticalScroll(rememberScrollState())
     ) {
         PageTopBar(title = s("训练中心"), onBack = onBack)

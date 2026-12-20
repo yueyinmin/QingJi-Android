@@ -88,6 +88,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.clickableNoRipple
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.SettingsViewModel
@@ -122,7 +123,7 @@ private val SettingsIconCoral = Color(0xFFF07C6E)
 private val SettingsIconPurple = Color(0xFF9B7BE0)
 private val SettingsIconPink = Color(0xFFE879A6)
 private val SettingsIconRed = Color(0xFFE06A6A)
-private val SettingsPageBg: Color get() = com.qingji.app.ui.theme.PageBackground
+private val SettingsPageBg: Color get() = com.qingji.app.ui.theme.ScreenBackground
 
 /** 6 个一级分类 + 4 个「显示与交互」二级分类 + 各类具体设置弹层。 */
 private enum class DialogKind {
@@ -336,7 +337,7 @@ fun SettingsScreen(
         DialogKind.CAT_DISPLAY to listOf(
             EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
                 EntryDest.Page(PageRoute.WIDGET)),
-            EntryRow(s("主题与外观"), s("主题色、深浅模式、图标、字体、气泡"), Icons.Filled.Palette, SettingsIconPurple,
+            EntryRow(s("主题与外观"), s("主题色、深浅、背景、字体"), Icons.Filled.Palette, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.CAT_THEME)),
             EntryRow(s("首页布局"), s("AI 分析、饮水卡、快捷按钮、小结、营养素比例"), Icons.Filled.ViewQuilt, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT)),
@@ -412,7 +413,8 @@ fun SettingsScreen(
         // 二级页里的具体设置项，直接定位到所在二级分类弹层
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"),
-            s("字体大小") to listOf("字号", "大字", "字体", "系统字体"), s("水杯气泡量") to listOf("气泡", "水杯"))
+            s("字体大小") to listOf("字号", "大字", "字体", "系统字体"), s("水杯气泡量") to listOf("气泡", "水杯"),
+            s("自定义背景") to listOf("背景", "壁纸", "蒙版", "夜间", "纯黑", "oled", "OLED"))
         themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
             EntryDest.Dlg(DialogKind.CAT_THEME))) }
         val homeItems = listOf(s("AI 分析按钮") to listOf("ai", "分析"), s("饮水卡") to listOf("喝水", "水杯"),
@@ -583,6 +585,8 @@ fun SettingsScreen(
                 onSetBubbles = { vm.setWaterBubbles(it) },
                 onSetFont = { vm.setCustomFontPath(it) },
                 onSetFontScaleLevel = { vm.setFontScaleLevel(it) },
+                onSetBackground = { dark, file -> vm.setBackgroundFile(dark, file) },
+                onSetBackgroundMask = { dark, pct -> vm.setBackgroundMask(dark, pct) },
                 onOpenIcon = { dialog = DialogKind.ICON },
                 onBack = { dialog = null },
                 useSheet = false // 改为页面内全屏，不再底部弹窗
@@ -843,7 +847,7 @@ fun SettingsScreen(
             // 进度条特效独立选择页：逐行整宽预览，固定进度不反复增长消失。
             DialogKind.PROGRESS_STYLE -> {
                 Column(
-                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
                 ) {
                     Row(
@@ -945,7 +949,7 @@ fun SettingsScreen(
             DialogKind.UNIT_LIST -> {
                 // 单位列表页：重量/每周开始归到一列，右侧显示当前值。
                 Column(
-                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
                 ) {
                     Row(
@@ -1033,7 +1037,7 @@ fun SettingsScreen(
                 )
                 var confirmClear by remember { mutableStateOf(false) }
                 Column(
-                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
@@ -1113,7 +1117,7 @@ fun SettingsScreen(
             DialogKind.GUIDE_LIST -> {
                 // 引导列表页：四项引导归到一列，设置页只留「引导设置」入口。
                 Column(
-                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
                 ) {
                     Row(
@@ -1163,7 +1167,7 @@ fun SettingsScreen(
                 // 设置重看：只展示，不改首次引导状态。
                 var guideStep by remember { mutableStateOf(0) }
                 Column(
-                    modifier = Modifier.fillMaxSize().background(PageBackground)
+                    modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 16.dp, vertical = 24.dp)
                 ) {
                     Text(s("三步引导"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)

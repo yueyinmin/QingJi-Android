@@ -202,6 +202,17 @@ object SettingsKeys {
      */
     val AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED =
         booleanPreferencesKey("ai_transcribe_fallback_hint_dismissed")
+    /**
+     * 自定义背景（2026-12-20 mulin 选纯黑 A 版）：浅/深各一张图，只存
+     * filesDir/backgrounds 下的相对文件名（原图删了背景不能跟着没）；
+     * 蒙版不透明度百分比浅/深各记一份（浅默认 58、深默认 78，深色拉高
+     * 是为接近纯黑省电）。图片本体不进备份（与自定义人物图同口径），
+     * 恢复后回落默认底色。
+     */
+    val BACKGROUND_LIGHT_FILE = stringPreferencesKey("background_light_file")
+    val BACKGROUND_DARK_FILE = stringPreferencesKey("background_dark_file")
+    val BACKGROUND_MASK_LIGHT = intPreferencesKey("background_mask_light")
+    val BACKGROUND_MASK_DARK = intPreferencesKey("background_mask_dark")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -320,7 +331,13 @@ data class QingJiSettings(
     /** 字体大小档位存值；null = 还没落档（首次打开按系统字号就近落档）。 */
     val fontScaleLevel: Int? = null,
     /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
-    val aiTranscribeFallbackHintDismissed: Boolean = false
+    val aiTranscribeFallbackHintDismissed: Boolean = false,
+    /** 自定义背景图相对文件名（filesDir/backgrounds 下）；空串 = 没设，用默认底色。 */
+    val backgroundLightFile: String = "",
+    val backgroundDarkFile: String = "",
+    /** 蒙版不透明度百分比 0..95，浅/深各一份。 */
+    val backgroundMaskLight: Int = 58,
+    val backgroundMaskDark: Int = 78
 ) {
     /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
     val quickActionVisibleIds: Set<String>
@@ -449,7 +466,13 @@ object SettingsStore {
                     fontScaleLevel = com.qingji.app.domain.AppFontScale
                         .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue,
                     aiTranscribeFallbackHintDismissed =
-                        p[SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED] ?: false
+                        p[SettingsKeys.AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED] ?: false,
+                    backgroundLightFile = p[SettingsKeys.BACKGROUND_LIGHT_FILE] ?: "",
+                    backgroundDarkFile = p[SettingsKeys.BACKGROUND_DARK_FILE] ?: "",
+                    backgroundMaskLight = (p[SettingsKeys.BACKGROUND_MASK_LIGHT] ?: 58)
+                        .coerceIn(0, 95),
+                    backgroundMaskDark = (p[SettingsKeys.BACKGROUND_MASK_DARK] ?: 78)
+                        .coerceIn(0, 95)
                 )
             }
 

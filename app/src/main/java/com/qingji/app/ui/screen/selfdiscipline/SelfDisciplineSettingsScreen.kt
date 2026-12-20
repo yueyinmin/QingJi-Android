@@ -36,6 +36,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -71,7 +72,7 @@ fun SelfDisciplineSettingsScreen(
         loaded = true
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("自律管理设置"), onBack = onBack)
 
         Column(

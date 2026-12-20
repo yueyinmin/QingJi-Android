@@ -95,36 +95,40 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `24 套深色主题页面背景为深炭灰且三级层级清晰`() {
+    fun `24 套深色主题页面背景为纯黑且文字主色压暗不刺眼`() {
         for (key in keys) {
             val p = AccentThemes.palette(key, true)
-            val pageL = luminance(p.pageBackground)
-            // 语义断言：不再锁死 Color.Black，只约束亮度处于深炭灰区间。
-            assertTrue("$key 页面背景过亮 ${luminance(p.pageBackground)}", pageL in 0.002f..0.020f)
-            assertFalse("$key 页面背景不该是 OLED 纯黑", p.pageBackground == Color.Black)
+            // 2026-12-20 mulin 选纯黑 A 版：画布纯黑 OLED 灭点，
+            // 卡片极暗保分层，主字灰白不用近纯白、主色压暗。
+            assertEquals("$key 页面背景必须纯黑", Color.Black, p.pageBackground)
             assertEquals("$key 页面顶部必须与页面同源", p.pageBackground, p.pageBackgroundTop)
             assertEquals("$key 渐变终点必须回到页面背景", p.pageBackground, p.gradientEnd)
-
             val surfaceL = luminance(p.surface)
             val elevatedL = luminance(p.surfaceElevated)
-            assertTrue("$key 普通卡片必须比页面亮一档", surfaceL > pageL)
+            assertTrue("$key 普通卡片必须比纯黑亮一丝", surfaceL > 0f)
             assertTrue("$key 抬升卡片必须比普通卡片再亮一档", elevatedL > surfaceL)
-            assertTrue("$key 层级差距不能过大", elevatedL - pageL < 0.030f)
+            assertTrue("$key 卡片不能亮到费电刺眼", elevatedL < 0.030f)
+            assertTrue(
+                "$key 主文字不能近纯白 ${p.textPrimary}",
+                maxOf(p.textPrimary.red, p.textPrimary.green, p.textPrimary.blue) <= 0.88f
+            )
             assertTrue("$key 主文字对比度不足", contrast(p.textPrimary, p.pageBackground) >= 7f)
+            assertTrue(
+                "$key 主色必须压暗 ${p.primary}",
+                maxOf(p.primary.red, p.primary.green, p.primary.blue) <= 0.72f
+            )
         }
         // 浅色模式不受影响
         assertFalse(AccentThemes.palette("green", false).pageBackground == Color.Black)
     }
 
     @Test
-    fun `深色背景保持低饱和冷灰 不出现脏灰绿`() {
+    fun `深色卡片保持低饱和 不出现脏灰绿`() {
         for (key in keys) {
             val p = AccentThemes.palette(key, true)
-            val spread = max(p.pageBackground.red, max(p.pageBackground.green, p.pageBackground.blue)) -
-                min(p.pageBackground.red, min(p.pageBackground.green, p.pageBackground.blue))
-            assertTrue("$key 深色背景过饱和 $spread", spread <= 0.30f)
-            // 冷灰基底：蓝通道不低于红通道，松绿主题也不会把整页染绿。
-            assertTrue("$key 深色背景偏暖", p.pageBackground.blue >= p.pageBackground.red)
+            val spread = max(p.surface.red, max(p.surface.green, p.surface.blue)) -
+                min(p.surface.red, min(p.surface.green, p.surface.blue))
+            assertTrue("$key 深色卡片过饱和 $spread", spread <= 0.30f)
         }
     }
 

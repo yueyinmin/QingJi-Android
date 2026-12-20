@@ -28,6 +28,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.*
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.ExerciseViewModel
+import com.qingji.app.ui.theme.ScreenBackground
 
 /**
  * 阶段 C：力量动作快速补记页。
@@ -57,7 +58,7 @@ fun StrengthQuickRecordScreen(
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("补记 ") + displayName, onBack = onBack)
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),

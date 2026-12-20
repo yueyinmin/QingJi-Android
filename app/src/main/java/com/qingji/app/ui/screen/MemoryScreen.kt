@@ -46,6 +46,7 @@ import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.WarnOrange
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -77,7 +78,7 @@ fun MemoryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = s("AI 长期记忆"), onBack = onBack)
 

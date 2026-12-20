@@ -17,6 +17,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 
 /**
  * 工具页（2026-11-24）：常用小工具入口，风格沿用「我的」页的功能行。
@@ -34,7 +35,7 @@ fun ToolsScreen(
     onOpenNavyBodyFat: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("工具"), onBack = onBack)
         GroupCard {
             SettingsRow(

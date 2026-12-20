@@ -73,6 +73,7 @@ import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.components.StatCell
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -134,7 +135,7 @@ fun MineScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp)
     ) {

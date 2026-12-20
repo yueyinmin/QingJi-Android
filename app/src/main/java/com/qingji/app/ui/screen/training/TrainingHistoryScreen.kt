@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 
 /**
@@ -26,7 +27,7 @@ fun TrainingHistoryScreen(
     onOpenAiChat: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("训练日记"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
         TrainingDiaryContent(
             vm = vm,

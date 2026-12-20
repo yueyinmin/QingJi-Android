@@ -53,6 +53,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
@@ -282,7 +283,7 @@ fun AiConfigScreen(
         if (vmMessage != null) { message = vmMessage!!; isError = false; vm.consumeMessage() }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = sNow("AI 服务配置"), onBack = onBack)
 
         Column(

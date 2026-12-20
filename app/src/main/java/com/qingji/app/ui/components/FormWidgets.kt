@@ -46,6 +46,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -78,10 +79,9 @@ fun PageTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            // QJ-UI-TOPBAR-SEAMLESS：顶栏与页面共用同一背景 token。
-            // 深色下页面是深炭灰，顶栏若用 CardWhite（深蓝灰），
-            // 就会在状态栏与内容区之间夹一条灰带，看起来像被截断。
-            .background(PageBackground)
+            // QJ-UI-TOPBAR-SEAMLESS：顶栏与全屏页面底共用 ScreenBackground，
+            // 没设自定义背景时与页面同色无灰带；设了图时透明，图连续透上来。
+            .background(ScreenBackground)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

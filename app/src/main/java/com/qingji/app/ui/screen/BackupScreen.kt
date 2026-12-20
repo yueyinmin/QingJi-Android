@@ -47,6 +47,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.platform.BackupShare
 import com.qingji.app.ui.screen.settings.ConfirmDialog
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -146,7 +147,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = s("数据备份与导出"), onBack = onBack)
 

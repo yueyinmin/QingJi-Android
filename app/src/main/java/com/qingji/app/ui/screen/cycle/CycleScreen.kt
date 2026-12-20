@@ -69,6 +69,7 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -117,7 +118,7 @@ fun CycleScreen(
     privacyVm: DiaryPrivacyViewModel? = null,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("生理周期"), onBack = onBack)
         if (privacyVm != null) {
             DiaryPrivacyGate(vm = privacyVm, hiddenText = s("生理周期已隐藏")) {

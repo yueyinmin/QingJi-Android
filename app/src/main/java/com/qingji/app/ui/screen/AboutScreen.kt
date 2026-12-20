@@ -66,6 +66,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
@@ -152,7 +153,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PageBackground)
+                .background(ScreenBackground)
         ) {
             PageTopBar(title = title, onBack = goBack)
             Column(

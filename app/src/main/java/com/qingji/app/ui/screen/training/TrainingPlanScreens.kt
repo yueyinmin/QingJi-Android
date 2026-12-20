@@ -59,6 +59,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -126,7 +127,7 @@ fun TrainingPlanScreen(
     var historyFilterDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
     var showHistoryDatePicker by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("我的训练计划"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
         Column(
             modifier = Modifier
@@ -735,7 +736,7 @@ fun PersonalBestScreen(
     modifier: Modifier = Modifier
 ) {
     val bests by vm.personalBests.collectAsState()
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("个人最佳"), onBack = onBack)
         Column(
             modifier = Modifier

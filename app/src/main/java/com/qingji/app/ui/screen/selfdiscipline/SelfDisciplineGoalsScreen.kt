@@ -37,6 +37,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -66,7 +67,7 @@ fun SelfDisciplineGoalsScreen(
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<SelfDisciplineGoalEntity?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = s("自律目标"),
             onBack = onBack,

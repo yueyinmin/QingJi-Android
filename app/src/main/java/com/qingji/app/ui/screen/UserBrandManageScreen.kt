@@ -55,6 +55,7 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -96,7 +97,7 @@ fun UserBrandManageScreen(
 
     val currentBrand = brands.firstOrNull { it.id == selectedId }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = s("我的外卖品牌"),
             onBack = onBack

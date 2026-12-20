@@ -14,9 +14,9 @@ import kotlin.math.min
  * 切主题只换按钮。这里为每套主题 × 深浅模式生成一套完整 Token。
  *
  * 生成规则（不是把主色降透明度铺满页面）：
- * - 深色：页面背景为 OLED 纯黑 #000000（灭点省电）；容器仍用冷灰基底
- *   （70% 冷灰相 + 30% 主题色相）做极暗灰，保住卡片与背景的层次，
- *   任何主题都不会出现脏灰绿；天青偏蓝青，松绿偏冷青灰。
+ * - 深色：纯黑 A 版（2026-12-20 mulin 选定）——画布纯黑 #000000
+ *   （OLED 灭点省电），卡片极暗（约 #0B0D0C），主字灰白、主色压暗，
+ *   治旧版近纯白字 + 亮绿的刺眼。
  * - 浅色：以主题色相做极轻微染色（饱和度 ≤ 0.09），近白背景 + 柔和卡片。
  * - 卡片永远比页面亮一档；弹层/弹窗再亮一档；分隔线低对比。
  *
@@ -88,46 +88,49 @@ object ThemePalettes {
     }
 
     private fun buildDark(spec: AccentThemes.Spec, themeHue: Float): ThemePalette {
-        // QJ-UI-VISUAL-FIX-V3：页面背景从 OLED 纯黑改为柔和深炭灰。
-        // 保留冷灰基底 + 少量主题色相；页面/普通卡片/抬升卡片是三级可辨认但克制的亮度。
+        // 2026-12-20 mulin 选定纯黑 A 版（极暗卡片）：画布纯黑 #000000，
+        // OLED 像素不亮、省电；卡片只比纯黑亮一丝（约 #0B0D0C）保分层。
+        // 夜间刺眼的根源不是背景不够黑，是近纯白字（旧明度 0.95）+ 亮绿
+        // 在暗底上对比拉太满，所以主字压到灰白（约 #D3D9D1）、次字约
+        // #8B968D、主色压暗（松绿约 #4FA67F）、分隔线压到极暗。
+        // 20 套主题色都按同一明度/饱和度生成，不再用各自的亮色 darkMain。
         val base = 0.72f * 205f + 0.28f * themeHue
-        val page = hsl(base, 0.10f, 0.055f)
+        val page = Color.Black
+        val primary = hsl(themeHue, 0.38f, 0.46f)
+        val soft = hsl(themeHue, 0.30f, 0.10f)
         return ThemePalette(
             key = spec.key,
             dark = true,
             pageBackground = page,
-            // 顶部渐变由 GradientStart/Middle/End 负责，底色必须与页面同源，
-            // 否则状态栏背后会露出一条比页面亮的灰带。
             pageBackgroundTop = page,
-            surface = hsl(base, 0.15f, 0.105f),
-            surfaceElevated = hsl(base, 0.15f, 0.145f),
-            surfaceVariant = hsl(base, 0.14f, 0.080f),
-            surfaceSelected = Color(spec.darkSoft),
-            surfaceInput = hsl(base, 0.14f, 0.120f),
-            surfaceNavigation = hsl(base, 0.15f, 0.085f),
-            surfaceDialog = hsl(base, 0.15f, 0.125f),
-            surfaceSheet = hsl(base, 0.15f, 0.115f),
-            textPrimary = hsl(base, 0.06f, 0.950f),
-            textSecondary = hsl(base, 0.06f, 0.840f), // P1-2 对比度：深色次要字提亮
-            textTertiary = hsl(base, 0.06f, 0.720f),
-            // 深色模式主色较亮，按钮上用深色字才不刺眼。
-            textOnPrimary = hsl(themeHue, 0.12f, 0.100f),
-            textOnAccent = hsl(themeHue, 0.12f, 0.100f),
-            divider = hsl(base, 0.12f, 0.300f),
-            dividerStrong = hsl(base, 0.12f, 0.370f),
-            outline = hsl(base, 0.12f, 0.340f),
-            outlineVariant = hsl(base, 0.12f, 0.280f),
-            disabledContainer = hsl(base, 0.10f, 0.260f),
-            primary = Color(spec.darkMain),
-            primaryDark = Color(spec.darkDark),
-            primarySoft = Color(spec.darkSoft),
-            selected = Color(spec.darkMain),
-            progressTrack = hsl(base, 0.14f, 0.290f),
-            progressFill = Color(spec.darkMain),
-            focusIndicator = Color(spec.darkMain),
-            // 恢复标志性主题渐变：用主题浅底色本身，HSL 近灰值与页面底同色等于没渐变
-            gradientStart = Color(spec.darkSoft),
-            gradientMiddle = androidx.compose.ui.graphics.lerp(Color(spec.darkSoft), page, 0.55f),
+            surface = hsl(base, 0.10f, 0.045f),
+            surfaceElevated = hsl(base, 0.10f, 0.070f),
+            surfaceVariant = hsl(base, 0.10f, 0.035f),
+            surfaceSelected = hsl(themeHue, 0.30f, 0.13f),
+            surfaceInput = hsl(base, 0.10f, 0.060f),
+            surfaceNavigation = hsl(base, 0.10f, 0.040f),
+            surfaceDialog = hsl(base, 0.10f, 0.065f),
+            surfaceSheet = hsl(base, 0.10f, 0.055f),
+            textPrimary = hsl(base, 0.08f, 0.850f),
+            textSecondary = hsl(base, 0.07f, 0.580f),
+            textTertiary = hsl(base, 0.06f, 0.460f),
+            // 主色已压暗，按钮上仍用深色字对比更高、也不刺眼。
+            textOnPrimary = hsl(themeHue, 0.20f, 0.070f),
+            textOnAccent = hsl(themeHue, 0.20f, 0.070f),
+            divider = hsl(base, 0.10f, 0.130f),
+            dividerStrong = hsl(base, 0.10f, 0.180f),
+            outline = hsl(base, 0.10f, 0.160f),
+            outlineVariant = hsl(base, 0.10f, 0.110f),
+            disabledContainer = hsl(base, 0.08f, 0.120f),
+            primary = primary,
+            primaryDark = hsl(themeHue, 0.35f, 0.62f),
+            primarySoft = soft,
+            selected = primary,
+            progressTrack = hsl(base, 0.10f, 0.160f),
+            progressFill = primary,
+            focusIndicator = primary,
+            gradientStart = soft,
+            gradientMiddle = androidx.compose.ui.graphics.lerp(soft, page, 0.55f),
             gradientEnd = page
         )
     }

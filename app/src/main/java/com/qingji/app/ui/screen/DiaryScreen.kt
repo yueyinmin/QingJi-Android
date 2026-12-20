@@ -53,6 +53,7 @@ import com.qingji.app.ui.screen.training.MoodDiaryContent
 import com.qingji.app.ui.screen.training.TrainingDiaryContent
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.viewmodel.DiaryViewModel
@@ -157,7 +158,7 @@ fun DiaryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         // ---------- 固定头部：标题 + 胶囊 ----------
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding)) {

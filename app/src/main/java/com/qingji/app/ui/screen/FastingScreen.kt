@@ -23,6 +23,7 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.viewmodel.FastingViewModel
 import kotlinx.coroutines.delay
 import com.qingji.app.ui.i18n.s
@@ -87,7 +88,7 @@ fun FastingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(
             title = s("轻断食"),

@@ -32,7 +32,7 @@ class TopBarSeamlessTest {
             widgets.indexOf("fun PageTopBar(") + 1200
         )
         // 语义断言：只要顶栏引用页面背景 token 即可，不锁死某个 Compose API 写法。
-        val usesPageBackground = body.contains("PageBackground") || body.contains("pageBackground")
+        val usesPageBackground = body.contains("ScreenBackground") || body.contains("PageBackground")
         assertTrue("顶栏必须使用页面背景 token 与状态栏/内容区连续", usesPageBackground)
         assertFalse(
             "顶栏不能再用卡片色背景，否则深色下夹一条灰带",
@@ -44,8 +44,8 @@ class TopBarSeamlessTest {
     fun `首页顶部遮罩用渐变色延伸到状态栏`() {
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         // 首页遮罩必须是渐变色本身，否则不透明页面底色会把状态栏段渐变盖没。
-        assertTrue(root.contains("if (onHome) GradientStart else PageBackground"))
-        assertTrue(root.contains("if (onHome) homeMaskBottom else PageBackground"))
+        assertTrue(root.contains("if (onHome) GradientStart else ScreenBackground"))
+        assertTrue(root.contains("if (onHome) homeMaskBottom else ScreenBackground"))
         // 尾部同色降透明度，不用 Transparent 黑插值出灰边、标题不发虚。
         assertTrue(root.contains("maskBottom.copy(alpha = 0f)"))
     }
@@ -55,6 +55,6 @@ class TopBarSeamlessTest {
         val main = sourceOf("app/src/main/java/com/qingji/app/MainActivity.kt")
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         assertTrue(main.contains("enableEdgeToEdge()"))
-        assertTrue(root.contains("background(PageBackground)"))
+        assertTrue(root.contains("background(ScreenBackground)"))
     }
 }

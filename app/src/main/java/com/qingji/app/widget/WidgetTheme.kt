@@ -49,19 +49,19 @@ object WidgetTheme {
         macroFat = Color(0xFFF5A623)              // MultiColor.MacroFat
     )
 
-    /** 深色：与 App Dark 色板 + 提亮品牌色一致。 */
+    /** 深色：纯黑 A 版，与 App 内一致——极暗卡片、灰白字、压暗绿。 */
     val DARK = WidgetPalette(
-        card = Color(0xFF202C26),                 // SurfacePrimary dark
-        text = Color(0xFFF0F5F2),                 // TextPrimary dark
-        sub = Color(0xFFB4C2BA),                  // TextSecondary dark
-        green = Color(0xFF4DBB9B),                // BrandPrimary dark
-        greenLight = Color(0xFF172923),           // SurfaceSelected dark
-        overLimit = Color(0xFFFF827A),            // Danger dark
-        warnOrange = Color(0xFFFFB45C),           // Warning dark
-        divider = Color(0xFF344039),              // Divider dark
-        macroProtein = Color(0xFF8FB6FF),
-        macroCarb = Color(0xFF4FD1A5),
-        macroFat = Color(0xFFFFC46B)
+        card = Color(0xFF0B0D0C),                 // SurfacePrimary dark（极暗卡片）
+        text = Color(0xFFD3D9D1),                 // TextPrimary dark（灰白）
+        sub = Color(0xFF8B968D),                  // TextSecondary dark
+        green = Color(0xFF4FA67F),                // BrandPrimary dark（压暗绿）
+        greenLight = Color(0xFF14231C),           // SurfaceSelected dark
+        overLimit = Color(0xFFE06A62),            // Danger dark
+        warnOrange = Color(0xFFD18A2D),           // Warning dark
+        divider = Color(0xFF1D2420),              // Divider dark
+        macroProtein = Color(0xFF6E93CC),
+        macroCarb = Color(0xFF3E9B7D),
+        macroFat = Color(0xFFCC9A45)
     )
 
     fun isDark(context: Context): Boolean =

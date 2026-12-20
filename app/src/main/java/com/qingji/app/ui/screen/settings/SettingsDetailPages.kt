@@ -38,6 +38,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.clickableNoRipple
 import com.qingji.app.ui.theme.QingJiGreen
@@ -92,7 +93,7 @@ fun SettingsDetailScaffold(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = title, onBack = onBack)
 

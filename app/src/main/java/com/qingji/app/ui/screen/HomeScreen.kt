@@ -58,6 +58,7 @@ import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
 import com.qingji.app.ui.theme.HomeGradientMid
 import com.qingji.app.ui.theme.HomeGradientTop
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.GradientStart
 import com.qingji.app.ui.theme.GradientMiddle
 import com.qingji.app.ui.theme.GradientEnd
@@ -215,7 +216,7 @@ fun HomeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         // 顶部渐变由当前主题色相生成（天青=蓝青、松绿=冷青灰），
         // 三档颜色都来自同一个 Palette，不再因状态时序画成上一套主题。

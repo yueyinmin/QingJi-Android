@@ -37,6 +37,7 @@ import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -83,7 +84,7 @@ fun HealthDataCenterScreen(
     val permissionLauncher = rememberLauncherForActivityResult(contract = vm.requestContract()) { vm.onPermissionResult() }
     LaunchedEffect(Unit) { vm.refresh(); vm.autoSyncOnEnter() }
 
-    Column(Modifier.fillMaxSize().background(PageBackground)) {
+    Column(Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = s("健康数据"),
             onBack = onBack,

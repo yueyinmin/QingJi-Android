@@ -47,6 +47,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
@@ -126,7 +127,7 @@ fun ExerciseConfirmScreen(
     val step = stepOf(mode)
     val minAmount = minOf(mode)
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = if (editLogId > 0L) s("修改记录") else s("确认记录"), onBack = onBack)
 
         // ---------- 中间滚动区 ----------

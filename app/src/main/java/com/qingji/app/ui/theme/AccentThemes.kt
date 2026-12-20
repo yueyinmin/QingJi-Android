@@ -238,7 +238,8 @@ object AccentThemes {
     fun dockContentOf(key: String?, dark: Boolean): Color {
         val spec = byKey(key)
         return when {
-            dark -> Color(spec.darkMain)
+            // 纯黑 A 版：深色用 palette 压暗后的主色，不再用亮色 darkMain。
+            dark -> palette(key, true).primary
             spec.dockContent != null -> Color(spec.dockContent)
             else -> Color(spec.lightMain)
         }

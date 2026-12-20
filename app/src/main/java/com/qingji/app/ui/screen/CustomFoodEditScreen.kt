@@ -40,6 +40,7 @@ import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -89,7 +90,7 @@ fun CustomFoodEditScreen(
     // 保存成功后返回上一页（食物库会自动刷新 Flow）
     LaunchedEffect(saved) { if (saved != null) onBack() }
 
-    Column(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
             title = if (editId > 0) s("编辑食物") else s("新增自定义食物"),
             onBack = onBack

@@ -46,6 +46,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.NormalGreen
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -96,7 +97,7 @@ fun SearchFoodScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = s("手动搜索食物"), onBack = onBack)
 

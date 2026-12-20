@@ -35,6 +35,18 @@ object QingJiThemeState {
     fun applyAccent(key: String) {
         accentKey = key
     }
+
+    /**
+     * 当前深浅模式下有没有自定义背景图（2026-12-20）。
+     * 有图时全屏页面底（ScreenBackground）透明、卡片半透明，
+     * 根层画的背景图 + 蒙版才透得出来；局部芯片仍用 PageBackground 不透明。
+     */
+    var customBackgroundActive: Boolean by mutableStateOf(false)
+        private set
+
+    fun applyCustomBackground(active: Boolean) {
+        customBackgroundActive = active
+    }
 }
 
 /** 浅色/深色两套原始色值，Theme.kt 也要用，所以是 internal 不是 private。 */
@@ -48,27 +60,27 @@ object Light {
 }
 
 object Dark {
-    val Green = Color(0xFF4DBB9B)       // 深色背景上要更亮才看得清
-    val Page = Color(0xFF111715)        // QJ-DESIGN-SYSTEM-V1：非纯黑
-    val Card = Color(0xFF202C26)        // 一级卡片
-    val CardSecondary = Color(0xFF19221E)  // 次级容器
-    val CardElevated = Color(0xFF293831)   // 弹窗/BottomSheet
-    val Input = Color(0xFF303B35)          // 输入框
-    val Selected = Color(0xFF172923)       // 选中态
-    val Text = Color(0xFFF0F5F2)
-    val TextSub = Color(0xFFB4C2BA)
-    val TextTertiary = Color(0xFF899990)
-    val TextDisabled = Color(0xFF64736B)
-    val Divider = Color(0xFF344039)
-    val BorderSubtle = Color(0xFF2B3832)
-    val Success = Color(0xFF3CBF6E)
-    val SuccessContainer = Color(0xFF173327)
-    val Warning = Color(0xFFF5A623)
-    val WarningContainer = Color(0xFF3A2D18)
-    val Danger = Color(0xFFFF827A)
-    val DangerContainer = Color(0xFF3A1F1D)
-    val Info = Color(0xFF79C9E8)
-    val InfoContainer = Color(0xFF16303A)
+    val Green = Color(0xFF4FA67F)       // 纯黑 A 版压暗绿，亮绿在黑底刺眼
+    val Page = Color(0xFF000000)        // 纯黑 A 版：OLED 灭点
+    val Card = Color(0xFF0B0D0C)        // 一级卡片：只比纯黑亮一丝
+    val CardSecondary = Color(0xFF080A09)  // 次级容器
+    val CardElevated = Color(0xFF121614)   // 弹窗/BottomSheet
+    val Input = Color(0xFF151917)          // 输入框
+    val Selected = Color(0xFF14231C)       // 选中态
+    val Text = Color(0xFFD3D9D1)        // 灰白，不用近纯白（刺眼根源）
+    val TextSub = Color(0xFF8B968D)
+    val TextTertiary = Color(0xFF6E7A70)
+    val TextDisabled = Color(0xFF4E5850)
+    val Divider = Color(0xFF1D2420)
+    val BorderSubtle = Color(0xFF171D1A)
+    val Success = Color(0xFF3E9B63)
+    val SuccessContainer = Color(0xFF0E2117)
+    val Warning = Color(0xFFD18A2D)
+    val WarningContainer = Color(0xFF241B0E)
+    val Danger = Color(0xFFE06A62)
+    val DangerContainer = Color(0xFF241211)
+    val Info = Color(0xFF5FA8C4)
+    val InfoContainer = Color(0xFF0D1E24)
 }
 
 object LightSurface {
@@ -79,9 +91,9 @@ object LightSurface {
     val TextTertiary = Color(0xFFB4BDB7)
     val TextDisabled = Color(0xFFC6CDC9)
     val BorderSubtle = Color(0xFFE4E9E7)
-    val Success = Color(0xFF3CBF6E)
+    val Success = Color(0xFF3E9B63)
     val SuccessContainer = Color(0xFFE8F5EF)
-    val Warning = Color(0xFFF5A623)
+    val Warning = Color(0xFFD18A2D)
     val WarningContainer = Color(0xFFFFF3DF)
     val Danger = Color(0xFFE5544B)
     val DangerContainer = Color(0xFFFCEBE8)
@@ -126,11 +138,27 @@ val MacroFat: Color
 
 // ---------- 旧入口保留原名，实际全部取自当前主题 Palette ----------
 
-/** 页面底色 */
+/** 页面底色（局部芯片/未选中底也用它，永远不透明） */
 val PageBackground: Color get() = palette.pageBackground
 
-/** 卡片底色（深色模式为清透蓝灰，不再是脏灰） */
-val CardWhite: Color get() = palette.surface
+/**
+ * 全屏页面底：设了自定义背景图时透明，让根层的图 + 蒙版透出来；
+ * 没设图时就是页面底色。alpha 0 保留原色相，颜色动画插值不发灰。
+ */
+val ScreenBackground: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.pageBackground.copy(alpha = 0f)
+    } else {
+        palette.pageBackground
+    }
+
+/** 卡片底色；有自定义背景时约 92% 不透明，图透一点、小字仍可读。 */
+val CardWhite: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surface.copy(alpha = 0.92f)
+    } else {
+        palette.surface
+    }
 
 /** 主文字 */
 val TextPrimary: Color get() = palette.textPrimary
@@ -146,19 +174,49 @@ val DividerColor: Color get() = palette.divider
 /** 页面顶部（状态栏后渐变区）底色 */
 val PageBackgroundTop: Color get() = palette.pageBackgroundTop
 /** 浮层卡片：弹窗、弹出菜单 */
-val SurfaceElevated: Color get() = palette.surfaceElevated
+val SurfaceElevated: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceElevated.copy(alpha = 0.96f)
+    } else {
+        palette.surfaceElevated
+    }
 /** 次级容器：卡片内的分区、无效态底 */
-val SurfaceVariant: Color get() = palette.surfaceVariant
+val SurfaceVariant: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceVariant.copy(alpha = 0.92f)
+    } else {
+        palette.surfaceVariant
+    }
 /** 选中容器 */
 val SurfaceSelected: Color get() = palette.surfaceSelected
 /** 输入框背景 */
-val SurfaceInput: Color get() = palette.surfaceInput
+val SurfaceInput: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceInput.copy(alpha = 0.95f)
+    } else {
+        palette.surfaceInput
+    }
 /** 底部导航背景 */
-val SurfaceNavigation: Color get() = palette.surfaceNavigation
+val SurfaceNavigation: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceNavigation.copy(alpha = 0.92f)
+    } else {
+        palette.surfaceNavigation
+    }
 /** 居中弹窗背景 */
-val SurfaceDialog: Color get() = palette.surfaceDialog
+val SurfaceDialog: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceDialog.copy(alpha = 0.96f)
+    } else {
+        palette.surfaceDialog
+    }
 /** 底部弹层背景 */
-val SurfaceSheet: Color get() = palette.surfaceSheet
+val SurfaceSheet: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.surfaceSheet.copy(alpha = 0.96f)
+    } else {
+        palette.surfaceSheet
+    }
 
 /** 辅助文字 */
 val TextTertiary: Color get() = palette.textTertiary
@@ -184,9 +242,25 @@ val ProgressFillColor: Color get() = palette.progressFill
 val FocusColor: Color get() = palette.focusIndicator
 
 /** 顶部渐变：由当前主题色相生成，天青为蓝青，不再固定松绿 */
-val GradientStart: Color get() = palette.gradientStart
-val GradientMiddle: Color get() = palette.gradientMiddle
-val GradientEnd: Color get() = palette.gradientEnd
+// 有自定义背景时顶部渐变只留一层淡染色，不再整块盖住背景图上半截。
+val GradientStart: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.gradientStart.copy(alpha = 0.45f)
+    } else {
+        palette.gradientStart
+    }
+val GradientMiddle: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.gradientMiddle.copy(alpha = 0.30f)
+    } else {
+        palette.gradientMiddle
+    }
+val GradientEnd: Color
+    get() = if (QingJiThemeState.customBackgroundActive) {
+        palette.gradientEnd.copy(alpha = 0f)
+    } else {
+        palette.gradientEnd
+    }
 
 // ---------- QJ-DESIGN-SYSTEM-V1：统一语义 Token ----------
 
@@ -214,8 +288,8 @@ val Info: Color get() = if (isDark) Dark.Info else LightSurface.Info
 val InfoContainer: Color get() = if (isDark) Dark.InfoContainer else LightSurface.InfoContainer
 
 /** 首页顶部渐变：浅色沿用主题浅绿；深色用设计系统低明度绿，避免刺眼 */
-val HomeGradientTop: Color get() = if (isDark) Color(0xFF194B3D) else QingJiGreenLight
-val HomeGradientMid: Color get() = if (isDark) Color(0xFF17382F) else QingJiGreenLight.copy(alpha = 0.45f)
+val HomeGradientTop: Color get() = if (isDark) Color(0xFF10241C) else QingJiGreenLight
+val HomeGradientMid: Color get() = if (isDark) Color(0xFF0B1A13) else QingJiGreenLight.copy(alpha = 0.45f)
 
 /** 警示橙：BMI 超重段（随主题切换） */
 val WarnOrange: Color get() = Warning
@@ -247,32 +321,36 @@ val NormalGreen: Color get() = Success
  * ============================================================
  */
 object MultiColor {
+    /** 纯黑夜间把多彩前景色压暗一档，只改主绿不够，蓝橙紫在黑底一样跳。 */
+    private fun dim(color: Color): Color =
+        if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, 0.22f) else color
+
     // 喝水：杯壁 / 水体 / 水面 / 数字
     val WaterOutline = Color(0xFFBCDCEA)
     val WaterFill = Color(0xFF97D3EE)
     val WaterSurface = Color(0xFFC7EAF6)
-    val WaterText = Color(0xFF3FA9C9)
+    val WaterText: Color get() = dim(Color(0xFF3FA9C9))
 
     // 断食 / 连续天数：橙
-    val FastingText = Color(0xFFE0803A)
+    val FastingText: Color get() = dim(Color(0xFFE0803A))
     /** 深色下改低明度容器，避免固定 #FFF3DF 刺眼（QJ-DESIGN-SYSTEM-V1） */
     val FastingBackground: Color get() = FastingContainer
-    val StreakText = Color(0xFFE0803A)
+    val StreakText: Color get() = dim(Color(0xFFE0803A))
     val StreakBackground: Color get() = FastingContainer
 
     // 四餐：橙 / 绿 / 蓝 / 紫
-    val Breakfast = Color(0xFFF5A623)
-    val Lunch = Color(0xFF299D76)
-    val Dinner = Color(0xFF5B8DEF)
-    val Snack = Color(0xFF9B8AFB)
+    val Breakfast: Color get() = dim(Color(0xFFF5A623))
+    val Lunch: Color get() = dim(Color(0xFF299D76))
+    val Dinner: Color get() = dim(Color(0xFF5B8DEF))
+    val Snack: Color get() = dim(Color(0xFF9B8AFB))
 
     // 右侧四颗快捷按钮：水滴蓝 / 秤绿 / 书紫 / 相机青
     // （v1.0.2 加第四颗「记体重」时漏了这个绿，直接复用了 QuickWater，
     //   结果水滴和体重秤都是蓝的，和设置页里的说明对不上）
-    val QuickWater = Color(0xFF4FA9C9)
-    val QuickWeight = Color(0xFF299D76)
-    val QuickBook = Color(0xFF9B8AFB)
-    val QuickCamera = Color(0xFF26A69A)
+    val QuickWater: Color get() = dim(Color(0xFF4FA9C9))
+    val QuickWeight: Color get() = dim(Color(0xFF299D76))
+    val QuickBook: Color get() = dim(Color(0xFF9B8AFB))
+    val QuickCamera: Color get() = dim(Color(0xFF26A69A))
 
     // 加号面板（按参考图第 5 张实取色）：
     // 横幅是柔和的鼠尾草绿渐变，不是主题绿；运动卡是蓝、体重卡是绿
@@ -280,24 +358,24 @@ object MultiColor {
     val ScanEnd = Color(0xFF7FB091)
     val ScanArrow = Color(0xFF4F8B63)
 
-    val Voice = Color(0xFFC2569B)          // 语音输入：粉紫
-    val FoodLibrary = Color(0xFF8E62C4)    // 食物库：紫
-    val Drink = Color(0xFF4FA9C9)         // 记录喝水：水蓝
-    val Exercise = Color(0xFF3F7FC4)      // 记录运动：蓝
-    val Weight = Color(0xFF6FA070)        // 记录体重：绿
+    val Voice: Color get() = dim(Color(0xFFC2569B))          // 语音输入：粉紫
+    val FoodLibrary: Color get() = dim(Color(0xFF8E62C4))    // 食物库：紫
+    val Drink: Color get() = dim(Color(0xFF4FA9C9))         // 记录喝水：水蓝
+    val Exercise: Color get() = dim(Color(0xFF3F7FC4))      // 记录运动：蓝
+    val Weight: Color get() = dim(Color(0xFF6FA070))        // 记录体重：绿
 
     // 这两个是参考图里没有的补充入口，用低饱和淡彩，不抢主视觉
-    val TextAi = Color(0xFF6E8FA8)
-    val Barcode = Color(0xFF8A7FC0)
+    val TextAi: Color get() = dim(Color(0xFF6E8FA8))
+    val Barcode: Color get() = dim(Color(0xFF8A7FC0))
 
     // ---------- QJ-DESIGN-SYSTEM-V1：功能容器色（深色模式用） ----------
     // 前景色故意不变（亮度已能在深色底识别），容器色单独给低明度映射。
-    val BreakfastContainer: Color get() = if (isDark) Color(0xFF3A2D18) else Color(0xFFFFF3DF)
-    val LunchContainer: Color get() = if (isDark) Color(0xFF173329) else Color(0xFFE8F5EF)
-    val DinnerContainer: Color get() = if (isDark) Color(0xFF1C2C44) else Color(0xFFE8F0FB)
-    val SnackContainer: Color get() = if (isDark) Color(0xFF2B2645) else Color(0xFFF0EDFF)
-    val WaterContainer: Color get() = if (isDark) Color(0xFF16303A) else Color(0xFFE8F5FA)
-    val FastingContainer: Color get() = if (isDark) Color(0xFF3A2A18) else Color(0xFFFFF3DF)
+    val BreakfastContainer: Color get() = if (isDark) Color(0xFF241B0E) else Color(0xFFFFF3DF)
+    val LunchContainer: Color get() = if (isDark) Color(0xFF0E2117) else Color(0xFFE8F5EF)
+    val DinnerContainer: Color get() = if (isDark) Color(0xFF101A28) else Color(0xFFE8F0FB)
+    val SnackContainer: Color get() = if (isDark) Color(0xFF17142A) else Color(0xFFF0EDFF)
+    val WaterContainer: Color get() = if (isDark) Color(0xFF0D1E24) else Color(0xFFE8F5FA)
+    val FastingContainer: Color get() = if (isDark) Color(0xFF22180D) else Color(0xFFFFF3DF)
 
     /** 断食/连续天数背景：深色下改成低明度棕橙，避免 #FFF3DF 刺眼 */
     val FastingBg: Color get() = FastingContainer

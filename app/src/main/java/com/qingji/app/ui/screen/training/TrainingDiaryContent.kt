@@ -67,6 +67,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -222,7 +223,7 @@ fun TrainingDiaryContent(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Box(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

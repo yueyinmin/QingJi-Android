@@ -38,6 +38,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -83,7 +84,7 @@ fun SelfDisciplineDashboardScreen(
     val todayCheckin = checkins.firstOrNull { it.localDate == today }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(PageBackground)
+        modifier = Modifier.fillMaxSize().background(ScreenBackground)
     ) {
         PageTopBar(
             title = s("自律管理"),

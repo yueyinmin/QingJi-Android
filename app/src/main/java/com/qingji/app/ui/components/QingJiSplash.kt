@@ -153,8 +153,8 @@ fun QingJiLeafLogo(
 fun QingJiSplash(
     onAnimationFinished: () -> Unit = {}
 ) {
-    val pageBg = if (QingJiThemeState.darkMode) Color(0xFF0F1512) else Color(0xFFF1F6F3)
-    val titleColor = if (QingJiThemeState.darkMode) Color(0xFF8FE0C4) else BrandGreen
+    val pageBg = if (QingJiThemeState.darkMode) Color.Black else Color(0xFFF1F6F3) // 纯黑 A 版
+    val titleColor = if (QingJiThemeState.darkMode) Color(0xFF7FBFA3) else BrandGreen
     val subColor = if (QingJiThemeState.darkMode) Color(0xFF7E948A) else Color(0xFF84978D)
 
     // 聚拢进度：0 分散 → 1 聚拢
@@ -196,7 +196,7 @@ fun QingJiSplash(
                         spotColor = Color(0xFFB7D8C9)
                     )
                     .clip(RoundedCornerShape(28.dp))
-                    .background(if (QingJiThemeState.darkMode) Color(0xFF1C2621) else Color.White),
+                    .background(if (QingJiThemeState.darkMode) Color(0xFF0B0D0C) else Color.White),
                 contentAlignment = Alignment.Center
             ) {
                 QingJiLeafLogo(

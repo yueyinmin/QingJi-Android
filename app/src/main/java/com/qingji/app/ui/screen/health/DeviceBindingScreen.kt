@@ -29,6 +29,7 @@ import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -37,7 +38,7 @@ import com.qingji.app.ui.i18n.s
 
 @Composable
 fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
-    Column(Modifier.fillMaxSize().background(PageBackground)) {
+    Column(Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("设备绑定"), onBack = onBack)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             SectionCard {

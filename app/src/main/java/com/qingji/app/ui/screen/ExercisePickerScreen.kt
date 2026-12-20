@@ -64,6 +64,7 @@ import com.qingji.app.ui.theme.SurfaceInput
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -146,7 +147,7 @@ fun ExercisePickerScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
+    Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         // ---------- 固定区 1：顶栏 ----------
         PageTopBar(
             title = s("记录运动"),

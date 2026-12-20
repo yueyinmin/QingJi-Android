@@ -31,6 +31,7 @@ import com.qingji.app.ui.components.RecordDateChip
 import com.qingji.app.ui.components.RecordDateDialog
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.WeightViewModel
@@ -108,7 +109,7 @@ fun WeightScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         PageTopBar(title = s("记录体重"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
 

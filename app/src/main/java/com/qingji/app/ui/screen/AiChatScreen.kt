@@ -76,6 +76,7 @@ import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.screen.aichat.PersonaPickerSheet
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -438,7 +439,7 @@ fun AiChatScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PageBackground)
+            .background(ScreenBackground)
     ) {
         ChatMessageList(
             messages = state.messages,

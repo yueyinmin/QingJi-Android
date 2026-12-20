@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.qingji.app.data.prefs.QingJiSettings
@@ -95,6 +96,21 @@ class MainActivity : FragmentActivity() {
                 themeMode = settings.themeMode,
                 accentKey = settings.themeColor
             ) {
+                // 自定义背景层铺在所有内容之下：浅/深各一张图 + 蒙版，
+                // 深浅切换交叉淡入。页面全屏底已改 ScreenBackground，
+                // 设了图时透明，这层才透得出来；没设图时就是页面底色。
+                val bgDark = when (settings.themeMode.lowercase()) {
+                    "dark" -> true
+                    "light" -> false
+                    else -> androidx.compose.foundation.isSystemInDarkTheme()
+                }
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                ) {
+                    com.qingji.app.ui.components.CustomBackgroundLayer(settings, bgDark)
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    ) {
                 // QJ-DESIGN-SYSTEM-V1：系统栏图标色跟随轻记当前主题。
                 val darkIcons = when (settings.themeMode.lowercase()) {
                     "dark" -> false
@@ -169,6 +185,8 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         }
+                    }
+                }
                     }
                 }
             }

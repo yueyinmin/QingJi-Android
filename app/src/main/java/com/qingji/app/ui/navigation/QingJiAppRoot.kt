@@ -110,6 +110,7 @@ import com.qingji.app.ui.screen.selfdiscipline.SelfDisciplineSettingsScreen
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.GradientMiddle
 import com.qingji.app.ui.theme.GradientStart
 
@@ -429,7 +430,7 @@ fun QingJiAppRoot(
     // QJ-DESIGN-SYSTEM-V1：背景层与内容层分离。
     // 外层 Box 铺满含状态栏/手势区，保证系统栏背后始终有主题背景色；
     // Scaffold 透明，让首页顶部渐变能连续画到屏幕最上方，不出现横向断层。
-    Box(modifier = Modifier.fillMaxSize().background(PageBackground)) {
+    Box(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             // barfix：经典款进出二级页时底栏平滑收放（尺寸动画带动 innerPadding 逐帧变化，
@@ -1374,7 +1375,7 @@ fun QingJiAppRoot(
         )
         // 切 Tab 时遮罩颜色跟着页面淡变一起过渡，不瞬间跳色。
         val maskTop by androidx.compose.animation.animateColorAsState(
-            targetValue = if (onHome) GradientStart else PageBackground,
+            targetValue = if (onHome) GradientStart else ScreenBackground,
             animationSpec = tween(
                 com.qingji.app.ui.theme.Motion.Fast,
                 easing = FastOutSlowInEasing
@@ -1382,7 +1383,7 @@ fun QingJiAppRoot(
             label = "topMaskTop"
         )
         val maskBottom by androidx.compose.animation.animateColorAsState(
-            targetValue = if (onHome) homeMaskBottom else PageBackground,
+            targetValue = if (onHome) homeMaskBottom else ScreenBackground,
             animationSpec = tween(
                 com.qingji.app.ui.theme.Motion.Fast,
                 easing = FastOutSlowInEasing
