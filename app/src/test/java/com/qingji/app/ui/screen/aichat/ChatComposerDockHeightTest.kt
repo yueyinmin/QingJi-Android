@@ -78,8 +78,21 @@ class ChatComposerDockHeightTest {
         val design = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
         )
-        assertTrue(design.contains("val TopFadeStart = 104.dp"))
-        assertTrue(design.contains("val TopFadeEnd = 146.dp"))
-        assertTrue(design.contains("val ListTopPad = 158.dp"))
+        assertTrue(design.contains("val TopFadeStart = 0.dp"))
+        assertTrue(design.contains("val TopFadeEnd = 56.dp"))
+        assertTrue(design.contains("val ListTopPad = 118.dp"))
+    }
+
+    @Test
+    fun contentReachesStatusBarDividerNotBelowAvatar() {
+        // 2026-12-20 mulin：内容太低、不要在头像下面才露出，最好在状态栏
+        // 分割线附近。淡出上沿恒在状态栏下沿（0），下沿在圆钮下沿附近，
+        // 静止首条顶距只比胶囊下沿（约 108dp）多约 10dp，大字档不下移上沿。
+        assertEquals(0f, ChatDimens.topFadeStart(1.0f).value, 0.01f)
+        assertEquals(0f, ChatDimens.topFadeStart(1.3f).value, 0.01f)
+        assertEquals(56f, ChatDimens.topFadeEnd(1.0f).value, 0.01f)
+        assertTrue(ChatDimens.topFadeEnd(1.3f).value <= 64f)
+        assertEquals(118f, ChatDimens.listTopPad(1.0f).value, 0.01f)
+        assertTrue(ChatDimens.listTopPad(1.3f).value <= 126f)
     }
 }

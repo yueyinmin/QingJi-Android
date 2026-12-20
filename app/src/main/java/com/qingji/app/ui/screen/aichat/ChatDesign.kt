@@ -15,29 +15,37 @@ import com.qingji.app.ui.theme.QingJiGreenLight
  */
 object ChatDimens {
     /**
-     * 消息顶部透明淡出区间（状态栏以下）：气泡滚到 TopFadeStart 以上完全
-     * 透明（头像/胶囊区只露背景，不透乱字），到 TopFadeEnd 完全露出。
-     * 不再画白色遮罩（2026-12-20 mulin 定），淡出的是气泡自身透明度，
-     * 露出的是根层自定义背景/页面底色。首条消息顶距 ListTopPad 不变。
+     * 消息顶部透明淡出区间（坐标原点 = 状态栏下沿，宿主 Scaffold 已垫
+     * 状态栏高度）：2026-12-20 mulin 定内容往上挪、不要在头像下面才露出，
+     * 最好在状态栏分割线附近。旧区间 104–146dp 把可见截止线压到胶囊
+     * 下方，内容看着低一截；现在气泡滚到状态栏下沿（TopFadeStart）才
+     * 完全透明，到左右圆钮下沿附近（TopFadeEnd，圆钮 6+46=52dp）完全
+     * 露出，头像两侧的字正常看得见（同 Muse），头像/胶囊压在气泡上层。
+     * 不画白色遮罩，淡出的是气泡自身透明度，露出根层自定义背景/页面底色。
      */
-    val TopFadeStart = 104.dp
-    val TopFadeEnd = 146.dp
-
-    /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再淡出 */
-    val ListTopPad = 158.dp
+    val TopFadeStart = 0.dp
+    val TopFadeEnd = 56.dp
 
     /**
-     * 大字档（115%/130%）顶部适配：胶囊字变大、头像略缩小，淡出区间和
-     * 列表顶距随字号一起拉长，淡出不发硬；标准档数值不变。
+     * 消息列表顶部留白：静止时第一条（来源标签）落在胶囊下沿
+     * （头像 92 + 胶囊下压 14 + 顶部 2 ≈ 108dp）下方约 10dp，
+     * 不被头像胶囊压住关键文字；旧值 158dp 在胶囊下又空了约 50dp。
+     * 滚动时内容可越过此留白一路滚到状态栏下沿，在头像后面淡出。
      */
-    fun topFadeStart(fontScale: Float) =
-        TopFadeStart + ((fontScale - 1f).coerceIn(0f, 0.3f) * 45f).dp
+    val ListTopPad = 118.dp
+
+    /**
+     * 大字档（115%/130%）顶部适配：头像缩小（84/76dp）、胶囊字变大，
+     * 两者大致抵消，淡出下沿和列表顶距只随字号略拉长，淡出不发硬；
+     * 淡出上沿恒在状态栏下沿，不随字号下移。
+     */
+    fun topFadeStart(fontScale: Float) = TopFadeStart
 
     fun topFadeEnd(fontScale: Float) =
-        TopFadeEnd + ((fontScale - 1f).coerceIn(0f, 0.3f) * 55f).dp
+        TopFadeEnd + ((fontScale - 1f).coerceIn(0f, 0.3f) * 20f).dp
 
     fun listTopPad(fontScale: Float) =
-        ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 60f).dp
+        ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 20f).dp
 
     /** 页面左右留白 */
     val HPad = 16.dp
