@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -636,7 +637,7 @@ private fun BackgroundPickCard(
                         context, "自定义背景", "背景图保存失败", null
                     )
                     android.widget.Toast.makeText(
-                        context, s("这张图没存上，换一张试试"),
+                        context, com.qingji.app.ui.i18n.sNow("这张图没存上，换一张试试"),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -657,7 +658,7 @@ private fun BackgroundPickCard(
                 com.qingji.app.ui.components.backgroundFile(context, fileName)?.let { file ->
                     runCatching {
                         android.graphics.BitmapFactory.decodeFile(file.path)
-                            ?.let { androidx.compose.ui.graphics.asImageBitmap(it) }
+                            ?.asImageBitmap()
                     }.getOrNull()
                 }
             }
