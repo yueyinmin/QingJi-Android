@@ -110,7 +110,7 @@ fun WeightScreen(
             .fillMaxSize()
             .background(PageBackground)
     ) {
-        PageTopBar(title = s("记体重"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
+        PageTopBar(title = s("记录体重"), onBack = onBack, actionText = s("AI 管家"), onAction = onOpenAiChat)
 
         Column(
             modifier = Modifier

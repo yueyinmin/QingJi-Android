@@ -25,21 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Payments
@@ -109,20 +104,12 @@ fun MineScreen(
     onOpenProfile: () -> Unit,
     /** 目标与热量统一页（原「我的目标」弹窗已删，直达完整页） */
     onOpenGoalCalorie: () -> Unit = {},
-    /** 训练中心 P0：训练记录全屏页 */
-    onOpenTrainingHistory: () -> Unit = {},
-    /** 训练中心 P0：直接开一次训练 */
-    onStartTraining: () -> Unit = {},
-    /** 训练中心 P1：计划 / 力训动作库 / 有氧动作库 / 收藏 / 个人最佳 */
-    onOpenTrainingPlan: () -> Unit = {},
-    onOpenExerciseLibrary: () -> Unit = {},
-    /** 2026-11-24：有氧动作库（302 CARDIO + 记录有氧预设） */
-    onOpenAerobicLibrary: () -> Unit = {},
-    /** 2026-11-24：工具页（卡路里换算等） */
+    /** 训练中心二级页（2026-12-20 入口整理：原训练管理 8 行收成一行） */
+    onOpenTrainingCenter: () -> Unit = {},
+    /** 生理周期（2026-12-20 入口整理：从工具页挪到「我的 → 健康」组） */
+    onOpenCycle: () -> Unit = {},
+    /** 2026-11-24：工具页（卡路里换算等，只留计算器） */
     onOpenTools: () -> Unit = {},
-    onOpenFavorites: () -> Unit = {},
-    onOpenCustomExerciseManage: () -> Unit = {},
-    onOpenPersonalBest: () -> Unit = {},
     /** 自律管理（SD-001）：模块首页 */
     onOpenSelfDiscipline: () -> Unit = {},
     /** 自律管理（SD-001）：模块设置 */
@@ -219,17 +206,31 @@ fun MineScreen(
             )
         }
 
+        // 入口整理批次 2：训练管理 8 行收成一行「训练中心」进二级页，
+        // 记录/开始/计划/动作库/收藏/自定义/个人最佳都在里面，去处不变。
         GroupHeader(s("训练管理"))
-        TrainingGroup(
-            onOpenTrainingHistory = onOpenTrainingHistory,
-            onStartTraining = onStartTraining,
-            onOpenTrainingPlan = onOpenTrainingPlan,
-            onOpenExerciseLibrary = onOpenExerciseLibrary,
-            onOpenAerobicLibrary = onOpenAerobicLibrary,
-            onOpenFavorites = onOpenFavorites,
-            onOpenCustomExerciseManage = onOpenCustomExerciseManage,
-            onOpenPersonalBest = onOpenPersonalBest
-        )
+        GroupCard {
+            SettingsRow(
+                title = s("训练中心"),
+                icon = Icons.Outlined.FitnessCenter,
+                tone = IconTones.Orange,
+                trailing = s("记录 · 计划 · 动作库"),
+                onClick = onOpenTrainingCenter
+            )
+        }
+
+        // 生理周期是健康记录不是计算器：从工具页挪到健康组，
+        // 工具页只留四个计算器；设置 → 饮食与健康另有路标行可达。
+        GroupHeader(s("健康"))
+        GroupCard {
+            SettingsRow(
+                title = s("生理周期"),
+                icon = Icons.Outlined.CalendarMonth,
+                tone = IconTones.Pink,
+                subtitle = s("经期记录、预测与周期分析，只存本机"),
+                onClick = onOpenCycle
+            )
+        }
 
         GroupHeader(s("工具"))
         GroupCard {
@@ -496,37 +497,6 @@ private fun DataGroup(
             trailing = if (totalCount > 0) "$unlockedCount/$totalCount" else "",
             onClick = onOpenAchievements
         )
-    }
-}
-
-/** 训练管理：六个入口，全部统一列表行（「开始训练」也走普通行，不做大绿按钮）。 */
-@Composable
-private fun TrainingGroup(
-    onOpenTrainingHistory: () -> Unit,
-    onStartTraining: () -> Unit,
-    onOpenTrainingPlan: () -> Unit,
-    onOpenExerciseLibrary: () -> Unit,
-    onOpenAerobicLibrary: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenCustomExerciseManage: () -> Unit,
-    onOpenPersonalBest: () -> Unit
-) {
-    GroupCard {
-        SettingsRow(s("训练记录"), Icons.Outlined.History, IconTones.Blue, onClick = onOpenTrainingHistory)
-        GroupDivider()
-        SettingsRow(s("开始训练"), Icons.Outlined.FitnessCenter, IconTones.Orange, onClick = onStartTraining)
-        GroupDivider()
-        SettingsRow(s("我的训练计划"), Icons.Outlined.EventNote, IconTones.Purple, onClick = onOpenTrainingPlan)
-        GroupDivider()
-        SettingsRow(s("力训动作库"), Icons.Outlined.LibraryBooks, IconTones.Teal, onClick = onOpenExerciseLibrary)
-        GroupDivider()
-        SettingsRow(s("有氧动作库"), Icons.Outlined.DirectionsRun, IconTones.Blue, onClick = onOpenAerobicLibrary)
-        GroupDivider()
-        SettingsRow(s("我的动作收藏"), Icons.Filled.Favorite, IconTones.Pink, onClick = onOpenFavorites)
-        GroupDivider()
-        SettingsRow(s("我的自定义动作"), Icons.Outlined.LibraryBooks, IconTones.Orange, onClick = onOpenCustomExerciseManage)
-        GroupDivider()
-        SettingsRow(s("个人最佳"), Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
     }
 }
 

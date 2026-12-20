@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.DinnerDining
@@ -136,7 +137,7 @@ private enum class DialogKind {
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
-private enum class PageRoute { PROFILE, GOAL_CALORIE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET, HEALTH_DATA }
+private enum class PageRoute { PROFILE, GOAL_CALORIE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET, HEALTH_DATA, CYCLE }
 
 /** 一级分类卡片定义——集中管理，避免多处维护重复列表。 */
 private data class CategoryDef(
@@ -181,6 +182,8 @@ fun SettingsScreen(
     onOpenProfile: () -> Unit,
     /** 目标与热量统一页：饮食与健康四行合并成一行路标跳这里 */
     onOpenGoalCalorie: () -> Unit = {},
+    /** 生理周期路标：主页在我的 → 健康组，设置里留一行 + 搜索直达（原工具页入口已挪走） */
+    onOpenCycle: () -> Unit = {},
     onOpenBackup: () -> Unit,
     onOpenFoodPreference: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
@@ -269,6 +272,7 @@ fun SettingsScreen(
                 PageRoute.BACKUP -> onOpenBackup()
                 PageRoute.WIDGET -> onOpenWidget()
                 PageRoute.HEALTH_DATA -> onOpenHealthData()
+                PageRoute.CYCLE -> onOpenCycle()
             }
         }
     }
@@ -311,7 +315,11 @@ fun SettingsScreen(
             EntryRow(s("饮食偏好与忌口"), s("过敏原、忌口、菜系、烹饪时长"), Icons.Filled.DinnerDining, SettingsIconCoral,
                 EntryDest.Page(PageRoute.FOOD_PREF)),
             EntryRow(s("健康数据中心"), s("Health Connect 授权、同步与数据来源"), Icons.Filled.MonitorHeart, SettingsIconGreen,
-                EntryDest.Page(PageRoute.HEALTH_DATA))
+                EntryDest.Page(PageRoute.HEALTH_DATA)),
+            // 生理周期主页在我的 → 健康组；这里留路标行，旧入口（工具页）挪走后
+            // 在设置里也找得到，搜索「生理周期/经期/月经」直达同一页。
+            EntryRow(s("生理周期"), s("经期记录、预测与周期分析，只存本机"), Icons.Filled.CalendarMonth, SettingsIconPink,
+                EntryDest.Page(PageRoute.CYCLE))
         ),
         DialogKind.CAT_GENERAL to listOf(
             EntryRow(s("识别偏好"), s("自动识别餐次、估算口径、AI 语言"), Icons.Filled.DocumentScanner, SettingsIconPurple,
@@ -363,6 +371,9 @@ fun SettingsScreen(
         }
         addRows(DialogKind.CAT_PERSONAL, s("个人与安全"))
         addRows(DialogKind.CAT_HEALTH, s("饮食与健康"))
+        add(SettingIndexItem("cycle_alias", s("生理周期"),
+            listOf("经期", "月经", "周期", "工具", s("生理周期")),
+            s("饮食与健康"), s("生理周期"), EntryDest.Page(PageRoute.CYCLE)))
         // 目标与热量统一页：旧入口名全部保留为搜索词，搜到直达同一页
         listOf(
             s("每日目标热量") to listOf("热量", "自定义热量", "预算", "千卡"),
@@ -412,7 +423,7 @@ fun SettingsScreen(
             EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT))) }
         // 快捷按钮显示是单独页，搜索直达该页，不落首页布局页再找入口。
         add(SettingIndexItem("home_quick_actions", s("快捷按钮显示"),
-            listOf("快捷", "喝水", "记体重", "食物库", "拍照", "AI 管家", "语音", "文字", "扫码", "打卡", "睡眠", "有氧", "训练", "心情", s("快捷按钮显示")),
+            listOf("快捷", "喝水", "记录喝水", "记体重", "记录体重", "食物库", "拍照", "AI 管家", "语音", "文字", "扫码", "打卡", "睡眠", "有氧", "训练", "心情", s("快捷按钮显示")),
             s("显示与交互"), s("首页布局"), EntryDest.Dlg(DialogKind.QUICK_ACTIONS)))
         val navItems = listOf(s("悬浮底栏") to listOf("dock", "底栏"), s("底部导航") to listOf("tab", "底部"),
             s("左右滑动切换页面") to listOf("滑动", "手势", "翻页"))
@@ -600,7 +611,7 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(s("快捷按钮显示"), fontSize = 14.sp, color = TextPrimary)
                             val shownNames = listOf(
-                                com.qingji.app.data.prefs.QuickActionIds.WATER to s("喝水"),
+                                com.qingji.app.data.prefs.QuickActionIds.WATER to s("记录喝水"),
                                 com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY to s("食物库"),
                                 com.qingji.app.data.prefs.QuickActionIds.PHOTO to s("拍照识别"),
                                 com.qingji.app.data.prefs.QuickActionIds.AI_CHAT to s("AI 管家"),
@@ -611,7 +622,7 @@ fun SettingsScreen(
                                 com.qingji.app.data.prefs.QuickActionIds.SLEEP to s("睡眠记录"),
                                 com.qingji.app.data.prefs.QuickActionIds.AEROBIC to s("记录有氧"),
                                 com.qingji.app.data.prefs.QuickActionIds.TRAINING to s("开始训练"),
-                                com.qingji.app.data.prefs.QuickActionIds.WEIGHT to s("记体重"),
+                                com.qingji.app.data.prefs.QuickActionIds.WEIGHT to s("记录体重"),
                                 com.qingji.app.data.prefs.QuickActionIds.MOOD to s("记录心情")
                             ).filter { it.first in settings.quickActionVisibleIds }.map { it.second }
                             Text(
@@ -656,9 +667,9 @@ fun SettingsScreen(
             // 首页/进展/日记三页共用同一列、一起生效。
             DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
                 title = s("快捷按钮显示"),
-                subtitle = s("记一笔的记录都能放右下角，逐个选显示哪几颗；默认饮水、食物库、拍照、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏"),
+                subtitle = s("记一笔的记录都能放右下角，逐个选显示哪几颗；默认记录喝水、食物库、拍照识别、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏"),
                 items = listOf(
-                    ToggleItem(s("喝水"), s("点开快速记录喝水"),
+                    ToggleItem(s("记录喝水"), s("点开快速记录喝水"),
                         com.qingji.app.data.prefs.QuickActionIds.WATER in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WATER, it)
                     },
@@ -702,7 +713,7 @@ fun SettingsScreen(
                         com.qingji.app.data.prefs.QuickActionIds.TRAINING in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.TRAINING, it)
                     },
-                    ToggleItem(s("记体重"), s("点开记录体重"),
+                    ToggleItem(s("记录体重"), s("点开记录体重"),
                         com.qingji.app.data.prefs.QuickActionIds.WEIGHT in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WEIGHT, it)
                     },

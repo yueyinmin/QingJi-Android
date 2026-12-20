@@ -47,7 +47,7 @@ import com.qingji.app.ui.theme.MultiColor
  * 右侧悬浮快捷列：候选 = 「记一笔」全部记录入口，逐颗可选
  * ------------------------------------------------------------
  * 首页、进展、日记三个页面共用同一套，长得一样、行为一样。
- * 默认四颗：饮水 / 食物库 / 拍照 / AI 管家；其余（语音、文字、扫码、
+ * 默认四颗：记录喝水 / 食物库 / 拍照识别 / AI 管家；其余（语音、文字、扫码、
  * 打卡、睡眠、有氧、训练、体重、心情）在设置 → 首页布局 →
  * 快捷按钮显示单独页里逐个开关，选几颗画几颗。
  * 图标统一 Outlined 风格、同一尺寸、同一浅色底（语义色 16%），
@@ -111,7 +111,7 @@ fun QuickActionColumn(
     // 图标/颜色与记一笔面板同源（MultiColor 语义色），风格一致。
     val items = listOf(
         QuickActionItem(QuickActionIds.WATER, Icons.Outlined.WaterDrop,
-            MultiColor.QuickWater, com.qingji.app.ui.i18n.s("喝水"), onWater),
+            MultiColor.QuickWater, com.qingji.app.ui.i18n.s("记录喝水"), onWater),
         QuickActionItem(QuickActionIds.FOOD_LIBRARY, Icons.AutoMirrored.Outlined.MenuBook,
             MultiColor.QuickBook, com.qingji.app.ui.i18n.s("食物库"), onOpenFoodLibrary),
         QuickActionItem(QuickActionIds.PHOTO, Icons.Outlined.PhotoCamera,
@@ -133,7 +133,7 @@ fun QuickActionColumn(
         QuickActionItem(QuickActionIds.TRAINING, Icons.Outlined.FitnessCenter,
             MultiColor.Exercise, com.qingji.app.ui.i18n.s("开始训练"), onStartTraining),
         QuickActionItem(QuickActionIds.WEIGHT, Icons.Outlined.MonitorWeight,
-            MultiColor.QuickWeight, com.qingji.app.ui.i18n.s("记体重"), onWeight),
+            MultiColor.QuickWeight, com.qingji.app.ui.i18n.s("记录体重"), onWeight),
         QuickActionItem(QuickActionIds.MOOD, Icons.Outlined.Mood,
             MultiColor.Breakfast, com.qingji.app.ui.i18n.s("记录心情"), onMood)
     ).filter { it.id in visible }

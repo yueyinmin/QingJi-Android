@@ -724,15 +724,9 @@ fun QingJiAppRoot(
                             onOpenSettings = { navController.navigate(QingJiRoutes.Settings) },
                             onOpenProfile = { navController.navigate(QingJiRoutes.Profile) },
                             onOpenGoalCalorie = { navController.navigate(QingJiRoutes.GoalCalorie) },
-                            onOpenTrainingHistory = { navController.navigate(QingJiRoutes.TrainingHistory) },
-                            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
-                            onOpenTrainingPlan = { navController.navigate(QingJiRoutes.TrainingPlan) },
-                            onOpenExerciseLibrary = { navController.navigate(QingJiRoutes.ExerciseLibrary) },
-                            onOpenAerobicLibrary = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+                            onOpenTrainingCenter = { navController.navigate(QingJiRoutes.TrainingCenter) },
+                            onOpenCycle = { navController.navigate(QingJiRoutes.Cycle) },
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
-                            onOpenFavorites = { navController.navigate(QingJiRoutes.ExerciseFavorites) },
-                            onOpenCustomExerciseManage = { navController.navigate(QingJiRoutes.CustomExerciseManage) },
-                            onOpenPersonalBest = { navController.navigate(QingJiRoutes.PersonalBest) },
                             onOpenSelfDiscipline = {
                                 // 有目标直接进全部目标列表（只看一个项目找不到其他目标）；
                                 // 没目标才进 Dashboard 建第一个。
@@ -755,6 +749,7 @@ fun QingJiAppRoot(
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
                             onOpenProfile = { navController.navigate(QingJiRoutes.Profile) },
                             onOpenGoalCalorie = { navController.navigate(QingJiRoutes.GoalCalorie) },
+                            onOpenCycle = { navController.navigate(QingJiRoutes.Cycle) },
                             onOpenBackup = { navController.navigate(QingJiRoutes.Backup) },
                             onOpenHealthData = { navController.navigate(QingJiRoutes.HealthDataCenter) },
                             privacyVm = diaryPrivacyVm
@@ -1020,8 +1015,7 @@ fun QingJiAppRoot(
                             onOpenCalorieConverter = { navController.navigate(QingJiRoutes.CalorieConverter) },
                             onOpenOneRepMax = { navController.navigate(QingJiRoutes.OneRepMax) },
                             onOpenPlateCalculator = { navController.navigate(QingJiRoutes.PlateCalculator) },
-                            onOpenNavyBodyFat = { navController.navigate(QingJiRoutes.NavyBodyFat) },
-                            onOpenCycle = { navController.navigate(QingJiRoutes.Cycle) }
+                            onOpenNavyBodyFat = { navController.navigate(QingJiRoutes.NavyBodyFat) }
                         )
                     }
                     composable(QingJiRoutes.CalorieConverter) {
@@ -1139,6 +1133,20 @@ fun QingJiAppRoot(
                         TrainingActiveScreen(
                             vm = trainingVm,
                             onBack = { navController.popBackStack() }
+                        )
+                    }
+                    // 入口整理批次 2：训练中心二级页，原我的页 8 行全在这里、去处不变
+                    composable(QingJiRoutes.TrainingCenter) {
+                        com.qingji.app.ui.screen.training.TrainingCenterScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenTrainingHistory = { navController.navigate(QingJiRoutes.TrainingHistory) },
+                            onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
+                            onOpenTrainingPlan = { navController.navigate(QingJiRoutes.TrainingPlan) },
+                            onOpenExerciseLibrary = { navController.navigate(QingJiRoutes.ExerciseLibrary) },
+                            onOpenAerobicLibrary = { navController.navigate(QingJiRoutes.AerobicLibrary) },
+                            onOpenFavorites = { navController.navigate(QingJiRoutes.ExerciseFavorites) },
+                            onOpenCustomExerciseManage = { navController.navigate(QingJiRoutes.CustomExerciseManage) },
+                            onOpenPersonalBest = { navController.navigate(QingJiRoutes.PersonalBest) }
                         )
                     }
                     composable(QingJiRoutes.TrainingHistory) {

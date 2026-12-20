@@ -114,7 +114,7 @@ object QingJiRoutes {
     const val OneRepMax = "one_rep_max"
     const val PlateCalculator = "plate_calculator"
     const val NavyBodyFat = "navy_body_fat"
-    /** 生理周期一期：工具独立页，双 Tab 月历/分析，隐私门覆盖。 */
+    /** 生理周期一期：双 Tab 月历/分析，隐私门覆盖。入口在我的 → 健康组（原工具页，2026-12-20 挪出）。 */
     const val Cycle = "cycle"
 
     /** 用餐详情：某一天某一餐。日期用 2026-11-08 这种格式传。 */
@@ -139,6 +139,8 @@ object QingJiRoutes {
     const val StrengthQuickRecord = "strength_quick/{uuid}"
     fun strengthQuick(uuid: String) = "strength_quick/${java.net.URLEncoder.encode(uuid, "UTF-8")}"
 
+    /** 训练中心二级页（2026-12-20 入口整理：我的页 8 行收成一行进这里）。 */
+    const val TrainingCenter = "training_center"
     /** 训练中心 P0：进行中训练 / 训练日记。 */
     const val TrainingActive = "training_active"
     const val TrainingHistory = "training_history"
@@ -188,7 +190,7 @@ object QingJiRoutes {
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, Cycle,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
-        TrainingActive, TrainingHistory,
+        TrainingCenter, TrainingActive, TrainingHistory,
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,
         Sleep, SleepWithDate,
         SelfDiscipline, SelfDisciplineGoals, SelfDisciplineGoalEdit, SelfDisciplineCheckin,

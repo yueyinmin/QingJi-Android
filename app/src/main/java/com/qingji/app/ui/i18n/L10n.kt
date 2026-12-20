@@ -103,6 +103,10 @@ private val EN: Map<String, String> = mapOf(
     "每日预算" to "Daily budget",
     "计划结束" to "Planned end",
     "补全生日后可预计达成日期" to "Add your birthday to estimate the completion date",
+    // ---------- 入口整理批次 2（2026-12-20） ----------
+    "训练中心" to "Training center",
+    "记录 · 计划 · 动作库" to "Log · Plans · Library",
+    "健康" to "Health",
     // ---------- 生理周期一期 ----------
     "生理周期" to "Cycle",
     "分析" to "Analysis",
@@ -752,7 +756,7 @@ private val EN: Map<String, String> = mapOf(
     "快捷按钮显示" to "Quick buttons shown",
     "右下角显示" to "Shown at bottom right",
     "一颗都没显示" to "None shown",
-    "记一笔的记录都能放右下角，逐个选显示哪几颗；默认饮水、食物库、拍照、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏" to "Any record from the add panel can sit at the bottom right. Water, food library, photo and AI assistant are shown by default. Applies to Home, Progress and Diary; turn all off to hide the column",
+    "记一笔的记录都能放右下角，逐个选显示哪几颗；默认记录喝水、食物库、拍照识别、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏" to "Any record from the add panel can sit at the bottom right. Water, food library, photo and AI assistant are shown by default. Applies to Home, Progress and Diary; turn all off to hide the column",
     "点开语音记录" to "Opens voice logging",
     "点开文字记录" to "Opens text logging",
     "点开扫码记录" to "Opens barcode scanning",
@@ -1780,7 +1784,7 @@ private val EN: Map<String, String> = mapOf(
     "当天饮食 · 合计 " to "Food This Day · Total ",
     "这天还没有饮食记录。" to "No food logged this day.",
     " · 小计 " to " · Subtotal ",
-    "力训动作库" to "Strength Library",
+    "力量动作库" to "Strength Library",
     "搜中文名 / 英文名 / 肌群 / 器械" to "Search name / muscle / equipment",
     "还没有收藏动作。在动作详情里点「收藏」就会出现在这里。" to "No favorite exercises yet. Tap \"Favorite\" on an exercise detail page and it will show up here.",
     "没找到动作。可以回训练页用「自己加一个」新建。" to "No exercises found. Add your own from the training page.",

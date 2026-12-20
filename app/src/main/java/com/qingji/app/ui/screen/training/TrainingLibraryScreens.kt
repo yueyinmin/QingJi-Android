@@ -66,7 +66,7 @@ import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 
 /**
- * 力训动作库 / 我的收藏（2026-11-24：原「动作库」改名）。
+ * 力量动作库 / 我的收藏（2026-11-24：原「动作库」改名）。
  * 同一个页面，favoritesOnly=true 时只列收藏。
  * 搜索支持中文名、英文名、slug、肌群、器械；分类胶囊复用 7 类。
  * 有氧动作（CARDIO）已移到「有氧动作库」，这里只列非有氧动作。
@@ -85,9 +85,9 @@ fun ExerciseLibraryScreen(
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) }
 
-    // 力训库只显示非 CARDIO；有氧项统一从「有氧动作库」进
+    // 力量库只显示非 CARDIO；有氧项统一从「有氧动作库」进
     val source = (if (favoritesOnly) favorites else all)
-        // 公共力训库只放系统内置动作；用户自建动作走「我的自定义动作」管理页。
+        // 公共力量库只放系统内置动作；用户自建动作走「我的自定义动作」管理页。
         .filter { it.isBuiltIn }
         .filterNot { com.qingji.app.domain.AerobicLibrary.isAerobic(it) }
     val q = query.trim()
@@ -102,7 +102,7 @@ fun ExerciseLibraryScreen(
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = if (favoritesOnly) s("我的动作收藏") else s("力训动作库"),
+            title = if (favoritesOnly) s("我的动作收藏") else s("力量动作库"),
             onBack = onBack
         )
         // v1.4 性能专项（工单 11）：旧写法 Column+verticalScroll 会把 302 张动作卡

@@ -159,7 +159,7 @@ fun SleepScreen(
 
     Column(modifier = modifier.fillMaxSize().background(PageBackground)) {
         PageTopBar(
-            title = s("睡眠"),
+            title = s("睡眠记录"),
             onBack = onBack,
             actionText = s("✏ 记录"),
             onAction = { openNew() }
