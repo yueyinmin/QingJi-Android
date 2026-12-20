@@ -72,7 +72,8 @@ import com.qingji.app.ui.components.IconTones
 import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.components.StatCell
 import com.qingji.app.ui.components.ThinProgressBar
-import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.DividerColor
+import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -406,13 +407,16 @@ private fun UsageSectionCard(
     }
 }
 
-/** 单格：浅灰圆角底，图标 + 名称在左、数字贴右（参考图同款排版，图标不变）。 */
+/** 单格：玻璃灰圆角底（跟卡片透明度），图标 + 名称在左、数字贴右。 */
 @Composable
 private fun UsageMiniRow(cell: StatCell, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(PageBackground)
+            // 灰块跟卡片透明度/全局毛玻璃走：旧版写死不透明 PageBackground，
+            // 设了背景图或调卡片透明度时这八格还是实心灰块，和整页玻璃不一致。
+            .background(SurfaceVariant)
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

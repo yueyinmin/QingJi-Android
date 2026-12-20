@@ -125,6 +125,10 @@ class CustomBackgroundTest {
         assertTrue("预览切换时长对标视频约 550ms", page.contains("tween(550"))
         assertTrue("预览区比例对标视频", page.contains(".height(412.dp)") && page.contains(".width(164.dp)"))
         assertTrue("自定义背景页须有全局毛玻璃开关", page.contains("全局毛玻璃"))
+        // 我的页使用情况灰块跟卡片透明度，不许写死不透明 PageBackground。
+        val mine = source("com/qingji/app/ui/screen/MineScreen.kt")
+        assertTrue("我的页灰块须走 SurfaceVariant", mine.contains("background(SurfaceVariant)"))
+        assertTrue("我的页灰块不许实心灰", !mine.contains("background(PageBackground)"))
         // 主题页只留入口行，不再内嵌选图卡和滑杆。
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
         assertTrue(theme.contains("onOpenBackground"))
