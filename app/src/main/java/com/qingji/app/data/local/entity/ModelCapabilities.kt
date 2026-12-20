@@ -16,17 +16,42 @@ data class ModelCapabilities(
     val effectiveSpeechModel: String,
     val summary: String,
     /** 语音栏填的是文本/视觉模型（非全模态、非转写模型）：已忽略并按服务商默认转写。 */
-    val speechModelLooksLikeTextModel: Boolean = false
+    val speechModelLooksLikeTextModel: Boolean = false,
+    /** 按 Base URL 识别出的真实服务商（地址认不出时为配置里存的 provider）。 */
+    val effectiveProvider: String = ""
 )
 
 private fun String.hasAny(vararg keys: String): Boolean = keys.any { contains(it) }
+
+/**
+ * 按 Base URL 认服务商。旧配置可能 provider 存的是自定义/智谱、地址却填的
+ * 硅基流动（硅基预设是后加的），只认 provider 会把智谱默认转写名
+ * glm-asr-2512 发到硅基流动，报 20012 模型不存在（2026-12-20 荣耀用户
+ * 语音栏置空、上一版可用，本版失败）。地址是实际请求去向，以地址为准。
+ */
+fun providerFromBaseUrl(baseUrl: String): String? {
+    val url = baseUrl.lowercase()
+    return when {
+        "siliconflow" in url -> "siliconflow"
+        "bigmodel.cn" in url -> "glm"
+        "dashscope" in url -> "qwen"
+        "deepseek" in url -> "deepseek"
+        "moonshot" in url -> "kimi"
+        "minimax" in url -> "minimax"
+        "volces.com" in url || "ark.cn-" in url -> "doubao"
+        "api.openai.com" in url -> "openai"
+        else -> null
+    }
+}
 
 fun classifyModel(
     provider: String,
     textModel: String,
     visionModel: String,
-    speechModel: String
+    speechModel: String,
+    baseUrl: String = ""
 ): ModelCapabilities {
+    val provider = providerFromBaseUrl(baseUrl) ?: provider
     val text = normalizeModelName(textModel).lowercase()
     val vision = normalizeModelName(visionModel).lowercase()
     val speech = normalizeModelName(speechModel)
@@ -103,11 +128,12 @@ fun classifyModel(
         }
     }
     return ModelCapabilities(
-        visionOk, speechOk, omni, route, effective, summary, speechLooksLikeText
+        visionOk, speechOk, omni, route, effective, summary, speechLooksLikeText,
+        effectiveProvider = provider
     )
 }
 
 fun AiConfig.capabilities(): ModelCapabilities =
-    classifyModel(provider, textModel, visionModel, speechModel)
+    classifyModel(provider, textModel, visionModel, speechModel, baseUrl)
 
 fun AiConfig.effectiveSpeechModel(): String = capabilities().effectiveSpeechModel

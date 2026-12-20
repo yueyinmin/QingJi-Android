@@ -270,7 +270,7 @@ fun AiConfigScreen(
         if (!hasKeyInForm && keyInput.isBlank()) {
             message = sNow("还没填 API Key"); isError = true; return
         }
-        val caps = classifyModel(provider, textModel, visionModel, speechModel)
+        val caps = classifyModel(provider, textModel, visionModel, speechModel, baseUrl)
         if (caps.speechModelLooksLikeTextModel ||
             (speechModel.isNotBlank() && !caps.supportsSpeech)
         ) {
@@ -522,7 +522,7 @@ fun AiConfigScreen(
                     LabeledTextField(label = sNow("语音模型名（语音转文字用，可留空）"), value = speechModel,
                         onValueChange = { speechModel = it },
                         hint = sNow("留空按服务商默认（如 glm-asr-2512）；全模态模型可直接填它自己"))
-                    val caps = classifyModel(provider, textModel, visionModel, speechModel)
+                    val caps = classifyModel(provider, textModel, visionModel, speechModel, baseUrl)
                     if (caps.speechModelLooksLikeTextModel) {
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -668,7 +668,7 @@ fun AiConfigScreen(
     }
 
     if (pendingSpeechIntercept) {
-        val caps = classifyModel(provider, textModel, visionModel, speechModel)
+        val caps = classifyModel(provider, textModel, visionModel, speechModel, baseUrl)
         AppDialog(
             title = sNow("语音模型不支持转写"),
             confirmText = sNow("清空语音栏，用默认转写"),

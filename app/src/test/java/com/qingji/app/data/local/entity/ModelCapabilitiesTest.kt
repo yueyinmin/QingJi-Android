@@ -103,4 +103,30 @@ class ModelCapabilitiesTest {
         assertFalse(classifyModel("glm", "glm-5.3-flash", "", "glm-asr-2512")
             .speechModelLooksLikeTextModel)
     }
+
+    @Test
+    fun `语音栏置空按地址认厂商 旧配置provider不一致也走对家默认`() {
+        // 2026-12-20 荣耀硅基流动用户：语音栏置空上一版可用、本版 20012。
+        // 旧配置 provider 存的不是 siliconflow（预设后加/手填地址），
+        // 只认 provider 会把 glm-asr-2512 发到硅基流动报模型不存在。
+        val silicon = "https://api.siliconflow.cn/v1"
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("custom", "GLM-5.3-Flash", "GLM-5.3-Flash", "", silicon)
+                .effectiveSpeechModel)
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("glm", "GLM-5.3-Flash", "GLM-5.3-Flash", "", silicon)
+                .effectiveSpeechModel)
+        assertEquals("siliconflow",
+            classifyModel("glm", "GLM-5.3-Flash", "", "", silicon).effectiveProvider)
+        // 反过来：provider 硅基、地址智谱，空语音栏走智谱默认
+        assertEquals("glm-asr-2512",
+            classifyModel("siliconflow", "glm-5.3-flash", "", "",
+                "https://open.bigmodel.cn/api/paas/v4").effectiveSpeechModel)
+        // 地址认不出时仍按存的 provider；真自定义空语音栏仍不支持
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("siliconflow", "zai-org/GLM-5.3-Flash", "", "",
+                "https://example.com/v1").effectiveSpeechModel)
+        assertFalse(classifyModel("custom", "some-model", "", "",
+            "https://example.com/v1").supportsSpeech)
+    }
 }

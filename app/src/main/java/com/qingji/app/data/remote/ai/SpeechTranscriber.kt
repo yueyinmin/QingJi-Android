@@ -40,10 +40,10 @@ object SpeechTranscriber {
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
         val request = when (caps.speechRoute) {
-            SpeechRoute.DEEPSEEK_ASR -> multipart("$base/tools/asr", key, wav, null, config)
+            SpeechRoute.DEEPSEEK_ASR -> multipart("$base/tools/asr", key, wav, null, caps.effectiveProvider)
             SpeechRoute.TRANSCRIPTION ->
-                multipart("$base/audio/transcriptions", key, wav, caps.effectiveSpeechModel, config)
-            SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, caps.effectiveSpeechModel, config)
+                multipart("$base/audio/transcriptions", key, wav, caps.effectiveSpeechModel, caps.effectiveProvider)
+            SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, caps.effectiveSpeechModel, caps.effectiveProvider)
             SpeechRoute.NONE -> throw IllegalStateException(caps.summary)
         }
         val body = withContext(Dispatchers.IO) {
@@ -70,7 +70,7 @@ object SpeechTranscriber {
     }
 
     private fun multipart(
-        url: String, key: String, wav: ByteArray, model: String?, config: AiConfig
+        url: String, key: String, wav: ByteArray, model: String?, provider: String
     ): Request {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart(
@@ -79,20 +79,20 @@ object SpeechTranscriber {
             )
         if (!model.isNullOrBlank()) form.addFormDataPart("model", model)
         // 智谱转写接口要求显式 stream=false；其余家不带多余字段，避免整请求被拒。
-        if (config.provider == "glm") form.addFormDataPart("stream", "false")
-        if (config.provider == "openai") form.addFormDataPart("response_format", "json")
+        if (provider == "glm") form.addFormDataPart("stream", "false")
+        if (provider == "openai") form.addFormDataPart("response_format", "json")
         return Request.Builder().url(url)
             .addHeader("Authorization", "Bearer $key")
             .post(form.build()).build()
     }
 
     private fun chatAudio(
-        base: String, key: String, wav: ByteArray, model: String, config: AiConfig
+        base: String, key: String, wav: ByteArray, model: String, provider: String
     ): Request {
         val b64 = Base64.encodeToString(wav, Base64.NO_WRAP)
         // 各家 input_audio.data 格式不同：通义要 Data URI，豆包/OpenAI 要裸 base64，
         // format 通义/OpenAI 写 wav，豆包写 MIME。写错一家整请求 400。
-        val (data, format) = when (config.provider) {
+        val (data, format) = when (provider) {
             "qwen" -> "data:audio/wav;base64,$b64" to "wav"
             "doubao" -> b64 to "audio/wav"
             else -> b64 to "wav"
@@ -107,7 +107,7 @@ object SpeechTranscriber {
                     .put(JSONObject().put("type", "input_audio")
                         .put("input_audio", JSONObject().put("data", data).put("format", format))))
             }))
-            if (config.provider == "qwen") {
+            if (provider == "qwen") {
                 put("asr_options", JSONObject().put("language", "zh").put("enable_itn", true))
             }
         }.toString()
