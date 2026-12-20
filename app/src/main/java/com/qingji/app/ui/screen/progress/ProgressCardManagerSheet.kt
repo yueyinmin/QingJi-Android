@@ -60,6 +60,8 @@ import androidx.compose.ui.zIndex
 import com.qingji.app.domain.progress.ProgressCardCatalog
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -235,7 +237,8 @@ fun ProgressCardManagerSheet(
     ModalBottomSheet(
         onDismissRequest = { commit(); onDismiss() },
         sheetState = sheetState,
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
+        scrimColor = DialogScrim,
         dragHandle = null,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true)
     ) {

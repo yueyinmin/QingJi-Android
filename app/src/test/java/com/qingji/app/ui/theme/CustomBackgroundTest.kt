@@ -85,6 +85,11 @@ class CustomBackgroundTest {
         QingJiThemeState.applyCardAlpha(0.4f)
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
         assertEquals(1f, SurfaceSheet.alpha, 0.001f)
+        // 蒙版与背景深浅对齐：浅色 28%、深色纯黑 52%。
+        QingJiThemeState.apply(false)
+        assertEquals(0.28f, DialogScrim.alpha, 0.01f)
+        QingJiThemeState.apply(true)
+        assertEquals(0.52f, DialogScrim.alpha, 0.01f)
     }
 
     @Test

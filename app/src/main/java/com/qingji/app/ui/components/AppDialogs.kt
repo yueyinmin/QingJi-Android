@@ -43,6 +43,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextOnPrimary
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.SurfaceDialog
 import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerStrongColor
@@ -103,7 +104,7 @@ fun AppBottomSheet(
         // V1：弹层用当前主题的 sheet 色，不再固定白；深色模式遮罩稍重以免浮层发飘。
         containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        scrimColor = Color.Black.copy(alpha = if (QingJiThemeState.darkMode) 0.52f else 0.28f),
+        scrimColor = DialogScrim,
         dragHandle = {
             Box(
                 modifier = Modifier

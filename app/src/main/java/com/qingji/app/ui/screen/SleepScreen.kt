@@ -59,6 +59,8 @@ import com.qingji.app.ui.i18n.UiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -916,7 +918,8 @@ private fun SleepFormSheet(
         onDismissRequest = onDismiss,
         // 默认全展开到 0.9 屏，不停在半屏档还要上滑（同 AppBottomSheet 口径）
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite
+        containerColor = SurfaceSheet,
+        scrimColor = DialogScrim,
     ) {
         // 固定高度比例（0.9 屏）：内容区可滚动 + 保存栏固定，手势下拉关闭仍由 ModalBottomSheet 提供
         Column(

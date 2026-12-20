@@ -199,6 +199,14 @@ val SurfaceDialog: Color get() = palette.surfaceDialog
 /** 底部弹层背景：始终不透明，不透下面界面（卡片透明度不影响抽屉）。 */
 val SurfaceSheet: Color get() = palette.surfaceSheet
 
+/**
+ * 弹窗/抽屉蒙版：与背景深浅对齐——浅色背景黑 28%，深色纯黑背景
+ * 黑 52%（太淡压不住下面界面、浮层发飘）。全 App 抽屉共用这一份，
+ * 不再各写 0.28 导致深色下蒙版深浅不一。
+ */
+val DialogScrim: Color
+    get() = Color.Black.copy(alpha = if (QingJiThemeState.darkMode) 0.52f else 0.28f)
+
 /** 辅助文字 */
 val TextTertiary: Color get() = palette.textTertiary
 /** 主色按钮上的文字 */

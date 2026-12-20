@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.AppClock
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -258,9 +260,9 @@ fun ExerciseNumberWheelSheet(
         onDismissRequest = onDismiss,
         // 默认全展开，不停在半屏档（同 AppBottomSheet 口径）
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = DialogScrim,
         dragHandle = { SheetHandle() }
     ) {
         Column(
@@ -349,9 +351,9 @@ fun ExerciseDateTimeWheelSheet(
         onDismissRequest = onDismiss,
         // 默认全展开，不停在半屏档（同 AppBottomSheet 口径）
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = DialogScrim,
         dragHandle = { SheetHandle() }
     ) {
         Column(

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerColor
@@ -117,9 +118,9 @@ fun AddRecordSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = DialogScrim,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -269,7 +270,8 @@ fun ExerciseChoiceSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
+        scrimColor = DialogScrim,
         contentColor = TextPrimary
     ) {
         Column(

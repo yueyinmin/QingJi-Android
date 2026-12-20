@@ -53,6 +53,8 @@ import com.qingji.app.ui.components.SheetActionBar
 import com.qingji.app.ui.components.SheetScaffoldContent
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.QingJiGreen
@@ -121,9 +123,9 @@ fun QuickWaterSheet(
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(
             skipPartiallyExpanded = true
         ),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = DialogScrim,
         dragHandle = {
             Box(
                 modifier = Modifier

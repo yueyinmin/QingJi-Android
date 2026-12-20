@@ -75,6 +75,8 @@ import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
@@ -879,7 +881,8 @@ fun ExercisePickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
+        scrimColor = DialogScrim,
         contentColor = TextPrimary
     ) {
         Column(modifier = Modifier.padding(horizontal = Dimens.ScreenPadding)) {
