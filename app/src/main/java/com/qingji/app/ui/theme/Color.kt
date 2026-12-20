@@ -177,7 +177,7 @@ val DividerColor: Color get() = palette.divider
 
 // ---------- V1 新增 Token：公共组件与页面统一从这里取 ----------
 
-/** 页面顶部（状态栏后渐变区）底色 */
+/** 页面顶部（状态栏后）底色 */
 val PageBackgroundTop: Color get() = palette.pageBackgroundTop
 /** 浮层卡片：弹出菜单等。弹窗类始终不透明，不透下面界面。 */
 val SurfaceElevated: Color get() = palette.surfaceElevated
@@ -247,28 +247,6 @@ val ProgressFillColor: Color get() = palette.progressFill
 /** 焦点指示 */
 val FocusColor: Color get() = palette.focusIndicator
 
-/** 顶部渐变：由当前主题色相生成，天青为蓝青，不再固定松绿 */
-// 有自定义背景时渐变不一刀切去掉（2026-12-20 mulin 纠正全透明版）：
-// A 版留约七成浓度 32%→18%→透明，250dp 高不变，图与状态栏之间有过渡、
-// 不硬切；日历数字在滚动列里画在渐变上层，不被盖。
-val GradientStart: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientStart.copy(alpha = 0.32f)
-    } else {
-        palette.gradientStart
-    }
-val GradientMiddle: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientMiddle.copy(alpha = 0.18f)
-    } else {
-        palette.gradientMiddle
-    }
-val GradientEnd: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientEnd.copy(alpha = 0f)
-    } else {
-        palette.gradientEnd
-    }
 
 // ---------- QJ-DESIGN-SYSTEM-V1：统一语义 Token ----------
 
@@ -295,9 +273,6 @@ val DangerContainer: Color get() = if (isDark) Dark.DangerContainer else LightSu
 val Info: Color get() = if (isDark) Dark.Info else LightSurface.Info
 val InfoContainer: Color get() = if (isDark) Dark.InfoContainer else LightSurface.InfoContainer
 
-/** 首页顶部渐变：浅色沿用主题浅绿；深色用设计系统低明度绿，避免刺眼 */
-val HomeGradientTop: Color get() = if (isDark) Color(0xFF10241C) else QingJiGreenLight
-val HomeGradientMid: Color get() = if (isDark) Color(0xFF0B1A13) else QingJiGreenLight.copy(alpha = 0.45f)
 
 /** 警示橙：BMI 超重段（随主题切换） */
 val WarnOrange: Color get() = Warning
@@ -322,7 +297,7 @@ val NormalGreen: Color get() = Success
  * 蓝色永远代表喝水、橙色永远代表断食/早餐、紫色永远代表加餐……
  * 一眼就能靠颜色分辨功能，这正是参考图的做法。
  *
- * 主题色开关仍然管：主按钮、选中态、进度条、顶部渐变、日历方块。
+ * 主题色开关仍然管：主按钮、选中态、进度条、日历方块。
  * 两条线互不打架 —— 主题负责「整体基调」，这里负责「功能识别」。
  *
  * 全部集中在这一个对象里，以后要调色只改这里，不要再散落写死。
@@ -360,10 +335,8 @@ object MultiColor {
     val QuickBook: Color get() = dim(Color(0xFF9B8AFB))
     val QuickCamera: Color get() = dim(Color(0xFF26A69A))
 
-    // 加号面板（按参考图第 5 张实取色）：
-    // 横幅是柔和的鼠尾草绿渐变，不是主题绿；运动卡是蓝、体重卡是绿
-    val ScanStart = Color(0xFFA9CDA4)
-    val ScanEnd = Color(0xFF7FB091)
+    // 加号面板横幅：纯色鼠尾草绿（页面不画渐变），不是主题绿
+    val Scan = Color(0xFF93BE9B)
     val ScanArrow = Color(0xFF4F8B63)
 
     val Voice: Color get() = dim(Color(0xFFC2569B))          // 语音输入：粉紫

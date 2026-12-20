@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,13 +54,8 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
-import com.qingji.app.ui.theme.HomeGradientMid
-import com.qingji.app.ui.theme.HomeGradientTop
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
-import com.qingji.app.ui.theme.GradientStart
-import com.qingji.app.ui.theme.GradientMiddle
-import com.qingji.app.ui.theme.GradientEnd
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
@@ -144,9 +138,8 @@ fun HomeScreen(
     planVm: TrainingPlanViewModel = viewModel(),
     modifier: Modifier = Modifier,
     /**
-     * tabfix：状态栏高度，由 QingJiAppRoot 在 Scaffold 消耗 insets 之前读好传进来。
-     * Scaffold 现在对所有路由统一给默认 top inset，首页内容区因此从状态栏下方开始；
-     * 把顶部渐变往上挪这么多，渐变起点就还是屏幕最顶端，视觉和修复前完全一致。
+     * 状态栏高度（Root 传入保留）：页面不画顶部渐变后首页不再用它
+     * 补画，状态栏遮挡由 Root 纯色层负责。
      */
     statusBarTop: Dp = 0.dp,
     /** tabfix：滚动状态由 Root 持有，页面被导航销毁再重建时位置不丢。 */
@@ -218,25 +211,8 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
-        // 顶部渐变由当前主题色相生成（天青=蓝青、松绿=冷青灰），
-        // 三档颜色都来自同一个 Palette，不再因状态时序画成上一套主题。
-        // tabfix：Scaffold 统一给 top inset 后，内容区顶部 = 状态栏下沿，
-        // 这里用负 offset 把渐变补回状态栏后面（高度仍是 250dp，
-        // 起止位置与修复前逐像素一致）。Box 默认不裁剪子内容，能画到边界外。
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = -statusBarTop)
-                .height(250.dp)
-                .background(
-                    // QJ-DESIGN-SYSTEM-V1：深色用低明度绿，浅色沿用原主题浅绿。
-                    // 负 offset 保留：它把渐变画到状态栏背后，配合 Root 透明 Scaffold
-                    // 实现从屏幕最上方的连续背景，不能直接删。
-                    Brush.verticalGradient(
-                        colors = listOf(GradientStart, GradientMiddle, GradientEnd)
-                    )
-                )
-        )
+        // 页面不画顶部渐变（2026-12-20 mulin：所有页面渐变去掉）：
+        // 直接露出页面底色/自定义背景，日期日历照常在内容层。
         val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = healthSyncing,

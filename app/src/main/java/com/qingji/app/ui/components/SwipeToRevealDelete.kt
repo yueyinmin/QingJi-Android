@@ -35,9 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -210,13 +208,7 @@ fun SwipeToRevealDelete(
                 // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
                 .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            lerp(DeleteActionBg, Color.White, 0.14f),
-                            DeleteActionBg
-                        )
-                    )
+                .background(DeleteActionBg)
                 )
                 .then(
                     if (revealed) Modifier.clickable { onDelete() }

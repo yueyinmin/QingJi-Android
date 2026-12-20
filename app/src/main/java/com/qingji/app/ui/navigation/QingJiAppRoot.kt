@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -111,8 +110,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
-import com.qingji.app.ui.theme.GradientMiddle
-import com.qingji.app.ui.theme.GradientStart
 
 /**
  * ============================================================
@@ -150,7 +147,7 @@ fun QingJiAppRoot(
     val diaryTrainingScrollState = remember { ScrollState(0) }
 
     // tabfix：状态栏高度在 Scaffold 外面读，这里的 insets 还没被 Scaffold 消耗。
-    // 首页要靠它把顶部渐变往上画回状态栏区域（见 HomeScreen）。
+    // 顶部纯色遮罩盖状态栏高度用（页面不画渐变）。
     val statusBarTopDp = with(LocalDensity.current) {
         WindowInsets.statusBars.getTop(this).toDp()
     }
@@ -404,7 +401,7 @@ fun QingJiAppRoot(
     //   2) 还没淡出的首页自己也带 statusBarsPadding，退出帧变成双重内边距；
     //   3) 内容区高度一变，slideInVertically 的 height/28 目标位移也跟着变。
     // 现在所有路由统一用 Scaffold 默认值，innerPadding 切换前后恒定；
-    // 首页渐变「延伸到状态栏」改由 HomeScreen 用负 offset 补回，视觉零变化。
+    // 页面不画顶部渐变，状态栏后只露页面底色/自定义背景。
     // barfx v4：底栏选中回调提到 Scaffold 外——经典款（bottomBar 槽）和
     // 悬浮款（内容上层 Overlay）共用同一个入口，切换皮肤时行为完全一致。
     val onBarTabSelected: (QingJiTab) -> Unit = { tab ->
@@ -429,7 +426,7 @@ fun QingJiAppRoot(
 
     // QJ-DESIGN-SYSTEM-V1：背景层与内容层分离。
     // 外层 Box 铺满含状态栏/手势区，保证系统栏背后始终有主题背景色；
-    // Scaffold 透明，让首页顶部渐变能连续画到屏幕最上方，不出现横向断层。
+    // Scaffold 透明，让自定义背景能连续画到屏幕最上方，不出现横向断层。
     Box(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         Scaffold(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -1351,59 +1348,16 @@ fun QingJiAppRoot(
             }
         }
 
-        // 顶部遮罩：只覆盖状态栏高度 + 16dp 淡出尾，标题区不被淡化。
-        // 状态栏内不透明，尾部快速渐隐；覆盖层零离屏代价，不拦截触摸。
-        // 首页遮罩用主题渐变色本身（不再用页面底色）：首页渐变本已用负
-        // offset 画到状态栏背后，旧遮罩是不透明页面底色，正好把状态栏
-        // 那一段渐变盖没了，看起来渐变到状态栏下沿就断掉。状态栏本身
-        // 透明（enableEdgeToEdge），遮罩换成渐变色后与下方连续成一条。
-        // 首页渐变高 250dp、三档等距，遮罩只占顶部一小段，按同一比例
-        // 采样渐变色，遮罩底边与下方渐变逐点同色、无接缝；尾部只降
-        // 透明度（同色 alpha 0，不用 Transparent 黑，避免插值出灰边），
-        // 标题不发虚。其他页面没有顶部渐变，遮罩保持页面底色。
-        val fadeStart = if (statusBarTopDp.value > 0f) {
-            statusBarTopDp.value / (statusBarTopDp.value + 16f)
-        } else {
-            0f
-        }
-        val onHome = currentRoute == QingJiTab.Home.route
-        // 渐变前半段（0..125dp）是 GradientStart→GradientMiddle 线性过渡。
-        val homeMaskBottom = androidx.compose.ui.graphics.lerp(
-            GradientStart,
-            GradientMiddle,
-            (statusBarTopDp.value / 125f).coerceIn(0f, 1f)
-        )
-        // 切 Tab 时遮罩颜色跟着页面淡变一起过渡，不瞬间跳色。
-        val maskTop by androidx.compose.animation.animateColorAsState(
-            targetValue = if (onHome) GradientStart else ScreenBackground,
-            animationSpec = tween(
-                com.qingji.app.ui.theme.Motion.Fast,
-                easing = FastOutSlowInEasing
-            ),
-            label = "topMaskTop"
-        )
-        val maskBottom by androidx.compose.animation.animateColorAsState(
-            targetValue = if (onHome) homeMaskBottom else ScreenBackground,
-            animationSpec = tween(
-                com.qingji.app.ui.theme.Motion.Fast,
-                easing = FastOutSlowInEasing
-            ),
-            label = "topMaskBottom"
-        )
+        // 顶部遮罩：所有页面不画渐变（2026-12-20 mulin），只用纯色
+        // 页面底盖住状态栏高度，滚动内容不钻到状态栏文字下面；
+        // 不再留 16dp 淡出尾，标题区不被淡化。有自定义背景时
+        // ScreenBackground 透明，背景图完整透到状态栏。
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(statusBarTopDp + 16.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to maskTop,
-                            fadeStart to maskBottom,
-                            1f to maskBottom.copy(alpha = 0f)
-                        )
-                    )
-                )
+                .height(statusBarTopDp)
+                .background(ScreenBackground)
         )
 
         // barfx v4：悬浮底栏是 Overlay——盖在内容上层，不占布局槽。

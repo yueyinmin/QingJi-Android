@@ -41,13 +41,16 @@ class TopBarSeamlessTest {
     }
 
     @Test
-    fun `首页顶部遮罩用渐变色延伸到状态栏`() {
+    fun `所有页面不画渐变 顶部遮罩纯色`() {
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
-        // 首页遮罩必须是渐变色本身，否则不透明页面底色会把状态栏段渐变盖没。
-        assertTrue(root.contains("if (onHome) GradientStart else ScreenBackground"))
-        assertTrue(root.contains("if (onHome) homeMaskBottom else ScreenBackground"))
-        // 尾部同色降透明度，不用 Transparent 黑插值出灰边、标题不发虚。
-        assertTrue(root.contains("maskBottom.copy(alpha = 0f)"))
+        val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
+        // 2026-12-20 mulin：所有页面渐变去掉。根层只用纯色盖状态栏，
+        // 首页不再画 250dp 顶部渐变层；AI 头像遮挡是另一回事，保留。
+        assertFalse(root.contains("Brush.verticalGradient"))
+        assertFalse(root.contains("GradientStart"))
+        assertTrue(root.contains(".height(statusBarTopDp)"))
+        assertFalse(home.contains("Brush.verticalGradient"))
+        assertFalse(home.contains("GradientStart"))
     }
 
     @Test

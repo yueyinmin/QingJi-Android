@@ -61,12 +61,7 @@ data class ThemePalette(
     val selected: Color,
     val progressTrack: Color,
     val progressFill: Color,
-    val focusIndicator: Color,
-
-    // 顶部渐变（由当前主题色相生成，不再固定松绿）
-    val gradientStart: Color,
-    val gradientMiddle: Color,
-    val gradientEnd: Color
+    val focusIndicator: Color
 )
 
 object ThemePalettes {
@@ -128,10 +123,7 @@ object ThemePalettes {
             selected = primary,
             progressTrack = hsl(base, 0.10f, 0.160f),
             progressFill = primary,
-            focusIndicator = primary,
-            gradientStart = soft,
-            gradientMiddle = androidx.compose.ui.graphics.lerp(soft, page, 0.55f),
-            gradientEnd = page
+            focusIndicator = primary
         )
     }
 
@@ -166,11 +158,7 @@ object ThemePalettes {
             selected = Color(spec.lightMain),
             progressTrack = hsl(themeHue, 0.070f, 0.890f),
             progressFill = Color(spec.lightMain),
-            focusIndicator = Color(spec.lightMain),
-            // 恢复标志性主题渐变：原实现即 QingJiGreenLight→45%→页面底
-            gradientStart = Color(spec.lightSoft),
-            gradientMiddle = androidx.compose.ui.graphics.lerp(Color(spec.lightSoft), page, 0.55f),
-            gradientEnd = page
+            focusIndicator = Color(spec.lightMain)
         )
     }
 

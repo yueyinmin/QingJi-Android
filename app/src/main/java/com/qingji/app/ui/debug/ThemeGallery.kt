@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -111,17 +110,6 @@ fun ThemeGalleryScreen(onClose: () -> Unit) {
                 }
             }
         }
-
-        Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.horizontalGradient(listOf(p.gradientStart, p.gradientMiddle, p.gradientEnd)))
-                .padding(12.dp),
-            contentAlignment = Alignment.CenterStart
-        ) { Text("顶部渐变", fontSize = 13.sp, color = p.textPrimary) }
 
         Spacer(Modifier.height(12.dp))
         Swatch("标准卡片 surface", p.surface, p.textPrimary)

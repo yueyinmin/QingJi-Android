@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -60,7 +59,7 @@ import com.qingji.app.ui.i18n.s
  * 底部中间「+」弹出的记录面板（v3.2 按吃有数的排法重做）
  * ------------------------------------------------------------
  * 从上到下四层（v9 重排）：
- * 1. 柔和绿渐变横幅「扫描食物」→ 拍照 AI 识别；
+ * 1. 柔和绿纯色横幅「扫描食物」→ 拍照 AI 识别；
  * 2. 2 行 4 列图标网格：语音输入 / 文字录入 / 扫条形码 / 食物库，
  *    记录喝水 / 每日打卡 / 冲动记录 / 目标偏离（同一套卡片等比缩小）；
  * 3. 2×2 浅底宽卡：记录运动 / 记录体重 / 开始训练 / 记录有氧；
@@ -68,7 +67,7 @@ import com.qingji.app.ui.i18n.s
  *
  * v3.2.2：用户要「参考图那种多彩」，这里改回固定语义色，
  * 颜色统一从 ui/theme/Color.kt 的 MultiColor 取，不随主题色开关变。
- * 主题色仍然负责主按钮、选中态、顶部渐变等整体基调，
+ * 主题色仍然负责主按钮、选中态等整体基调，
  * 语义色负责「一眼分辨功能」，两条线互不打架。
  * 每个入口都有真实动作，没有「点了没反应」的摆设。
  * ============================================================
@@ -145,9 +144,7 @@ fun AddRecordSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(
-                        Brush.horizontalGradient(
-                            listOf(MultiColor.ScanStart, MultiColor.ScanEnd)
-                        )
+MultiColor.Scan
                     )
                     .pressable { go(onImage) }
                     .padding(horizontal = 16.dp, vertical = 18.dp),

@@ -62,8 +62,7 @@ class ThemePaletteTest {
                     p.textTertiary, p.textOnPrimary, p.textOnAccent, p.divider,
                     p.dividerStrong, p.outline, p.outlineVariant, p.disabledContainer,
                     p.primary, p.primaryDark, p.primarySoft, p.selected, p.progressTrack,
-                    p.progressFill, p.focusIndicator, p.gradientStart, p.gradientMiddle,
-                    p.gradientEnd
+                    p.progressFill, p.focusIndicator
                 )
                 tokens.forEachIndexed { i, c ->
                     assertFalse("$key/$dark token#$i unspecified", c == Color.Unspecified)
@@ -102,7 +101,6 @@ class ThemePaletteTest {
             // 卡片极暗保分层，主字灰白不用近纯白、主色压暗。
             assertEquals("$key 页面背景必须纯黑", Color.Black, p.pageBackground)
             assertEquals("$key 页面顶部必须与页面同源", p.pageBackground, p.pageBackgroundTop)
-            assertEquals("$key 渐变终点必须回到页面背景", p.pageBackground, p.gradientEnd)
             val surfaceL = luminance(p.surface)
             val elevatedL = luminance(p.surfaceElevated)
             assertTrue("$key 普通卡片必须比纯黑亮一丝", surfaceL > 0f)
@@ -133,37 +131,12 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `天青深色主色与顶部渐变均为蓝青而非松绿`() {
+    fun `天青深色主色为蓝青而非松绿`() {
         val p = AccentThemes.palette("sky", true)
         val primaryHue = hueOf(p.primary)
-        val gradientHue = hueOf(p.gradientStart)
         assertTrue("天青主色色相=$primaryHue", primaryHue in 180f..220f)
-        assertTrue("天青渐变色相=$gradientHue", gradientHue in 180f..220f)
-        assertFalse("渐变不能用松绿", gradientHue in 130f..170f)
     }
 
-    @Test
-    fun `每套主题的渐变保留自身色相 不统一成蓝色`() {
-        val green = hueOf(AccentThemes.palette("green", true).gradientStart)
-        val sky = hueOf(AccentThemes.palette("sky", true).gradientStart)
-        val purple = hueOf(AccentThemes.palette("purple", true).gradientStart)
-        val orange = hueOf(AccentThemes.palette("orange", true).gradientStart)
-        assertTrue("松绿渐变色相=$green", green in 130f..180f)
-        assertTrue("天青渐变色相=$sky", sky in 180f..220f)
-        assertTrue("紫色渐变色相=$purple", purple in 240f..290f)
-        assertTrue("暖橙渐变色相=$orange", orange in 20f..60f)
-    }
-
-    @Test
-    fun `渐变终点与页面背景一致 过渡不突兀`() {
-        for (key in keys) {
-            for (dark in listOf(false, true)) {
-                val p = AccentThemes.palette(key, dark)
-                assertEquals(p.pageBackground, p.gradientEnd)
-                assertTrue(p.gradientStart != p.gradientMiddle)
-            }
-        }
-    }
 
     @Test
     fun `未知主题 key 回落到松绿且不崩溃`() {
@@ -219,7 +192,6 @@ class ThemePaletteTest {
         assertEquals(sky.pageBackground, PageBackground)
         assertEquals(sky.divider, DividerColor)
         assertEquals(sky.primary, QingJiGreen)
-        assertEquals(sky.gradientStart, GradientStart)
 
         QingJiThemeState.applyAccent("purple")
         val purple = AccentThemes.palette("purple", true)

@@ -68,7 +68,7 @@ class ThemeDesignSystemTest {
             TextTertiary, TextDisabled, DividerColor, BorderSubtle,
             Success, SuccessContainer, Warning, WarningContainer,
             Danger, DangerContainer, Info, InfoContainer,
-            HomeGradientTop, HomeGradientMid, DeleteActionBg,
+            DeleteActionBg,
             DeleteActionIcon, DeleteActionText, WarnOrange, DangerRed, NormalGreen
         ).forEach { assertTrue(it != null) }
     }
@@ -81,7 +81,7 @@ class ThemeDesignSystemTest {
             TextTertiary, TextDisabled, DividerColor, BorderSubtle,
             Success, SuccessContainer, Warning, WarningContainer,
             Danger, DangerContainer, Info, InfoContainer,
-            HomeGradientTop, HomeGradientMid, DeleteActionBg,
+            DeleteActionBg,
             DeleteActionIcon, DeleteActionText, WarnOrange, DangerRed, NormalGreen
         ).forEach { assertTrue(it != null) }
     }

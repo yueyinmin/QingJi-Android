@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -644,8 +643,8 @@ private fun SleepDayBar(
 }
 
 /**
- * 睡眠时段卡：核心卡已给时长/入睡/起床，这里只突出时间轴（轻量渐变条 +
- * 夜醒示意点 + 两端时刻），不再用 14dp 高渐变条与 22dp 大刻度重复放大。
+ * 睡眠时段卡：核心卡已给时长/入睡/起床，这里只突出时间轴（轻量纯色条 +
+ * 夜醒示意点 + 两端时刻），不再用 14dp 高色条与 22dp 大刻度重复放大。
  */
 @Composable
 private fun SleepDurationCard(night: SleepRecordEntity?, onEdit: (SleepRecordEntity) -> Unit) {
@@ -664,11 +663,11 @@ private fun SleepDurationCard(night: SleepRecordEntity?, onEdit: (SleepRecordEnt
             Text(s("尚未记录"), fontSize = TextSizes.Body, color = TextSecondary)
         } else {
             Spacer(Modifier.height(14.dp))
-            // 轻量时间轴：8dp 渐变条，夜醒用小圆点示意（位置非真实时刻）
+            // 轻量时间轴：8dp 纯色条，夜醒用小圆点示意（位置非真实时刻）
             Box(
                 modifier = Modifier.fillMaxWidth().height(8.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Brush.horizontalGradient(listOf(QingJiGreenLight, QingJiGreen)))
+                    .background(QingJiGreen)
             ) {
                 if (night.wakeCount > 0) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
