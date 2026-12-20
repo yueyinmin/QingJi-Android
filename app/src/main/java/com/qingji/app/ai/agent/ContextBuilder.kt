@@ -51,7 +51,7 @@ class ContextBuilder(
                     append("- [").append(note.truth.label).append("][").append(note.category.label)
                         .append("] ").append(note.text).append('\n')
                 }
-            }.trim()
+            }.trim().take(900)
         }
 
         val intent = request.intent

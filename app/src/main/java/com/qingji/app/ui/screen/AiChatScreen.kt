@@ -687,6 +687,17 @@ fun AiChatScreen(
                 )
             }
 
+            state.queuedQuestions.forEachIndexed { index, queued ->
+                Text(
+                    text = "排队中：" + queued,
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .padding(horizontal = DockHorizontalMargin, vertical = 2.dp)
+                        .clickable { vm.dequeueToInput(index) }
+                )
+            }
+
             ChatComposer(
                 input = state.input,
                 onInputChange = vm::onInputChange,
@@ -697,6 +708,7 @@ fun AiChatScreen(
                 isRunning = state.isRunning,
                 onSend = { sendNow() },
                 onCancel = { vm.cancel() },
+                onSteer = { vm.steer(); forceScrollTick++ },
                 // 与首页底部导航栏同位置：左右 16dp、距导航栏 22dp
                 // （高度在 ChatComposer 内同 dockHeightFor）；
                 // 键盘弹起时贴键盘只留 8dp，不悬空一截。

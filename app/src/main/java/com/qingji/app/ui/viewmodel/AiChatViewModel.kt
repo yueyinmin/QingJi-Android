@@ -232,6 +232,7 @@ class AiChatViewModel private constructor(
         }
 
     private var job: Job? = null
+    private var runGeneration = 0
     /** 重试前压缩图片的防重入标记（压缩是异步的，连点不能重发两次）。 */
     private var retryPreparing = false
     private var pendingImageBase64: String? = null
@@ -1133,7 +1134,17 @@ class AiChatViewModel private constructor(
         imageMime: String? = null,
         imageBase64: String? = null
     ) {
-        if (_uiState.value.isRunning) return
+        if (_uiState.value.isRunning) {
+            // Eta Steer 排队：生成中发送不丢弃，排到队列，当前轮结束自动发下一条
+            val queued = (overrideQuestion ?: _uiState.value.input).trim()
+            if (queued.isNotBlank()) {
+                _uiState.update {
+                    it.copy(input = "", queuedQuestions = it.queuedQuestions + queued,
+                        stageLabel = sNow("已排队，当前回复完自动发送"))
+                }
+            }
+            return
+        }
         val question = (overrideQuestion ?: _uiState.value.input).trim()
         if (question.isBlank()) {
             _uiState.update { it.copy(error = sNow("先说想问什么")) }
@@ -1170,6 +1181,7 @@ class AiChatViewModel private constructor(
         }
 
         job?.cancel()
+        val gen = ++runGeneration
         com.qingji.app.notify.AiTaskService.acquire(getApplication(), "ai_chat:$userId")
         job = viewModelScope.launch {
             val conversationId = _uiState.value.activeConversationId
@@ -1405,21 +1417,24 @@ class AiChatViewModel private constructor(
                     )
                 }
                 com.qingji.app.notify.AiTaskService.release(getApplication(), "ai_chat:$userId")
-                _uiState.update {
-                    it.copy(
-                        isRunning = false,
-                        pendingMessage = null,
-                        stageLabel = null
-                    )
+                if (gen == runGeneration) {
+                    _uiState.update {
+                        it.copy(isRunning = false, pendingMessage = null, stageLabel = null)
+                    }
+                    val next = _uiState.value.queuedQuestions.firstOrNull()
+                    if (next != null) {
+                        _uiState.update { it.copy(queuedQuestions = it.queuedQuestions.drop(1)) }
+                        send(overrideQuestion = next)
+                    }
                 }
             }
         }
     }
 
     fun cancel() {
+        runGeneration++
         job?.cancel()
         job = null
-        // V6.1：按 id 收尾。旧实现读全局 currentTask，取消了 A 却可能把 B 标成已取消。
         val cancelling = runningTaskId
         runningTaskId = null
         if (cancelling != null) {
@@ -1428,12 +1443,34 @@ class AiChatViewModel private constructor(
             }
         }
         _uiState.update {
-            it.copy(
-                isRunning = false,
-                pendingMessage = null,
-                stageLabel = sNow("已取消"),
-                error = sNow("已取消")
-            )
+            it.copy(isRunning = false, pendingMessage = null, queuedQuestions = emptyList(),
+                stageLabel = sNow("已取消"), error = sNow("已取消"))
+        }
+    }
+
+    /** Eta Steer 插话：打断当前轮，立刻带新指令开新轮；已排队的不丢，排在插话之后。候选卡确认边界不变。 */
+    fun steer() {
+        val question = _uiState.value.input.trim()
+        if (question.isBlank()) return
+        if (!_uiState.value.isRunning) { send(); return }
+        runGeneration++
+        job?.cancel(); job = null
+        val cancelling = runningTaskId; runningTaskId = null
+        if (cancelling != null) {
+            taskManager?.let { manager ->
+                viewModelScope.launch { runCatching { manager.finishById(cancelling, AgentTaskStatus.CANCELLED, "USER_STEER") } }
+            }
+        }
+        _uiState.update { it.copy(input = "", isRunning = false, pendingMessage = null, error = null) }
+        send(overrideQuestion = question)
+    }
+
+    /** 点排队消息回编辑器（Eta 同口径）。 */
+    fun dequeueToInput(index: Int) {
+        val queued = _uiState.value.queuedQuestions.getOrNull(index) ?: return
+        _uiState.update {
+            it.copy(input = queued,
+                queuedQuestions = it.queuedQuestions.filterIndexed { i, _ -> i != index })
         }
     }
 

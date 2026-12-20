@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -76,6 +78,7 @@ fun ChatComposer(
     isRunning: Boolean,
     onSend: () -> Unit,
     onCancel: () -> Unit,
+    onSteer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -188,7 +191,7 @@ fun ChatComposer(
                     maxLines = ChatDimens.ComposerMaxLines,
                     interactionSource = interaction,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (!isRunning) onSend() }),
+                    keyboardActions = KeyboardActions(onSend = { onSend() }),
                     decorationBox = { innerTextField ->
                         Box {
                             if (input.isEmpty()) {
@@ -234,7 +237,8 @@ fun ChatComposer(
                         isRunning = isRunning,
                         enabled = input.isNotBlank(),
                         onSend = onSend,
-                        onCancel = onCancel
+                        onCancel = onCancel,
+                        onSteer = onSteer
                     )
                 }
             }
@@ -274,11 +278,13 @@ private fun ComposerIconButton(
  * · 生成中 → 主题色 + 停止图标（点一下取消）
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun SendButton(
     isRunning: Boolean,
     enabled: Boolean,
     onSend: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    onSteer: () -> Unit = {}
 ) {
     val active = isRunning || enabled
     Box(
@@ -286,14 +292,18 @@ private fun SendButton(
             .size(ChatDimens.SendSize)
             .clip(CircleShape)
             .background(if (active) QingJiGreen else DividerColor)
-            .clickable {
-                if (isRunning) onCancel() else onSend()
-            },
+            .combinedClickable(
+                onClick = {
+                    // 生成中有输入=排队；生成中无输入=停止；空闲=发送
+                    if (isRunning && !enabled) onCancel() else onSend()
+                },
+                onLongClick = { if (isRunning && enabled) onSteer() }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = if (isRunning) Icons.Filled.Stop else Icons.Filled.ArrowUpward,
-            contentDescription = if (isRunning) s("停止生成") else s("发送"),
+            imageVector = if (isRunning && !enabled) Icons.Filled.Stop else Icons.Filled.ArrowUpward,
+            contentDescription = if (isRunning && !enabled) s("停止生成") else if (isRunning) s("排队发送，长按插话") else s("发送"),
             tint = if (active) androidx.compose.ui.graphics.Color.White else TextSecondary,
             modifier = Modifier.size(ChatDimens.SendIcon)
         )

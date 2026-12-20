@@ -473,4 +473,23 @@ class MemoryManagerTest {
         )
         assertEquals("我不吃香菜", injection.notes.first().text)
     }
+
+    @Test
+    fun `旧过敏记忆不被大量新偏好挤出候选池`() = runTest {
+        val store = FakeStore()
+        fun rec(id: String, cat: MemoryCategory, content: String, updated: Long) = MemoryRecord(
+            id = id, category = cat, content = content, truthType = MemoryTruth.USER_FACT,
+            source = MemorySource.USER_INPUT, sourceRef = "", confidence = null,
+            status = MemoryStatus.ACTIVE, expiresAt = 0L, dedupeKey = id,
+            createdAt = updated, updatedAt = updated
+        )
+        store.items += rec("allergy", MemoryCategory.NUTRITION, "我对花生过敏", now - 90L * 86_400_000)
+        repeat(30) { i ->
+            store.items += rec("pref$i", MemoryCategory.PREFERENCE, "偏好记录第${i}条喜欢安静", now - i * 1000L)
+        }
+        val injection = MemoryManager.retrieveForQuestion(store, "晚餐吃什么好", now = now)
+        assertTrue("旧过敏应进核心层注入", injection.notes.any { it.text.contains("花生过敏") })
+        assertTrue(injection.notes.size <= MemoryManager.MAX_INJECT_ITEMS)
+        assertTrue(injection.notes.sumOf { it.text.length } <= MemoryManager.MAX_INJECT_CHARS)
+    }
 }

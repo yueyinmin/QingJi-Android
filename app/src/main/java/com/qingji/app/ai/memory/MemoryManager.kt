@@ -35,6 +35,11 @@ object MemoryManager {
     /** 推断类最多注入条数：宁可少说，也别把猜测堆成事实 */
     const val MAX_INFERENCE_ITEMS = 1
 
+    /** Eta 式两层注入：核心常驻（过敏/忌口/目标）+ 按需检索，总量仍受上面双预算约束。 */
+    const val MAX_CORE_ITEMS = 3
+    const val MAX_CORE_CHARS = 200
+    const val CANDIDATE_LIMIT = 200
+
     /** 推断置信度上限；超过就不该以「推断」身份存在 */
     const val MAX_INFERRED_CONFIDENCE = 0.8
 
@@ -204,7 +209,9 @@ object MemoryManager {
     ): Boolean {
         val trimmed = newContent.trim()
         if (trimmed.length < MIN_CONTENT_CHARS) return false
-        val capped = trimmed.take(MAX_CONTENT_CHARS)
+        // 纠正路径同样过隐私门禁，旧代码绕过 sanitize 可写入 Key 等被禁内容
+        val safe = com.qingji.app.ai.memory.MemoryPrivacyRules.sanitize(trimmed) ?: return false
+        val capped = safe.take(MAX_CONTENT_CHARS)
         val category = detectCategory(capped)
         val key = dedupeKey(category, capped)
         val conflict = store.findByDedupeKey(key)
@@ -245,7 +252,7 @@ object MemoryManager {
         now: Long = System.currentTimeMillis(),
         maxItems: Int = MAX_INJECT_ITEMS,
         maxChars: Int = MAX_INJECT_CHARS
-    ): MemoryInjection = retrieveByCategories(store, categoriesFor(taskKey), emptyList(), now, maxItems, maxChars)
+    ): MemoryInjection = retrieveByCategories(store, categoriesFor(taskKey), emptyList(), now, maxItems, maxChars, taskKey)
 
     /**
      * P1-4：按本轮问题意图/内容检索，而不是按页面入口。
@@ -279,7 +286,39 @@ object MemoryManager {
                 listOf(MemoryCategory.TRAINING, MemoryCategory.GOAL, MemoryCategory.PREFERENCE)
             else -> listOf(MemoryCategory.PREFERENCE)
         }
-        return retrieveByCategories(store, categories, priority, now, maxItems, maxChars)
+        return retrieveByCategories(store, categories, priority, now, maxItems, maxChars, question)
+    }
+
+    /** 核心记忆：过敏/忌口/目标类已确认事实，每轮常驻不与普通偏好抢预算。AI 推断永不进核心。 */
+    fun isCoreMemory(record: MemoryRecord): Boolean {
+        if (record.truthType == MemoryTruth.INFERRED) return false
+        val c = record.content
+        return listOf("过敏", "忌口", "不能吃", "不吃", "乳糖不耐受", "目标体重", "减到", "增到")
+            .any { c.contains(it) } || record.category == MemoryCategory.GOAL &&
+            record.truthType == MemoryTruth.USER_FACT
+    }
+
+    /** 本地相关性打分：类别优先 + 问题/内容二元组重叠 + 可信度 + 新近衰减。纯函数可单测。 */
+    fun score(record: MemoryRecord, question: String, priority: List<MemoryCategory>, now: Long): Double {
+        var score = 0.0
+        val idx = priority.indexOf(record.category)
+        if (idx >= 0) score += (priority.size - idx) * 10.0
+        if (isCoreMemory(record)) score += 50.0
+        score += when (record.truthType) {
+            MemoryTruth.USER_FACT -> 6.0
+            MemoryTruth.CONFIRMED -> 4.0
+            MemoryTruth.INFERRED -> 0.0
+        }
+        val q = question.lowercase().filterNot { it.isWhitespace() }
+        val c = record.content.lowercase().filterNot { it.isWhitespace() }
+        if (q.length >= 2 && c.length >= 2) {
+            val qGrams = (0 until q.length - 1).map { q.substring(it, it + 2) }.toSet()
+            val cGrams = (0 until c.length - 1).map { c.substring(it, it + 2) }.toSet()
+            score += qGrams.intersect(cGrams).size * 3.0
+        }
+        val ageDays = ((now - record.updatedAt).coerceAtLeast(0L)) / 86_400_000.0
+        score += (30.0 - ageDays).coerceAtLeast(0.0) / 30.0 * 2.0
+        return score
     }
 
     private suspend fun retrieveByCategories(
@@ -288,40 +327,39 @@ object MemoryManager {
         priority: List<MemoryCategory>,
         now: Long,
         maxItems: Int,
-        maxChars: Int
+        maxChars: Int,
+        question: String = ""
     ): MemoryInjection {
-        val candidates = store.activeByCategories(categories, maxItems * 3)
+        // 候选池先全取再打分：旧池只有最近 18 条，旧过敏会被新偏好挤出池子
+        val candidates = store.activeByCategories(categories, CANDIDATE_LIMIT)
             .filter { it.isUsable(now) }
-            .sortedBy { record ->
-                val index = priority.indexOf(record.category)
-                if (index >= 0) index else priority.size
-            }
+            .sortedWith(compareByDescending<MemoryRecord> { score(it, question, priority, now) }
+                .thenByDescending { it.updatedAt })
 
         val notes = mutableListOf<MemoryNote>()
         var chars = 0
+        var coreChars = 0
+        var coreItems = 0
         var inferred = 0
         var truncated = false
 
-        for (record in candidates) {
-            if (notes.size >= maxItems) {
-                truncated = true
-                break
+        // 先填核心层（预算内），再填检索层；推断名额预算通过后才计数
+        val ordered = candidates.filter { isCoreMemory(it) } + candidates.filterNot { isCoreMemory(it) }
+        for (record in ordered) {
+            if (notes.size >= maxItems) { truncated = true; break }
+            val core = isCoreMemory(record)
+            if (core && (coreItems >= MAX_CORE_ITEMS || coreChars + record.content.length > MAX_CORE_CHARS)) {
+                truncated = true; continue
             }
-            if (record.truthType == MemoryTruth.INFERRED) {
-                if (inferred >= MAX_INFERENCE_ITEMS) {
-                    truncated = true
-                    continue
-                }
-                inferred++
+            if (chars + record.content.length > maxChars) { truncated = true; continue }
+            if (record.truthType == MemoryTruth.INFERRED && inferred >= MAX_INFERENCE_ITEMS) {
+                truncated = true; continue
             }
-            if (chars + record.content.length > maxChars) {
-                truncated = true
-                continue
-            }
+            if (record.truthType == MemoryTruth.INFERRED) inferred++
             notes += MemoryNote(record.category, record.content, record.truthType)
             chars += record.content.length
+            if (core) { coreItems++; coreChars += record.content.length }
         }
-
         return MemoryInjection(notes = notes, truncated = truncated)
     }
 

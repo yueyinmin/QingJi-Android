@@ -54,6 +54,8 @@ data class AiChatUiState(
     val attachedImageMime: String = "image/jpeg",
     val attachedImagePath: String = "",
     val isRunning: Boolean = false,
+    /** Eta Steer：生成中排队的下一条，当前轮结束自动发送；点队列可回编辑器。 */
+    val queuedQuestions: List<String> = emptyList(),
     /** V4.1 阶段 E：由真实发送/流式/完成事件驱动的状态文案，不展示隐藏思维链。 */
     val stageLabel: String? = null,
     val hasOlderMessages: Boolean = false,
