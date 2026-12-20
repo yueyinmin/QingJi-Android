@@ -65,6 +65,17 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /**
+ * 日记双 Tab 哪层在上（2026-12-20「日记页点不动了」根因）：
+ * 切换淡出中出层在上单向淡出、入层在下不透明（防闪）；但停稳后
+ * 必须选中层回顶层。上一版出层恒在上，停稳后非选中层 alpha=0
+ * 还挂着 blockGestures 全屏消费点击，选中层在下面什么都点不动、
+ * 也滚不动。停稳瞬间非选中层已全透明，z 序换回不闪。
+ * progress：0=训练停稳，1=心情停稳，中间为切换中。
+ */
+internal fun diaryTrainingLayerOnTop(trainingTab: Boolean, progress: Float): Boolean =
+    if (trainingTab) progress <= 0f else progress < 1f
+
+/**
  * ============================================================
  * 日记页（v1.0.10 改造 / 2026-11-13 再调）
  * ------------------------------------------------------------
@@ -144,7 +155,8 @@ fun DiaryScreen(
         animationSpec = tween(200, easing = FastOutSlowInEasing),
         label = "diaryTabProgress"
     )
-    // 非激活那一层虽然在屏幕外，但仍可能命中点击，把事件吞掉
+    // 非激活层在下层时仍可能从选中层空隙命中点击，靠它吞掉防误触；
+    // 停稳后它绝不能在顶层（见 diaryTrainingLayerOnTop），否则全屏吃点击
     val blockGestures = Modifier.pointerInput(Unit) {
         awaitEachGesture {
             while (true) {
@@ -154,7 +166,7 @@ fun DiaryScreen(
             }
         }
     }
-
+    val trainingOnTop = diaryTrainingLayerOnTop(trainingTab, progress.value)
 
     Column(
         modifier = modifier
@@ -231,15 +243,17 @@ fun DiaryScreen(
         //      下层会从卡片和卡间空隙透出来，两个 Tab 静止时也重叠残影
         //      （2026-12-20 真机截图）。交叉淡入淡出中段两层都半透明、
         //      总不透明度掉下去露出背景，看着闪（同日 mulin 点名）。
-        //      现在入层在下层保持不透明、出层在上层单向淡出，
-        //      全程总覆盖不掉、z 序不翻转；静止时非选中层 alpha=0，
+        //      现在切换中入层在下层保持不透明、出层在上层单向淡出，
+        //      全程总覆盖不掉；停稳后选中层回顶层（非选中层 alpha=0
+        //      若还压在上面挂着 blockGestures 会全屏吃点击，点不动），
+        //      静止时非选中层 alpha=0，
         //      静止后同时清掉非选中层语义，
         //      读屏也不会读到另一 Tab。两层仍常驻不 dispose，
         //      内部状态（展开心情、详情弹窗、缓存）切回来不丢；
         //   2) 只滑入容器宽度的 4%（约 16dp）的轻微位移，滑到中段旧页最多露出
         //      2% 宽的窄条，肉眼几乎不可见；
         //   3) clipToBounds() 把滑动层裁在内容区边界内，任何东西都不会越界绘制；
-        //   4) 快速连点 = 同一个 progress 反向走，顶层永远不透明、永远盖得住，
+        //   4) 快速连点 = 同一个 progress 反向走，出层始终在上淡出盖得住，
         //      无跳变、无回退、无白空白。
         // · 两个 Tab 的日历、主按钮、三栏统计用同一套组件 + 同一个 month，
         //   位置尺寸字号完全一致，切换时上半部分静止不动。
@@ -253,7 +267,7 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 0f else 1f)
+                    .zIndex(if (trainingOnTop) 1f else 0f)
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
@@ -281,7 +295,7 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 1f else 0f)
+                    .zIndex(if (trainingOnTop) 0f else 1f)
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
@@ -347,7 +361,7 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 0f else 1f)
+                    .zIndex(if (trainingOnTop) 1f else 0f)
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
@@ -375,7 +389,7 @@ fun DiaryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(if (trainingTab) 1f else 0f)
+                    .zIndex(if (trainingOnTop) 0f else 1f)
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位

@@ -1,5 +1,7 @@
 package com.qingji.app.ui
 
+import com.qingji.app.ui.screen.diaryTrainingLayerOnTop
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -8,9 +10,11 @@ import org.junit.Test
  * 训练/心情两层常驻、只错开 4% 宽度，旧版靠顶层不透明盖住下层；
  * 自定义背景上线后页面底透明、卡片半透明（可调到 40%），
  * 非选中层从卡片和卡间空隙透出来，静止时两个 Tab 也重叠。
- * 修复口径：入层在下保持不透明、出层在上单向淡出（交叉淡化
+ * 修复口径：切换中入层在下保持不透明、出层在上单向淡出（交叉淡化
  * 中段两层都半透明会闪，2026-12-20 mulin 点名），静止时非选中层
- * alpha=0 且清语义；隐私锁开/关两条分支都要有。
+ * alpha=0 且清语义、选中层回顶层——出层恒在上会让 alpha=0 的
+ * 非选中层挂着 blockGestures 全屏吃点击，「日记页点不动了」
+ * （2026-12-20 mulin）；隐私锁开/关两条分支都要有。
  */
 class DiaryTabGhostRegressionTest {
 
@@ -39,13 +43,31 @@ class DiaryTabGhostRegressionTest {
             src.split("alpha = if (trainingTab) progress.value else 1f").size - 1 >= 2
         )
         assertTrue(
-            "出层恒在上层、z 序不翻转（两条分支各两层）",
-            src.split(".zIndex(if (trainingTab) 0f else 1f)").size - 1 >= 2 &&
-                src.split(".zIndex(if (trainingTab) 1f else 0f)").size - 1 >= 2
+            "z 序由 diaryTrainingLayerOnTop 决定（两条分支各两层）",
+            src.split(".zIndex(if (trainingOnTop) 1f else 0f)").size - 1 >= 2 &&
+                src.split(".zIndex(if (trainingOnTop) 0f else 1f)").size - 1 >= 2
+        )
+        assertTrue(
+            "悬浮列恒压两层之上（两条分支）",
+            src.split(".zIndex(2f)").size - 1 >= 2
         )
         assertTrue(
             "静止时非选中层语义必须清掉，读屏不读另一 Tab",
             src.split("clearAndSetSemantics").size - 1 >= 4
         )
+    }
+
+    @Test
+    fun settledSelectedLayerOnTopSoDiaryStaysClickable() {
+        // 停稳：选中层在顶层，非选中 alpha=0 层在下，不吃点击/滚动
+        assertTrue(diaryTrainingLayerOnTop(trainingTab = true, progress = 0f))
+        assertFalse(diaryTrainingLayerOnTop(trainingTab = false, progress = 1f))
+        // 切到心情中：训练出层在上淡出，心情入层在下不透明
+        assertTrue(diaryTrainingLayerOnTop(trainingTab = false, progress = 0.5f))
+        // 切回训练中：心情出层在上淡出，训练入层在下不透明
+        assertFalse(diaryTrainingLayerOnTop(trainingTab = true, progress = 0.5f))
+        // 快速反向连点同理：刚点回训练、progress 还在 1 附近，心情仍在上淡出
+        assertFalse(diaryTrainingLayerOnTop(trainingTab = true, progress = 0.99f))
+        assertTrue(diaryTrainingLayerOnTop(trainingTab = false, progress = 0.01f))
     }
 }
