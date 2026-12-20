@@ -74,7 +74,7 @@ class ChatComposerDockHeightTest {
         val topBar = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/AiChatTopBar.kt"
         )
-        assertTrue(topBar.contains("0.45f to PageBackground.copy(alpha = 0.88f)"))
-        assertTrue(topBar.contains("0.75f to GradientEnd.copy(alpha = 0.45f)"))
+        assertTrue(topBar.contains("0.62f to PageBackground.copy(alpha = 0.99f)"))
+        assertTrue(topBar.contains("0.82f to PageBackground.copy(alpha = 0.92f)"))
     }
 }

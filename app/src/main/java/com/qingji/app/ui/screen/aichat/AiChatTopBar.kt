@@ -26,9 +26,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.GradientEnd
-import com.qingji.app.ui.theme.GradientMiddle
-import com.qingji.app.ui.theme.GradientStart
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.TextPrimary
 
@@ -56,24 +53,16 @@ fun AiChatGradientMask(
                 )
             )
             .background(
-                // 短渐变、越往上逐渐变浓（2026-12-20 mulin 定）：只遮消息
-                // 滚到胶囊下方的分割线，不做长色带。有自定义背景时用页面
-                // 底色淡出，不压主题色带到图上；没图时用主题渐变同停靠点。
-                if (com.qingji.app.ui.theme.QingJiThemeState.customBackgroundActive) {
-                    Brush.verticalGradient(
-                        0f to PageBackground.copy(alpha = 0.96f),
-                        0.45f to PageBackground.copy(alpha = 0.88f),
-                        0.75f to PageBackground.copy(alpha = 0.5f),
-                        1f to PageBackground.copy(alpha = 0f)
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        0f to GradientStart,
-                        0.45f to GradientMiddle.copy(alpha = 0.92f),
-                        0.75f to GradientEnd.copy(alpha = 0.45f),
-                        1f to PageBackground.copy(alpha = 0f)
-                    )
-                }
+                // 同 Muse：头像区遮挡近实心，气泡滚到头像下层时
+                // 头像两侧也不露字；只在胶囊下沿最后一段淡出到透明，
+                // 分割线被盖住、下面内容完整露出。有/无自定义背景同口径，
+                // 都用页面底色，不压主题色带到背景图上。
+                Brush.verticalGradient(
+                    0f to PageBackground.copy(alpha = 1f),
+                    0.62f to PageBackground.copy(alpha = 0.99f),
+                    0.82f to PageBackground.copy(alpha = 0.92f),
+                    1f to PageBackground.copy(alpha = 0f)
+                )
             )
     )
 }
