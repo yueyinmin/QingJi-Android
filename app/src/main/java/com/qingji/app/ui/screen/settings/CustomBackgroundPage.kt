@@ -108,7 +108,7 @@ internal fun CustomBackgroundPage(
                         context, "自定义背景", "背景图保存失败", null
                     )
                     android.widget.Toast.makeText(
-                        context, s("这张图没存上，换一张试试"),
+                        context, com.qingji.app.ui.i18n.sNow("这张图没存上，换一张试试"),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }

@@ -451,7 +451,7 @@ fun AiChatScreen(
             onRetry = { messageId -> vm.retryFrom(messageId) },
             modifier = Modifier.fillMaxSize(),
             bottomPadding = bottomBarHeight + 12.dp,
-            topPadding = ChatDimens.ListTopPad,
+            topPadding = ChatDimens.listTopPad(density.fontScale),
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,

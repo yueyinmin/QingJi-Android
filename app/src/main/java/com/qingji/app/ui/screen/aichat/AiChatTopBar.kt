@@ -50,21 +50,26 @@ fun AiChatGradientMask(
         modifier = modifier
             .fillMaxWidth()
             .offset(y = -statusBarTop)
-            .height(statusBarTop + ChatDimens.MaskHeight)
+            .height(
+                statusBarTop + ChatDimens.maskHeight(
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale
+                )
+            )
             .background(
                 // 有自定义背景时主题渐变整层去掉（首页同口径），
                 // 改页面底色淡出，聊天滚到顶部仍被盖住、不压色带到图上。
                 if (com.qingji.app.ui.theme.QingJiThemeState.customBackgroundActive) {
                     Brush.verticalGradient(
                         0f to PageBackground.copy(alpha = 0.88f),
-                        0.72f to PageBackground.copy(alpha = 0.55f),
+                        0.5f to PageBackground.copy(alpha = 0.62f),
+                        0.82f to PageBackground.copy(alpha = 0.3f),
                         1f to PageBackground.copy(alpha = 0f)
                     )
                 } else {
                     Brush.verticalGradient(
                         0f to GradientStart,
-                        0.38f to GradientMiddle,
-                        0.72f to GradientEnd.copy(alpha = 0.55f),
+                        0.5f to GradientMiddle,
+                        0.82f to GradientEnd.copy(alpha = 0.35f),
                         1f to PageBackground.copy(alpha = 0f)
                     )
                 }

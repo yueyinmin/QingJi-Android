@@ -20,6 +20,17 @@ object ChatDimens {
     /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再被遮挡盖住 */
     val ListTopPad = 158.dp
 
+    /**
+     * 大字档（115%/130%）顶部适配：胶囊字变大、头像排法不变时，
+     * 固定遮罩高会让渐变淡出段压在胶囊和首条消息之间、边缘发硬。
+     * 遮罩和列表顶距随字号一起拉长，淡出更缓；标准档数值不变。
+     */
+    fun maskHeight(fontScale: Float) =
+        MaskHeight + ((fontScale - 1f).coerceIn(0f, 0.3f) * 90f).dp
+
+    fun listTopPad(fontScale: Float) =
+        ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 60f).dp
+
     /** 页面左右留白 */
     val HPad = 16.dp
 

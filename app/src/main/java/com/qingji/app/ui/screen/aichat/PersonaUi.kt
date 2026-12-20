@@ -154,7 +154,12 @@ fun PersonaHeader(
     statusLabel: String? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val avatarSize = if (fontScale > 1.3f) 76.dp else 92.dp
+    // 字号档最高 130%，旧阈值 >1.3 永远触发不了，大字档头像一直 92dp 顶着渐变。
+    val avatarSize = when {
+        fontScale >= 1.29f -> 76.dp
+        fontScale >= 1.14f -> 84.dp
+        else -> 92.dp
+    }
     Column(
         modifier = modifier.clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
