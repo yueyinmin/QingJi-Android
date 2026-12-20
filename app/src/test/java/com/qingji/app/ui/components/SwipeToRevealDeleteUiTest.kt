@@ -396,7 +396,9 @@ class SwipeToRevealDeleteUiTest {
         val source = candidates.first { it.exists() }.readText()
         assertTrue(source.contains(".padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)"))
         assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
-        assertTrue(source.contains("Brush.verticalGradient"))
+        // 所有页面渐变去掉：删除胶囊纯色，不再纵向渐变。
+        assertTrue(source.contains(".background(DeleteActionBg)"))
+        assertFalse(source.contains("Brush.verticalGradient"))
     }
 
     @Test
