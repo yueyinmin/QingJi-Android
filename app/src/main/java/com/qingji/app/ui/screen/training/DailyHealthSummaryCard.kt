@@ -7,9 +7,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -108,8 +110,14 @@ internal fun DailyHealthSummaryCard(
             Spacer(Modifier.height(10.dp))
         }
 
-        // 四格分色：饮食橙 / 消耗绿 / 训练蓝 / 睡眠紫，规格对齐
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 四格分色：饮食橙 / 消耗绿 / 训练蓝 / 睡眠紫，规格对齐。
+        // 同行等高：饮食副文案（蛋白·碳水·脂肪）常换两行、其他格一行，
+        // 以前格子各按内容高，饮食格比运动消耗格大一圈（2026-12-20 mulin 截图）。
+        // Row 取最高格高度、格子 fillMaxHeight 填满，四格同高。
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.height(IntrinsicSize.Min)
+        ) {
             SummaryTile(
                 icon = Icons.Outlined.Restaurant, tone = IconTones.Orange,
                 title = s("饮食"),
@@ -119,7 +127,7 @@ internal fun DailyHealthSummaryCard(
                     s("蛋白 %.0fg · 碳水 %.0fg · 脂肪 %.0fg").format(
                         summary.proteinG, summary.carbohydratesG, summary.fatG)
                 else s("无记录（不代表未执行）"),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             SummaryTile(
                 icon = Icons.Outlined.LocalFireDepartment, tone = IconTones.Green,
@@ -127,11 +135,14 @@ internal fun DailyHealthSummaryCard(
                 value = if (summary.exerciseCalories > 0.0)
                     "${summary.exerciseCalories.toInt()}" + s(" 千卡") else s("暂无"),
                 sub = exerciseBreakdown(summary),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.height(IntrinsicSize.Min)
+        ) {
             SummaryTile(
                 icon = Icons.Outlined.FitnessCenter, tone = IconTones.Blue,
                 title = s("力量训练"),
@@ -144,7 +155,7 @@ internal fun DailyHealthSummaryCard(
                         com.qingji.app.ui.LocalAppSettings.current.unit
                     )
                 else s("无记录（不代表未执行）"),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             SummaryTile(
                 icon = Icons.Outlined.Bedtime, tone = IconTones.Purple,
@@ -156,7 +167,7 @@ internal fun DailyHealthSummaryCard(
                 sub = if (summary.sleepRecordCount > 0)
                     "${summary.sleepRecordCount}" + s(" 条记录（按起床日期归属）")
                 else s("无记录（不代表未执行）"),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
 
@@ -243,7 +254,9 @@ private fun SummaryTile(
         Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
+        // 副文案统一预留两行高：饮食宏量两行、其他一行时四格仍同高，
+        // 大字档换行也不截断（最多两行省略），不靠缩字号硬塞一行。
         Text(sub, fontSize = 10.sp, color = TextSecondary,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
