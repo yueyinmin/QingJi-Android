@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.ui.zIndex
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -449,7 +450,7 @@ fun AiChatScreen(
             listState = listState,
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().zIndex(0f),
             bottomPadding = bottomBarHeight + 12.dp,
             topPadding = ChatDimens.listTopPad(density.fontScale),
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
@@ -468,6 +469,7 @@ fun AiChatScreen(
         AiChatGradientMask(
             statusBarTop = statusBarTop,
             modifier = Modifier.align(Alignment.TopCenter)
+                .zIndex(1f)
         )
 
         // 头像浮在遮挡上居中，胶囊平时姓名、工作时动态；点头像换人物
@@ -477,6 +479,7 @@ fun AiChatScreen(
             statusLabel = if (state.isRunning) state.stageLabel ?: s("思考中…") else null,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .zIndex(2f)
                 .padding(top = 2.dp)
         )
 
@@ -485,6 +488,7 @@ fun AiChatScreen(
             onBack = onBack,
             onOpenSettings = { showMore = true },
             modifier = Modifier.align(Alignment.TopCenter)
+                .zIndex(3f)
         )
 
         Column(

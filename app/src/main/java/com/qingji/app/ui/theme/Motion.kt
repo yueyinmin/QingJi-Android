@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -131,28 +132,41 @@ object Motion {
 // ============================================================
 
 /**
- * 按下时轻微缩小到 95%。
+ * 按压反馈 A 版（2026-12-20 mulin 选定）：浅主题绿底 + 轻缩 1.5%。
  *
- * 以前按钮只有系统自带的涟漪（很多自定义 Box 按钮根本看不到涟漪），
- * 按下去没有任何反应，像点在一张图上。
- * 现在换成「轻微缩小 + 回弹」，和 Tab 图标的弹簧手感一致。
- *
- * 用法：把原来的 `.clickable { ... }` 换成 `.pressable { ... }`。
- * 注意这会去掉涟漪（indication = null），缩放本身就是反馈。
+ * 灰色方块根源是裸 clickable 的水波纹按矩形边界铺满、没按圆角裁。
+ * 这里 indication = null 不出水波纹，按压时在自身范围内叠一层浅绿
+ * （调用方先 clip 圆角时只在圆角内，没 clip 时按 12dp 圆角画），
+ * 同时轻缩到 98.5% 回弹。选中态靠底色/描边/对勾长期表达，
+ * 不靠按压灰块。禁用态无反馈。
  */
 fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val interaction = androidx.compose.runtime.remember {
         androidx.compose.foundation.interaction.MutableInteractionSource()
     }
     val pressed by interaction.collectIsPressedAsState()
+    val active = pressed && enabled
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.98f else 1f,
+        targetValue = if (active) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "pressScale"
     )
+    val overlayAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (active) 0.16f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "pressOverlay"
+    )
+    val overlay = QingJiGreen
     this.graphicsLayer {
         scaleX = scale
         scaleY = scale
+    }.drawBehind {
+        if (overlayAlpha > 0f) {
+            drawRoundRect(
+                color = overlay.copy(alpha = overlayAlpha),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+            )
+        }
     }.clickable(
         interactionSource = interaction,
         indication = null,
@@ -162,31 +176,18 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
 }
 
 /**
- * 无涟漪点击：保留点击行为，但去掉 Material 默认的灰色块状高亮。
- *
- * 用于设置项这类「点了要么进页面、要么只是选中」的行——用户反馈点击时
- * 灰块一闪很突兀；选中态本身由文字颜色 / 勾选图标 / 展开子项表达，不需要
- * 额外的矩形高亮。与 pressable 的区别：这里不缩放，纯去反馈。
+ * 行点击：与 pressable 同一套 A 版反馈（浅绿底 + 轻缩 1.5%）。
+ * 旧版纯去涟漪、点了没反应；名字保留不动几十处调用，行为统一。
  */
-fun Modifier.clickableNoRipple(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
-    this.clickable(
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        enabled = enabled,
-        onClick = onClick
-    )
-}
+fun Modifier.clickableNoRipple(enabled: Boolean = true, onClick: () -> Unit): Modifier =
+    this.pressable(enabled = enabled, onClick = onClick)
 
 /**
- * 柔和行点击：圆角裁剪 + 主题淡涟漪（LocalIndication 全局已换成极淡主题色）。
- *
- * 整行裸 clickable 的涟漪是无圆角的矩形，压在白卡上像一块「灰色选中卡片」，
- * 这是用户多次反馈的来源。Material 3 的成熟做法是 bounded ripple + 形状裁剪：
- * 涟漪只在圆角范围内扩散；选中/展开态再叠主题淡底（QingJiGreenLight）表达，
- * 不靠灰块。列表行、场次行这类整行可点的地方统一用这个，不要再裸 clickable。
+ * 柔和行点击：先按行形状裁圆角，再走 A 版按压（浅绿底 + 轻缩）。
+ * 整行裸 clickable 的涟漪是无圆角矩形，压在白卡上像灰色选中卡片。
  */
 fun Modifier.softRowClickable(
     shape: Shape = RoundedCornerShape(12.dp),
     enabled: Boolean = true,
     onClick: () -> Unit
-): Modifier = this.clip(shape).clickable(enabled = enabled, onClick = onClick)
+): Modifier = this.clip(shape).pressable(enabled = enabled, onClick = onClick)

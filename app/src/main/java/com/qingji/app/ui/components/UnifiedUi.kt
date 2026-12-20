@@ -1,7 +1,7 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.qingji.app.ui.theme.pressable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -147,7 +147,8 @@ fun SettingsRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clickable(enabled = enabled) { onClick() }
+            .clip(RoundedCornerShape(12.dp))
+            .pressable(enabled = enabled) { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -235,7 +236,7 @@ fun UsageStatCard(
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(tone.container)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.pressable { onClick() } else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
