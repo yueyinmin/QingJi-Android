@@ -186,6 +186,10 @@ fun AiChatScreen(
     // 入口，点麦克风发现没系统语音就自动切换，提示行带「以后不再提示」。
     val aiFallbackHintDismissed =
         LocalAppSettings.current.aiTranscribeFallbackHintDismissed
+    val voiceEngine = LocalAppSettings.current.voiceEngine
+    val voiceAutoSend = LocalAppSettings.current.voiceAutoSend
+    val ttsRate = LocalAppSettings.current.ttsRate
+    val ttsPitch = LocalAppSettings.current.ttsPitch
     var showAiFallbackHint by remember { mutableStateOf(false) }
     var aiFallbackPending by remember { mutableStateOf(false) }
     // 兜底：系统识别界面（ACTION_RECOGNIZE_SPEECH）在部分国产 ROM 上没有
@@ -204,7 +208,7 @@ fun AiChatScreen(
             voiceHint = null
             return
         }
-        if (LocalAppSettings.current.voiceEngine == "cloud" ||
+        if (voiceEngine == "cloud" ||
             AiTranscribeFallbackRules.shouldAutoTranscribe(
                 systemAvailable = SpeechRecognizer.isRecognitionAvailable(appContext),
                 allServicesFailed = false
@@ -224,7 +228,7 @@ fun AiChatScreen(
             onResult = { text ->
                 voiceHint = null
                 vm.onVoiceResult(text)
-                if (LocalAppSettings.current.voiceAutoSend && text.isNotBlank()) sendNow()
+                if (voiceAutoSend && text.isNotBlank()) vm.send()
             },
             onError = { error ->
                 voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
@@ -700,8 +704,7 @@ fun AiChatScreen(
                             .clickable {
                                 com.qingji.app.ui.components.NativeTts.speak(
                                     appContext, lastReply.text,
-                                    LocalAppSettings.current.ttsRate,
-                                    LocalAppSettings.current.ttsPitch
+                                    ttsRate, ttsPitch
                                 )
                             }
                     )

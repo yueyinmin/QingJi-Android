@@ -959,7 +959,7 @@ fun SettingsScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth().clickableNoRipple {
                         com.qingji.app.ui.components.NativeTts.speak(
-                            context, s("你好，我是轻记的语音播报"), settings.ttsRate, settings.ttsPitch)
+                            context, "你好，我是轻记的语音播报", settings.ttsRate, settings.ttsPitch)
                     }.padding(vertical = 10.dp)) {
                         Text(s("试听"), fontSize = 14.sp, color = QingJiGreenDark)
                     }
