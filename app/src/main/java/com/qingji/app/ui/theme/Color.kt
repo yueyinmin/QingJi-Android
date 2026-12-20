@@ -47,6 +47,14 @@ object QingJiThemeState {
     fun applyCustomBackground(active: Boolean) {
         customBackgroundActive = active
     }
+
+    /** 卡片不透明度 0.4..1（当前深浅模式那份）；没设背景图时不用。 */
+    var cardAlpha: Float by mutableStateOf(0.92f)
+        private set
+
+    fun applyCardAlpha(alpha: Float) {
+        cardAlpha = alpha.coerceIn(0.4f, 1f)
+    }
 }
 
 /** 浅色/深色两套原始色值，Theme.kt 也要用，所以是 internal 不是 private。 */
@@ -152,10 +160,10 @@ val ScreenBackground: Color
         palette.pageBackground
     }
 
-/** 卡片底色；有自定义背景时约 92% 不透明，图透一点、小字仍可读。 */
+/** 卡片底色；有自定义背景时按用户调的卡片不透明度透出背景图。 */
 val CardWhite: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surface.copy(alpha = 0.92f)
+        palette.surface.copy(alpha = QingJiThemeState.cardAlpha)
     } else {
         palette.surface
     }
@@ -176,14 +184,14 @@ val PageBackgroundTop: Color get() = palette.pageBackgroundTop
 /** 浮层卡片：弹窗、弹出菜单 */
 val SurfaceElevated: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceElevated.copy(alpha = 0.96f)
+        palette.surfaceElevated.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
     } else {
         palette.surfaceElevated
     }
 /** 次级容器：卡片内的分区、无效态底 */
 val SurfaceVariant: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceVariant.copy(alpha = 0.92f)
+        palette.surfaceVariant.copy(alpha = (QingJiThemeState.cardAlpha + 0f).coerceAtMost(1f))
     } else {
         palette.surfaceVariant
     }
@@ -192,28 +200,28 @@ val SurfaceSelected: Color get() = palette.surfaceSelected
 /** 输入框背景 */
 val SurfaceInput: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceInput.copy(alpha = 0.95f)
+        palette.surfaceInput.copy(alpha = (QingJiThemeState.cardAlpha + 0.03f).coerceAtMost(1f))
     } else {
         palette.surfaceInput
     }
 /** 底部导航背景 */
 val SurfaceNavigation: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceNavigation.copy(alpha = 0.92f)
+        palette.surfaceNavigation.copy(alpha = (QingJiThemeState.cardAlpha + 0f).coerceAtMost(1f))
     } else {
         palette.surfaceNavigation
     }
 /** 居中弹窗背景 */
 val SurfaceDialog: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceDialog.copy(alpha = 0.96f)
+        palette.surfaceDialog.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
     } else {
         palette.surfaceDialog
     }
 /** 底部弹层背景 */
 val SurfaceSheet: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceSheet.copy(alpha = 0.96f)
+        palette.surfaceSheet.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
     } else {
         palette.surfaceSheet
     }
@@ -242,16 +250,17 @@ val ProgressFillColor: Color get() = palette.progressFill
 val FocusColor: Color get() = palette.focusIndicator
 
 /** 顶部渐变：由当前主题色相生成，天青为蓝青，不再固定松绿 */
-// 有自定义背景时顶部渐变只留一层淡染色，不再整块盖住背景图上半截。
+// 有自定义背景时顶部渐变整层去掉：留 45%/30% 淡染色压在图上，
+ // 首页上半截会多一条和图无关的色带（2026-12-20 mulin 真机指出怪）。
 val GradientStart: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientStart.copy(alpha = 0.45f)
+        palette.gradientStart.copy(alpha = 0f)
     } else {
         palette.gradientStart
     }
 val GradientMiddle: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientMiddle.copy(alpha = 0.30f)
+        palette.gradientMiddle.copy(alpha = 0f)
     } else {
         palette.gradientMiddle
     }
@@ -267,7 +276,7 @@ val GradientEnd: Color
 /** 一级卡片（同 CardWhite，新命名供新组件使用） */
 val SurfacePrimary: Color get() = CardWhite
 /** 次级容器：与 SurfaceVariant 同源，跟随当前主题 */
-val SurfaceSecondary: Color get() = palette.surfaceVariant
+val SurfaceSecondary: Color get() = SurfaceVariant
 // SurfaceElevated / SurfaceInput / SurfaceSelected / TextTertiary 已由上方 Palette 版本定义，
 // 这里不再重复声明，避免出现两套「同名不同源」的颜色。
 /** 禁用文字 */

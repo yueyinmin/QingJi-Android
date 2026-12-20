@@ -213,6 +213,9 @@ object SettingsKeys {
     val BACKGROUND_DARK_FILE = stringPreferencesKey("background_dark_file")
     val BACKGROUND_MASK_LIGHT = intPreferencesKey("background_mask_light")
     val BACKGROUND_MASK_DARK = intPreferencesKey("background_mask_dark")
+    /** 卡片不透明度百分比浅/深各一份（默认 92，与原固定值一致）。 */
+    val BACKGROUND_CARD_LIGHT = intPreferencesKey("background_card_light")
+    val BACKGROUND_CARD_DARK = intPreferencesKey("background_card_dark")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -337,7 +340,10 @@ data class QingJiSettings(
     val backgroundDarkFile: String = "",
     /** 蒙版不透明度百分比 0..95，浅/深各一份。 */
     val backgroundMaskLight: Int = 58,
-    val backgroundMaskDark: Int = 78
+    val backgroundMaskDark: Int = 78,
+    /** 卡片不透明度百分比 40..100，浅/深各一份；只在设了背景图时生效。 */
+    val backgroundCardLight: Int = 92,
+    val backgroundCardDark: Int = 92
 ) {
     /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
     val quickActionVisibleIds: Set<String>
@@ -472,7 +478,11 @@ object SettingsStore {
                     backgroundMaskLight = (p[SettingsKeys.BACKGROUND_MASK_LIGHT] ?: 58)
                         .coerceIn(0, 95),
                     backgroundMaskDark = (p[SettingsKeys.BACKGROUND_MASK_DARK] ?: 78)
-                        .coerceIn(0, 95)
+                        .coerceIn(0, 95),
+                    backgroundCardLight = (p[SettingsKeys.BACKGROUND_CARD_LIGHT] ?: 92)
+                        .coerceIn(40, 100),
+                    backgroundCardDark = (p[SettingsKeys.BACKGROUND_CARD_DARK] ?: 92)
+                        .coerceIn(40, 100)
                 )
             }
 

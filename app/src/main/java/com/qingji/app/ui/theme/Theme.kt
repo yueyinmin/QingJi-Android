@@ -121,10 +121,16 @@ fun QingJiTheme(
     val settings by remember { SettingsStore.observe(context) }
         .collectAsState(initial = QingJiSettings())
     // 自定义背景：当前模式设了图，全屏页面底才透明、卡片才半透明。
-    remember(dark, settings.backgroundLightFile, settings.backgroundDarkFile) {
+    remember(
+        dark, settings.backgroundLightFile, settings.backgroundDarkFile,
+        settings.backgroundCardLight, settings.backgroundCardDark
+    ) {
         QingJiThemeState.applyCustomBackground(
             if (dark) settings.backgroundDarkFile.isNotBlank()
             else settings.backgroundLightFile.isNotBlank()
+        )
+        QingJiThemeState.applyCardAlpha(
+            (if (dark) settings.backgroundCardDark else settings.backgroundCardLight) / 100f
         )
     }
     val customFamily = remember(settings.customFontPath) {

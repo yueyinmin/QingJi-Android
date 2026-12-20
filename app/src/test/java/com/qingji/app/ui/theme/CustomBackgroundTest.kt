@@ -24,6 +24,7 @@ class CustomBackgroundTest {
 
     @After
     fun reset() {
+        QingJiThemeState.applyCardAlpha(0.92f)
         QingJiThemeState.applyCustomBackground(false)
         QingJiThemeState.apply(false)
         QingJiThemeState.applyAccent("green")
@@ -58,7 +59,26 @@ class CustomBackgroundTest {
         assertEquals(0.92f, CardWhite.alpha, 0.01f) // Color alpha 按 8 位量化
         // 局部芯片/未选中底不能跟着透明，否则选中态看不出来。
         assertEquals(1f, PageBackground.alpha, 0.001f)
-        assertTrue(GradientStart.alpha < 1f)
+        // 首页顶部渐变有背景时整层去掉，不再压一条色带在图上。
+        assertEquals(0f, GradientStart.alpha, 0.001f)
+        assertEquals(0f, GradientMiddle.alpha, 0.001f)
+        assertEquals(0f, GradientEnd.alpha, 0.001f)
+    }
+
+    @Test
+    fun `卡片不透明度可调且只在有背景时生效`() {
+        QingJiThemeState.apply(false)
+        QingJiThemeState.applyAccent("green")
+        QingJiThemeState.applyCardAlpha(0.6f)
+        QingJiThemeState.applyCustomBackground(false)
+        assertEquals(1f, CardWhite.alpha, 0.001f)
+        QingJiThemeState.applyCustomBackground(true)
+        assertEquals(0.6f, CardWhite.alpha, 0.01f)
+        assertEquals(0.6f, SurfaceVariant.alpha, 0.01f)
+        // 弹窗比卡片略实一点，但不超过不透明。
+        assertTrue(SurfaceDialog.alpha > CardWhite.alpha)
+        QingJiThemeState.applyCardAlpha(1f)
+        assertEquals(1f, SurfaceDialog.alpha, 0.001f)
     }
 
     @Test
@@ -71,11 +91,22 @@ class CustomBackgroundTest {
         assertTrue(store.contains("backgroundMaskLight: Int = 58"))
         assertTrue(store.contains("backgroundMaskDark: Int = 78"))
 
-        val page = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
-        assertTrue(page.contains("自定义背景"))
-        assertTrue(page.contains("浅色背景") && page.contains("深色背景"))
-        assertTrue(page.contains("浅色蒙版") && page.contains("深色蒙版"))
-        assertTrue(page.contains("BACKGROUND_DIR"))
+        // 卡片不透明度浅/深各一份，默认 92 与原固定值一致。
+        assertTrue(store.contains("background_card_light"))
+        assertTrue(store.contains("background_card_dark"))
+        assertTrue(store.contains("backgroundCardLight: Int = 92"))
+        assertTrue(store.contains("backgroundCardDark: Int = 92"))
+
+        // 单独页复刻参考视频：大标题、浅/深 tab、预览卡、双滑杆、双钮。
+        val page = source("com/qingji/app/ui/screen/settings/CustomBackgroundPage.kt")
+        listOf(
+            "浅色模式", "深色模式", "蒙版透明度", "卡片透明度",
+            "移除图片", "更换图片", "Preview Text", "BACKGROUND_DIR"
+        ).forEach { assertTrue("单独页缺 $it", page.contains(it)) }
+        // 主题页只留入口行，不再内嵌选图卡和滑杆。
+        val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
+        assertTrue(theme.contains("onOpenBackground"))
+        assertTrue(!theme.contains("BackgroundPickCard"))
 
         val layer = source("com/qingji/app/ui/components/CustomBackground.kt")
         assertTrue(layer.contains("CustomBackgroundLayer"))

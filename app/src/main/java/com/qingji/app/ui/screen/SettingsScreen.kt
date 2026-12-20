@@ -134,7 +134,7 @@ private enum class DialogKind {
     // 具体设置弹层
     PRIVACY, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
-    PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS
+    PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS, CUSTOM_BACKGROUND
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -258,6 +258,8 @@ fun SettingsScreen(
         if (dialog == DialogKind.PROGRESS_STYLE) dialog = DialogKind.CAT_MOTION
         // 快捷按钮显示是首页布局页的子页，系统返回先回首页布局页。
         else if (dialog == DialogKind.QUICK_ACTIONS) dialog = DialogKind.CAT_HOME_LAYOUT
+        // 自定义背景是主题与外观的子页，系统返回先回主题页。
+        else if (dialog == DialogKind.CUSTOM_BACKGROUND) dialog = DialogKind.CAT_THEME
         else if (dialog != null) dialog = null else expandedCategories = emptySet()
     }
 
@@ -414,9 +416,13 @@ fun SettingsScreen(
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"),
             s("字体大小") to listOf("字号", "大字", "字体", "系统字体"), s("水杯气泡量") to listOf("气泡", "水杯"),
-            s("自定义背景") to listOf("背景", "壁纸", "蒙版", "夜间", "纯黑", "oled", "OLED"))
-        themeItems.forEach { (t, kw) -> add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
-            EntryDest.Dlg(DialogKind.CAT_THEME))) }
+            s("自定义背景") to listOf("背景", "壁纸", "蒙版", "夜间", "纯黑", "oled", "OLED", "卡片透明度"))
+        themeItems.forEach { (t, kw) ->
+            // 自定义背景是单独页，搜索直达该页，不落主题页再找入口。
+            val dest = if (t == s("自定义背景")) DialogKind.CUSTOM_BACKGROUND else DialogKind.CAT_THEME
+            add(SettingIndexItem("theme_$t", s(t), kw + t + s(t), s("显示与交互"), s("主题与外观"),
+                EntryDest.Dlg(dest)))
+        }
         val homeItems = listOf(s("AI 分析按钮") to listOf("ai", "分析"), s("饮水卡") to listOf("喝水", "水杯"),
             s("悬浮快捷按钮") to listOf("悬浮", "快捷"),
             s("本周小结") to listOf("每周小结", "小结"),
@@ -585,12 +591,20 @@ fun SettingsScreen(
                 onSetBubbles = { vm.setWaterBubbles(it) },
                 onSetFont = { vm.setCustomFontPath(it) },
                 onSetFontScaleLevel = { vm.setFontScaleLevel(it) },
-                onSetBackground = { dark, file -> vm.setBackgroundFile(dark, file) },
-                onSetBackgroundMask = { dark, pct -> vm.setBackgroundMask(dark, pct) },
+                onOpenBackground = { dialog = DialogKind.CUSTOM_BACKGROUND },
                 onOpenIcon = { dialog = DialogKind.ICON },
                 onBack = { dialog = null },
                 useSheet = false // 改为页面内全屏，不再底部弹窗
             )
+
+            DialogKind.CUSTOM_BACKGROUND ->
+                com.qingji.app.ui.screen.settings.CustomBackgroundPage(
+                    settings = settings,
+                    onSetBackground = { dark, file -> vm.setBackgroundFile(dark, file) },
+                    onSetBackgroundMask = { dark, pct -> vm.setBackgroundMask(dark, pct) },
+                    onSetBackgroundCard = { dark, pct -> vm.setBackgroundCard(dark, pct) },
+                    onBack = { dialog = DialogKind.CAT_THEME }
+                )
 
             DialogKind.CAT_HOME_LAYOUT -> ToggleDetailPage(
                 title = s("首页布局"),

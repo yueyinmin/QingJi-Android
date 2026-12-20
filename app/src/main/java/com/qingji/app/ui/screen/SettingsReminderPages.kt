@@ -76,8 +76,7 @@ internal fun ThemeSettingsPage(
     onSetBubbles: (Int) -> Unit,
     onSetFont: (String) -> Unit,
     onSetFontScaleLevel: (Int) -> Unit = {},
-    onSetBackground: (Boolean, String) -> Unit = { _, _ -> },
-    onSetBackgroundMask: (Boolean, Int) -> Unit = { _, _ -> },
+    onOpenBackground: () -> Unit = {},
     onOpenIcon: () -> Unit,
     onBack: () -> Unit,
     useSheet: Boolean = false
@@ -154,48 +153,24 @@ internal fun ThemeSettingsPage(
 
         Spacer(Modifier.height(Dimens.Gap))
 
-        // ---------- 自定义背景（浅/深各一张 + 蒙版分别调） ----------
+        // ---------- 自定义背景：单独页（浅/深 tab + 预览 + 双滑杆） ----------
         DetailGroupTitle(s("自定义背景"))
         SectionCard {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    text = s("浅色、深色各一张，蒙版越浓背景越淡"),
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BackgroundPickCard(
-                        label = s("浅色背景"),
-                        fileName = settings.backgroundLightFile,
-                        dark = false,
-                        modifier = Modifier.weight(1f),
-                        onPicked = { onSetBackground(false, it) }
-                    )
-                    BackgroundPickCard(
-                        label = s("深色背景"),
-                        fileName = settings.backgroundDarkFile,
-                        dark = true,
-                        modifier = Modifier.weight(1f),
-                        onPicked = { onSetBackground(true, it) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenBackground() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s("自定义背景"), fontSize = 14.sp, color = TextPrimary)
+                    Text(
+                        text = s("浅色、深色各一张，蒙版越浓背景越淡"),
+                        fontSize = 12.sp, color = TextSecondary
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                BackgroundMaskSlider(
-                    label = s("浅色蒙版"),
-                    pct = settings.backgroundMaskLight,
-                    onCommit = { onSetBackgroundMask(false, it) }
-                )
-                BackgroundMaskSlider(
-                    label = s("深色蒙版"),
-                    pct = settings.backgroundMaskDark,
-                    onCommit = { onSetBackgroundMask(true, it) }
-                )
-                Text(
-                    text = s("背景图只存本机，不进备份"),
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
+                Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
             }
         }
 
@@ -588,122 +563,5 @@ private fun ReminderTimeSection(
                 quickPresets = quickPresets
             ) { h, m -> onTime(h, m) }
         }
-    }
-}
-
-/** 自定义背景选图卡：预览 + 更换/清除。图片走现有压缩链路存 backgrounds 目录。 */
-@Composable
-private fun BackgroundPickCard(
-    label: String,
-    fileName: String,
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    onPicked: (String) -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val saved = com.qingji.app.data.remote.ImageRecorder.saveCompressed(
-                    context, uri,
-                    com.qingji.app.ui.components.BACKGROUND_DIR,
-                    if (dark) "dark_" else "light_",
-                    1600, 82
-                )
-                if (saved != null) {
-                    // 换图删旧文件，不留孤儿；只删 backgrounds 目录里的相对名。
-                    val old = com.qingji.app.ui.components.backgroundFile(context, fileName)
-                    onPicked(java.io.File(saved).name)
-                    if (old != null && old.path != saved) {
-                        withContext(Dispatchers.IO) { runCatching { old.delete() } }
-                    }
-                } else {
-                    com.qingji.app.util.AppErrorLog.record(
-                        context, "自定义背景", "背景图保存失败", null
-                    )
-                    android.widget.Toast.makeText(
-                        context, com.qingji.app.ui.i18n.sNow("这张图没存上，换一张试试"),
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-    }
-    Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (dark) Color.Black else PageBackground)
-                .clickable { picker.launch("image/*") },
-            contentAlignment = Alignment.Center
-        ) {
-            val preview = remember(fileName) {
-                com.qingji.app.ui.components.backgroundFile(context, fileName)?.let { file ->
-                    runCatching {
-                        android.graphics.BitmapFactory.decodeFile(file.path)
-                            ?.asImageBitmap()
-                    }.getOrNull()
-                }
-            }
-            if (preview != null) {
-                androidx.compose.foundation.Image(
-                    bitmap = preview,
-                    contentDescription = label,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Text(
-                    text = if (dark) s("纯黑") else s("默认底色"),
-                    fontSize = 12.sp,
-                    color = if (dark) Color(0xFF8B968D) else TextSecondary
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-            Text(
-                text = s("更换"),
-                fontSize = 12.sp,
-                color = QingJiGreenDark,
-                modifier = Modifier.clickable { picker.launch("image/*") }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-            if (fileName.isNotBlank()) {
-                Text(
-                    text = s("清除"),
-                    fontSize = 12.sp,
-                    color = TextSecondary,
-                    modifier = Modifier.clickable {
-                        val old = com.qingji.app.ui.components.backgroundFile(context, fileName)
-                        onPicked("")
-                        scope.launch(Dispatchers.IO) { runCatching { old?.delete() } }
-                    }.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
-        }
-    }
-}
-
-/** 蒙版不透明度滑杆：拖动只改本地值，松手才落盘，避免每帧写 DataStore。 */
-@Composable
-private fun BackgroundMaskSlider(label: String, pct: Int, onCommit: (Int) -> Unit) {
-    var draft by remember(pct) { mutableStateOf(pct.toFloat()) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 13.sp, color = TextPrimary)
-        androidx.compose.material3.Slider(
-            value = draft,
-            onValueChange = { draft = it },
-            onValueChangeFinished = { onCommit(draft.toInt().coerceIn(0, 95)) },
-            valueRange = 0f..95f,
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-        )
-        Text("${draft.toInt()}%", fontSize = 12.sp, color = TextSecondary)
     }
 }

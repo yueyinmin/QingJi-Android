@@ -224,6 +224,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         pct.coerceIn(0, 95)
     )
 
+    /** 卡片不透明度百分比 40..100，浅/深各记一份。 */
+    fun setBackgroundCard(dark: Boolean, pct: Int) = put(
+        if (dark) SettingsKeys.BACKGROUND_CARD_DARK else SettingsKeys.BACKGROUND_CARD_LIGHT,
+        pct.coerceIn(40, 100)
+    )
+
     /** 首页每餐卡片是否显示营养素比例条 */
     fun setShowMealMacro(show: Boolean) = put(SettingsKeys.SHOW_MEAL_MACRO, show)
 
