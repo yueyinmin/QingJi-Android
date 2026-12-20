@@ -218,6 +218,13 @@ object SettingsKeys {
     val BACKGROUND_CARD_DARK = intPreferencesKey("background_card_dark")
     /** 全局毛玻璃开关（默认开）：关掉全 App 卡片/玻璃面板变实心。 */
     val BACKGROUND_GLASS = booleanPreferencesKey("background_glass")
+    /** 语音识别引擎：native=手机原生免Key / cloud=AI服务商转写耗额度。默认 native。 */
+    val VOICE_ENGINE = stringPreferencesKey("voice_engine")
+    /** 语音停顿自动发送（AI管家识别完直接发）。默认关。 */
+    val VOICE_AUTO_SEND = booleanPreferencesKey("voice_auto_send")
+    /** 手机原生TTS语速/音调百分比 50..200，默认100。 */
+    val TTS_RATE = intPreferencesKey("tts_rate")
+    val TTS_PITCH = intPreferencesKey("tts_pitch")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -347,7 +354,11 @@ data class QingJiSettings(
     val backgroundCardLight: Int = 92,
     val backgroundCardDark: Int = 92,
     /** 全局毛玻璃：开=卡片半透明透背景，关=卡片实心（弹窗始终不透）。 */
-    val backgroundGlass: Boolean = true
+    val backgroundGlass: Boolean = true,
+    val voiceEngine: String = "native",
+    val voiceAutoSend: Boolean = false,
+    val ttsRate: Int = 100,
+    val ttsPitch: Int = 100
 ) {
     /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
     val quickActionVisibleIds: Set<String>
@@ -487,7 +498,11 @@ object SettingsStore {
                         .coerceIn(40, 100),
                     backgroundCardDark = (p[SettingsKeys.BACKGROUND_CARD_DARK] ?: 92)
                         .coerceIn(40, 100),
-                    backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true
+                    backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true,
+                    voiceEngine = p[SettingsKeys.VOICE_ENGINE]?.takeIf { it == "cloud" } ?: "native",
+                    voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false,
+                    ttsRate = (p[SettingsKeys.TTS_RATE] ?: 100).coerceIn(50, 200),
+                    ttsPitch = (p[SettingsKeys.TTS_PITCH] ?: 100).coerceIn(50, 200)
                 )
             }
 

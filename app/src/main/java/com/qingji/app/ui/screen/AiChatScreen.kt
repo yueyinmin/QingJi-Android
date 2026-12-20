@@ -86,6 +86,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.AiChatViewModel
+import com.qingji.app.ui.viewmodel.ChatRole
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 
@@ -203,7 +204,8 @@ fun AiChatScreen(
             voiceHint = null
             return
         }
-        if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+        if (LocalAppSettings.current.voiceEngine == "cloud" ||
+            AiTranscribeFallbackRules.shouldAutoTranscribe(
                 systemAvailable = SpeechRecognizer.isRecognitionAvailable(appContext),
                 allServicesFailed = false
             )
@@ -222,6 +224,7 @@ fun AiChatScreen(
             onResult = { text ->
                 voiceHint = null
                 vm.onVoiceResult(text)
+                if (LocalAppSettings.current.voiceAutoSend && text.isNotBlank()) sendNow()
             },
             onError = { error ->
                 voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
@@ -686,6 +689,23 @@ fun AiChatScreen(
                     }
                 )
             }
+
+            state.persistedMessages.lastOrNull { it.role == ChatRole.ASSISTANT && it.text.isNotBlank() }
+                ?.takeIf { !state.isRunning }?.let { lastReply ->
+                    Text(
+                        text = "朗读上一条回复",
+                        fontSize = 12.sp, color = TextSecondary,
+                        modifier = Modifier
+                            .padding(horizontal = DockHorizontalMargin, vertical = 2.dp)
+                            .clickable {
+                                com.qingji.app.ui.components.NativeTts.speak(
+                                    appContext, lastReply.text,
+                                    LocalAppSettings.current.ttsRate,
+                                    LocalAppSettings.current.ttsPitch
+                                )
+                            }
+                    )
+                }
 
             state.queuedQuestions.forEachIndexed { index, queued ->
                 Text(
