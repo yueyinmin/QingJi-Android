@@ -41,14 +41,12 @@ import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewQuilt
-import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -82,7 +80,6 @@ import com.qingji.app.ui.screen.settings.ToggleItem
 import com.qingji.app.ui.screen.settings.ToggleDetailPage
 import com.qingji.app.ui.screen.settings.OptionItem
 import com.qingji.app.ui.screen.settings.OptionDetailPage
-import com.qingji.app.ui.screen.settings.NumberDetailPage
 import com.qingji.app.ui.screen.settings.InfoDetailPage
 import com.qingji.app.ui.screen.settings.DetailGroupTitle
 import com.qingji.app.ui.screen.settings.SettingIconBadge
@@ -133,13 +130,13 @@ private enum class DialogKind {
     // 显示与交互下的 4 个二级分类
     CAT_THEME, CAT_HOME_LAYOUT, CAT_NAVIGATION, CAT_MOTION,
     // 具体设置弹层
-    PRIVACY, MACRO, CUSTOM_KCAL, EXERCISE_PCT, WATER_GOAL, RECOGNITION, REMINDERS,
+    PRIVACY, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
     PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
-private enum class PageRoute { PROFILE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET, HEALTH_DATA }
+private enum class PageRoute { PROFILE, GOAL_CALORIE, FOOD_PREF, AI_CONFIG, BACKUP, WIDGET, HEALTH_DATA }
 
 /** 一级分类卡片定义——集中管理，避免多处维护重复列表。 */
 private data class CategoryDef(
@@ -182,6 +179,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenAiConfig: () -> Unit,
     onOpenProfile: () -> Unit,
+    /** 目标与热量统一页：饮食与健康四行合并成一行路标跳这里 */
+    onOpenGoalCalorie: () -> Unit = {},
     onOpenBackup: () -> Unit,
     onOpenFoodPreference: () -> Unit = {},
     onOpenWidget: () -> Unit = {},
@@ -194,7 +193,6 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by vm.settings.collectAsState()
-    val profile by vm.profile.collectAsState()
     val message by vm.message.collectAsState()
 
     var dialog by remember { mutableStateOf<DialogKind?>(null) }
@@ -265,6 +263,7 @@ fun SettingsScreen(
             is EntryDest.Dlg -> dialog = dest.kind
             is EntryDest.Page -> when (dest.route) {
                 PageRoute.PROFILE -> onOpenProfile()
+                PageRoute.GOAL_CALORIE -> onOpenGoalCalorie()
                 PageRoute.FOOD_PREF -> onOpenFoodPreference()
                 PageRoute.AI_CONFIG -> onOpenAiConfig()
                 PageRoute.BACKUP -> onOpenBackup()
@@ -304,14 +303,11 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.PRIVACY))
         ),
         DialogKind.CAT_HEALTH to listOf(
-            EntryRow(s("每日目标热量"), s("自动计算，或自己定一个数"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
-                EntryDest.Dlg(DialogKind.CUSTOM_KCAL)),
-            EntryRow(s("营养素分配"), s("蛋白 / 碳水 / 脂肪比例与目标克数"), Icons.Filled.PieChart, SettingsIconGreen,
-                EntryDest.Dlg(DialogKind.MACRO)),
-            EntryRow(s("运动消耗补偿"), s("运动消耗按多少比例加回额度"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
-                EntryDest.Dlg(DialogKind.EXERCISE_PCT)),
-            EntryRow(s("饮水目标"), s("首页水杯按这个目标灌满"), Icons.Filled.WaterDrop, SettingsIconBlueLight,
-                EntryDest.Dlg(DialogKind.WATER_GOAL)),
+            // 2026-12-20 入口整理：每日目标热量/营养素分配/运动消耗补偿/饮水目标
+            // 四行合并成一行路标，全部在「目标与热量」统一页改，设置里不再各改一半。
+            // 旧词搜索关键词在 searchIndex 里保留，搜「热量」等照样直达。
+            EntryRow(s("目标与热量"), s("目标体重、热量、饮水与补偿"), Icons.Filled.LocalFireDepartment, SettingsIconOrange,
+                EntryDest.Page(PageRoute.GOAL_CALORIE)),
             EntryRow(s("饮食偏好与忌口"), s("过敏原、忌口、菜系、烹饪时长"), Icons.Filled.DinnerDining, SettingsIconCoral,
                 EntryDest.Page(PageRoute.FOOD_PREF)),
             EntryRow(s("健康数据中心"), s("Health Connect 授权、同步与数据来源"), Icons.Filled.MonitorHeart, SettingsIconGreen,
@@ -367,6 +363,17 @@ fun SettingsScreen(
         }
         addRows(DialogKind.CAT_PERSONAL, s("个人与安全"))
         addRows(DialogKind.CAT_HEALTH, s("饮食与健康"))
+        // 目标与热量统一页：旧入口名全部保留为搜索词，搜到直达同一页
+        listOf(
+            s("每日目标热量") to listOf("热量", "自定义热量", "预算", "千卡"),
+            s("营养素分配") to listOf("营养素", "蛋白", "碳水", "脂肪", "比例"),
+            s("运动消耗补偿") to listOf("补偿", "运动消耗", "加回额度"),
+            s("饮水目标") to listOf("饮水", "喝水", "水杯"),
+            s("目标体重") to listOf("目标", "计划时长", "目标时长", "活动量", "减脂", "增肌")
+        ).forEach { (title, kw) ->
+            add(SettingIndexItem("goal_calorie_$title", title, kw + title,
+                s("饮食与健康"), s("目标与热量"), EntryDest.Page(PageRoute.GOAL_CALORIE)))
+        }
         addRows(DialogKind.CAT_GENERAL, s("通用设置"))
         addRows(DialogKind.CAT_DISPLAY, s("显示与交互"))
         addRows(DialogKind.CAT_AI_DATA, s("AI 与数据"))
@@ -892,51 +899,8 @@ fun SettingsScreen(
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 
-            DialogKind.CUSTOM_KCAL -> {
-                // 自动值与安全下限按当前档案实时算，与资料页保存同一口径；
-                // 自定义启用时档案里是自定义值，自动值不能拿档案冒充。
-                val latestWeightKg by vm.latestWeightKg.collectAsState()
-                val p = profile
-                val weightKg = latestWeightKg ?: p?.startWeight?.takeIf { it > 0 } ?: 70.0
-                val age = p?.birthday?.let {
-                    java.time.Period.between(it, com.qingji.app.domain.AppClock.today()).years
-                } ?: 25
-                val autoGoal = if (p != null) {
-                    com.qingji.app.domain.NutritionCalculator.computeAuto(
-                        gender = p.gender, age = age, heightCm = p.heightCm,
-                        currentWeightKg = weightKg, targetWeightKg = p.targetWeight,
-                        activityLevel = p.activityLevel, mode = settings.goalMode,
-                        planDays = settings.goalPlanDays
-                    ) ?: com.qingji.app.domain.NutritionCalculator.compute(
-                        p.gender, age, p.heightCm, weightKg, p.activityLevel, settings.goalMode
-                    )
-                } else null
-                CustomKcalGoalPage(
-                    autoKcal = autoGoal?.kcal ?: 2000,
-                    safetyFloorKcal = autoGoal?.let {
-                        com.qingji.app.domain.NutritionCalculator
-                            .safetyFloorKcalInt(p?.gender ?: "male", it.bmr)
-                    } ?: 1500,
-                    customKcal = settings.customKcalGoal,
-                    onSaveCustom = { vm.setCustomKcalGoal(it) },
-                    onClearCustom = { vm.clearCustomKcalGoal() },
-                    onBack = { dialog = null }, useSheet = false
-                )
-            }
 
-            DialogKind.MACRO -> MacroRatioPage(
-                proteinInit = settings.proteinPct, carbInit = settings.carbPct, fatInit = settings.fatPct,
-                fiberInit = profile?.fiberGoalG ?: 25, sodiumInit = profile?.sodiumGoalMg ?: 2000,
-                calciumInit = profile?.calciumGoalMg ?: 800,
-                onSave = { p, c, f -> vm.setMacroRatio(p, c, f) },
-                onSaveGoals = { fiber, sodium, calcium -> vm.setNutrientGoals(fiber, sodium, calcium) },
-                onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
-            )
 
-            DialogKind.EXERCISE_PCT -> ExercisePctDetailPage(
-                pct = settings.exerciseCompensationPct, onSelect = { vm.setExerciseCompensationPct(it) },
-                onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
-            )
 
             DialogKind.TIMEZONE -> OptionDetailPage(
                 title = s("记录时区"), subtitle = s("改这里会影响「今天」从几点开始算，跨时区出差时用得上"),
@@ -1026,12 +990,6 @@ fun SettingsScreen(
                 onBack = { dialog = DialogKind.UNIT_LIST }, useSheet = false
             )
 
-            DialogKind.WATER_GOAL -> NumberDetailPage(
-                title = s("饮水目标"), subtitle = s("首页水杯按这个目标灌满"), label = s("每天计划喝多少"),
-                initial = settings.waterGoalMl.toString(), suffix = "ml", hint = s("常见范围 1500～3000 毫升"),
-                onSave = { vm.setWaterGoal(it.toIntOrNull() ?: 2000) },
-                onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
-            )
 
             DialogKind.PRIVACY -> PrivacyPage(
                 onClearRecords = { vm.clearRecords() }, onFactoryReset = { vm.factoryReset() },

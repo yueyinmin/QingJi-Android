@@ -17,22 +17,20 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.qingji.app.domain.TimeFormat
-import com.qingji.app.domain.NutritionCalculator
 
 /**
  * ============================================================
  * 设置页的数据管家（M7）
  * ------------------------------------------------------------
  * 每一行设置背后都是「存进 DataStore → 界面立刻变」这一条路。
- * 这里额外做两件容易漏的事：
- * 1. 改营养素比例时，顺手把档案里的蛋白质/碳水/脂肪克数重算一遍
- *    （不然设置里改了比例，首页数字纹丝不动，用户会以为坏了）；
- * 2. 改提醒相关的任何一项，都把系统闹钟整体重排一次。
+ * 改提醒相关的任何一项，都把系统闹钟整体重排一次。
+ * 目标/热量/营养素/饮水/补偿不在这里改：2026-12-20 入口整理后
+ * 只在「目标与热量」统一页改（ProfileViewModel.saveGoalCalorie），
+ * 设置里只留一行路标，避免同一份预算多处各改一半。
  * ============================================================
  */
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
@@ -44,11 +42,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), QingJiSettings())
 
     val profile: StateFlow<UserProfile?> = repo.observeProfile()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /** 最近一次体重（公斤）：自定义热量页算自动值与安全下限用，与资料页同一口径。 */
-    val latestWeightKg: StateFlow<Double?> = repo.observeWeightLogs()
-        .map { logs -> logs.maxByOrNull { it.date }?.weightKg }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** 一次性操作的结果提示（保存成功、清除完成之类）。 */
@@ -101,181 +94,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             applyReminders()
             com.qingji.app.widget.WidgetRefresher.refresh(context)
         }
-    }
-
-    /** 饮水目标：设置和档案各存一份（首页读设置，小组件读档案）。 */
-    fun setWaterGoal(ml: Int) {
-        viewModelScope.launch {
-            val safe = ml.coerceIn(500, 6000)
-            SettingsStore.set(context, SettingsKeys.WATER_GOAL, safe)
-            profile.value?.let { repo.saveProfile(it.copy(waterGoalMl = safe)) }
-            // V3：widget 读 waterGoalMl，持久化成功后使设置缓存失效
-            com.qingji.app.widget.WidgetRefresher.refresh(context)
-            toast("饮水目标已改为 $safe ml")
-        }
-    }
-
-    /**
-     * 三大营养素比例。
-     * 克数按「热量 ÷ 每克热量」算：蛋白 4 千卡/g、碳水 4 千卡/g、脂肪 9 千卡/g。
-     * 比例之和不等于 100 时，界面会提示，但这里照存 —— 用户可能故意这么配。
-     */
-    fun setMacroRatio(proteinPct: Int, carbPct: Int, fatPct: Int) {
-        viewModelScope.launch {
-            val p = proteinPct.coerceIn(0, 100)
-            val c = carbPct.coerceIn(0, 100)
-            val f = fatPct.coerceIn(0, 100)
-            SettingsStore.set(context, SettingsKeys.PROTEIN_PCT, p)
-            SettingsStore.set(context, SettingsKeys.CARB_PCT, c)
-            SettingsStore.set(context, SettingsKeys.FAT_PCT, f)
-
-            val current = profile.value
-            if (current != null) {
-                val kcal = if (current.dailyKcalGoal > 0) current.dailyKcalGoal else 2000
-                repo.saveProfile(
-                    current.copy(
-                        proteinGoalG = NutritionCalculator.gramsFromKcal(
-                            kcal.toDouble(), p.toDouble(), NutritionCalculator.KCAL_PER_G_PROTEIN
-                        ),
-                        carbGoalG = NutritionCalculator.gramsFromKcal(
-                            kcal.toDouble(), c.toDouble(), NutritionCalculator.KCAL_PER_G_CARB
-                        ),
-                        fatGoalG = NutritionCalculator.gramsFromKcal(
-                            kcal.toDouble(), f.toDouble(), NutritionCalculator.KCAL_PER_G_FAT
-                        )
-                    )
-                )
-            }
-            toast("已按 $p% / $c% / $f% 重新计算每日目标")
-        }
-    }
-
-    /** v3.5.0：膳食纤维 / 钠 / 钙三个每日目标，存档案表（Room version 5 加的列）。 */
-    fun setNutrientGoals(fiberGoalG: Int, sodiumGoalMg: Int, calciumGoalMg: Int) {
-        viewModelScope.launch {
-            val current = profile.value ?: return@launch
-            repo.saveProfile(
-                current.copy(
-                    fiberGoalG = fiberGoalG.coerceIn(0, 200),
-                    sodiumGoalMg = sodiumGoalMg.coerceIn(0, 10000),
-                    calciumGoalMg = calciumGoalMg.coerceIn(0, 5000)
-                )
-            )
-            // V2.1阶段A：档案写入成功后刷新（纤维/钠/钙非今日剩余核心，仅刷新一次避免无意义全量）。
-            com.qingji.app.widget.WidgetRefresher.refresh(context,
-                setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
-            toast("膳食纤维 / 钠 / 钙目标已保存")
-        }
-    }
-
-    /**
-     * 自定义每日目标热量（2026-12-19 露露铭需求）：设置里定，首页不给点击入口。
-     * 值写 DataStore 标记 + 档案 dailyKcalGoal/三大营养素，首页预算、进展、
-     * 小组件、目标时长预计达成全读档案，口径一致。低于安全下限的柔和提醒
-     * 在界面保存前做，用户坚持照存，这里只做范围钳制防误填。
-     */
-    fun setCustomKcalGoal(kcal: Int) {
-        viewModelScope.launch {
-            try {
-                val safe = kcal.coerceIn(
-                    NutritionCalculator.CUSTOM_KCAL_MIN, NutritionCalculator.CUSTOM_KCAL_MAX
-                )
-                val current = repo.observeProfile().firstOrNull()
-                SettingsStore.set(context, SettingsKeys.CUSTOM_KCAL_GOAL, safe)
-                if (current != null) {
-                    val weight = repo.latestWeight()?.weightKg
-                        ?: current.startWeight.takeIf { it > 0 } ?: 70.0
-                    val age = current.birthday?.let {
-                        java.time.Period.between(it, AppClock.today()).years
-                    } ?: 25
-                    val stored = SettingsStore.observe(context).first()
-                    val auto = NutritionCalculator.computeAuto(
-                        gender = current.gender, age = age, heightCm = current.heightCm,
-                        currentWeightKg = weight, targetWeightKg = current.targetWeight,
-                        activityLevel = current.activityLevel, mode = stored.goalMode,
-                        planDays = stored.goalPlanDays
-                    ) ?: NutritionCalculator.compute(
-                        current.gender, age, current.heightCm, weight,
-                        current.activityLevel, stored.goalMode
-                    )
-                    val goal = NutritionCalculator.applyCustomKcal(
-                        auto, safe, weight, current.heightCm
-                    )
-                    repo.saveProfile(
-                        current.copy(
-                            dailyKcalGoal = goal.kcal,
-                            proteinGoalG = goal.proteinG,
-                            carbGoalG = goal.carbG,
-                            fatGoalG = goal.fatG
-                        )
-                    )
-                }
-                com.qingji.app.widget.WidgetRefresher.refresh(context)
-                toast("每日目标热量已设为 $safe 千卡")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                com.qingji.app.util.AppErrorLog.record("设置/自定义每日目标热量", e.message, e)
-                toast("保存失败，已记入错误日志")
-            }
-        }
-    }
-
-    /** 关自定义：清标记并按当前档案/模式/目标时长计划恢复自动预算。 */
-    fun clearCustomKcalGoal() {
-        viewModelScope.launch {
-            try {
-                val current = repo.observeProfile().firstOrNull()
-                SettingsStore.set(context, SettingsKeys.CUSTOM_KCAL_GOAL, 0)
-                if (current != null) {
-                    val weight = repo.latestWeight()?.weightKg
-                        ?: current.startWeight.takeIf { it > 0 } ?: 70.0
-                    val age = current.birthday?.let {
-                        java.time.Period.between(it, AppClock.today()).years
-                    } ?: 25
-                    val stored = SettingsStore.observe(context).first()
-                    val auto = NutritionCalculator.computeAuto(
-                        gender = current.gender, age = age, heightCm = current.heightCm,
-                        currentWeightKg = weight, targetWeightKg = current.targetWeight,
-                        activityLevel = current.activityLevel, mode = stored.goalMode,
-                        planDays = stored.goalPlanDays
-                    )
-                    if (auto != null) {
-                        repo.saveProfile(
-                            current.copy(
-                                dailyKcalGoal = auto.kcal,
-                                proteinGoalG = auto.proteinG,
-                                carbGoalG = auto.carbG,
-                                fatGoalG = auto.fatG
-                            )
-                        )
-                    }
-                }
-                com.qingji.app.widget.WidgetRefresher.refresh(context)
-                toast("已恢复自动计算的每日目标热量")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                com.qingji.app.util.AppErrorLog.record("设置/恢复自动目标热量", e.message, e)
-                toast("保存失败，已记入错误日志")
-            }
-        }
-    }
-
-    fun setExerciseCompensation(enabled: Boolean) {
-        put(SettingsKeys.EXERCISE_COMPENSATION, enabled)
-        // V3：补偿开关影响 widget 今日剩余
-        com.qingji.app.widget.WidgetRefresher.refresh(context)
-    }
-
-    /** 补偿比例 0-100；0 等于关闭。滑杆四段（0/25/50/75/100）。
-     *  2026-11-18：比例是唯一开关，选 0% 就等于关闭，同步写布尔键保持一致。 */
-    fun setExerciseCompensationPct(pct: Int) {
-        val v = pct.coerceIn(0, 100)
-        put(SettingsKeys.EXERCISE_COMPENSATION_PCT, v)
-        put(SettingsKeys.EXERCISE_COMPENSATION, v > 0)
-        // V3：补偿比例影响 widget 今日剩余（put 是异步协程，refresh 合并 250ms 已覆盖最终值）
-        com.qingji.app.widget.WidgetRefresher.refresh(context)
     }
 
     fun setDietPreference(text: String) = put(SettingsKeys.DIET_PREFERENCE, text)

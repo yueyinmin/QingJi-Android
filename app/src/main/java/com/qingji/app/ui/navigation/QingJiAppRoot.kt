@@ -79,6 +79,7 @@ import com.qingji.app.ui.screen.HomeScreen
 import com.qingji.app.ui.screen.MealDetailScreen
 import com.qingji.app.ui.screen.MineScreen
 import com.qingji.app.ui.screen.ProfileScreen
+import com.qingji.app.ui.screen.GoalCalorieScreen
 import com.qingji.app.ui.screen.ProgressScreen
 import com.qingji.app.ui.screen.SettingsScreen
 import com.qingji.app.ui.screen.record.AddRecordSheet
@@ -722,6 +723,7 @@ fun QingJiAppRoot(
                         MineScreen(
                             onOpenSettings = { navController.navigate(QingJiRoutes.Settings) },
                             onOpenProfile = { navController.navigate(QingJiRoutes.Profile) },
+                            onOpenGoalCalorie = { navController.navigate(QingJiRoutes.GoalCalorie) },
                             onOpenTrainingHistory = { navController.navigate(QingJiRoutes.TrainingHistory) },
                             onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) },
                             onOpenTrainingPlan = { navController.navigate(QingJiRoutes.TrainingPlan) },
@@ -752,6 +754,7 @@ fun QingJiAppRoot(
                             onOpenWidget = { navController.navigate(QingJiRoutes.WidgetSettings) },
                             onOpenAiConfig = { navController.navigate(QingJiRoutes.AiConfig) },
                             onOpenProfile = { navController.navigate(QingJiRoutes.Profile) },
+                            onOpenGoalCalorie = { navController.navigate(QingJiRoutes.GoalCalorie) },
                             onOpenBackup = { navController.navigate(QingJiRoutes.Backup) },
                             onOpenHealthData = { navController.navigate(QingJiRoutes.HealthDataCenter) },
                             privacyVm = diaryPrivacyVm
@@ -819,7 +822,13 @@ fun QingJiAppRoot(
                         AiConfigScreen(onBack = { navController.popBackStack() })
                     }
                     composable(QingJiRoutes.Profile) {
-                        ProfileScreen(onBack = { navController.popBackStack() })
+                        ProfileScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenGoalCalorie = { navController.navigate(QingJiRoutes.GoalCalorie) }
+                        )
+                    }
+                    composable(QingJiRoutes.GoalCalorie) {
+                        GoalCalorieScreen(onBack = { navController.popBackStack() })
                     }
                     composable(QingJiRoutes.ImageRecord) {
                         ImageRecordScreen(

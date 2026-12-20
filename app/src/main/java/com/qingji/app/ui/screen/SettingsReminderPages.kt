@@ -47,7 +47,6 @@ import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
@@ -548,78 +547,6 @@ private fun ReminderTimeSection(
                 initialMinute = minute,
                 quickPresets = quickPresets
             ) { h, m -> onTime(h, m) }
-        }
-    }
-}
-
-
-/**
- * 运动消耗补偿二级页（2026-11-12）：五档胶囊 + 机制说明。
- * 设备普遍高估运动消耗，全额加回容易越练越多吃；0% 等于关闭。
- */
-@Composable
-internal fun ExercisePctDetailPage(
-    pct: Int,
-    onSelect: (Int) -> Unit,
-    onBack: () -> Unit,
-    useSheet: Boolean = false
-) {
-    SettingsDetailScaffold(title = s("运动消耗补偿"), onBack = onBack, useSheet = useSheet) {
-        SectionCard {
-            Text(
-                text = s("运动消耗按比例加回当天饮食额度。运动设备和算法普遍高估消耗，") +
-                    s("全额加回容易越练越多吃，所以默认只补一半。"),
-                fontSize = 13.sp,
-                color = TextPrimary,
-                lineHeight = 21.sp
-            )
-            Spacer(Modifier.height(16.dp))
-            // 大字版：五档一行会把 50% 断成两行，特大字改 3+2 两行
-            val pctColumns = com.qingji.app.ui.components.adaptiveColumns(normal = 5, large = 5, huge = 3)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0, 25, 50, 75, 100).chunked(pctColumns).forEach { rowOptions ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowOptions.forEach { option ->
-                    val selected = pct == option
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) QingJiGreenLight else PageBackground)
-                            .clickable { onSelect(option) }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "$option%",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) QingJiGreenDark else TextPrimary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                repeat(pctColumns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
-            }
-            }
-            }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = s("0% 等于关闭；25% 和 75% 是折中档，选完立刻生效。"),
-                fontSize = 11.sp,
-                color = TextSecondary
-            )
-        }
-        Spacer(Modifier.height(Dimens.Gap))
-        SectionCard {
-            Text(
-                text = s("举例：今天运动消耗 500 千卡、补偿 50% → 当天预算加 250 千卡，") +
-                    s("首页的「预计热量缺口」会同步变大。"),
-                fontSize = 12.sp,
-                color = TextSecondary,
-                lineHeight = 18.sp
-            )
         }
     }
 }

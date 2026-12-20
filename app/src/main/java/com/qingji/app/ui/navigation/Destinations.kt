@@ -46,6 +46,8 @@ object QingJiRoutes {
     const val Weight = "weight"
     const val AiConfig = "ai_config"
     const val Profile = "profile"
+    /** 目标与热量统一页（2026-12-20 入口整理）：目标/算法/自定义/饮水/营养素/补偿只此一页。 */
+    const val GoalCalorie = "goal_calorie"
     const val ImageRecord = "image_record"
     /** 识别占位任务页：首页占位行点进，逐张确认候选。 */
     const val RecognitionTask = "recognition_task/{taskId}"
@@ -181,7 +183,7 @@ object QingJiRoutes {
 
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
-        Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile,
+        Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile, GoalCalorie,
         ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, Cycle,

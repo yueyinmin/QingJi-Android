@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -47,14 +46,12 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.QrCode
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +61,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,10 +70,7 @@ import com.qingji.app.data.prefs.QingJiSettings
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.Achievement
 import com.qingji.app.domain.AppClock
-import com.qingji.app.domain.NutritionCalculator
-import com.qingji.app.domain.WeightUnit
 import com.qingji.app.ui.components.GroupCard
-import com.qingji.app.ui.components.ChoiceRow
 import com.qingji.app.ui.components.GroupDivider
 import com.qingji.app.ui.components.GroupHeader
 import com.qingji.app.ui.components.IconTones
@@ -92,8 +85,6 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.MineViewModel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.Period
@@ -105,7 +96,8 @@ import com.qingji.app.ui.i18n.sNow
  * 我的（M6 增强完成）
  * ------------------------------------------------------------
  * 这一版补上了需求文档 M6 里原来「点了没反应」的三处：
- * 1. 我的目标：能改目标体重 / 活动量 / 减重模式，改完立刻重算热量预算；
+ * 1. 目标与热量：直达统一页（原我的目标弹窗只有目标体重/活动量/模式，
+ *    没有计划时长与自定义热量，2026-12-20 入口整理后删除弹窗）；
  * 2. 我的成就：13 枚徽章按真实数据解锁，规则在 domain/Achievements.kt；
  * 3. 调用统计卡：补上「本月 AI 调用」这个真数字（v3.2.5 起放在整页最下方）。
  * 另外头像支持选本地图，昵称读设置里填的。
@@ -115,6 +107,8 @@ import com.qingji.app.ui.i18n.sNow
 fun MineScreen(
     onOpenSettings: () -> Unit,
     onOpenProfile: () -> Unit,
+    /** 目标与热量统一页（原「我的目标」弹窗已删，直达完整页） */
+    onOpenGoalCalorie: () -> Unit = {},
     /** 训练中心 P0：训练记录全屏页 */
     onOpenTrainingHistory: () -> Unit = {},
     /** 训练中心 P0：直接开一次训练 */
@@ -145,11 +139,9 @@ fun MineScreen(
     val streakInfo by vm.streakInfo.collectAsState()
 
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
 
-    var showGoalDialog by remember { mutableStateOf(false) }
     var showAchievementDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -202,7 +194,7 @@ fun MineScreen(
                 "keep" -> s("保持计划")
                 else -> s("减脂计划")
             },
-            onOpenGoal = { showGoalDialog = true },
+            onOpenGoal = onOpenGoalCalorie,
             onOpenAchievements = { showAchievementDialog = true },
             unlockedCount = achievements.count { it.unlocked },
             totalCount = achievements.size
@@ -262,17 +254,6 @@ fun MineScreen(
         Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else 24.dp))
     }
 
-    if (showGoalDialog) {
-        GoalDialog(
-            profile = profile,
-            unit = settings.unit,
-            onSave = { targetWeightKg, activityLevel, mode ->
-                scope.launch { vm.saveGoal(targetWeightKg, activityLevel, mode) }
-                showGoalDialog = false
-            },
-            onDismiss = { showGoalDialog = false }
-        )
-    }
 
     if (showAchievementDialog) {
         AchievementDialog(
@@ -501,7 +482,7 @@ private fun DataGroup(
 ) {
     GroupCard {
         SettingsRow(
-            title = s("我的目标"),
+            title = s("目标与热量"),
             icon = Icons.Outlined.Flag,
             tone = IconTones.Orange,
             trailing = goalLabel,
@@ -548,125 +529,6 @@ private fun TrainingGroup(
         SettingsRow(s("个人最佳"), Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
     }
 }
-
-// ============================================================
-// 我的目标弹窗
-// ============================================================
-@Composable
-private fun GoalDialog(
-    profile: UserProfile?,
-    unit: String,
-    onSave: (Double, Int, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var targetText by remember {
-        mutableStateOf(
-            profile?.targetWeight?.takeIf { it > 0 }?.let { WeightUnit.format(it, unit) } ?: ""
-        )
-    }
-    var activity by remember { mutableStateOf(profile?.activityLevel ?: 2) }
-    var mode by remember { mutableStateOf(NutritionCalculator.MODE_LOSE) }
-    var error by remember { mutableStateOf("") }
-
-    // 目标模式跟着设置走：引导选了什么，这里就显示什么。
-    // 以前写死「减重」，用户在引导里选「增肌」后进这里一看是减重，
-    // 直接点保存就把目标覆盖回减重了。
-    val dialogContext = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        mode = com.qingji.app.domain.ProfileInputRules.normalizeMode(
-            com.qingji.app.data.prefs.SettingsStore.observe(dialogContext).first().goalMode
-        )
-    }
-
-    com.qingji.app.ui.components.AppBottomSheet(
-        title = s("我的目标"),
-        confirmText = s("保存并重算"),
-        closeOnConfirm = false,
-        onConfirm = {
-            val kg = WeightUnit.parseToKg(targetText, unit)
-            when {
-                kg == null -> error = sNow("目标体重填得不太对，检查一下数字")
-                // 和引导、个人资料页共用同一段合理范围（20~350kg）
-                kg !in com.qingji.app.domain.ProfileInputRules.WEIGHT_RANGE_KG ->
-                    error = sNow("目标体重超出合理范围了，检查一下数字")
-                else -> onSave(kg, activity, mode)
-            }
-        },
-        onDismiss = onDismiss
-    ) {
-        Column {
-                Text(
-                    text = s("目标体重（") + (WeightUnit.symbol(unit)) + "）",
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                )
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = targetText,
-                    onValueChange = { targetText = it; error = "" },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(14.dp))
-                Text(s("目标模式"), fontSize = 12.sp, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                ChoiceRow(
-                    // 语义统一成「显示文字 to 取值」，与「资料」页同一套
-                    options = listOf(
-                        s("减脂") to NutritionCalculator.MODE_LOSE,
-                        s("保持") to NutritionCalculator.MODE_KEEP,
-                        s("增肌") to NutritionCalculator.MODE_GAIN
-                    ),
-                    selected = mode,
-                    onSelect = { mode = it },
-                    // 原 OptionRow 的视觉参数：间距 6 / 圆角 8 / 内边距 9
-                    spacing = 6.dp,
-                    corner = 8.dp,
-                    verticalPadding = 9.dp
-                )
-
-                Spacer(Modifier.height(14.dp))
-                Text(s("活动量"), fontSize = 12.sp, color = TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                (1..4).forEach { level ->
-                    val selected = level == activity
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) QingJiGreenLight else PageBackground)
-                            .clickable { activity = level }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = NutritionCalculator.activityLabel(level),
-                            fontSize = 13.sp,
-                            color = if (selected) QingJiGreenDark else TextPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (selected) Text("✓", fontSize = 13.sp, color = QingJiGreen)
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-
-                if (error.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(error, fontSize = 12.sp, color = Color(0xFFE5544B))
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = s("保存后按新目标重算每日热量与三大营养素（公式：Mifflin-St Jeor）。"),
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
-        }
-    }
-}
-
 
 // ============================================================
 // 成就弹窗
