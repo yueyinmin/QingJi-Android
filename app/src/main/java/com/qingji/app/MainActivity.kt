@@ -172,6 +172,7 @@ class MainActivity : FragmentActivity() {
                     // 换成原生 TextButton 时修掉，这次移除门控、保留 TextButton。
                     // 崩溃仍会由 QingJiApp 的 crash logger 落盘，便于回传定位。
                     if (settings.onboardingDone) {
+                        com.qingji.app.ui.components.CrashRescueDialog()
                         val updateStore = remember { UpdateNoticeStore(context) }
                         var pendingUpdates by remember {
                             mutableStateOf(updateStore.pendingReleases(BuildConfig.VERSION_CODE))

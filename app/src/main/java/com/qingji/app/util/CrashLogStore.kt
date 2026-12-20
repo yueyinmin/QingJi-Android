@@ -31,6 +31,25 @@ object CrashLogStore {
         Log.e("QingJiCrash", text)
     }
 
+    /** 最新崩溃文件时间（毫秒），没有返回 null。 */
+    fun latestCrashAt(context: Context): Long? =
+        File(context.filesDir, "crash").listFiles()
+            ?.filter { it.name.startsWith("qingji-crash-") }
+            ?.maxOfOrNull { it.lastModified() }
+
+    /** 还没提醒过的崩溃时间；提醒过返回 null，避免每次打开都弹。 */
+    fun unseenCrashAt(context: Context): Long? {
+        val latest = latestCrashAt(context) ?: return null
+        val seen = context.getSharedPreferences("crash_rescue", Context.MODE_PRIVATE)
+            .getLong("seen_crash_at", 0L)
+        return if (latest > seen) latest else null
+    }
+
+    fun markCrashSeen(context: Context, crashAt: Long) {
+        context.getSharedPreferences("crash_rescue", Context.MODE_PRIVATE)
+            .edit().putLong("seen_crash_at", crashAt).apply()
+    }
+
     /**
      * 把文本存到 Download/QingJi（崩溃日志与错误日志导出共用）。
      * 返回值必须说实话：以前 MediaStore 插入失败也返回 true，界面说「已导出到
