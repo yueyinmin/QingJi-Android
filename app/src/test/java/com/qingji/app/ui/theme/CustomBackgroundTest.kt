@@ -60,8 +60,9 @@ class CustomBackgroundTest {
         // 局部芯片/未选中底不能跟着透明，否则选中态看不出来。
         assertEquals(1f, PageBackground.alpha, 0.001f)
         // 首页顶部渐变有背景时整层去掉，不再压一条色带在图上。
-        assertEquals(0f, GradientStart.alpha, 0.001f)
-        assertEquals(0f, GradientMiddle.alpha, 0.001f)
+        // 首页渐变 A 版：有背景图时留 32%→18%→透明，不一刀切全去掉。
+        assertEquals(0.32f, GradientStart.alpha, 0.01f)
+        assertEquals(0.18f, GradientMiddle.alpha, 0.01f)
         assertEquals(0f, GradientEnd.alpha, 0.001f)
     }
 

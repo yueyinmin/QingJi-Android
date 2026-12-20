@@ -56,20 +56,21 @@ fun AiChatGradientMask(
                 )
             )
             .background(
-                // 有自定义背景时主题渐变整层去掉（首页同口径），
-                // 改页面底色淡出，聊天滚到顶部仍被盖住、不压色带到图上。
+                // 短渐变、越往上逐渐变浓（2026-12-20 mulin 定）：只遮消息
+                // 滚到胶囊下方的分割线，不做长色带。有自定义背景时用页面
+                // 底色淡出，不压主题色带到图上；没图时用主题渐变同停靠点。
                 if (com.qingji.app.ui.theme.QingJiThemeState.customBackgroundActive) {
                     Brush.verticalGradient(
-                        0f to PageBackground.copy(alpha = 0.88f),
-                        0.5f to PageBackground.copy(alpha = 0.62f),
-                        0.82f to PageBackground.copy(alpha = 0.3f),
+                        0f to PageBackground.copy(alpha = 0.96f),
+                        0.45f to PageBackground.copy(alpha = 0.88f),
+                        0.75f to PageBackground.copy(alpha = 0.5f),
                         1f to PageBackground.copy(alpha = 0f)
                     )
                 } else {
                     Brush.verticalGradient(
                         0f to GradientStart,
-                        0.5f to GradientMiddle,
-                        0.82f to GradientEnd.copy(alpha = 0.35f),
+                        0.45f to GradientMiddle.copy(alpha = 0.92f),
+                        0.75f to GradientEnd.copy(alpha = 0.45f),
                         1f to PageBackground.copy(alpha = 0f)
                     )
                 }

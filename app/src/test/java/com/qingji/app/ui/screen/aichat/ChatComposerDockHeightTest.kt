@@ -63,4 +63,18 @@ class ChatComposerDockHeightTest {
         assertTrue(persona < circleBar)
         assertTrue(circleBar < bottomColumn)
     }
+
+    @Test
+    fun aiGradientMaskIsShortAndOnlyCoversDivider() {
+        // 短渐变只遮分割线、越往上逐渐变浓，不许回到 176dp 长渐变。
+        val design = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
+        )
+        assertTrue(design.contains("val MaskHeight = 132.dp"))
+        val topBar = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/AiChatTopBar.kt"
+        )
+        assertTrue(topBar.contains("0.45f to PageBackground.copy(alpha = 0.88f)"))
+        assertTrue(topBar.contains("0.75f to GradientEnd.copy(alpha = 0.45f)"))
+    }
 }

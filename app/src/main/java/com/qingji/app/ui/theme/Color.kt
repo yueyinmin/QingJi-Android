@@ -250,17 +250,18 @@ val ProgressFillColor: Color get() = palette.progressFill
 val FocusColor: Color get() = palette.focusIndicator
 
 /** 顶部渐变：由当前主题色相生成，天青为蓝青，不再固定松绿 */
-// 有自定义背景时顶部渐变整层去掉：留 45%/30% 淡染色压在图上，
- // 首页上半截会多一条和图无关的色带（2026-12-20 mulin 真机指出怪）。
+// 有自定义背景时渐变不一刀切去掉（2026-12-20 mulin 纠正全透明版）：
+// A 版留约七成浓度 32%→18%→透明，250dp 高不变，图与状态栏之间有过渡、
+// 不硬切；日历数字在滚动列里画在渐变上层，不被盖。
 val GradientStart: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientStart.copy(alpha = 0f)
+        palette.gradientStart.copy(alpha = 0.32f)
     } else {
         palette.gradientStart
     }
 val GradientMiddle: Color
     get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.gradientMiddle.copy(alpha = 0f)
+        palette.gradientMiddle.copy(alpha = 0.18f)
     } else {
         palette.gradientMiddle
     }

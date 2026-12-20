@@ -14,8 +14,12 @@ import com.qingji.app.ui.theme.QingJiGreenLight
  * 但颜色一律复用主题变量，不新造色板——换肤、深色模式都自动跟随。
  */
 object ChatDimens {
-    /** 渐变遮挡在状态栏以下的高度：头像浮层占上段，下段淡出盖住滚动内容 */
-    val MaskHeight = 176.dp
+    /**
+     * 渐变遮挡在状态栏以下的高度：只遮消息滚到头像胶囊下方的分割线，
+     * 不需要长渐变（2026-12-20 mulin 定）：132dp 到胶囊下沿附近淡完，
+     * 越往上逐渐变浓；头像胶囊与圆钮画在遮挡上层，不被盖。
+     */
+    val MaskHeight = 132.dp
 
     /** 消息列表顶部留白：让第一条消息从头像胶囊下方开始，滚上去再被遮挡盖住 */
     val ListTopPad = 158.dp
@@ -26,7 +30,7 @@ object ChatDimens {
      * 遮罩和列表顶距随字号一起拉长，淡出更缓；标准档数值不变。
      */
     fun maskHeight(fontScale: Float) =
-        MaskHeight + ((fontScale - 1f).coerceIn(0f, 0.3f) * 90f).dp
+        MaskHeight + ((fontScale - 1f).coerceIn(0f, 0.3f) * 45f).dp
 
     fun listTopPad(fontScale: Float) =
         ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 60f).dp
