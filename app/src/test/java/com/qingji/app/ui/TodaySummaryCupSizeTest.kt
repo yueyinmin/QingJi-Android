@@ -34,6 +34,16 @@ class TodaySummaryCupSizeTest {
     }
 
     @Test
+    fun `首页不再显示减脂绿色状态胶囊`() {
+        val card = cards.substringAfter("internal fun TodaySummaryCard(")
+            .substringBefore("internal fun NutrientColumn(")
+        // 2026-12-20 mulin 定删首页状态显示；目标模式设置与计算不在此卡
+        assertFalse(card.contains("goalMode"))
+        assertFalse(card.contains("s(\"减脂\")"))
+        assertTrue(card.contains("s(\"今日剩余\")"))
+    }
+
+    @Test
     fun `左侧间距收紧整卡变矮`() {
         val card = cards.substringAfter("internal fun TodaySummaryCard(")
             .substringBefore("internal fun NutrientColumn(")

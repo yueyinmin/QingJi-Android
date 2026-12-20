@@ -126,8 +126,6 @@ internal fun TodaySummaryCard(
     fastingDays: String = "1,2,3,4,5,6,7",
     /** 自由断食开始时刻（0 = 没有）；首页状态条三态要用 */
     fastingFreeStart: Long = 0L,
-    /** 目标状态（减脂/增肌/保持）：显示在「今日剩余」标题右侧 */
-    goalMode: String = "lose",
     onOpenFasting: () -> Unit = {},
     /**
      * QJ-HOME-UX-V2：点击卡片非交互区打开「今日数据」。
@@ -189,38 +187,18 @@ internal fun TodaySummaryCard(
         ) {
             // 左栏：热量 / 营养素；右栏：一根贯穿卡片的高水杯
             Column(modifier = Modifier.weight(1f)) {
-        // ---------- 标题行：今日剩余 ›  |  减脂胶囊 ----------
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = s("今日剩余"),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(text = "›", fontSize = 16.sp, color = TextSecondary)
-            }
-            // v1.0.7：目标状态（减脂/增肌/保持）胶囊，和标题同一行
+        // ---------- 标题行：今日剩余 › ----------
+        // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
+        // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = when (goalMode) {
-                    "gain" -> s("增肌")
-                    "keep" -> s("保持")
-                    else -> s("减脂")
-                },
-                fontSize = 11.sp,
-                color = QingJiGreenDark,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(QingJiGreenLight)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                text = s("今日剩余"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
             )
+            Spacer(Modifier.width(4.dp))
+            Text(text = "›", fontSize = 16.sp, color = TextSecondary)
         }
 
         Spacer(Modifier.height(6.dp))

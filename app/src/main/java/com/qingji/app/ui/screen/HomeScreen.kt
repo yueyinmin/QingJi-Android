@@ -288,7 +288,7 @@ fun HomeScreen(
             ) {
                 // 标题本身可点，点开日历下拉（可以跨年选）；翻周箭头退役了。
                 // maxLines + Ellipsis：屏幕窄到放不下时是日期显示「11月…」，
-                // 而不是让右边的「减脂」被挤成竖排。
+                // 而不是让右边的胶囊被挤成竖排。
                 Text(
                     text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
                     fontSize = 22.sp,
@@ -315,7 +315,7 @@ fun HomeScreen(
             val showBack = state.date != today
             // 「回到今天」只在真的能回的时候才占位。
             // 以前是一直渲染、只把 alpha 设为 0 —— 字看不见，但 70dp 的宽度还占着，
-            // 右边两个胶囊被它挤掉位置，「减脂」就被压成「减」「脂」两行了。
+            // 右边胶囊被它挤掉位置，就会被压成两行了。
             if (showBack) {
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -348,8 +348,7 @@ fun HomeScreen(
                     .background(MultiColor.StreakBackground)
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
-            // 目标状态（减脂/增肌/保持）：v1.0.7 挪进「今日剩余」卡标题右侧，
-            // 顶部只留连续天数，两个胶囊不再挤一行。
+            // 目标状态胶囊已于 2026-12-20 按 mulin 要求从首页删除，顶部只留连续天数。
         }
 
         Spacer(Modifier.height(12.dp))
@@ -373,7 +372,6 @@ fun HomeScreen(
             waterCupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(settings.waterCupStyle),
             exerciseCompensation = settings.exerciseCompensation,
             exerciseCompensationPct = settings.exerciseCompensationPct,
-            goalMode = settings.goalMode,
             onCupClick = { showCupMenu = true },
             fastingEnabled = settings.fastingEnabled,
             fastingPlanHours = settings.fastingPlanHours,
