@@ -58,6 +58,8 @@ import com.qingji.app.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * 自定义背景单独页（2026-12-20 mulin 给参考视频要求完全复刻）：
@@ -171,23 +173,36 @@ internal fun CustomBackgroundPage(
             )
         }
 
-        // 手机预览：两张卡叠放，选中在前，另一张错位露出右边和下边；
-        // 切 tab 时两卡交叉飞换位（参考视频的切换动画）。两卡全程不透明
+        // 手机预览（按参考视频动效布局）：两张卡叠放，选中在前居中，
+        // 另一张错位露出右边和下边；切 tab 约 520ms 对角交叉飞换位——
+        // 出卡向左上飞并缩小，入卡从右下进来，两卡全程不透明
         // （视频里飞行中也不透）：旧版后卡 alpha 压到 0.55、前卡淡入时
         // 半透明，后卡图片和 Preview Text 会从前卡透出来，和日记页
         // 双 Tab 半透明重叠残影是同一类问题；静止露边是设计，不是残影。
+        // 预览区固定高、卡居中偏上，滑杆按钮在下方、底部留白，同视频。
+        val switchProgress by animateFloatAsState(
+            targetValue = if (darkTab) 1f else 0f,
+            animationSpec = tween(520, easing = FastOutSlowInEasing),
+            label = "backgroundPreviewSwitch"
+        )
+        // q = 本次切换完成度（与方向无关）；sin(pi q) 是飞行弧线，
+        // 起止为 0、中段最大，出卡靠它冲到左上、入卡靠它沉到右下。
+        val q = if (darkTab) switchProgress else 1f - switchProgress
+        val arc = sin(PI * q).toFloat()
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .height(460.dp),
             contentAlignment = Alignment.Center
         ) {
             listOf(false, true).forEach { dark ->
-                val front by animateFloatAsState(
-                    targetValue = if (darkTab == dark) 1f else 0f,
-                    animationSpec = tween(420, easing = FastOutSlowInEasing),
-                    label = "backgroundPreview$dark"
-                )
+                val incoming = darkTab == dark
+                val offsetX = if (incoming) 22f * (1f - q) + 58f * arc
+                    else 22f * q - 88f * arc
+                val offsetY = if (incoming) 16f * (1f - q) + 52f * arc
+                    else 16f * q - 72f * arc
+                val cardScale = if (incoming) 0.96f + 0.04f * q - 0.06f * arc
+                    else 1f - 0.04f * q - 0.08f * arc
                 BackgroundPreviewCard(
                     dark = dark,
                     fileName = if (dark) settings.backgroundDarkFile
@@ -199,14 +214,13 @@ internal fun CustomBackgroundPage(
                     else if (dark) settings.backgroundCardDark
                     else settings.backgroundCardLight,
                     modifier = Modifier
-                        .zIndex(if (darkTab == dark) 2f else 1f)
-                        .offset(
-                            x = (22 * (1f - front)).dp,
-                            y = (16 * (1f - front)).dp
-                        )
+                        // 出卡飞行前半程在上层（同视频），过中点入卡盖上来，
+                        // 停稳入卡在前、出卡只露右下边。
+                        .zIndex(if (incoming) 1f + q else 2f - q)
+                        .offset(x = offsetX.dp, y = offsetY.dp)
                         .graphicsLayer {
-                            scaleX = 0.96f + 0.04f * front
-                            scaleY = 0.96f + 0.04f * front
+                            scaleX = cardScale
+                            scaleY = cardScale
                         }
                         .clickable { darkTab = dark }
                 )
@@ -274,7 +288,7 @@ internal fun CustomBackgroundPage(
             color = TextSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -309,7 +323,7 @@ private fun BackgroundPreviewCard(
         .copy(alpha = cardPct / 100f)
     Box(
         modifier = modifier
-            .width(238.dp)
+            .width(202.dp)
             .aspectRatio(0.46f)
             .clip(RoundedCornerShape(18.dp))
             .background(if (dark) Color.Black else Color(0xFFF3F3F6))

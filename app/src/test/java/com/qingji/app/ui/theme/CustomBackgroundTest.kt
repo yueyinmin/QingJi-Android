@@ -107,6 +107,10 @@ class CustomBackgroundTest {
         // 预览两卡全程不透明交叉换位（同参考视频）：半透明淡入会让后卡
         // 从前卡透出来，与日记页双 Tab 重叠残影同类，不许回来。
         assertTrue("预览卡不许半透明交叉", !page.contains("alpha = 0.55f"))
+        // 参考视频动效：对角交叉飞（sin 弧线）+ 约 520ms + 预览区固定高。
+        assertTrue("预览切换须对角弧线飞换位", page.contains("sin(PI * q)"))
+        assertTrue("预览切换时长约 520ms", page.contains("tween(520"))
+        assertTrue("预览区固定高居中偏上", page.contains(".height(460.dp)"))
         // 主题页只留入口行，不再内嵌选图卡和滑杆。
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
         assertTrue(theme.contains("onOpenBackground"))
