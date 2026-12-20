@@ -61,6 +61,8 @@ import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
 import com.qingji.app.ui.components.NudgeCard
+import com.qingji.app.ui.navigation.DockBottomMargin
+import com.qingji.app.ui.navigation.DockHorizontalMargin
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.PermissionRationaleDialog
@@ -491,9 +493,12 @@ fun AiChatScreen(
                 .zIndex(3f)
         )
 
+        // 底部功能区（提醒卡 / 快捷发送 / 输入栏）层级在渐变遮挡之上：
+        // 渐变只盖滚动的消息内容，不盖功能按钮。
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .zIndex(4f)
                 .fillMaxWidth()
                 .padding(bottom = imeExtra)
                 .onSizeChanged { bottomBarHeight = with(density) { it.height.toDp() } }
@@ -679,7 +684,15 @@ fun AiChatScreen(
                 isRunning = state.isRunning,
                 onSend = { sendNow() },
                 onCancel = { vm.cancel() },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                // 与首页底部导航栏同位置：左右 16dp、距导航栏 22dp
+                // （高度在 ChatComposer 内同 dockHeightFor）；
+                // 键盘弹起时贴键盘只留 8dp，不悬空一截。
+                modifier = Modifier.padding(
+                    start = DockHorizontalMargin,
+                    end = DockHorizontalMargin,
+                    top = 8.dp,
+                    bottom = if (imeExtra > 0.dp) 8.dp else DockBottomMargin
+                )
             )
 
             state.error?.let { error ->

@@ -106,6 +106,13 @@ private fun dockPillContent(): Color =
 private val DockHeight = 62.dp
 
 /**
+ * 悬浮 Dock 距导航栏 / 屏幕左右的边距。AI 管家输入栏复用同一组数值
+ * （见 AiChatScreen），保证两处底栏同高、同位置，不各写一份漂移。
+ */
+internal val DockBottomMargin = 22.dp
+internal val DockHorizontalMargin = 16.dp
+
+/**
  * 底栏左右留白 / 「记一笔」宽度 / 间距：常规一套、窄屏一套。
  * 工单要求「窄屏优先减少胶囊内边距和导航间距，其次适当压缩记一笔宽度」，
  * 所以 <360dp 时先收留白 10→6dp、间距 8→6dp，再把按钮 116→104dp，
@@ -314,7 +321,7 @@ fun QingJiFloatingDockShell(content: @Composable () -> Unit) {
                 .navigationBarsPadding()
                 // v8：主人反馈「底栏太低」，整条 Dock 上提 10dp。
                 // 四个一级页的页尾让位同步 106→116dp（首页 / 我的 / 进展 / 日记两个 Tab）。
-                .padding(start = 16.dp, end = 16.dp, bottom = 22.dp)
+                .padding(start = DockHorizontalMargin, end = DockHorizontalMargin, bottom = DockBottomMargin)
                 .fillMaxWidth()
                 // v9：阴影 6→4dp，白条更轻，不再像一块压在页面上的方牌。
                 .shadow(elevation = 4.dp, shape = RoundedCornerShape(31.dp))

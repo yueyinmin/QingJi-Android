@@ -45,6 +45,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.navigation.dockHeightFor
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
@@ -108,10 +109,20 @@ fun ChatComposer(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow
         )
+        // 单行高度与首页底部导航栏一致（同一 dockHeightFor，含大字档长高）；
+        // 以前固定 56dp 又贴底 8dp，比底栏矮一截还低一截。
+        val composerMinHeight = dockHeightFor(density.fontScale)
+        // 单行时文字按行高在容器里上下居中，展开时顶部留小边距
+        val singleLineTextPad =
+            ((composerMinHeight - 22.dp * density.fontScale) / 2).coerceAtLeast(14.dp)
+        val buttonBottomPad =
+            ((composerMinHeight - ChatDimens.ActionSize) / 2).coerceAtLeast(8.dp)
         // 展开时文字整宽（只留小边距），底部让出按钮行；单行时左右让给按钮
         val textStartPad by animateDpAsState(if (expanded) 14.dp else 52.dp, animSpec, label = "composer-start")
         val textEndPad by animateDpAsState(if (expanded) 14.dp else 92.dp, animSpec, label = "composer-end")
-        val textBottomPad by animateDpAsState(if (expanded) 52.dp else 14.dp, animSpec, label = "composer-bottom")
+        val textBottomPad by animateDpAsState(
+            if (expanded) 52.dp else singleLineTextPad, animSpec, label = "composer-bottom"
+        )
 
         Column(
             modifier = Modifier
@@ -165,11 +176,11 @@ fun ChatComposer(
                     onValueChange = onInputChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp)
+                        .heightIn(min = composerMinHeight)
                         .padding(
                             start = textStartPad,
                             end = textEndPad,
-                            top = 16.dp,
+                            top = if (expanded) 16.dp else singleLineTextPad,
                             bottom = textBottomPad
                         ),
                     textStyle = textStyle,
@@ -202,14 +213,14 @@ fun ChatComposer(
                     onClick = onPickImage,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 8.dp, bottom = 8.dp)
+                        .padding(start = 8.dp, bottom = buttonBottomPad)
                 )
 
                 // 语音 + 发送：始终锚右下
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 8.dp, bottom = 8.dp),
+                        .padding(end = 8.dp, bottom = buttonBottomPad),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ComposerIconButton(
