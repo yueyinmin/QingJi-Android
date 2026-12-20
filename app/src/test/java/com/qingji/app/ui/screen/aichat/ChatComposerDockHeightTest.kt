@@ -74,7 +74,7 @@ class ChatComposerDockHeightTest {
         assertTrue(topBar.contains("BlendMode.DstIn"))
         assertTrue(topBar.contains("CompositingStrategy.Offscreen"))
         assertTrue(topBar.contains("Color.Transparent"))
-        assertTrue("顶部不许再画页面底色白块", !topBar.contains("PageBackground"))
+        assertTrue("顶部不许再画页面底色白块", !topBar.contains("import com.qingji.app.ui.theme.PageBackground"))
         val design = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
         )

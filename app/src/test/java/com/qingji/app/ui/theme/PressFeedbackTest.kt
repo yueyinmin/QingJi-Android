@@ -38,14 +38,16 @@ class PressFeedbackTest {
     }
 
     @Test
-    fun `AI气泡在渐变遮罩和头像下层`() {
+    fun `AI气泡在头像下层顶部无白色遮罩`() {
         val screen = source("com/qingji/app/ui/screen/AiChatScreen.kt")
         assertTrue(screen.contains("zIndex(0f)"))
-        assertTrue(screen.contains("zIndex(1f)"))
+        assertTrue(!screen.contains("AiChatGradientMask"))
+        assertTrue(screen.contains("aiChatMessageTopFade"))
         assertTrue(screen.contains("zIndex(2f)"))
-        // 大字档遮罩与列表顶距随字号拉长，头像缩小阈值能触发。
+        // 大字档顶部淡出区间与列表顶距随字号拉长，头像缩小阈值能触发。
         val design = source("com/qingji/app/ui/screen/aichat/ChatDesign.kt")
-        assertTrue(design.contains("fun maskHeight(fontScale: Float)"))
+        assertTrue(design.contains("fun topFadeStart(fontScale: Float)"))
+        assertTrue(design.contains("fun topFadeEnd(fontScale: Float)"))
         assertTrue(design.contains("fun listTopPad(fontScale: Float)"))
         val persona = source("com/qingji/app/ui/screen/aichat/PersonaUi.kt")
         assertTrue(persona.contains("fontScale >= 1.29f"))
