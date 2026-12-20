@@ -74,6 +74,7 @@ internal fun CustomBackgroundPage(
     onSetBackground: (Boolean, String) -> Unit,
     onSetBackgroundMask: (Boolean, Int) -> Unit,
     onSetBackgroundCard: (Boolean, Int) -> Unit,
+    onSetBackgroundGlass: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -210,7 +211,8 @@ internal fun CustomBackgroundPage(
                     maskPct = if (darkTab == dark) maskDraft.toInt()
                     else if (dark) settings.backgroundMaskDark
                     else settings.backgroundMaskLight,
-                    cardPct = if (darkTab == dark) cardDraft.toInt()
+                    cardPct = if (!settings.backgroundGlass) 100
+                    else if (darkTab == dark) cardDraft.toInt()
                     else if (dark) settings.backgroundCardDark
                     else settings.backgroundCardLight,
                     modifier = Modifier
@@ -241,6 +243,15 @@ internal fun CustomBackgroundPage(
             onChange = { cardDraft = it },
             onCommit = { onSetBackgroundCard(darkTab, it) }
         )
+        // 全局毛玻璃开关：关掉全 App 卡片/玻璃面板变实心（弹窗本来就不透）。
+        SettingsCard {
+            SwitchRow(
+                title = s("全局毛玻璃"),
+                subtitle = s("关掉后卡片变实心"),
+                checked = settings.backgroundGlass,
+                onCheckedChange = onSetBackgroundGlass
+            )
+        }
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),

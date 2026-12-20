@@ -216,6 +216,8 @@ object SettingsKeys {
     /** 卡片不透明度百分比浅/深各一份（默认 92，与原固定值一致）。 */
     val BACKGROUND_CARD_LIGHT = intPreferencesKey("background_card_light")
     val BACKGROUND_CARD_DARK = intPreferencesKey("background_card_dark")
+    /** 全局毛玻璃开关（默认开）：关掉全 App 卡片/玻璃面板变实心。 */
+    val BACKGROUND_GLASS = booleanPreferencesKey("background_glass")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -343,7 +345,9 @@ data class QingJiSettings(
     val backgroundMaskDark: Int = 78,
     /** 卡片不透明度百分比 40..100，浅/深各一份；没设背景图也生效，弹窗/抽屉始终不透明。 */
     val backgroundCardLight: Int = 92,
-    val backgroundCardDark: Int = 92
+    val backgroundCardDark: Int = 92,
+    /** 全局毛玻璃：开=卡片半透明透背景，关=卡片实心（弹窗始终不透）。 */
+    val backgroundGlass: Boolean = true
 ) {
     /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
     val quickActionVisibleIds: Set<String>
@@ -482,7 +486,8 @@ object SettingsStore {
                     backgroundCardLight = (p[SettingsKeys.BACKGROUND_CARD_LIGHT] ?: 92)
                         .coerceIn(40, 100),
                     backgroundCardDark = (p[SettingsKeys.BACKGROUND_CARD_DARK] ?: 92)
-                        .coerceIn(40, 100)
+                        .coerceIn(40, 100),
+                    backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true
                 )
             }
 

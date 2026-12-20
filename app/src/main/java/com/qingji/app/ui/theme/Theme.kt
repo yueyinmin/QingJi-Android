@@ -123,14 +123,19 @@ fun QingJiTheme(
     // 自定义背景：当前模式设了图，全屏页面底才透明、卡片才半透明。
     remember(
         dark, settings.backgroundLightFile, settings.backgroundDarkFile,
-        settings.backgroundCardLight, settings.backgroundCardDark
+        settings.backgroundCardLight, settings.backgroundCardDark, settings.backgroundGlass
     ) {
         QingJiThemeState.applyCustomBackground(
             if (dark) settings.backgroundDarkFile.isNotBlank()
             else settings.backgroundLightFile.isNotBlank()
         )
+        // 全局毛玻璃关掉时卡片实心（透明度数值保留，重新打开恢复）。
         QingJiThemeState.applyCardAlpha(
-            (if (dark) settings.backgroundCardDark else settings.backgroundCardLight) / 100f
+            if (settings.backgroundGlass) {
+                (if (dark) settings.backgroundCardDark else settings.backgroundCardLight) / 100f
+            } else {
+                1f
+            }
         )
     }
     val customFamily = remember(settings.customFontPath) {

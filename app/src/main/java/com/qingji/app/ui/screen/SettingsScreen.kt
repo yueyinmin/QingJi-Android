@@ -603,6 +603,7 @@ fun SettingsScreen(
                     onSetBackground = { dark, file -> vm.setBackgroundFile(dark, file) },
                     onSetBackgroundMask = { dark, pct -> vm.setBackgroundMask(dark, pct) },
                     onSetBackgroundCard = { dark, pct -> vm.setBackgroundCard(dark, pct) },
+                    onSetBackgroundGlass = { vm.setBackgroundGlass(it) },
                     onBack = { dialog = DialogKind.CAT_THEME }
                 )
 

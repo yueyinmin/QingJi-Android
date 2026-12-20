@@ -106,6 +106,9 @@ class CustomBackgroundTest {
         assertTrue(store.contains("background_card_light"))
         assertTrue(store.contains("background_card_dark"))
         assertTrue(store.contains("backgroundCardLight: Int = 92"))
+        // 全局毛玻璃开关默认开，自定义背景页有开关行。
+        assertTrue(store.contains("background_glass"))
+        assertTrue(store.contains("backgroundGlass: Boolean = true"))
         assertTrue(store.contains("backgroundCardDark: Int = 92"))
 
         // 单独页复刻参考视频：大标题、浅/深 tab、预览卡、双滑杆、双钮。
@@ -121,6 +124,7 @@ class CustomBackgroundTest {
         assertTrue("预览切换须对角弧线飞换位", page.contains("sin(PI * q)"))
         assertTrue("预览切换时长约 520ms", page.contains("tween(520"))
         assertTrue("预览区固定高居中偏上", page.contains(".height(460.dp)"))
+        assertTrue("自定义背景页须有全局毛玻璃开关", page.contains("全局毛玻璃"))
         // 主题页只留入口行，不再内嵌选图卡和滑杆。
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
         assertTrue(theme.contains("onOpenBackground"))

@@ -230,6 +230,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         pct.coerceIn(40, 100)
     )
 
+    /** 全局毛玻璃开关：关掉卡片/玻璃面板变实心，卡片透明度数值保留。 */
+    fun setBackgroundGlass(enabled: Boolean) = put(SettingsKeys.BACKGROUND_GLASS, enabled)
+
     /** 首页每餐卡片是否显示营养素比例条 */
     fun setShowMealMacro(show: Boolean) = put(SettingsKeys.SHOW_MEAL_MACRO, show)
 
