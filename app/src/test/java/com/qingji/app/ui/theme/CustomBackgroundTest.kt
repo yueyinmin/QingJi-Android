@@ -104,6 +104,9 @@ class CustomBackgroundTest {
             "浅色模式", "深色模式", "蒙版透明度", "卡片透明度",
             "移除图片", "更换图片", "Preview Text", "BACKGROUND_DIR"
         ).forEach { assertTrue("单独页缺 $it", page.contains(it)) }
+        // 预览两卡全程不透明交叉换位（同参考视频）：半透明淡入会让后卡
+        // 从前卡透出来，与日记页双 Tab 重叠残影同类，不许回来。
+        assertTrue("预览卡不许半透明交叉", !page.contains("alpha = 0.55f"))
         // 主题页只留入口行，不再内嵌选图卡和滑杆。
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
         assertTrue(theme.contains("onOpenBackground"))

@@ -172,7 +172,10 @@ internal fun CustomBackgroundPage(
         }
 
         // 手机预览：两张卡叠放，选中在前，另一张错位露出右边和下边；
-        // 切 tab 时两卡交叉飞换位（参考视频的切换动画）。
+        // 切 tab 时两卡交叉飞换位（参考视频的切换动画）。两卡全程不透明
+        // （视频里飞行中也不透）：旧版后卡 alpha 压到 0.55、前卡淡入时
+        // 半透明，后卡图片和 Preview Text 会从前卡透出来，和日记页
+        // 双 Tab 半透明重叠残影是同一类问题；静止露边是设计，不是残影。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -204,7 +207,6 @@ internal fun CustomBackgroundPage(
                         .graphicsLayer {
                             scaleX = 0.96f + 0.04f * front
                             scaleY = 0.96f + 0.04f * front
-                            alpha = 0.55f + 0.45f * front
                         }
                         .clickable { darkTab = dark }
                 )
