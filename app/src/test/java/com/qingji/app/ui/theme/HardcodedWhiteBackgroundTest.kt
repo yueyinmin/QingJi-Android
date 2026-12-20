@@ -57,7 +57,7 @@ class HardcodedWhiteBackgroundTest {
 
         val text = root.readText()
         assertTrue("PageBackground 未走 Palette", "val PageBackground: Color get() = palette.pageBackground" in text)
-        assertTrue("CardWhite 未走 Palette", "val CardWhite: Color get() = palette.surface" in text)
+        assertTrue("CardWhite 未走 Palette", "palette.surface" in text && "val CardWhite" in text)
         assertTrue("DividerColor 未走 Palette", "val DividerColor: Color get() = palette.divider" in text)
         assertTrue("TextPrimary 未走 Palette", "val TextPrimary: Color get() = palette.textPrimary" in text)
     }

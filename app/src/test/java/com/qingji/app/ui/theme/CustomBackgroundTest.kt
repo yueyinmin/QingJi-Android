@@ -55,7 +55,7 @@ class CustomBackgroundTest {
 
         QingJiThemeState.applyCustomBackground(true)
         assertEquals(0f, ScreenBackground.alpha, 0.001f)
-        assertEquals(0.92f, CardWhite.alpha, 0.001f)
+        assertEquals(0.92f, CardWhite.alpha, 0.01f) // Color alpha 按 8 位量化
         // 局部芯片/未选中底不能跟着透明，否则选中态看不出来。
         assertEquals(1f, PageBackground.alpha, 0.001f)
         assertTrue(GradientStart.alpha < 1f)
@@ -93,7 +93,9 @@ class CustomBackgroundTest {
         root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
             val text = file.readText()
             screenCount += text.split("background(ScreenBackground)").size - 1
-            // fillMaxSize 直接铺 PageBackground 会把背景图整块盖住，不许回来。
+            // fillMaxSize 直接铺 PageBackground 会把背景图整块盖住，不许回来；
+            // 背景层本身铺 PageBackground 作底色是例外（图就画在它上面）。
+            if (file.name == "CustomBackground.kt") return@forEach
             assertTrue(
                 "${file.name} 全屏底仍用 PageBackground",
                 !text.contains("fillMaxSize().background(PageBackground)") &&
