@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -419,20 +420,44 @@ fun AiChatScreen(
         if (last >= 0) runCatching { listState.animateScrollToItem(last) }
     }
 
-    // 键盘弹出：保证最新一条可见（工单 4.4）
     val imeVisible = WindowInsets.ime
         .asPaddingValues()
         .calculateBottomPadding() > 0.dp
-    LaunchedEffect(imeVisible) {
-        if (imeVisible && latestIndex >= 0) {
-            runCatching { listState.scrollToItem(latestIndex) }
-        }
-    }
 
     // 只补「IME 比导航栏多出来的那部分」，避免和宿主 Scaffold 的底部内边距叠加
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeExtra = if (imeBottom > navBottom) imeBottom - navBottom else 0.dp
+
+    // 键盘弹起/收起时内容自然跟随（2026-12-20 mulin 录屏）：以前只有输入栏
+    // 随 imeExtra 上浮，消息列表的底部留白没带 imeExtra、只在键盘刚弹出时
+    // 跳滚一次，气泡和快捷胶囊就被输入栏和键盘盖住透叠。现在列表底部留白
+    // 带 imeExtra 逐帧长高（见下方 bottomPadding），键盘动画每一帧 imeExtra
+    // 都变；弹起前本来贴着底部的话，每帧把列表钉回末尾，内容就跟着键盘
+    // 一起自然上移、最后一条完整露在输入栏上方，收键盘同样跟随回正。
+    // 弹起前在翻历史、或键盘开着时自己拖动列表，就不钉、不拽人。
+    var pinBottomWhileIme by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) {
+            val info = listState.layoutInfo
+            pinBottomWhileIme = ChatScrollPolicy.shouldFollow(
+                lastVisibleIndex = info.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                totalCount = info.totalItemsCount
+            )
+        }
+    }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) pinBottomWhileIme = false
+        }
+    }
+    LaunchedEffect(imeExtra, latestIndex) {
+        if (pinBottomWhileIme && latestIndex >= 0) {
+            // scrollOffset 给到最大 = 末尾 item 底边贴齐列表可视区底边
+            // （已含 bottomPadding），不只是把末尾 item 顶边滚进屏幕。
+            runCatching { listState.scrollToItem(latestIndex, Int.MAX_VALUE) }
+        }
+    }
 
     // 仿 Muse 排法：消息区铺满整页，气泡滚进头像区时透明淡出（不画
     // 白色遮罩，露出根层自定义背景/页面底色），头像浮在背景上、胶囊压
@@ -456,7 +481,10 @@ fun AiChatScreen(
             onRetry = { messageId -> vm.retryFrom(messageId) },
             modifier = Modifier.fillMaxSize().zIndex(0f)
                 .aiChatMessageTopFade(density.fontScale),
-            bottomPadding = bottomBarHeight + 12.dp,
+            // 底部留白 = 输入区高度 + 键盘多出导航栏的部分 + 间距：
+            // 键盘弹起时逐帧长高，最后一项（含快捷胶囊）能完整滚到
+            // 输入栏上方，不被输入栏和键盘盖住。
+            bottomPadding = bottomBarHeight + imeExtra + 12.dp,
             topPadding = ChatDimens.listTopPad(density.fontScale),
             quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },

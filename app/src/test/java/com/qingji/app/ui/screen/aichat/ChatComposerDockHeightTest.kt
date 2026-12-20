@@ -95,4 +95,18 @@ class ChatComposerDockHeightTest {
         assertEquals(118f, ChatDimens.listTopPad(1.0f).value, 0.01f)
         assertTrue(ChatDimens.listTopPad(1.3f).value <= 126f)
     }
+
+    @Test
+    fun imeMovesContentAboveComposer() {
+        // 2026-12-20 mulin 录屏：键盘弹起时只有输入栏上浮，消息列表底部
+        // 留白没带 imeExtra，气泡和快捷胶囊被输入栏和键盘盖住透叠。
+        // 现在留白带 imeExtra 逐帧长高，弹起前贴底则每帧钉回末尾跟随，
+        // 自己拖动列表就解除钉底，点空白收键盘的透明层保留。
+        val screen = sourceOf("app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt")
+        assertTrue(screen.contains("bottomPadding = bottomBarHeight + imeExtra + 12.dp"))
+        assertTrue(screen.contains("listState.scrollToItem(latestIndex, Int.MAX_VALUE)"))
+        assertTrue(screen.contains("LaunchedEffect(imeExtra, latestIndex)"))
+        assertTrue(screen.contains("interaction is DragInteraction.Start"))
+        assertTrue("点空白收键盘保留", screen.contains("keyboardController?.hide()"))
+    }
 }
