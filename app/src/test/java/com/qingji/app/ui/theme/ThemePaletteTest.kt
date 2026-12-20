@@ -210,6 +210,8 @@ class ThemePaletteTest {
 
     @Test
     fun `Color 入口与 Palette 同源 切换主题后旧名字返回新颜色`() {
+        // CardWhite 带卡片透明度（毛玻璃），同源断言先把不透明度拉满。
+        QingJiThemeState.applyCardAlpha(1f)
         QingJiThemeState.apply(true)
         QingJiThemeState.applyAccent("sky")
         val sky = AccentThemes.palette("sky", true)

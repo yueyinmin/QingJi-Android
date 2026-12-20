@@ -123,7 +123,7 @@ internal fun CustomBackgroundPage(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = 20.dp)
     ) {
         Spacer(Modifier.height(14.dp))
         Icon(
@@ -135,14 +135,14 @@ internal fun CustomBackgroundPage(
                 .clickable { onBack() }
                 .padding(2.dp)
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
         Text(
             text = s("自定义背景"),
-            fontSize = 32.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.Medium,
             color = TextPrimary
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         // 浅/深 tab：文字 + 选中下划线，下划线随 tab 滑动。
         val tabProgress by animateFloatAsState(
             targetValue = if (darkTab) 1f else 0f,
@@ -154,7 +154,7 @@ internal fun CustomBackgroundPage(
                 listOf(false to s("浅色模式"), true to s("深色模式")).forEach { (dark, label) ->
                     Text(
                         text = label,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = if (darkTab == dark) TextPrimary else TextSecondary,
                         modifier = Modifier
                             .clickable { darkTab = dark }
@@ -166,8 +166,8 @@ internal fun CustomBackgroundPage(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = (118 * tabProgress).dp)
-                    .width(72.dp)
+                    .offset(x = (92 * tabProgress).dp)
+                    .width(56.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(QingJiGreen)
@@ -183,7 +183,7 @@ internal fun CustomBackgroundPage(
         // 预览区固定高、卡居中偏上，滑杆按钮在下方、底部留白，同视频。
         val switchProgress by animateFloatAsState(
             targetValue = if (darkTab) 1f else 0f,
-            animationSpec = tween(520, easing = FastOutSlowInEasing),
+            animationSpec = tween(550, easing = FastOutSlowInEasing),
             label = "backgroundPreviewSwitch"
         )
         // q = 本次切换完成度（与方向无关）；sin(pi q) 是飞行弧线，
@@ -193,17 +193,20 @@ internal fun CustomBackgroundPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(460.dp),
+                .height(412.dp),
             contentAlignment = Alignment.Center
         ) {
             listOf(false, true).forEach { dark ->
                 val incoming = darkTab == dark
-                val offsetX = if (incoming) 22f * (1f - q) + 58f * arc
-                    else 22f * q - 88f * arc
-                val offsetY = if (incoming) 16f * (1f - q) + 52f * arc
-                    else 16f * q - 72f * arc
-                val cardScale = if (incoming) 0.96f + 0.04f * q - 0.06f * arc
-                    else 1f - 0.04f * q - 0.08f * arc
+                // 对标视频逐帧量测（720×1608 帧）：静止后卡右/下各露 20dp，
+                // 中段出卡中心左上约 (-76,-90)dp、入卡右下约 (+81,+107)dp，
+                // 两卡中段约缩到 94%，全程约 550ms。
+                val offsetX = if (incoming) 20f * (1f - q) + 71f * arc
+                    else 20f * q - 86f * arc
+                val offsetY = if (incoming) 20f * (1f - q) + 97f * arc
+                    else 20f * q - 100f * arc
+                val cardScale = if (incoming) 0.96f + 0.04f * q - 0.04f * arc
+                    else 1f - 0.04f * q - 0.04f * arc
                 BackgroundPreviewCard(
                     dark = dark,
                     fileName = if (dark) settings.backgroundDarkFile
@@ -271,12 +274,12 @@ internal fun CustomBackgroundPage(
                         onSetBackground(darkTab, "")
                         scope.launch(Dispatchers.IO) { runCatching { old?.delete() } }
                     }
-                    .padding(horizontal = 30.dp, vertical = 13.dp),
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = s("移除图片"),
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     color = if (hasImage) QingJiGreen else TextSecondary.copy(alpha = 0.5f)
                 )
             }
@@ -286,10 +289,10 @@ internal fun CustomBackgroundPage(
                     .clip(RoundedCornerShape(999.dp))
                     .background(QingJiGreen)
                     .clickable { picker.launch("image/*") }
-                    .padding(horizontal = 30.dp, vertical = 13.dp),
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = s("更换图片"), fontSize = 16.sp, color = Color.White)
+                Text(text = s("更换图片"), fontSize = 15.sp, color = Color.White)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -334,8 +337,8 @@ private fun BackgroundPreviewCard(
         .copy(alpha = cardPct / 100f)
     Box(
         modifier = modifier
-            .width(202.dp)
-            .aspectRatio(0.46f)
+            .width(164.dp)
+            .aspectRatio(0.43f)
             .clip(RoundedCornerShape(18.dp))
             .background(if (dark) Color.Black else Color(0xFFF3F3F6))
     ) {

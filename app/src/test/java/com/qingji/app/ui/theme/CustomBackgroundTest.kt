@@ -122,8 +122,8 @@ class CustomBackgroundTest {
         assertTrue("预览卡不许半透明交叉", !page.contains("alpha = 0.55f"))
         // 参考视频动效：对角交叉飞（sin 弧线）+ 约 520ms + 预览区固定高。
         assertTrue("预览切换须对角弧线飞换位", page.contains("sin(PI * q)"))
-        assertTrue("预览切换时长约 520ms", page.contains("tween(520"))
-        assertTrue("预览区固定高居中偏上", page.contains(".height(460.dp)"))
+        assertTrue("预览切换时长对标视频约 550ms", page.contains("tween(550"))
+        assertTrue("预览区比例对标视频", page.contains(".height(412.dp)") && page.contains(".width(164.dp)"))
         assertTrue("自定义背景页须有全局毛玻璃开关", page.contains("全局毛玻璃"))
         // 主题页只留入口行，不再内嵌选图卡和滑杆。
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
