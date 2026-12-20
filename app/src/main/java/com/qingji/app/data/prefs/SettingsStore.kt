@@ -341,7 +341,7 @@ data class QingJiSettings(
     /** 蒙版不透明度百分比 0..95，浅/深各一份。 */
     val backgroundMaskLight: Int = 58,
     val backgroundMaskDark: Int = 78,
-    /** 卡片不透明度百分比 40..100，浅/深各一份；只在设了背景图时生效。 */
+    /** 卡片不透明度百分比 40..100，浅/深各一份；没设背景图也生效，弹窗/抽屉始终不透明。 */
     val backgroundCardLight: Int = 92,
     val backgroundCardDark: Int = 92
 ) {

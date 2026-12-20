@@ -52,7 +52,8 @@ class CustomBackgroundTest {
         QingJiThemeState.applyAccent("green")
         QingJiThemeState.applyCustomBackground(false)
         assertEquals(1f, ScreenBackground.alpha, 0.001f)
-        assertEquals(1f, CardWhite.alpha, 0.001f)
+        // 卡片透明度没设背景图也生效（默认 92），否则拖滑杆像没反应。
+        assertEquals(0.92f, CardWhite.alpha, 0.01f)
 
         QingJiThemeState.applyCustomBackground(true)
         assertEquals(0f, ScreenBackground.alpha, 0.001f)
@@ -67,19 +68,23 @@ class CustomBackgroundTest {
     }
 
     @Test
-    fun `卡片不透明度可调且只在有背景时生效`() {
+    fun `卡片不透明度没设背景也生效且弹窗始终不透明`() {
         QingJiThemeState.apply(false)
         QingJiThemeState.applyAccent("green")
         QingJiThemeState.applyCardAlpha(0.6f)
         QingJiThemeState.applyCustomBackground(false)
-        assertEquals(1f, CardWhite.alpha, 0.001f)
+        assertEquals(0.6f, CardWhite.alpha, 0.01f)
         QingJiThemeState.applyCustomBackground(true)
         assertEquals(0.6f, CardWhite.alpha, 0.01f)
         assertEquals(0.6f, SurfaceVariant.alpha, 0.01f)
-        // 弹窗比卡片略实一点，但不超过不透明。
-        assertTrue(SurfaceDialog.alpha > CardWhite.alpha)
-        QingJiThemeState.applyCardAlpha(1f)
+        assertEquals(0.6f, SurfaceNavigation.alpha, 0.01f)
+        // 弹窗/抽屉/菜单始终不透明，不透下面界面，卡片透明度不影响它们。
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
+        assertEquals(1f, SurfaceSheet.alpha, 0.001f)
+        assertEquals(1f, SurfaceElevated.alpha, 0.001f)
+        QingJiThemeState.applyCardAlpha(0.4f)
+        assertEquals(1f, SurfaceDialog.alpha, 0.001f)
+        assertEquals(1f, SurfaceSheet.alpha, 0.001f)
     }
 
     @Test

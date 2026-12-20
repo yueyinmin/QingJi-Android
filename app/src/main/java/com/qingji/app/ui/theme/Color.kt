@@ -48,7 +48,9 @@ object QingJiThemeState {
         customBackgroundActive = active
     }
 
-    /** 卡片不透明度 0.4..1（当前深浅模式那份）；没设背景图时不用。 */
+    /** 卡片不透明度 0.4..1（当前深浅模式那份）；没设背景图也生效，
+     *  否则在没设图的那一模式里拖滑杆毫无变化，看起来像设置坏了。
+     *  弹窗/抽屉/菜单不吃这个值，始终不透明（不透下面界面）。 */
     var cardAlpha: Float by mutableStateOf(0.92f)
         private set
 
@@ -160,13 +162,9 @@ val ScreenBackground: Color
         palette.pageBackground
     }
 
-/** 卡片底色；有自定义背景时按用户调的卡片不透明度透出背景图。 */
+/** 卡片底色；按用户调的卡片不透明度透出背景图/页面底，没设图也生效。 */
 val CardWhite: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surface.copy(alpha = QingJiThemeState.cardAlpha)
-    } else {
-        palette.surface
-    }
+    get() = palette.surface.copy(alpha = QingJiThemeState.cardAlpha)
 
 /** 主文字 */
 val TextPrimary: Color get() = palette.textPrimary
@@ -181,50 +179,25 @@ val DividerColor: Color get() = palette.divider
 
 /** 页面顶部（状态栏后渐变区）底色 */
 val PageBackgroundTop: Color get() = palette.pageBackgroundTop
-/** 浮层卡片：弹窗、弹出菜单 */
-val SurfaceElevated: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceElevated.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
-    } else {
-        palette.surfaceElevated
-    }
-/** 次级容器：卡片内的分区、无效态底 */
+/** 浮层卡片：弹出菜单等。弹窗类始终不透明，不透下面界面。 */
+val SurfaceElevated: Color get() = palette.surfaceElevated
+/** 次级容器：卡片内的分区、无效态底；跟卡片同一透明度。 */
 val SurfaceVariant: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceVariant.copy(alpha = (QingJiThemeState.cardAlpha + 0f).coerceAtMost(1f))
-    } else {
-        palette.surfaceVariant
-    }
+    get() = palette.surfaceVariant.copy(alpha = QingJiThemeState.cardAlpha)
 /** 选中容器 */
 val SurfaceSelected: Color get() = palette.surfaceSelected
-/** 输入框背景 */
+/** 输入框背景；比卡片略实一点。 */
 val SurfaceInput: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceInput.copy(alpha = (QingJiThemeState.cardAlpha + 0.03f).coerceAtMost(1f))
-    } else {
-        palette.surfaceInput
-    }
-/** 底部导航背景 */
+    get() = palette.surfaceInput.copy(
+        alpha = (QingJiThemeState.cardAlpha + 0.03f).coerceAtMost(1f)
+    )
+/** 底部导航背景；跟卡片同一透明度。 */
 val SurfaceNavigation: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceNavigation.copy(alpha = (QingJiThemeState.cardAlpha + 0f).coerceAtMost(1f))
-    } else {
-        palette.surfaceNavigation
-    }
-/** 居中弹窗背景 */
-val SurfaceDialog: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceDialog.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
-    } else {
-        palette.surfaceDialog
-    }
-/** 底部弹层背景 */
-val SurfaceSheet: Color
-    get() = if (QingJiThemeState.customBackgroundActive) {
-        palette.surfaceSheet.copy(alpha = (QingJiThemeState.cardAlpha + 0.04f).coerceAtMost(1f))
-    } else {
-        palette.surfaceSheet
-    }
+    get() = palette.surfaceNavigation.copy(alpha = QingJiThemeState.cardAlpha)
+/** 居中弹窗背景：始终不透明，不透下面界面（卡片透明度不影响弹窗）。 */
+val SurfaceDialog: Color get() = palette.surfaceDialog
+/** 底部弹层背景：始终不透明，不透下面界面（卡片透明度不影响抽屉）。 */
+val SurfaceSheet: Color get() = palette.surfaceSheet
 
 /** 辅助文字 */
 val TextTertiary: Color get() = palette.textTertiary
