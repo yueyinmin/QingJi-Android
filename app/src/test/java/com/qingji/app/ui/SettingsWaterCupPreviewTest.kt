@@ -30,6 +30,29 @@ class SettingsWaterCupPreviewTest {
     }
 
     @Test
+    fun previewCupDoesNotSwallowStyleTap() {
+        // 真机根因：预览 WaterCup 自带空 onClick 的 clickable 盖住杯身，
+        // 点杯身被子组件吞掉、外层整列选择点击收不到，看起来像卡死几十秒，
+        // 点到杯外/标签才切换。预览不传 onClick 时必须不挂点击。
+        val cup = File(
+            "src/main/java/com/qingji/app/ui/components/WaterCup.kt"
+        ).readText()
+        assertTrue(cup.contains("onClick: (() -> Unit)? = null"))
+        assertTrue(cup.contains("if (onClick != null) Modifier.clickable("))
+        assertFalse(cup.contains("onClick: () -> Unit = {}"))
+        // 设置页预览确实不传 onClick（整列 clickableNoRipple 负责选择）
+        val start = screen.indexOf("水杯样式选择")
+        val block = screen.substring(start, screen.indexOf("进度条特效独立成页", start))
+        assertFalse(block.contains("onClick ="))
+        assertTrue(block.contains("optimisticCupStyle = style"))
+        // 首页仍传 onClick，点杯记水行为不变
+        val home = File(
+            "src/main/java/com/qingji/app/ui/screen/HomeCards.kt"
+        ).readText()
+        assertTrue(home.contains("onClick = onCupClick"))
+    }
+
+    @Test
     fun cupStyleSwitchIsOptimisticAndSettingsLocalIsFineGrained() {
         // 点完立刻变：选中态先走本地乐观值，不等 DataStore 回流
         assertTrue(screen.contains("optimisticCupStyle = style"))

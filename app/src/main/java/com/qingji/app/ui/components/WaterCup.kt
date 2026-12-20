@@ -67,7 +67,13 @@ fun WaterCup(
     /** 气泡量：0 关 / 1 少 / 2 标准 / 3 多 */
     bubbleLevel: Int,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit = {},
+    /**
+     * 传 null（默认）= 纯展示、不挂点击：设置页水杯样式预览用，
+     * 点杯身要落到外层整列的选择点击上，不能被杯子自己的空点击吞掉
+     * （2026-12-20 真机：点直筒杯身毫无反应，点到杯外才切换）。
+     * 首页传 onClick 才挂按压缩放 + 触觉 + 点击。
+     */
+    onClick: (() -> Unit)? = null,
     /** 传 null = 跟主题色；传固定色 = 用多彩语义色（首页传一套水蓝） */
     fillColor: Color? = null,
     surfaceColor: Color? = null,
@@ -202,7 +208,7 @@ fun WaterCup(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (pressed && animationEnabled) 0.96f else 1f,
+        targetValue = if (pressed && animationEnabled && onClick != null) 0.96f else 1f,
         animationSpec = if (animationEnabled) spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh
@@ -217,13 +223,15 @@ fun WaterCup(
                 scaleX = pressScaleState.value
                 scaleY = pressScaleState.value
             }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                }
+            .then(
+                if (onClick != null) Modifier.clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onClick()
+                    }
+                ) else Modifier
             )
             // 尺寸回写（px）：只在这里更新，触发几何与文字测量缓存失效。
             .then(Modifier.onSizeChanged { size ->
