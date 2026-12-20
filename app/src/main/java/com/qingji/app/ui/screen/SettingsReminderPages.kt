@@ -120,13 +120,6 @@ internal fun ThemeSettingsPage(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = s("换主色后，按钮、进度条、三大营养素的配色会一起变。"),
-                fontSize = 11.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
         }
 
         Spacer(Modifier.height(Dimens.Gap))
@@ -333,7 +326,7 @@ internal fun ThemeSettingsPage(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (settings.customFontPath.isBlank()) {
-                            s("支持导入 ttf / otf 字体文件，整个 App 换字")
+                            s("选 ttf / otf 文件换全 App 字体")
                         } else s("已启用自定义字体"),
                         fontSize = 12.sp, color = TextSecondary
                     )
@@ -347,7 +340,7 @@ internal fun ThemeSettingsPage(
             if (showFontSheet) {
                 com.qingji.app.ui.components.AppBottomSheet(
                     title = s("自定义字体"),
-                    subtitle = s("选一个 ttf 或 otf 文件，App 所有文字会换成它"),
+                    subtitle = s("选 ttf / otf 文件换全 App 字体"),
                     onDismiss = { showFontSheet = false }
                 ) {
                     Box(
@@ -411,17 +404,13 @@ internal fun ReminderPage(
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
                 title = s("禁用所有通知"),
-                subtitle = s("打开后下面的所有提醒都不会再响，适合出差或休假"),
+                subtitle = s("打开后所有提醒都不响"),
                 checked = allDisabled
             ) { onSetAllDisabled(it) }
         }
 
-        if (allDisabled) {
-            Spacer(Modifier.height(Dimens.Gap))
-            com.qingji.app.ui.components.HintBox(text = s("所有提醒已禁用。关掉上面的开关即可恢复。"))
-            Spacer(Modifier.height(Dimens.FabSpace))
-            return@SettingsDetailScaffold
-        }
+        // 禁用时只留总开关，开关说明已写清打开后所有提醒都不响，不再重复 HintBox
+        if (allDisabled) return@SettingsDetailScaffold
 
         // ---------- 称重提醒 ----------
         DetailGroupTitle(s("称重提醒"))
@@ -523,7 +512,7 @@ internal fun ReminderPage(
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
                 title = s("常驻通知"),
-                subtitle = s("通知栏显示断食计时和剩余时间，无声、不可划掉"),
+                subtitle = s("通知栏显示断食计时（无声）"),
                 checked = settings.fastingOngoingNotification
             ) { onSetFastingOngoing(it) }
         }
@@ -547,7 +536,7 @@ internal fun ReminderPage(
         ReminderTimeSection(
             title = s("喝水提醒"),
             switchTitle = s("喝水提醒"),
-            subtitle = s("到点提醒补一杯；当天已经喝够目标就不打扰"),
+            subtitle = s("喝够目标当天不再提醒"),
             checked = settings.waterReminder,
             onSwitch = onSetWaterSwitch,
             hour = settings.waterReminderHour,
@@ -558,8 +547,7 @@ internal fun ReminderPage(
 
         Spacer(Modifier.height(Dimens.Gap))
         HintBox(
-            text = s("提醒靠系统闹钟实现，误差几分钟属正常。") +
-                s("小米 / 华为 / OPPO 建议把轻记加进自启动白名单，否则重启后可能不再提醒。")
+            text = s("小米/华为/OPPO 需开自启动，否则可能不提醒")
         )
     }
 }

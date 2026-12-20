@@ -107,8 +107,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             Spacer(Modifier.height(Dimens.Gap))
 
             HintBox(
-                text = s("点「添加到桌面」会弹系统的固定请求（安卓 8 以上支持）。") +
-                    s("没反应就长按桌面空白处 → 小组件 → 找到「轻记」。")
+                text = s("没反应就长按桌面空白处添加")
             )
 
             Spacer(Modifier.height(Dimens.Gap))
@@ -159,7 +158,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     Text(text = s("不透明"), fontSize = 12.sp, color = TextSecondary)
                 }
                 Text(
-                    text = s("数值越小越透，0% 时卡片背景完全透明（文字仍在，浅色壁纸下可能看不清）。"),
+                    text = s("0% 全透明，浅色壁纸可能看不清"),
                     fontSize = 11.sp,
                     color = TextSecondary
                 )
@@ -176,7 +175,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 ) { vm.setWidgetShowMacro(it) }
                 SwitchRow(
                     title = s("显示体重数字"),
-                    subtitle = s("体重闪记卡；关掉后桌面上只显示「已隐藏」"),
+                    subtitle = s("关掉后桌面显示「已隐藏」"),
                     checked = settings.widgetShowWeight
                 ) { vm.setWidgetShowWeight(it) }
             }

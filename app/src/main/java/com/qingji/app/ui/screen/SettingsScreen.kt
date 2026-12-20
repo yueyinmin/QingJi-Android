@@ -315,7 +315,7 @@ fun SettingsScreen(
                 EntryDest.Page(PageRoute.GOAL_CALORIE)),
             EntryRow(s("饮食偏好与忌口"), s("过敏原、忌口、菜系、烹饪时长"), Icons.Filled.DinnerDining, SettingsIconCoral,
                 EntryDest.Page(PageRoute.FOOD_PREF)),
-            EntryRow(s("健康数据中心"), s("Health Connect 授权、同步与数据来源"), Icons.Filled.MonitorHeart, SettingsIconGreen,
+            EntryRow(s("健康数据中心"), s("授权、同步与数据来源"), Icons.Filled.MonitorHeart, SettingsIconGreen,
                 EntryDest.Page(PageRoute.HEALTH_DATA)),
             // 生理周期主页在我的 → 健康组；这里留路标行，旧入口（工具页）挪走后
             // 在设置里也找得到，搜索「生理周期/经期/月经」直达同一页。
@@ -335,11 +335,11 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.UNIT_LIST))
         ),
         DialogKind.CAT_DISPLAY to listOf(
-            EntryRow(s("桌面小组件"), s("今日剩余 / 体重 / 记一笔的外观与预览"), Icons.Filled.Widgets, SettingsIconGreen,
+            EntryRow(s("桌面小组件"), s("外观、预览与添加"), Icons.Filled.Widgets, SettingsIconGreen,
                 EntryDest.Page(PageRoute.WIDGET)),
             EntryRow(s("主题与外观"), s("主题色、深浅、背景、字体"), Icons.Filled.Palette, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.CAT_THEME)),
-            EntryRow(s("首页布局"), s("AI 分析、饮水卡、快捷按钮、小结、营养素比例"), Icons.Filled.ViewQuilt, SettingsIconBlue,
+            EntryRow(s("首页布局"), s("卡片、快捷按钮与小结"), Icons.Filled.ViewQuilt, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.CAT_HOME_LAYOUT)),
             EntryRow(s("导航设置"), s("悬浮底栏、底部 Tab、左右滑动"), Icons.Filled.Explore, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.CAT_NAVIGATION)),
@@ -347,13 +347,13 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.CAT_MOTION))
         ),
         DialogKind.CAT_AI_DATA to listOf(
-            EntryRow(s("AI 服务配置"), s("服务商、模型、API 地址与 Key 管理"), Icons.Filled.SmartToy, SettingsIconCyanSafe,
+            EntryRow(s("AI 服务配置"), s("服务商、模型与 Key"), Icons.Filled.SmartToy, SettingsIconCyanSafe,
                 EntryDest.Page(PageRoute.AI_CONFIG)),
             EntryRow(s("数据导入与导出"), s("备份 / 恢复 / 换机迁移 / 缓存"), Icons.Filled.ImportExport, SettingsIconBlue,
                 EntryDest.Page(PageRoute.BACKUP)),
             EntryRow(s("缓存管理"), s("清理临时图片，不影响记录照片"), Icons.Filled.CleaningServices, SettingsIconRed,
                 EntryDest.Dlg(DialogKind.CACHE)),
-            EntryRow(s("份量校准"), s("AI 估算按你以往修正的份量校准，可查看与清空"), Icons.Filled.MonitorWeight, SettingsIconGreen,
+            EntryRow(s("份量校准"), s("按你修正过的份量校准"), Icons.Filled.MonitorWeight, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.PORTION_CALIBRATION))
         )
     )
@@ -594,13 +594,13 @@ fun SettingsScreen(
 
             DialogKind.CAT_HOME_LAYOUT -> ToggleDetailPage(
                 title = s("首页布局"),
-                subtitle = s("控制首页各模块是否显示，不影响记录数据"),
+                subtitle = s("选首页显示哪些模块"),
                 items = listOf(
-                    ToggleItem(s("AI 分析按钮"), s("不配 AI 可以关掉"), settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
-                    ToggleItem(s("饮水卡"), s("不记喝水可以关掉"), settings.showWaterCard) { vm.setShowWaterCard(it) },
-                    ToggleItem(s("悬浮快捷按钮"), s("首页右下角快捷按钮总开关"), settings.showQuickButtons) { vm.setShowQuickButtons(it) },
-                    ToggleItem(s("本周小结"), s("进展页显示近 7 天一句话小结（本地计算）"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
-                    ToggleItem(s("每餐营养素比例"), s("餐次卡片底部显示蛋白·碳水·脂肪比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
+                    ToggleItem(s("AI 分析按钮"), "", settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
+                    ToggleItem(s("饮水卡"), "", settings.showWaterCard) { vm.setShowWaterCard(it) },
+                    ToggleItem(s("悬浮快捷按钮"), "", settings.showQuickButtons) { vm.setShowQuickButtons(it) },
+                    ToggleItem(s("本周小结"), s("进展页近 7 天一句话小结"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
+                    ToggleItem(s("每餐营养素比例"), s("餐次卡底部比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
                 topExtra = {
                     // 快捷按钮入口放本页最上方：点进单独页逐颗勾选，
@@ -671,57 +671,57 @@ fun SettingsScreen(
             // 首页/进展/日记三页共用同一列、一起生效。
             DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
                 title = s("快捷按钮显示"),
-                subtitle = s("记一笔的记录都能放右下角，逐个选显示哪几颗；默认记录喝水、食物库、拍照识别、AI 管家四颗。首页、进展、日记三页一起生效，一颗都不选整列隐藏"),
+                subtitle = s("选右下角显示哪几颗，三页一起生效"),
                 items = listOf(
-                    ToggleItem(s("记录喝水"), s("点开快速记录喝水"),
+                    ToggleItem(s("记录喝水"), "",
                         com.qingji.app.data.prefs.QuickActionIds.WATER in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WATER, it)
                     },
-                    ToggleItem(s("食物库"), s("点开食物库选食物"),
+                    ToggleItem(s("食物库"), "",
                         com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.FOOD_LIBRARY, it)
                     },
-                    ToggleItem(s("拍照识别"), s("点开拍照识别食物"),
+                    ToggleItem(s("拍照识别"), "",
                         com.qingji.app.data.prefs.QuickActionIds.PHOTO in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.PHOTO, it)
                     },
-                    ToggleItem(s("AI 管家"), s("点开 AI 管家"),
+                    ToggleItem(s("AI 管家"), "",
                         com.qingji.app.data.prefs.QuickActionIds.AI_CHAT in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.AI_CHAT, it)
                     },
-                    ToggleItem(s("语音输入"), s("点开语音记录"),
+                    ToggleItem(s("语音输入"), "",
                         com.qingji.app.data.prefs.QuickActionIds.VOICE in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.VOICE, it)
                     },
-                    ToggleItem(s("文字录入"), s("点开文字记录"),
+                    ToggleItem(s("文字录入"), "",
                         com.qingji.app.data.prefs.QuickActionIds.TEXT in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.TEXT, it)
                     },
-                    ToggleItem(s("扫条形码"), s("点开扫码记录"),
+                    ToggleItem(s("扫条形码"), "",
                         com.qingji.app.data.prefs.QuickActionIds.BARCODE in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.BARCODE, it)
                     },
-                    ToggleItem(s("每日打卡"), s("点开每日打卡"),
+                    ToggleItem(s("每日打卡"), "",
                         com.qingji.app.data.prefs.QuickActionIds.CHECKIN in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.CHECKIN, it)
                     },
-                    ToggleItem(s("睡眠记录"), s("点开记录睡眠"),
+                    ToggleItem(s("睡眠记录"), "",
                         com.qingji.app.data.prefs.QuickActionIds.SLEEP in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.SLEEP, it)
                     },
-                    ToggleItem(s("记录有氧"), s("点开记录有氧"),
+                    ToggleItem(s("记录有氧"), "",
                         com.qingji.app.data.prefs.QuickActionIds.AEROBIC in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.AEROBIC, it)
                     },
-                    ToggleItem(s("开始训练"), s("点开开始训练"),
+                    ToggleItem(s("开始训练"), "",
                         com.qingji.app.data.prefs.QuickActionIds.TRAINING in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.TRAINING, it)
                     },
-                    ToggleItem(s("记录体重"), s("点开记录体重"),
+                    ToggleItem(s("记录体重"), "",
                         com.qingji.app.data.prefs.QuickActionIds.WEIGHT in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.WEIGHT, it)
                     },
-                    ToggleItem(s("记录心情"), s("点开记录心情"),
+                    ToggleItem(s("记录心情"), "",
                         com.qingji.app.data.prefs.QuickActionIds.MOOD in settings.quickActionVisibleIds) {
                         vm.setQuickActionVisible(com.qingji.app.data.prefs.QuickActionIds.MOOD, it)
                     }
@@ -731,7 +731,7 @@ fun SettingsScreen(
 
             DialogKind.CAT_NAVIGATION -> ToggleDetailPage(
                 title = s("导航设置"),
-                subtitle = s("调整底栏与页面切换方式，不影响手势与点击"),
+                subtitle = s("底栏与页面切换方式"),
                 items = listOf(
                     ToggleItem(s("悬浮底栏"), s("关掉切回经典通栏底栏"), settings.floatingBottomBar) { vm.setFloatingBottomBar(it) },
                     ToggleItem(s("显示进展 Tab"), s("体重曲线、围度、饮水、运动"), settings.showProgressTab) { vm.setTabVisible("progress", it) },
@@ -744,7 +744,7 @@ fun SettingsScreen(
 
             DialogKind.CAT_MOTION -> ToggleDetailPage(
                 title = s("动效与性能"),
-                subtitle = s("页面切换与进度条动效分开控制；刷新率为调试辅助"),
+                subtitle = s("页面与进度条动效分开控制"),
                 items = listOf(
                     ToggleItem(s("页面切换动画"), s("关掉只留淡入淡出，老机器更稳"), settings.pageTransition) { vm.setPageTransition(it) },
                     ToggleItem(s("进度条动效"), s("关掉可以省一点点电"), settings.progressAnimation) { vm.setProgressAnimation(it) },
@@ -836,7 +836,7 @@ fun SettingsScreen(
                     com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
                         com.qingji.app.ui.screen.settings.SwitchRow(
                             title = s("实时刷新率"),
-                            subtitle = s("首页右上角浮一个徽章显示实测 FPS，平时关掉"),
+                            subtitle = s("首页右上角显示实测 FPS"),
                             checked = settings.showRefreshRate
                         ) { vm.setShowRefreshRate(it) }
                     }
@@ -866,7 +866,7 @@ fun SettingsScreen(
                             fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     }
                     Text(
-                        s("作用于热量、营养素与减重进度条；关掉「进度条动效」后全部静态"),
+                        s("关掉「进度条动效」后全部静态"),
                         fontSize = 12.sp, color = TextSecondary,
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
@@ -895,7 +895,7 @@ fun SettingsScreen(
                     ToggleItem(s("估算偏保守"), "", settings.conservativeEstimate) { vm.setConservativeEstimate(it) },
                     ToggleItem(
                         s("饮料和汤自动计入饮水"),
-                        s("记录饮料、汤时按含水量自动加一条饮水记录；关闭后只记饮食"),
+                        s("按含水量自动记一笔饮水"),
                         settings.drinkWaterAuto
                     ) { vm.setDrinkWaterAuto(it) }
                 ),
@@ -918,7 +918,7 @@ fun SettingsScreen(
 
 
             DialogKind.TIMEZONE -> OptionDetailPage(
-                title = s("记录时区"), subtitle = s("改这里会影响「今天」从几点开始算，跨时区出差时用得上"),
+                title = s("记录时区"), subtitle = s("决定「今天」从几点开始算"),
                 options = timezoneOptions().map { OptionItem(it.first, s(it.second)) },
                 selectedKey = settings.timeZone, onPick = { vm.setTimezone(it); dialog = null },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
@@ -984,7 +984,7 @@ fun SettingsScreen(
             }
 
             DialogKind.UNIT -> OptionDetailPage(
-                title = s("重量"), subtitle = s("只改显示和输入，数据库里永远存公斤；体重、档案与训练负重一起变"),
+                title = s("重量"), subtitle = s("只改显示，数据仍存公斤"),
                 options = listOf(
                     OptionItem("kg", s("公斤（kg）")),
                     OptionItem("jin", s("斤（500g）")),
@@ -995,7 +995,7 @@ fun SettingsScreen(
             )
 
             DialogKind.WEEK_START -> OptionDetailPage(
-                title = s("每周开始"), subtitle = s("首页周条、运动日记、月历和周统计按这一天起算一周"),
+                title = s("每周开始"), subtitle = s("周条、月历与周统计的起始日"),
                 options = listOf(
                     OptionItem("1", s("周一")),
                     OptionItem("7", s("周日"))
@@ -1021,8 +1021,8 @@ fun SettingsScreen(
 
             DialogKind.CACHE -> InfoDetailPage(
                 title = s("清空缓存"),
-                body = s("会删掉拍照时的临时图片，当前占用") + " ${backup.sizeText(cacheSize)}。" +
-                    s("已经保存到饮食记录和日记里的照片不受影响。"),
+                body = s("当前占用 ") + backup.sizeText(cacheSize) +
+                    s("，只删临时图片，记录照片不受影响"),
                 actionText = s("清理缓存"),
                 onAction = { backup.clearCache(); cacheSize = backup.cacheSize()
                     Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show() },
@@ -1057,12 +1057,17 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = s("你在候选卡上改过份量并确认后，轻记会在本机记下修正；同类菜改过至少两次，下次识别会在候选卡上明示按你的份量校准，可一键恢复 AI 估算。数据只存本机，不上传、不进备份包。"),
+                        text = s("改过两次的菜，下次按你的份量校准"),
                         fontSize = 13.sp, color = TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = s("数据只存本机，不上传、不进备份包"),
+                        fontSize = 11.sp, color = TextSecondary
                     )
                     Spacer(Modifier.height(14.dp))
                     if (summaries.isEmpty()) {
-                        Text(s("还没有校准数据。识别后在候选卡上改份量并确认，改两次同类菜就会开始校准。"),
+                        Text(s("还没有数据，改两次同类菜后开始"),
                             fontSize = 13.sp, color = TextSecondary)
                     } else {
                         SettingsCard {

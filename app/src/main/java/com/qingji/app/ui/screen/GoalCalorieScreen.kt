@@ -381,7 +381,7 @@ fun GoalCalorieScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = s("按目标体重与时长反推每日预算；太激进时会钳到安全边界，并给出实际可达速度"),
+                                text = s("按目标体重与时长反推，太激进会钳到安全边界"),
                                 fontSize = 11.sp,
                                 color = TextSecondary
                             )
@@ -390,8 +390,7 @@ fun GoalCalorieScreen(
                     GoalCalorieRules.ALGO_CUSTOM -> {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            text = s("自动计算是 ") + autoPreview.kcal +
-                                s(" 千卡。直接填数字，或者用加减在自动值上调。"),
+                            text = s("自动计算 ") + autoPreview.kcal + s(" 千卡，可直接改"),
                             fontSize = 12.sp,
                             color = TextSecondary
                         )
@@ -408,8 +407,7 @@ fun GoalCalorieScreen(
                         if (customKcal in 1 until safetyFloor) {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = s("这个数比建议的安全下限 ") + safetyFloor +
-                                    s(" 千卡低一些，吃太少容易饿、也难坚持。保存时会再跟你确认一次。"),
+                                text = s("低于安全下限 ") + safetyFloor + s(" 千卡，保存时会再确认"),
                                 fontSize = 12.sp,
                                 color = TextSecondary
                             )
@@ -437,7 +435,7 @@ fun GoalCalorieScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = s("三项加起来要是 100%。改完会重新算首页和进展页的目标克数。"),
+                    text = s("三项加起来要是 100%"),
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -468,8 +466,7 @@ fun GoalCalorieScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = s("运动消耗按比例加回当天饮食额度。运动设备和算法普遍高估消耗，") +
-                        s("全额加回容易越练越多吃，所以默认只补一半。"),
+                    text = s("运动消耗按比例加回饮食额度"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 18.sp
@@ -503,6 +500,14 @@ fun GoalCalorieScreen(
                                         maxLines = 1,
                                         softWrap = false
                                     )
+                                    // 默认只补一半写在 50% 档位旁，不再占页首三行说明
+                                    Text(
+                                        text = if (option == 50) s("默认") else " ",
+                                        fontSize = 10.sp,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                             repeat(pctColumns - rowOptions.size) {
@@ -511,12 +516,6 @@ fun GoalCalorieScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = s("0% 等于关闭；25% 和 75% 是折中档，保存后生效。"),
-                    fontSize = 11.sp,
-                    color = TextSecondary
-                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -686,8 +685,8 @@ fun GoalCalorieScreen(
             dismissText = s("我再改改")
         ) {
             Text(
-                text = s("每天 ") + customKcal + s(" 千卡低于建议的安全下限 ") + safetyFloor +
-                    s(" 千卡。偶尔几天没关系，长期吃这么少容易饿、掉肌肉，也很难坚持。你要是心里有数，就按这个来；不确定就先定在下限附近，慢慢往下调。"),
+                text = s("每天 ") + customKcal + s(" 千卡低于安全下限 ") + safetyFloor +
+                    s(" 千卡。长期吃这么少容易饿、掉肌肉，也难坚持。心里有数就按这个来，不确定先定在下限附近。"),
                 fontSize = 14.sp,
                 color = TextPrimary
             )

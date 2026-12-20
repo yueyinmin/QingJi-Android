@@ -102,9 +102,7 @@ fun AppIconSettingsPage(
 
         Spacer(Modifier.height(Dimens.Gap))
         HintBox(
-            text = s("点一下立即切换。桌面图标可能延迟几秒刷新；") +
-                s("个别桌面会先把旧图标当「已失效」处理，重新放一次即可。") +
-                s("切换不影响任何数据。")
+            text = s("点一下立即切换，可能延迟几秒")
         )
     }
 }
