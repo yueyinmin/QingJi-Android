@@ -135,4 +135,16 @@ class HomeMealCardUiTest {
         assertTrue(source.contains("Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))"))
         assertTrue(source.contains(".size(44.dp)") && source.contains(".clip(RoundedCornerShape(12.dp))"))
     }
+
+    @Test
+    fun `餐食行内容不贴内层卡边缘`() {
+        // Swipe 容器铺 CardWhite 底，行是餐卡内的次级卡；内容零内边距时
+        // 缩略图贴左边缘、文字贴上下边，自定义背景下内层卡显形后很明显。
+        val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+        assertTrue(cards.contains(".pressable { onOpenDetail() }\n                        .padding(horizontal = 10.dp, vertical = 8.dp)"))
+        val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
+        assertTrue(detail.contains(".padding(horizontal = 10.dp, vertical = 8.dp)"))
+        // 内层卡之间只留空隙，不再画分隔线穿过卡间
+        assertFalse(cards.contains("if (log.id != shownFoods.first().id)"))
+    }
 }

@@ -772,15 +772,6 @@ internal fun MealCard(
                 // 会出现"多条同时展开"或残留动画。用 log.id 作 key，折叠态增删
                 // 只影响真正变化的条目；分隔线改按首条 id 判断，不再依赖 index。
                 androidx.compose.runtime.key(log.id) {
-                if (log.id != shownFoods.first().id) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(DividerColor)
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
                 // 左滑删除（QJ-FOOD-LOG-SWIPE-ENGINE-V4）：左滑露出、右滑收回。
                 // 手势引擎已换成 AnchoredDraggable，横纵仲裁交给 Foundation：
                 // 竖滑交还父级整页滚动，横滑进入锚点拖动，松手按过半/速度吸附。
@@ -796,10 +787,16 @@ internal fun MealCard(
                     // V3：圆角跟随卡片体系（Dimens.ItemCorner），不再写死 8dp
                     cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner
                 ) {
+                // 食物行是餐卡内的次级卡（Swipe 容器铺 CardWhite 底）：内容必须留
+                // 内边距，否则缩略图和文字贴着内层卡边缘。以前外层卡不透明时
+                // 内层底色和外层同色看不出来，自定义背景+卡片透明后内层卡显形，
+                // 贴边就很明显（2026-12-20 mulin 截图）。口径同自定义食物行 12/10，
+                // 这里缩略图 44dp 略大，取 10/8。
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressable { onOpenDetail() }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                         .then(
                             if (selectedFoodId == log.id) {
                                 Modifier.background(QingJiGreenLight, RoundedCornerShape(8.dp))
@@ -847,7 +844,6 @@ internal fun MealCard(
                         softWrap = false,
                         modifier = Modifier.padding(start = 8.dp)
                     )
-                    Spacer(Modifier.size(14.dp))
                 }
                 }   // SwipeToRevealDelete content 结束
                 Spacer(Modifier.height(8.dp))

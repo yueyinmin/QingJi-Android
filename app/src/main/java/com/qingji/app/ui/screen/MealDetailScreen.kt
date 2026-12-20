@@ -65,7 +65,6 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.Dimens
-import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.MacroCarb
@@ -360,13 +359,8 @@ fun MealDetailScreen(
                         // 粉色删除胶囊随收回动画残影在剩余行上（真机视频根因）。
                         androidx.compose.runtime.key(log.id) {
                         if (log.id != state.logs.first().id) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
-                                    .height(1.dp)
-                                    .background(DividerColor)
-                            )
+                            // 行本身是内层卡，卡间只留空隙不再画分隔线（同首页餐卡）
+                            Spacer(Modifier.height(8.dp))
                         }
                         com.qingji.app.ui.components.SwipeToRevealDelete(
                             onDelete = { pendingDeleteLog = log },
@@ -587,10 +581,12 @@ private fun FoodLogRow(
     // 待核对整行进核对修改，保存后清低置信标记、提示消失；右侧「修改」入口保留。
     val needsVerify = log.aiConfidence != null && log.aiConfidence < 0.6
     val isAiEstimate = log.source == "text" || log.source == "image" || log.source == "voice"
+    // 同首页餐卡：行是内层卡，内容留内边距不贴边（自定义背景下内层卡显形后尤其明显）
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .pressable { if (needsVerify) onVerify(log) else onEdit() },
+            .pressable { if (needsVerify) onVerify(log) else onEdit() }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
