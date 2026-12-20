@@ -140,8 +140,10 @@ android {
         // v1.5.3 = 153（2026-12-18）：ModelGateway V1-V4 合入——五识别入口统一网关路由、
         //   多图能力探测与备用候选切换、结构化错误分类、真取消、能力缓存配置指纹、
         //   AI 管家任务原子性、恢复出厂六阶段可续跑。无 Room/Manifest 变更。
-        versionCode = 154
-        versionName = "1.5.4"
+        // v1.5.5 = 155（2026-12-21）：Eta 地基三件（语音终局兜底/记忆核心层检索/Steer排队插话）
+        //   + 手机原生语音TTS + 崩溃诊断包。无 Room/Manifest 变更。
+        versionCode = 155
+        versionName = "1.5.5"
     }
 
     signingConfigs {

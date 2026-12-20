@@ -135,7 +135,7 @@ private enum class DialogKind {
     // 具体设置弹层
     PRIVACY, RECOGNITION, REMINDERS,
     UI_LANG, TIMEZONE, UNIT_LIST, UNIT, WEEK_START, CACHE, ICON, GUIDE_LIST, GUIDE, GUIDE_HEALTH, GUIDE_RECORD,
-    PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS, CUSTOM_BACKGROUND, VOICE
+    PROGRESS_STYLE, PORTION_CALIBRATION, QUICK_ACTIONS, CUSTOM_BACKGROUND, VOICE, DIAGNOSTIC
 }
 
 /** 独立页面目标（这些不在弹层里，走导航回调）。 */
@@ -359,7 +359,9 @@ fun SettingsScreen(
             EntryRow(s("缓存管理"), s("清理临时图片，不影响记录照片"), Icons.Filled.CleaningServices, SettingsIconRed,
                 EntryDest.Dlg(DialogKind.CACHE)),
             EntryRow(s("份量校准"), s("按你修正过的份量校准"), Icons.Filled.MonitorWeight, SettingsIconGreen,
-                EntryDest.Dlg(DialogKind.PORTION_CALIBRATION))
+                EntryDest.Dlg(DialogKind.PORTION_CALIBRATION)),
+            EntryRow(s("诊断包"), s("导出日志定位崩溃，不含 Key"), Icons.Filled.Shield, SettingsIconPurple,
+                EntryDest.Dlg(DialogKind.DIAGNOSTIC))
         )
     )
 
@@ -908,6 +910,21 @@ fun SettingsScreen(
             }
 
             // ---------- 具体设置弹层 ----------
+            DialogKind.DIAGNOSTIC -> ToggleDetailPage(
+                title = s("诊断包"), subtitle = s("日志、版本、设备，不含 Key"),
+                items = emptyList(),
+                extra = {
+                    Text(s("出问题时导出诊断包发回来，能看到错误日志和最近崩溃记录；不含 API Key 和你的记录内容。"),
+                        fontSize = 13.sp, color = TextSecondary)
+                    Row(modifier = Modifier.fillMaxWidth().clickableNoRipple {
+                        com.qingji.app.util.AppErrorLog.export(context)
+                    }.padding(vertical = 12.dp)) {
+                        Text(s("导出到下载目录"), fontSize = 14.sp, color = QingJiGreenDark)
+                    }
+                },
+                onBack = { dialog = null }, useSheet = false
+            )
+
             DialogKind.VOICE -> ToggleDetailPage(
                 title = s("语音"), subtitle = s("手机原生免 Key，云端保留"),
                 items = listOf(
