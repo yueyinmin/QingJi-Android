@@ -59,6 +59,7 @@ import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.SwipeToRevealDelete
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceInput
@@ -156,23 +157,11 @@ fun CustomFoodLibraryScreen(
         }
 
         // 就地搜索框（直接过滤当前页）
-        OutlinedTextField(
+        QingJiSearchBar(
             value = query,
             onValueChange = { query = it },
-            placeholder = {
-                Text(
-                    text = if (subTab == 0) s("搜自定义食物：名称/拼音/别名") else s("搜食物组"),
-                    fontSize = 12.sp
-                )
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding, vertical = 4.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = SurfaceInput,
-                unfocusedContainerColor = SurfaceInput,
-                focusedIndicatorColor = QingJiGreen,
-                unfocusedIndicatorColor = Color.Transparent
-            )
+            placeholder = if (subTab == 0) s("搜自定义食物：名称/拼音/别名") else s("搜食物组"),
+            modifier = Modifier.padding(horizontal = Dimens.ScreenPadding, vertical = 4.dp)
         )
 
         if (subTab == 0) {

@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 import com.qingji.app.ui.i18n.exerciseSecondaryName
@@ -123,20 +124,10 @@ fun ExerciseLibraryScreen(
             }
             // 搜索框
             item {
-                BasicTextField(
+                QingJiSearchBar(
                     value = query,
                     onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.ItemCorner))
-                        .background(CardWhite)
-                        .padding(12.dp),
-                    decorationBox = { inner ->
-                        if (query.isEmpty()) Text(s("搜中文名 / 英文名 / 肌群 / 器械"), fontSize = TextSizes.Body, color = TextSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        inner()
-                    }
+                    placeholder = s("搜中文名 / 英文名 / 肌群 / 器械")
                 )
             }
             item {

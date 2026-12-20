@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.navigation.dockHeightFor
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
@@ -134,7 +134,7 @@ fun ChatComposer(
                     )
                 )
                 .clip(shape)
-                .background(CardWhite)
+                .background(SurfaceFloating)
                 .border(
                     width = 1.dp,
                     color = if (focused) QingJiGreen.copy(alpha = 0.45f) else ChatComposerBorder,

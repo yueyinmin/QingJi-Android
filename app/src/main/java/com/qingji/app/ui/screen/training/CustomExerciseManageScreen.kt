@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 
@@ -99,20 +100,10 @@ fun CustomExerciseManageScreen(
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(10.dp))
-            BasicTextField(
+            QingJiSearchBar(
                 value = query,
                 onValueChange = { query = it },
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = TextPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Dimens.ItemCorner))
-                    .background(CardWhite)
-                    .padding(12.dp),
-                decorationBox = { inner ->
-                    if (query.isEmpty()) Text(s("搜索自定义动作 / 预设"), fontSize = 14.sp, color = TextSecondary)
-                    inner()
-                }
+                placeholder = s("搜索自定义动作 / 预设")
             )
             Spacer(Modifier.height(12.dp))
 

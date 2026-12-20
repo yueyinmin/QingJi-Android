@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.training
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 
@@ -112,20 +113,10 @@ fun AerobicLibraryScreen(
         ) {
             item { Spacer(Modifier.height(10.dp)) }
             item {
-                BasicTextField(
+                QingJiSearchBar(
                     value = query,
                     onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.ItemCorner))
-                        .background(CardWhite)
-                        .padding(12.dp),
-                    decorationBox = { inner ->
-                        if (query.isEmpty()) Text(s("搜运动名 / 英文名"), fontSize = TextSizes.Body, color = TextSecondary)
-                        inner()
-                    }
+                    placeholder = s("搜运动名 / 英文名")
                 )
             }
             item {

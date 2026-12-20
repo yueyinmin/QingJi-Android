@@ -65,6 +65,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.FoodLibrarySearchViewModel
 import com.qingji.app.ui.i18n.foodDisplayName
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 
 /**
  * v1.5 阶段四：食物库独立全局搜索页。
@@ -93,9 +94,7 @@ fun FoodLibrarySearchScreen(
     val results by vm.results.collectAsState()
     val history by vm.searchHistory.collectAsState()
 
-    val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     var pickFood by remember { mutableStateOf<Food?>(null) }
     var pickDish by remember { mutableStateOf<UserBrandDish?>(null) }
@@ -120,25 +119,12 @@ fun FoodLibrarySearchScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
+            QingJiSearchBar(
                 value = keyword,
                 onValueChange = vm::setKeyword,
-                singleLine = true,
-                placeholder = { Text(s("搜食物、品牌、菜品…"), fontSize = 13.sp, color = TextSecondary) },
-                leadingIcon = { Icon(Icons.Filled.Search, null, tint = QingJiGreen, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (keyword.isNotEmpty()) {
-                        Icon(
-                            Icons.Filled.Close, s("清空"),
-                            modifier = Modifier.size(18.dp).pressable { vm.clearKeyword() },
-                            tint = TextSecondary
-                        )
-                    }
-                },
-                shape = RoundedCornerShape(10.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                modifier = Modifier.weight(1f).focusRequester(focusRequester)
+                placeholder = s("搜食物、品牌、菜品…"),
+                modifier = Modifier.weight(1f),
+                autoFocus = true
             )
             Spacer(Modifier.width(8.dp))
             Text(

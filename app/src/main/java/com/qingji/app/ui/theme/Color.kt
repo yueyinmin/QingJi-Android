@@ -191,9 +191,26 @@ val SurfaceInput: Color
     get() = palette.surfaceInput.copy(
         alpha = (QingJiThemeState.cardAlpha + 0.03f).coerceAtMost(1f)
     )
-/** 底部导航背景；跟卡片同一透明度。 */
+/**
+ * 功能层不透明度下限（2026-12-20 行业口径）：底栏、悬浮按钮、AI 输入栏、
+ * 搜索栏是浮在滚动内容上的功能层（Apple regular material / Material
+ * surfaceContainer），不能跟内容卡片共用最低 40% 的透明度——没有真
+ * backdrop blur 时下层文字会直接透读。浅色至少 88%、深色至少 92%，
+ * 卡片透明度调得比下限高时跟随；关毛玻璃时 cardAlpha=1 自然实心。
+ */
+val functionalAlpha: Float
+    get() = maxOf(
+        QingJiThemeState.cardAlpha,
+        if (QingJiThemeState.darkMode) 0.92f else 0.88f
+    )
+
+/** 底部导航背景：功能层，下限见 functionalAlpha。 */
 val SurfaceNavigation: Color
-    get() = palette.surfaceNavigation.copy(alpha = QingJiThemeState.cardAlpha)
+    get() = palette.surfaceNavigation.copy(alpha = functionalAlpha)
+
+/** 悬浮按钮 / AI 输入栏 / 搜索栏背景：功能层，下限见 functionalAlpha。 */
+val SurfaceFloating: Color
+    get() = palette.surface.copy(alpha = functionalAlpha)
 /** 居中弹窗背景：始终不透明，不透下面界面（卡片透明度不影响弹窗）。 */
 val SurfaceDialog: Color get() = palette.surfaceDialog
 /** 底部弹层背景：始终不透明，不透下面界面（卡片透明度不影响抽屉）。 */

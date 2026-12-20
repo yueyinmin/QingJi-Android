@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -439,6 +442,8 @@ fun AiChatScreen(
     // 底部输入区悬浮，列表上下留白分别等于浮层高度，首尾消息完整可见。
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -466,6 +471,28 @@ fun AiChatScreen(
                 vm.queueRecommendationForRecord(date, meal, items)
             }
         )
+
+        // 点空白收键盘：键盘弹起时消息区盖一层透明点击层（不盖头像/圆钮/
+        // 输入栏），点一下清焦点收键盘，输入栏随 imeExtra 归零回到底栏位置；
+        // 键盘没弹起时这层不存在，消息区按钮照常点。
+        if (imeVisible) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(1.5f)
+                    .padding(
+                        top = ChatDimens.listTopPad(density.fontScale),
+                        bottom = bottomBarHeight + imeExtra
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+            )
+        }
 
         // 渐变遮挡（不拦触摸，内容从它下面滚过被盖住）
         AiChatGradientMask(

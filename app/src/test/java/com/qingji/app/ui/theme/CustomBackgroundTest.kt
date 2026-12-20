@@ -77,12 +77,19 @@ class CustomBackgroundTest {
         QingJiThemeState.applyCustomBackground(true)
         assertEquals(0.6f, CardWhite.alpha, 0.01f)
         assertEquals(0.6f, SurfaceVariant.alpha, 0.01f)
-        assertEquals(0.6f, SurfaceNavigation.alpha, 0.01f)
+        // 功能层不跟卡片透明度到底：浅色下限 88%，下层文字不透读。
+        assertEquals(0.88f, SurfaceNavigation.alpha, 0.01f)
+        assertEquals(0.88f, SurfaceFloating.alpha, 0.01f)
         // 弹窗/抽屉/菜单始终不透明，不透下面界面，卡片透明度不影响它们。
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
         assertEquals(1f, SurfaceSheet.alpha, 0.001f)
         assertEquals(1f, SurfaceElevated.alpha, 0.001f)
         QingJiThemeState.applyCardAlpha(0.4f)
+        assertEquals(0.88f, SurfaceNavigation.alpha, 0.01f)
+        QingJiThemeState.apply(true)
+        assertEquals(0.92f, SurfaceNavigation.alpha, 0.01f)
+        assertEquals(0.92f, SurfaceFloating.alpha, 0.01f)
+        QingJiThemeState.apply(false)
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
         assertEquals(1f, SurfaceSheet.alpha, 0.001f)
         // 蒙版与背景深浅对齐：浅色 28%、深色纯黑 52%。
@@ -133,6 +140,28 @@ class CustomBackgroundTest {
         val theme = source("com/qingji/app/ui/screen/SettingsReminderPages.kt")
         assertTrue(theme.contains("onOpenBackground"))
         assertTrue(!theme.contains("BackgroundPickCard"))
+
+        // 搜索栏全 App 一个组件：八处入口都走 QingJiSearchBar，不自画。
+        val searchBar = source("com/qingji/app/ui/components/QingJiSearchBar.kt")
+        assertTrue(searchBar.contains("heightIn(min = 48.dp)"))
+        assertTrue(searchBar.contains("SurfaceFloating"))
+        listOf(
+            "com/qingji/app/ui/screen/settings/SettingsDialogs.kt",
+            "com/qingji/app/ui/screen/FoodLibrarySearchScreen.kt",
+            "com/qingji/app/ui/screen/CustomFoodLibraryScreen.kt",
+            "com/qingji/app/ui/screen/record/SearchFoodScreen.kt",
+            "com/qingji/app/ui/screen/ExercisePickerScreen.kt",
+            "com/qingji/app/ui/screen/training/TrainingLibraryScreens.kt",
+            "com/qingji/app/ui/screen/training/AerobicLibraryScreen.kt",
+            "com/qingji/app/ui/screen/training/CustomExerciseManageScreen.kt"
+        ).forEach {
+            assertTrue("$it 须用统一搜索栏", source(it).contains("QingJiSearchBar("))
+        }
+        // AI 输入栏走功能层底色，点空白收键盘回正。
+        assertTrue(source("com/qingji/app/ui/screen/aichat/ChatComposer.kt").contains("background(SurfaceFloating)"))
+        val aiChat = source("com/qingji/app/ui/screen/AiChatScreen.kt")
+        assertTrue(aiChat.contains("focusManager.clearFocus()"))
+        assertTrue(aiChat.contains("keyboardController?.hide()"))
 
         val layer = source("com/qingji/app/ui/components/CustomBackground.kt")
         assertTrue(layer.contains("CustomBackgroundLayer"))

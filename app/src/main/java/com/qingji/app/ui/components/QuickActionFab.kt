@@ -1,6 +1,7 @@
 package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
@@ -34,12 +35,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.prefs.QuickActionIds
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.MultiColor
 
 /**
@@ -181,8 +184,10 @@ private fun QuickActionButton(
     Box(
         modifier = Modifier
             .size(buttonSize)
+            .shadow(elevation = 4.dp, shape = RoundedCornerShape(15.dp))
             .clip(RoundedCornerShape(15.dp))
-            .background(CardWhite)
+            .background(SurfaceFloating)
+            .border(1.dp, OutlineVariantColor, RoundedCornerShape(15.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {

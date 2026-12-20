@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import com.qingji.app.ui.i18n.foodDisplayName
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.i18n.sNow
 
 /**
@@ -109,11 +110,10 @@ fun SearchFoodScreen(
         ) {
             Spacer(Modifier.height(14.dp))
 
-            LabeledTextField(
-                label = s("搜索食物"),
+            QingJiSearchBar(
                 value = keyword,
                 onValueChange = vm::onKeywordChange,
-                hint = s("输入名称、拼音首字母或全拼，如：米饭 / mf / mifan")
+                placeholder = s("搜索食物：名称 / 拼音，如米饭 / mf")
             )
 
             // 最近搜过的词：点一下直接回填搜索框，省得重打一遍

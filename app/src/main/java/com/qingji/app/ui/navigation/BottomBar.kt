@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,7 @@ import kotlin.math.roundToInt
 import com.qingji.app.data.prefs.QingJiSettings
 import com.qingji.app.ui.theme.AccentThemes
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.SurfaceNavigation
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -327,6 +329,7 @@ fun QingJiFloatingDockShell(content: @Composable () -> Unit) {
                 .shadow(elevation = 4.dp, shape = RoundedCornerShape(31.dp))
                 .clip(RoundedCornerShape(31.dp))
                 .background(SurfaceNavigation)
+                .border(1.dp, OutlineVariantColor, RoundedCornerShape(31.dp))
         ) {
             content()
         }

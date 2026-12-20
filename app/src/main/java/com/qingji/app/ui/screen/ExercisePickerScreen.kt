@@ -2,6 +2,7 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
 
@@ -163,29 +164,10 @@ fun ExercisePickerScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            QingJiSearchBar(
                 value = keyword,
                 onValueChange = { keyword = it },
-                singleLine = true,
-                placeholder = { Text(s("搜索运动"), fontSize = 13.sp, color = TextSecondary) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = SurfaceInput,
-                    unfocusedContainerColor = SurfaceInput,
-                    focusedBorderColor = Color.Transparent,
-                    unfocusedBorderColor = Color.Transparent
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
+                placeholder = s("搜索运动")
             )
 
             Spacer(Modifier.height(12.dp))

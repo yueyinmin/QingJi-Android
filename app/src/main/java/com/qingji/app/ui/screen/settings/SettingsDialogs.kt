@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.settings
 
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.components.QingJiSearchBar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -170,46 +171,12 @@ fun SettingIconSwitchRow(
 /** 设置页顶部常驻搜索框：输入即过滤设置项，清空按钮一键还原。 */
 @Composable
 fun SettingsSearchBox(query: String, onQueryChange: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(CardWhite)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = s("搜索"),
-            tint = TextSecondary,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isBlank()) {
-                Text(text = s("搜索设置"), fontSize = 13.sp, color = TextSecondary)
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(fontSize = 13.sp, color = TextPrimary),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        if (query.isNotBlank()) {
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = s("清空"),
-                tint = TextSecondary,
-                modifier = Modifier
-                    .size(16.dp)
-                    .clickable { onQueryChange("") }
-            )
-        }
-    }
+    QingJiSearchBar(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = s("搜索设置"),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+    )
 }
 
 /** 设置页分组标题。 */

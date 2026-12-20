@@ -300,6 +300,7 @@ private val EN: Map<String, String> = mapOf(
     "吃过的" to "History",
     "我的收藏" to "Favorites",
     "搜索食物" to "Search food",
+    "搜索食物：名称 / 拼音，如米饭 / mf" to "Search food: name / pinyin, e.g. rice / mf",
     "搜食物名或拼音首字母（如 sp）" to "Search by name or initials (e.g. sp)",
     "家庭厨房" to "Home cooking",
     "外卖快餐" to "Takeout & fast food",
