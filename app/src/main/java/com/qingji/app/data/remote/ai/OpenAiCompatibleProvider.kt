@@ -4,6 +4,7 @@ import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.effectiveVisionModel
 import com.qingji.app.data.local.entity.normalizeModelName
 import com.qingji.app.domain.privacy.SecretRedactor
+import com.qingji.app.util.AppErrorLog
 import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -67,6 +68,9 @@ class OpenAiCompatibleProvider(
         )
         val hasImage = request.messages.hasImagePart()
         val imageCount = request.messages.imageCount()
+        // v1.5.5 AI 计时日志：只记耗时与计数（模型/图片数/正文长度/token），
+        // 不记 Key、图片与用户内容；慢的时候导出日志定性，不靠猜。
+        val timingStartMs = System.currentTimeMillis()
         val http = call(
             config = request.config,
             key = request.key,
@@ -76,6 +80,14 @@ class OpenAiCompatibleProvider(
             imageCount = imageCount
         )
         val parsed = parseResponse(http.body, requireJson = request.forceJsonObject)
+        AppErrorLog.record(
+            "AI计时/生成",
+            "model=" + model + " images=" + imageCount +
+                " totalMs=" + (System.currentTimeMillis() - timingStartMs) +
+                " contentLen=" + parsed.contentLength +
+                " promptTokens=" + (parsed.usage?.promptTokens ?: -1) +
+                " completionTokens=" + (parsed.usage?.completionTokens ?: -1)
+        )
         // 响应返回后若已取消，按取消处理，不把结果当成功交回上层（避免取消后计额度）。
         currentCoroutineContext().ensureActive()
         markCapability(request.config, model, hasImage)
@@ -110,6 +122,11 @@ class OpenAiCompatibleProvider(
                 .post(body.toRequestBody(JSON_MEDIA))
                 .build()
             activeCall = client.newCall(httpRequest)
+            // v1.5.5 AI 计时日志：首个思考 delta / 首个正文 delta / 总耗时，
+            // 只记时间与 token 数，思考与正文内容都不进日志。
+            val timingStartMs = System.currentTimeMillis()
+            var firstReasoningMs = -1L
+            var firstContentMs = -1L
             var streamUsage: TokenUsage? = null
             // P1-2：透传上游 finish_reason，length 截断不能在流式侧被丢掉。
             var streamFinishReason: String? = null
@@ -158,8 +175,18 @@ class OpenAiCompatibleProvider(
                         // 大多数供应商用 delta；少数兼容实现直接给 message。
                         val delta = choice.optJSONObject("delta") ?: choice.optJSONObject("message")
 
+                        if (firstReasoningMs < 0 &&
+                            !delta?.optString("reasoning_content").isNullOrEmpty()
+                        ) {
+                            firstReasoningMs = System.currentTimeMillis() - timingStartMs
+                        }
                         delta?.optString("content")?.takeIf { it.isNotEmpty() }
-                            ?.let { trySend(AiStreamEvent.TextDelta(it)) }
+                            ?.let {
+                                if (firstContentMs < 0) {
+                                    firstContentMs = System.currentTimeMillis() - timingStartMs
+                                }
+                                trySend(AiStreamEvent.TextDelta(it))
+                            }
 
                         delta?.optJSONArray("tool_calls")?.let { calls ->
                             for (i in 0 until calls.length()) {
@@ -198,6 +225,16 @@ class OpenAiCompatibleProvider(
                 }
             }
 
+            AppErrorLog.record(
+                "AI计时/对话流式",
+                "model=" + model +
+                    " firstReasoningMs=" + firstReasoningMs +
+                    " firstContentMs=" + firstContentMs +
+                    " totalMs=" + (System.currentTimeMillis() - timingStartMs) +
+                    " promptTokens=" + (streamUsage?.promptTokens ?: -1) +
+                    " completionTokens=" + (streamUsage?.completionTokens ?: -1) +
+                    " finish=" + (streamFinishReason ?: "")
+            )
             markCapability(request.config, model, request.messages.hasImagePart())
             trySend(AiStreamEvent.Completed(usage = streamUsage, finishReason = streamFinishReason))
             close()

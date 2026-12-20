@@ -114,6 +114,8 @@ object QingJiRoutes {
     const val OneRepMax = "one_rep_max"
     const val PlateCalculator = "plate_calculator"
     const val NavyBodyFat = "navy_body_fat"
+    /** v1.5.5：电子木鱼（工具页入口，黑底白剪影）。 */
+    const val WoodenFish = "wooden_fish"
     /** 生理周期一期：双 Tab 月历/分析，隐私门覆盖。入口在我的 → 健康组（原工具页，2026-12-20 挪出）。 */
     const val Cycle = "cycle"
 
@@ -188,7 +190,7 @@ object QingJiRoutes {
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile, GoalCalorie,
         ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
-        Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, Cycle,
+        Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, WoodenFish, Cycle,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮
         TrainingCenter, TrainingActive, TrainingHistory,
         ExerciseLibrary, ExerciseFavorites, ExerciseDetail, AerobicLibrary, CustomExerciseManage, TrainingPlan, CustomPlanEdit, PersonalBest,

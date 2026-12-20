@@ -1012,7 +1012,8 @@ fun QingJiAppRoot(
                             onOpenCalorieConverter = { navController.navigate(QingJiRoutes.CalorieConverter) },
                             onOpenOneRepMax = { navController.navigate(QingJiRoutes.OneRepMax) },
                             onOpenPlateCalculator = { navController.navigate(QingJiRoutes.PlateCalculator) },
-                            onOpenNavyBodyFat = { navController.navigate(QingJiRoutes.NavyBodyFat) }
+                            onOpenNavyBodyFat = { navController.navigate(QingJiRoutes.NavyBodyFat) },
+                            onOpenWoodenFish = { navController.navigate(QingJiRoutes.WoodenFish) }
                         )
                     }
                     composable(QingJiRoutes.CalorieConverter) {
@@ -1043,6 +1044,11 @@ fun QingJiAppRoot(
                             onBack = { navController.popBackStack() },
                             initialFemale = toolProfile?.let { it.gender == "female" },
                             initialHeightCm = toolProfile?.heightCm?.takeIf { it > 0 }
+                        )
+                    }
+                    composable(QingJiRoutes.WoodenFish) {
+                        com.qingji.app.ui.screen.WoodenFishScreen(
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable(QingJiRoutes.Cycle) {

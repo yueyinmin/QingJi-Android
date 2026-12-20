@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ fun ToolsScreen(
     onOpenOneRepMax: () -> Unit = {},
     onOpenPlateCalculator: () -> Unit = {},
     onOpenNavyBodyFat: () -> Unit = {},
+    onOpenWoodenFish: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
@@ -60,6 +62,14 @@ fun ToolsScreen(
                 tone = IconTones.Teal,
                 subtitle = "算每侧要加哪些片",
                 onClick = onOpenPlateCalculator
+            )
+            GroupDivider()
+            SettingsRow(
+                title = "电子木鱼",
+                icon = Icons.Outlined.FavoriteBorder,
+                tone = IconTones.Gray,
+                subtitle = "敲一下，功德加一",
+                onClick = onOpenWoodenFish
             )
             GroupDivider()
             SettingsRow(
