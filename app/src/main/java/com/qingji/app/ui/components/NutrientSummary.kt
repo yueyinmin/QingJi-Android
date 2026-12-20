@@ -60,32 +60,31 @@ private fun MacroColumn(
 }
 
 /**
- * 单条食物营养两行（2026-12-16 mulin 确认）：三大营养固定一排完整显示，
- * 份量单独放下方。旧排法份量与三大营养挤同一行、右侧热量抢宽，脂肪被截成「脂…」。
+ * 单条食物营养一行（2026-12-20 mulin 改定，替代 12-16 两行排法）：
+ * 克数不再孤零零单独一行，按行业份量标注习惯写成「这一份共 X 克」
+ * 打头、三大营养跟在后面同一行，读起来是一句话：
+ * 这一份共 300 克 · 蛋白 7g · 碳水 77g · 脂肪 0g。
+ * 大字档允许换行（maxLines=2），不硬溢出盖右侧千卡。
  * 首页餐食行与餐食详情共用，改一处两处一致。
  */
 @Composable
 fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
-    Column {
-        Text(
-            text = if (protein == 0.0 && carb == 0.0 && fat == 0.0) {
-                s("营养未填")
-            } else {
-                s("蛋白 ") + "${protein.toInt()}g" +
-                    s(" · 碳水 ") + "${carb.toInt()}g" +
-                    s(" · 脂肪 ") + "${fat.toInt()}g"
-            },
-            fontSize = 11.sp,
-            color = TextSecondary,
-            // 大字版允许换行，不再 softWrap=false 硬溢出盖住右侧千卡
-            maxLines = 2
-        )
-        Text(
-            text = if (grams > 0) "${grams.toInt()} g" else s("份量未知"),
-            fontSize = 11.sp,
-            color = TextSecondary,
-            maxLines = 1,
-            softWrap = false
-        )
+    val portion = if (grams > 0) {
+        s("这一份共 ") + "${grams.toInt()}" + s(" 克")
+    } else {
+        s("份量未知")
     }
+    val macros = if (protein == 0.0 && carb == 0.0 && fat == 0.0) {
+        s("营养未填")
+    } else {
+        s("蛋白 ") + "${protein.toInt()}g" +
+            s(" · 碳水 ") + "${carb.toInt()}g" +
+            s(" · 脂肪 ") + "${fat.toInt()}g"
+    }
+    Text(
+        text = portion + s(" · ") + macros,
+        fontSize = 11.sp,
+        color = TextSecondary,
+        maxLines = 2
+    )
 }

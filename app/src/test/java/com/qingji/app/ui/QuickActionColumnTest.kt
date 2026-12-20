@@ -91,4 +91,10 @@ class QuickActionColumnTest {
         assertEquals(2, diary.split("onOpenAiChat = onOpenAiChat").size - 1)
         assertTrue(diary.contains("trainingScrollState.isScrollInProgress"))
     }
+    @Test
+    fun `日记悬浮列压在Tab层之上`() {
+        // 日记两个 Tab 层 zIndex 0/1，悬浮列没写 zIndex 默认 0
+        // 会被选中层盖住；两处（隐私门内/外）都必须 zIndex(2f)。
+        assertEquals(2, diary.split(".zIndex(2f)").size - 1)
+    }
 }

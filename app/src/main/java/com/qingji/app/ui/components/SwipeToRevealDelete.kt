@@ -209,7 +209,6 @@ fun SwipeToRevealDelete(
                 .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(DeleteActionBg)
-                )
                 .then(
                     if (revealed) Modifier.clickable { onDelete() }
                     else Modifier.clearAndSetSemantics {}
