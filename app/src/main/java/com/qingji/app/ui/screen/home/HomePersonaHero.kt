@@ -32,16 +32,16 @@ import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
-import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.HomeUiState
 import kotlin.math.roundToInt
 
 /**
- * 差异化 A 版（分支实验）：人格管家做首页主角。
- * 第一眼是当前人格头像 + 名字胶囊 + 一句真实数据的话，
- * 今日剩余等数字退到第二层（下方原卡片不动，入口/水杯/餐次全保留）。
- * 一句话只用本地真实记录拼，不调 AI、不编数据；点整块进 AI 管家。
+ * 差异化 A 版（分支实验，2026-12-21 首页重排第一版）：人格管家做首页主角。
+ * 头像居中 + 名字胶囊 + 一句真实数据的话；日期小字在右上角（HomeScreen 顶部行），
+ * 周条保留原形态在主角区下方，连续天数进今日剩余卡。
+ * 一句话只用本地真实记录拼，不调 AI、不编数据；点整块进 AI 管家，
+ * 所以悬浮快捷默认不再重复放 AI 一颗。首页不挂口号行。
  */
 @Composable
 fun HomePersonaHero(
@@ -70,11 +70,11 @@ fun HomePersonaHero(
             imagePath = persona.imagePath,
             breathing = true,
             modifier = Modifier
-                .size(92.dp)
+                .size(84.dp)
                 .shadow(10.dp, CircleShape)
                 .border(3.dp, CardWhite.copy(alpha = 0.95f), CircleShape)
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "${persona.name} · ${persona.label}",
             fontSize = 12.sp,
@@ -85,20 +85,15 @@ fun HomePersonaHero(
                 .background(QingJiGreenLight)
                 .padding(horizontal = 12.dp, vertical = 5.dp)
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = s(homePersonaLine(state, isToday)),
-            fontSize = 17.sp,
+            fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = s("本地记录 · AI 只出候选卡，你确认才入账"),
-            fontSize = 12.sp,
-            color = TextSecondary,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            // 右侧悬浮快捷列占右上空区，一句话左右留边不钻到按钮底下
+            modifier = Modifier.padding(horizontal = 52.dp)
         )
     }
 }

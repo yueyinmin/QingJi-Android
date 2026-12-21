@@ -689,7 +689,7 @@ fun SettingsScreen(
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 
-            // 快捷按钮显示单独页：记一笔全部记录逐个勾选，默认四颗；
+            // 快捷按钮显示单独页：记一笔全部记录逐个勾选，默认三颗（AI 管家是首页主角区入口，可在此加回）；
             // 首页/进展/日记三页共用同一列、一起生效。
             DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
                 title = s("快捷按钮显示"),

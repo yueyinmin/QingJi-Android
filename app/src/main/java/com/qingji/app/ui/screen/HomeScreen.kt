@@ -264,60 +264,18 @@ fun HomeScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // ---------- 顶部：日期标题 + 翻周 + 回到今天 ----------
-        // 固定高度：否则「回到今天」出现/消失时整行高度会变，下面的内容跟着跳一下
-        //
-        // 三颗胶囊的内边距统一用 8dp（原来是 10dp）：
-        // 360dp 屏 + 历史日期 + 三颗胶囊同时在时，日期只剩 76dp 的槽位，
-        // 而「11月9日」要 78dp —— 差 2dp 放不下，日期被省略成「11月…」，日期号直接看不见。
-        // 三颗一起各收窄 2dp 正好让出 12dp，日期能完整显示，胶囊也没有一颗折行，
-        // 而且没动字号、没给固定宽度。只在 360dp 这种窄屏上才有意义，宽屏完全看不出差别。
+        // ---------- 顶部行：日期小字右上角（2026-12-21 首页重排第一版） ----------
+        // mulin 定：日期缩小放右上角，不改变周条形态；连续天数挪进今日剩余卡，
+        // 顶部只留小日期（点开月历）和历史日期时的「回到今天」（左上）。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp),
+                .height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 左侧「日期 + 下拉箭头」整体吃掉所有剩余宽度，内部靠左；
-            // 这样右边的胶囊永远优先拿到它们需要的宽度，不会被挤。
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // 标题本身可点，点开日历下拉（可以跨年选）；翻周箭头退役了。
-                // maxLines + Ellipsis：屏幕窄到放不下时是日期显示「11月…」，
-                // 而不是让右边的胶囊被挤成竖排。
-                Text(
-                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .pressable { showDatePicker = true }
-                )
-                Spacer(Modifier.size(4.dp))
-                // 下拉箭头：点它和点标题一样弹出日历（不再用 emoji 胶囊）
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = s("选择日期"),
-                    tint = QingJiGreenDark,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pressable { showDatePicker = true }
-                )
-            }
-
-            val showBack = state.date != today
-            // 「回到今天」只在真的能回的时候才占位。
-            // 以前是一直渲染、只把 alpha 设为 0 —— 字看不见，但 70dp 的宽度还占着，
-            // 右边胶囊被它挤掉位置，就会被压成两行了。
-            if (showBack) {
-                Spacer(Modifier.width(6.dp))
+            if (state.date != today) {
                 Text(
                     text = s("回到今天"),
                     fontSize = 12.sp,
@@ -328,48 +286,55 @@ fun HomeScreen(
                         .clip(RoundedCornerShape(999.dp))
                         .background(QingJiGreenLight)
                         .clickable { vm.backToToday() }
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
-
-            // 连续天数：永远单行，不许折字。
-            // 口径：截至今天往回数连续有记录（饮食或体重）的天数，
-            // 今天还没记容忍到昨天，中间断一天就停——不是加入天数
-            // （加入天数在「我的」页资料卡，两个数字别再混）。
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "🔥 ${state.streakDays} " + s("连续天数"),
-                fontSize = 11.sp,
-                color = MultiColor.StreakText,
-                maxLines = 1,
-                softWrap = false,
+            Spacer(Modifier.weight(1f))
+            // 小日期胶囊：字号从 22sp 收到 14sp，整颗可点开月历（可跨年选）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MultiColor.StreakBackground)
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
-            )
-            // 目标状态胶囊已于 2026-12-20 按 mulin 要求从首页删除，顶部只留连续天数。
+                    .background(QingJiGreenLight)
+                    .pressable { showDatePicker = true }
+                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QingJiGreenDark,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = s("选择日期"),
+                    tint = QingJiGreenDark,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- 一周日期条（可点） ----------
-        DateStrip(state = state, onSelect = vm::selectDate)
-
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
 
         // ---------- 差异化 A 版：人格管家主角（分支实验） ----------
-        // 第一眼是当前人格 + 一句真实数据的话，数字退第二层；
-        // 下方今日剩余/水杯/餐次/入口全部保留，点主角区进 AI 管家。
+        // 头像居中 + 名字胶囊 + 一句真实数据的话，点整块进 AI 管家；
+        // 数字退第二层，热量/营养素/水杯在下方分卡。
         com.qingji.app.ui.screen.home.HomePersonaHero(
             state = state,
             isToday = state.date == today,
             onOpenAiChat = onOpenAiChat
         )
 
+        Spacer(Modifier.height(10.dp))
+
+        // ---------- 一周日期条（可点，原形态不改、不居中收窄） ----------
+        DateStrip(state = state, onSelect = vm::selectDate)
+
         Spacer(Modifier.height(12.dp))
 
-        // ---------- 今日剩余 ----------
+        // ---------- 今日剩余（热量卡）+ 营养素卡 + 水杯卡，三者分开 ----------
         // 卡片依次浮上来（每张错开 45ms），比整页「啪」一下出现柔和得多
         AppearItem(index = 0) {
         TodaySummaryCard(
@@ -523,8 +488,8 @@ fun HomeScreen(
         if (settings.showRefreshRate) {
             com.qingji.app.ui.components.RefreshRateBadge(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 16.dp)
+                    .align(Alignment.TopStart)
+                    .padding(top = 6.dp, start = 16.dp)
             )
         }
 
@@ -547,10 +512,13 @@ fun HomeScreen(
                 onStartTraining = onStartTraining,
                 onMood = onOpenMood,
                 scrolling = scrollState.isScrollInProgress,
+                // 首页重排第一版：悬浮列在主角区右侧背景空区紧凑竖排，
+                // 到周条上方停，不再压水杯卡和餐卡；进展/日记仍是右下原样。
+                compact = true,
+                maxColumnHeightDp = 176,
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    // 2026-11-13：和进展 / 日记两页统一成 end=16 / bottom=20
-                    .padding(end = 16.dp, bottom = 20.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(end = 16.dp, top = 56.dp)
             )
         }
     }
