@@ -136,7 +136,7 @@ object ThemePalettes {
             pageBackground = page,
             pageBackgroundTop = hsl(themeHue, 0.09f, 0.920f),
             // 日间卡面带一丝主题 tonal，不用近纯白：白卡压白蒙版看不出透明（2026-12-21 晚）
-            surface = hsl(themeHue, 0.050f, 0.988f),
+            surface = hsl(themeHue, 0.050f, 0.991f),
             surfaceElevated = hsl(themeHue, 0.040f, 0.998f),
             surfaceVariant = hsl(themeHue, 0.055f, 0.910f),
             surfaceSelected = Color(spec.lightSoft),
