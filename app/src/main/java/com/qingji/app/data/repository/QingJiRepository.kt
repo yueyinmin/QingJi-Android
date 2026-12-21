@@ -1522,7 +1522,13 @@ class QingJiRepository(
      */
     /** 用户手动修正已识别饮食记录：保留原 id/日期/餐次，只更新可编辑字段。 */
     suspend fun updateFoodLog(log: FoodLog) {
+        val before = runCatching { db.foodLogDao().findById(log.id) }.getOrNull()
         db.foodLogDao().update(log)
+        // 已记录后改克数也记校准样本（真机反馈改过多次没记：此前只有候选确认触发）。
+        if (before != null && before.grams != log.grams &&
+            (before.aiConfidence != null || before.source in setOf("image", "text", "voice", "ai"))) {
+            rememberPortionSample(log.foodName, before.grams, before.grams, log.grams)
+        }
         // 已有自动饮水才同步（改份量/改名后重算）；没有就不补建——
         // 用户可能手动删过那条饮水，编辑餐食不该把它复活。
         runCatching {
@@ -1849,17 +1855,18 @@ class QingJiRepository(
         payload: com.qingji.app.data.recognition.RecognitionCandidatePayload
     ) {
         val finalGrams = payload.grams.toDoubleOrNull() ?: return
-        if (!com.qingji.app.domain.PortionCalibration.shouldRecord(
-                payload.aiGrams, payload.suggestedGrams, finalGrams
-            )
-        ) return
+        rememberPortionSample(payload.name, payload.aiGrams, payload.suggestedGrams, finalGrams)
+    }
+
+    suspend fun rememberPortionSample(name: String, aiGrams: Double, suggestedGrams: Double, finalGrams: Double) {
+        if (!com.qingji.app.domain.PortionCalibration.shouldRecord(aiGrams, suggestedGrams, finalGrams)) return
         try {
             val raw = SettingsStore.observe(context).first().portionCalibration
             val updated = com.qingji.app.domain.PortionCalibration.record(
                 raw = raw,
-                dishName = payload.name,
-                aiGrams = payload.aiGrams,
-                suggestedGrams = payload.suggestedGrams,
+                dishName = name,
+                aiGrams = aiGrams,
+                suggestedGrams = suggestedGrams,
                 finalGrams = finalGrams,
                 todayEpochDay = com.qingji.app.domain.AppClock.today().toEpochDay()
             )

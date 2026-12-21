@@ -122,9 +122,11 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
     /** v3.4.0：拍照识别同样记名字纠错。 */
     suspend fun save(
         logs: List<FoodLog>,
-        nameCorrections: List<Pair<String, String>> = emptyList()
+        nameCorrections: List<Pair<String, String>> = emptyList(),
+        calibration: List<com.qingji.app.data.recognition.RecognitionCandidatePayload> = emptyList()
     ) {
         repo.rememberAiNameCorrections(nameCorrections)
+        calibration.forEach { repo.rememberPortionCalibration(it) }
         repo.addFoodLogs(logs)
     }
 }

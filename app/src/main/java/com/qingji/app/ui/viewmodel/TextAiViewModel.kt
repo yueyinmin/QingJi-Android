@@ -66,9 +66,11 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
     /** v3.4.0：保存这一餐时顺手记下用户改过的名字，下次识别自动套用。 */
     suspend fun save(
         logs: List<FoodLog>,
-        nameCorrections: List<Pair<String, String>> = emptyList()
+        nameCorrections: List<Pair<String, String>> = emptyList(),
+        calibration: List<com.qingji.app.data.recognition.RecognitionCandidatePayload> = emptyList()
     ) {
         repo.rememberAiNameCorrections(nameCorrections)
+        calibration.forEach { repo.rememberPortionCalibration(it) }
         repo.addFoodLogs(logs)
     }
 }

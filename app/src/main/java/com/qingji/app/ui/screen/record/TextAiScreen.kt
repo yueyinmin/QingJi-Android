@@ -225,7 +225,7 @@ fun TextAiScreen(
                             if (logs.isEmpty()) {
                                 errorText = sNow("每条都要有名字，克数要大于 0")
                             } else {
-                                vm.save(logs, items.nameCorrections())
+                                vm.save(logs, items.nameCorrections(), items.map { it.toCandidatePayload() })
                                 onBack()
                             }
                         }

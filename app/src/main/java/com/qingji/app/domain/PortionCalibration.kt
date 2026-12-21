@@ -84,9 +84,9 @@ object PortionCalibration {
      * 极端比例、小克数噪声、微小改动都不记。
      */
     fun shouldRecord(aiGrams: Double, suggestedGrams: Double, finalGrams: Double): Boolean {
-        if (aiGrams < 15.0 || finalGrams < 10.0) return false
+        if (aiGrams < 10.0 || finalGrams < 5.0) return false
         val suggested = if (suggestedGrams > 0) suggestedGrams else aiGrams
-        if (abs(finalGrams - suggested) < maxOf(5.0, suggested * 0.05)) return false
+        if (abs(finalGrams - suggested) < maxOf(3.0, suggested * 0.03)) return false
         val ratio = finalGrams / aiGrams
         return ratio in MIN_RATIO..MAX_RATIO
     }
