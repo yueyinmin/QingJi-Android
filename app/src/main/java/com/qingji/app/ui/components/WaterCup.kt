@@ -41,6 +41,14 @@ import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** 首页饮水卡水杯尺寸（唯一来源）：设置页水杯样式预览必须复用同一常量，
+ * 改首页尺寸/比例时预览自动同步，禁止各页写死各自的宽高（2026-12-21 真机：
+ * 首页改 58×84 后设置预览仍是旧 42×130 长杯，与首页不是一个杯子）。 */
+val HomeWaterCupWidth = 58.dp
+val HomeWaterCupHeight = 84.dp
+/** 特大字档首页杯宽收窄，避免挤压营养素卡 */
+val HomeWaterCupHugeFontWidth = 50.dp
+
 /**
  * ============================================================
  * 饮水计量杯（QJ-WATERCUP-REFACTOR-V2 安全重构）

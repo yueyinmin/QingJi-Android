@@ -451,8 +451,10 @@ internal fun TodaySummaryCard(
                             ratio = state.waterMl.toFloat() / goalWater.coerceAtLeast(1),
                             bubbleLevel = waterBubbles,
                             modifier = Modifier.size(
-                                width = if (com.qingji.app.ui.components.isHugeFont()) 50.dp else 58.dp,
-                                height = 84.dp
+                                width = if (com.qingji.app.ui.components.isHugeFont())
+                                    com.qingji.app.ui.components.HomeWaterCupHugeFontWidth
+                                else com.qingji.app.ui.components.HomeWaterCupWidth,
+                                height = com.qingji.app.ui.components.HomeWaterCupHeight
                             ),
                             onClick = onCupClick,
                             // 参考图里水是蓝色的：固定语义色，不跟主题变
