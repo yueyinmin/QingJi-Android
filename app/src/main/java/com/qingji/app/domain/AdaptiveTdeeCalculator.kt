@@ -18,11 +18,17 @@ import kotlin.math.pow
  * 计算，AI 只解释不算数；不做医疗建议，只是估算校准。
  *
  * 防污染三层（记录数据天然有漏记/误录，宁可保守）：
- * 1. 门槛：有效摄入日 ≥14、体重样本 ≥6 且跨度 ≥14 天、最近
- *    称重在 7 天内，不够就回退公式并明示差什么，不假装算出来。
- *    只记一餐的日子总热量多半 <600，判无效日不进均值——漏记日
- *    进均值会把消耗低估、预算越算越少，是最危险的污染方向。
- * 2. 融合与钳制：有效日越少越靠公式（14 天权重 0.5、28 天 1.0），
+ * 1. 门槛（工单口径，参数见 EnergyParams）：有效摄入日 ≥21/28、
+ *    体重样本 ≥4 且跨度 ≥14 天、最近称重在 7 天内，不够就回退
+ *    公式并明示差什么，不假装算出来。口径细则：
+ *    - 无记录日不算 0 千卡、也不进分母，就是缺数据；
+ *    - 未确认的识别候选不计（服务层只读已确认落库的 food_log，
+ *      候选卡在确认前不在这张表里）；
+ *    - 部分餐次：只记一餐的日子总热量多半 <600，判无效日不进
+ *      均值；记了两餐凑过 600 的日子会算有效日、均值略偏低，
+ *      这是已知取舍，靠 21 天门槛+融合权重+±25% 钳制兜底。
+ *    漏记日进均值会把消耗低估、预算越算越少，是最危险的污染方向。
+ * 2. 融合与钳制：有效日越少越靠公式（21 天权重 0.5、28 天 1.0），
  *    结果钳在公式 TDEE 的 ±25% 内，单日摄入贡献钳顶 7000。
  * 3. 限速：与上次已应用值比每天最多挪 25 千卡，预算慢慢变，
  *    不因某天补记/漏记跳变。
@@ -36,30 +42,30 @@ import kotlin.math.pow
 object AdaptiveTdeeCalculator {
 
     /** 窗口：最近多少个完整日（不含今天，今天摄入没记完）。 */
-    const val WINDOW_DAYS = 28
+    const val WINDOW_DAYS = EnergyParams.ADAPTIVE_WINDOW_DAYS
 
     /** 有效摄入日下限（千卡）：低于此多半是漏记了几餐，不进均值。 */
-    const val MIN_VALID_INTAKE_KCAL = 600.0
+    const val MIN_VALID_INTAKE_KCAL = EnergyParams.ADAPTIVE_MIN_VALID_INTAKE_KCAL
 
     /** 单日摄入贡献钳顶（千卡）：暴食日是真实摄入不剔除，只钳误录极端值。 */
-    const val MAX_DAILY_INTAKE_KCAL = 7000.0
+    const val MAX_DAILY_INTAKE_KCAL = EnergyParams.ADAPTIVE_MAX_DAILY_INTAKE_KCAL
 
-    const val MIN_VALID_DAYS = 14
-    const val MIN_WEIGHT_SAMPLES = 6
-    const val MIN_WEIGHT_SPAN_DAYS = 14L
+    const val MIN_VALID_DAYS = EnergyParams.ADAPTIVE_MIN_VALID_DAYS
+    const val MIN_WEIGHT_SAMPLES = EnergyParams.ADAPTIVE_MIN_WEIGHT_SAMPLES
+    const val MIN_WEIGHT_SPAN_DAYS = EnergyParams.ADAPTIVE_MIN_WEIGHT_SPAN_DAYS
 
     /** 最近一次称重距今超过这么多天，趋势代表不了现在。 */
-    const val MAX_WEIGHT_AGE_DAYS = 7L
+    const val MAX_WEIGHT_AGE_DAYS = EnergyParams.ADAPTIVE_MAX_WEIGHT_AGE_DAYS
 
     /** EWMA 每日平滑系数（按称重间隔天数折算）。 */
-    const val EWMA_ALPHA_PER_DAY = 0.15
+    const val EWMA_ALPHA_PER_DAY = EnergyParams.ADAPTIVE_EWMA_ALPHA_PER_DAY
 
     /** 结果偏离公式 TDEE 的上限比例。 */
-    const val MAX_DEVIATION_RATIO = 0.25
+    const val MAX_DEVIATION_RATIO = EnergyParams.ADAPTIVE_MAX_DEVIATION_RATIO
 
     /** 已应用值每天最多挪多少千卡（攒天数折算）。 */
-    const val MAX_CHANGE_PER_DAY_KCAL = 25.0
-    const val MAX_CHANGE_CAP_KCAL = 250.0
+    const val MAX_CHANGE_PER_DAY_KCAL = EnergyParams.ADAPTIVE_MAX_CHANGE_PER_DAY_KCAL
+    const val MAX_CHANGE_CAP_KCAL = EnergyParams.ADAPTIVE_MAX_CHANGE_CAP_KCAL
 
     enum class Status { READY, INSUFFICIENT_INTAKE, INSUFFICIENT_WEIGHT }
 
@@ -157,7 +163,8 @@ object AdaptiveTdeeCalculator {
         val slopePerDay = trendSlopeKgPerDay(weightPoints)
         val rawTdee = meanIntake!! - slopePerDay * NutritionCalculator.KCAL_PER_KG_BODY
 
-        val confidence = 0.5 + 0.5 * min(
+        val confidence = EnergyParams.ADAPTIVE_CONFIDENCE_MIN +
+            (1.0 - EnergyParams.ADAPTIVE_CONFIDENCE_MIN) * min(
             1.0,
             (validDays - MIN_VALID_DAYS).toDouble() / (WINDOW_DAYS - MIN_VALID_DAYS)
         )

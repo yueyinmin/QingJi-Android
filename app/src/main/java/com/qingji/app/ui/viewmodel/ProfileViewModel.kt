@@ -10,6 +10,7 @@ import com.qingji.app.data.prefs.SettingsKeys
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.EnergyCalculator
 import com.qingji.app.domain.GoalCalorieRules
 import com.qingji.app.domain.NutritionCalculator
 import com.qingji.app.util.AppErrorLog
@@ -75,26 +76,27 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 formulaTdeeKcal = formulaGoal.tdee,
                 settings = stored
             )
-            val autoGoal = if (adaptiveTdeeOverride == null) formulaGoal
-                else NutritionCalculator.computeAuto(
-                    gender = profile.gender,
-                    age = age,
-                    heightCm = profile.heightCm,
-                    currentWeightKg = currentWeight,
-                    targetWeightKg = profile.targetWeight,
-                    activityLevel = profile.activityLevel,
-                    mode = mode,
-                    planDays = planDays,
-                    tdeeOverrideKcal = adaptiveTdeeOverride
-                ) ?: formulaGoal
 
             // 起点快照只在计划本身变了（时长/单位/目标体重）或还没有快照时重置；
             // 只改饮水目标之类无关项保存时，不能把进展页的「已减」清零重来。
             // 自定义每日目标热量启用时覆盖自动预算：改资料不悄悄把用户定的值冲掉，
             // 关自定义在设置里操作、关时恢复自动（见 SettingsViewModel）。
-            val goal = NutritionCalculator.applyCustomKcal(
-                autoGoal, stored.customKcalGoal, currentWeight, profile.heightCm
-            )
+
+            // 统一能量结果：首页/周报/AI 引用的预算都出自这一份（EnergyCalculator）
+            val energy = EnergyCalculator.calculate(
+                gender = profile.gender,
+                age = age,
+                heightCm = profile.heightCm,
+                currentWeightKg = currentWeight,
+                targetWeightKg = profile.targetWeight,
+                activityLevel = profile.activityLevel,
+                mode = mode,
+                planDays = planDays,
+                weeklyTargetKgPerWeek = stored.weeklyTargetKgPerWeek,
+                adaptiveTdeeKcal = adaptiveTdeeOverride,
+                customKcal = stored.customKcalGoal
+            ) ?: error("目标时长计划参数不合法，无法反推预算")
+            val goal = energy.goal
             val savedProfile = repo.observeProfile().first()
             val planUnchanged = planDays != null &&
                 stored.goalPlanValue == planValue &&
@@ -162,7 +164,10 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
         carbPct: Int,
         fatPct: Int,
         compensationPct: Int,
-        adaptiveEnabled: Boolean = true
+        adaptiveEnabled: Boolean = true,
+        // 每周目标速度（带符号）；只在选「按每周速度」时取这个值，
+        // 选固定=明确回旧规则清掉，选计划/自定义保留原值不叠加
+        weeklyTargetKgPerWeek: Double = 0.0
     ): Boolean {
         return try {
             val current = repo.observeProfile().first()
@@ -204,27 +209,33 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 formulaTdeeKcal = formulaGoal.tdee,
                 settings = stored
             )
-            val autoGoal = if (adaptiveTdeeOverride == null) formulaGoal
-                else NutritionCalculator.computeAuto(
-                    gender = current.gender,
-                    age = age,
-                    heightCm = current.heightCm,
-                    currentWeightKg = currentWeight,
-                    targetWeightKg = targetWeightKg,
-                    activityLevel = activityLevel,
-                    mode = mode,
-                    planDays = planDays,
-                    tdeeOverrideKcal = adaptiveTdeeOverride
-                ) ?: formulaGoal
 
             val effectiveCustom = if (algorithm == GoalCalorieRules.ALGO_CUSTOM) {
                 customKcal.coerceIn(
                     NutritionCalculator.CUSTOM_KCAL_MIN, NutritionCalculator.CUSTOM_KCAL_MAX
                 )
             } else 0
-            val goal = NutritionCalculator.applyCustomKcal(
-                autoGoal, effectiveCustom, currentWeight, current.heightCm
-            )
+            val effectiveWeekly = when (algorithm) {
+                GoalCalorieRules.ALGO_WEEKLY ->
+                    EnergyCalculator.sanitizeWeeklyTargetKg(mode, weeklyTargetKgPerWeek)
+                GoalCalorieRules.ALGO_FIXED -> 0.0
+                else -> stored.weeklyTargetKgPerWeek
+            }
+            // 统一能量结果（同 save 口径）：计划优先于每周速度，不叠加
+            val energy = EnergyCalculator.calculate(
+                gender = current.gender,
+                age = age,
+                heightCm = current.heightCm,
+                currentWeightKg = currentWeight,
+                targetWeightKg = targetWeightKg,
+                activityLevel = activityLevel,
+                mode = mode,
+                planDays = planDays,
+                weeklyTargetKgPerWeek = effectiveWeekly,
+                adaptiveTdeeKcal = adaptiveTdeeOverride,
+                customKcal = effectiveCustom
+            ) ?: error("目标时长计划参数不合法，无法反推预算")
+            val goal = energy.goal
             val (proteinG, carbG, fatG) = GoalCalorieRules.macroGrams(
                 goal.kcal, proteinPct, carbPct, fatPct
             )
@@ -247,6 +258,9 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             persistAdaptiveSnapshot(adaptiveTdeeOverride)
             SettingsStore.set(app, SettingsKeys.GOAL_MODE, mode)
             SettingsStore.set(app, SettingsKeys.CUSTOM_KCAL_GOAL, effectiveCustom)
+            SettingsStore.set(
+                app, SettingsKeys.WEEKLY_TARGET_KG_PER_WEEK, effectiveWeekly
+            )
             SettingsStore.set(app, SettingsKeys.WATER_GOAL, safeWater)
             SettingsStore.set(app, SettingsKeys.PROTEIN_PCT, proteinPct.coerceIn(0, 100))
             SettingsStore.set(app, SettingsKeys.CARB_PCT, carbPct.coerceIn(0, 100))

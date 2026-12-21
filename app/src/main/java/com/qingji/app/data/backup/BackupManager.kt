@@ -41,7 +41,9 @@ import com.qingji.app.ui.i18n.sNow
 internal data class RestoreSideEffects(
     val aiActiveProviderId: Int? = null,
     /** 自定义每日目标热量标记，事务提交后写 DataStore；null = 备份没写档案段，不动本机。 */
-    val customKcalGoal: Int? = null
+    val customKcalGoal: Int? = null,
+    /** 每周目标速度标记，事务提交后写 DataStore；null = 备份没写档案段，不动本机。 */
+    val weeklyTargetKgPerWeek: Double? = null
 )
 
 /**
@@ -260,8 +262,10 @@ class BackupManager(
     private suspend fun buildJson(): ExportJsonResult {
         val warnings = mutableListOf<String>()
         val profile = db.userProfileDao().get()
-        val customKcalGoal = com.qingji.app.data.prefs.SettingsStore
-            .observe(context).first().customKcalGoal
+        val backupSettings = com.qingji.app.data.prefs.SettingsStore
+            .observe(context).first()
+        val customKcalGoal = backupSettings.customKcalGoal
+        val weeklyTargetKgPerWeek = backupSettings.weeklyTargetKgPerWeek
         val weights = db.weightLogDao().findAll()
         // v1.0.4：只备份「用户自己的」食物。标准食物随 App 预置，不进备份文件，
         // 备份体积从几百条缩到几条，也不会因为换食物库版本把旧数据带回来。
@@ -342,6 +346,8 @@ class BackupManager(
                 put("dailyKcalGoal", profile.dailyKcalGoal)
                 // 自定义标记随档案走：只恢复数值不恢复标记，下次改资料会被自动值冲掉
                 put("customKcalGoal", customKcalGoal)
+                // 每周速度同理随档案走；自适应开关/快照是本机偏好+派生值不进备份
+                put("weeklyTargetKgPerWeek", weeklyTargetKgPerWeek)
                 put("proteinGoalG", profile.proteinGoalG)
                 put("carbGoalG", profile.carbGoalG)
                 put("fatGoalG", profile.fatGoalG)
@@ -1034,7 +1040,8 @@ class BackupManager(
 
         return RestoreSideEffects(
             pendingAiActiveProviderId,
-            customKcalGoal = if (p.hasProfile) p.customKcalGoal else null
+            customKcalGoal = if (p.hasProfile) p.customKcalGoal else null,
+            weeklyTargetKgPerWeek = if (p.hasProfile) p.weeklyTargetKgPerWeek else null
         )
     }
 
@@ -1120,6 +1127,19 @@ class BackupManager(
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：自定义目标热量标记写入失败（$reason），请手动检查设置", e)
             warnings += sNow("自定义目标热量标记写入失败：") + (reason) + sNow("，请手动检查设置")
+        }
+        runCatching {
+            sideEffects.weeklyTargetKgPerWeek?.let { weekly ->
+                com.qingji.app.data.prefs.SettingsStore.set(
+                    context,
+                    com.qingji.app.data.prefs.SettingsKeys.WEEKLY_TARGET_KG_PER_WEEK,
+                    weekly
+                )
+            }
+        }.onFailure { e ->
+            val reason = e.message ?: sNow("未知原因")
+            com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：每周目标速度写入失败（$reason），请手动检查设置", e)
+            warnings += sNow("每周目标速度写入失败：") + (reason) + sNow("，请手动检查设置")
         }
         runCatching { widgetRefresher() }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")

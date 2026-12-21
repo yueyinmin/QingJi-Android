@@ -201,6 +201,13 @@ object SettingsKeys {
     val ADAPTIVE_TDEE_APPLIED_KCAL = intPreferencesKey("adaptive_tdee_applied_kcal")
     val ADAPTIVE_TDEE_APPLIED_EPOCH_DAY = longPreferencesKey("adaptive_tdee_applied_epoch_day")
     /**
+     * 每周目标速度（v1.5.6 C批，kg/周带符号：减脂负/增肌正）：
+     * 0 = 未设，走旧固定缺口（减-500/增+300），老用户升级不自动改；
+     * 设了替代固定缺口、不与目标时长计划/自定义叠加（优先级见
+     * EnergyCalculator）。属用户目标配置，进备份（档案段）。
+     */
+    val WEEKLY_TARGET_KG_PER_WEEK = doublePreferencesKey("weekly_target_kg_per_week")
+    /**
      * 轻记字体大小档位（2026-12-19）：0 小 / 1 标准 / 2 大 / 3 特大，
      * 见 domain.AppFontScale。不存 = 还没落档，首次打开按系统字号就近落一档后固定，
      * 之后改系统字体不影响轻记。本机显示偏好，不进备份。
@@ -353,6 +360,8 @@ data class QingJiSettings(
     val adaptiveTdeeAppliedKcal: Int = 0,
     /** 快照应用日期（epochDay），限速与每日刷新判据。 */
     val adaptiveTdeeAppliedEpochDay: Long = 0L,
+    /** 每周目标速度 kg/周（带符号）；0 = 未设走旧固定缺口。 */
+    val weeklyTargetKgPerWeek: Double = 0.0,
     /** 字体大小档位存值；null = 还没落档（首次打开按系统字号就近落档）。 */
     val fontScaleLevel: Int? = null,
     /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
@@ -517,6 +526,11 @@ object SettingsStore {
                         (p[SettingsKeys.ADAPTIVE_TDEE_APPLIED_KCAL] ?: 0).coerceAtLeast(0),
                     adaptiveTdeeAppliedEpochDay =
                         (p[SettingsKeys.ADAPTIVE_TDEE_APPLIED_EPOCH_DAY] ?: 0L).coerceAtLeast(0L),
+                    // 非法存值（NaN/极端）清洗到合理范围，方向与模式矛盾的
+                    // 由 EnergyCalculator 在计算时判未设，这里只防脏数
+                    weeklyTargetKgPerWeek =
+                        (p[SettingsKeys.WEEKLY_TARGET_KG_PER_WEEK] ?: 0.0)
+                            .takeIf { it.isFinite() }?.coerceIn(-1.0, 0.5) ?: 0.0,
                     // 非法存值按没落档处理，MainActivity 会重新就近落一档，绝不崩
                     fontScaleLevel = com.qingji.app.domain.AppFontScale
                         .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue,

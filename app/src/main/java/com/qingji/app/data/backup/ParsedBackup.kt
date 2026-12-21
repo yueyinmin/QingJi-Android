@@ -53,6 +53,8 @@ data class ParsedBackup(
     val hasProfile: Boolean = true,
     /** 自定义每日目标热量（档案段 customKcalGoal）；0 = 未启用/老备份没有此字段。 */
     val customKcalGoal: Int = 0,
+    /** 每周目标速度 kg/周带符号（档案段 weeklyTargetKgPerWeek）；0 = 未设/老备份无此字段。 */
+    val weeklyTargetKgPerWeek: Double = 0.0,
     val weights: List<WeightLog> = emptyList(),
     val foods: List<UserFood> = emptyList(),
     val favorites: List<String> = emptyList(),
@@ -227,6 +229,10 @@ fun parseBackup(text: String): Result<ParsedBackup> {
                 hasProfile = root.has("profile"),
                 customKcalGoal = root.optJSONObject("profile")
                     ?.optInt("customKcalGoal", 0)?.coerceAtLeast(0) ?: 0,
+                // 老备份没有这个字段时 optDouble 给 0 = 未设，走旧固定缺口
+                weeklyTargetKgPerWeek = root.optJSONObject("profile")
+                    ?.optDouble("weeklyTargetKgPerWeek", 0.0)
+                    ?.takeIf { it.isFinite() }?.coerceIn(-1.0, 0.5) ?: 0.0,
                 weights = parseArray(root, "weights") { o -> parseWeight(o) },
                 foods = parseArray(root, "foods") { o -> parseUserFood(o) },
                 favorites = parseStringArray(root, "foodFavorites"),

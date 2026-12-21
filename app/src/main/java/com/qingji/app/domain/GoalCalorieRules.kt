@@ -21,6 +21,8 @@ object GoalCalorieRules {
     const val ALGO_FIXED = "fixed"
     const val ALGO_PLAN = "plan"
     const val ALGO_CUSTOM = "custom"
+    /** 按每周目标速度（v1.5.6 C批）：与固定/计划/自定义四选一不叠加。 */
+    const val ALGO_WEEKLY = "weekly"
 
     /** 补偿预览举例用的运动消耗（千卡），与旧补偿页举例一致。 */
     const val COMPENSATION_EXAMPLE_KCAL = 500
@@ -30,9 +32,17 @@ object GoalCalorieRules {
      * 自定义启用时优先显示自定义；其次目标时长计划；都没有是固定。
      * 保持模式没有计划可言，计划残留不算启用。
      */
-    fun initialAlgorithm(customKcalGoal: Int, planValue: Int, mode: String): String = when {
+    fun initialAlgorithm(
+        customKcalGoal: Int,
+        planValue: Int,
+        mode: String,
+        weeklyTargetKgPerWeek: Double = 0.0
+    ): String = when {
         customKcalGoal > 0 -> ALGO_CUSTOM
         planValue > 0 && mode != NutritionCalculator.MODE_KEEP -> ALGO_PLAN
+        // 每周速度设了且方向与模式一致才算启用；保持模式速度恒不生效
+        EnergyCalculator.sanitizeWeeklyTargetKg(mode, weeklyTargetKgPerWeek) != 0.0 ->
+            ALGO_WEEKLY
         else -> ALGO_FIXED
     }
 

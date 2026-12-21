@@ -42,6 +42,24 @@ class GoalCalorieRulesTest {
     }
 
     @Test
+    fun `算法初选 每周速度在计划之后固定之前`() {
+        assertEquals(
+            GoalCalorieRules.ALGO_WEEKLY,
+            GoalCalorieRules.initialAlgorithm(0, 0, NutritionCalculator.MODE_LOSE, -0.5)
+        )
+        // 计划与速度同时存着显示计划（计划生效，速度不叠加）
+        assertEquals(
+            GoalCalorieRules.ALGO_PLAN,
+            GoalCalorieRules.initialAlgorithm(0, 3, NutritionCalculator.MODE_LOSE, -0.5)
+        )
+        // 方向与模式矛盾的速度不算启用
+        assertEquals(
+            GoalCalorieRules.ALGO_FIXED,
+            GoalCalorieRules.initialAlgorithm(0, 0, NutritionCalculator.MODE_GAIN, -0.5)
+        )
+    }
+
+    @Test
     fun `营养素分配合计一百才可保存`() {
         assertTrue(GoalCalorieRules.isMacroValid(25, 50, 25))
         assertTrue(GoalCalorieRules.isMacroValid(0, 100, 0))

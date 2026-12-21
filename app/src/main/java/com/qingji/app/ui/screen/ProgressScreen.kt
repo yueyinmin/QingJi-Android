@@ -290,7 +290,10 @@ fun ProgressScreen(
         // 不进卡片管理目录——它和身体数据是同一件事的两个粒度。
         val goalPlanDays = settings.goalPlanDays
         if (goalPlanDays != null && profile != null) {
-            val planTdee = if (ageYears != null && currentWeight > 0) {
+            // 与首页/AI 同一口径：自适应已应用时用反推 TDEE，不再纯公式
+            val planTdee = settings.adaptiveTdeeAppliedKcal
+                .takeIf { settings.adaptiveTdeeEnabled && it > 0 }
+                ?: if (ageYears != null && currentWeight > 0) {
                 NutritionCalculator.compute(
                     gender = profile!!.gender,
                     age = ageYears,

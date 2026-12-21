@@ -2282,10 +2282,10 @@ class QingJiRepository(
 
     /**
      * 复盘完整版的档案事实：性别/年龄/身高/活动水平/起始与目标体重，
-     * 以及本地公式算出的 BMR/TDEE 与目标缺口。档案没填全的项明确写「未填写」，
+     * 以及统一能量结果（EnergyCalculator）的 BMR/TDEE/预算/缺口，AI 只引用不重算。档案没填全的项明确写「未填写」，
      * 不让模型自己猜。目标值是用户当前配置，不是历史快照。
      */
-    private fun profileFacts(profile: UserProfile?, latestWeightKg: Double?, onDate: LocalDate): String {
+    private suspend fun profileFacts(profile: UserProfile?, latestWeightKg: Double?, onDate: LocalDate): String {
         if (profile == null) return "【档案】用户尚未填写个人档案，无法计算基础代谢与目标缺口。"
         val age = profile.birthday?.let { java.time.Period.between(it, onDate).years }
         val weightForCalc = latestWeightKg ?: profile.startWeight.takeIf { it > 0 }
@@ -2304,17 +2304,38 @@ class QingJiRepository(
             }
             append("。")
             if (age != null && weightForCalc != null && profile.heightCm > 0) {
-                val calc = NutritionCalculator.compute(
-                    profile.gender, age, profile.heightCm, weightForCalc,
-                    profile.activityLevel, NutritionCalculator.MODE_KEEP
+                // 统一能量结果（EnergyCalculator）：与首页预算同一份数，
+                // 自适应已应用时 TDEE 用反推值不再是纯公式；AI 只引用不重算
+                val settings = com.qingji.app.data.prefs.SettingsStore
+                    .observe(context).first()
+                val adaptiveApplied = settings.adaptiveTdeeAppliedKcal
+                    .takeIf { settings.adaptiveTdeeEnabled && it > 0 }
+                val energy = com.qingji.app.domain.EnergyCalculator.calculate(
+                    gender = profile.gender,
+                    age = age,
+                    heightCm = profile.heightCm,
+                    currentWeightKg = weightForCalc,
+                    targetWeightKg = profile.targetWeight,
+                    activityLevel = profile.activityLevel,
+                    mode = settings.goalMode,
+                    planDays = settings.goalPlanDays,
+                    weeklyTargetKgPerWeek = settings.weeklyTargetKgPerWeek,
+                    adaptiveTdeeKcal = adaptiveApplied,
+                    customKcal = settings.customKcalGoal
                 )
-                append("本地公式估算：基础代谢约 ${calc.bmr}千卡/天，总消耗约 ${calc.tdee}千卡/天")
-                if (profile.dailyKcalGoal > 0) {
-                    val gap = calc.tdee - profile.dailyKcalGoal
-                    append("，每日目标 ${profile.dailyKcalGoal}千卡，目标缺口约 ${gap}千卡/天")
-                    append("（按 7700千卡≈1kg 粗算对应每周约 ${fmt1(gap * 7.0 / 7700.0)}kg，仅为估算）")
+                if (energy != null) {
+                    val tdeeLabel = if (energy.tdeeSource ==
+                        com.qingji.app.domain.TdeeSource.ADAPTIVE
+                    ) "自适应反推" else "公式估算"
+                    append("本地已算好（只引用、不要自己重算）：基础代谢约 ${energy.bmrKcal}千卡/天，")
+                    append("总消耗约 ${energy.effectiveTdeeKcal}千卡/天（$tdeeLabel")
+                    if (energy.tdeeSource == com.qingji.app.domain.TdeeSource.ADAPTIVE) {
+                        append("，公式值约 ${energy.formulaTdeeKcal}千卡/天")
+                    }
+                    append("），每日目标 ${energy.budgetKcal}千卡，")
+                    append("目标缺口约 ${energy.dailyGapKcal}千卡/天")
+                    append("（对应每周约 ${fmt1(-energy.achievableKgPerWeek)}kg 变化，仅为估算）。")
                 }
-                append("。")
             } else {
                 append("档案不完整（缺年龄/体重/身高之一），不计算基础代谢与目标缺口，不要自行估算。")
             }

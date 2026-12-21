@@ -52,26 +52,36 @@ class AdaptiveTdeeCalculatorTest {
     }
 
     @Test
-    fun `有效记录不够十四天 回退公式并明示`() {
+    fun `有效记录二十天不够二十一天门槛 回退公式并明示`() {
         val r = AdaptiveTdeeCalculator.evaluate(
-            intake(13, 2000.0), dailyWeights(80.0, 78.0),
+            intake(20, 2000.0), dailyWeights(80.0, 78.0),
             formulaTdeeKcal = 2400, todayEpochDay = today
         )
         assertEquals(AdaptiveTdeeCalculator.Status.INSUFFICIENT_INTAKE, r.status)
         assertNull(r.adaptiveTdeeKcal)
-        assertEquals(13, r.validDays)
+        assertEquals(20, r.validDays)
+    }
+
+    @Test
+    fun `有效记录刚够二十一天 启用且权重一半`() {
+        val r = AdaptiveTdeeCalculator.evaluate(
+            intake(21, 2000.0), dailyWeights(80.0, 79.0),
+            formulaTdeeKcal = 2400, todayEpochDay = today
+        )
+        assertEquals(AdaptiveTdeeCalculator.Status.READY, r.status)
+        assertEquals(0.5, r.confidenceWeight, 0.001)
     }
 
     @Test
     fun `漏记日不进均值 只记一餐的日子判无效`() {
-        // 14 天记满 2000 + 14 天只记一餐 300：均值必须是 2000 不是 1150，
+        // 21 天记满 2000 + 7 天只记一餐 300：均值必须是 2000 不是 1575，
         // 否则消耗被低估、预算越算越少
-        val map = intake(14, 2000.0) + (15..28).associate { (today - it) to 300.0 }
+        val map = intake(21, 2000.0) + (22..28).associate { (today - it) to 300.0 }
         val r = AdaptiveTdeeCalculator.evaluate(
             map, dailyWeights(80.0, 79.0),
             formulaTdeeKcal = 2400, todayEpochDay = today
         )
-        assertEquals(14, r.validDays)
+        assertEquals(21, r.validDays)
         assertEquals(2000, r.meanIntakeKcal)
         // 刚够门槛权重 0.5，融合值在公式与反推正中间附近
         assertEquals(0.5, r.confidenceWeight, 0.001)
@@ -79,7 +89,8 @@ class AdaptiveTdeeCalculatorTest {
 
     @Test
     fun `称重样本或跨度不够 回退公式`() {
-        val few = (0..4).map { (today - 28 + it * 7) to 80.0 }
+        // 只有 3 次称重（门槛 4 次），跨度够也不启用
+        val few = (0..2).map { (today - 28 + it * 14) to 80.0 }
         val r1 = AdaptiveTdeeCalculator.evaluate(
             intake(28, 2000.0), few, 2400, today
         )
@@ -196,5 +207,48 @@ class AdaptiveTdeeCalculatorTest {
         assertEquals(2600, plan.goal.tdee)
         // 预算 = 2600 − 5×7700/90 ≈ 2172
         assertTrue(plan.goal.kcal in 2160..2185)
+    }
+
+    @Test
+    fun `称重四次跨十四天 刚够门槛启用`() {
+        val weights = listOf(
+            (today - 14) to 80.0, (today - 9) to 79.8,
+            (today - 4) to 79.6, today to 79.5
+        )
+        val r = AdaptiveTdeeCalculator.evaluate(
+            intake(28, 2000.0), weights, 2400, today
+        )
+        assertEquals(4, r.weightSamples)
+        assertEquals(14L, r.weightSpanDays)
+        assertEquals(AdaptiveTdeeCalculator.Status.READY, r.status)
+    }
+
+    @Test
+    fun `无记录日不算零不进分母`() {
+        // 21 天记满 2000、其余 7 天完全没记录：均值还是 2000，
+        // 不是把没记录当没吃摊成 1500
+        val r = AdaptiveTdeeCalculator.evaluate(
+            intake(21, 2000.0), dailyWeights(80.0, 80.0), 2400, today
+        )
+        assertEquals(2000, r.meanIntakeKcal)
+        assertEquals(AdaptiveTdeeCalculator.Status.READY, r.status)
+    }
+
+    @Test
+    fun `跨月与闰日窗口按epochDay连续算`() {
+        // 2024-02-29 为今天，窗口跨闰日与 1 月底，连续 28 个完整日
+        val leapToday = java.time.LocalDate.of(2024, 2, 29).toEpochDay()
+        val map = (1..28).associate { (leapToday - it) to 2000.0 }
+        val weights = (0..28 step 7).map { (leapToday - 28 + it) to 80.0 }
+        val r = AdaptiveTdeeCalculator.evaluate(map, weights, 2400, leapToday)
+        assertEquals(28, r.validDays)
+        assertEquals(AdaptiveTdeeCalculator.Status.READY, r.status)
+        // 非闰年 2 月只有 28 天，跨月同样连续
+        val marToday = java.time.LocalDate.of(2025, 3, 1).toEpochDay()
+        val map2 = (1..28).associate { (marToday - it) to 2000.0 }
+        val weights2 = (0..28 step 7).map { (marToday - 28 + it) to 80.0 }
+        val r2 = AdaptiveTdeeCalculator.evaluate(map2, weights2, 2400, marToday)
+        assertEquals(28, r2.validDays)
+        assertEquals(AdaptiveTdeeCalculator.Status.READY, r2.status)
     }
 }

@@ -7,6 +7,7 @@ import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AdaptiveTdeeCalculator
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.EnergyCalculator
 import com.qingji.app.domain.GoalCalorieRules
 import com.qingji.app.domain.NutritionCalculator
 import com.qingji.app.util.AppErrorLog
@@ -46,6 +47,9 @@ object AdaptiveTdeeService {
     ): AdaptiveTdeeCalculator.Result {
         val today = AppClock.today()
         val from = today.minusDays(AdaptiveTdeeCalculator.WINDOW_DAYS.toLong())
+        // 只读 food_log：未确认的识别候选不在这张表里，不计入摄入；
+        // 无记录日不出现在 map 里（不算 0、不进分母）；部分餐次口径
+        // 见 AdaptiveTdeeCalculator 文件头（<600 千卡判无效日）。
         val foods = repo.observeFoodRange(from, today.minusDays(1)).first()
         val intakeByDay = foods.groupBy { it.date.toEpochDay() }
             .mapValues { (_, logs) -> logs.sumOf { it.kcal } }
@@ -95,7 +99,8 @@ object AdaptiveTdeeService {
                 targetWeightKg = profile.targetWeight,
                 activityLevel = profile.activityLevel,
                 mode = mode,
-                planDays = planDays
+                planDays = planDays,
+                weeklyTargetKgPerWeek = settings.weeklyTargetKgPerWeek
             ) ?: return
 
             val result = if (settings.adaptiveTdeeEnabled) {
@@ -135,7 +140,8 @@ object AdaptiveTdeeService {
                 return
             }
 
-            val goal = NutritionCalculator.computeAuto(
+            // 统一能量结果：每周速度/计划/固定与保存路径同一优先级不叠加
+            val goal = EnergyCalculator.calculate(
                 gender = profile.gender,
                 age = age,
                 heightCm = profile.heightCm,
@@ -144,8 +150,9 @@ object AdaptiveTdeeService {
                 activityLevel = profile.activityLevel,
                 mode = mode,
                 planDays = planDays,
-                tdeeOverrideKcal = adaptiveTdee
-            ) ?: return
+                weeklyTargetKgPerWeek = settings.weeklyTargetKgPerWeek,
+                adaptiveTdeeKcal = adaptiveTdee
+            )?.goal ?: return
             if (abs(goal.kcal - profile.dailyKcalGoal) >= 1 ||
                 settings.adaptiveTdeeAppliedKcal != adaptiveTdee
             ) {

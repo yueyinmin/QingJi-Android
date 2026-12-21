@@ -112,6 +112,8 @@ fun GoalCalorieScreen(
     var fatPct by remember { mutableStateOf("25") }
     var compensationPct by remember { mutableStateOf(50) }
     var adaptiveEnabled by remember { mutableStateOf(true) }
+    // 每周目标速度（带符号 kg/周）；0 = 未设。选「按每周速度」时才生效
+    var weeklyKg by remember { mutableStateOf(0.0) }
     var adaptiveResult by remember {
         mutableStateOf<AdaptiveTdeeCalculator.Result?>(null)
     }
@@ -124,8 +126,10 @@ fun GoalCalorieScreen(
         val stored = SettingsStore.observe(context).first()
         mode = ProfileInputRules.normalizeMode(stored.goalMode)
         algorithm = GoalCalorieRules.initialAlgorithm(
-            stored.customKcalGoal, stored.goalPlanValue, mode
+            stored.customKcalGoal, stored.goalPlanValue, mode,
+            stored.weeklyTargetKgPerWeek
         )
+        weeklyKg = stored.weeklyTargetKgPerWeek
         if (stored.goalPlanValue > 0) {
             planValueText = stored.goalPlanValue.toString()
             planUnit = stored.goalPlanUnit
@@ -201,8 +205,20 @@ fun GoalCalorieScreen(
         weightKg = currentKg,
         activityLevel = activityLevel,
         mode = mode,
-        tdeeOverrideKcal = adaptiveTdee
+        tdeeOverrideKcal = adaptiveTdee,
+        weeklyTargetKgPerWeek = if (algorithm == GoalCalorieRules.ALGO_WEEKLY) {
+            weeklyKg
+        } else 0.0
     )
+    // 每周速度预览的预计达成区间（给范围不给保证日期，同 EnergyCalculator 口径）
+    val effectiveTdeePreview = adaptiveTdee ?: fixedPreview.tdee
+    val weeklyAchievable = (autoPreview.kcal - effectiveTdeePreview) * 7.0 /
+        NutritionCalculator.KCAL_PER_KG_BODY
+    val weeklyEstimateRange = if (algorithm == GoalCalorieRules.ALGO_WEEKLY) {
+        com.qingji.app.domain.EnergyCalculator.estimateDaysRange(
+            currentKg, targetKg, weeklyAchievable
+        )
+    } else null
     val customKcal = customKcalText.toIntOrNull() ?: 0
     val budgetKcal = if (algorithm == GoalCalorieRules.ALGO_CUSTOM && customKcal > 0) {
         customKcal.coerceIn(NutritionCalculator.CUSTOM_KCAL_MIN, NutritionCalculator.CUSTOM_KCAL_MAX)
@@ -244,6 +260,10 @@ fun GoalCalorieScreen(
             planActive && NutritionCalculator.planDays(planValue, planUnit) == null ->
                 errorText = sNow("计划时长请填 1~104 周或 1~24 个月")
             planDirectionError != null -> errorText = planDirectionError
+            algorithm == GoalCalorieRules.ALGO_WEEKLY &&
+                com.qingji.app.domain.EnergyCalculator
+                    .sanitizeWeeklyTargetKg(mode, weeklyKg) == 0.0 ->
+                errorText = sNow("先选一个每周速度，或者换回固定缺口")
             algorithm == GoalCalorieRules.ALGO_CUSTOM && customKcal <= 0 ->
                 errorText = sNow("自定义热量填得不太对，检查一下数字")
             !macroValid ->
@@ -266,7 +286,8 @@ fun GoalCalorieScreen(
                         carbPct = cPct,
                         fatPct = fPct,
                         compensationPct = compensationPct,
-                        adaptiveEnabled = adaptiveEnabled
+                        adaptiveEnabled = adaptiveEnabled,
+                        weeklyTargetKgPerWeek = weeklyKg
                     )
                     if (ok) {
                         Toast.makeText(
@@ -330,7 +351,19 @@ fun GoalCalorieScreen(
                         s("增肌") to NutritionCalculator.MODE_GAIN
                     ),
                     selected = mode,
-                    onSelect = { mode = it }
+                    onSelect = {
+                        mode = it
+                        // 速度方向与新模式对不上就给该模式的常用档，不留矛盾值
+                        if (com.qingji.app.domain.EnergyCalculator
+                                .sanitizeWeeklyTargetKg(it, weeklyKg) == 0.0
+                        ) {
+                            weeklyKg = when (it) {
+                                NutritionCalculator.MODE_LOSE -> -0.5
+                                NutritionCalculator.MODE_GAIN -> 0.25
+                                else -> 0.0
+                            }
+                        }
+                    }
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(text = s("活动量"), fontSize = 13.sp, color = TextSecondary)
@@ -370,6 +403,7 @@ fun GoalCalorieScreen(
                     options = listOf(
                         s("固定缺口/盈余") to GoalCalorieRules.ALGO_FIXED,
                         s("按目标时长") to GoalCalorieRules.ALGO_PLAN,
+                        s("按每周速度") to GoalCalorieRules.ALGO_WEEKLY,
                         s("自定义") to GoalCalorieRules.ALGO_CUSTOM
                     ),
                     selected = algorithm,
@@ -378,6 +412,17 @@ fun GoalCalorieScreen(
                         // 切到自定义且还没填数：先给自动值，从自动值加减顺手
                         if (picked == GoalCalorieRules.ALGO_CUSTOM && customKcalText.isBlank()) {
                             customKcalText = autoPreview.kcal.toString()
+                        }
+                        // 第一次选每周速度没存过值：给常用档，保存前还能改
+                        if (picked == GoalCalorieRules.ALGO_WEEKLY &&
+                            com.qingji.app.domain.EnergyCalculator
+                                .sanitizeWeeklyTargetKg(mode, weeklyKg) == 0.0
+                        ) {
+                            weeklyKg = when (mode) {
+                                NutritionCalculator.MODE_LOSE -> -0.5
+                                NutritionCalculator.MODE_GAIN -> 0.25
+                                else -> 0.0
+                            }
                         }
                     }
                 )
@@ -421,6 +466,55 @@ fun GoalCalorieScreen(
                                 text = s("按目标体重与时长反推，太激进会钳到安全边界"),
                                 fontSize = 11.sp,
                                 color = TextSecondary
+                            )
+                        }
+                    }
+                    GoalCalorieRules.ALGO_WEEKLY -> {
+                        Spacer(Modifier.height(12.dp))
+                        if (mode == NutritionCalculator.MODE_KEEP) {
+                            Text(
+                                text = s("保持模式按总消耗算，不用设速度"),
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        } else {
+                            Text(
+                                text = if (mode == NutritionCalculator.MODE_LOSE) {
+                                    s("每周减多少")
+                                } else s("每周增多少"),
+                                fontSize = 13.sp,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            val magnitudes = if (mode == NutritionCalculator.MODE_LOSE) {
+                                listOf(0.25, 0.5, 0.75, 1.0)
+                            } else listOf(0.1, 0.25, 0.5)
+                            ChoiceRow(
+                                options = magnitudes.map { mag ->
+                                    (WeightUnit.format(mag, unit, 2) + " " +
+                                        s(WeightUnit.symbol(unit)) + s("/周")) to mag.toString()
+                                },
+                                selected = kotlin.math.abs(weeklyKg).toString(),
+                                onSelect = { picked ->
+                                    val mag = picked.toDoubleOrNull() ?: 0.5
+                                    weeklyKg = if (mode == NutritionCalculator.MODE_LOSE) {
+                                        -mag
+                                    } else mag
+                                }
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = s("每天") +
+                                    (if (mode == NutritionCalculator.MODE_LOSE) {
+                                        s("少吃约 ")
+                                    } else s("多吃约 ")) +
+                                    kotlin.math.abs(
+                                        com.qingji.app.domain.EnergyCalculator
+                                            .dailyDeltaKcal(weeklyKg)
+                                    ).toInt() + s(" 千卡；太激进会钳到安全下限，预计达成只给范围不保证日期"),
+                                fontSize = 11.sp,
+                                color = TextSecondary,
+                                lineHeight = 16.sp
                             )
                         }
                     }
@@ -651,6 +745,7 @@ fun GoalCalorieScreen(
                     when (algorithm) {
                         GoalCalorieRules.ALGO_CUSTOM -> s("热量预算（自定义）")
                         GoalCalorieRules.ALGO_PLAN -> s("热量预算（按目标时长）")
+                        GoalCalorieRules.ALGO_WEEKLY -> s("热量预算（按每周速度）")
                         else -> s("热量预算")
                     },
                     "" + budgetKcal + s(" 千卡")
@@ -684,6 +779,35 @@ fun GoalCalorieScreen(
                     color = TextSecondary,
                     lineHeight = 18.sp
                 )
+                if (algorithm == GoalCalorieRules.ALGO_WEEKLY &&
+                    mode != NutritionCalculator.MODE_KEEP
+                ) {
+                    GoalPreviewRow(
+                        s("目标速度"),
+                        goalPlanSpeedText(weeklyKg, unit)
+                    )
+                    GoalPreviewRow(
+                        s("实际可达速度"),
+                        goalPlanSpeedText(weeklyAchievable, unit)
+                    )
+                    GoalPreviewRow(
+                        s("预计达成"),
+                        when {
+                            weeklyEstimateRange == null -> s("按当前预算达不到")
+                            else -> s("约 ") +
+                                ((weeklyEstimateRange.first + 6) / 7) + "~" +
+                                ((weeklyEstimateRange.last + 6) / 7) + s(" 周（估算范围）")
+                        }
+                    )
+                    if (kotlin.math.abs(weeklyAchievable) <
+                        kotlin.math.abs(weeklyKg) - 0.01
+                    ) {
+                        Spacer(Modifier.height(8.dp))
+                        HintBox(
+                            text = s("这个速度太激进了：预算已钳到安全边界，实际速度会慢一些；选慢一档更接近目标速度")
+                        )
+                    }
+                }
                 if (planPreview != null) {
                     Spacer(Modifier.height(4.dp))
                     GoalPreviewRow(
@@ -763,7 +887,8 @@ fun GoalCalorieScreen(
                             carbPct = cPct,
                             fatPct = fPct,
                             compensationPct = compensationPct,
-                            adaptiveEnabled = adaptiveEnabled
+                            adaptiveEnabled = adaptiveEnabled,
+                            weeklyTargetKgPerWeek = weeklyKg
                         )
                         if (ok) {
                             Toast.makeText(

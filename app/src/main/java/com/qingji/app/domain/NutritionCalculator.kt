@@ -76,8 +76,9 @@ object NutritionCalculator {
 
     /** 安全下限：max(BMR×1.1, 女 1200 / 男 1500)。固定缺口与目标时长计划共用这一条。 */
     fun safetyFloorKcal(gender: String, bmr: Double): Double = max(
-        bmr * 1.1,
-        if (gender == "female") 1200.0 else 1500.0
+        bmr * EnergyParams.SAFETY_FLOOR_BMR_FACTOR,
+        if (gender == "female") EnergyParams.SAFETY_FLOOR_FEMALE_KCAL
+        else EnergyParams.SAFETY_FLOOR_MALE_KCAL
     )
 
     fun compute(
@@ -89,7 +90,11 @@ object NutritionCalculator {
         mode: String,
         // 自适应 TDEE（v1.5.6）：有反推值时替换公式 TDEE，BMR 与安全下限不变；
         // null = 纯公式，老调用行为不变。注入方见 AdaptiveTdeeCalculator。
-        tdeeOverrideKcal: Int? = null
+        tdeeOverrideKcal: Int? = null,
+        // 每周目标速度（kg/周，带符号）：非 0 时预算 = TDEE + v×7700÷7，
+        // 替代旧固定缺口不叠加；0 = 未设，走旧规则（减-500/增+300），
+        // 老用户升级预算不变。范围清洗见 EnergyCalculator.sanitizeWeeklyTargetKg。
+        weeklyTargetKgPerWeek: Double = 0.0
     ): Goal {
         // 输入边界：非有限值、0、负数、明显填错的数一律回落到常见值。
         // 以前只判了 > 0，手工输入或导入脏数据带进 NaN 时整页数字都会坏掉。
@@ -102,15 +107,20 @@ object NutritionCalculator {
         val tdee = tdeeOverrideKcal?.takeIf { it > 0 }?.toDouble()
             ?: (bmr * activityFactor(activityLevel))
 
-        var kcal = when (mode) {
-            MODE_LOSE -> tdee - 500.0
-            MODE_GAIN -> tdee + 300.0
+        val weekly = EnergyCalculator.sanitizeWeeklyTargetKg(mode, weeklyTargetKgPerWeek)
+        var kcal = when {
+            weekly != 0.0 -> tdee + EnergyCalculator.dailyDeltaKcal(weekly)
+            mode == MODE_LOSE -> tdee - EnergyParams.FIXED_LOSE_DEFICIT_KCAL
+            mode == MODE_GAIN -> tdee + EnergyParams.FIXED_GAIN_SURPLUS_KCAL
             else -> tdee
         }
 
-        // 安全下限：吃得再少也不能低于基础代谢附近
+        // 安全下限：吃得再少也不能低于基础代谢附近；盈余上限同计划口径，
+        // 每周速度再激进也不许撞穿（极端速度先被范围钳制、再过这一道）
         val floor = safetyFloorKcal(gender, bmr)
         if (kcal < floor) kcal = floor
+        val ceiling = tdee + EnergyParams.MAX_DAILY_SURPLUS_KCAL
+        if (kcal > ceiling) kcal = ceiling
 
         return goalForKcal(bmr, tdee, kcal, safeWeight, safeHeight)
     }
@@ -122,8 +132,8 @@ object NutritionCalculator {
     // 填得低于安全下限时界面柔和提醒一次，用户坚持可以保存，不硬拦。
 
     /** 自定义热量可填范围（千卡）：下限只防误填 0/个位数，上限防多打一位。 */
-    const val CUSTOM_KCAL_MIN = 500
-    const val CUSTOM_KCAL_MAX = 6000
+    const val CUSTOM_KCAL_MIN = EnergyParams.CUSTOM_KCAL_MIN
+    const val CUSTOM_KCAL_MAX = EnergyParams.CUSTOM_KCAL_MAX
 
     /** 自定义值是否低于安全下限 max(BMR×1.1, 女1200/男1500)，界面据此柔和提醒。 */
     fun isBelowSafetyFloor(gender: String, bmr: Int, kcal: Int): Boolean =
@@ -168,7 +178,9 @@ object NutritionCalculator {
         activityLevel: Int,
         mode: String,
         planDays: Int?,
-        tdeeOverrideKcal: Int? = null
+        tdeeOverrideKcal: Int? = null,
+        // 每周目标速度：计划启用时计划优先、速度不叠加；无计划才生效
+        weeklyTargetKgPerWeek: Double = 0.0
     ): Goal? = if (planDays != null && mode != MODE_KEEP) {
         computePlan(
             gender, age, heightCm, currentWeightKg, targetWeightKg, planDays,
@@ -177,7 +189,7 @@ object NutritionCalculator {
     } else {
         compute(
             gender, age, heightCm, currentWeightKg, activityLevel, mode,
-            tdeeOverrideKcal
+            tdeeOverrideKcal, weeklyTargetKgPerWeek
         )
     }
 
@@ -228,10 +240,10 @@ object NutritionCalculator {
     // 让用户自己决定是延长期限还是接受更慢的速度。
 
     /** 1kg 体重变化约对应的热量（千卡），粗算口径，与 AI 上下文里的说法一致。 */
-    const val KCAL_PER_KG_BODY = 7700.0
+    const val KCAL_PER_KG_BODY = EnergyParams.KCAL_PER_KG_BODY
 
     /** 增重每日盈余上限（千卡）：约对应每周增 0.9kg，再多基本是堆脂肪。 */
-    const val MAX_DAILY_SURPLUS_KCAL = 1000.0
+    const val MAX_DAILY_SURPLUS_KCAL = EnergyParams.MAX_DAILY_SURPLUS_KCAL
 
     const val PLAN_UNIT_WEEK = "week"
     const val PLAN_UNIT_MONTH = "month"
