@@ -234,8 +234,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setBackgroundGlass(enabled: Boolean) = put(SettingsKeys.BACKGROUND_GLASS, enabled)
     fun setVoiceEngine(engine: String) = put(SettingsKeys.VOICE_ENGINE, if (engine == "cloud") "cloud" else "native")
     fun setVoiceAutoSend(enabled: Boolean) = put(SettingsKeys.VOICE_AUTO_SEND, enabled)
-    fun setTtsRate(rate: Int) = put(SettingsKeys.TTS_RATE, rate.coerceIn(50, 200))
-    fun setTtsPitch(pitch: Int) = put(SettingsKeys.TTS_PITCH, pitch.coerceIn(50, 200))
 
     /** 首页每餐卡片是否显示营养素比例条 */
     fun setShowMealMacro(show: Boolean) = put(SettingsKeys.SHOW_MEAL_MACRO, show)

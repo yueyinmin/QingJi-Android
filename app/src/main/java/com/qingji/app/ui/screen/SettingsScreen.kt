@@ -330,7 +330,7 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.RECOGNITION)),
             EntryRow(s("通知与提醒"), s("称重 / 断食 / 热量 / 饮水提醒"), Icons.Filled.Notifications, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.REMINDERS)),
-            EntryRow(s("语音"), s("手机原生识别与播报，免 Key"), Icons.Filled.Mic, SettingsIconGreen,
+            EntryRow(s("语音"), s("手机原生识别，免 Key"), Icons.Filled.Mic, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.VOICE)),
             EntryRow(s("界面语言"), "简体中文 / English", Icons.Filled.Language, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.UI_LANG)),
@@ -411,7 +411,7 @@ fun SettingsScreen(
         add(SettingIndexItem("guide_record", s("记录方式"), listOf("拍照", "语音", "文字", "食物库"), s("引导设置"), "",
             EntryDest.Dlg(DialogKind.GUIDE_RECORD)))
         // 单位：一个入口进列表页，重量/每周开始两项都可搜到。
-        add(SettingIndexItem("voice_settings", s("语音"), listOf("语音", "识别", "播报", "朗读", "tts", "原生"),
+        add(SettingIndexItem("voice_settings", s("语音"), listOf("语音", "识别", "原生"),
             s("通用设置"), "", EntryDest.Dlg(DialogKind.VOICE)))
         add(SettingIndexItem("unit_settings", s("单位"), listOf("单位", "重量", "公斤", "斤", "磅", "每周开始", "周一", "周日"),
             s("通用设置"), s("单位"), EntryDest.Dlg(DialogKind.UNIT_LIST)))
@@ -950,40 +950,6 @@ fun SettingsScreen(
                                 color = if (selected) QingJiGreenDark else TextPrimary, modifier = Modifier.weight(1f))
                             if (selected) Text("✓", fontSize = 16.sp, color = com.qingji.app.ui.theme.QingJiGreen)
                         }
-                    }
-                    DetailGroupTitle(s("语音播报（手机原生 TTS）"))
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(s("语速") + " ${settings.ttsRate}%", fontSize = 14.sp, color = TextPrimary,
-                            modifier = Modifier.weight(1f))
-                        Text("−", fontSize = 20.sp, color = TextPrimary,
-                            modifier = Modifier.clickableNoRipple { vm.setTtsRate(settings.ttsRate - 10) }
-                                .padding(horizontal = 14.dp))
-                        Text("+", fontSize = 20.sp, color = TextPrimary,
-                            modifier = Modifier.clickableNoRipple { vm.setTtsRate(settings.ttsRate + 10) }
-                                .padding(horizontal = 14.dp))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(s("音调") + " ${settings.ttsPitch}%", fontSize = 14.sp, color = TextPrimary,
-                            modifier = Modifier.weight(1f))
-                        Text("−", fontSize = 20.sp, color = TextPrimary,
-                            modifier = Modifier.clickableNoRipple { vm.setTtsPitch(settings.ttsPitch - 10) }
-                                .padding(horizontal = 14.dp))
-                        Text("+", fontSize = 20.sp, color = TextPrimary,
-                            modifier = Modifier.clickableNoRipple { vm.setTtsPitch(settings.ttsPitch + 10) }
-                                .padding(horizontal = 14.dp))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth().clickableNoRipple {
-                        com.qingji.app.ui.components.NativeTts.speak(
-                            context, "你好，我是轻记的语音播报", settings.ttsRate, settings.ttsPitch)
-                    }.padding(vertical = 10.dp)) {
-                        Text(s("试听"), fontSize = 14.sp, color = QingJiGreenDark)
-                    }
-                    Row(modifier = Modifier.fillMaxWidth().clickableNoRipple {
-                        com.qingji.app.ui.components.NativeTts.openSystemSettings(context)
-                    }.padding(vertical = 10.dp)) {
-                        Text(s("系统 TTS 设置"), fontSize = 14.sp, color = TextPrimary)
                     }
                 },
                 onBack = { dialog = null }, useSheet = false

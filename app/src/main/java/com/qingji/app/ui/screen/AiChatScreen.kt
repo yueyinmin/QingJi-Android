@@ -187,8 +187,6 @@ fun AiChatScreen(
         LocalAppSettings.current.aiTranscribeFallbackHintDismissed
     val voiceEngine = LocalAppSettings.current.voiceEngine
     val voiceAutoSend = LocalAppSettings.current.voiceAutoSend
-    val ttsRate = LocalAppSettings.current.ttsRate
-    val ttsPitch = LocalAppSettings.current.ttsPitch
     var showAiFallbackHint by remember { mutableStateOf(false) }
     var aiFallbackPending by remember { mutableStateOf(false) }
     // 兜底：系统识别界面（ACTION_RECOGNIZE_SPEECH）在部分国产 ROM 上没有
@@ -702,21 +700,6 @@ fun AiChatScreen(
                 )
             }
 
-            state.persistedMessages.lastOrNull { it.role == ChatRole.ASSISTANT && it.text.isNotBlank() }
-                ?.takeIf { !state.isRunning }?.let { lastReply ->
-                    Text(
-                        text = "朗读上一条回复",
-                        fontSize = 12.sp, color = TextSecondary,
-                        modifier = Modifier
-                            .padding(horizontal = DockHorizontalMargin, vertical = 2.dp)
-                            .clickable {
-                                com.qingji.app.ui.components.NativeTts.speak(
-                                    appContext, lastReply.text,
-                                    ttsRate, ttsPitch
-                                )
-                            }
-                    )
-                }
 
             state.queuedQuestions.forEachIndexed { index, queued ->
                 Text(

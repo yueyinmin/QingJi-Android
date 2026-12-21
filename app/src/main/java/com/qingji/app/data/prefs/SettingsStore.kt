@@ -222,9 +222,6 @@ object SettingsKeys {
     val VOICE_ENGINE = stringPreferencesKey("voice_engine")
     /** 语音停顿自动发送（AI管家识别完直接发）。默认关。 */
     val VOICE_AUTO_SEND = booleanPreferencesKey("voice_auto_send")
-    /** 手机原生TTS语速/音调百分比 50..200，默认100。 */
-    val TTS_RATE = intPreferencesKey("tts_rate")
-    val TTS_PITCH = intPreferencesKey("tts_pitch")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -356,9 +353,7 @@ data class QingJiSettings(
     /** 全局毛玻璃：开=卡片半透明透背景，关=卡片实心（弹窗始终不透）。 */
     val backgroundGlass: Boolean = true,
     val voiceEngine: String = "native",
-    val voiceAutoSend: Boolean = false,
-    val ttsRate: Int = 100,
-    val ttsPitch: Int = 100
+    val voiceAutoSend: Boolean = false
 ) {
     /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
     val quickActionVisibleIds: Set<String>
@@ -500,9 +495,7 @@ object SettingsStore {
                         .coerceIn(40, 100),
                     backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true,
                     voiceEngine = p[SettingsKeys.VOICE_ENGINE]?.takeIf { it == "cloud" } ?: "native",
-                    voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false,
-                    ttsRate = (p[SettingsKeys.TTS_RATE] ?: 100).coerceIn(50, 200),
-                    ttsPitch = (p[SettingsKeys.TTS_PITCH] ?: 100).coerceIn(50, 200)
+                    voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false
                 )
             }
 
