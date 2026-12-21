@@ -22,7 +22,8 @@ import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.screen.aichat.PersonaHeader
-import com.qingji.app.ui.theme.TextPrimary
+import com.qingji.app.ui.theme.OnBackgroundTextPrimary
+import com.qingji.app.ui.theme.OnBackgroundTextShadow
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.HomeUiState
 import kotlin.math.roundToInt
@@ -74,7 +75,14 @@ fun HomePersonaHero(
             text = s(homePersonaLine(state, isToday)),
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = TextPrimary,
+            color = OnBackgroundTextPrimary,
+            style = androidx.compose.ui.text.TextStyle(
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = OnBackgroundTextShadow,
+                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                    blurRadius = 8f
+                )
+            ),
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 16.dp)
         )

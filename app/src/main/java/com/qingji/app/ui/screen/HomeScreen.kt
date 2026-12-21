@@ -64,6 +64,9 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.theme.OnBackgroundTextPrimary
+import com.qingji.app.ui.theme.OnBackgroundTextShadow
+import com.qingji.app.ui.theme.QingJiThemeState
 import com.qingji.app.ui.viewmodel.HomeViewModel
 import java.time.LocalDate
 
@@ -211,6 +214,29 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
+        // 花壁纸局部蒙版：采样对比度不够时顶部叠渐变（深字白蒙版/浅字黑蒙版），
+        // 向下淡出不糊整图；对比度够或没设背景图时 alpha=0 不画。
+        val topScrimAlpha = QingJiThemeState.backgroundTopScrimAlpha
+        if (topScrimAlpha > 0f) {
+            val scrimBase = if (QingJiThemeState.backgroundTopDarkText == true) {
+                androidx.compose.ui.graphics.Color.White
+            } else {
+                androidx.compose.ui.graphics.Color.Black
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            0f to scrimBase.copy(alpha = topScrimAlpha),
+                            0.65f to scrimBase.copy(alpha = topScrimAlpha * 0.55f),
+                            1f to scrimBase.copy(alpha = 0f)
+                        )
+                    )
+            )
+        }
         // 页面不画顶部渐变（2026-12-20 mulin：所有页面渐变去掉）：
         // 直接露出页面底色/自定义背景，日期日历照常在内容层。
         val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
@@ -292,14 +318,21 @@ fun HomeScreen(
                         text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary,
+                        color = OnBackgroundTextPrimary,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = OnBackgroundTextShadow,
+                                offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                                blurRadius = 6f
+                            )
+                        ),
                         maxLines = 1,
                         softWrap = false
                     )
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowDown,
                         contentDescription = s("选择日期"),
-                        tint = TextPrimary,
+                        tint = OnBackgroundTextPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                 }

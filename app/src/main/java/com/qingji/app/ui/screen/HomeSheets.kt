@@ -58,6 +58,10 @@ import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.OnBackgroundAccent
+import com.qingji.app.ui.theme.OnBackgroundTextPrimary
+import com.qingji.app.ui.theme.OnBackgroundTextSecondary
+import com.qingji.app.ui.theme.OnBackgroundTextShadow
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -350,10 +354,14 @@ internal fun DateStrip(
     // drawBehind 的 lambda 不是 @Composable，颜色要在这里先取出来。
     // 虚线圈不能用 DividerColor：它太淡，压在顶部浅色渐变上等于没画；
     // 选中块也不能用 QingJiGreenLight：和渐变背景同色，看不出方块。
-    val dashColor = QingJiGreen.copy(alpha = 0.42f)
-    val selectedBg = QingJiGreen.copy(alpha = 0.16f)
-    val selectedText = QingJiGreenDark
-    val dotColor = QingJiGreen
+    // 周条直接压在背景图上：颜色随顶部采样深浅翻面（见 BackgroundContrast），
+    // 虚线圈/选中底同口径，不再固定绿在深壁纸上糊成一团。
+    val onBgPrimary = OnBackgroundTextPrimary
+    val onBgSecondary = OnBackgroundTextSecondary
+    val dashColor = onBgSecondary.copy(alpha = 0.55f)
+    val selectedBg = OnBackgroundAccent.copy(alpha = 0.22f)
+    val selectedText = OnBackgroundAccent
+    val dotColor = OnBackgroundAccent
 
     // 与 Root 一级页面左右滑同一触发口径：拖满 72dp，或 28dp 内 260ms 快滑。
     val density = LocalDensity.current
@@ -430,10 +438,17 @@ internal fun DateStrip(
                         text = label,
                         fontSize = 11.sp,
                         color = when {
-                            isFuture -> DividerColor
+                            isFuture -> onBgSecondary.copy(alpha = 0.45f)
                             selected -> selectedText
-                            else -> TextSecondary
-                        }
+                            else -> onBgSecondary
+                        },
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = OnBackgroundTextShadow,
+                                offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                                blurRadius = 5f
+                            )
+                        )
                     )
                     Spacer(Modifier.height(6.dp))
                     Box(
@@ -466,10 +481,17 @@ internal fun DateStrip(
                             fontSize = 15.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             color = when {
-                                isFuture -> DividerColor
+                                isFuture -> onBgSecondary.copy(alpha = 0.45f)
                                 selected -> selectedText
-                                else -> TextPrimary
-                            }
+                                else -> onBgPrimary
+                            },
+                            style = androidx.compose.ui.text.TextStyle(
+                                shadow = androidx.compose.ui.graphics.Shadow(
+                                    color = OnBackgroundTextShadow,
+                                    offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                                    blurRadius = 5f
+                                )
+                            )
                         )
                     }
                     Spacer(Modifier.height(4.dp))
