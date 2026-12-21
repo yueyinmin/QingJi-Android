@@ -29,7 +29,8 @@ object WavEncoder {
  */
 class ProviderVoiceRecorder(
     private val onAutoStop: (ByteArray) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    private val onLevel: (Float) -> Unit = {}
 ) {
     @Volatile private var recording = false
     private var thread: Thread? = null
@@ -94,6 +95,7 @@ class ProviderVoiceRecorder(
                 sum += v.toDouble() * v; count++; i += 2
             }
             val rms = if (count > 0) sqrt(sum / count) else 0.0
+            onLevel(VoiceLevelRules.fromPcmRms(rms))
             if (rms > 350) { heardSpeech = true; silenceMs = 0 } else if (heardSpeech) {
                 silenceMs += 100
                 if (silenceMs >= 1800) { finish(auto = true); return }

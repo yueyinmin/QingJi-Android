@@ -2,6 +2,7 @@ package com.qingji.app.ui.screen.aichat
 
 import android.speech.SpeechRecognizer
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
+import com.qingji.app.ui.components.VoiceLevelRules
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -360,5 +361,49 @@ class VoiceRecognitionAvailabilityTest {
             "permissionErrorRetried" in helper && "micPermissionGranted" in helper)
         assertFalse("不得再弹没有系统语音输入界面红框文案",
             "这台手机没有系统语音输入界面，点上面的开始说话" in screen)
+    }
+
+    @Test
+    fun `录音胶囊电平归一与计时格式`() {
+        assertEquals(0f, VoiceLevelRules.fromRmsDb(-2f), 0.001f)
+        assertEquals(0.5f, VoiceLevelRules.fromRmsDb(4f), 0.001f)
+        assertEquals(1f, VoiceLevelRules.fromRmsDb(20f), 0.001f)
+        assertEquals(0f, VoiceLevelRules.fromPcmRms(0.0), 0.001f)
+        assertEquals(1f, VoiceLevelRules.fromPcmRms(7000.0), 0.001f)
+        assertEquals("0:03", VoiceLevelRules.formatElapsed(3))
+        assertEquals("1:05", VoiceLevelRules.formatElapsed(65))
+    }
+
+    @Test
+    fun `输入胶囊morph接真实电平 两页同形态`() {
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue("onRmsChanged 必须接出真实电平，不能空实现画假波形",
+            "onLevel(VoiceLevelRules.fromRmsDb(rmsdB))" in helper)
+        val recorder = readSource(
+            "src/main/java/com/qingji/app/ui/components/ProviderVoiceRecorder.kt",
+            "app/src/main/java/com/qingji/app/ui/components/ProviderVoiceRecorder.kt"
+        )
+        assertTrue("AI转写录音须上报PCM真实电平",
+            "onLevel(VoiceLevelRules.fromPcmRms(rms))" in recorder)
+        val composer = readSource(
+            "src/main/java/com/qingji/app/ui/screen/aichat/ChatComposer.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatComposer.kt"
+        )
+        assertTrue("输入胶囊须 morph 成录音胶囊",
+            "VoiceRecordingCapsuleContent" in composer && "composer-voice-morph" in composer)
+        val record = readSource(
+            "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
+        )
+        assertTrue("语音记录页须同形态录音胶囊", "VoiceRecordingCapsuleContent" in record)
+        val chat = readSource(
+            "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
+        )
+        assertTrue("点语音须收键盘与胶囊长高同步",
+            "keyboardController?.hide()" in chat && "beginVoiceCapsule" in chat)
     }
 }

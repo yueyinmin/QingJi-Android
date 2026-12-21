@@ -61,6 +61,7 @@ import com.qingji.app.ui.components.AiTranscribeFallbackDialog
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
+import com.qingji.app.ui.components.VoiceCapsulePhase
 import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.navigation.DockBottomMargin
 import com.qingji.app.ui.navigation.DockHorizontalMargin
@@ -135,6 +136,40 @@ fun AiChatScreen(
     var deleteTargetDropMemories by remember { mutableStateOf(false) }
     /** 语音识别是系统弹窗，这里给一行「正在打开」的反馈，不假装有录音动效 */
     var voiceHint by remember { mutableStateOf<String?>(null) }
+    // 第三版输入胶囊 morph 状态：阶段/真实电平/计时，驱动 ChatComposer 长高变形
+    var voicePhase by remember { mutableStateOf(VoiceCapsulePhase.Idle) }
+    var voiceLevel by remember { mutableStateOf(0f) }
+    var voiceStartedAtMs by remember { mutableStateOf(0L) }
+    var voiceElapsedSeconds by remember { mutableStateOf(0L) }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    fun resetVoiceCapsule() {
+        voicePhase = VoiceCapsulePhase.Idle
+        voiceLevel = 0f
+        voiceElapsedSeconds = 0
+    }
+    fun beginVoiceCapsule(phase: VoiceCapsulePhase) {
+        // 先收键盘再 morph：外层 imeExtra 逐帧归零与胶囊长高同步，
+        // 盖住键盘消失时输入栏直接落底那一跳。
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        voiceHint = null
+        voiceLevel = 0f
+        voiceStartedAtMs = android.os.SystemClock.elapsedRealtime()
+        voiceElapsedSeconds = 0
+        voicePhase = phase
+    }
+    LaunchedEffect(voicePhase) {
+        if (voicePhase == VoiceCapsulePhase.Opening ||
+            voicePhase == VoiceCapsulePhase.Listening
+        ) {
+            while (true) {
+                voiceElapsedSeconds =
+                    (android.os.SystemClock.elapsedRealtime() - voiceStartedAtMs) / 1000
+                kotlinx.coroutines.delay(250)
+            }
+        }
+    }
     /** 用户手动发消息时强制贴底（哪怕他刚往上翻） */
     var forceScrollTick by remember { mutableIntStateOf(0) }
 
@@ -203,6 +238,7 @@ fun AiChatScreen(
         if (fallbackRecognizer?.isActive == true) {
             fallbackRecognizer?.stop()
             voiceHint = null
+            resetVoiceCapsule()
             return
         }
         if (voiceEngine == "cloud" ||
@@ -220,14 +256,16 @@ fun AiChatScreen(
         // 换厂商服务/去语言重试，全部失败才提示手打，不覆盖输入框草稿。
         val recognizer = fallbackRecognizer ?: InAppVoiceRecognizer(
             context = appContext,
-            onReady = { voiceHint = sNow("● 正在听…") },
+            onReady = { voicePhase = VoiceCapsulePhase.Listening },
             onPartial = {},
             onResult = { text ->
                 voiceHint = null
+                resetVoiceCapsule()
                 vm.onVoiceResult(text)
                 if (voiceAutoSend && text.isNotBlank()) vm.send()
             },
             onError = { error ->
+                resetVoiceCapsule()
                 // 已授权还收到权限错误码是服务误报（识别器已重试/换服务），
                 // 不许提示去开权限；真没授权才走权限文案。
                 val micGranted = appContext.checkSelfPermission(
@@ -240,6 +278,7 @@ fun AiChatScreen(
                 )
             },
             onUnavailable = { error ->
+                resetVoiceCapsule()
                 // 已注册的系统服务全部失败 = 这台手机没有能用的系统语音，
                 // 自动改 AI 转写；错误码进可导出日志，不甩给用户看。
                 com.qingji.app.util.AppErrorLog.record(
@@ -250,9 +289,10 @@ fun AiChatScreen(
                     )
                 ) aiFallbackPending = true
                 else voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
-            }
+            },
+            onLevel = { voiceLevel = it }
         ).also { fallbackRecognizer = it }
-        voiceHint = sNow("正在打开语音识别…")
+        beginVoiceCapsule(VoiceCapsulePhase.Opening)
         recognizer.start(language = "zh-CN", partialResults = false)
     }
 
@@ -262,18 +302,22 @@ fun AiChatScreen(
 
     fun transcribeVoice(wav: ByteArray) {
         isTranscribingVoice = true
-        voiceHint = sNow("转写中…")
+        voiceHint = null
+        voiceLevel = 0f
+        voicePhase = VoiceCapsulePhase.Transcribing
         pickScope.launch {
             runCatching {
                 com.qingji.app.data.repository.QingJiRepository(appContext)
                     .transcribeSpeech(wav)
             }.onSuccess { text ->
                 voiceHint = null
+                resetVoiceCapsule()
                 vm.onVoiceResult(text)
             }.onFailure { e ->
                 com.qingji.app.util.AppErrorLog.record(
                     appContext, "语音识别/服务商转写", e.message, e
                 )
+                resetVoiceCapsule()
                 voiceHint = e.message ?: sNow("语音转写失败，请手动输入")
             }
             isTranscribingVoice = false
@@ -289,10 +333,11 @@ fun AiChatScreen(
         }
         val recorder = ProviderVoiceRecorder(
             onAutoStop = { wav -> transcribeVoice(wav) },
-            onError = { msg -> voiceHint = sNow(msg) }
+            onError = { msg -> resetVoiceCapsule(); voiceHint = sNow(msg) },
+            onLevel = { voiceLevel = it }
         )
         voiceRecorder = recorder
-        if (recorder.start()) voiceHint = sNow("● 正在录音，再点一下结束")
+        if (recorder.start()) beginVoiceCapsule(VoiceCapsulePhase.Listening)
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -444,8 +489,6 @@ fun AiChatScreen(
     // 下半部，左右圆钮；底部输入区悬浮，首尾消息完整可见。
     var bottomBarHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
-    val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -719,6 +762,10 @@ fun AiChatScreen(
                 onClearAttachment = { vm.clearAttachment() },
                 onPickImage = { pickImage.launch("image/*") },
                 onStartVoice = { startVoice() },
+                voicePhase = voicePhase,
+                voiceLevel = voiceLevel,
+                voiceElapsedSeconds = voiceElapsedSeconds,
+                onStopVoice = { startVoice() },
                 isRunning = state.isRunning,
                 onSend = { sendNow() },
                 onCancel = { vm.cancel() },

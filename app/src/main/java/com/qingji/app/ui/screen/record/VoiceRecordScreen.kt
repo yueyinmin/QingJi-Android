@@ -5,6 +5,9 @@ import android.Manifest
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -46,6 +49,8 @@ import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
+import com.qingji.app.ui.components.VoiceCapsulePhase
+import com.qingji.app.ui.components.VoiceRecordingCapsuleContent
 import com.qingji.app.ui.components.voiceDiagnosticSummary
 import com.qingji.app.ui.components.VoiceRecognitionRules
 import com.qingji.app.ui.components.LabeledTextField
@@ -118,6 +123,26 @@ fun VoiceRecordScreen(
     // isListening 系统/AI 共用，必须分清当前是哪种在听，否则点大按钮
     // 停的是没在跑的那个，正在录的停不下来（2026-12-19 真机）。
     var aiRecording by remember { mutableStateOf(false) }
+    // 与 AI 页同形态录音胶囊：真实电平+计时+红色停止
+    var voiceLevel by remember { mutableStateOf(0f) }
+    var voiceStartedAtMs by remember { mutableStateOf(0L) }
+    var voiceElapsedSeconds by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(isListening) {
+        if (isListening) {
+            if (voiceStartedAtMs == 0L) {
+                voiceStartedAtMs = android.os.SystemClock.elapsedRealtime()
+            }
+            while (true) {
+                voiceElapsedSeconds =
+                    (android.os.SystemClock.elapsedRealtime() - voiceStartedAtMs) / 1000
+                kotlinx.coroutines.delay(250)
+            }
+        } else {
+            voiceStartedAtMs = 0L
+            voiceElapsedSeconds = 0
+            voiceLevel = 0f
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose { voiceRecorder?.destroy(); voiceRecognizer?.destroy() }
@@ -155,7 +180,8 @@ fun VoiceRecordScreen(
         }
         val recorder = ProviderVoiceRecorder(
             onAutoStop = { wav -> transcribe(wav) },
-            onError = { msg -> isListening = false; aiRecording = false; errorText = sNow(msg) }
+            onError = { msg -> isListening = false; aiRecording = false; errorText = sNow(msg) },
+            onLevel = { voiceLevel = it }
         )
         voiceRecorder = recorder
         if (recorder.start()) { isListening = true; aiRecording = true }
@@ -226,7 +252,8 @@ fun VoiceRecordScreen(
                 ) startAiTranscribe(autoFallback = true)
                 else errorText =
                     sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字。")
-            }
+            },
+            onLevel = { voiceLevel = it }
         ).also { voiceRecognizer = it }
         isListening = true
         recognizer.start(language = "zh-CN", partialResults = true)
@@ -283,7 +310,11 @@ fun VoiceRecordScreen(
                 androidx.compose.foundation.layout.Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(96.dp)
+                        .animateContentSize(spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        ))
+                        .height(if (isListening || isTranscribing) 112.dp else 96.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isListening) QingJiGreenLight else PageBackground)
                         .clickable {
@@ -299,23 +330,37 @@ fun VoiceRecordScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = when {
-                                isTranscribing -> s("转写中…")
-                                isListening -> s("● 正在聆听，点击停止")
-                                else -> s("🎤 点击开始说话")
-                            },
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isListening) QingJiGreenDark else TextPrimary
+                    if (isListening || isTranscribing) {
+                        VoiceRecordingCapsuleContent(
+                            phase = if (isTranscribing) VoiceCapsulePhase.Transcribing
+                                else VoiceCapsulePhase.Listening,
+                            level = voiceLevel,
+                            elapsedSeconds = voiceElapsedSeconds,
+                            onStop = {
+                                if (aiRecording) {
+                                    voiceRecorder?.stop()?.let { transcribe(it) }
+                                        ?: run { isListening = false; aiRecording = false }
+                                } else {
+                                    isListening = false
+                                    voiceRecognizer?.stop()
+                                }
+                            }
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (isListening) s("说完停顿一下会自动结束，也可以点一下停止") else s("例如：中午吃了米饭、番茄炒蛋和一碗汤"),
-                            fontSize = 11.sp,
-                            color = TextSecondary
-                        )
+                    } else {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = s("🎤 点击开始说话"),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = s("例如：中午吃了米饭、番茄炒蛋和一碗汤"),
+                                fontSize = 11.sp,
+                                color = TextSecondary
+                            )
+                        }
                     }
                 }
 
