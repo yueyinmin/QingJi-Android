@@ -1,6 +1,13 @@
 package com.qingji.app.ui.screen.home
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,6 +19,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -21,6 +33,8 @@ import com.qingji.app.data.prefs.PersonaPrefs
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.domain.ai.persona.PersonaDefinition
+import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.OnBackgroundTextPrimary
 import com.qingji.app.ui.theme.OnBackgroundTextShadow
@@ -29,13 +43,94 @@ import com.qingji.app.ui.viewmodel.HomeUiState
 import kotlin.math.roundToInt
 
 /**
- * 差异化 A 版（分支实验，2026-12-21 首页重排第一版）：人格管家做首页主角。
- * 头像与 AI 页同一 PersonaHeader（大小/位置/胶囊压下半部一致）+ 一句真实数据的话；
- * 日期无底色小字在左上角（HomeScreen 顶部行），
- * 周条保留原形态在主角区下方，连续天数进今日剩余卡。
- * 一句话只用本地真实记录拼，不调 AI、不编数据；点整块进 AI 管家，
- * 所以悬浮快捷默认不再重复放 AI 一颗。首页不挂口号行。
+ * 差异化 A 版（分支实验，2026-12-21 mulin 定）：平时首页是数据版
+ * （周条/三卡/记录），顶部手柄下拉才拉出人格主角层（截图形态：
+ * 头像胶囊与 AI 页同一 PersonaHeader + 一句真实数据的话），
+ * 上滑/点手柄收起，点主角层进 AI 管家。
+ * 一句话只用本地真实记录拼，不调 AI、不编数据；首页不挂口号行。
  */
+
+/** 当前默认人格（含自定义人物），手柄与主角层共用一份解析。 */
+@Composable
+fun rememberHomePersona(): PersonaDefinition {
+    val context = LocalContext.current
+    val prefs by remember(context) { PersonaPrefs.observe(context) }
+        .collectAsState(initial = null)
+    return prefs?.let { p ->
+        p.customs.firstOrNull { it.id == p.defaultPersonaId }
+            ?: PersonaRegistry.byId(p.defaultPersonaId)
+    } ?: PersonaRegistry.default
+}
+
+/** 人格层展开高度（dp）：PersonaHeader + 一句话，HomeScreen 跟手换算共用。 */
+const val HOME_PERSONA_LAYER_HEIGHT_DP = 168
+
+/** 下拉跟手进度：deltaPx 向下为正，夹在 0..1，带一点阻尼感由调用方乘系数。 */
+fun personaPullFraction(current: Float, deltaPx: Float, layerPx: Float): Float =
+    if (layerPx <= 0f) current else (current + deltaPx / layerPx).coerceIn(0f, 1f)
+
+/** 松手落点：速度优先，其次过半展开；已展开时上滑过半收起。 */
+fun personaPullSettleExpanded(fraction: Float, velocityY: Float): Boolean = when {
+    velocityY > 600f -> true
+    velocityY < -600f -> false
+    else -> fraction >= 0.45f
+}
+
+/**
+ * 顶部手柄：小头像 + 名字胶囊，平时只占顶部一行做发现性提示。
+ * 点按切换展开/收起，竖向拖动跟手拉人格层（HomeScreen 持有进度）。
+ */
+@Composable
+fun HomePersonaPullHandle(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val persona = rememberHomePersona()
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color.White.copy(alpha = 0.72f))
+            .pointerInput(expanded) {
+                detectVerticalDragGestures(
+                    onDragEnd = { onDragEnd(0f) },
+                    onDragCancel = { onDragEnd(0f) }
+                ) { change, dragAmount ->
+                    change.consume()
+                    onDrag(dragAmount)
+                }
+            }
+            .pressable { onToggle() }
+            .semantics {
+                contentDescription = if (expanded) "收起管家" else "下拉找管家"
+            }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PersonaAvatar(
+            imageKey = persona.imageKey,
+            imagePath = persona.imagePath,
+            modifier = Modifier.size(26.dp).clip(CircleShape)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = persona.name,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = OnBackgroundTextPrimary,
+            maxLines = 1
+        )
+        Spacer(Modifier.width(2.dp))
+        Text(
+            text = if (expanded) "⌃" else "⌄",
+            fontSize = 13.sp,
+            color = OnBackgroundTextPrimary
+        )
+    }
+}
 @Composable
 fun HomePersonaHero(
     state: HomeUiState,
@@ -43,13 +138,7 @@ fun HomePersonaHero(
     onOpenAiChat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val prefs by remember(context) { PersonaPrefs.observe(context) }
-        .collectAsState(initial = null)
-    val persona = prefs?.let { p ->
-        p.customs.firstOrNull { it.id == p.defaultPersonaId }
-            ?: PersonaRegistry.byId(p.defaultPersonaId)
-    } ?: PersonaRegistry.default
+    val persona = rememberHomePersona()
 
     Column(
         modifier = modifier

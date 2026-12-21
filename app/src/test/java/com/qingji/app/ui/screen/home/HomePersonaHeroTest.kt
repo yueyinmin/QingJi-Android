@@ -2,6 +2,8 @@ package com.qingji.app.ui.screen.home
 
 import com.qingji.app.ui.viewmodel.HomeUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomePersonaHeroTest {
@@ -18,5 +20,18 @@ class HomePersonaHeroTest {
 
     @Test fun historyEmptyDoesNotPretendToday() {
         assertEquals("这天还没有记录", homePersonaLine(HomeUiState(), isToday = false))
+    }
+
+    @Test fun pullFractionClamps() {
+        assertEquals(0.5f, personaPullFraction(0f, 100f, 200f), 0.001f)
+        assertEquals(1f, personaPullFraction(0.9f, 100f, 200f), 0.001f)
+        assertEquals(0f, personaPullFraction(0.1f, -100f, 200f), 0.001f)
+    }
+
+    @Test fun pullSettleByVelocityThenFraction() {
+        assertTrue(personaPullSettleExpanded(0.1f, 800f))
+        assertFalse(personaPullSettleExpanded(0.9f, -800f))
+        assertTrue(personaPullSettleExpanded(0.5f, 0f))
+        assertFalse(personaPullSettleExpanded(0.3f, 0f))
     }
 }

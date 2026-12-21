@@ -64,18 +64,15 @@ class HealthSyncGuideTest {
         assertTrue(src.contains("PrimaryButton("))
         assertTrue(src.contains("同步健康数据"))
         assertTrue(src.contains("vm.autoSyncOnEnter()"))
+        // 首页下拉已让给人格层（2026-12-21 mulin 定）：无下拉刷新，
+        // 运动状态后台自动刷新，手动同步只在健康页。
         val home = File("src/main/java/com/qingji/app/ui/screen/HomeScreen.kt").readText()
-        assertTrue(home.contains("PullToRefreshBox"))
-        assertTrue(home.contains("vm.syncHealthManual()"))
-        assertTrue(home.contains("healthSyncMessage"))
-        val homeVm = File("src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt").readText()
-        assertTrue(homeVm.contains("已同步健康数据 · 刚刚"))
-        assertTrue(homeVm.contains("下拉可重试"))
+        assertFalse(home.contains("PullToRefreshBox"))
+        assertFalse(home.contains("syncHealthManual"))
+        assertTrue(home.contains("vm.syncHealthAuto()"))
         assertFalse(home.contains("手表"))
-        assertTrue(home.contains("圆圈版下拉"))
-        assertFalse(home.contains("胶囊版下拉"))
-        assertTrue(home.contains("healthSyncDone"))
-        assertTrue(home.contains("CircularProgressIndicator"))
+        val homeVm = File("src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt").readText()
+        assertFalse(homeVm.contains("下拉可重试"))
         assertTrue(shouldAutoSyncHealth(0L, 1000L, false))
         assertFalse(shouldAutoSyncHealth(1000L, 1000L + HEALTH_AUTO_SYNC_INTERVAL_MS - 1, false))
         assertTrue(shouldAutoSyncHealth(1000L, 1000L + HEALTH_AUTO_SYNC_INTERVAL_MS, false))
@@ -83,20 +80,17 @@ class HealthSyncGuideTest {
     }
 
     @Test
-    fun `首页自动同步静默只有手动下拉才露动画`() {
-        // 回归：进首页自动同步曾与手动下拉共用 healthSyncing，
-        // 一打开就顶出下拉圆圈动画、成功还弹 Toast，打断更新公告。
+    fun `首页健康同步纯后台静默无动画无提示`() {
+        // 2026-12-21 mulin 定：取消下拉刷新运动状态，改后台自动刷新，
+        // 下拉手势给人格主角层。自动同步不置可见状态、不弹结果提示。
         val homeVm = File("src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt").readText()
-        // 自动同步仍在 init 里跑（数据照常默认加载），但不置可见状态
-        assertTrue(homeVm.contains("syncHealth(manual = false)"))
-        assertTrue(homeVm.contains("if (manual) _healthSyncing.value = true"))
-        assertFalse(homeVm.contains("if (_healthSyncing.value) return"))
-        // 结果提示只在用户要反馈时发；自动同步成功/失败都不弹
-        assertTrue(homeVm.contains("if (healthSyncFeedbackRequested) {"))
-        assertTrue(homeVm.contains("healthSyncFeedbackRequested = manual"))
-        // 自动同步进行中下拉：升级为手动反馈而不是被闸门吞掉
-        assertTrue(homeVm.contains("healthSyncFeedbackRequested = true"))
-        // 节流只管自动同步，手动（含升级）不受限
-        assertTrue(homeVm.contains("if (!healthSyncFeedbackRequested && !HealthAutoSyncThrottle.tryAcquire"))
+        assertTrue(homeVm.contains("fun syncHealthAuto()"))
+        assertTrue(homeVm.contains("syncHealthAuto()"))
+        assertFalse(homeVm.contains("_healthSyncing"))
+        assertFalse(homeVm.contains("healthSyncMessage"))
+        assertFalse(homeVm.contains("syncHealthManual"))
+        // 节流仍在，失败只进可导出日志
+        assertTrue(homeVm.contains("HealthAutoSyncThrottle.tryAcquire"))
+        assertTrue(homeVm.contains("AppErrorLog.record"))
     }
 }
