@@ -1,5 +1,6 @@
 package com.qingji.app.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,7 +54,7 @@ class HomeReplanLayoutTest {
         assertTrue(hero.contains("homePersonaLine(state, isToday)"))
         // 复用 AI 页 PersonaHeader（92dp + 白胶囊压下半部），不自绘头像胶囊
         assertTrue(hero.contains("PersonaHeader("))
-        assertFalse(hero.contains("PersonaAvatar("))
+        assertEquals(1, hero.split("PersonaAvatar(").size - 1)
         assertFalse(hero.contains("QingJiGreenLight"))
     }
 

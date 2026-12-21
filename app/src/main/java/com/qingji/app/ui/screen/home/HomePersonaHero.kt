@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +35,7 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.OnBackgroundTextPrimary
 import com.qingji.app.ui.theme.OnBackgroundTextShadow
 import com.qingji.app.ui.theme.personaHeaderSharedElement
@@ -94,7 +94,7 @@ fun HomePersonaPullHandle(
         modifier = modifier
             .height(44.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.72f))
+            .background(CardWhite.copy(alpha = 0.72f))
             .pointerInput(expanded) {
                 detectVerticalDragGestures(
                     onDragEnd = { onDragEnd(0f) },
