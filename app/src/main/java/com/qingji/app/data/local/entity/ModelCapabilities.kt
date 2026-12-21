@@ -44,6 +44,48 @@ fun providerFromBaseUrl(baseUrl: String): String? {
     }
 }
 
+/** 各服务商默认转写模型（语音栏置空/填错别家模型时用）。 */
+fun defaultSpeechModel(provider: String): String = when (provider) {
+    "siliconflow" -> "FunAudioLLM/SenseVoiceSmall"
+    "glm" -> "glm-asr-2512"
+    "openai" -> "gpt-4o-mini-transcribe"
+    "qwen" -> "qwen3-asr-flash"
+    else -> ""
+}
+
+/**
+ * 语音栏填的转写名按真实服务商规范化。置空修复只覆盖空栏：栏里填了
+ * 别家转写名（如硅基地址填 glm-asr-2512）或短名（SenseVoiceSmall、
+ * 小写全名）时，旧逻辑因名字带 asr/sensevoice 直接原样发送，硅基
+ * 照样报 20012 模型不存在。已知模型认全名，跨家名字换本家默认。
+ */
+fun canonicalSpeechModel(provider: String, speechModel: String): String {
+    val speech = normalizeModelName(speechModel)
+    val lower = speech.lowercase()
+    if (speech.isBlank()) return speech
+    return when (provider) {
+        "siliconflow" -> when {
+            "sensevoice" in lower -> "FunAudioLLM/SenseVoiceSmall"
+            "telespeech" in lower -> "TeleAI/TeleSpeechASR"
+            lower.startsWith("glm-asr") || "whisper" in lower ||
+                lower.startsWith("gpt-") && "transcribe" in lower ||
+                "qwen" in lower && "asr" in lower -> defaultSpeechModel(provider)
+            else -> speech
+        }
+        "glm" -> when {
+            "sensevoice" in lower || "telespeech" in lower || "whisper" in lower ||
+                "transcribe" in lower -> defaultSpeechModel(provider)
+            else -> speech
+        }
+        "openai" -> when {
+            "sensevoice" in lower || "telespeech" in lower ||
+                lower.startsWith("glm-asr") -> defaultSpeechModel(provider)
+            else -> speech
+        }
+        else -> speech
+    }
+}
+
 fun classifyModel(
     provider: String,
     textModel: String,
@@ -88,11 +130,11 @@ fun classifyModel(
     val speechLooksLikeText = speech.isNotBlank() && !speechIsAsrLike && !omni &&
         (speechLower == text || speechLower == vision || speechIsChatLike ||
             providerHasDefaultSpeech)
-    val usableSpeech = if (speechLooksLikeText) "" else speech
+    val usableSpeech = if (speechLooksLikeText) "" else canonicalSpeechModel(provider, speech)
     val (route, effective) = when {
         provider == "deepseek" -> SpeechRoute.DEEPSEEK_ASR to ""
         speechLower.hasAny("asr", "whisper", "sensevoice", "transcribe", "telespeech") &&
-            provider != "qwen" -> SpeechRoute.TRANSCRIPTION to speech
+            provider != "qwen" -> SpeechRoute.TRANSCRIPTION to canonicalSpeechModel(provider, speech)
         audioChatModel.isNotBlank() && !speechLooksLikeText ->
             SpeechRoute.CHAT_AUDIO to audioChatModel
         provider == "qwen" -> SpeechRoute.CHAT_AUDIO to usableSpeech.ifBlank { "qwen3-asr-flash" }
