@@ -165,21 +165,28 @@ fun FoodLibraryScreen(
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶部标题栏：返回 / 居中标题 / 搜索（参考吃有数）
+        // 顶部仿 AI 页：无白色整行遮罩，返回/搜索是浮在背景上的圆钮，标题居中。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = s("返回"),
-                tint = TextPrimary,
+            Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .pressable { onBack() }
-            )
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(com.qingji.app.ui.theme.SurfaceFloating)
+                    .pressable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = s("返回"),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Text(
                 text = title,
                 fontSize = 18.sp,
@@ -192,24 +199,38 @@ fun FoodLibraryScreen(
             // 标准食物库=搜索；自定义食物=加号（进新增自定义食物）；吃过的=不显示图标。
             // 三个分支都放同尺寸 22.dp 占位：隐藏图标时标题不会左右偏移。
             when (effectiveTab) {
-                3 -> Spacer(Modifier.size(22.dp)) // 我的收藏：不显示图标
-                1 -> Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = s("新增自定义食物"),
-                    tint = QingJiGreen,
+                3 -> Spacer(Modifier.size(40.dp)) // 我的收藏：不显示图标
+                1 -> Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .pressable { onAddCustomFood() }
-                )
-                2 -> Spacer(Modifier.size(22.dp)) // 吃过的：不显示搜索图标
-                else -> Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = s("搜索食物"),
-                    tint = QingJiGreen,
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(com.qingji.app.ui.theme.SurfaceFloating)
+                        .pressable { onAddCustomFood() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = s("新增自定义食物"),
+                        tint = QingJiGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                2 -> Spacer(Modifier.size(40.dp)) // 吃过的：不显示搜索图标
+                else -> Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .pressable { onOpenSearch() }
-                )
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(com.qingji.app.ui.theme.SurfaceFloating)
+                        .pressable { onOpenSearch() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = s("搜索食物"),
+                        tint = QingJiGreen,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
 

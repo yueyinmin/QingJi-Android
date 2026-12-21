@@ -64,7 +64,11 @@ import com.qingji.app.ui.theme.TextSecondary
  * ============================================================
  */
 
-/** 统一的子页面标题栏：左边返回箭头，中间标题，右边可放一个按钮。 */
+/**
+ * 统一的子页面标题栏：仿 AI 管家页顶部——无白色遮罩整行，背景图连续透上来，
+ * 返回/操作是浮在背景上的圆钮，标题居中。不要头像。
+ * 以前整行铺底色、返回只是裸箭头，设了自定义背景后顶部一块白很突兀。
+ */
 @Composable
 fun PageTopBar(
     title: String,
@@ -79,10 +83,7 @@ fun PageTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            // QJ-UI-TOPBAR-SEAMLESS：顶栏与全屏页面底共用 ScreenBackground，
-            // 没设自定义背景时与页面同色无灰带；设了图时透明，图连续透上来。
-            .background(ScreenBackground)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showBack) {
@@ -90,6 +91,7 @@ fun PageTopBar(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
+                    .background(com.qingji.app.ui.theme.SurfaceFloating)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
@@ -97,7 +99,7 @@ fun PageTopBar(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",
                     tint = TextPrimary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         } else {
@@ -110,7 +112,8 @@ fun PageTopBar(
             color = TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 4.dp)
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
         )
         if (actionContent != null) {
             actionContent()
@@ -123,10 +126,13 @@ fun PageTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(com.qingji.app.ui.theme.SurfaceFloating)
                     .clickable { onAction() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             )
+        } else {
+            Spacer(Modifier.size(40.dp))
         }
     }
 }

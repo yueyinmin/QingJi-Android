@@ -472,7 +472,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(40.dp).clip(CircleShape).clickableNoRipple { onBack() },
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(com.qingji.app.ui.theme.SurfaceFloating).clickableNoRipple { onBack() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"),

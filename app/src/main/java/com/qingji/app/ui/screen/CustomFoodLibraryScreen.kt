@@ -424,8 +424,14 @@ private fun GroupDetailView(
     val members = allFoods.filter { it.id in memberIds }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = Dimens.ScreenPadding, vertical = 8.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"), tint = TextPrimary,
-                modifier = Modifier.size(22.dp).pressable { onBack() })
+            Box(
+                modifier = Modifier.size(40.dp).clip(CircleShape)
+                    .background(com.qingji.app.ui.theme.SurfaceFloating).pressable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = s("返回"), tint = TextPrimary,
+                    modifier = Modifier.size(20.dp))
+            }
             Spacer(Modifier.width(10.dp))
             Text("${group.name}（${members.size}）", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         }

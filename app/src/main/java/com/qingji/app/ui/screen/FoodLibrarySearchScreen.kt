@@ -115,7 +115,6 @@ fun FoodLibrarySearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -137,7 +136,6 @@ fun FoodLibrarySearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
