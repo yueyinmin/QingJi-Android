@@ -129,4 +129,43 @@ class ModelCapabilitiesTest {
         assertFalse(classifyModel("custom", "some-model", "", "",
             "https://example.com/v1").supportsSpeech)
     }
+
+    @Test
+    fun `硅基语音栏填别家转写名或短名 规范化成本家模型`() {
+        val silicon = "https://api.siliconflow.cn/v1"
+        // 填了智谱转写名：旧逻辑带 asr 原样发硅基报 20012
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("custom", "zai-org/GLM-5.3-Flash", "", "glm-asr-2512", silicon)
+                .effectiveSpeechModel)
+        // 短名/小写全名补全大小写全名
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("siliconflow", "m", "", "SenseVoiceSmall", silicon)
+                .effectiveSpeechModel)
+        assertEquals("FunAudioLLM/SenseVoiceSmall",
+            classifyModel("siliconflow", "m", "", "funaudiollm/sensevoicesmall", silicon)
+                .effectiveSpeechModel)
+        assertEquals("TeleAI/TeleSpeechASR",
+            classifyModel("siliconflow", "m", "", "TeleSpeechASR", silicon)
+                .effectiveSpeechModel)
+        // 反过来智谱地址填硅基模型走智谱默认
+        assertEquals("glm-asr-2512",
+            classifyModel("siliconflow", "glm-5.3-flash", "",
+                "FunAudioLLM/SenseVoiceSmall",
+                "https://open.bigmodel.cn/api/paas/v4").effectiveSpeechModel)
+    }
+
+    @Test
+    fun `转写地址规范化 硅基少v1补上 完整端点剥掉`() {
+        assertEquals("https://api.siliconflow.cn/v1",
+            com.qingji.app.data.remote.ai.SpeechTranscriber
+                .normalizeTranscribeBase("https://api.siliconflow.cn", "siliconflow"))
+        assertEquals("https://api.siliconflow.cn/v1",
+            com.qingji.app.data.remote.ai.SpeechTranscriber
+                .normalizeTranscribeBase(
+                    "https://api.siliconflow.cn/v1/audio/transcriptions", "siliconflow"))
+        assertEquals("https://api.siliconflow.cn/v1",
+            com.qingji.app.data.remote.ai.SpeechTranscriber
+                .normalizeTranscribeBase(
+                    "https://api.siliconflow.cn/v1/chat/completions", "siliconflow"))
+    }
 }

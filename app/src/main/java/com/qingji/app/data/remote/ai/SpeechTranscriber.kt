@@ -4,6 +4,7 @@ import android.util.Base64
 import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.local.entity.SpeechRoute
 import com.qingji.app.data.local.entity.capabilities
+import com.qingji.app.data.local.entity.defaultSpeechModel
 import com.qingji.app.domain.privacy.SecretRedactor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +33,7 @@ object SpeechTranscriber {
         if (key.isBlank()) throw IllegalStateException("还没填 API Key，去设置 → AI 服务配置")
         if (!caps.supportsSpeech) throw IllegalStateException(caps.summary)
         if (wav.size <= 44) throw IllegalStateException("没录到声音，再说一遍试试")
-        val base = config.baseUrl.trim().trimEnd('/')
-            .removeSuffix("/chat/completions")
+        val base = normalizeTranscribeBase(config.baseUrl, caps.effectiveProvider)
         val client = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(config.timeoutSec.coerceIn(10, 120).toLong(), TimeUnit.SECONDS)
@@ -46,27 +46,109 @@ object SpeechTranscriber {
             SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, caps.effectiveSpeechModel, caps.effectiveProvider)
             SpeechRoute.NONE -> throw IllegalStateException(caps.summary)
         }
-        val body = withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { resp ->
-                val text = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    // 原始 JSON 只进可导出日志，界面给人话（2026-12-19：
-                    // 智谱 1210/硅基 20012 原样甩给用户看不懂）。
-                    com.qingji.app.util.AppErrorLog.record(
-                        "语音识别/服务商转写",
-                        "HTTP ${resp.code} 模型 ${caps.effectiveSpeechModel}：" +
-                            SecretRedactor.redact(text, 200), null
-                    )
-                    throw IllegalStateException(
-                        friendlyTranscribeError(resp.code, text, caps.effectiveSpeechModel)
-                    )
-                }
-                text
+        val body = try {
+            executeWithRetry(client, request, caps.effectiveProvider,
+                caps.effectiveSpeechModel, base, wav.size)
+        } catch (e: TranscribeHttpException) {
+            // 模型不存在且当前不是本家默认模型：换默认模型再试一次，
+            // 覆盖语音栏填了已下线/别家转写名的老配置。
+            val fallback = defaultSpeechModel(caps.effectiveProvider)
+            if (!isModelNotFound(e.code, e.body) || fallback.isBlank() ||
+                fallback == caps.effectiveSpeechModel
+            ) throw IllegalStateException(
+                friendlyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
+            )
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别/服务商转写",
+                "模型 ${caps.effectiveSpeechModel} 不存在，换默认 $fallback 重试", null
+            )
+            val retryRequest = when (caps.speechRoute) {
+                SpeechRoute.TRANSCRIPTION ->
+                    multipart("$base/audio/transcriptions", key, wav, fallback, caps.effectiveProvider)
+                SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, fallback, caps.effectiveProvider)
+                else -> throw IllegalStateException(
+                    friendlyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
+                )
+            }
+            try {
+                executeWithRetry(client, retryRequest, caps.effectiveProvider,
+                    fallback, base, wav.size)
+            } catch (e2: TranscribeHttpException) {
+                throw IllegalStateException(friendlyTranscribeError(e2.code, e2.body, fallback))
             }
         }
         val transcript = parseTranscript(body)
         if (transcript.isBlank()) throw IllegalStateException("没听清，再说一遍试试")
         return transcript
+    }
+
+    private class TranscribeHttpException(val code: Int, val body: String) :
+        Exception("HTTP $code")
+
+    internal fun isModelNotFound(code: Int, body: String): Boolean {
+        val lower = body.lowercase()
+        return "20012" in body || "model does not exist" in lower ||
+            "model_not_found" in lower || "model not found" in lower
+    }
+
+    /**
+     * 转写接口地址规范化：用户把完整 chat/transcriptions 端点填进
+     * Base URL 时剥掉端点；硅基地址只填域名没带 /v1 时补上
+     * （官方转写端点是 api.siliconflow.cn/v1/audio/transcriptions，
+     * 少 /v1 直接 404，界面只会说转写失败）。
+     */
+    internal fun normalizeTranscribeBase(baseUrl: String, provider: String): String {
+        var base = baseUrl.trim().trimEnd('/')
+            .removeSuffix("/chat/completions")
+            .removeSuffix("/audio/transcriptions")
+        if (provider == "siliconflow") {
+            val afterScheme = base.substringAfter("://", base)
+            if ("/" !in afterScheme) base = "$base/v1"
+        }
+        return base
+    }
+
+    /** 执行转写请求：网络异常重试一次，失败日志带服务商/模型/地址/音频大小。 */
+    private suspend fun executeWithRetry(
+        client: OkHttpClient, request: Request, provider: String,
+        model: String, base: String, wavBytes: Int
+    ): String = withContext(Dispatchers.IO) {
+        var lastError: java.io.IOException? = null
+        repeat(2) { attempt ->
+            try {
+                return@withContext client.newCall(request).execute().use { resp ->
+                    val text = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        // 原始 JSON 只进可导出日志，界面给人话（2026-12-19：
+                        // 智谱 1210/硅基 20012 原样甩给用户看不懂）。
+                        val trace = resp.header("x-siliconcloud-trace-id")
+                            ?: resp.header("x-request-id") ?: ""
+                        com.qingji.app.util.AppErrorLog.record(
+                            "语音识别/服务商转写",
+                            "HTTP ${resp.code} 服务商 $provider 模型 $model 地址 $base " +
+                                "音频 ${wavBytes}B trace=$trace：" +
+                                SecretRedactor.redact(text, 200), null
+                        )
+                        throw TranscribeHttpException(resp.code, text)
+                    }
+                    text
+                }
+            } catch (e: java.io.IOException) {
+                lastError = e
+                com.qingji.app.util.AppErrorLog.record(
+                    "语音识别/服务商转写",
+                    "网络失败(${attempt + 1}/2) 服务商 $provider 模型 $model 地址 $base " +
+                        "音频 ${wavBytes}B ${e.javaClass.simpleName}: ${e.message}", e
+                )
+                if (attempt == 0) Thread.sleep(800)
+            }
+        }
+        val e = lastError
+        throw IllegalStateException(
+            if (e is java.net.SocketTimeoutException)
+                "语音转写失败：服务商响应超时，检查网络后重试，也可以直接手打"
+            else "语音转写失败：连不上服务商（${e?.message ?: "网络错误"}），检查网络后重试，也可以直接手打"
+        )
     }
 
     private fun multipart(
