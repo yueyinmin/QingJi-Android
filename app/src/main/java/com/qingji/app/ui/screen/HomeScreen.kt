@@ -303,9 +303,11 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.size(4.dp))
                 // 下拉箭头：点它和点标题一样弹出日历（不再用 emoji 胶囊）
-                QingJiChevronDown(tint = QingJiGreenDark, modifier = Modifier
-                        .size(24.dp, contentDescription = s("选择日期"))
-                        .pressable { showDatePicker = true }
+                QingJiChevronDown(
+                    tint = QingJiGreenDark,
+                    modifier = Modifier.size(18.dp)
+                        .pressable { showDatePicker = true },
+                    contentDescription = s("选择日期")
                 )
             }
 
