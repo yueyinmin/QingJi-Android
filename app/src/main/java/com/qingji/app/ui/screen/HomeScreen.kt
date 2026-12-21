@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,9 +35,18 @@ import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,8 +75,12 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
+import com.qingji.app.ui.theme.OnBackgroundTextPrimary
+import com.qingji.app.ui.theme.OnBackgroundTextShadow
+import com.qingji.app.ui.theme.QingJiThemeState
 import com.qingji.app.ui.viewmodel.HomeViewModel
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /**
  * ============================================================
@@ -177,6 +189,74 @@ fun HomeScreen(
     val mealExpanded = remember { mutableStateMapOf<String, Boolean>() }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // 人格主角层（2026-12-21 mulin 定 A 版）：平时数据版，顶部手柄/下拉拉出，
+    // 上滑/点手柄/返回收起。fraction 0=收起 1=展开，跟手拖动与动画共用。
+    // 展开状态要跨导航保存：点头像进 AI 页再返回，人格层还在展开位，
+    // 共享元素 morph 才有落点；不保存的话返回时层已收起、头像无处落。
+    var personaExpanded by rememberSaveable { mutableStateOf(false) }
+    val personaFraction = remember {
+        androidx.compose.animation.core.Animatable(if (personaExpanded) 1f else 0f)
+    }
+    val personaScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val personaLayerPx = with(density) {
+        com.qingji.app.ui.screen.home.HOME_PERSONA_LAYER_HEIGHT_DP.dp.toPx()
+    }
+    fun settlePersona(expanded: Boolean) {
+        personaExpanded = expanded
+        personaScope.launch {
+            personaFraction.animateTo(
+                if (expanded) 1f else 0f,
+                androidx.compose.animation.core.tween(260)
+            )
+        }
+    }
+    fun dragPersona(deltaPx: Float) {
+        personaScope.launch {
+            personaFraction.snapTo(
+                com.qingji.app.ui.screen.home.personaPullFraction(
+                    personaFraction.value, deltaPx * 0.72f, personaLayerPx
+                )
+            )
+        }
+    }
+    // 列表到顶后继续下拉喂给人格层；展开后上滑先收层再滚列表。
+    val personaNestedScroll = remember(scrollState, personaLayerPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (personaFraction.value > 0f && available.y < 0f) {
+                    // 上滑先收人格层，收完下一帧位移再滚列表
+                    dragPersona(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override fun onPostScroll(
+                consumed: Offset, available: Offset, source: NestedScrollSource
+            ): Offset {
+                if (scrollState.value == 0 && available.y > 0f && personaFraction.value < 1f) {
+                    dragPersona(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (personaFraction.value in 0.01f..0.99f) {
+                    settlePersona(
+                        com.qingji.app.ui.screen.home.personaPullSettleExpanded(
+                            personaFraction.value, available.y
+                        )
+                    )
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = personaExpanded) {
+        settlePersona(false)
+    }
+
     // QJ-FOOD-LOG-SWIPE-DELETE-UX-V2：全局唯一的删除展开项。
     // 由首页父级持有，四餐共用；右滑新条目时换 id，旧项自动收回。
     var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }
@@ -185,18 +265,9 @@ fun HomeScreen(
         expandedFoodLogId = null
     }
     // QJ-FOOD-LOG-SWIPE-V2：删除失败轻量提示（不阻塞页面）
-    val healthSyncing by vm.healthSyncing.collectAsState()
-    var healthSyncDone by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        vm.healthSyncMessage.collect { msg ->
-            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-            if (msg.contains(com.qingji.app.ui.i18n.sNow("已同步健康数据"))) {
-                healthSyncDone = true
-                kotlinx.coroutines.delay(900)
-                healthSyncDone = false
-            }
-        }
-    }
+    // 运动状态后台自动刷新（2026-12-21 mulin 定）：下拉让给人格层，
+    // 进首页/切回首页静默同步一次，节流在 VM 内，不露动画不弹提示。
+    LaunchedEffect(Unit) { vm.syncHealthAuto() }
     LaunchedEffect(Unit) {
         vm.deleteFailed.collect {
             android.widget.Toast.makeText(context, com.qingji.app.ui.i18n.sNow("删除失败，记录已保留"), android.widget.Toast.LENGTH_SHORT).show()
@@ -214,152 +285,137 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
+        // 花壁纸局部蒙版：采样对比度不够时顶部叠纯色半透明面板
+        // （深字白蒙版/浅字黑蒙版，底部圆角收边；不用渐变，守全页无渐变规矩）；
+        // 对比度够或没设背景图时 alpha=0 不画，不糊整图。
+        val topScrimAlpha = QingJiThemeState.backgroundTopScrimAlpha
+        if (topScrimAlpha > 0f) {
+            val scrimBase = if (QingJiThemeState.backgroundTopDarkText == true) {
+                androidx.compose.ui.graphics.Color.White
+            } else {
+                androidx.compose.ui.graphics.Color.Black
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                    .background(scrimBase.copy(alpha = topScrimAlpha * 0.8f))
+            )
+        }
         // 页面不画顶部渐变（2026-12-20 mulin：所有页面渐变去掉）：
         // 直接露出页面底色/自定义背景，日期日历照常在内容层。
-        val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-            isRefreshing = healthSyncing,
-            onRefresh = { vm.syncHealthManual() },
-            modifier = Modifier.fillMaxSize(),
-            state = pullState,
-            indicator = {
-                // 圆圈版下拉：白底圆圈 + 主题色进度弧；下拉时弧随距离填充，
-                // 同步中转圈，完成对勾后自动收起。不再用胶囊，不挡日期。
-                val visible = healthSyncing || healthSyncDone || pullState.distanceFraction > 0f
-                if (visible) {
-                    val frac = pullState.distanceFraction.coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = (8 + frac * 20).dp)
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(androidx.compose.ui.graphics.Color.White)
-                            .padding(8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when {
-                            healthSyncDone -> Icon(
-                                Icons.Filled.Check, contentDescription = s("已同步"),
-                                tint = QingJiGreen, modifier = Modifier.size(20.dp)
-                            )
-                            healthSyncing -> androidx.compose.material3.CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = QingJiGreen, strokeWidth = 2.5.dp
-                            )
-                            else -> androidx.compose.material3.CircularProgressIndicator(
-                                progress = { frac },
-                                modifier = Modifier.size(22.dp),
-                                color = QingJiGreen,
-                                trackColor = QingJiGreen.copy(alpha = 0.18f),
-                                strokeWidth = 2.5.dp
-                            )
-                        }
-                    }
-                }
-            }
-        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 // tabfix：状态栏内边距已由 Scaffold 统一提供，这里不能再加，
                 // 否则首页内容会比其它页面多沉一个状态栏高度、切页时又跳一次。
+                .nestedScroll(personaNestedScroll)
                 .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- 顶部：日期标题 + 翻周 + 回到今天 ----------
-        // 固定高度：否则「回到今天」出现/消失时整行高度会变，下面的内容跟着跳一下
-        //
-        // 三颗胶囊的内边距统一用 8dp（原来是 10dp）：
-        // 360dp 屏 + 历史日期 + 三颗胶囊同时在时，日期只剩 76dp 的槽位，
-        // 而「11月9日」要 78dp —— 差 2dp 放不下，日期被省略成「11月…」，日期号直接看不见。
-        // 三颗一起各收窄 2dp 正好让出 12dp，日期能完整显示，胶囊也没有一颗折行，
-        // 而且没动字号、没给固定宽度。只在 360dp 这种窄屏上才有意义，宽屏完全看不出差别。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 左侧「日期 + 下拉箭头」整体吃掉所有剩余宽度，内部靠左；
-            // 这样右边的胶囊永远优先拿到它们需要的宽度，不会被挤。
+        // ---------- 顶部区：平时数据版，日期左上 + 人格手柄居中 ----------
+        // 2026-12-21 mulin 定 A 版：大头像平时藏进下拉层，首屏先看数据；
+        // 手柄带小头像+名字做发现性，点按或下拉拉出人格主角层（截图形态），
+        // 上滑/点手柄/返回收起。周条形态不变，连续天数在今日剩余卡。
+        Box(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .height(44.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 标题本身可点，点开日历下拉（可以跨年选）；翻周箭头退役了。
-                // maxLines + Ellipsis：屏幕窄到放不下时是日期显示「11月…」，
-                // 而不是让右边的胶囊被挤成竖排。
-                Text(
-                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .weight(1f, fill = false)
                         .pressable { showDatePicker = true }
-                )
-                Spacer(Modifier.size(4.dp))
-                // 下拉箭头：点它和点标题一样弹出日历（不再用 emoji 胶囊）
-                QingJiChevronDown(
-                    tint = QingJiGreenDark,
-                    modifier = Modifier.size(18.dp)
-                        .pressable { showDatePicker = true },
-                    contentDescription = s("选择日期")
-                )
+                        .padding(end = 6.dp, top = 8.dp, bottom = 8.dp)
+                ) {
+                    Text(
+                        text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnBackgroundTextPrimary,
+                        style = androidx.compose.ui.text.TextStyle(
+                            shadow = androidx.compose.ui.graphics.Shadow(
+                                color = OnBackgroundTextShadow,
+                                offset = androidx.compose.ui.geometry.Offset(0f, 1f),
+                                blurRadius = 6f
+                            )
+                        ),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    QingJiChevronDown(
+                        tint = OnBackgroundTextPrimary,
+                        modifier = Modifier.size(16.dp),
+                        contentDescription = s("选择日期")
+                    )
+                }
+                if (state.date != today) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = s("回到今天"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .clickable { vm.backToToday() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
             }
-
-            val showBack = state.date != today
-            // 「回到今天」只在真的能回的时候才占位。
-            // 以前是一直渲染、只把 alpha 设为 0 —— 字看不见，但 70dp 的宽度还占着，
-            // 右边胶囊被它挤掉位置，就会被压成两行了。
-            if (showBack) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = s("回到今天"),
-                    fontSize = 12.sp,
-                    color = QingJiGreenDark,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
-                        .clickable { vm.backToToday() }
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                )
-            }
-
-            // 连续天数：永远单行，不许折字。
-            // 口径：截至今天往回数连续有记录（饮食或体重）的天数，
-            // 今天还没记容忍到昨天，中间断一天就停——不是加入天数
-            // （加入天数在「我的」页资料卡，两个数字别再混）。
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "🔥 ${state.streakDays} " + s("连续天数"),
-                fontSize = 11.sp,
-                color = MultiColor.StreakText,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MultiColor.StreakBackground)
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            com.qingji.app.ui.screen.home.HomePersonaPullHandle(
+                expanded = personaExpanded,
+                onToggle = { settlePersona(!personaExpanded) },
+                onDrag = { dragPersona(it) },
+                onDragEnd = { velocity ->
+                    settlePersona(
+                        com.qingji.app.ui.screen.home.personaPullSettleExpanded(
+                            personaFraction.value, velocity
+                        )
+                    )
+                },
+                modifier = Modifier.align(Alignment.TopCenter),
+                fraction = personaFraction.value
             )
-            // 目标状态胶囊已于 2026-12-20 按 mulin 要求从首页删除，顶部只留连续天数。
         }
 
-        Spacer(Modifier.height(12.dp))
+        // 人格主角层：高度随下拉进度展开，收起时不组合（呼吸动画随之停）。
+        if (personaFraction.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(
+                        (com.qingji.app.ui.screen.home.HOME_PERSONA_LAYER_HEIGHT_DP *
+                            personaFraction.value).dp
+                    )
+                    .clip(RoundedCornerShape(24.dp))
+                    .alpha(personaFraction.value)
+            ) {
+                com.qingji.app.ui.screen.home.HomePersonaHero(
+                    state = state,
+                    isToday = state.date == today,
+                    onOpenAiChat = onOpenAiChat,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = ((1f - personaFraction.value) * -24).dp)
+                )
+            }
+        }
 
-        // ---------- 一周日期条（可点） ----------
+        Spacer(Modifier.height(6.dp))
+
+        // ---------- 一周日期条（可点，原形态不改、不居中收窄） ----------
         DateStrip(state = state, onSelect = vm::selectDate)
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
-        // ---------- 今日剩余 ----------
+        // ---------- 今日剩余（热量卡）+ 营养素卡 + 水杯卡，三者分开 ----------
         // 卡片依次浮上来（每张错开 45ms），比整页「啪」一下出现柔和得多
         AppearItem(index = 0) {
         TodaySummaryCard(
@@ -507,14 +563,13 @@ fun HomeScreen(
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
         Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else 88.dp))
         }
-        }
 
         // ---------- 实时刷新率徽章（主题与显示里开关，平时关掉） ----------
         if (settings.showRefreshRate) {
             com.qingji.app.ui.components.RefreshRateBadge(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 16.dp)
+                    .align(Alignment.TopStart)
+                    .padding(top = 6.dp, start = 16.dp)
             )
         }
 
@@ -537,9 +592,10 @@ fun HomeScreen(
                 onStartTraining = onStartTraining,
                 onMood = onOpenMood,
                 scrolling = scrollState.isScrollInProgress,
+                // 与进展/日记页完全一致：右下原位、原尺寸（2026-12-21 mulin 截图修正，
+                // 不再移到主角区右侧紧凑排）。悬浮底栏避让由组件内部 bottomGap 处理。
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    // 2026-11-13：和进展 / 日记两页统一成 end=16 / bottom=20
                     .padding(end = 16.dp, bottom = 20.dp)
             )
         }

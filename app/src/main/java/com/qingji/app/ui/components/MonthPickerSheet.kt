@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,10 +55,10 @@ import java.time.LocalDate
  * - 未来的日期灰显不可选（和首页日期条一个规矩）；
  * - 选中日期后弹层自动关闭，首页跳到那天。
  *
- * 交互形式是底部弹层——和「+ 记一笔」记录面板、水杯菜单同一套语言。
+ * 交互形式是顶部下拉面板——日期入口在页面顶部，点开从上面拉下来
+ * （2026-12-21 mulin 截图修正，原底部弹层方向对不上）。
  * ============================================================
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MonthPickerSheet(
     selected: LocalDate,
@@ -73,13 +72,14 @@ fun MonthPickerSheet(
     var viewMonth by remember { mutableIntStateOf(selected.monthValue) }
     var pickingYear by remember { mutableStateOf(false) }
 
-    // v1.2：容器换成全 App 统一的 AppBottomSheet（CardWhite + 把手 + 0.28 遮罩），
-    // 之前是裸 ModalBottomSheet，Material 默认配色和整体弹层风格不一致
-    AppBottomSheet(
+    // 容器用全 App 统一的 AppTopSheet：遮罩 + 从顶部拉下/收回。
+    // 本组件是各页共用的月历选日（首页/日记/心情/进展/周期/睡眠/训练计划），
+    // 改这一处，各页日期选择方向一致，不再一页顶部一页底部。
+    AppTopSheet(
         title = "选择日期",
         subtitle = "年份可点，跨年自由选；未来的日期不能记",
         onDismiss = onDismiss
-    ) {
+    ) { requestDismiss ->
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -249,7 +249,8 @@ fun MonthPickerSheet(
                                     .background(bgColor)
                                     .clickable(enabled = enabled) {
                                         onSelect(date)
-                                        onDismiss()
+                                        // 先向上收回再真正关闭，不直接 onDismiss
+                                        requestDismiss()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {

@@ -30,71 +30,38 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val healthRepo = com.qingji.app.data.repository.HealthRepository(app)
 
     /**
-     * 界面可见的同步状态：只有手动下拉才置 true。
-     * 进首页的自动同步只在后台静默加载，不露下拉动画、不弹提示，
-     * 免得盖住/打断升级后的更新公告。内部是否在同步由 [healthSyncInProgress] 管。
+     * 运动状态后台自动刷新（2026-12-21 mulin 定）：下拉让给人格层，
+     * 健康同步只在后台静默跑——进首页/切回首页触发，节流共用，
+     * 不露动画、不弹提示，失败只进可导出日志，旧数据保留。
+     * 手动同步入口在健康页，不在首页下拉。
      */
-    private val _healthSyncing = MutableStateFlow(false)
-    val healthSyncing: StateFlow<Boolean> = _healthSyncing.asStateFlow()
-    private val _healthSyncMessage = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 1)
-    val healthSyncMessage: kotlinx.coroutines.flow.SharedFlow<String> = _healthSyncMessage.asSharedFlow()
-
-    // 内部同步闸门（含静默自动同步），与界面动画状态分开。
     private var healthSyncInProgress = false
-    // 本次同步是否要给用户反馈（动画 + 结果提示）。自动同步进行中用户下拉时升级为 true。
-    private var healthSyncFeedbackRequested = false
 
-    /** 首页下拉手动同步：不受自动节流限制，且只有它才露动画与结果提示。 */
-    fun syncHealthManual() = syncHealth(manual = true)
-
-    private fun syncHealth(manual: Boolean) {
-        if (healthSyncInProgress) {
-            // 自动同步还没跑完就下拉：不重复跑，把这次升级为手动反馈。
-            if (manual) {
-                healthSyncFeedbackRequested = true
-                _healthSyncing.value = true
-            }
-            return
-        }
+    /** 首页进入时静默同步：节流未到直接跳过，不打扰用户。 */
+    fun syncHealthAuto() {
+        if (healthSyncInProgress) return
         healthSyncInProgress = true
-        healthSyncFeedbackRequested = manual
-        if (manual) _healthSyncing.value = true
         viewModelScope.launch {
             try {
                 val hc = com.qingji.app.healthconnect.HealthConnectRepository(getApplication())
                 if (hc.availability() != com.qingji.app.healthconnect.HealthConnectAvailability.AVAILABLE) {
-                    if (healthSyncFeedbackRequested) _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("同步失败：Health Connect 不可用，下拉可重试"))
                     return@launch
                 }
-                if (hc.grantedTypes().isEmpty()) {
-                    if (healthSyncFeedbackRequested) _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("还没授权健康数据，去健康页授权后再同步"))
-                    return@launch
-                }
-                if (!healthSyncFeedbackRequested && !HealthAutoSyncThrottle.tryAcquire(System.currentTimeMillis())) return@launch
-                val result = com.qingji.app.healthconnect.HealthConnectSyncEngine(getApplication())
+                if (hc.grantedTypes().isEmpty()) return@launch
+                if (!HealthAutoSyncThrottle.tryAcquire(System.currentTimeMillis())) return@launch
+                com.qingji.app.healthconnect.HealthConnectSyncEngine(getApplication())
                     .syncAll(days = 7, includeHistory = true, today = AppClock.today())
-                if (healthSyncFeedbackRequested) {
-                    _healthSyncMessage.tryEmit(
-                        if (result.success) com.qingji.app.ui.i18n.sNow("已同步健康数据 · 刚刚")
-                        else com.qingji.app.ui.i18n.sNow("同步失败：") +
-                            com.qingji.app.ui.i18n.sNow(result.errors.firstOrNull()?.uiLabel ?: "未知原因") +
-                            com.qingji.app.ui.i18n.sNow("，下拉可重试")
-                    )
-                }
             } catch (e: Exception) {
                 com.qingji.app.util.AppErrorLog.record("首页/健康同步", e.message, e)
-                if (healthSyncFeedbackRequested) _healthSyncMessage.tryEmit(com.qingji.app.ui.i18n.sNow("同步失败：未知原因，下拉可重试"))
             } finally {
                 healthSyncInProgress = false
-                healthSyncFeedbackRequested = false
-                _healthSyncing.value = false
             }
         }
     }
 
     init {
         // 打开 App 进首页自动同步一次（节流与健康页共用）：全程静默，不露动画、不弹提示，不打断更新公告。
-        syncHealth(manual = false)
+        syncHealthAuto()
         // 历史数据补算进账本（幂等可重跑）：老用户的训练场次、独立运动记录都要进来，
         // 否则升级后首页运动消耗会「少一块」。失败不阻塞首页，账本读到的就是 0。
         viewModelScope.launch {

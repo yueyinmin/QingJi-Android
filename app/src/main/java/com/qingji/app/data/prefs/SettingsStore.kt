@@ -104,7 +104,7 @@ object SettingsKeys {
     /** 首页底部是否显示「本周小结」卡片（v3.4.0） */
     val SHOW_WEEKLY_SUMMARY = booleanPreferencesKey("show_weekly_summary")
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
-    /** 右下快捷列显示的按钮 id（逗号分隔；没存过 = 默认四颗，空串 = 一颗都不显示） */
+    /** 悬浮快捷列显示的按钮 id（逗号分隔；没存过 = 默认三颗，空串 = 一颗都不显示） */
     val QUICK_ACTION_VISIBLE = stringPreferencesKey("quick_action_visible")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
@@ -277,7 +277,7 @@ data class QingJiSettings(
     val showMealMacro: Boolean = true,
     val showWeeklySummary: Boolean = true,
     val showQuickButtons: Boolean = true,
-    /** 右下快捷列显示的按钮 id 串；null = 没选过，走默认四颗（饮水/食物库/拍照/AI 管家） */
+    /** 悬浮快捷列显示的按钮 id 串；null = 没选过，走默认三颗（饮水/食物库/拍照） */
     val quickActionVisible: String? = null,
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
@@ -355,11 +355,22 @@ data class QingJiSettings(
     val voiceEngine: String = "native",
     val voiceAutoSend: Boolean = false
 ) {
-    /** 右下快捷列实际显示的 id 集合；没选过默认四颗，未知 id 直接忽略。 */
+    /**
+     * 悬浮快捷列实际显示的 id 集合；没选过默认三颗，未知 id 直接忽略。
+     * 存的正好是旧默认四颗（含 AI 管家）时按新默认三颗算：AI 已是首页
+     * 主角区入口，默认不重复；用户自己在设置里加回过（集合不同）则照存的显示。
+     */
     val quickActionVisibleIds: Set<String>
-        get() = quickActionVisible?.split(',')?.map { it.trim() }
-            ?.filter { it in QuickActionIds.ALL }?.toSet()
-            ?: QuickActionIds.DEFAULT_VISIBLE.toSet()
+        get() {
+            val stored = quickActionVisible?.split(',')?.map { it.trim() }
+                ?.filter { it in QuickActionIds.ALL }?.toSet()
+                ?: return QuickActionIds.DEFAULT_VISIBLE.toSet()
+            return if (stored == QuickActionIds.LEGACY_DEFAULT_VISIBLE.toSet()) {
+                QuickActionIds.DEFAULT_VISIBLE.toSet()
+            } else {
+                stored
+            }
+        }
 
     /** 计划天数；未启用或存了非法值时为 null，调用方回落固定预算。 */
     val goalPlanDays: Int?
@@ -559,14 +570,22 @@ object SettingsStore {
     /**
      * 右下快捷列单颗显隐：单次 edit 里读当前显示串再改，避免连点两颗时
      * 后一次拿旧快照覆盖前一次（设置页连拨开关是常态）。
-     * 没存过时以默认四颗为底再增减，第一次拨开关不会把其它默认颗弄丢。
+     * 没存过（或存的是旧默认四颗）时以新默认三颗为底再增减，
+     * 第一次拨开关不会把其它默认颗弄丢，也不会把 AI 管家带回来。
      */
     suspend fun setQuickActionVisible(context: Context, id: String, visible: Boolean) {
         if (id !in QuickActionIds.ALL) return
         context.settingsDataStore.edit { p ->
-            val shown = p[SettingsKeys.QUICK_ACTION_VISIBLE]
+            val stored = p[SettingsKeys.QUICK_ACTION_VISIBLE]
                 ?.split(',')?.map { it.trim() }?.filter { it in QuickActionIds.ALL }
-                ?.toMutableSet() ?: QuickActionIds.DEFAULT_VISIBLE.toMutableSet()
+                ?.toMutableSet()
+            val shown = if (stored == null ||
+                stored == QuickActionIds.LEGACY_DEFAULT_VISIBLE.toMutableSet()
+            ) {
+                QuickActionIds.DEFAULT_VISIBLE.toMutableSet()
+            } else {
+                stored
+            }
             if (visible) shown.add(id) else shown.remove(id)
             // 按固定顺序存，串内容稳定、好排查；全关存空串（与没存过严格区分）
             p[SettingsKeys.QUICK_ACTION_VISIBLE] =
@@ -581,10 +600,10 @@ object SettingsStore {
 }
 
 /**
- * 右下快捷列按钮的稳定 id（设置里逐颗勾选显示用）。
+ * 悬浮快捷列按钮的稳定 id（设置里逐颗勾选显示用）。
  * 候选 = 「记一笔」全部记录入口；顺序即列里从上到下的顺序，
- * 默认四颗（饮水/食物库/拍照/AI 管家）排在最前，其余按记一笔顺序跟在后面。
- * 存的是「显示的 id」，没存过 = 默认四颗。
+ * 默认三颗（饮水/食物库/拍照）排在最前，其余按记一笔顺序跟在后面。
+ * 存的是「显示的 id」，没存过 = 默认三颗。
  */
 object QuickActionIds {
     const val WATER = "water"
@@ -604,6 +623,13 @@ object QuickActionIds {
         WATER, FOOD_LIBRARY, PHOTO, AI_CHAT,
         VOICE, TEXT, BARCODE, CHECKIN, SLEEP, AEROBIC, TRAINING, WEIGHT, MOOD
     )
-    /** 默认显示四颗：饮水 / 食物库 / 拍照 / AI 管家。 */
-    val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO, AI_CHAT)
+    /**
+     * 默认显示三颗：饮水 / 食物库 / 拍照。
+     * AI 管家自首页重排第一版起是主角区整块入口，默认不再重复放悬浮颗，
+     * 设置 → 首页布局 → 快捷按钮显示里可加回。
+     */
+    val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO)
+
+    /** 旧默认四颗（含 AI 管家）：存量正好是这套时迁移到新默认，用户自选的不动。 */
+    val LEGACY_DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO, AI_CHAT)
 }

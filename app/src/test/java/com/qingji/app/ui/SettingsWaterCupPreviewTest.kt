@@ -16,9 +16,17 @@ class SettingsWaterCupPreviewTest {
         val start = screen.indexOf("水杯样式选择")
         assertTrue(start >= 0)
         val block = screen.substring(start, screen.indexOf("进度条特效独立成页", start))
-        // 首页 70×216 同宽高比等比缩小，不再 30×58 压扁
-        assertTrue(block.contains("width = 42.dp, height = 130.dp"))
+        // 与首页同尺寸：复用首页尺寸常量，不写死旧长杯 42×130 / 30×58
+        assertTrue(block.contains("HomeWaterCupWidth"))
+        assertTrue(block.contains("HomeWaterCupHeight"))
+        assertFalse(block.contains("width = 42.dp, height = 130.dp"))
         assertFalse(block.contains("width = 30.dp, height = 58.dp"))
+        // 首页也用同一常量（唯一来源，改一处两处同步）
+        val home = File(
+            "src/main/java/com/qingji/app/ui/screen/HomeCards.kt"
+        ).readText()
+        assertTrue(home.contains("HomeWaterCupWidth"))
+        assertTrue(home.contains("HomeWaterCupHeight"))
         // 首页固定水蓝语义色，不跟主题绿
         assertTrue(block.contains("MultiColor.WaterFill"))
         assertTrue(block.contains("MultiColor.WaterSurface"))

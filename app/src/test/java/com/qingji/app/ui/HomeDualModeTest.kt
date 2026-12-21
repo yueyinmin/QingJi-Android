@@ -70,18 +70,20 @@ class HomeDualModeTest {
     }
 
     @Test
-    fun `今日剩余卡片内部不改 只在外层加一个点击回调`() {
+    fun `三卡拆分后热量营养素卡外层点击开今日数据 计算不换实现`() {
+        // 2026-12-21 首页重排第一版：热量/营养素/水杯分三卡，
+        // 热量卡与营养素卡外层点击开今日数据，水杯卡点开喝水菜单
         assertTrue(cards.contains("onOpenTodayData: () -> Unit = {}"))
-        assertTrue(cards.contains("SectionCard(modifier = Modifier.clickable { onOpenTodayData() })"))
+        assertTrue(cards.contains("SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp)"))
         // 内部原有交互仍在
         assertTrue(cards.contains("onClick = onCupClick"))
         assertTrue(cards.contains(".clickable { onOpenFasting() }"))
         // 卡片原有的热量计算没有换实现
         assertTrue(cards.contains("ExerciseCompensation.remainingWithBonus("))
         assertTrue(cards.contains("ExerciseCompensation.bonusKcal("))
-        // 外层点击只有一处，没有把内部按钮改成弹窗入口
+        // 今日数据入口两处（热量卡 + 营养素卡），没有把内部按钮改成弹窗入口
         val count = cards.split("onOpenTodayData()").size - 1
-        assertEquals(1, count)
+        assertEquals(2, count)
     }
 
     // ---------- 双模式 ----------

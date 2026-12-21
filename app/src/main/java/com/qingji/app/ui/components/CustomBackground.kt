@@ -21,9 +21,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.qingji.app.data.prefs.QingJiSettings
+import com.qingji.app.ui.theme.BackgroundContrast
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiThemeState
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -86,6 +89,24 @@ fun CustomBackgroundLayer(settings: QingJiSettings, dark: Boolean) {
     } else {
         Color(0xFFF7FAF8).copy(alpha = maskPct / 100f)
     }
+    // 顶部文字区亮度采样：日期/周条/一句话直接压在图上，
+    // 深浅字按采样结果选，花壁纸再给局部蒙版（见 BackgroundContrast）。
+    val configuration = LocalConfiguration.current
+    val screenAspect = configuration.screenWidthDp.toFloat() /
+        configuration.screenHeightDp.toFloat().coerceAtLeast(1f)
+    LaunchedEffect(fileName, dark, maskPct, screenAspect) {
+        if (fileName.isBlank()) {
+            QingJiThemeState.applyBackgroundTopContrast(null, 0f)
+        } else {
+            val decision = withContext(Dispatchers.IO) {
+                sampleTopContrast(context, fileName, dark, maskPct, screenAspect)
+            }
+            if (decision != null) {
+                QingJiThemeState.applyBackgroundTopContrast(decision.darkText, decision.scrimAlpha)
+            }
+        }
+    }
+
     val maskColor by animateColorAsState(
         targetValue = maskTarget,
         animationSpec = tween(480, easing = FastOutSlowInEasing),
@@ -141,4 +162,75 @@ private fun BackgroundImage(fileName: String, alpha: Float, scale: Float) {
                 scaleY = scale
             }
     )
+}
+
+
+/**
+ * 采样背景图顶部文字区（屏幕上 34%）的亮度分布。
+ * 按 ContentScale.Crop 的裁切关系把屏幕顶部映射回原图区域，
+ * 再叠加用户蒙版（浅色近白/深色黑）合成后算相对亮度；
+ * 只解码小图网格采样，不常驻大图。失败返回 null 保持上一结果。
+ */
+private fun sampleTopContrast(
+    context: android.content.Context,
+    fileName: String,
+    dark: Boolean,
+    maskPct: Int,
+    screenAspect: Float
+): BackgroundContrast.Decision? {
+    val file = backgroundFile(context, fileName) ?: return null
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 160) {
+            sample *= 2
+        }
+        val bitmap = BitmapFactory.decodeFile(
+            file.path, BitmapFactory.Options().apply { inSampleSize = sample }
+        ) ?: return@runCatching null
+        val imgAspect = bitmap.width.toFloat() / bitmap.height.toFloat().coerceAtLeast(1f)
+        // Crop：图比屏宽则左右裁，图比屏窄则上下裁（居中）
+        val visibleW: Float
+        val visibleH: Float
+        val offsetX: Float
+        val offsetY: Float
+        if (imgAspect > screenAspect) {
+            visibleH = bitmap.height.toFloat()
+            visibleW = visibleH * screenAspect
+            offsetX = (bitmap.width - visibleW) / 2f
+            offsetY = 0f
+        } else {
+            visibleW = bitmap.width.toFloat()
+            visibleH = visibleW / screenAspect.coerceAtLeast(0.1f)
+            offsetX = 0f
+            offsetY = (bitmap.height - visibleH) / 2f
+        }
+        val maskAlpha = (maskPct / 100f).coerceIn(0f, 1f)
+        val maskR = if (dark) 0f else 0xF7 / 255f
+        val maskG = if (dark) 0f else 0xFA / 255f
+        val maskB = if (dark) 0f else 0xF8 / 255f
+        val luminances = ArrayList<Float>(24 * 10)
+        val cols = 24
+        val rows = 10
+        for (row in 0 until rows) {
+            // 屏幕上 34% 区域均匀取行
+            val y = (offsetY + visibleH * 0.34f * (row + 0.5f) / rows).toInt()
+                .coerceIn(0, bitmap.height - 1)
+            for (col in 0 until cols) {
+                val x = (offsetX + visibleW * (col + 0.5f) / cols).toInt()
+                    .coerceIn(0, bitmap.width - 1)
+                val px = bitmap.getPixel(x, y)
+                fun blend(channel: Int, mask: Float): Float =
+                    (channel / 255f) * (1f - maskAlpha) + mask * maskAlpha
+                luminances += BackgroundContrast.relativeLuminance(
+                    blend(android.graphics.Color.red(px), maskR),
+                    blend(android.graphics.Color.green(px), maskG),
+                    blend(android.graphics.Color.blue(px), maskB)
+                )
+            }
+        }
+        bitmap.recycle()
+        BackgroundContrast.decide(luminances)
+    }.getOrNull()
 }

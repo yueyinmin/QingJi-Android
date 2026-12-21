@@ -7,8 +7,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 右下快捷列回归（2026-12-20 主人指定）：去掉「⋯」折叠、记一笔全部记录
- * 逐颗可选、默认四颗（饮水/食物库/拍照/AI 管家）、图标同风格、
+ * 悬浮快捷列回归（2026-12-20 主人指定）：去掉「⋯」折叠、记一笔全部记录
+ * 逐颗可选、图标同风格；2026-12-21 首页重排第一版默认改三颗
+ * （饮水/食物库/拍照，AI 管家是首页主角区入口不重复，设置可加回）、
  * 滚动时变淡停稳恢复、图标放大。
  * 沿用项目惯例做静态源码断言，真机观感由人工验收覆盖。
  */
@@ -56,22 +57,28 @@ class QuickActionColumnTest {
     fun `滚动变淡不消失 图标放大`() {
         assertTrue(fab.contains("targetValue = if (scrolling) 0.35f else 1f"))
         assertTrue(fab.contains("graphicsLayer { alpha = columnAlpha }"))
-        assertTrue(fab.contains("val buttonSize = if (compact) 50.dp else 56.dp"))
-        assertTrue(fab.contains("val iconSize = if (compact) 24.dp else 28.dp"))
+        // 常规 56/28、小屏 50/24、首页主角区紧凑 44/22（热区下限）
+        assertTrue(fab.contains("compact -> 44.dp"))
+        assertTrue(fab.contains("narrow -> 50.dp"))
+        assertTrue(fab.contains("else -> 56.dp"))
+        assertTrue(fab.contains("compact -> 22.dp"))
+        assertTrue(fab.contains("narrow -> 24.dp"))
+        assertTrue(fab.contains("else -> 28.dp"))
     }
 
     @Test
-    fun `逐颗可选 默认四颗 首页布局上方入口单独页`() {
+    fun `逐颗可选 默认三颗 首页布局上方入口单独页`() {
         // 组件只画选中的，一颗没选整列不占位；选太多整列限高可滚
         assertTrue(fab.contains("val visible = settings.quickActionVisibleIds"))
         assertTrue(fab.contains("if (visible.isEmpty()) return"))
         assertTrue(fab.contains(".filter { it.id in visible }"))
         assertTrue(fab.contains("qingJiVerticalScrollWithEdgeFade()"))
-        // 存显示的 id，没存过默认四颗；单次 edit 改串防连点覆盖
+        // 存显示的 id，没存过默认三颗；旧默认四颗存量迁移，用户自选不动
         assertTrue(settingsStore.contains("quick_action_visible"))
         assertTrue(settingsStore.contains("suspend fun setQuickActionVisible"))
         assertTrue(settingsStore.contains(
-            "val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO, AI_CHAT)"))
+            "val DEFAULT_VISIBLE: List<String> = listOf(WATER, FOOD_LIBRARY, PHOTO)"))
+        assertTrue(settingsStore.contains("LEGACY_DEFAULT_VISIBLE"))
         // 入口在首页布局页上方（topExtra），点进单独页 13 个开关，返回回首页布局
         assertTrue(settingsScreen.contains("topExtra = {"))
         assertTrue(settingsScreen.contains("dialog = DialogKind.QUICK_ACTIONS"))

@@ -49,8 +49,10 @@ import com.qingji.app.ui.theme.MultiColor
  * ============================================================
  * 右侧悬浮快捷列：候选 = 「记一笔」全部记录入口，逐颗可选
  * ------------------------------------------------------------
- * 首页、进展、日记三个页面共用同一套，长得一样、行为一样。
- * 默认四颗：记录喝水 / 食物库 / 拍照识别 / AI 管家；其余（语音、文字、扫码、
+ * 首页、进展、日记三个页面共用同一套，长得一样、行为一样
+ * （首页重排第一版起首页紧凑排在主角区右侧，进展/日记仍右下）。
+ * 默认三颗：记录喝水 / 食物库 / 拍照识别（AI 管家已是首页主角区入口，
+ * 默认不再重复放一颗，设置里可加回）；其余（语音、文字、扫码、
  * 打卡、睡眠、有氧、训练、体重、心情）在设置 → 首页布局 →
  * 快捷按钮显示单独页里逐个开关，选几颗画几颗。
  * 图标统一 Outlined 风格、同一尺寸、同一浅色底（语义色 16%），
@@ -86,14 +88,26 @@ fun QuickActionColumn(
     onMood: () -> Unit = {},
     /** 页面内容滚动中：整列变淡让出内容，停稳后恢复（主人 2026-12-20 指定）。 */
     scrolling: Boolean = false,
+    /** 首页主角区右侧紧凑排：按钮收到 44dp（热区下限），不压水杯卡。 */
+    compact: Boolean = false,
+    /** 整列限高（dp）；首页传主角区高度，选太多在列内滚，不往下压卡片。 */
+    maxColumnHeightDp: Int? = null,
     modifier: Modifier = Modifier
 ) {
     // 图标稍微放大（主人 2026-12-20 指定）：常规 50→56dp、图标 24→28dp；
     // 360dp 小屏 44→50dp、图标 21→24dp，仍给内容留出宽度。
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val compact = configuration.screenWidthDp < 380
-    val buttonSize = if (compact) 50.dp else 56.dp
-    val iconSize = if (compact) 24.dp else 28.dp
+    val narrow = configuration.screenWidthDp < 380
+    val buttonSize = when {
+        compact -> 44.dp
+        narrow -> 50.dp
+        else -> 56.dp
+    }
+    val iconSize = when {
+        compact -> 22.dp
+        narrow -> 24.dp
+        else -> 28.dp
+    }
     // 滚动时淡到 35% 不完全消失、仍可点，停稳后平滑恢复不透明。
     val columnAlpha by animateFloatAsState(
         targetValue = if (scrolling) 0.35f else 1f,
@@ -109,8 +123,8 @@ fun QuickActionColumn(
     // 悬浮底栏会盖住列的底部：整列让出 Dock 高度（60 + 底悬 10 + 手势条 24 + 间距 12）
     // 才能让最下面一颗露在 Dock 上方；经典款底栏由页面 innerPadding 让位，不加。
     // v10：主人反馈「有点太高」——与 Dock 的间距从 12dp 收到 4dp
-    val bottomGap = if (settings.floatingBottomBar) 98.dp else 0.dp
-    // 全部候选按 QuickActionIds.ALL 顺序排，默认四颗在最前；
+    val bottomGap = if (!compact && settings.floatingBottomBar) 98.dp else 0.dp
+    // 全部候选按 QuickActionIds.ALL 顺序排，默认三颗在最前；
     // 图标/颜色与记一笔面板同源（MultiColor 语义色），风格一致。
     val items = listOf(
         QuickActionItem(QuickActionIds.WATER, Icons.Outlined.WaterDrop,
@@ -140,8 +154,9 @@ fun QuickActionColumn(
         QuickActionItem(QuickActionIds.MOOD, Icons.Outlined.Mood,
             MultiColor.Breakfast, com.qingji.app.ui.i18n.s("记录心情"), onMood)
     ).filter { it.id in visible }
-    // 选太多时整列限高可滚：上限留出状态栏与底栏，默认四颗远够不着上限、不受影响。
-    val maxColumnHeight = (configuration.screenHeightDp - 220).coerceAtLeast(200).dp
+    // 选太多时整列限高可滚：上限留出状态栏与底栏，默认三颗远够不着上限、不受影响。
+    val maxColumnHeight = (maxColumnHeightDp
+        ?: (configuration.screenHeightDp - 220).coerceAtLeast(200)).dp
     Column(
         modifier = modifier
             .padding(bottom = bottomGap)

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -95,9 +96,11 @@ import java.time.LocalDate
 
 
 /**
- * 今日剩余卡。
+ * 今日数据卡（2026-12-21 首页重排第一版）：饮水卡开启时热量、营养素、水杯分三卡；
+ * 关闭饮水卡时按之前版本原样，热量与营养素回到同一张卡（灰线分隔、断食条在卡底）。
  * 全部数字来自数据库：profile 给目标，food_log 汇总给已吃，water_log 给饮水。
  * 档案还没算过目标（=0）时兜底 2000 千卡，避免除零和显示 0/0。
+ * 计算口径与拆卡前一致，只换排布。
  */
 @Composable
 internal fun TodaySummaryCard(
@@ -178,22 +181,19 @@ internal fun TodaySummaryCard(
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { kcalAnimReady = true }
 
-    // 2026-11-18 参考新版式：只重排左侧「今日剩余 + 营养素」的内容，
-    // 右侧水杯保留（主人明确别去掉）；2026-12-13 压低水杯并收紧左侧间距，整卡变矮。
-    // 左侧顺序：标题行 → 大数字 → 运动消耗小字 → 进度条 → 已吃/缺口 → 营养素。
-    // V2：只在最外层挂一个点击，内部内容与交互完全保持原样。
-    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            // 右侧水杯跟卡片上下居中，不要贴着顶边或底边
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 左栏：热量 / 营养素；右栏：一根贯穿卡片的高水杯
-            Column(modifier = Modifier.weight(1f)) {
+    // 2026-12-21 首页重排第一版（mulin 定）：饮水卡开启时热量、营养素、水杯分开三张卡——
+    // 热量卡整宽（连续天数进卡右上、轻断食条仍在卡底），
+    // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
+    // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
+    Column(modifier = Modifier.fillMaxWidth()) {
+    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 text = s("今日剩余"),
                 fontSize = 15.sp,
@@ -202,15 +202,30 @@ internal fun TodaySummaryCard(
             )
             Spacer(Modifier.width(4.dp))
             Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+            Spacer(Modifier.weight(1f))
+            // 连续天数进今日剩余卡右上（2026-12-21 首页重排第一版）：
+            // 口径不变——截至今天往回数连续有记录（饮食或体重）的天数，
+            // 今天还没记容忍到昨天；不是加入天数。
+            Text(
+                text = "🔥 ${state.streakDays} " + s("连续天数"),
+                fontSize = 11.sp,
+                color = MultiColor.StreakText,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MultiColor.StreakBackground)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
 
         // 数字变化时上下滚动一下：吃完记一笔，能明显看到剩余额度往下掉
         com.qingji.app.ui.components.AnimatedNumber(
             value = remainingKcal,
             style = androidx.compose.ui.text.TextStyle(
-                fontSize = 34.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = if (remainingKcal < 0) DangerRed else TextPrimary,
@@ -234,7 +249,7 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // QJ-PROGRESS-V2：主 kcal 进度条使用七种特效。
         // 原先叠在条上的小圆点已移除：它会盖住彗星光核/流光高光，让特效看起来「开了跟没开一样」；
@@ -246,7 +261,7 @@ internal fun TodaySummaryCard(
             // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
             animationEnabled = animateProgress
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         // 只写已吃与目标：还剩/超出多少主数字已经说了，
         // 不再在右边重复「反超/预期缺口」；加回额度见上方小字。
         Text(
@@ -255,108 +270,29 @@ internal fun TodaySummaryCard(
             color = TextSecondary
         )
 
-        Spacer(Modifier.height(10.dp))
-        // 灰线隔开热量区和「营养素」，但不分成两块卡片
-        androidx.compose.material3.HorizontalDivider(color = DividerColor)
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = s("营养素 (g)"),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+        if (!showWater) {
+            Spacer(Modifier.height(10.dp))
+            // 灰线隔开热量区和「营养素」，但不分成两块卡片（之前版本原样）
+            androidx.compose.material3.HorizontalDivider(color = DividerColor)
+            Spacer(Modifier.height(10.dp))
+            NutrientSection(
+                state = state,
+                proteinGoal = profile?.proteinGoalG ?: 0,
+                carbGoal = profile?.carbGoalG ?: 0,
+                fatGoal = profile?.fatGoalG ?: 0,
+                progressBarStyle = progressBarStyle,
+                animateProgress = animateProgress,
+                titleSpacer = 8.dp
             )
-            Spacer(Modifier.width(4.dp))
-            Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+            Spacer(Modifier.height(10.dp))
+        } else {
+            Spacer(Modifier.height(6.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
-            NutrientColumn(
-                name = s("蛋白质"),
-                current = state.totalProtein.toInt(),
-                goal = profile?.proteinGoalG ?: 0,
-                dotColor = MacroProtein,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-            NutrientColumn(
-                name = s("碳水"),
-                current = state.totalCarb.toInt(),
-                goal = profile?.carbGoalG ?: 0,
-                dotColor = MacroCarb,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-            NutrientColumn(
-                name = s("脂肪"),
-                current = state.totalFat.toInt(),
-                goal = profile?.fatGoalG ?: 0,
-                dotColor = MacroFat,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-            } // 左栏 Column 结束
-
-            // 右栏：水杯按原直筒模样拉长（168→216dp），与左侧今日剩余数据
-            // 高度协调，杯顶近标题行、杯底近营养素区；不加圆环，下面写「已喝/目标」。
-            if (showWater) {
-                Spacer(Modifier.width(10.dp))
-                Column(
-                    // 大字版水杯栏收窄，把宽度让给左侧热量/营养素文字
-                    modifier = Modifier.width(if (com.qingji.app.ui.components.isHugeFont()) 64.dp else 84.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier.size(width = if (com.qingji.app.ui.components.isHugeFont()) 54.dp else 70.dp, height = 216.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        WaterCup(
-                            ratio = state.waterMl.toFloat() / goalWater.coerceAtLeast(1),
-                            bubbleLevel = waterBubbles,
-                            modifier = Modifier.fillMaxSize(),
-                            onClick = onCupClick,
-                            // 参考图里水是蓝色的：固定语义色，不跟主题变
-                            fillColor = MultiColor.WaterFill,
-                            surfaceColor = MultiColor.WaterSurface,
-                            outlineColor = MultiColor.WaterOutline,
-                            // 气泡用浅水蓝，不要纯白 —— 白色小圆点看着像杯身上的脏点
-                            bubbleTint = MultiColor.WaterSurface.copy(alpha = 0.9f),
-                            // QJ-WATERCUP-V2：独立开关控制水杯动效
-                            animationEnabled = waterCupAnimation,
-                            style = waterCupStyle,
-                            // v1.5：杯内容量数字整个去掉（主人不要杯内计量数字）
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    // 竞品写法：已喝 / 目标ml（斜杠带空格）；不带百分比，
-                    // 百分比已在杯内胶囊里，窄栏再写会截断。
-                    Text(
-                        text = "${state.waterMl}/${goalWater}ml",
-                        fontSize = 9.sp,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        softWrap = false,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        } // 外层 Row 结束
 
         // ---------- 轻断食状态条（2026-11-12 三态，对标竞品） ----------
         // 进食中 = 浅绿底绿字、断食中 = 浅橙底橙字、未开始 = 灰底灰字；
         // 自由断食优先于方案显示（它有自己的秒表）。浅色底不抢卡片主信息，
         // 点一下进断食页。倒计时保留：方案显示「剩 xx:xx」，自由断食直接走秒表。
-        Spacer(Modifier.height(10.dp))
 
         // 自由断食进行中每秒走表；其余状态每分钟刷一次就够
         var statusNow by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -426,7 +362,7 @@ internal fun TodaySummaryCard(
                     .clip(RoundedCornerShape(999.dp))
                     .background(streakBg)
                     .clickable { onOpenFasting() }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -437,8 +373,149 @@ internal fun TodaySummaryCard(
                 )
             }
         }
+    } // 热量卡结束
 
-    } // SectionCard 结束
+    if (showWater) {
+    Spacer(Modifier.height(10.dp))
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(modifier = Modifier.weight(1.55f).fillMaxHeight()) {
+            SectionCard(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .clickable { onOpenTodayData() },
+                contentPadding = 14.dp
+            ) {
+        NutrientSection(
+            state = state,
+            proteinGoal = profile?.proteinGoalG ?: 0,
+            carbGoal = profile?.carbGoalG ?: 0,
+            fatGoal = profile?.fatGoalG ?: 0,
+            progressBarStyle = progressBarStyle,
+            animateProgress = animateProgress,
+            titleSpacer = 6.dp
+        )
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                SectionCard(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clickable { onCupClick() },
+                    contentPadding = 14.dp
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s("饮水"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "${state.waterMl}/${goalWater}ml",
+                            fontSize = 10.sp,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(84.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WaterCup(
+                            ratio = state.waterMl.toFloat() / goalWater.coerceAtLeast(1),
+                            bubbleLevel = waterBubbles,
+                            modifier = Modifier.size(
+                                width = if (com.qingji.app.ui.components.isHugeFont())
+                                    com.qingji.app.ui.components.HomeWaterCupHugeFontWidth
+                                else com.qingji.app.ui.components.HomeWaterCupWidth,
+                                height = com.qingji.app.ui.components.HomeWaterCupHeight
+                            ),
+                            onClick = onCupClick,
+                            // 参考图里水是蓝色的：固定语义色，不跟主题变
+                            fillColor = MultiColor.WaterFill,
+                            surfaceColor = MultiColor.WaterSurface,
+                            outlineColor = MultiColor.WaterOutline,
+                            bubbleTint = MultiColor.WaterSurface.copy(alpha = 0.9f),
+                            animationEnabled = waterCupAnimation,
+                            style = waterCupStyle
+                        )
+                    }
+                }
+        }
+    }
+    }
+    } // 今日数据 Column 结束
+}
+
+
+/** 营养素区：三卡时在营养素卡内，关饮水卡时按旧版在热量卡内，内容同一份。 */
+@Composable
+private fun NutrientSection(
+    state: HomeUiState,
+    proteinGoal: Int,
+    carbGoal: Int,
+    fatGoal: Int,
+    progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle,
+    animateProgress: Boolean,
+    titleSpacer: androidx.compose.ui.unit.Dp
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = s("营养素 (g)"),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+    }
+    Spacer(Modifier.height(titleSpacer))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
+        NutrientColumn(
+            name = s("蛋白质"),
+            current = state.totalProtein.toInt(),
+            goal = proteinGoal,
+            dotColor = MacroProtein,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+        NutrientColumn(
+            name = s("碳水"),
+            current = state.totalCarb.toInt(),
+            goal = carbGoal,
+            dotColor = MacroCarb,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+        NutrientColumn(
+            name = s("脂肪"),
+            current = state.totalFat.toInt(),
+            goal = fatGoal,
+            dotColor = MacroFat,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 

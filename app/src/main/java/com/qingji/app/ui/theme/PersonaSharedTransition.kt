@@ -1,0 +1,61 @@
+package com.qingji.app.ui.theme
+
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+
+/**
+ * 首页人格头像 → AI 页头像的共享元素转场（2026-12-21 mulin 真机反馈：
+ * 点头像进 AI 页硬切、无动画）。
+ *
+ * 两边本来就是同一个 PersonaHeader（92dp 头像 + 白胶囊压下半部），
+ * 只是位置不同：首页在下拉人格层里，AI 页贴顶居中。给两边挂同一个
+ * key 的 sharedElement，NavHost 转场期间头像胶囊就从首页位置 morph
+ * 到 AI 页位置，返回时反向 morph 回人格层，其余内容照旧淡入淡出。
+ *
+ * 降级：设置里关掉「页面切换动画」，或系统动画缩放为 0（无障碍关动效）
+ * 时不挂共享元素，只留原有淡入淡出，不硬切也不强行动。
+ * Root 负责提供 scope 与开关，页面只挂 modifier，不感知导航结构。
+ */
+
+/** 首页与 AI 页 PersonaHeader 共用的共享元素 key，两边必须一致。 */
+const val PERSONA_HEADER_SHARED_KEY = "persona-header"
+
+/** 共享 morph 时长：400–500ms 减速档（太短像硬切、太长拖沓），页面淡变在 Root 同步到这个总时长。 */
+const val PERSONA_SHARED_DURATION_MS = 450
+
+/** 是否启用共享 morph：页面切换动画开着且系统没关动画才启用。 */
+fun personaSharedTransitionEnabled(pageTransition: Boolean, animatorDurationScale: Float): Boolean =
+    pageTransition && animatorDurationScale != 0f
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
+val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+val LocalPersonaSharedEnabled = compositionLocalOf { false }
+
+/**
+ * 给 PersonaHeader 挂共享元素。scope 缺失或降级关闭时原样返回，
+ * 页面在预览/测试里单独组合也不会崩。
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.personaHeaderSharedElement(): Modifier {
+    val sharedScope = LocalSharedTransitionScope.current
+    val visibilityScope = LocalNavAnimatedVisibilityScope.current
+    val enabled = LocalPersonaSharedEnabled.current
+    if (!enabled || sharedScope == null || visibilityScope == null) return this
+    return with(sharedScope) {
+        this@personaHeaderSharedElement.sharedElement(
+            state = rememberSharedContentState(PERSONA_HEADER_SHARED_KEY),
+            animatedVisibilityScope = visibilityScope,
+            boundsTransform = { _, _ ->
+                tween(PERSONA_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
+            }
+        )
+    }
+}

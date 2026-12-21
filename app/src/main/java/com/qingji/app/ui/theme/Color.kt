@@ -57,6 +57,22 @@ object QingJiThemeState {
     fun applyCardAlpha(alpha: Float) {
         cardAlpha = alpha.coerceIn(0.4f, 1f)
     }
+
+    /**
+     * 自定义背景顶部文字区采样结果（BackgroundContrast）：
+     * null = 没设背景图（用主题文字色）；true = 壁纸偏亮用深字；
+     * false = 壁纸偏暗用浅字。scrimAlpha 为花壁纸时的局部蒙版强度。
+     * 由 CustomBackgroundLayer 采样后写入，首页日期/周条/一句话读。
+     */
+    var backgroundTopDarkText: Boolean? by mutableStateOf(null)
+        private set
+    var backgroundTopScrimAlpha: Float by mutableStateOf(0f)
+        private set
+
+    fun applyBackgroundTopContrast(darkText: Boolean?, scrimAlpha: Float) {
+        backgroundTopDarkText = darkText
+        backgroundTopScrimAlpha = scrimAlpha.coerceIn(0f, 0.38f)
+    }
 }
 
 /** 浅色/深色两套原始色值，Theme.kt 也要用，所以是 internal 不是 private。 */
@@ -168,6 +184,38 @@ val CardWhite: Color
 
 /** 主文字 */
 val TextPrimary: Color get() = palette.textPrimary
+
+/**
+ * 直接压在自定义背景图上的文字（首页日期/周条/管家一句话）：
+ * 按顶部区采样亮度在深/浅字间切换，没设图时回主题色。
+ * 深字近黑绿、浅字白；次级同色降透明，选中强调色随之翻面，
+ * 避免深壁纸上绿字糊、浅壁纸上白字飘。
+ */
+val OnBackgroundTextPrimary: Color
+    get() = when (QingJiThemeState.backgroundTopDarkText) {
+        true -> Color(0xFF17251F)
+        false -> Color(0xFFFFFFFF)
+        null -> palette.textPrimary
+    }
+val OnBackgroundTextSecondary: Color
+    get() = when (QingJiThemeState.backgroundTopDarkText) {
+        true -> Color(0xFF17251F).copy(alpha = 0.72f)
+        false -> Color(0xFFFFFFFF).copy(alpha = 0.78f)
+        null -> palette.textSecondary
+    }
+val OnBackgroundAccent: Color
+    get() = when (QingJiThemeState.backgroundTopDarkText) {
+        true -> palette.primaryDark
+        false -> Color(0xFF9FE8C8)
+        null -> palette.primaryDark
+    }
+/** 背景上文字的轻阴影色：与文字反色，只作兜底不做描边。 */
+val OnBackgroundTextShadow: Color
+    get() = when (QingJiThemeState.backgroundTopDarkText) {
+        true -> Color.White.copy(alpha = 0.45f)
+        false -> Color.Black.copy(alpha = 0.45f)
+        null -> Color.Transparent
+    }
 
 /** 次要文字 */
 val TextSecondary: Color get() = palette.textSecondary
