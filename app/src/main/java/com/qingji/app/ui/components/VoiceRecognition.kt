@@ -1,5 +1,6 @@
 package com.qingji.app.ui.components
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionService
@@ -149,6 +151,313 @@ object VoiceRecognitionRules {
     }
 }
 
+/** 一次系统语音会话的阶段。Idle 之外都算活跃，Stopping 是等服务收尾。 */
+enum class VoiceSessionPhase { Idle, Starting, Ready, Speaking, Ended, Stopping }
+
+/** 看门狗超时种类：服务无回调时不能让界面永久卡在「正在聆听」。 */
+enum class VoiceTimeoutKind {
+    StartNoCallback, ReadyNoSpeech, SpeakingTooLong, EndNoResults, StopNoCallback
+}
+
+/**
+ * 系统语音可靠性规则（纯逻辑可单测，不碰云端转写）。
+ *
+ * 2026-12-21 E 批审计缺口：旧实现只有 stop 后 900ms 强制 cancel，
+ * startListening 后服务不回任何回调、onReady 后不回结果、onEndOfSpeech
+ * 后不回结果都会永久挂起；终局回调不释放 recognizer 绑定；stop 后
+ * 900ms 内再点开始会被 active 守卫吞掉而界面已切到聆听态；终局后
+ * 迟到的 onError/onReady 还能复活界面。各阶段给看门狗期限，超时按
+ * 「服务故障换下一个 / 用户没说话终局提示」分类，与既有错误分类同口径。
+ */
+object VoiceSessionRules {
+    /** startListening 后无 onReady/onError：占位/假死服务，换下一个。 */
+    const val START_NO_CALLBACK_MS = 6_000L
+    /** onReady 后一直没开口：用户没说话，终局提示，不轮换服务空听。 */
+    const val READY_NO_SPEECH_MS = 20_000L
+    /** 已开口但服务永不收尾的上限，正常一句话远不到。 */
+    const val SPEAKING_MAX_MS = 60_000L
+    /** onEndOfSpeech 后等最终结果的上限。 */
+    const val END_NO_RESULTS_MS = 10_000L
+    /** 点停止后等服务收尾，超时强制 cancel（既有口径）。 */
+    const val STOP_NO_CALLBACK_MS = 900L
+
+    fun timeoutKind(phase: VoiceSessionPhase): VoiceTimeoutKind? = when (phase) {
+        VoiceSessionPhase.Starting -> VoiceTimeoutKind.StartNoCallback
+        VoiceSessionPhase.Ready -> VoiceTimeoutKind.ReadyNoSpeech
+        VoiceSessionPhase.Speaking -> VoiceTimeoutKind.SpeakingTooLong
+        VoiceSessionPhase.Ended -> VoiceTimeoutKind.EndNoResults
+        VoiceSessionPhase.Stopping -> VoiceTimeoutKind.StopNoCallback
+        VoiceSessionPhase.Idle -> null
+    }
+
+    fun deadlineMs(phase: VoiceSessionPhase): Long? = when (phase) {
+        VoiceSessionPhase.Starting -> START_NO_CALLBACK_MS
+        VoiceSessionPhase.Ready -> READY_NO_SPEECH_MS
+        VoiceSessionPhase.Speaking -> SPEAKING_MAX_MS
+        VoiceSessionPhase.Ended -> END_NO_RESULTS_MS
+        VoiceSessionPhase.Stopping -> STOP_NO_CALLBACK_MS
+        VoiceSessionPhase.Idle -> null
+    }
+
+    /** 超时合成的错误码；真实原因看诊断日志 fallbackReason。 */
+    fun timeoutErrorCode(kind: VoiceTimeoutKind): Int = when (kind) {
+        VoiceTimeoutKind.ReadyNoSpeech -> SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+        else -> SpeechRecognizer.ERROR_CLIENT
+    }
+
+    /**
+     * 超时后换不换服务：启动无回调/说完无结果/说太久无收尾是服务故障，
+     * 换下一个；没开口是用户没说话，终局提示不空轮换；已有 partial
+     * 不重录丢内容，同既有 classifyError 口径。
+     */
+    fun timeoutTriesNextService(kind: VoiceTimeoutKind, hasPartialResult: Boolean): Boolean =
+        when (kind) {
+            VoiceTimeoutKind.StartNoCallback -> true
+            VoiceTimeoutKind.SpeakingTooLong,
+            VoiceTimeoutKind.EndNoResults -> !hasPartialResult
+            VoiceTimeoutKind.ReadyNoSpeech,
+            VoiceTimeoutKind.StopNoCallback -> false
+        }
+
+    /**
+     * 中文可用性回退链：部分服务不认 zh-CN 精确标签却认 zh，旧实现
+     * 语言错误直接去掉语言用服务默认（可能是英文）重试。先 zh 再默认；
+     * 换候选服务时从链首重试，不继承上一服务的降级。
+     */
+    fun languageFallbackChain(requested: String?): List<String?> = when {
+        requested.isNullOrBlank() -> listOf(null)
+        requested.equals("zh-CN", ignoreCase = true) -> listOf("zh-CN", "zh", null)
+        requested.startsWith("zh", ignoreCase = true) -> listOf(requested, null)
+        else -> listOf(requested, null)
+    }
+
+    /**
+     * 自动换服务/重试只在前台做：退后台后服务报错或超时，若继续轮换
+     * 候选会在后台反复开麦克风，全部失败还会触发页面自动 AI 转写录音。
+     * importance<=200 为前台/可见（IMPORTANCE_FOREGROUND/VISIBLE）。
+     */
+    fun shouldAutoRetry(processImportance: Int): Boolean = processImportance <= 200
+}
+
+/**
+ * 结构化诊断（进可导出日志）：只记引擎/服务/可用性/语言/时间/错误码/
+ * 兜底原因，不记识别文字、音频与任何 Key。
+ */
+data class VoiceDiagnostic(
+    val engineId: String,
+    val service: String,
+    val isAvailable: Boolean,
+    val isOnDevice: Boolean,
+    val languageTag: String,
+    val timestampMs: Long,
+    val errorCode: Int,
+    val fallbackReason: String,
+    val phase: String,
+    val candidateIndex: Int,
+    val candidateCount: Int,
+    val elapsedSinceReadyMs: Long,
+    val beganSpeech: Boolean,
+    val hasPartialResult: Boolean
+) {
+    fun format(): String =
+        "engineId=${voiceDiagnosticValue(engineId)} " +
+            "service=${voiceDiagnosticValue(service)} " +
+            "isAvailable=$isAvailable isOnDevice=$isOnDevice " +
+            "languageTag=${voiceDiagnosticValue(languageTag)} " +
+            "timestampMs=$timestampMs errorCode=$errorCode " +
+            "fallbackReason=${voiceDiagnosticValue(fallbackReason)} " +
+            "phase=${voiceDiagnosticValue(phase)} " +
+            "candidate=${candidateIndex + 1}/$candidateCount " +
+            "elapsedSinceReadyMs=$elapsedSinceReadyMs " +
+            "beganSpeech=$beganSpeech hasPartial=$hasPartialResult"
+}
+
+/** 诊断字段值清洗：去空白与等号，保证 key=value 可解析。 */
+fun voiceDiagnosticValue(raw: String?): String =
+    raw?.replace(Regex("[\\s=]+"), "_")?.takeIf { it.isNotBlank() } ?: "none"
+
+/**
+ * 系统语音会话状态机（纯逻辑）：阶段、代次、终局闩、停止后排队重启。
+ *
+ * 代次 generation 每换一个候选/终局/取消就递增，旧服务的迟到回调
+ * 一律丢弃；终局只交付一次。stop 收尾期间再点开始不吞掉也不立即
+ * 抢麦克风，排队等旧会话终局（结果/错误/900ms 超时）后自动重启，
+ * 旧结果不交付（用户已改主意要重说）。
+ */
+class VoiceSessionStateMachine {
+    var phase: VoiceSessionPhase = VoiceSessionPhase.Idle
+        private set
+    var generation: Int = 0
+        private set
+    var hasPartialResult: Boolean = false
+        private set
+    var beganSpeech: Boolean = false
+        private set
+    var readyAtMs: Long = 0L
+        private set
+    private var phaseSinceMs: Long = 0L
+    private var readyDelivered: Boolean = false
+    private var destroyed: Boolean = false
+    private var pendingRestart: Pair<String?, Boolean>? = null
+
+    val isActive: Boolean get() = phase != VoiceSessionPhase.Idle
+    val isStopping: Boolean get() = phase == VoiceSessionPhase.Stopping
+    val isDestroyed: Boolean get() = destroyed
+
+    enum class StartDecision { StartNow, QueuedAfterStop, Ignored }
+
+    sealed interface TerminalDecision {
+        data object Ignored : TerminalDecision
+        data object Deliver : TerminalDecision
+        data class Restart(val language: String?, val partialResults: Boolean) : TerminalDecision
+    }
+
+    fun requestStart(language: String?, partialResults: Boolean, nowMs: Long): StartDecision {
+        if (destroyed) return StartDecision.Ignored
+        return when (phase) {
+            VoiceSessionPhase.Idle -> {
+                pendingRestart = null
+                phase = VoiceSessionPhase.Starting
+                phaseSinceMs = nowMs
+                StartDecision.StartNow
+            }
+            VoiceSessionPhase.Stopping -> {
+                pendingRestart = language to partialResults
+                StartDecision.QueuedAfterStop
+            }
+            else -> StartDecision.Ignored
+        }
+    }
+
+    /** 换候选/语言重试/权限重试：新代次，旧回调全部失效。 */
+    fun beginCandidate(nowMs: Long): Int {
+        generation++
+        phase = VoiceSessionPhase.Starting
+        phaseSinceMs = nowMs
+        readyAtMs = 0L
+        readyDelivered = false
+        beganSpeech = false
+        hasPartialResult = false
+        return generation
+    }
+
+    /** 已判定换服务时先失效当前候选，迟到结果/错误不再交付。 */
+    fun invalidateCandidate() {
+        if (phase != VoiceSessionPhase.Idle) generation++
+    }
+
+    fun onReady(gen: Int, nowMs: Long): Boolean {
+        if (gen != generation || readyDelivered) return false
+        if (phase != VoiceSessionPhase.Starting &&
+            phase != VoiceSessionPhase.Speaking &&
+            phase != VoiceSessionPhase.Ended
+        ) return false
+        readyDelivered = true
+        readyAtMs = nowMs
+        if (phase == VoiceSessionPhase.Starting) {
+            phase = VoiceSessionPhase.Ready
+            phaseSinceMs = nowMs
+        }
+        return true
+    }
+
+    fun onBeginning(gen: Int, nowMs: Long): Boolean {
+        if (gen != generation || beganSpeech) return false
+        if (phase != VoiceSessionPhase.Starting &&
+            phase != VoiceSessionPhase.Ready
+        ) return false
+        beganSpeech = true
+        phase = VoiceSessionPhase.Speaking
+        phaseSinceMs = nowMs
+        return true
+    }
+
+    fun onPartial(gen: Int, nowMs: Long): Boolean {
+        if (gen != generation || phase == VoiceSessionPhase.Idle ||
+            phase == VoiceSessionPhase.Stopping
+        ) return false
+        hasPartialResult = true
+        if (!beganSpeech) {
+            beganSpeech = true
+            if (phase == VoiceSessionPhase.Starting ||
+                phase == VoiceSessionPhase.Ready
+            ) {
+                phase = VoiceSessionPhase.Speaking
+                phaseSinceMs = nowMs
+            }
+        }
+        return true
+    }
+
+    fun onEnd(gen: Int, nowMs: Long): Boolean {
+        if (gen != generation) return false
+        if (phase != VoiceSessionPhase.Starting &&
+            phase != VoiceSessionPhase.Ready &&
+            phase != VoiceSessionPhase.Speaking
+        ) return false
+        phase = VoiceSessionPhase.Ended
+        phaseSinceMs = nowMs
+        return true
+    }
+
+    /** 结果/错误回调是否还属于当前会话（终局后代次已递增，迟到回调丢弃）。 */
+    fun acceptsCallback(gen: Int): Boolean =
+        gen == generation && phase != VoiceSessionPhase.Idle
+
+    fun requestStop(nowMs: Long): Boolean {
+        if (phase == VoiceSessionPhase.Idle ||
+            phase == VoiceSessionPhase.Stopping
+        ) return false
+        phase = VoiceSessionPhase.Stopping
+        phaseSinceMs = nowMs
+        return true
+    }
+
+    /** 停止收尾中又点停止：最新意图是停，撤销排队重启。 */
+    fun clearPendingRestart() {
+        pendingRestart = null
+    }
+
+    fun onTerminal(gen: Int): TerminalDecision {
+        if (gen != generation || phase == VoiceSessionPhase.Idle) {
+            return TerminalDecision.Ignored
+        }
+        generation++
+        phase = VoiceSessionPhase.Idle
+        phaseSinceMs = 0L
+        val pending = pendingRestart
+        pendingRestart = null
+        return if (pending != null) {
+            TerminalDecision.Restart(pending.first, pending.second)
+        } else TerminalDecision.Deliver
+    }
+
+    fun cancel() {
+        pendingRestart = null
+        phase = VoiceSessionPhase.Idle
+        phaseSinceMs = 0L
+        generation++
+    }
+
+    fun destroy() {
+        destroyed = true
+        cancel()
+    }
+
+    /** 当前阶段看门狗：种类 + 距期限毫秒（按阶段起点算绝对期限）。 */
+    fun deadlineDelayMs(nowMs: Long): Pair<VoiceTimeoutKind, Long>? {
+        val kind = VoiceSessionRules.timeoutKind(phase) ?: return null
+        val limit = VoiceSessionRules.deadlineMs(phase) ?: return null
+        return kind to (phaseSinceMs + limit - nowMs).coerceAtLeast(0L)
+    }
+
+    fun acceptsTimeout(gen: Int, kind: VoiceTimeoutKind): Boolean =
+        gen == generation && VoiceSessionRules.timeoutKind(phase) == kind
+
+    fun elapsedSinceReadyMs(nowMs: Long): Long =
+        if (readyAtMs == 0L) -1L else nowMs - readyAtMs
+}
+
 /** 设备上全部已注册的语音识别服务组件（扁平名），默认服务优先。 */
 fun recognitionServiceCandidates(context: Context): List<ComponentName?> {
     val intent = Intent(RecognitionService.SERVICE_INTERFACE)
@@ -238,7 +547,9 @@ fun voiceDiagnosticSummary(context: Context): String {
     val candidates = recognitionServiceCandidates(context)
         .map { it?.flattenToShortString() ?: "系统默认服务" }
     val activityResolvable = hasSystemVoiceUi(context)
-    return "isRecognitionAvailable=$available onDevice=$onDevice " +
+    return "engineId=system_service isAvailable=$available " +
+        "isRecognitionAvailable=$available isOnDevice=$onDevice onDevice=$onDevice " +
+        "languageTag=zh-CN timestampMs=${System.currentTimeMillis()} " +
         "candidates=$candidates recognizeSpeechActivity=$activityResolvable " +
         "sdk=${Build.VERSION.SDK_INT}"
 }
@@ -246,6 +557,11 @@ fun voiceDiagnosticSummary(context: Context): String {
 /**
  * 应用内语音识别器：逐个尝试已注册识别服务，启动阶段失败自动换下一个。
  * 必须在主线程创建/调用（Compose 页面内满足），用完 destroy()。
+ *
+ * 会话状态统一走 [VoiceSessionStateMachine]：各阶段看门狗防服务无回调
+ * 挂起，终局只交付一次且立即释放 recognizer 绑定，stop 收尾期间再点
+ * 开始排队重启，cancel/destroy 无条件回收。只走系统 RecognitionService，
+ * 不触碰云端转写链路（本批完全冻结）。
  */
 class InAppVoiceRecognizer(
     context: Context,
@@ -267,24 +583,37 @@ class InAppVoiceRecognizer(
     }
     private var candidates: List<Candidate> = emptyList()
     private var candidateIndex = 0
-    private var language: String? = "zh-CN"
+    private var languageChain: List<String?> = listOf("zh-CN", "zh", null)
+    private var languageIndex = 0
+    private val currentLanguage: String? get() = languageChain.getOrNull(languageIndex)
     private var partialResults = true
-    private var readyAtMs = 0L
-    private var beganSpeech = false
-    private var hasPartialResult = false
     private var permissionErrorRetried = false
-    private var destroyed = false
-    private var active = false
-    private var stopping = false
-    private var generation = 0
+    private val machine = VoiceSessionStateMachine()
+    // 会话序号：取消后立刻开新会话时，旧会话排队的换服务/重试 post
+    // 不能再动新会话（代次只管服务回调，管不了已排队的 Runnable）。
+    private var sessionCounter = 0
+    private var watchdog: Runnable? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private fun nowMs(): Long = SystemClock.elapsedRealtime()
+
     fun start(language: String? = "zh-CN", partialResults: Boolean = true) {
-        if (destroyed || active) return
-        active = true
-        stopping = false
-        this.language = language
+        // 重复点击：活跃中忽略；stop 收尾中排队，终局后自动重启，
+        // 不再被 active 守卫吞掉导致界面聆听态与识别器脱节。
+        when (machine.requestStart(language, partialResults, nowMs())) {
+            VoiceSessionStateMachine.StartDecision.StartNow ->
+                executeStart(language, partialResults)
+            VoiceSessionStateMachine.StartDecision.QueuedAfterStop,
+            VoiceSessionStateMachine.StartDecision.Ignored -> Unit
+        }
+    }
+
+    private fun executeStart(language: String?, partialResults: Boolean) {
+        sessionCounter++
         this.partialResults = partialResults
+        languageChain = VoiceSessionRules.languageFallbackChain(language)
+        languageIndex = 0
+        // 每次开始重新发现服务：新装/新启用/默认服务变更立刻生效。
         candidates = recognitionServiceCandidates(appContext)
             .map { Candidate.Service(it) } +
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -302,11 +631,50 @@ class InAppVoiceRecognizer(
         null -> "无候选"
     }
 
+    private fun engineId(): String = when (val c = candidates.getOrNull(candidateIndex)) {
+        is Candidate.Service -> if (c.component == null) "system_default" else "system_service"
+        Candidate.OnDevice -> "on_device"
+        null -> "none"
+    }
+
+    private fun serviceLabel(): String = when (val c = candidates.getOrNull(candidateIndex)) {
+        is Candidate.Service -> c.component?.flattenToShortString() ?: "system_default"
+        Candidate.OnDevice -> "on_device"
+        null -> "none"
+    }
+
+    /** 结构化诊断进可导出日志：不记识别文字/音频/Key。 */
+    private fun logDiagnostic(errorCode: Int, fallbackReason: String) {
+        val diagnostic = VoiceDiagnostic(
+            engineId = engineId(),
+            service = serviceLabel(),
+            isAvailable = runCatching {
+                SpeechRecognizer.isRecognitionAvailable(appContext)
+            }.getOrDefault(false),
+            isOnDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }
+                    .getOrDefault(false)
+            } else false,
+            languageTag = currentLanguage ?: "default",
+            timestampMs = System.currentTimeMillis(),
+            errorCode = errorCode,
+            fallbackReason = fallbackReason,
+            phase = machine.phase.name,
+            candidateIndex = candidateIndex,
+            candidateCount = candidates.size,
+            elapsedSinceReadyMs = machine.elapsedSinceReadyMs(nowMs()),
+            beganSpeech = machine.beganSpeech,
+            hasPartialResult = machine.hasPartialResult
+        )
+        com.qingji.app.util.AppErrorLog.record(
+            "语音识别", diagnostic.format(), null
+        )
+    }
+
     private fun startCurrent() {
-        readyAtMs = 0L
-        beganSpeech = false
-        hasPartialResult = false
+        val gen = machine.beginCandidate(nowMs())
         destroyRecognizerSafely()
+        scheduleWatchdog()
         val candidate = candidates.getOrNull(candidateIndex)
         val created = runCatching {
             when (candidate) {
@@ -319,17 +687,20 @@ class InAppVoiceRecognizer(
             }
         }.getOrNull()
         if (created == null) {
-            tryNextOrUnavailable(SpeechRecognizer.ERROR_CLIENT)
+            logDiagnostic(SpeechRecognizer.ERROR_CLIENT, "create_failed")
+            tryNextOrUnavailable(SpeechRecognizer.ERROR_CLIENT, "create_failed")
             return
         }
         recognizer = created
-        val gen = ++generation
         runCatching {
             created.setRecognitionListener(listenerFor(gen))
             created.startListening(
-                inAppVoiceIntent(appContext.packageName, language, partialResults)
+                inAppVoiceIntent(appContext.packageName, currentLanguage, partialResults)
             )
-        }.onFailure { tryNextOrUnavailable(SpeechRecognizer.ERROR_CLIENT) }
+        }.onFailure {
+            logDiagnostic(SpeechRecognizer.ERROR_CLIENT, "start_listening_failed")
+            tryNextOrUnavailable(SpeechRecognizer.ERROR_CLIENT, "start_listening_failed")
+        }
     }
 
     /**
@@ -344,116 +715,204 @@ class InAppVoiceRecognizer(
         if (old != null) runCatching { old.destroy() }
     }
 
-    private fun tryNextOrUnavailable(error: Int) {
-        if (destroyed) return
+    private fun scheduleWatchdog() {
+        cancelWatchdog()
+        val (kind, delayMs) = machine.deadlineDelayMs(nowMs()) ?: return
+        val gen = machine.generation
+        val runnable = Runnable { onWatchdog(gen, kind) }
+        watchdog = runnable
+        mainHandler.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelWatchdog() {
+        watchdog?.let { mainHandler.removeCallbacks(it) }
+        watchdog = null
+    }
+
+    private fun onWatchdog(gen: Int, kind: VoiceTimeoutKind) {
+        if (!machine.acceptsTimeout(gen, kind)) return
+        val errorCode = VoiceSessionRules.timeoutErrorCode(kind)
+        val reason = when (kind) {
+            VoiceTimeoutKind.StartNoCallback -> "start_no_callback"
+            VoiceTimeoutKind.ReadyNoSpeech -> "ready_no_speech_timeout"
+            VoiceTimeoutKind.SpeakingTooLong -> "speaking_timeout"
+            VoiceTimeoutKind.EndNoResults -> "end_no_results_timeout"
+            VoiceTimeoutKind.StopNoCallback -> "stop_no_callback"
+        }
+        logDiagnostic(errorCode, reason)
+        when {
+            kind == VoiceTimeoutKind.StopNoCallback -> {
+                // 服务不回收尾结果：强制 cancel 并交付空结果复位界面
+                // （两页对空结果都不覆盖已有文字），排队重启则直接重启。
+                runCatching { recognizer?.cancel() }
+                finishTerminal(gen) { onResult("") }
+            }
+            VoiceSessionRules.timeoutTriesNextService(kind, machine.hasPartialResult) -> {
+                machine.invalidateCandidate()
+                runCatching { recognizer?.cancel() }
+                tryNextOrUnavailable(errorCode, reason)
+            }
+            else -> finishTerminal(gen) {
+                this@InAppVoiceRecognizer.onError(errorCode)
+            }
+        }
+    }
+
+    /** 终局统一出口：只交付一次、先释放绑定、排队重启优先于交付。 */
+    private fun finishTerminal(gen: Int, deliver: () -> Unit) {
+        when (val decision = machine.onTerminal(gen)) {
+            VoiceSessionStateMachine.TerminalDecision.Ignored -> Unit
+            VoiceSessionStateMachine.TerminalDecision.Deliver -> {
+                cancelWatchdog()
+                destroyRecognizerSafely()
+                deliver()
+            }
+            is VoiceSessionStateMachine.TerminalDecision.Restart -> {
+                cancelWatchdog()
+                destroyRecognizerSafely()
+                executeStart(decision.language, decision.partialResults)
+            }
+        }
+    }
+
+    private fun isForegroundForAutoRetry(): Boolean = runCatching {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        VoiceSessionRules.shouldAutoRetry(info.importance)
+    }.getOrDefault(true)
+
+    private fun tryNextOrUnavailable(error: Int, reason: String) {
+        val session = sessionCounter
+        val gen = machine.generation
         // 切服务统一 post 到主线程下一轮：不在识别回调里同步 destroy/重建
         // （回调分发中销毁 recognizer 在部分 ROM 上会崩），也避免多个候选
         // 同步 bind 失败时递归套娃。
         mainHandler.post {
-            // 用户已点停止：不要再换服务把聆听拉起来
-            if (destroyed || !active || stopping) return@post
-            // 语言类错误先去掉指定语言重试同一服务，再换服务
-            if (VoiceRecognitionRules.isLanguageError(error) && language != null) {
-                language = null
+            // 用户已点停止/取消或已开新会话：不要再换服务把聆听拉起来
+            if (machine.isDestroyed || !machine.isActive || machine.isStopping ||
+                session != sessionCounter || gen != machine.generation
+            ) return@post
+            if (!isForegroundForAutoRetry()) {
+                // 退后台不自动轮换候选开麦克风，也不触发页面 AI 转写兜底，
+                // 终局提示回前台再点。
+                logDiagnostic(error, "background_no_retry")
+                finishTerminal(machine.generation) {
+                    this@InAppVoiceRecognizer.onError(error)
+                }
+                return@post
+            }
+            // 语言类错误先沿回退链（zh-CN→zh→服务默认）重试同一服务
+            if (VoiceRecognitionRules.isLanguageError(error) &&
+                languageIndex < languageChain.lastIndex
+            ) {
+                languageIndex++
                 startCurrent()
                 return@post
             }
             if (candidateIndex + 1 < candidates.size) {
                 candidateIndex++
+                // 新候选从请求语言重试，不继承上一服务的语言降级
+                languageIndex = 0
                 startCurrent()
             } else {
-                active = false
-                destroyRecognizerSafely()
-                com.qingji.app.util.AppErrorLog.record(
-                    "语音识别",
-                    "全部候选失败，最后 ${candidateLabel()} 错误码 $error 语言 ${language ?: "默认"}",
-                    null
-                )
-                onUnavailable(error)
+                logDiagnostic(error, "all_candidates_failed:$reason")
+                finishTerminal(machine.generation) { onUnavailable(error) }
             }
         }
     }
 
     private fun listenerFor(gen: Int) = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            if (gen != generation) return
             // onReady 只代表麦克风开了，不代表服务端通，不能据此放弃换服务
-            readyAtMs = android.os.SystemClock.elapsedRealtime()
-            onReady()
+            if (machine.onReady(gen, nowMs())) {
+                scheduleWatchdog()
+                onReady()
+            }
         }
 
         override fun onBeginningOfSpeech() {
-            if (gen == generation) beganSpeech = true
+            if (machine.onBeginning(gen, nowMs())) scheduleWatchdog()
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            if (gen == generation && active) onLevel(VoiceLevelRules.fromRmsDb(rmsdB))
+            if (gen == machine.generation && machine.isActive && !machine.isStopping) {
+                onLevel(VoiceLevelRules.fromRmsDb(rmsdB))
+            }
         }
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() {}
+        override fun onEndOfSpeech() {
+            if (machine.onEnd(gen, nowMs())) scheduleWatchdog()
+        }
 
         override fun onError(error: Int) {
-            // 已切到下一个服务的旧回调直接丢弃，别误触发再切一次/兜底界面
-            if (destroyed || gen != generation) return
-            val elapsed = if (readyAtMs == 0L) -1L
-                else android.os.SystemClock.elapsedRealtime() - readyAtMs
-            // 逐候选记日志（不记识别文字）：下次真机失败能从导出日志
-            // 看清是哪个服务、什么阶段、什么错误码，不再靠猜。
-            com.qingji.app.util.AppErrorLog.record(
-                "语音识别",
-                "${candidateLabel()} 错误码 $error ready后 ${elapsed}ms " +
-                    "已开口=$beganSpeech 已有partial=$hasPartialResult 语言=${language ?: "默认"}",
-                null
+            // 已切到下一个服务/已终局的旧回调直接丢弃，别误触发再切一次/兜底
+            if (!machine.acceptsCallback(gen)) return
+            // 逐候选结构化诊断（不记识别文字）：下次真机失败能从导出日志
+            // 看清引擎/服务/语言/阶段/错误码/兜底原因，不再靠猜。
+            logDiagnostic(
+                error,
+                if (machine.isStopping) "error_after_stop" else "service_error"
             )
+            if (machine.isStopping) {
+                // 用户已点停止：不换服务、不弹错误，空结果复位或排队重启
+                finishTerminal(gen) { onResult("") }
+                return
+            }
             val micGranted = appContext.checkSelfPermission(
                 android.Manifest.permission.RECORD_AUDIO
             ) == PackageManager.PERMISSION_GRANTED
             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
-                micGranted && !hasPartialResult && !permissionErrorRetried
+                micGranted && !machine.hasPartialResult && !permissionErrorRetried
             ) {
                 // 已授权却报权限不足：多半是授权后首次启动服务没刷新状态，
                 // 同一服务延迟重试一次（Eta 同机可用、只走 RecognitionService
                 // 不拉系统界面）；再报就走下面换服务/统一兜底 AI 转写。
                 permissionErrorRetried = true
+                machine.invalidateCandidate()
+                cancelWatchdog()
+                val session = sessionCounter
+                val retryGen = machine.generation
                 mainHandler.postDelayed({
-                    if (!destroyed && active && !stopping && gen == generation) {
+                    if (!machine.isDestroyed && machine.isActive &&
+                        !machine.isStopping && session == sessionCounter &&
+                        retryGen == machine.generation
+                    ) {
                         startCurrent()
                     }
                 }, 300L)
             } else if (VoiceRecognitionRules.shouldTryNextService(
-                    error, hasPartialResult, elapsed, beganSpeech,
+                    error, machine.hasPartialResult,
+                    machine.elapsedSinceReadyMs(nowMs()), machine.beganSpeech,
                     micPermissionGranted = micGranted
                 )
             ) {
-                tryNextOrUnavailable(error)
+                machine.invalidateCandidate()
+                cancelWatchdog()
+                tryNextOrUnavailable(error, "service_error")
             } else {
-                active = false
-                stopping = false
                 // 必须限定外层回调：监听器自身的 onError(Int) 成员函数会遮蔽
-                // 构造参数 onError，裸写 onError(error) 是在递归调用自己，
-                // 真机日志 StackOverflowError 堆栈全是同一行 onError。
-                this@InAppVoiceRecognizer.onError(error)
+                // 构造参数 onError，裸写是递归调用自己（真机 StackOverflow）。
+                finishTerminal(gen) {
+                    this@InAppVoiceRecognizer.onError(error)
+                }
             }
         }
 
         override fun onResults(results: Bundle?) {
-            if (gen != generation) return
-            active = false
-            stopping = false
+            if (!machine.acceptsCallback(gen)) return
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
-            onResult(text)
+            finishTerminal(gen) { onResult(text) }
         }
 
         override fun onPartialResults(partialResultsBundle: Bundle?) {
-            if (gen != generation) return
             val text = partialResultsBundle
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
-            if (!text.isNullOrEmpty()) {
-                hasPartialResult = true
+            if (!text.isNullOrEmpty() && machine.onPartial(gen, nowMs())) {
+                scheduleWatchdog()
                 onPartial(text)
             }
         }
@@ -464,40 +923,36 @@ class InAppVoiceRecognizer(
     /**
      * 点停止必须真停：stopListening 只是请服务收尾，部分厂商服务
      * 不回 onResults/onError，界面就一直卡在「正在聆听」点不动
-     * （2026-12-19 真机）。先请服务收尾拿最终结果，900ms 没回
-     * 就强制 cancel，partial 文字已在页面上不丢。
+     * （2026-12-19 真机）。看门狗 900ms 没回就强制 cancel 并交付
+     * 空结果复位，partial 文字已在页面上不丢。收尾中再点停止
+     * 撤销排队重启（最新意图优先）。
      */
     fun stop() {
-        if (!active || stopping) return
-        stopping = true
-        runCatching { recognizer?.stopListening() }
-        val gen = generation
-        mainHandler.postDelayed({
-            if (!destroyed && active && stopping && gen == generation) {
-                active = false
-                stopping = false
-                generation++
-                runCatching { recognizer?.cancel() }
-                destroyRecognizerSafely()
-            }
-        }, 900L)
+        if (machine.isStopping) {
+            machine.clearPendingRestart()
+            return
+        }
+        if (machine.requestStop(nowMs())) {
+            scheduleWatchdog()
+            runCatching { recognizer?.stopListening() }
+        }
     }
 
+    /** 取消无条件释放：空闲时也回收绑定，不等下次开始或页面退出。 */
     fun cancel() {
-        if (!active) return
-        active = false
-        stopping = false
-        generation++
+        machine.cancel()
+        sessionCounter++
+        cancelWatchdog()
         runCatching { recognizer?.cancel() }
         destroyRecognizerSafely()
     }
 
-    val isActive: Boolean get() = active
+    val isActive: Boolean get() = machine.isActive
 
     fun destroy() {
-        destroyed = true
-        active = false
-        generation++
+        machine.destroy()
+        sessionCounter++
+        watchdog = null
         mainHandler.removeCallbacksAndMessages(null)
         destroyRecognizerSafely()
     }
