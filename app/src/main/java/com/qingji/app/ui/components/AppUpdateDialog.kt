@@ -263,7 +263,7 @@ private fun AppUpdateDialog(
                     } else {
                         onStateChange(
                             UpdateUiState.Failed(
-                                s("没能调起系统安装器，安装包在 Download/QingJi 里，可手动点它安装"),
+                                "没能调起系统安装器，安装包在 Download/QingJi 里，可手动点它安装",
                                 state.info
                             )
                         )
