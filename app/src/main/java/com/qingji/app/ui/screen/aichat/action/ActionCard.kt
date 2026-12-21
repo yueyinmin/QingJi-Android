@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +32,7 @@ import org.json.JSONObject
 import com.qingji.app.data.ai.rich.AiActionCardPayload
 import com.qingji.app.ui.components.LedgerDashedDivider
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -157,7 +157,7 @@ private fun CandidateEditDialog(afterJson: String, onDismiss: () -> Unit, onSave
         onDismissRequest = onDismiss,
         title = { Text(s("编辑候选数据")) },
         text = {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            Column(Modifier.fillMaxWidth().qingJiVerticalScrollWithEdgeFade(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 key(version.value) {
                 scalarState.value.entries.filter { !(itemsState.value.isNotEmpty() && it.key == "weightKg") }
