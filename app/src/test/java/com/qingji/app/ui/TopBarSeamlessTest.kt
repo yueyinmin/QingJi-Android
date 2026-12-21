@@ -42,17 +42,22 @@ class TopBarSeamlessTest {
     }
 
     @Test
-    fun `所有页面不画渐变 顶部遮罩纯色`() {
+    fun `所有页面不画装饰渐变 首页蒙版只许羽化到透明`() {
         val root = sourceOf("app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt")
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
-        // 2026-12-20 mulin：所有页面渐变去掉。根层只用纯色盖状态栏，
+        // 2026-12-20 mulin：所有页面装饰渐变去掉。根层只用纯色盖状态栏，
         // 首页不再画 250dp 顶部渐变层；AI 头像上方白色遮挡也已去掉
         // （气泡透明淡出，断言在 ChatComposerDockHeightTest）。
         assertFalse(root.contains("Brush.verticalGradient"))
         assertFalse(root.contains("GradientStart"))
         assertTrue(root.contains(".height(statusBarTopDp)"))
-        assertFalse(home.contains("Brush.verticalGradient"))
         assertFalse(home.contains("GradientStart"))
+        // 唯一例外（2026-12-21 mulin：人格层后面黑色遮罩与壁纸割裂）：
+        // 花壁纸对比度蒙版不再是纯黑矩形硬边，改羽化渐隐到透明融进壁纸；
+        // 这是功能性淡出不是装饰渐变，且必须走 PERSONA_SCRIM_STOPS
+        // （末端 alpha=0，曲线断言在 HomePersonaHeroTest），不许另画彩色渐变。
+        assertTrue(home.contains("PERSONA_SCRIM_STOPS"))
+        assertTrue(home.contains("personaScrimHeightDp"))
     }
 
     @Test
