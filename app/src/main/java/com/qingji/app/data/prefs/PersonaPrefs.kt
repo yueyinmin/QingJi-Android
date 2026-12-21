@@ -19,7 +19,8 @@ import java.io.IOException
 /**
  * v1.5.4 人格偏好：默认人格 id + 用户自定义人物（名字/整段人设/图片路径）。
  * 独立 DataStore，不塞 qingji_settings；自定义图片本体在 filesDir/persona_images。
- * 备份口径：人设文本随会话快照进 AI 备份；自定义人物列表与图片暂不进备份（本机数据）。
+ * 备份口径（v1.5.6 B3）：自定义人物名称/人设进备份（aiData.customPersonas），
+ * 图片默认不进备份；恢复后图片缺失标记 imageMissing，界面给重新选图入口。
  */
 private val Context.personaDataStore: DataStore<Preferences> by preferencesDataStore(name = "qingji_persona")
 
@@ -72,6 +73,30 @@ object PersonaPrefs {
         }
     }
 
+    /**
+     * v1.5.6 B3 恢复备份：自定义人物整表换成备份里的那套（名称/人设，
+     * 图片不带过来，imagePath 一律空、原本有图的标 imageMissing）。
+     * 默认人格：备份里的是预设或恢复后的人物就用它，否则回退默认大肥鱼，
+     * 不留指向不存在人物的引用。风格滑杆只留预设与恢复后人物的，
+     * 已不存在的自定义人物那份一并清掉。
+     */
+    suspend fun replaceCustoms(
+        context: Context,
+        customs: List<PersonaDefinition>,
+        defaultPersonaId: String?
+    ) {
+        context.personaDataStore.edit { prefs ->
+            prefs[KEY_CUSTOMS] = encodeCustoms(customs)
+            val validIds = PersonaRegistry.presets.map { it.id }.toSet() +
+                customs.map { it.id }.toSet()
+            prefs[KEY_STYLES] = encodeStyles(
+                parseStyles(prefs[KEY_STYLES]).filterKeys { it in validIds }
+            )
+            prefs[KEY_DEFAULT] = defaultPersonaId?.takeIf { it in validIds }
+                ?: PersonaRegistry.DEFAULT_ID
+        }
+    }
+
     suspend fun deleteCustom(context: Context, id: String) {
         context.personaDataStore.edit { prefs ->
             val current = parseCustoms(prefs[KEY_CUSTOMS]).filter { it.id != id }
@@ -114,7 +139,7 @@ object PersonaPrefs {
             }
         }.toString()
 
-    private fun parseCustoms(raw: String?): List<PersonaDefinition> {
+    internal fun parseCustoms(raw: String?): List<PersonaDefinition> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val array = JSONArray(raw)
@@ -133,13 +158,14 @@ object PersonaPrefs {
                     custom = true,
                     imagePath = o.optString("imagePath"),
                     customPrompt = o.optString("prompt")
-                        .take(PersonaRegistry.CUSTOM_PROMPT_MAX_CHARS)
+                        .take(PersonaRegistry.CUSTOM_PROMPT_MAX_CHARS),
+                    imageMissing = o.optBoolean("imageMissing")
                 )
             }
         }.getOrDefault(emptyList())
     }
 
-    private fun encodeCustoms(customs: List<PersonaDefinition>): String =
+    internal fun encodeCustoms(customs: List<PersonaDefinition>): String =
         JSONArray().apply {
             customs.forEach { c ->
                 put(JSONObject().apply {
@@ -147,6 +173,7 @@ object PersonaPrefs {
                     put("name", c.name)
                     put("imagePath", c.imagePath)
                     put("prompt", c.customPrompt)
+                    if (c.imageMissing) put("imageMissing", true)
                 })
             }
         }.toString()

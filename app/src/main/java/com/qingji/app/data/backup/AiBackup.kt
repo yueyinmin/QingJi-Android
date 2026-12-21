@@ -17,6 +17,12 @@ import org.json.JSONObject
  * - memories：长期记忆（含来源、可信度、失效状态）；
  * - nudges：管家提醒历史（顺带把频控计数带回去，换机后不会当天又重复提醒）。
  *
+ * v1.5.6 B3 起带自定义人物名称/人设（customPersonas + defaultPersonaId，
+ * 只记原本有没有图 hadImage，图片本体与本机路径不进备份）；恢复后
+ * 原本有图的人物标 imageMissing，界面显示默认头像并给重新选图入口。
+ * 老备份没有 customPersonas 键：恢复时不动本机自定义人物（null 与
+ * 空列表语义不同，空列表 = 导出设备本来就没有，整表换成空）。
+ *
  * 不带什么：
  * - ai_tool_call / ai_token_usage：过程与用量数据，重新用起来就会重新产生；
  * - ai_proposal：它是「待确认的展示镜像」，跨设备没有意义，
@@ -33,15 +39,23 @@ data class AiBackup(
     val conversations: List<AiConversationEntity> = emptyList(),
     val messages: List<AiMessageEntity> = emptyList(),
     val memories: List<AiMemoryEntity> = emptyList(),
-    val nudges: List<AiNudgeEntity> = emptyList()
+    val nudges: List<AiNudgeEntity> = emptyList(),
+    /** B3 自定义人物（名称/人设，不带图片）；null = 老备份没这段，恢复时不动本机。 */
+    val customPersonas: List<com.qingji.app.domain.ai.persona.PersonaDefinition>? = null,
+    /** B3 导出时的默认人格 id；null = 老备份没记，恢复时按自定义人物是否还在决定。 */
+    val defaultPersonaId: String? = null
 ) {
 
     fun isEmpty(): Boolean =
-        conversations.isEmpty() && messages.isEmpty() && memories.isEmpty() && nudges.isEmpty()
+        conversations.isEmpty() && messages.isEmpty() && memories.isEmpty() && nudges.isEmpty() &&
+            customPersonas.isNullOrEmpty()
 
     companion object {
         /** 本段从第几版备份开始存在；用来判断「老备份不要动本机 AI 数据」。 */
         const val VERSION = 9
+
+        /** B3：恢复自定义人物封顶，防构造备份塞爆本机列表。 */
+        const val MAX_CUSTOM_PERSONAS = 50
 
         /** 恢复后写在摘要里的一句话，让用户知道提案为什么没了。 */
         const val RESTORE_NOTE = "待确认的 AI 提案已作废"
@@ -143,7 +157,50 @@ data class AiBackup(
                 )
             }
 
-            return AiBackup(conversations, messages, memories, nudges)
+            // B3：键缺失（老备份）→ null，恢复时不动本机自定义人物；
+            // 键存在（哪怕空数组）→ 整表替换。备份无签名，逐条过门禁：
+            // id 不能冒充预设、去重、封顶，名字/人设截到与正常保存同上限，
+            // 图片路径永不从备份恢复（跨机不可信），只留 hadImage 标记。
+            val customPersonas = if (!obj.has("customPersonas")) {
+                null
+            } else {
+                val seen = mutableSetOf<String>()
+                (obj.optJSONArray("customPersonas") ?: JSONArray())
+                    .mapObjects { o ->
+                        val id = o.optString("id").trim()
+                        val name = o.optString("name").trim()
+                        if (id.isEmpty() || name.isEmpty()) return@mapObjects null
+                        if (com.qingji.app.domain.ai.persona.PersonaRegistry.byId(id) != null) {
+                            return@mapObjects null
+                        }
+                        if (!seen.add(id)) return@mapObjects null
+                        com.qingji.app.domain.ai.persona.PersonaDefinition(
+                            id = id,
+                            name = name.take(
+                                com.qingji.app.domain.ai.persona.PersonaRegistry.CUSTOM_NAME_MAX_CHARS
+                            ),
+                            label = "自定义",
+                            description = "用户自定义人物",
+                            styleRules = "",
+                            example = "",
+                            custom = true,
+                            imagePath = "",
+                            customPrompt = o.optString("prompt").take(
+                                com.qingji.app.domain.ai.persona.PersonaRegistry.CUSTOM_PROMPT_MAX_CHARS
+                            ),
+                            imageMissing = o.optBoolean("hadImage")
+                        )
+                    }
+                    .take(MAX_CUSTOM_PERSONAS)
+            }
+            val defaultPersonaId = obj.optString("defaultPersonaId").trim()
+                .takeIf { it.isNotEmpty() }
+
+            return AiBackup(
+                conversations, messages, memories, nudges,
+                customPersonas = customPersonas,
+                defaultPersonaId = defaultPersonaId
+            )
         }
 
         /**
@@ -238,6 +295,21 @@ data class AiBackup(
                 })
             }
         })
+        // B3：null（没读到本机自定义人物）就不写键，恢复端按老备份处理，
+        // 不拿空列表把别人本机的人物清掉。图片只记 hadImage，不写路径。
+        customPersonas?.let { customs ->
+            put("customPersonas", JSONArray().apply {
+                customs.forEach { c ->
+                    put(JSONObject().apply {
+                        put("id", c.id)
+                        put("name", c.name)
+                        put("prompt", c.customPrompt)
+                        put("hadImage", c.imagePath.isNotBlank() || c.imageMissing)
+                    })
+                }
+            })
+            defaultPersonaId?.let { put("defaultPersonaId", it) }
+        }
     }
 
     /**

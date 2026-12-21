@@ -23,6 +23,20 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- 自定义人物裁切/备份（v1.5.6 B3） ----------
+    "裁切人物图片" to "Crop character image",
+    "拖动调整位置，双指缩放；圆里看到的就是头像样子" to "Drag to reposition, pinch to zoom. What you see in the circle is the avatar",
+    "用这张" to "Use this",
+    "这张图片打不开，换一张试试" to "This image could not be opened. Try another one",
+    "裁切失败，换一张图片试试" to "Cropping failed. Try another image",
+    "人物图片不在本机，先用默认头像。点这里重新选图" to "Character image is not on this device, using the default avatar. Tap to pick a new image",
+    "重新选图" to "Pick image",
+    "删除这个人物？" to "Delete this character?",
+    "名字、人设和头像图片会一起删掉，找不回来。正在用它的话，会切回大肥鱼。" to "The name, persona and avatar image will be deleted for good. If it is in use, it switches back to the default.",
+    "自定义人物 " to "Custom characters ",
+    "自定义人物的图片不在备份里，进 AI 管家重新选一张就行。" to "Custom character images are not in the backup. Pick a new one in the AI assistant.",
+    "自定义人物读取失败，本次备份不含自定义人物：" to "Could not read custom characters; this backup does not include them: ",
+    "自定义人物没能恢复，不影响对话与记忆" to "Custom characters could not be restored; chats and memories are unaffected",
     // ---------- GitHub Star 引导（2026-12-21） ----------
     "给轻记一个 Star" to "Star QingJi",
     "已经用轻记一周啦" to "A week with QingJi already",

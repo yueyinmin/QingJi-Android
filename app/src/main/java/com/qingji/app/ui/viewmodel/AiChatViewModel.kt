@@ -922,7 +922,11 @@ class AiChatViewModel private constructor(
 
     /**
      * 保存自定义人物（名字 + 整段人设 + 可选图片 Base64）。
-     * 图片已由页面走压缩链路，落 filesDir/persona_images；保存后立即切到该人物。
+     * 图片已由页面走压缩 + 圆形裁切链路（重编码去 EXIF），落
+     * filesDir/persona_images 的带版本文件名，首页/AI 页/设置预览
+     * 共用同一文件；换图清更早旧版本（留最近一份给历史会话快照），
+     * 写失败保留原图。保存后立即切到该人物，图片缺失标记清掉
+     * （用户已在编辑框里有重新选图的机会）。
      */
     fun saveCustomPersona(
         existingId: String?,
@@ -944,9 +948,13 @@ class AiChatViewModel private constructor(
                     getApplication<Application>().filesDir,
                     com.qingji.app.data.local.PhotoDirs.PERSONA_DIR
                 )
-                if (!dir.exists()) dir.mkdirs()
-                val file = java.io.File(dir, "$id.jpg")
-                file.writeBytes(android.util.Base64.decode(imageBase64, android.util.Base64.NO_WRAP))
+                val file = com.qingji.app.data.prefs.PersonaImageStore.write(
+                    dir, id,
+                    android.util.Base64.decode(imageBase64, android.util.Base64.NO_WRAP),
+                    System.currentTimeMillis()
+                )
+                com.qingji.app.data.prefs.PersonaImageStore
+                    .pruneOldVersions(dir, id, file.absolutePath)
                 file.absolutePath
             }.getOrElse {
                 com.qingji.app.util.AppErrorLog.record("AI管家/自定义人物图片", it.message, it)
@@ -973,14 +981,21 @@ class AiChatViewModel private constructor(
         selectPersona(definition)
     }
 
-    /** 删除自定义人物：图片文件一并删；当前正用它则切回默认大肥鱼。 */
+    /**
+     * 删除自定义人物：该 id 的全部头像版本文件一并删（哪怕列表里已
+     * 找不到它，也不留孤儿图）；当前正用它则切回默认大肥鱼，
+     * 默认人格指向它时 PersonaPrefs.deleteCustom 同步回退。
+     */
     fun deleteCustomPersona(id: String) {
-        val target = _uiState.value.customPersonas.firstOrNull { it.id == id }
         _uiState.update { it.copy(customPersonas = it.customPersonas.filter { c -> c.id != id }, personaStyles = it.personaStyles - id) }
-        if (target != null && target.imagePath.isNotBlank() &&
-            com.qingji.app.data.local.PhotoDirs.isAllowedImagePath(getApplication<Application>(), target.imagePath)
-        ) {
-            runCatching { java.io.File(target.imagePath).takeIf { it.exists() }?.delete() }
+        runCatching {
+            val dir = java.io.File(
+                getApplication<Application>().filesDir,
+                com.qingji.app.data.local.PhotoDirs.PERSONA_DIR
+            )
+            com.qingji.app.data.prefs.PersonaImageStore.deleteAll(dir, id)
+        }.onFailure {
+            com.qingji.app.util.AppErrorLog.record("AI管家/自定义人物图片清理", it.message, it)
         }
         if (usesRealStore) {
             viewModelScope.launch { runCatching { PersonaPrefs.deleteCustom(getApplication(), id) } }

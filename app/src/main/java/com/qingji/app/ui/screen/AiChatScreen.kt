@@ -79,6 +79,9 @@ import com.qingji.app.ui.screen.aichat.CustomPersonaEditorDialog
 import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.personaHeaderSharedElement
 import com.qingji.app.ui.screen.aichat.PersonaPickerSheet
+import com.qingji.app.ui.screen.aichat.PersonaImageCropDialog
+import com.qingji.app.ui.screen.aichat.deletePersonaTempFile
+import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
@@ -126,6 +129,12 @@ fun AiChatScreen(
     var showCustomEditor by remember { mutableStateOf(false) }
     var personaImageBase64 by remember { mutableStateOf<String?>(null) }
     var personaImagePreviewPath by remember { mutableStateOf("") }
+    // B3：选图后先进圆形裁切，确认才换预览/待保存图，取消保留原图。
+    var personaCropSourcePath by remember { mutableStateOf<String?>(null) }
+    // B3：删除人物先确认（连图片一起删，误删找不回来）。
+    var deletePersonaTarget by remember {
+        mutableStateOf<com.qingji.app.domain.ai.persona.PersonaDefinition?>(null)
+    }
     var showMore by remember { mutableStateOf(false) }
     // V6.1：任务记录清理确认框
     var showClearTasks by remember { mutableStateOf(false) }
@@ -197,19 +206,39 @@ fun AiChatScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         pickScope.launch {
+            // 压缩链路重编码去 EXIF、方向烘焙进像素；裁切在压缩图上做。
             ImageRecorder.compressToBase64(appContext, uri, archive = false).fold(
                 onSuccess = { compressed ->
-                    personaImageBase64 = compressed.base64
-                    personaImagePreviewPath = runCatching {
-                        val file = java.io.File(appContext.cacheDir, "persona_preview.jpg")
+                    val sourcePath = runCatching {
+                        val file = java.io.File(
+                            appContext.cacheDir,
+                            "persona_crop_${System.currentTimeMillis()}.jpg"
+                        )
                         file.writeBytes(
                             android.util.Base64.decode(compressed.base64, android.util.Base64.NO_WRAP)
                         )
                         file.absolutePath
-                    }.getOrDefault("")
+                    }.getOrElse { e ->
+                        com.qingji.app.util.AppErrorLog.record(
+                            "AI管家/人物图片读取", e.message, e
+                        )
+                        ""
+                    }
+                    if (sourcePath.isNotBlank()) {
+                        personaCropSourcePath = sourcePath
+                    } else {
+                        android.widget.Toast.makeText(
+                            appContext, sNow("图片读取失败，请换一张"),
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 },
                 onFailure = {
                     com.qingji.app.util.AppErrorLog.record("AI管家/人物图片读取", it.message, it)
+                    android.widget.Toast.makeText(
+                        appContext, sNow("图片读取失败，请换一张"),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                 }
             )
         }
@@ -614,6 +643,50 @@ fun AiChatScreen(
                 }
             }
 
+            // B3：当前自定义人物图片不在本机（恢复备份后图片不带过来，
+            // 或文件被清掉）：头像已回退默认图，这里给重新选图入口。
+            // 从没设过图的人物不提示。点开编辑框选图保存即可。
+            val currentCustom = state.customPersonas
+                .firstOrNull { it.id == state.persona.personaId }
+            val personaImageMissing = remember(
+                currentCustom?.id, currentCustom?.imagePath, currentCustom?.imageMissing
+            ) {
+                currentCustom != null && (currentCustom.imageMissing ||
+                    (currentCustom.imagePath.isNotBlank() &&
+                        com.qingji.app.data.prefs.PersonaImageStore
+                            .isMissing(currentCustom.imagePath)))
+            }
+            if (currentCustom != null && personaImageMissing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(QingJiGreenLight)
+                        .pressable {
+                            editingCustom = currentCustom
+                            personaImageBase64 = null
+                            deletePersonaTempFile(personaImagePreviewPath)
+                            personaImagePreviewPath = ""
+                            showCustomEditor = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = s("人物图片不在本机，先用默认头像。点这里重新选图"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = s("重新选图"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark
+                    )
+                }
+            }
+
             // 记忆候选：偏好/忌口/目标先提议，用户确认后才存长期记忆
             state.memoryCandidate?.let { candidate ->
                 Row(
@@ -809,6 +882,7 @@ fun AiChatScreen(
             onAddCustom = {
                 editingCustom = null
                 personaImageBase64 = null
+                deletePersonaTempFile(personaImagePreviewPath)
                 personaImagePreviewPath = ""
                 showPersonaPicker = false
                 showCustomEditor = true
@@ -816,6 +890,7 @@ fun AiChatScreen(
             onEditCustom = { definition ->
                 editingCustom = definition
                 personaImageBase64 = null
+                deletePersonaTempFile(personaImagePreviewPath)
                 personaImagePreviewPath = ""
                 showPersonaPicker = false
                 showCustomEditor = true
@@ -831,15 +906,82 @@ fun AiChatScreen(
             onPickImage = { pickPersonaImage.launch("image/*") },
             onSave = { name, prompt ->
                 vm.saveCustomPersona(editingCustom?.id, name, prompt, personaImageBase64)
+                deletePersonaTempFile(personaImagePreviewPath)
+                personaImagePreviewPath = ""
+                personaImageBase64 = null
                 showCustomEditor = false
             },
             onDelete = editingCustom?.let { target ->
-                {
-                    vm.deleteCustomPersona(target.id)
-                    showCustomEditor = false
-                }
+                { deletePersonaTarget = target }
             },
-            onDismiss = { showCustomEditor = false }
+            onDismiss = {
+                deletePersonaTempFile(personaImagePreviewPath)
+                personaImagePreviewPath = ""
+                personaImageBase64 = null
+                showCustomEditor = false
+            }
+        )
+    }
+
+    // B3 裁切：确认才把裁切结果设为待保存图 + 预览；取消保留原图不动。
+    personaCropSourcePath?.let { cropSource ->
+        PersonaImageCropDialog(
+            sourcePath = cropSource,
+            onConfirm = { jpegBytes ->
+                deletePersonaTempFile(personaImagePreviewPath)
+                personaImageBase64 = android.util.Base64.encodeToString(
+                    jpegBytes, android.util.Base64.NO_WRAP
+                )
+                personaImagePreviewPath = runCatching {
+                    val file = java.io.File(
+                        appContext.cacheDir,
+                        "persona_preview_${System.currentTimeMillis()}.jpg"
+                    )
+                    file.writeBytes(jpegBytes)
+                    file.absolutePath
+                }.getOrElse { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        "AI管家/人物图片预览", e.message, e
+                    )
+                    ""
+                }
+                deletePersonaTempFile(cropSource)
+                personaCropSourcePath = null
+            },
+            onCancel = {
+                deletePersonaTempFile(cropSource)
+                personaCropSourcePath = null
+            }
+        )
+    }
+
+    // B3 删除确认：人物与头像图片一起删，当前正用它会切回默认大肥鱼。
+    deletePersonaTarget?.let { target ->
+        AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+            onDismissRequest = { deletePersonaTarget = null },
+            title = { Text(s("删除这个人物？")) },
+            text = {
+                Text(
+                    s("名字、人设和头像图片会一起删掉，找不回来。正在用它的话，会切回大肥鱼。"),
+                    fontSize = 13.sp, color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteCustomPersona(target.id)
+                    deletePersonaTarget = null
+                    deletePersonaTempFile(personaImagePreviewPath)
+                    personaImagePreviewPath = ""
+                    personaImageBase64 = null
+                    showCustomEditor = false
+                }) { Text(s("删除"), color = DangerRed) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletePersonaTarget = null }) {
+                    Text(s("取消"))
+                }
+            }
         )
     }
 

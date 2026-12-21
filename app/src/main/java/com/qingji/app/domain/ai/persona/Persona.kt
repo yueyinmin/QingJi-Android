@@ -18,7 +18,13 @@ data class PersonaDefinition(
     val custom: Boolean = false,
     val imagePath: String = "",
     /** 自定义整段人设原文；预设为空，风格由 styleRules 表达。 */
-    val customPrompt: String = ""
+    val customPrompt: String = "",
+    /**
+     * v1.5.6 B3：这个人物原本有头像、但图片不在本机（恢复备份时图片
+     * 默认不进备份，或文件被清掉）。界面显示默认头像并给重新选图入口；
+     * 从没设过图片的人物为 false，不拿提示烦用户。重新选图保存后清掉。
+     */
+    val imageMissing: Boolean = false
 )
 
 /**

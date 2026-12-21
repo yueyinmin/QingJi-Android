@@ -693,13 +693,28 @@ class BackupManager(
         aiBackupHook()
         val dao = aiDb.aiChatDao()
         val conversations = dao.conversations()
+        // B3：自定义人物名称/人设进备份，图片不进。读不到人格偏好时
+        // customPersonas 留 null（不写键），恢复端不会误清本机人物；
+        // 失败单独记日志 + warning，不拖垮整段 aiData。
+        var personaWarning: String? = null
+        val personaPrefs = runCatching {
+            com.qingji.app.data.prefs.PersonaPrefs.observe(context).first()
+        }.onFailure { e ->
+            com.qingji.app.util.AppErrorLog.record(
+                "备份", "自定义人物读取失败，本次备份不含自定义人物", e
+            )
+            personaWarning = sNow("自定义人物读取失败，本次备份不含自定义人物：") +
+                (e.message ?: sNow("未知原因"))
+        }.getOrNull()
         AiBackup(
             conversations = conversations,
             messages = conversations.flatMap { dao.messages(it.id) },
             memories = aiDb.aiMemoryDao().all(),
-            nudges = aiDb.aiNudgeDao().all()
-        )
-    }.map { it to (null as String?) }.getOrElse { e ->
+            nudges = aiDb.aiNudgeDao().all(),
+            customPersonas = personaPrefs?.customs,
+            defaultPersonaId = personaPrefs?.defaultPersonaId
+        ) to personaWarning
+    }.getOrElse { e ->
         com.qingji.app.util.AppErrorLog.record("备份", "AI 数据读取失败，本次备份不含 aiData 段内容", e)
         AiBackup() to (sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒：") +
             (e.message ?: sNow("未知原因")))
@@ -791,6 +806,22 @@ class BackupManager(
         val now = System.currentTimeMillis()
         aiDb.withTransaction { p.aiData.restoreInto(aiDb) }
         val warnings = mutableListOf<String>()
+        // B3：自定义人物名称/人设整表恢复（图片不带过来，缺失标记已在
+        // 解析时打好）。老备份无此段（null）不动本机人物。写 DataStore
+        // 失败只警告：AI 库已经恢复了，不能误报整段失败。
+        p.aiData.customPersonas?.let { customs ->
+            runCatching {
+                com.qingji.app.data.prefs.PersonaPrefs.replaceCustoms(
+                    context, customs, p.aiData.defaultPersonaId
+                )
+            }.onFailure { e ->
+                val reason = e.message ?: sNow("未知原因")
+                com.qingji.app.util.AppErrorLog.record(
+                    "备份", "AI 数据已恢复，自定义人物恢复失败（$reason）", e
+                )
+                warnings += sNow("自定义人物没能恢复，不影响对话与记忆")
+            }
+        }
         runCatching {
             db.aiProposalDao().markExecutingStale(
                 status = com.qingji.app.ai.proposal.ProposalStatus.STALE,
@@ -1076,6 +1107,9 @@ class BackupManager(
         if (p.aiData.conversations.isNotEmpty()) parts.add(sNow("AI 会话 ") + (p.aiData.conversations.size) + sNow(" 段"))
         if (p.aiData.memories.isNotEmpty()) parts.add(sNow("AI 记忆 ") + (p.aiData.memories.size) + sNow(" 条"))
         if (p.aiData.nudges.isNotEmpty()) parts.add(sNow("管家提醒 ") + (p.aiData.nudges.size) + sNow(" 条"))
+        if (!p.aiData.customPersonas.isNullOrEmpty()) {
+            parts.add(sNow("自定义人物 ") + (p.aiData.customPersonas.size) + sNow(" 个"))
+        }
         if (p.sleep.isNotEmpty()) parts.add(sNow("睡眠 ") + (p.sleep.size) + sNow(" 条"))
         if (p.recognition.tasks.isNotEmpty()) {
             parts.add(sNow("识别任务 ") + (p.recognition.tasks.size) + sNow(" 个"))
@@ -1089,9 +1123,15 @@ class BackupManager(
 
         val body = if (parts.isEmpty()) sNow("这份备份里没有记录") else parts.joinToString("、")
         val photoNote = if (p.photos.isNotEmpty()) sNow("照片文件本身不在备份里，需要从旧手机把图片拷过来。") else ""
+        // B3：人物图片默认不进备份，恢复后在 AI 页点提示重新选图即可。
+        val personaNote = if (p.aiData.customPersonas?.any { it.imageMissing } == true) {
+            sNow("自定义人物的图片不在备份里，进 AI 管家重新选一张就行。")
+        } else {
+            ""
+        }
         // AI 库写入失败：主库已经恢复成功，不能整单报失败，但必须让用户知道
         val aiNote = if (!aiRestored) sNow("AI 对话与记忆这次没能恢复，可以稍后重试。") else ""
-        return sNow("导入完成：") + (body) + "。" + (photoNote) + (aiNote) + sNow(" AI Key 不随备份走，需要重新填一次。")
+        return sNow("导入完成：") + (body) + "。" + (photoNote) + (personaNote) + (aiNote) + sNow(" AI Key 不随备份走，需要重新填一次。")
     }
 
     /** QJ-NEXT-A：备份 V2 直接复用现有 JSON 生成逻辑，避免两份序列化实现漂移。 */
