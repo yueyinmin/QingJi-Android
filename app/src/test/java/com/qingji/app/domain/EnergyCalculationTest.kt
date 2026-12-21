@@ -24,7 +24,7 @@ class EnergyCalculationTest {
     ) = EnergyCalculator.calculate(
         gender = gender, age = 30, heightCm = 175.0,
         currentWeightKg = weight, targetWeightKg = target,
-        activityLevel = 2, mode = mode, planDays = planDays,
+        activityLevel = 3, mode = mode, planDays = planDays,
         weeklyTargetKgPerWeek = weekly, adaptiveTdeeKcal = adaptive,
         customKcal = custom
     )!!
