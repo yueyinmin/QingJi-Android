@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -52,15 +54,11 @@ import com.qingji.app.R
 import com.qingji.app.ui.components.AppBottomSheet
 import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.PageTopBar
-import com.qingji.app.ui.components.FeatureIcon
 import com.qingji.app.ui.components.GroupDivider
-import com.qingji.app.ui.components.GroupHeader
 import com.qingji.app.ui.components.IconTone
 import com.qingji.app.ui.components.IconTones
 import com.qingji.app.ui.components.SectionCard
-import com.qingji.app.ui.components.SettingsRow
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -69,6 +67,7 @@ import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.theme.pressable
 
 /**
  * ============================================================
@@ -77,8 +76,8 @@ import com.qingji.app.ui.theme.TextSecondary
  * 对外签名保持 AboutScreen(onBack, useSheet = ...)，设置页
  * SettingsScreen.DialogKind.ABOUT 的调用方式一个字没改。
  *
- * 版式与设置/我的统一：PageBackground 主题底 / 居中品牌图标与版本 /
- * GroupHeader 分组标题 / SettingsRow 淡彩图标行 / GroupDivider 分割线。
+ * 版式 A 版品牌卡（2026-12-21 mulin 选 A）：大叶子圆光晕品牌卡 /
+ * 绿竖条分组标题 / 行图标去方块底只留线形符号 / 全部入口保留。
  *
  * 三个真实入口：
  *   数据与算法口径 → 本文件内的独立详情（五项口径原文迁移，不改数值）
@@ -92,7 +91,7 @@ private const val GITHUB_PROFILE_URL = "https://github.com/yueyinmin"
 private const val GITHUB_HANDLE = "@yueyinmin"
 
 /** 关于页内部的页面，详情页用本地状态切换，不新增 NavHost 路由、不动导航栈。 */
-private enum class AboutPage { MAIN, VERSION, CHANGELOG, CALIBER, LICENSES }
+private enum class AboutPage { MAIN, VERSION, CHANGELOG, CALIBER, LICENSES, CAPABILITY }
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: () -> Unit = {}) {
@@ -105,6 +104,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
         AboutPage.CHANGELOG -> s("更新记录")
         AboutPage.CALIBER -> s("数据与算法口径")
         AboutPage.LICENSES -> s("开源许可")
+        AboutPage.CAPABILITY -> s("AI 能力说明")
     }
     // 详情页的返回只回主页面；主页面的返回才真正退出（整页或弹层）。
     val goBack: () -> Unit =
@@ -123,6 +123,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
             AboutPage.VERSION -> VersionContent()
             AboutPage.CHANGELOG -> ChangeLogContent()
             AboutPage.CALIBER -> CaliberContent()
+            AboutPage.CAPABILITY -> CapabilityContent()
             AboutPage.LICENSES -> OpenSourceLicensesContent(
                 onOpenUrl = { openUrl(context, it) }
             )
@@ -177,61 +178,62 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
 
     Spacer(Modifier.height(20.dp))
 
-    // ---------- 品牌区：居中 ----------
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier = Modifier
-                .size(116.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(CardWhite),
-            contentAlignment = Alignment.Center
+    // ---------- 品牌区 A 版：大叶子圆光晕 + 名称版本一张品牌卡 ----------
+    SectionCard {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                modifier = Modifier.size(96.dp)
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = s("轻记"),
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            // 真实版本号 + 构建号，直接读 BuildConfig，不写死
-            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-            fontSize = 13.sp,
-            color = TextSecondary
-        )
-        Spacer(Modifier.height(10.dp))
-        // 只陈述事实：当前装的是哪个版本。
-        // 没有做版本检查，就绝不显示「已是最新版本」。
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(QingJiGreenLight)
-                .padding(horizontal = 14.dp, vertical = 5.dp),
-            contentAlignment = Alignment.Center
-        ) {
+            Box(
+                modifier = Modifier
+                    .size(132.dp)
+                    .clip(CircleShape)
+                    .background(QingJiGreenLight.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(108.dp)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             Text(
-                text = s("当前版本"),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = QingJiGreenDark
+                text = s("轻记"),
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
             )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                // 真实版本号 + 构建号，直接读 BuildConfig，不写死
+                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                fontSize = 13.sp,
+                color = TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            // 只陈述事实：当前装的是哪个版本，不宣称已是最新。
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenLight)
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = s("当前版本"),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = QingJiGreenDark
+                )
+            }
         }
     }
 
     Spacer(Modifier.height(24.dp))
 
     // ---------- 版本与更新（v1.4.2：原独立「版本信息」入口并入这里） ----------
-    GroupHeader(s("版本与更新"))
+    AboutGroupHeader(s("版本与更新"))
     var updateTrigger by remember { mutableStateOf(0) }
     val updateStore = remember { com.qingji.app.data.update.AppUpdateStore(context) }
     var autoCheck by remember { mutableStateOf(updateStore.autoCheck) }
@@ -259,7 +261,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(20.dp))
 
     // ---------- V2.8：隐私与安全作为「关于轻记」的子菜单 ----------
-    GroupHeader(s("隐私与安全"))
+    AboutGroupHeader(s("隐私与安全"))
     AboutMenuCard(
         listOf(
             AboutMenuItem(s("隐私与安全"), s("隐私说明、清除记录、恢复出厂"), Icons.Filled.Shield, IconTones.Green, onClick = onOpenPrivacy)
@@ -269,10 +271,10 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(20.dp))
 
     // ---------- AI 能力说明 ----------
-    GroupHeader(s("智能能力说明"))
+    AboutGroupHeader(s("智能能力说明"))
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FeatureIcon(icon = Icons.Filled.SmartToy, tone = IconTones.Purple)
+            Icon(imageVector = Icons.Filled.SmartToy, contentDescription = null, tint = IconTones.Purple.icon, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(12.dp))
             Text(
                 text = s("AI 能力说明"),
@@ -296,12 +298,33 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
             color = TextSecondary,
             lineHeight = 20.sp
         )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .pressable { onOpen(AboutPage.CAPABILITY) }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = s("查看能力说明详情"),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = QingJiGreenDark
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = QingJiGreenDark,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 
     Spacer(Modifier.height(20.dp))
 
     // ---------- 故障排查：所有报错都能导出日志回传 ----------
-    GroupHeader(s("故障排查"))
+    AboutGroupHeader(s("故障排查"))
     SectionCard {
         Text(
             text = s("遇到报错时导出日志发给开发者，能更快定位问题。日志已脱敏，不含 API Key。"),
@@ -315,7 +338,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(20.dp))
 
     // ---------- 项目与声明 ----------
-    GroupHeader(s("项目与声明"))
+    AboutGroupHeader(s("项目与声明"))
     AboutMenuCard(
         listOf(
             AboutMenuItem(s("数据与算法口径"), null, Icons.Outlined.Calculate, IconTones.Teal, onClick = { onOpen(AboutPage.CALIBER) }),
@@ -327,7 +350,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     Spacer(Modifier.height(20.dp))
 
     // ---------- 维护者 ----------
-    GroupHeader(s("维护者"))
+    AboutGroupHeader(s("维护者"))
     AboutMenuCard(
         listOf(
             AboutMenuItem(
@@ -363,19 +386,74 @@ private data class AboutMenuItem(
     val onClick: () -> Unit
 )
 
-/** 与设置/我的同一套 SettingsRow：淡彩图标底座 + 14sp 标题 + 内缩分割线。 */
+/** A 版分组标题：绿竖条 + 深色粗字，花壁纸上也辨得清。 */
+@Composable
+private fun AboutGroupHeader(text: String) {
+    Row(
+        modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(16.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(QingJiGreenDark)
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = s(text),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextPrimary
+        )
+    }
+}
+
+/** A 版菜单卡：行图标去彩色方块底，只留线形符号，入口与文案不变。 */
 @Composable
 private fun AboutMenuCard(items: List<AboutMenuItem>) {
     SectionCard(contentPadding = 0.dp) {
         items.forEachIndexed { index, item ->
             if (index > 0) GroupDivider()
-            SettingsRow(
-                title = item.title,
-                icon = item.icon,
-                tone = item.tone,
-                subtitle = item.subtitle,
-                onClick = item.onClick
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .pressable { item.onClick() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = item.tone.icon,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp)
+                ) {
+                    Text(
+                        text = s(item.title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    if (!item.subtitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(text = s(item.subtitle), fontSize = 12.sp, color = TextSecondary)
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = TextSecondary.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -460,6 +538,43 @@ private fun ChangeLogContent() {
         }
         Spacer(Modifier.height(10.dp))
     }
+}
+
+// ------------------------------------------------------------
+// 详情页：AI 能力说明（摘要在主页面，详情在这里；文案与真实链路一致）
+// ------------------------------------------------------------
+@Composable
+private fun CapabilityContent() {
+    Spacer(Modifier.height(12.dp))
+    SectionCard {
+        CaliberRow(
+            title = s("AI 从哪来"),
+            body = s("轻记没有自己的 AI 服务器。识别和管家对话都用你自己填的 Key，") +
+                s("直连你选的服务商；不填 Key，食物库、手动记录、训练和日记照常能用。")
+        )
+        CaliberRow(
+            title = s("会发什么"),
+            body = s("你主动发起识别或对话时，照片、文字、语音转写，以及回答问题需要的") +
+                s("相关健康记录摘要，会直接发给你的服务商。轻记不经手、不留副本，") +
+                s("服务商怎么处理以它的条款为准。")
+        )
+        CaliberRow(
+            title = s("AI 不能直接改你的记录"),
+            body = s("AI 只生成候选卡或提案，你点确认后才写入本地；不确认就不记。") +
+                s("长期记忆也一样，先提议、你确认了才存。")
+        )
+        CaliberRow(
+            title = s("识别结果要自己核对"),
+            body = s("照片识别是估算：食堂、外食没秤，克数和热量都可能偏。") +
+                s("保存前看一眼，份量和数字都能改，改完再确认。")
+        )
+        CaliberRow(
+            title = s("费用"),
+            body = s("调用消耗的是你自己账号的额度，轻记不卖额度、不代扣费。") +
+                s("系统语音识别不耗 AI 额度；没有系统语音时改用 AI 转写会先提示。")
+        )
+    }
+    Spacer(Modifier.height(20.dp))
 }
 
 // ------------------------------------------------------------
@@ -637,7 +752,7 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     }
 
     Spacer(Modifier.height(18.dp))
-    GroupHeader(s("运行依赖"))
+    AboutGroupHeader(s("运行依赖"))
     SectionCard(contentPadding = 0.dp) {
         RUNTIME_LICENSES.forEachIndexed { index, item ->
             if (index > 0) LicenseDivider()
@@ -651,7 +766,7 @@ fun OpenSourceLicensesContent(onOpenUrl: (String) -> Unit = {}) {
     }
 
     Spacer(Modifier.height(18.dp))
-    GroupHeader(s("动作插画素材"))
+    AboutGroupHeader(s("动作插画素材"))
     SectionCard(contentPadding = 0.dp) {
         LicenseRow(
             item = MEDIA_LICENSE,
