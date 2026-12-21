@@ -358,6 +358,17 @@ fun HomeScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        // ---------- 差异化 A 版：人格管家主角（分支实验） ----------
+        // 第一眼是当前人格 + 一句真实数据的话，数字退第二层；
+        // 下方今日剩余/水杯/餐次/入口全部保留，点主角区进 AI 管家。
+        com.qingji.app.ui.screen.home.HomePersonaHero(
+            state = state,
+            isToday = state.date == today,
+            onOpenAiChat = onOpenAiChat
+        )
+
+        Spacer(Modifier.height(12.dp))
+
         // ---------- 今日剩余 ----------
         // 卡片依次浮上来（每张错开 45ms），比整页「啪」一下出现柔和得多
         AppearItem(index = 0) {
