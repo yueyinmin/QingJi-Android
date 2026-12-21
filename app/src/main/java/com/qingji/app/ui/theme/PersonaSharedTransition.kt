@@ -33,6 +33,7 @@ const val PERSONA_SHARED_DURATION_MS = 450
 fun personaSharedTransitionEnabled(pageTransition: Boolean, animatorDurationScale: Float): Boolean =
     pageTransition && animatorDurationScale != 0f
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
 val LocalNavAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 val LocalPersonaSharedEnabled = compositionLocalOf { false }
@@ -50,7 +51,7 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
     if (!enabled || sharedScope == null || visibilityScope == null) return this
     return with(sharedScope) {
         this@personaHeaderSharedElement.sharedElement(
-            sharedContentState = rememberSharedContentState(PERSONA_HEADER_SHARED_KEY),
+            state = rememberSharedContentState(PERSONA_HEADER_SHARED_KEY),
             animatedVisibilityScope = visibilityScope,
             boundsTransform = { _, _ ->
                 tween(PERSONA_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
