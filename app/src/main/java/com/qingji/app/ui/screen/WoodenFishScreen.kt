@@ -328,7 +328,7 @@ private fun androidx.compose.foundation.layout.BoxScope.PlusOne(id: Long) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .offset(x = (((id % 5) - 2) * 22).dp, y = (18 - 56 * t).dp)
+            .offset(x = (((id % 5).toInt() - 2) * 22).dp, y = (18 - 56 * t).dp)
             .background(Color.Black.copy(alpha = 0.55f * alpha), RoundedCornerShape(999.dp))
             .border(1.dp, Color.White.copy(alpha = 0.35f * alpha), RoundedCornerShape(999.dp))
             .padding(horizontal = 14.dp, vertical = 5.dp)

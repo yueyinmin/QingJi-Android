@@ -9,7 +9,7 @@
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-green)
 ![APK 约 19 MB](https://img.shields.io/badge/APK-%E7%BA%A6%2019%20MB-lightgrey)
 
-> 当前版本 v1.5.5 · APK 约 19 MB · 支持 Android 8.0 及以上 · 全部功能免费
+> 当前版本 v1.5.6 · APK 约 19 MB · 支持 Android 8.0 及以上 · 全部功能免费
 
 ## 界面
 

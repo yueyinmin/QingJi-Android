@@ -1,10 +1,10 @@
 # 轻记项目状态（唯一可信基准）
 
-更新：2026-12-19。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
+更新：2026-12-21。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
 
 | 项目 | 当前值 | 核对来源 |
 |---|---|---|
-| 版本 | v1.5.4 / versionCode 154（main 开发状态，不等于已正式发版；v1.5.3 已真机完全通过验收，v1.5.2 已正式发版） | app/build.gradle.kts |
+| 版本 | v1.5.6 / versionCode 156（main 开发状态，不等于已正式发版；v1.5.5 的 90 项已真机验收全过，90 项后进入 v1.5.6，第 91 项属 v1.5.6 待验收；update.json 仍指已发版 v1.5.4，发 1.5.6 时再同步） | app/build.gradle.kts |
 | compileSdk / targetSdk / minSdk | 36 / 35 / 26（Android 8.0+） | app/build.gradle.kts |
 | 主数据库 / 食物库 / AI 数据库 | Room 33 / 6 / 7（v1.5.4 人格快照迁移 6→7） | app/schemas/ 最新 schema |
 | 备份 | ZIP V2，payload v12（含识别任务段与生理周期段），兼容旧 JSON 导入 | BackupArchive |
