@@ -27,12 +27,18 @@ class DialogSolidSurfaceTest {
             "containerColor = SurfaceNavigation"
         )
         val violations = mutableListOf<String>()
+        // 只查弹窗类容器上下文（普通卡片 CardWhite 是内容层，不在此列）
+        val openers = listOf("AlertDialog(", "ModalBottomSheet(", "DropdownMenu(", "AppDialog(", "AppBottomSheet(", "AppTopSheet(")
         uiRoot().walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
-                file.readLines().forEachIndexed { index, line ->
+                val lines = file.readLines()
+                lines.forEachIndexed { index, line ->
                     if (forbidden.any { line.contains(it) }) {
-                        violations.add("${file.name}:${index + 1} ${line.trim()}")
+                        val context = lines.drop(maxOf(0, index - 14)).take(15).joinToString("\n")
+                        if (openers.any { it in context }) {
+                            violations.add("${file.name}:${index + 1} ${line.trim()}")
+                        }
                     }
                 }
             }
