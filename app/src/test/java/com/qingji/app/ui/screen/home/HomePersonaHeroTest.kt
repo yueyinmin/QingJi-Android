@@ -34,6 +34,27 @@ class HomePersonaHeroTest {
         assertEquals(0f, personaHandleAlpha(1f), 0.001f)
     }
 
+    @Test fun scrimHeightGrowsWithPersonaLayer() {
+        assertEquals(340f, personaScrimHeightDp(0f), 0.001f)
+        assertEquals(
+            340f + HOME_PERSONA_LAYER_HEIGHT_DP,
+            personaScrimHeightDp(1f), 0.001f
+        )
+        assertEquals(personaScrimHeightDp(1f), personaScrimHeightDp(2f), 0.001f)
+    }
+
+    @Test fun scrimFeathersToTransparentWithoutHardEdge() {
+        // 顶部保强度（文字对比度），底部必须到 0 融进壁纸，中间单调不跳变
+        assertEquals(0f, PERSONA_SCRIM_STOPS.first().first, 0.001f)
+        assertEquals(1f, PERSONA_SCRIM_STOPS.first().second, 0.001f)
+        assertEquals(1f, PERSONA_SCRIM_STOPS.last().first, 0.001f)
+        assertEquals(0f, PERSONA_SCRIM_STOPS.last().second, 0.001f)
+        PERSONA_SCRIM_STOPS.zipWithNext().forEach { (a, b) ->
+            assertTrue(b.first > a.first)
+            assertTrue(b.second <= a.second)
+        }
+    }
+
     @Test fun pullSettleByVelocityThenFraction() {
         assertTrue(personaPullSettleExpanded(0.1f, 800f))
         assertFalse(personaPullSettleExpanded(0.9f, -800f))

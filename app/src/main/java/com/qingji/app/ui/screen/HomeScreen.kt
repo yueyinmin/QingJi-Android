@@ -285,9 +285,13 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
-        // 花壁纸局部蒙版：采样对比度不够时顶部叠纯色半透明面板
-        // （深字白蒙版/浅字黑蒙版，底部圆角收边；不用渐变，守全页无渐变规矩）；
-        // 对比度够或没设背景图时 alpha=0 不画，不糊整图。
+        // 花壁纸局部蒙版：采样对比度不够时顶部轻压暗/提亮保文字可读
+        // （深字白蒙版/浅字黑蒙版）；对比度够或没设背景图时 alpha=0 不画。
+        // 以前是 300dp 纯色半透明矩形+底部圆角，人格层展开后黑块硬边
+        // 横在头像一句话后面与壁纸割裂（2026-12-21 mulin）。
+        // 现在全宽羽化：顶部区保持原强度（日期/一句话/周条对比度不变），
+        // 下段渐隐到透明融进壁纸；高度随展开进度同步长高，
+        // 羽化段始终落在周条下方的卡片区，不切人格层。
         val topScrimAlpha = QingJiThemeState.backgroundTopScrimAlpha
         if (topScrimAlpha > 0f) {
             val scrimBase = if (QingJiThemeState.backgroundTopDarkText == true) {
@@ -295,13 +299,25 @@ fun HomeScreen(
             } else {
                 androidx.compose.ui.graphics.Color.Black
             }
+            val scrimTopAlpha = topScrimAlpha * 0.8f
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(300.dp)
-                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-                    .background(scrimBase.copy(alpha = topScrimAlpha * 0.8f))
+                    .height(
+                        com.qingji.app.ui.screen.home
+                            .personaScrimHeightDp(personaFraction.value).dp
+                    )
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            colorStops = com.qingji.app.ui.screen.home
+                                .PERSONA_SCRIM_STOPS
+                                .map { (pos, rel) ->
+                                    pos to scrimBase.copy(alpha = scrimTopAlpha * rel)
+                                }
+                                .toTypedArray()
+                        )
+                    )
             )
         }
         // 页面不画顶部渐变（2026-12-20 mulin：所有页面渐变去掉）：

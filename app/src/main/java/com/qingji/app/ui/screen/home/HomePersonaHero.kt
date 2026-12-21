@@ -84,6 +84,26 @@ fun personaHandleAlpha(fraction: Float): Float =
     (1f - fraction.coerceIn(0f, 1f) * 1.4f).coerceIn(0f, 1f)
 
 /**
+ * 顶部可读性蒙版高度（dp）：收起时盖住日期/周条，展开时随人格层
+ * 同步长高，羽化段始终落在周条下方的卡片区，不横切人格层。
+ */
+fun personaScrimHeightDp(fraction: Float): Float =
+    340f + HOME_PERSONA_LAYER_HEIGHT_DP * fraction.coerceIn(0f, 1f)
+
+/**
+ * 蒙版羽化曲线：相对强度（乘采样给的 alpha）随纵向位置的停靠点。
+ * 顶部日期/一句话/周条区保持接近原强度保 WCAG 对比度，
+ * 下段平滑降到 0 融进壁纸，不再是纯黑/纯白矩形硬边
+ * （2026-12-21 mulin：人格层后面黑色遮罩与壁纸割裂）。
+ */
+val PERSONA_SCRIM_STOPS: List<Pair<Float, Float>> = listOf(
+    0f to 1f,
+    0.68f to 0.92f,
+    0.86f to 0.5f,
+    1f to 0f
+)
+
+/**
  * 顶部手柄：小头像 + 名字胶囊，平时只占顶部一行做发现性提示。
  * 点按切换展开/收起，竖向拖动跟手拉人格层（HomeScreen 持有进度）。
  * 展开进度驱动胶囊上移、淡出、缩小并收高（2026-12-21 mulin：下拉后
