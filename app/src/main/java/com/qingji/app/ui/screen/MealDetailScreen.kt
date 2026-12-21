@@ -391,6 +391,7 @@ fun MealDetailScreen(
 
             pendingDeleteLog?.let { target ->
                 AlertDialog(
+                    containerColor = com.qingji.app.ui.theme.SurfaceDialog,
                     onDismissRequest = { pendingDeleteLog = null },
                     shape = RoundedCornerShape(18.dp),
                     title = { Text(s("删除这条食物记录？")) },

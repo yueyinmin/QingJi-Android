@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.AppChangeLog
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceDialog
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -49,7 +49,7 @@ fun UpdateNoticeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
-        containerColor = CardWhite,
+        containerColor = SurfaceDialog,
         title = {
             Text(
                 text = if (latest.isBlank()) com.qingji.app.ui.i18n.s("轻记更新啦") else com.qingji.app.ui.i18n.s("轻记更新啦") + " · v$latest",

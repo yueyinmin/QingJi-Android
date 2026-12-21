@@ -351,6 +351,7 @@ fun CustomPlanEditor(
 
     copySource?.let { source ->
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { copySource = null },
             title = { Text(s("把") + s(WEEKDAYS[source - 1]) + s("复制到")) },
             text = {
@@ -420,6 +421,7 @@ fun CustomPlanEditor(
 
     if (showTemplateName) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showTemplateName = false },
             title = { Text(s("存为训练日模板")) },
             text = {

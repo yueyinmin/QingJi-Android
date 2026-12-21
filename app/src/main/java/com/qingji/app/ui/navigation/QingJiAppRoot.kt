@@ -1492,6 +1492,7 @@ fun QingJiAppRoot(
     // 不新建第二套饮水逻辑，日期用 AppClock.today() 保证跨午夜取本地当天。
     if (showMoodSheet) {
         androidx.compose.material3.AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showMoodSheet = false },
             title = { androidx.compose.material3.Text(com.qingji.app.ui.i18n.s("记录心情")) },
             text = {

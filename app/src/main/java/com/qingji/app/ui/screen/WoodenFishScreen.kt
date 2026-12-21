@@ -253,6 +253,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     if (showReset) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showReset = false },
             title = { Text("功德清零？") },
             confirmButton = {

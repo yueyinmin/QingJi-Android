@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.RecognitionRequestBuilder
 import com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.SurfaceInput
@@ -64,7 +64,7 @@ fun RecognitionSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = CardWhite,
+        containerColor = SurfaceSheet,
         contentColor = TextPrimary,
         dragHandle = {
             Box(

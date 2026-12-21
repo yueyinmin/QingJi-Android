@@ -590,6 +590,7 @@ fun RecognitionTaskScreen(
     }
     if (showDismissConfirm) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showDismissConfirm = false },
             title = { Text(s("放弃未确认的候选？")) },
             text = { Text(s("已记录的餐食不受影响，未确认的候选将不再显示。")) },
@@ -606,6 +607,7 @@ fun RecognitionTaskScreen(
     }
     if (showDeleteConfirm) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(s("删除这个识别任务？")) },
             text = { Text(s("任务和未确认候选会被删除，已记录的餐食不受影响。")) },

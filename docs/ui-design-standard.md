@@ -34,6 +34,11 @@
   另加细描边与投影分层；下层滚动文字不得透读，关毛玻璃时实心。
 - 真毛玻璃 = 背景模糊 + 半透明色罩 + 描边，单纯半透明不叫毛玻璃；
   当前 Compose 版本无 backdrop blur API，不引入新库时用上条下限兜底。
+- 弹窗实心（2026-12-21 维护者定）：居中弹窗、底部弹窗、顶部下拉面板、
+  下拉菜单一律实心表面（`SurfaceDialog`/`SurfaceSheet`/`SurfaceElevated`，
+  alpha 恒 1），不用玻璃/半透明材质，不吃卡片透明度与全局毛玻璃开关；
+  弹窗容器禁止用 `CardWhite` 等半透明色，裸 `AlertDialog` 显式传实心
+  `containerColor`。遮罩仍半透明压暗下层。
 
 ## 搜索栏（全 App 唯一组件 QingJiSearchBar）
 - 规格：高 48dp、圆角 14dp、左右内边距 14dp（页面边距 16dp 由调用方给）；
