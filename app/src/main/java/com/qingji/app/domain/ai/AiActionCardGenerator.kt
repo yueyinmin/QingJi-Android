@@ -38,8 +38,9 @@ object AiActionCardGenerator {
                 else -> forCustomCardioExercise(question, answer)
             }
         } else {
-            forBusinessAction(question, answer)
-                ?: forTrainingRecord(question, answer, contextAnswer)
+            // 已完成训练陈述优先于业务卡：100公斤硬拉里的公斤是负重，不是体重。
+            forTrainingRecord(question, answer, contextAnswer)
+                ?: forBusinessAction(question, answer)
                 ?: forFoodLog(question, answer)
                 ?: forCustomFood(question, answer)
                 ?: forTrainingPlan(question, answer)
@@ -370,8 +371,10 @@ object AiActionCardGenerator {
                 "用户明确给出睡眠时长；跨午夜归属按现有日期规则处理。"
             )
         }
-        if (Regex("体重|称重|公斤|kg", RegexOption.IGNORE_CASE).containsMatchIn(question)) {
-            val kg = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        if (Regex("体重|称重|称了|我现在|我有\\s*\\d|重\\s*\\d").containsMatchIn(question) &&
+            !isTrainingRecordStatement(question)) {
+            val kg = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg|斤)", RegexOption.IGNORE_CASE).find(question)?.groupValues?.get(1)?.toDoubleOrNull()
+                ?.let { if (question.contains("斤") && !question.contains("公斤")) it / 2 else it } ?: return null
             return Generated(
                 AiActionCardPayload("WEIGHT_LOG_ADD", "", "记录体重", "体重 $kg kg；按现有同日多条策略保存。", "PENDING", "{}"),
                 "WEIGHT_LOG_ADD", "weight_log", "weight-record",
@@ -494,24 +497,79 @@ object AiActionCardGenerator {
         } else "配速 ${paceText}km/h"
     }
 
+
+    private fun fmtNum(v: Double): String = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+    private fun cnNum(s: String): Int? = s.toIntOrNull() ?: mapOf(
+        "一" to 1,"二" to 2,"两" to 2,"三" to 3,"四" to 4,"五" to 5,"六" to 6,"七" to 7,"八" to 8,"九" to 9,"十" to 10)[s]
+    /** 负重只认动作附近的公斤/kg，上下文（上一轮）也算；不把体重数字抢过来。 */
+    private fun loadKgFor(name: String, vararg texts: String): Double? {
+        for (text in texts) {
+            val patterns = listOf(
+                Regex("(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)\\s*(?:的)?\\s*" + Regex.escape(name), RegexOption.IGNORE_CASE),
+                Regex(Regex.escape(name) + "\\s*(?:负重)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE),
+                Regex(Regex.escape(name) + "[^，。；]{0,12}?(\\d+(?:\\.\\d+)?)\\s*(?:公斤|kg)", RegexOption.IGNORE_CASE)
+            )
+            patterns.firstNotNullOfOrNull { it.find(text)?.groupValues?.get(1)?.toDoubleOrNull() }
+                ?.takeIf { it in 0.5..1000.0 }?.let { return it }
+        }
+        return null
+    }
+    private fun setsCountFor(name: String, vararg texts: String): Int? {
+        for (text in texts) {
+            Regex("([0-9一二两三四五六七八九十]+)\\s*组").findAll(text).forEach { m ->
+                // 多动作时取离动作名最近的一处，简单场景直接用
+                cnNum(m.groupValues[1])?.takeIf { it in 1..20 }?.let { return it }
+            }
+        }
+        return null
+    }
+    private fun repsFor(vararg texts: String): Int? {
+        for (text in texts) {
+            Regex("(?:每组|一组)\\s*([0-9一二两三四五六七八九十]+)\\s*(?:次|个)").find(text)?.let {
+                cnNum(it.groupValues[1])?.takeIf { v -> v in 1..100 }?.let { v -> return v } }
+            Regex("[×xX*]\\s*([0-9]+)\\s*(?:次)?").find(text)?.groupValues?.get(1)?.toIntOrNull()
+                ?.takeIf { it in 1..100 }?.let { return it }
+        }
+        return null
+    }
+    private fun distanceMetersFor(vararg texts: String): Double? {
+        for (text in texts) {
+            Regex("([0-9]+(?:\\.[0-9]+)?|[一二两三四五六七八九十]+)\\s*(?:公里|千米|km)", RegexOption.IGNORE_CASE)
+                .find(text)?.let { m ->
+                    val v = m.groupValues[1].toDoubleOrNull() ?: cnNum(m.groupValues[1])?.toDouble()
+                    if (v != null && v in 0.1..500.0) return v * 1000 }
+        }
+        return null
+    }
+
     fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
         if (isQueryQuestion(question)) return null
         if (!isTrainingIntent(question)) return null
         if (!isTrainingRecordStatement(question)) return null
         val source = "$question\n$answer\n$contextAnswer"
-        val names = Regex(
+        val aliasNames = buildList {
+            if (Regex("跑了|跑\\s*[0-9一二两]").containsMatchIn(question)) add("跑步")
+            if (Regex("骑了|骑行了").containsMatchIn(question)) add("骑行")
+            if (Regex("游了|游泳了").containsMatchIn(question)) add("游泳")
+        }
+        val names = (aliasNames + Regex(
             "高位下拉|坐姿绳索划船|面拉|锤式弯举|杠铃深蹲|哑铃罗马尼亚硬拉|腿举|提踵|深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|慢跑|骑行|游泳|快走|走路|步行"
-        ).findAll(source).map { it.value }.distinct().take(8).toList()
+        ).findAll(source).map { it.value }).distinct().take(8).toList()
         if (names.isEmpty()) return null
         val cardioNames = names.filter { it in CARDIO_NAMES }
         val strengthNames = names.filter { it !in CARDIO_NAMES }
         val durationMinutes = durationMinutesFor(question, answer)
         val items = org.json.JSONArray()
         var order = 0
+        val strengthDetails = mutableListOf<String>()
         strengthNames.forEach { name ->
-            val sets = (1..3).map {
-                WorkoutSet(reps = 10, completed = true, targetReps = 10)
+            val load = loadKgFor(name, question, contextAnswer, answer)
+            val setCount = setsCountFor(name, question, contextAnswer) ?: 3
+            val reps = repsFor(question, contextAnswer) ?: 10
+            strengthDetails += name + (load?.let { " ${fmtNum(it)}kg" } ?: " 重量未填") + " × $setCount 组 × $reps 次"
+            val sets = (1..setCount).map {
+                WorkoutSet(weightKg = load ?: 0.0, reps = reps, completed = true, targetReps = reps, targetWeightKg = load)
             }
             val item = WorkoutItem.Strength(
                 itemId = java.util.UUID.randomUUID().toString(),
@@ -532,6 +590,7 @@ object AiActionCardGenerator {
                 name = cardioNames.joinToString("+"),
                 order = order++,
                 durationSec = durationMinutes * 60L,
+                distanceMeters = distanceMetersFor(question, contextAnswer),
                 note = listOfNotNull(
                     if (cardioNames.size > 1) "混合有氧，总时长按你说的记" else null,
                     paceNoteFor(question, durationMinutes)
@@ -556,11 +615,12 @@ object AiActionCardGenerator {
             summaryParts += if (durationMinutes > 0) {
                 "有氧：${cardioNames.joinToString("+")}约 $durationMinutes 分钟"
             } else {
-                "有氧：${cardioNames.joinToString("+")}，没说时长，确认前请补上分钟数"
+                distanceMetersFor(question, contextAnswer)?.let { "有氧：${cardioNames.joinToString("+")} ${fmtNum(it / 1000)} 公里" }
+                    ?: "有氧：${cardioNames.joinToString("+")}，没说时长，确认前请补上分钟数"
             }
         }
         if (strengthNames.isNotEmpty()) {
-            summaryParts += "力量：${strengthNames.joinToString("、")}，目标 3 组 × 10 次，重量未填"
+            summaryParts += "力量：" + strengthDetails.joinToString("、")
         }
         return Generated(
             payload = AiActionCardPayload(

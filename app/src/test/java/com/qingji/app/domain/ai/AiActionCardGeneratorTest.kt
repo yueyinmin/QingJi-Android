@@ -163,6 +163,32 @@ class AiActionCardGeneratorTest {
         assertEquals(null, AiActionCardGenerator.generate("跑步一个小时消耗多少", "约600千卡"))
     }
 
+
+    @Test
+    fun deadliftLoadIsNotBodyWeight() {
+        // 真机截图 2026-12-22：100公斤硬拉误生成体重卡，训练卡重量未填。
+        val g = AiActionCardGenerator.generate("我跑了两公里并且做了100公斤的硬拉三组", "好的")!!
+        assertEquals("TRAINING_RECORD_CREATE", g.proposalType)
+        val items = org.json.JSONObject(g.afterJson).getJSONArray("items")
+        val parsed = (0 until items.length()).map { com.qingji.app.domain.WorkoutItem.fromJson(items.getString(it)) }
+        val strength = parsed.filterIsInstance<com.qingji.app.domain.WorkoutItem.Strength>().single()
+        assertEquals("硬拉", strength.name)
+        assertEquals(3, strength.sets.size)
+        assertTrue(strength.sets.all { it.weightKg == 100.0 })
+        val cardio = parsed.filterIsInstance<com.qingji.app.domain.WorkoutItem.Cardio>().single()
+        assertEquals(2000.0, cardio.distanceMeters!!, 0.1)
+        assertTrue(g.payload.summary.contains("100kg"))
+        // 上一轮说了重量、这一轮只说组数，也要带上。
+        val g2 = AiActionCardGenerator.generate("我做了硬拉三组", "好的", "硬拉 100 公斤×3 组")!!
+        val item2 = com.qingji.app.domain.WorkoutItem.fromJson(
+            org.json.JSONObject(g2.afterJson).getJSONArray("items").getString(0)
+        ) as com.qingji.app.domain.WorkoutItem.Strength
+        assertTrue(item2.sets.all { it.weightKg == 100.0 })
+        // 真说体重仍出体重卡。
+        assertEquals("WEIGHT_LOG_ADD",
+            AiActionCardGenerator.generate("我体重 87 公斤，帮我记一下", "好的")!!.proposalType)
+    }
+
     @Test
     fun eveningMealIsDinnerNotLunch() {
         val generated = AiActionCardGenerator.generate(
