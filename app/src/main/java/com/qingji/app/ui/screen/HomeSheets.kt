@@ -358,13 +358,11 @@ internal fun DateStrip(
     // 虚线圈/选中底同口径，不再固定绿在深壁纸上糊成一团。
     val onBgPrimary = OnBackgroundTextPrimary
     val onBgSecondary = OnBackgroundTextSecondary
-    // 虚线圆用主题色（2026-12-21 mulin：不要黑灰圈），随主题/壁纸翻面
-    val dashColor = OnBackgroundAccent.copy(alpha = 0.55f)
-    // 选中恢复圆角方块（2026-12-21 mulin：形状可以、配色丑）：
-    // 主题柔和底（primarySoft，深色下自动变深底）+ 主题深绿字，
-    // 不再用强调色低透明度洗一层，压在花壁纸上也辨得清、不刺眼。
-    val selectedBg = QingJiGreenLight.copy(alpha = 0.92f)
-    val selectedText = OnBackgroundAccent
+    // 虚线圆 + 选中圆角方块都保留，配色改回原来（2026-12-21 mulin 定）：
+    // 与 main 原口径一致，虚线主题绿 42%、选中主题绿 16% 底 + 深绿字。
+    val dashColor = QingJiGreen.copy(alpha = 0.42f)
+    val selectedBg = QingJiGreen.copy(alpha = 0.16f)
+    val selectedText = QingJiGreenDark
     val dotColor = QingJiGreen
 
     // 与 Root 一级页面左右滑同一触发口径：拖满 72dp，或 28dp 内 260ms 快滑。
