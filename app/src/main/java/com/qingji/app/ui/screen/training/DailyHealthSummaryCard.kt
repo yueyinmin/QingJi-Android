@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.theme.QingJiChevronDown
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.AnimatedVisibility
@@ -16,9 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LocalFireDepartment
@@ -185,11 +187,9 @@ internal fun DailyHealthSummaryCard(
             Text(if (expanded) s("收起明细") else s("查看明细"),
                 fontSize = TextSizes.Body, fontWeight = FontWeight.Medium,
                 color = TextPrimary, modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
+            QingJiChevronDown(
                 tint = TextSecondary,
-                modifier = Modifier.rotate(if (expanded) 180f else 0f)
+                modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f)
             )
         }
         AnimatedVisibility(

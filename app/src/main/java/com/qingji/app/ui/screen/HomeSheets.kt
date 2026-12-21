@@ -358,7 +358,8 @@ internal fun DateStrip(
     // 虚线圈/选中底同口径，不再固定绿在深壁纸上糊成一团。
     val onBgPrimary = OnBackgroundTextPrimary
     val onBgSecondary = OnBackgroundTextSecondary
-    val dashColor = onBgSecondary.copy(alpha = 0.55f)
+    // 虚线圆用主题色（2026-12-21 mulin：不要黑灰圈），随主题/壁纸翻面
+    val dashColor = OnBackgroundAccent.copy(alpha = 0.55f)
     val selectedBg = OnBackgroundAccent.copy(alpha = 0.22f)
     val selectedText = OnBackgroundAccent
     val dotColor = OnBackgroundAccent

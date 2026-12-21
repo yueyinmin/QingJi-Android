@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.theme.QingJiChevronDown
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -639,13 +640,11 @@ internal fun MealCard(
                     softWrap = false
                 )
                 Spacer(Modifier.size(4.dp))
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (expanded) s("收起") else s("展开"),
+                QingJiChevronDown(
                     tint = TextSecondary,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .graphicsLayer { rotationZ = arrowRotation }
+                    modifier = Modifier.size(16.dp)
+                        .graphicsLayer { rotationZ = arrowRotation },
+                    contentDescription = if (expanded) s("收起") else s("展开")
                 )
                 Spacer(Modifier.size(8.dp))
                 // 小计热量跟标题同行，不再右侧单独占一行

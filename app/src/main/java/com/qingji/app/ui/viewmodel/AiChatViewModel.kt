@@ -297,6 +297,11 @@ class AiChatViewModel private constructor(
                         persona = activePersona ?: state.persona
                     )
                 }
+                // 当前人格单源：首页读 PersonaPrefs 默认人格，AI 页读会话快照，
+                // 两边曾分叉（首页大肥鱼、点进去克劳德）。活动会话人格落定后
+                // 同步回默认人格，首页手柄/主角层与 AI 页永远同一个人。
+                _uiState.value.persona.takeIf { conversations.isNotEmpty() }
+                    ?.let { syncCurrentPersona(it) }
                 val activeId = _uiState.value.activeConversationId
                 if (activeId != null && messagesJob == null) observeMessages(activeId)
                 if (conversations.isEmpty()) {
@@ -1804,7 +1809,16 @@ class AiChatViewModel private constructor(
                 hasOlderMessages = false
             )
         }
+        persona?.let { syncCurrentPersona(it) }
         observeMessages(id)
+    }
+
+    /** 当前人格单源同步：活动会话人格写回默认人格，首页与 AI 页共用。 */
+    private fun syncCurrentPersona(snapshot: PersonaSnapshot) {
+        if (!usesRealStore || snapshot.personaId.isBlank()) return
+        viewModelScope.launch {
+            runCatching { PersonaPrefs.setDefault(getApplication(), snapshot.personaId) }
+        }
     }
 
     /** 存档图片 → 压缩重编码后的 Base64（去 EXIF、有界解码）；无图/失败返回 null。 */

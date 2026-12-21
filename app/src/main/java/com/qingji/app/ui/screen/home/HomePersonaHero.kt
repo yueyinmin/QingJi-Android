@@ -36,6 +36,8 @@ import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.QingJiChevronDown
+import androidx.compose.ui.graphics.graphicsLayer
 import com.qingji.app.ui.theme.OnBackgroundTextPrimary
 import com.qingji.app.ui.theme.OnBackgroundTextShadow
 import com.qingji.app.ui.theme.personaHeaderSharedElement
@@ -125,10 +127,10 @@ fun HomePersonaPullHandle(
             maxLines = 1
         )
         Spacer(Modifier.width(2.dp))
-        Text(
-            text = if (expanded) "⌃" else "⌄",
-            fontSize = 13.sp,
-            color = OnBackgroundTextPrimary
+        QingJiChevronDown(
+            tint = OnBackgroundTextPrimary,
+            modifier = Modifier.size(14.dp)
+                .graphicsLayer { rotationZ = if (expanded) 180f else 0f }
         )
     }
 }
