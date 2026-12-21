@@ -72,7 +72,8 @@ class CustomBackgroundTest {
         assertEquals(0.6f, CardWhite.alpha, 0.01f)
         QingJiThemeState.applyCustomBackground(true)
         assertEquals(0.6f, CardWhite.alpha, 0.01f)
-        assertEquals(0.6f, SurfaceVariant.alpha, 0.01f)
+        // 灰块跟随卡片但只取一部分（0.35+0.45*0.6=0.62），略浓于卡片又不实心。
+        assertEquals(0.62f, SurfaceVariant.alpha, 0.01f)
         // 功能层不跟卡片透明度到底：浅色下限 88%，下层文字不透读。
         assertEquals(0.88f, SurfaceNavigation.alpha, 0.01f)
         assertEquals(0.88f, SurfaceFloating.alpha, 0.01f)
