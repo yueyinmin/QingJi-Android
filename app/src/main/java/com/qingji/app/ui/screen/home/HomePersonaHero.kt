@@ -38,6 +38,7 @@ import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.OnBackgroundTextPrimary
 import com.qingji.app.ui.theme.OnBackgroundTextShadow
+import com.qingji.app.ui.theme.personaHeaderSharedElement
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.HomeUiState
 import kotlin.math.roundToInt
@@ -157,7 +158,9 @@ fun HomePersonaHero(
                 imageKey = persona.imageKey,
                 imagePath = persona.imagePath
             ),
-            onClick = onOpenAiChat
+            onClick = onOpenAiChat,
+            // 与 AI 页同一 key：点头像进 AI 页时头像胶囊 morph 过去，不再硬切
+            modifier = Modifier.personaHeaderSharedElement()
         )
         Spacer(Modifier.height(2.dp))
         Text(

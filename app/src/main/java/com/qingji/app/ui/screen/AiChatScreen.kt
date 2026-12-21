@@ -552,6 +552,8 @@ fun AiChatScreen(
                 .align(Alignment.TopCenter)
                 .zIndex(2f)
                 .padding(top = 2.dp)
+                // 与首页人格层同一 key：进页 morph 落位、返回 morph 回首页
+                .com.qingji.app.ui.theme.personaHeaderSharedElement()
         )
 
         // 左圆返回、右圆设置（新建会话/换人物/历史等收进设置面板）

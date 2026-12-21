@@ -1,6 +1,9 @@
 package com.qingji.app.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkVertically
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -121,6 +125,7 @@ import com.qingji.app.ui.theme.ScreenBackground
  * 3. 全屏子页面统一隐藏底部导航栏，返回键和左上角箭头都能回退。
  * ============================================================
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun QingJiAppRoot(
     /** 桌面小组件要求直达的页面路由，null 表示正常从首页打开。 */
@@ -511,6 +516,23 @@ fun QingJiAppRoot(
                     }
             ) {
                 val tabRoutes = remember { tabList.map { it.route }.toSet() }
+                // 首页头像 → AI 页共享元素转场：关页面切换动画或系统关动效时降级纯淡入。
+                val animatorScale = remember {
+                    runCatching {
+                        android.provider.Settings.Global.getFloat(
+                            context.contentResolver,
+                            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+                        )
+                    }.getOrDefault(1f)
+                }
+                val personaSharedEnabled = com.qingji.app.ui.theme.personaSharedTransitionEnabled(
+                    settings.pageTransition, animatorScale
+                )
+                SharedTransitionLayout {
+                CompositionLocalProvider(
+                    com.qingji.app.ui.theme.LocalSharedTransitionScope provides this,
+                    com.qingji.app.ui.theme.LocalPersonaSharedEnabled provides personaSharedEnabled
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = QingJiTab.Home.route,
@@ -523,33 +545,55 @@ fun QingJiAppRoot(
                     // 不横移——页面背景透明，横移会同屏重叠撕裂；时序错开
                     // 后两页几乎不同时可见，既有动画又不双影。
                     enterTransition = {
-                        if (initialState.destination.route in tabRoutes &&
+                        // 头像 morph 450ms 减速；内容分层淡入：旧页先淡出，
+                        // 新页延迟 120ms 再淡入，两页不同时半透明叠加，防双影撕裂。
+                        if (personaSharedEnabled &&
+                            initialState.destination.route == QingJiTab.Home.route &&
+                            targetState.destination.route == QingJiRoutes.AiChat
+                        ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                        else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
                         ) fadeIn(tween(210, delayMillis = 90)) +
                             scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
                         else com.qingji.app.ui.theme.Motion.pageEnter
                     },
                     exitTransition = {
-                        if (initialState.destination.route in tabRoutes &&
+                        if (personaSharedEnabled &&
+                            initialState.destination.route == QingJiTab.Home.route &&
+                            targetState.destination.route == QingJiRoutes.AiChat
+                        ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                        else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
                         ) fadeOut(tween(90))
                         else com.qingji.app.ui.theme.Motion.pageExit
                     },
                     popEnterTransition = {
-                        if (initialState.destination.route in tabRoutes &&
+                        // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
+                        if (personaSharedEnabled &&
+                            initialState.destination.route == QingJiRoutes.AiChat &&
+                            targetState.destination.route == QingJiTab.Home.route
+                        ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                        else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
                         ) fadeIn(tween(210, delayMillis = 90)) +
                             scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
                         else com.qingji.app.ui.theme.Motion.popEnter
                     },
                     popExitTransition = {
-                        if (initialState.destination.route in tabRoutes &&
+                        if (personaSharedEnabled &&
+                            initialState.destination.route == QingJiRoutes.AiChat &&
+                            targetState.destination.route == QingJiTab.Home.route
+                        ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                        else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
                         ) fadeOut(tween(90))
                         else com.qingji.app.ui.theme.Motion.popExit
                     }
                 ) {
                     composable(QingJiTab.Home.route) {
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         // 健康体系 V1.1：首页睡眠摘要卡的数据源（与睡眠页共用同一个 VM）
                         val sleepVm: com.qingji.app.ui.viewmodel.SleepViewModel =
                             androidx.lifecycle.viewmodel.compose.viewModel()
@@ -620,6 +664,7 @@ fun QingJiAppRoot(
                             scrollState = tabScrollStates.getValue(QingJiTab.Home),
                             vm = homeVm
                         )
+                      }
                     }
                     composable(QingJiTab.Progress.route) {
                         // 运动日记统一账本口径：训练场次由 trainingVm 提供
@@ -883,6 +928,9 @@ fun QingJiAppRoot(
                             }
                         )
                     ) { entry ->
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         val context = entry.arguments?.getString("context") ?: "首页"
                         AiChatScreen(
                             onBack = { navController.popBackStack() },
@@ -898,6 +946,7 @@ fun QingJiAppRoot(
                                 }
                             }
                         )
+                      }
                     }
                     // 阶段 I：长期记忆管理（查看/纠正/失效/删除/关类别）
                     composable(route = QingJiRoutes.AiMemory) {
@@ -1349,6 +1398,8 @@ fun QingJiAppRoot(
                             onOpenGoals = { navController.navigate(QingJiRoutes.SelfDisciplineGoals) }
                         )
                     }
+                }
+                }
                 }
             }
         }

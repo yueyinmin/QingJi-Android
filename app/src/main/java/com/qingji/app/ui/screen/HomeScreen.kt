@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -187,8 +188,12 @@ fun HomeScreen(
 
     // 人格主角层（2026-12-21 mulin 定 A 版）：平时数据版，顶部手柄/下拉拉出，
     // 上滑/点手柄/返回收起。fraction 0=收起 1=展开，跟手拖动与动画共用。
-    val personaFraction = remember { androidx.compose.animation.core.Animatable(0f) }
-    var personaExpanded by remember { mutableStateOf(false) }
+    // 展开状态要跨导航保存：点头像进 AI 页再返回，人格层还在展开位，
+    // 共享元素 morph 才有落点；不保存的话返回时层已收起、头像无处落。
+    var personaExpanded by rememberSaveable { mutableStateOf(false) }
+    val personaFraction = remember {
+        androidx.compose.animation.core.Animatable(if (personaExpanded) 1f else 0f)
+    }
     val personaScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val personaLayerPx = with(density) {
