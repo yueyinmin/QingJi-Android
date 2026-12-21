@@ -11,11 +11,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.prefs.QingJiSettings
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -104,15 +102,9 @@ fun QingJiTheme(
         QingJiThemeState.applyAccent(accentKey)
     }
 
-    // 状态栏图标随明暗切换：深色页面用浅色图标，浅色页面用深色图标。
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
-            androidx.core.view.WindowCompat.getInsetsController(window, view)
-                .isAppearanceLightStatusBars = !dark
-        }
-    }
+    // 状态栏/导航栏图标深浅只在 MainActivity 一处定（跟壁纸条带亮度，
+    // 没壁纸回主题口径）。这里原有一份只按主题的 SideEffect，每次重组
+    // 都把 MainActivity 的壁纸结论（和木鱼黑底的浅图标）盖回去，已删。
 
     // ---------- 自定义字体（v3.1）----------
     // 用户在「主题与显示」里导入的 ttf/otf 会存成私有文件路径，

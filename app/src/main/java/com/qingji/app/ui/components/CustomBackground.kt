@@ -89,20 +89,27 @@ fun CustomBackgroundLayer(settings: QingJiSettings, dark: Boolean) {
     } else {
         Color(0xFFF7FAF8).copy(alpha = maskPct / 100f)
     }
-    // 顶部文字区亮度采样：日期/周条/一句话直接压在图上，
-    // 深浅字按采样结果选，花壁纸再给局部蒙版（见 BackgroundContrast）。
+    // 亮度采样：日期/周条/一句话与状态栏/导航栏图标都直接压在图上，
+    // 深浅按采样结果选，花壁纸再给局部蒙版（见 BackgroundContrast）。
     val configuration = LocalConfiguration.current
     val screenAspect = configuration.screenWidthDp.toFloat() /
         configuration.screenHeightDp.toFloat().coerceAtLeast(1f)
     LaunchedEffect(fileName, dark, maskPct, screenAspect) {
         if (fileName.isBlank()) {
-            QingJiThemeState.applyBackgroundTopContrast(null, 0f)
+            QingJiThemeState.applyBackgroundContrast(null, 0f, null, null)
         } else {
-            val decision = withContext(Dispatchers.IO) {
-                sampleTopContrast(context, fileName, dark, maskPct, screenAspect)
+            val sampled = withContext(Dispatchers.IO) {
+                sampleBackgroundContrast(context, fileName, dark, maskPct, screenAspect)
             }
-            if (decision != null) {
-                QingJiThemeState.applyBackgroundTopContrast(decision.darkText, decision.scrimAlpha)
+            if (sampled != null) {
+                QingJiThemeState.applyBackgroundContrast(
+                    sampled.top.darkText, sampled.top.scrimAlpha,
+                    sampled.statusBarDarkText, sampled.navBarDarkText
+                )
+            } else {
+                // 图文件缺失/损坏时背景层实际只剩页面底色+蒙版，
+                // 文字与系统栏图标都回主题口径，不留上一张图的旧结论。
+                QingJiThemeState.applyBackgroundContrast(null, 0f, null, null)
             }
         }
     }
@@ -165,19 +172,28 @@ private fun BackgroundImage(fileName: String, alpha: Float, scale: Float) {
 }
 
 
+private data class SampledBackgroundContrast(
+    /** 顶部文字区（上 34%）决策：日期/周条/一句话深浅字 + 局部蒙版 */
+    val top: BackgroundContrast.Decision,
+    /** 状态栏条带（最上 5%）是否偏亮到该用深图标 */
+    val statusBarDarkText: Boolean,
+    /** 导航栏条带（最下 5%）是否偏亮到该用深图标 */
+    val navBarDarkText: Boolean
+)
+
 /**
- * 采样背景图顶部文字区（屏幕上 34%）的亮度分布。
- * 按 ContentScale.Crop 的裁切关系把屏幕顶部映射回原图区域，
- * 再叠加用户蒙版（浅色近白/深色黑）合成后算相对亮度；
- * 只解码小图网格采样，不常驻大图。失败返回 null 保持上一结果。
+ * 一次解码采样三处亮度分布：顶部文字区（上 34%）、状态栏条带（最上 5%）、
+ * 导航栏条带（最下 5%）。按 ContentScale.Crop 的裁切关系把屏幕区域映射回
+ * 原图，再叠加用户蒙版（浅色近白/深色黑）合成后算相对亮度；
+ * 只解码小图网格采样，不常驻大图。失败返回 null，调用方回主题口径。
  */
-private fun sampleTopContrast(
+private fun sampleBackgroundContrast(
     context: android.content.Context,
     fileName: String,
     dark: Boolean,
     maskPct: Int,
     screenAspect: Float
-): BackgroundContrast.Decision? {
+): SampledBackgroundContrast? {
     val file = backgroundFile(context, fileName) ?: return null
     return runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -210,27 +226,37 @@ private fun sampleTopContrast(
         val maskR = if (dark) 0f else 0xF7 / 255f
         val maskG = if (dark) 0f else 0xFA / 255f
         val maskB = if (dark) 0f else 0xF8 / 255f
-        val luminances = ArrayList<Float>(24 * 10)
         val cols = 24
-        val rows = 10
-        for (row in 0 until rows) {
-            // 屏幕上 34% 区域均匀取行
-            val y = (offsetY + visibleH * 0.34f * (row + 0.5f) / rows).toInt()
-                .coerceIn(0, bitmap.height - 1)
-            for (col in 0 until cols) {
-                val x = (offsetX + visibleW * (col + 0.5f) / cols).toInt()
-                    .coerceIn(0, bitmap.width - 1)
-                val px = bitmap.getPixel(x, y)
-                fun blend(channel: Int, mask: Float): Float =
-                    (channel / 255f) * (1f - maskAlpha) + mask * maskAlpha
-                luminances += BackgroundContrast.relativeLuminance(
-                    blend(android.graphics.Color.red(px), maskR),
-                    blend(android.graphics.Color.green(px), maskG),
-                    blend(android.graphics.Color.blue(px), maskB)
-                )
+        // 采样屏幕纵向 [startFrac, endFrac) 区域的亮度分布（已合成蒙版）。
+        fun collect(startFrac: Float, endFrac: Float, rows: Int): List<Float> {
+            val luminances = ArrayList<Float>(cols * rows)
+            for (row in 0 until rows) {
+                val frac = startFrac + (endFrac - startFrac) * (row + 0.5f) / rows
+                val y = (offsetY + visibleH * frac).toInt()
+                    .coerceIn(0, bitmap.height - 1)
+                for (col in 0 until cols) {
+                    val x = (offsetX + visibleW * (col + 0.5f) / cols).toInt()
+                        .coerceIn(0, bitmap.width - 1)
+                    val px = bitmap.getPixel(x, y)
+                    fun blend(channel: Int, mask: Float): Float =
+                        (channel / 255f) * (1f - maskAlpha) + mask * maskAlpha
+                    luminances += BackgroundContrast.relativeLuminance(
+                        blend(android.graphics.Color.red(px), maskR),
+                        blend(android.graphics.Color.green(px), maskG),
+                        blend(android.graphics.Color.blue(px), maskB)
+                    )
+                }
             }
+            return luminances
         }
+        val sampled = SampledBackgroundContrast(
+            top = BackgroundContrast.decide(collect(0f, 0.34f, 10)),
+            // 系统栏图标没有局部蒙版兜底，只取条带决策的深浅一边
+            // （decide 已按最不利百分位比 WCAG 对比度选边）。
+            statusBarDarkText = BackgroundContrast.decide(collect(0f, 0.05f, 4)).darkText,
+            navBarDarkText = BackgroundContrast.decide(collect(0.95f, 1f, 4)).darkText
+        )
         bitmap.recycle()
-        BackgroundContrast.decide(luminances)
+        sampled
     }.getOrNull()
 }

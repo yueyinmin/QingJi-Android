@@ -69,9 +69,27 @@ object QingJiThemeState {
     var backgroundTopScrimAlpha: Float by mutableStateOf(0f)
         private set
 
-    fun applyBackgroundTopContrast(darkText: Boolean?, scrimAlpha: Float) {
-        backgroundTopDarkText = darkText
-        backgroundTopScrimAlpha = scrimAlpha.coerceIn(0f, 0.38f)
+    /**
+     * 状态栏条带（屏幕最上约 5%）与导航栏条带（最下约 5%）的采样决策，
+     * 语义同 [backgroundTopDarkText]，由 MainActivity 驱动系统栏图标深浅
+     * （见 BackgroundContrast.darkIconsFor）。单独采条带而不是复用顶部
+     * 34% 的结论：图上暗下亮（或反过来）时状态栏背后和日期背后不是一回事。
+     */
+    var backgroundStatusBarDarkText: Boolean? by mutableStateOf(null)
+        private set
+    var backgroundNavBarDarkText: Boolean? by mutableStateOf(null)
+        private set
+
+    fun applyBackgroundContrast(
+        topDarkText: Boolean?,
+        topScrimAlpha: Float,
+        statusBarDarkText: Boolean?,
+        navBarDarkText: Boolean?
+    ) {
+        backgroundTopDarkText = topDarkText
+        backgroundTopScrimAlpha = topScrimAlpha.coerceIn(0f, 0.38f)
+        backgroundStatusBarDarkText = statusBarDarkText
+        backgroundNavBarDarkText = navBarDarkText
     }
 }
 

@@ -111,16 +111,29 @@ class MainActivity : FragmentActivity() {
                     androidx.compose.foundation.layout.Box(
                         modifier = androidx.compose.ui.Modifier.fillMaxSize()
                     ) {
-                // QJ-DESIGN-SYSTEM-V1：系统栏图标色跟随轻记当前主题。
-                val darkIcons = when (settings.themeMode.lowercase()) {
-                    "dark" -> false
-                    "light" -> true
-                    else -> !androidx.compose.foundation.isSystemInDarkTheme()
+                // 系统栏图标深浅：设了自定义壁纸时跟壁纸条带亮度走
+                // （暗壁纸浅图标、亮壁纸深图标，采样见 CustomBackgroundLayer），
+                // 没设壁纸回主题口径（夜间纯黑浅图标）。原先只按主题定，
+                // 浅色主题配暗壁纸时深色图标压暗图看不清（2026-12-21 mulin）。
+                // 导航栏：悬浮底栏悬在导航区上方、条带背后是壁纸，同口径；
+                // 经典底栏的 Surface 通栏盖住导航区，背后是主题功能层，
+                // 保持主题口径，不然浅图标会压在浅色底栏面上看不见。
+                // 木鱼页黑底在自己 DisposableEffect 里强制浅图标、离页恢复，
+                // 这里 key 不变时不重跑，不会跟它打架。
+                val statusDarkIcons = com.qingji.app.ui.theme.BackgroundContrast.darkIconsFor(
+                    com.qingji.app.ui.theme.QingJiThemeState.backgroundStatusBarDarkText, bgDark
+                )
+                val navDarkIcons = if (settings.floatingBottomBar) {
+                    com.qingji.app.ui.theme.BackgroundContrast.darkIconsFor(
+                        com.qingji.app.ui.theme.QingJiThemeState.backgroundNavBarDarkText, bgDark
+                    )
+                } else {
+                    !bgDark
                 }
-                LaunchedEffect(darkIcons) {
+                LaunchedEffect(statusDarkIcons, navDarkIcons) {
                     val controller = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = darkIcons
-                    controller.isAppearanceLightNavigationBars = darkIcons
+                    controller.isAppearanceLightStatusBars = statusDarkIcons
+                    controller.isAppearanceLightNavigationBars = navDarkIcons
                 }
 
                 // Debug-only 主题画廊：正式版 BuildConfig.DEBUG=false，用户看不到任何入口。

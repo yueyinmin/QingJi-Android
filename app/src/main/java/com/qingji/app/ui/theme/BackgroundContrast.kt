@@ -64,4 +64,17 @@ object BackgroundContrast {
         }
         return Decision(darkText = darkText, contrast = best, scrimAlpha = scrim)
     }
+
+    /**
+     * 系统栏图标深浅（2026-12-21 mulin：暗壁纸上状态栏图标是深色看不清）。
+     * 根因：图标色原只按浅/深主题定，没跟自定义壁纸亮度——浅色主题配
+     * 暗壁纸时状态栏背后是暗图、图标却是深色。现与顶部文字同一采样口径：
+     * [wallpaperDarkText] 为状态栏/导航栏所在条带采样决策（true=条带偏亮
+     * 用深图标，false=偏暗用浅图标）；null=没设壁纸（或图读不出），
+     * 回主题口径：浅色主题深图标、深色（夜间纯黑）浅图标。
+     * 返回值直接赋 isAppearanceLightStatusBars/isAppearanceLightNavigationBars
+     * （true=浅色栏底配深图标）。
+     */
+    fun darkIconsFor(wallpaperDarkText: Boolean?, themeDark: Boolean): Boolean =
+        wallpaperDarkText ?: !themeDark
 }
