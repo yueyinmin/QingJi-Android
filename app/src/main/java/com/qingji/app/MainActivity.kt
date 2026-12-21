@@ -185,6 +185,10 @@ class MainActivity : FragmentActivity() {
                                     pendingUpdates = emptyList()
                                 }
                             )
+                        } else {
+                            // 应用内更新自动检查：每天最多一次，有新版才弹窗；
+                            // 升级说明没看完时不叠弹窗，先看完说明下次再查。
+                            com.qingji.app.ui.components.AppUpdateAutoHost()
                         }
                     }
                 }

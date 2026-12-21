@@ -232,11 +232,28 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
 
     // ---------- 版本与更新（v1.4.2：原独立「版本信息」入口并入这里） ----------
     GroupHeader(s("版本与更新"))
+    var updateTrigger by remember { mutableStateOf(0) }
+    val updateStore = remember { com.qingji.app.data.update.AppUpdateStore(context) }
+    var autoCheck by remember { mutableStateOf(updateStore.autoCheck) }
     AboutMenuCard(
         listOf(
+            AboutMenuItem(s("检查更新"), s("有新版弹窗下载，校验后系统确认安装"), Icons.Filled.Info, IconTones.Green, onClick = { updateTrigger += 1 }),
+            AboutMenuItem(
+                s("自动检查更新"),
+                if (autoCheck) s("已开启 · 每天最多查一次") else s("已关闭 · 只手动检查"),
+                Icons.Filled.Info, IconTones.Gray,
+                onClick = {
+                    autoCheck = !autoCheck
+                    updateStore.autoCheck = autoCheck
+                }
+            ),
             AboutMenuItem(s("版本信息"), s("版本号、构建号、技术信息"), Icons.Filled.Info, IconTones.Gray, onClick = { onOpen(AboutPage.VERSION) }),
             AboutMenuItem(s("更新记录"), null, Icons.Outlined.History, IconTones.Blue, onClick = { onOpen(AboutPage.CHANGELOG) })
         )
+    )
+    com.qingji.app.ui.components.AppUpdateManualHost(
+        trigger = updateTrigger,
+        onConsumed = { updateTrigger = 0 }
     )
 
     Spacer(Modifier.height(20.dp))
@@ -402,8 +419,8 @@ private fun VersionContent() {
     }
     Spacer(Modifier.height(8.dp))
     Text(
-        text = s("轻记没有服务器、没有账号，也不做云端更新检查。") +
-            s("如需更新，请到项目的 GitHub 发布页查看；App 内不会显示未经检查的「已是最新」提示。"),
+        text = s("轻记没有服务器、没有账号。更新检查只读 GitHub 公开版本清单，不上传你的数据；") +
+            s("下载的安装包会校验签名与哈希，再由系统安装器确认安装。自动检查可在关于页关闭。"),
         fontSize = 12.sp,
         color = TextSecondary,
         lineHeight = 17.sp,

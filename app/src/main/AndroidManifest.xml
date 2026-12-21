@@ -3,6 +3,12 @@
 
     <!-- M1 文字识别要直连用户自己配置的 AI 服务商；不配 Key 时完全不联网 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 应用内更新：判断 WiFi / 移动流量，下载前给流量提示；只读网络类型，不上传数据 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 应用内更新：下载校验通过后调系统安装器。安卓 8+ 还需用户在系统设置里
+         按应用开启「安装未知应用」，轻记只引导、不静默安装。酷安等渠道包若
+         政策不允许自更新，发渠道包时移除此权限并关自动检查（见 AGENTS 规范）。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 录音权限审计（2026-12-16）：应用内 SpeechRecognizer.startListening 必须有 RECORD_AUDIO，
          系统语音界面 Intent 不需要但国产 ROM 常拉不起来、是兜底不是主路径。删声明会让语音记录/AI管家
          应用内识别直接失败，故保留；只在用户点录音并确认用途后按需申请，不授权可手打。

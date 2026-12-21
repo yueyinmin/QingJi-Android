@@ -11,4 +11,6 @@
     <cache-path name="camera_cache" path="images/" />
     <external-files-path name="backup" path="backup/" />
     <cache-path name="backup_export" path="backup_export/" />
+    <!-- cache/updates：应用内更新下载的 APK，只授权系统安装器读这一个文件 -->
+    <cache-path name="app_updates" path="updates/" />
 </paths>
