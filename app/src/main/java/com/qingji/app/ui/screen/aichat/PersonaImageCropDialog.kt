@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.domain.ai.persona.PersonaImageCrop
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -156,7 +157,7 @@ fun PersonaImageCropDialog(
                         cropToJpeg(source, viewportPx, transform)
                     }.onSuccess { bytes ->
                         if (bytes.isEmpty()) {
-                            error = s("裁切失败，换一张图片试试")
+                            error = sNow("裁切失败，换一张图片试试")
                         } else {
                             onConfirm(bytes)
                         }
@@ -164,7 +165,7 @@ fun PersonaImageCropDialog(
                         com.qingji.app.util.AppErrorLog.record(
                             "AI管家/人物图片裁切", e.message, e
                         )
-                        error = s("裁切失败，换一张图片试试")
+                        error = sNow("裁切失败，换一张图片试试")
                     }
                 }
             ) { Text(s("用这张")) }
