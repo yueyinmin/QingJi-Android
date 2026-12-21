@@ -7,8 +7,8 @@ import java.io.File
 
 /**
  * 首页重排第一版回归（2026-12-21 mulin 定，分支 feat/home-persona-hero）：
- * 人格主角居中、日期小字右上角（周条原形态不居中改造）、
- * 连续天数进今日剩余、去口号行、悬浮列在主角区右侧不挡水杯。
+ * 人格主角与 AI 页同一 PersonaHeader、日期无底色小字左上角（周条原形态）、
+ * 连续天数进今日剩余、去口号行、悬浮列右下原位与其它页一致。
  * 沿用项目静态源码断言惯例，真机观感由人工验收覆盖。
  */
 class HomeReplanLayoutTest {
@@ -31,7 +31,7 @@ class HomeReplanLayoutTest {
     }
 
     @Test
-    fun `日期小字右上角 周条原形态在主角区下方`() {
+    fun `日期无底色小字左上角 周条原形态在主角区下方`() {
         // 日期 22sp 大字退役，小胶囊 14sp；顶部行先日期、后主角、再周条
         assertFalse(home.contains("fontSize = 22.sp"))
         assertTrue(home.contains("monthDayLabel(state.date)"))
@@ -44,17 +44,21 @@ class HomeReplanLayoutTest {
     }
 
     @Test
-    fun `主角区去口号 头像居中`() {
+    fun `主角区去口号 头像与AI页同一组件`() {
         assertFalse(hero.contains("本地记录 · AI 只出候选卡"))
         assertTrue(hero.contains("Alignment.CenterHorizontally"))
         assertTrue(hero.contains("homePersonaLine(state, isToday)"))
+        // 复用 AI 页 PersonaHeader（92dp + 白胶囊压下半部），不自绘头像胶囊
+        assertTrue(hero.contains("PersonaHeader("))
+        assertFalse(hero.contains("PersonaAvatar("))
+        assertFalse(hero.contains("QingJiGreenLight"))
     }
 
     @Test
-    fun `悬浮列主角区右侧紧凑排不挡水杯`() {
-        assertTrue(home.contains("compact = true"))
-        assertTrue(home.contains("maxColumnHeightDp = 176"))
-        assertTrue(home.contains(".align(Alignment.TopEnd)"))
-        assertFalse(home.contains(".align(Alignment.BottomEnd)"))
+    fun `悬浮列右下原位与其它页一致`() {
+        assertFalse(home.contains("compact = true"))
+        assertFalse(home.contains("maxColumnHeightDp = 176"))
+        assertTrue(home.contains(".align(Alignment.BottomEnd)"))
+        assertTrue(home.contains(".padding(end = 16.dp, bottom = 20.dp)"))
     }
 }

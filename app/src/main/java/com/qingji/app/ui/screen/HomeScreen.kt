@@ -266,16 +266,39 @@ fun HomeScreen(
         ) {
         Spacer(Modifier.height(8.dp))
 
-        // ---------- 顶部行：日期小字右上角（2026-12-21 首页重排第一版） ----------
-        // mulin 定：日期缩小放右上角，不改变周条形态；连续天数挪进今日剩余卡，
-        // 顶部只留小日期（点开月历）和历史日期时的「回到今天」（左上）。
+        // ---------- 顶部行：日期小字左上角、无底色（2026-12-21 mulin 截图修正） ----------
+        // 日期胶囊绿底太丑：去掉底色只留小字放左上角；不改变周条形态，
+        // 连续天数在今日剩余卡；历史日期时「回到今天」跟在日期后面。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 小日期：14sp 无底色，整行可点开月历（可跨年选）
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .pressable { showDatePicker = true }
+                    .padding(end = 6.dp, top = 8.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = s("选择日期"),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             if (state.date != today) {
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = s("回到今天"),
                     fontSize = 12.sp,
@@ -290,30 +313,6 @@ fun HomeScreen(
                 )
             }
             Spacer(Modifier.weight(1f))
-            // 小日期胶囊：字号从 22sp 收到 14sp，整颗可点开月历（可跨年选）
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(QingJiGreenLight)
-                    .pressable { showDatePicker = true }
-                    .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
-            ) {
-                Text(
-                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = QingJiGreenDark,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = s("选择日期"),
-                    tint = QingJiGreenDark,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
         }
 
         Spacer(Modifier.height(4.dp))
@@ -512,13 +511,11 @@ fun HomeScreen(
                 onStartTraining = onStartTraining,
                 onMood = onOpenMood,
                 scrolling = scrollState.isScrollInProgress,
-                // 首页重排第一版：悬浮列在主角区右侧背景空区紧凑竖排，
-                // 到周条上方停，不再压水杯卡和餐卡；进展/日记仍是右下原样。
-                compact = true,
-                maxColumnHeightDp = 176,
+                // 与进展/日记页完全一致：右下原位、原尺寸（2026-12-21 mulin 截图修正，
+                // 不再移到主角区右侧紧凑排）。悬浮底栏避让由组件内部 bottomGap 处理。
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 16.dp, top = 56.dp)
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 20.dp)
             )
         }
     }

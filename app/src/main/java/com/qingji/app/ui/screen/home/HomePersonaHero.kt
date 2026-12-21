@@ -1,15 +1,10 @@
 package com.qingji.app.ui.screen.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,8 +12,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,11 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.prefs.PersonaPrefs
 import com.qingji.app.domain.ai.persona.PersonaRegistry
+import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.screen.aichat.PersonaAvatar
-import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.HomeUiState
@@ -38,7 +29,8 @@ import kotlin.math.roundToInt
 
 /**
  * 差异化 A 版（分支实验，2026-12-21 首页重排第一版）：人格管家做首页主角。
- * 头像居中 + 名字胶囊 + 一句真实数据的话；日期小字在右上角（HomeScreen 顶部行），
+ * 头像与 AI 页同一 PersonaHeader（大小/位置/胶囊压下半部一致）+ 一句真实数据的话；
+ * 日期无底色小字在左上角（HomeScreen 顶部行），
  * 周条保留原形态在主角区下方，连续天数进今日剩余卡。
  * 一句话只用本地真实记录拼，不调 AI、不编数据；点整块进 AI 管家，
  * 所以悬浮快捷默认不再重复放 AI 一颗。首页不挂口号行。
@@ -65,25 +57,17 @@ fun HomePersonaHero(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        PersonaAvatar(
-            imageKey = persona.imageKey,
-            imagePath = persona.imagePath,
-            breathing = true,
-            modifier = Modifier
-                .size(84.dp)
-                .shadow(10.dp, CircleShape)
-                .border(3.dp, CardWhite.copy(alpha = 0.95f), CircleShape)
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "${persona.name} · ${persona.label}",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = QingJiGreenDark,
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(QingJiGreenLight)
-                .padding(horizontal = 12.dp, vertical = 5.dp)
+        // 与 AI 页完全同一组件：92dp 头像居中、白胶囊压下半部只显姓名，
+        // 不再自绘 84dp 头像 + 绿胶囊在下方（2026-12-21 mulin 截图要求一致）。
+        PersonaHeader(
+            persona = PersonaSnapshot(
+                personaId = persona.id,
+                name = persona.name,
+                label = persona.label,
+                imageKey = persona.imageKey,
+                imagePath = persona.imagePath
+            ),
+            onClick = onOpenAiChat
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -92,8 +76,7 @@ fun HomePersonaHero(
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
             textAlign = TextAlign.Center,
-            // 右侧悬浮快捷列占右上空区，一句话左右留边不钻到按钮底下
-            modifier = Modifier.padding(horizontal = 52.dp)
+            modifier = Modifier.padding(horizontal = 16.dp)
         )
     }
 }
