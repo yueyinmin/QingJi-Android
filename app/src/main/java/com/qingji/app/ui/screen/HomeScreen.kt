@@ -214,8 +214,9 @@ fun HomeScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
-        // 花壁纸局部蒙版：采样对比度不够时顶部叠渐变（深字白蒙版/浅字黑蒙版），
-        // 向下淡出不糊整图；对比度够或没设背景图时 alpha=0 不画。
+        // 花壁纸局部蒙版：采样对比度不够时顶部叠纯色半透明面板
+        // （深字白蒙版/浅字黑蒙版，底部圆角收边；不用渐变，守全页无渐变规矩）；
+        // 对比度够或没设背景图时 alpha=0 不画，不糊整图。
         val topScrimAlpha = QingJiThemeState.backgroundTopScrimAlpha
         if (topScrimAlpha > 0f) {
             val scrimBase = if (QingJiThemeState.backgroundTopDarkText == true) {
@@ -227,14 +228,9 @@ fun HomeScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(340.dp)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            0f to scrimBase.copy(alpha = topScrimAlpha),
-                            0.65f to scrimBase.copy(alpha = topScrimAlpha * 0.55f),
-                            1f to scrimBase.copy(alpha = 0f)
-                        )
-                    )
+                    .height(300.dp)
+                    .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                    .background(scrimBase.copy(alpha = topScrimAlpha * 0.8f))
             )
         }
         // 页面不画顶部渐变（2026-12-20 mulin：所有页面渐变去掉）：
