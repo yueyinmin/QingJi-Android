@@ -82,16 +82,18 @@ fun WeeklySummaryCard(
 
 @Composable
 private fun SummaryStat(label: String, value: String, unit: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
             text = value,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = QingJiGreen,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
-        Text(text = "$label ($unit)", fontSize = 10.sp, color = TextSecondary,
+        Text(text = "$label ($unit)", fontSize = 10.sp, color = TextSecondary, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth(),
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
