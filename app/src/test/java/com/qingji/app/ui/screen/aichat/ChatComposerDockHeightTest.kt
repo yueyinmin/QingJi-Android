@@ -71,9 +71,14 @@ class ChatComposerDockHeightTest {
         val topBar = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/AiChatTopBar.kt"
         )
-        assertTrue(topBar.contains("BlendMode.DstIn"))
-        assertTrue(topBar.contains("CompositingStrategy.Offscreen"))
-        assertTrue(topBar.contains("Color.Transparent"))
+        // 2026-12-21 起淡出实现收进共用 ScrollEdgeFade（DstIn + 离屏层），
+        // AI 页只传顶部 56dp 与底部强度，不再自画一份。
+        assertTrue(topBar.contains("qingJiScrollEdgeFade("))
+        val fade = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/components/ScrollEdgeFade.kt"
+        )
+        assertTrue(fade.contains("BlendMode.DstIn"))
+        assertTrue(fade.contains("CompositingStrategy.Offscreen"))
         assertTrue("顶部不许再画页面底色白块", !topBar.contains("import com.qingji.app.ui.theme.PageBackground"))
         val design = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/aichat/ChatDesign.kt"
