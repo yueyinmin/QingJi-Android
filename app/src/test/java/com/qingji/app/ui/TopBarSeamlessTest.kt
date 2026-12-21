@@ -29,11 +29,12 @@ class TopBarSeamlessTest {
     fun `PageTopBar 背景与页面同色而非卡片色`() {
         val body = widgets.substring(
             widgets.indexOf("fun PageTopBar("),
-            widgets.indexOf("fun PageTopBar(") + 1200
+            widgets.indexOf("fun PageTopBar(") + 2000
         )
-        // 语义断言：只要顶栏引用页面背景 token 即可，不锁死某个 Compose API 写法。
-        val usesPageBackground = body.contains("ScreenBackground") || body.contains("PageBackground")
-        assertTrue("顶栏必须使用页面背景 token 与状态栏/内容区连续", usesPageBackground)
+        // 2026-12-21 mulin：仿 AI 页顶部，无白色遮罩整行、圆钮浮背景。
+        // 顶栏本身不铺任何整行底色（背景图连续透上来），按钮走功能层圆钮。
+        assertTrue("顶栏按钮必须用功能层圆钮浮在背景上", body.contains("SurfaceFloating"))
+        assertTrue("顶栏返回必须是圆钮", body.contains("CircleShape"))
         assertFalse(
             "顶栏不能再用卡片色背景，否则深色下夹一条灰带",
             body.contains(".background(CardWhite)") || body.contains("background(CardWhite")
