@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.exerciseDisplayName
 import com.qingji.app.ui.i18n.exerciseNameMatches
@@ -251,7 +254,7 @@ fun CustomPlanEditor(
             }
             .sortedWith(compareBy({ !it.favorite }, { it.recentOrder }, { it.name }))
 
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+        QingJiLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
             items(filtered, key = { it.key }) { opt ->
                 val uuid = opt.exerciseUuid
                     ?: opt.presetId?.let { "${com.qingji.app.domain.AerobicLibrary.PRESET_UUID_PREFIX}$it" }
@@ -468,7 +471,7 @@ fun CustomPlanEditScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))

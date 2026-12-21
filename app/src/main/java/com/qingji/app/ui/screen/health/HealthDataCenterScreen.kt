@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.health
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,7 +107,7 @@ fun HealthDataCenterScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(16.dp)
         ) {
             // ---- 连接与同步状态 ----

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,7 +78,7 @@ fun NudgeScreen(
     ) {
         PageTopBar(title = s("管家提醒"), onBack = onBack)
 
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),

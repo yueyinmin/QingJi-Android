@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.qingji.app.ui.components.qingJiScrollEdgeFade
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.TextPrimary
@@ -43,21 +44,17 @@ import com.qingji.app.ui.theme.TextPrimary
  * DstIn 只保留目标已画内容与渐变的交集，必须配 Offscreen 离屏层，
  * 否则会把根层背景一起擦掉。淡出区间见 ChatDimens.topFadeStart/End。
  */
-fun Modifier.aiChatMessageTopFade(fontScale: Float): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val startY = ChatDimens.topFadeStart(fontScale).toPx()
-        val endY = ChatDimens.topFadeEnd(fontScale).toPx()
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black),
-                startY = startY,
-                endY = endY
-            ),
-            blendMode = BlendMode.DstIn
-        )
-    }
+fun Modifier.aiChatMessageTopFade(
+    fontScale: Float,
+    bottomStrength: () -> Float = { 0f }
+): Modifier = qingJiScrollEdgeFade(
+    topHeight = ChatDimens.topFadeEnd(fontScale),
+    bottomHeight = 44.dp
+) { _, _, _ ->
+    // 顶部恒淡（内容滚到头像后面），底部只在还能继续滚时淡，
+    // 贴底时最后一条完整露出在输入栏上方，不被淡掉。
+    1f to bottomStrength()
+}
 
 /**
  * 头像层上的左右圆钮：左上圆返回键（圆 + 后退号，像 Muse），

@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.components.QingJiSearchBar
@@ -108,7 +110,7 @@ fun AerobicLibraryScreen(
 
     Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("有氧动作库"), onBack = onBack)
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier.weight(1f).padding(horizontal = Dimens.ScreenPadding)
         ) {
             item { Spacer(Modifier.height(10.dp)) }

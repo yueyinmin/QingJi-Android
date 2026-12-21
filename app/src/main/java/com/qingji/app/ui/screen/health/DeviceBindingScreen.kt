@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.health
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +42,7 @@ import com.qingji.app.ui.i18n.s
 fun DeviceBindingScreen(onBack: () -> Unit, bound: Boolean = true) {
     Column(Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("设备绑定"), onBack = onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade().padding(16.dp)) {
             SectionCard {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Icon(

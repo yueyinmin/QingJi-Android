@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -251,7 +253,7 @@ fun OnboardingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .qingJiVerticalScrollWithEdgeFade()
                 ) {
                     when (step) {
                         STEP_WELCOME -> WelcomePage()

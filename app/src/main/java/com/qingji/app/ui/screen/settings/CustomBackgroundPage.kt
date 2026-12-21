@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.settings
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -132,7 +134,7 @@ internal fun CustomBackgroundPage(
             // 整页可滚：预览区固定高 412dp 加双滑杆、毛玻璃开关、双钮，
             // 小屏/大字档一屏放不下时底部被挤出屏看不见（mulin 截图
             // 点不到选图入口的另一半原因），滚动后全部完整可达。
-            .verticalScroll(rememberScrollState())
+            .qingJiVerticalScrollWithEdgeFade()
             .padding(horizontal = 20.dp)
     ) {
         Spacer(Modifier.height(14.dp))

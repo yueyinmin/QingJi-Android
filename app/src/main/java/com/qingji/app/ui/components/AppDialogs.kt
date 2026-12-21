@@ -177,7 +177,7 @@ fun AppBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = maxContentHeight)
-                        .verticalScroll(rememberScrollState())
+                        .qingJiVerticalScrollWithEdgeFade()
                 ) {
                     content()
                 }
@@ -293,7 +293,7 @@ fun AppTopSheet(
                             indication = null,
                             onClick = {}
                         )
-                        .verticalScroll(rememberScrollState())
+                        .qingJiVerticalScrollWithEdgeFade()
                         .padding(horizontal = 20.dp)
                         .padding(top = 14.dp, bottom = 14.dp)
                 ) {

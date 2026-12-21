@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -296,7 +298,7 @@ fun ImageRecordScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
@@ -752,7 +754,7 @@ fun ImageRecordScreen(
                                 .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                                 .background(CardWhite)
                                 .navigationBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp)
-                                .verticalScroll(rememberScrollState())
+                                .qingJiVerticalScrollWithEdgeFade()
                         ) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically) {

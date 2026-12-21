@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -133,7 +135,7 @@ fun AddRecordSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = 18.dp)
                 .padding(bottom = 12.dp)
         ) {

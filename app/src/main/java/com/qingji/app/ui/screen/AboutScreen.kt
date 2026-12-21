@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -145,7 +147,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 420.dp)
-                    .verticalScroll(remember(page) { ScrollState(0) })
+                    .qingJiVerticalScrollWithEdgeFade(remember(page) { ScrollState(0) })
             ) {
                 body()
             }
@@ -160,7 +162,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
                     .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 body()

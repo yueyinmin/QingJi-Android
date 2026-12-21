@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import com.qingji.app.ui.theme.QingJiChevronDown
 
 import androidx.compose.animation.core.animateFloat
@@ -310,7 +312,7 @@ fun HomeScreen(
                 // tabfix：状态栏内边距已由 Scaffold 统一提供，这里不能再加，
                 // 否则首页内容会比其它页面多沉一个状态栏高度、切页时又跳一次。
                 .nestedScroll(personaNestedScroll)
-                .verticalScroll(scrollState)
+                .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
         // ---------- 顶部区：平时数据版，日期左上 + 人格手柄居中 ----------

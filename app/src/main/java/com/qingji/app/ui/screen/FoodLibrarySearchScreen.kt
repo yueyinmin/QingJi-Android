@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -160,7 +163,7 @@ fun FoodLibrarySearchScreen(
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .qingJiVerticalScrollWithEdgeFade()
                         .padding(horizontal = Dimens.ScreenPadding)
                 ) {
                     Spacer(Modifier.height(16.dp))
@@ -193,7 +196,7 @@ fun FoodLibrarySearchScreen(
                 }
             }
             else -> {
-                LazyColumn(
+                QingJiLazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

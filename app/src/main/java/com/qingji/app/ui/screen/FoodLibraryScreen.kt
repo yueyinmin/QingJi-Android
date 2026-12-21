@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -356,7 +359,7 @@ fun FoodLibraryScreen(
                                         (effectiveSub == "" || it.subcategory == effectiveSub)
                                 }
                             }
-                            androidx.compose.foundation.lazy.LazyColumn(
+                            QingJiLazyColumn(
                                 state = homeListState,
                                 modifier = Modifier
                                     .weight(1f)
@@ -456,7 +459,7 @@ fun FoodLibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
                     .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 Spacer(Modifier.height(4.dp))
@@ -482,7 +485,7 @@ fun FoodLibraryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
                     .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 val favorites = (allFoods + userFoods)

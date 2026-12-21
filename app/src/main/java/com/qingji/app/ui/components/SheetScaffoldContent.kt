@@ -69,7 +69,7 @@ fun SheetScaffoldContent(
                 .fillMaxWidth()
                 // fill = false：内容不足时不硬撑满，内容超长时被限制在剩余高度内滚动
                 .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
         ) {
             content()
         }

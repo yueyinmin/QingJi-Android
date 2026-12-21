@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -194,7 +196,7 @@ fun CustomFoodLibraryScreen(
             } else if (matched.isEmpty()) {
                 HintBox(text = s("没有匹配「") + (query).toString() + s("」的自定义食物"))
             } else {
-                LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
+                QingJiLazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                     items(matched, key = { it.id }) { food ->
                         CustomFoodRow(
                             food = food,
@@ -250,7 +252,7 @@ fun CustomFoodLibraryScreen(
                 } else if (matchedGroups.isEmpty()) {
                     HintBox(text = s("没有匹配「") + (query).toString() + s("」的食物组"))
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
+                    QingJiLazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                         items(matchedGroups, key = { it.id }) { g ->
                             FoodGroupRow(
                                 group = g,
@@ -450,7 +452,7 @@ private fun GroupDetailView(
         if (members.isEmpty()) {
             HintBox(text = s("这个组还是空的。点上面按钮把自定义食物加进来。"))
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
+            QingJiLazyColumn(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding)) {
                 items(members, key = { it.id }) { food ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)

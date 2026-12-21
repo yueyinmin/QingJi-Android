@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 
@@ -207,7 +209,7 @@ fun TrainingActiveScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(pageScrollState)
+                .qingJiVerticalScrollWithEdgeFade(pageScrollState)
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(8.dp))

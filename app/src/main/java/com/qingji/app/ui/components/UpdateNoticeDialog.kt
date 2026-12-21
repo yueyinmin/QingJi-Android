@@ -63,7 +63,7 @@ fun UpdateNoticeDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 340.dp)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
             ) {
                 Text(com.qingji.app.ui.i18n.s("这次更新了这些："), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))

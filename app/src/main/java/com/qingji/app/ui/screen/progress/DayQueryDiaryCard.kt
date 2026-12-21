@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.progress
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,7 +157,7 @@ fun <T> DayQueryDiaryCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxListHeight)
-                    .verticalScroll(listScroll)
+                    .qingJiVerticalScrollWithEdgeFade(listScroll)
                     .animateContentSize()
             ) {
                 items.forEach { item ->

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.progress
 
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -297,7 +299,7 @@ fun ProgressCardManagerSheet(
             )
             Spacer(Modifier.height(12.dp))
 
-            LazyColumn(
+            QingJiLazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()

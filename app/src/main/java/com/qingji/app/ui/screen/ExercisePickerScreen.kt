@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
@@ -205,7 +207,7 @@ fun ExercisePickerScreen(
         }
 
         // ---------- 唯一滚动区：运动列表 ----------
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),

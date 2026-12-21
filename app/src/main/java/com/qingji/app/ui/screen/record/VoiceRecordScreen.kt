@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import com.qingji.app.domain.AppClock
 import android.Manifest
 import android.speech.SpeechRecognizer
@@ -292,7 +294,7 @@ fun VoiceRecordScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(18.dp))

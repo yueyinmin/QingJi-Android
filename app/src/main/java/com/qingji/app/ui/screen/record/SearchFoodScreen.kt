@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.record
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import android.widget.Toast
 import com.qingji.app.domain.AppClock
 import androidx.compose.foundation.background
@@ -105,7 +107,7 @@ fun SearchFoodScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
@@ -319,7 +321,7 @@ private fun OmniFoodDetailSection(detail: com.qingji.app.domain.OmniFoodDetail) 
             Column(
                 modifier = Modifier
                     .heightIn(max = 170.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .qingJiVerticalScrollWithEdgeFade(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 val total = detail.sample?.totalWeightG?.takeIf { it > 0 }

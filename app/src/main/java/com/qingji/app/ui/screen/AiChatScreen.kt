@@ -504,7 +504,7 @@ fun AiChatScreen(
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
             modifier = Modifier.fillMaxSize().zIndex(0f)
-                .aiChatMessageTopFade(density.fontScale),
+                .aiChatMessageTopFade(density.fontScale) { if (listState.canScrollForward) 1f else 0f },
             // 底部留白 = 输入区高度 + 键盘多出导航栏的部分 + 间距：
             // 键盘弹起时逐帧长高，最后一项（含快捷胶囊）能完整滚到
             // 输入栏上方，不被输入栏和键盘盖住。

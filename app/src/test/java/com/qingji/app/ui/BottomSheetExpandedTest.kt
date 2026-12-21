@@ -70,6 +70,6 @@ class BottomSheetExpandedTest {
         // 纠正口径：一屏放得下直接展开，超屏限高滚动而非撑满/藏下半截
         assertTrue(dialogs.contains("scrollableContent: Boolean = false"))
         assertTrue(dialogs.contains("heightIn(max = maxContentHeight)"))
-        assertTrue(dialogs.contains(".verticalScroll(rememberScrollState())"))
+        assertTrue(dialogs.contains(".qingJiVerticalScrollWithEdgeFade()"))
     }
 }

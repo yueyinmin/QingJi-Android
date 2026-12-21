@@ -72,7 +72,7 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("val visible = settings.quickActionVisibleIds"))
         assertTrue(fab.contains("if (visible.isEmpty()) return"))
         assertTrue(fab.contains(".filter { it.id in visible }"))
-        assertTrue(fab.contains("verticalScroll(rememberScrollState())"))
+        assertTrue(fab.contains("qingJiVerticalScrollWithEdgeFade()"))
         // 存显示的 id，没存过默认三颗；旧默认四颗存量迁移，用户自选不动
         assertTrue(settingsStore.contains("quick_action_visible"))
         assertTrue(settingsStore.contains("suspend fun setQuickActionVisible"))

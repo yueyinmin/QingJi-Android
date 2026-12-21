@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.repsUnit
@@ -134,7 +137,7 @@ fun TrainingPlanScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(10.dp))
@@ -642,7 +645,7 @@ fun TrainingPlanScreen(
                             (exerciseNameMatches(e.name, e.englishName, exerciseQuery) ||
                                 e.primaryMuscles.contains(exerciseQuery.trim(), ignoreCase = true))
                     }
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                    QingJiLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                         items(filteredLibrary, key = { it.uuid }) { e: ExerciseEntity ->
                             val checked = e.name in day.exerciseNames
                             // QJ 训练联动：已选动作显示并设置目标组/次/重量（默认 3组×10次×0kg）
@@ -744,7 +747,7 @@ fun PersonalBestScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))

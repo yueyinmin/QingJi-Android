@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 
@@ -113,7 +115,7 @@ fun CustomExerciseCreateSheet(
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxWidth().qingJiVerticalScrollWithEdgeFade()) {
             if (editing) {
                 Text(s("动作 UUID：") + initial?.uuid.orEmpty(), fontSize = 10.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))

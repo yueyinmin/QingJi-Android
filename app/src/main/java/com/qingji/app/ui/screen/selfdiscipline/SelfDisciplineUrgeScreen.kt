@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.selfdiscipline
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -139,7 +141,7 @@ fun SelfDisciplineRegretScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
@@ -383,7 +385,7 @@ private fun AddRegretSheet(
         // 整表按弹层可用高度展开，小屏才滚动。
         Column(
             modifier = Modifier.fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelfDisciplineContracts.REGRET_KIND_LABELS.forEach { (value, label) ->

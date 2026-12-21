@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.training
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -162,7 +164,7 @@ fun MoodDiaryContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
@@ -423,7 +425,7 @@ fun MoodDiaryContent(
             skipPartiallyExpanded = true,
             onDismiss = { detailDate = null }
         ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.qingJiVerticalScrollWithEdgeFade()) {
                 if (sameDay.isEmpty()) {
                     Text(s("这天还没写日记。"), fontSize = TextSizes.Body, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))

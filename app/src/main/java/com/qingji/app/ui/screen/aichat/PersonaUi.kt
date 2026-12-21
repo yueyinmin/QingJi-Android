@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import android.provider.Settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -260,7 +262,7 @@ fun PersonaPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 640.dp)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(bottom = 12.dp)
         ) {
             LazyRow(
@@ -482,7 +484,7 @@ fun CustomPersonaEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PersonaAvatar(

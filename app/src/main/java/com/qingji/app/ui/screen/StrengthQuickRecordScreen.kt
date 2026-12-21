@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.exerciseDisplayName
 
@@ -60,7 +62,7 @@ fun StrengthQuickRecordScreen(
 
     Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("补记 ") + displayName, onBack = onBack)
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

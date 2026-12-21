@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.ScrollState
@@ -137,7 +139,7 @@ fun MineScreen(
         modifier = modifier
             .fillMaxSize()
             .background(ScreenBackground)
-            .verticalScroll(scrollState)
+            .qingJiVerticalScrollWithEdgeFade(scrollState)
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(12.dp))

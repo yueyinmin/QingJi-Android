@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -287,7 +289,7 @@ fun AiConfigScreen(
         PageTopBar(title = sNow("AI 服务配置"), onBack = onBack)
 
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+            modifier = Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade().padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(14.dp))
             if (showGuide) {
