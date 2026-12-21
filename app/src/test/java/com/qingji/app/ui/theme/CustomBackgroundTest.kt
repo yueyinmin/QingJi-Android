@@ -129,6 +129,19 @@ class CustomBackgroundTest {
         assertTrue("预览切换时长对标视频约 550ms", page.contains("tween(550"))
         assertTrue("预览区比例对标视频", page.contains(".height(412.dp)") && page.contains(".width(164.dp)"))
         assertTrue("自定义背景页须有全局毛玻璃开关", page.contains("全局毛玻璃"))
+        // 双卡形态不动、点击语义（2026-12-21 mulin 定）：点上层卡
+        // 选图设壁纸，点下层露边卡先切到上层再点选图；选图目标
+        // 模式点卡时锁定 pickerDark，不看选图回来时的 tab。
+        assertTrue("上层卡点选图", page.contains("if (incoming)") &&
+            page.contains("pickerDark = dark"))
+        assertTrue("下层卡点切换", page.contains("darkTab = dark"))
+        assertTrue("选图目标锁定", page.contains("val dark = pickerDark"))
+        assertTrue("点卡提示在", page.contains("点卡片选图"))
+        // 整页可滚，滑杆/开关/移除更换双钮小屏完整可达，不被挤出屏。
+        assertTrue("背景页整页可滚", page.contains("verticalScroll(rememberScrollState())"))
+        // 按压 A 版：全页无裸 clickable 灰色方块，统一 pressable。
+        assertTrue("背景页无裸 clickable", !page.contains(".clickable"))
+        assertTrue("背景页走 pressable", page.contains(".pressable"))
         // 我的页使用情况灰块跟卡片透明度，不许写死不透明 PageBackground。
         val mine = source("com/qingji/app/ui/screen/MineScreen.kt")
         assertTrue("我的页灰块须走 SurfaceVariant", mine.contains("background(SurfaceVariant)"))

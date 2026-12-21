@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +21,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import com.qingji.app.ui.components.backgroundFile
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.ScreenBackground
+import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,9 @@ import kotlin.math.sin
  * 卡片错位叠在后面露出边，切换时两卡交叉飞换位）+ 蒙版透明度滑杆
  * + 卡片透明度滑杆 + 底部「移除图片 / 更换图片」双钮。
  * 滑杆只改当前 tab 那份，拖动预览实时跟，松手落盘。
+ * 双卡形态不动（2026-12-21 mulin 定）：点上层（当前）卡直接选图设
+ * 该模式壁纸；点下层露边卡先交叉飞换位切到上层，再点才选图，
+ * 不会误把图设到另一模式。整页可滚，滑杆/开关/双钮小屏也完整露。
  */
 @Composable
 internal fun CustomBackgroundPage(
@@ -78,6 +83,9 @@ internal fun CustomBackgroundPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var darkTab by remember { mutableStateOf(false) }
+    // 本次选图要设的模式，点卡/点更换时锁定，选图回来不看当前 tab，
+    // 防止动画或切 tab 让图设到另一模式。
+    var pickerDark by remember { mutableStateOf(false) }
 
     val fileName = if (darkTab) settings.backgroundDarkFile else settings.backgroundLightFile
     val maskPct = if (darkTab) settings.backgroundMaskDark else settings.backgroundMaskLight
@@ -90,7 +98,7 @@ internal fun CustomBackgroundPage(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val dark = darkTab
+            val dark = pickerDark
             val oldName = if (dark) settings.backgroundDarkFile else settings.backgroundLightFile
             scope.launch {
                 val saved = com.qingji.app.data.remote.ImageRecorder.saveCompressed(
@@ -121,6 +129,10 @@ internal fun CustomBackgroundPage(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
+            // 整页可滚：预览区固定高 412dp 加双滑杆、毛玻璃开关、双钮，
+            // 小屏/大字档一屏放不下时底部被挤出屏看不见（mulin 截图
+            // 点不到选图入口的另一半原因），滚动后全部完整可达。
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
     ) {
         Spacer(Modifier.height(14.dp))
@@ -130,7 +142,7 @@ internal fun CustomBackgroundPage(
             tint = TextPrimary,
             modifier = Modifier
                 .size(28.dp)
-                .clickable { onBack() }
+                .pressable { onBack() }
                 .padding(2.dp)
         )
         Spacer(Modifier.height(22.dp))
@@ -155,7 +167,7 @@ internal fun CustomBackgroundPage(
                         fontSize = 15.sp,
                         color = if (darkTab == dark) TextPrimary else TextSecondary,
                         modifier = Modifier
-                            .clickable { darkTab = dark }
+                            .pressable { darkTab = dark }
                             .padding(vertical = 8.dp)
                     )
                 }
@@ -225,11 +237,27 @@ internal fun CustomBackgroundPage(
                             scaleX = cardScale
                             scaleY = cardScale
                         }
-                        .clickable { darkTab = dark }
+                        // 点上层卡选图设壁纸；点下层露边卡只切到上层
+                        // （交叉飞换位动画照旧），切完再点才选图。
+                        .pressable {
+                            if (incoming) {
+                                pickerDark = dark
+                                picker.launch("image/*")
+                            } else {
+                                darkTab = dark
+                            }
+                        }
                 )
             }
         }
 
+        Text(
+            text = s("点卡片选图，点后面那张切换浅色/深色"),
+            fontSize = 12.sp,
+            color = TextSecondary,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(10.dp))
         BackgroundOpacitySlider(
             label = s("蒙版透明度"),
             value = maskDraft,
@@ -267,7 +295,7 @@ internal fun CustomBackgroundPage(
                         if (hasImage) QingJiGreen else TextSecondary.copy(alpha = 0.4f),
                         RoundedCornerShape(999.dp)
                     )
-                    .clickable(enabled = hasImage) {
+                    .pressable(enabled = hasImage) {
                         val old = backgroundFile(context, fileName)
                         onSetBackground(darkTab, "")
                         scope.launch(Dispatchers.IO) { runCatching { old?.delete() } }
@@ -286,7 +314,10 @@ internal fun CustomBackgroundPage(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(QingJiGreen)
-                    .clickable { picker.launch("image/*") }
+                    .pressable {
+                        pickerDark = darkTab
+                        picker.launch("image/*")
+                    }
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -300,7 +331,8 @@ internal fun CustomBackgroundPage(
             color = TextSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
-        Spacer(Modifier.weight(1f))
+        // 可滚 Column 里不能用 weight 撑高（无限高约束），固定留白。
+        Spacer(Modifier.height(28.dp))
     }
 }
 
