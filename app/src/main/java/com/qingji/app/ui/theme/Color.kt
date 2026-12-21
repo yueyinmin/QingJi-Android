@@ -181,9 +181,16 @@ val DividerColor: Color get() = palette.divider
 val PageBackgroundTop: Color get() = palette.pageBackgroundTop
 /** 浮层卡片：弹出菜单等。弹窗类始终不透明，不透下面界面。 */
 val SurfaceElevated: Color get() = palette.surfaceElevated
-/** 次级容器：卡片内的分区、无效态底；跟卡片同一透明度。 */
+/**
+ * 次级容器/灰块：卡片内的分区、无效态底。
+ * 灰块叠在卡片上再用卡片同透明度会双层叠加近乎实心（2026-12-21 验收 50 不通过：
+ * 全局灰块仍实心）。改成跟随卡片透明度但只取一部分：比其他卡片略浓一点、
+ * 又能透出下层，不要求保持实心。卡片 40%→灰块约 53%，92%→约 76%，关毛玻璃 100%→80%。
+ */
 val SurfaceVariant: Color
-    get() = palette.surfaceVariant.copy(alpha = QingJiThemeState.cardAlpha)
+    get() = palette.surfaceVariant.copy(
+        alpha = (0.35f + 0.45f * QingJiThemeState.cardAlpha).coerceAtMost(0.85f)
+    )
 /** 选中容器 */
 val SurfaceSelected: Color get() = palette.surfaceSelected
 /** 输入框背景；比卡片略实一点。 */
