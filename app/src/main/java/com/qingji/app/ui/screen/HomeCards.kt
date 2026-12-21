@@ -82,6 +82,7 @@ import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
@@ -767,7 +768,7 @@ internal fun MealCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) QingJiGreenLight else PageBackground)
+                            .background(if (selected) QingJiGreenLight else SurfaceVariant)
                             .pressable { onOpenDetail() }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
@@ -878,7 +879,7 @@ internal fun MealCard(
                             modifier = Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(PageBackground),
+                                .background(SurfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(text = FoodIcon.emoji(log.foodName.ifBlank { s("未命名食物") }), fontSize = 22.sp)
@@ -1013,7 +1014,7 @@ internal fun RecognitionPlaceholderRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(PageBackground)
+            .background(SurfaceVariant)
             .pressable { onClick() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

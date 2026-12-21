@@ -48,7 +48,7 @@ import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
-import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.ProgressTrackColor
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -101,7 +101,7 @@ internal fun WaterWeekCard(week: List<Pair<LocalDate, Int>>, goalMl: Int) {
                                 .width(14.dp)
                                 .height(64.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(PageBackground),
+                                .background(ProgressTrackColor),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             if (ratio > 0f) {
@@ -205,7 +205,7 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                             .width(18.dp)
                             .height(96.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(PageBackground),
+                            .background(ProgressTrackColor),
                         contentAlignment = Alignment.BottomCenter
                     ) {
                         if (kcal > 0) {

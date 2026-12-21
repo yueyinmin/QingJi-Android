@@ -65,7 +65,7 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
 import com.qingji.app.ui.viewmodel.TrainingViewModel
 import com.qingji.app.ui.viewmodel.SelfDisciplineViewModel
-import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
@@ -685,7 +685,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(PageBackground)
+                            .background(SurfaceVariant)
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {

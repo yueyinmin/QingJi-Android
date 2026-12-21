@@ -798,9 +798,10 @@ private fun waterCupBitmap(level: Float, styleKey: String, dark: Boolean = false
     WidgetArtwork.waterCup(
         widthPx = 156, heightPx = 380, level = level,
         // 暗色与 App 内水杯同口径压暗，浅色原色。
-        outline = android.graphics.Color.parseColor(if (dark) "#75909F" else "#BCDCEA"),
-        fill = android.graphics.Color.parseColor(if (dark) "#4F6E7D" else "#97D3EE"),
-        surface = android.graphics.Color.parseColor(if (dark) "#6E808A" else "#C7EAF6"),
+        // 夜间水杯与 App 内同口径回调：取压暗版与原亮中间值（2026-12-21 晚）
+        outline = android.graphics.Color.parseColor(if (dark) "#98B6C4" else "#BCDCEA"),
+        fill = android.graphics.Color.parseColor(if (dark) "#73A1B5" else "#97D3EE"),
+        surface = android.graphics.Color.parseColor(if (dark) "#9AB5C0" else "#C7EAF6"),
         cupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(styleKey)
     )
 

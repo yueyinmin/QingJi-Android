@@ -84,13 +84,31 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
-private val PeriodPink = Color(0xFFF06292)
-private val PeriodPinkSoft = Color(0xFFFCE4EC)
-private val FollicularBlue = Color(0xFF64B5F6)
-private val OvulationPurple = Color(0xFF9575CD)
-private val LutealOrange = Color(0xFFFFB74D)
-private val WarnYellow = Color(0xFFF2B544)
-private val WarnBg = Color(0xFFFFF6E0)
+// 阶段色：日间原色；夜间按 Material dark tonal 压暗降饱和
+// （2026-12-21 晚 mulin：生理周期夜间粉色太亮无透明）。
+// 粉 #F06292→#B44F72、蓝/紫/橙/黄同比例压，选中块白字对比仍够；
+// 浅粉底/警示底夜间改低明度 tonal + 半透明跟卡片融合，不再是
+// 纯黑上贴一块近白粉/奶黄实心块。
+private val cycleDark: Boolean
+    get() = com.qingji.app.ui.theme.QingJiThemeState.darkMode
+private val PeriodPink: Color
+    get() = if (cycleDark) Color(0xFFB44F72) else Color(0xFFF06292)
+private val PeriodPinkSoft: Color
+    get() = (if (cycleDark) Color(0xFF3A1F2A) else Color(0xFFFCE4EC))
+        .copy(alpha = com.qingji.app.ui.theme.containerAlpha(
+            com.qingji.app.ui.theme.QingJiThemeState.cardAlpha))
+private val FollicularBlue: Color
+    get() = if (cycleDark) Color(0xFF5B8FC4) else Color(0xFF64B5F6)
+private val OvulationPurple: Color
+    get() = if (cycleDark) Color(0xFF8A76B8) else Color(0xFF9575CD)
+private val LutealOrange: Color
+    get() = if (cycleDark) Color(0xFFC98F4E) else Color(0xFFFFB74D)
+private val WarnYellow: Color
+    get() = if (cycleDark) Color(0xFFC79A45) else Color(0xFFF2B544)
+private val WarnBg: Color
+    get() = (if (cycleDark) Color(0xFF2A2110) else Color(0xFFFFF6E0))
+        .copy(alpha = com.qingji.app.ui.theme.containerAlpha(
+            com.qingji.app.ui.theme.QingJiThemeState.cardAlpha))
 
 private fun phaseColor(phase: CyclePhase): Color = when (phase) {
     CyclePhase.MENSTRUAL -> PeriodPink
@@ -995,7 +1013,7 @@ private fun AverageRow(
 ) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(PageBackground).padding(12.dp)
+            .background(com.qingji.app.ui.theme.SurfaceVariant).padding(12.dp)
     ) {
         Text(s(label), fontSize = 12.sp, color = TextSecondary)
         Spacer(Modifier.height(2.dp))

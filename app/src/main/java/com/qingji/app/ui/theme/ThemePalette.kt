@@ -91,7 +91,8 @@ object ThemePalettes {
         // 20 套主题色都按同一明度/饱和度生成，不再用各自的亮色 darkMain。
         val base = 0.72f * 205f + 0.28f * themeHue
         val page = Color.Black
-        val primary = hsl(themeHue, 0.38f, 0.46f)
+        // 夜间主色降饱和（Material dark tonal）：大面积绿不再猛亮
+        val primary = hsl(themeHue, 0.32f, 0.44f)
         val soft = hsl(themeHue, 0.30f, 0.10f)
         return ThemePalette(
             key = spec.key,
@@ -134,9 +135,10 @@ object ThemePalettes {
             dark = false,
             pageBackground = page,
             pageBackgroundTop = hsl(themeHue, 0.09f, 0.920f),
-            surface = hsl(themeHue, 0.035f, 0.992f),
+            // 日间卡面带一丝主题 tonal，不用近纯白：白卡压白蒙版看不出透明（2026-12-21 晚）
+            surface = hsl(themeHue, 0.050f, 0.980f),
             surfaceElevated = hsl(themeHue, 0.040f, 0.998f),
-            surfaceVariant = hsl(themeHue, 0.050f, 0.925f),
+            surfaceVariant = hsl(themeHue, 0.055f, 0.910f),
             surfaceSelected = Color(spec.lightSoft),
             surfaceInput = hsl(themeHue, 0.040f, 0.965f),
             surfaceNavigation = hsl(themeHue, 0.040f, 0.970f),

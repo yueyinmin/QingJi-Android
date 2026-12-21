@@ -51,7 +51,8 @@ fun StyledProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
     color: Color = com.qingji.app.ui.theme.QingJiGreen,
-    trackColor: Color = com.qingji.app.ui.theme.DividerColor,
+    // 轨道半透明跟卡片融合（ProgressTrackColor 带 trackAlpha），不再用实心分隔线灰
+    trackColor: Color = com.qingji.app.ui.theme.ProgressTrackColor,
     barHeight: Dp = 6.dp,
     style: ProgressBarStyle = ProgressBarStyle.SIMPLE,
     animationEnabled: Boolean = true,

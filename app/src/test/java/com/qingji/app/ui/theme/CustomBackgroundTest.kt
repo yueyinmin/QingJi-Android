@@ -71,7 +71,9 @@ class CustomBackgroundTest {
         QingJiThemeState.applyCustomBackground(false)
         assertEquals(0.6f, CardWhite.alpha, 0.01f)
         QingJiThemeState.applyCustomBackground(true)
-        assertEquals(0.6f, CardWhite.alpha, 0.01f)
+        // 日间设了背景图做感知 gamma：0.6^1.6≈0.44，浅壁纸透得出来；
+        // 夜间/没设图不校正（上行没设图仍 0.6，夜间见下）。
+        assertEquals(0.44f, CardWhite.alpha, 0.01f)
         // 灰块跟随卡片但只取一部分（0.35+0.45*0.6=0.62），略浓于卡片又不实心。
         assertEquals(0.62f, SurfaceVariant.alpha, 0.01f)
         // 功能层不跟卡片透明度到底：浅色下限 88%，下层文字不透读。
@@ -81,6 +83,13 @@ class CustomBackgroundTest {
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
         assertEquals(1f, SurfaceSheet.alpha, 0.001f)
         assertEquals(1f, SurfaceElevated.alpha, 0.001f)
+        // 轨道/容器/分隔线半透明跟卡片融合（2026-12-21 晚）：
+        // 卡 0.6 时轨道 0.54、浅容器 0.69、分隔线 0.76，都不实心。
+        assertEquals(0.54f, ProgressTrackColor.alpha, 0.01f)
+        assertEquals(0.69f, QingJiGreenLight.alpha, 0.01f)
+        assertEquals(0.76f, DividerColor.alpha, 0.01f)
+        assertTrue(SurfaceSelected.alpha < 1f)
+        assertTrue(MultiColor.WaterContainer.alpha < 1f)
         QingJiThemeState.applyCardAlpha(0.4f)
         assertEquals(0.88f, SurfaceNavigation.alpha, 0.01f)
         QingJiThemeState.apply(true)

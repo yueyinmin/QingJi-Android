@@ -145,8 +145,9 @@ val QingJiGreen: Color get() = palette.primary
 /** 深一档的品牌色：底部导航中央加号、按下状态 */
 val QingJiGreenDark: Color get() = palette.primaryDark
 
-/** 浅色底：标签背景、选中项背景（深色下变成深色底） */
-val QingJiGreenLight: Color get() = palette.primarySoft
+/** 浅色底：标签背景、选中项背景（深色下变成深色底）；半透明跟卡片融合。 */
+val QingJiGreenLight: Color
+    get() = palette.primarySoft.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 
 // ---------- 三大营养素：跟主题走，但仍能一眼分开 ----------
 
@@ -178,9 +179,47 @@ val ScreenBackground: Color
         palette.pageBackground
     }
 
+/**
+ * 卡片内轨道/容器半透明口径（2026-12-21 晚 mulin：很多地方没透明）。
+ * 轨道、柱状图底、浅色容器以前是不透明灰/白，压在半透明卡片上像贴了
+ * 一块实心贴纸，壁纸透不过来。统一按卡片不透明度折算 alpha：
+ * - trackAlpha：进度条/柱状图轨道，透得最多（卡 40%→46%，92%→67%）；
+ * - containerAlpha：浅色容器/选中底/状态容器（卡 40%→61%，92%→82%）；
+ * - dividerAlpha：分隔线要留得住，只轻透（卡 40%→69%，92%→87%）。
+ * 数据色（填充、柱体、曲线）不吃这套，保持实色可读。关毛玻璃
+ * cardAlpha=1 时三者也接近实心，与卡片同口径。
+ */
+internal fun trackAlpha(cardAlpha: Float): Float =
+    (0.30f + 0.40f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+internal fun containerAlpha(cardAlpha: Float): Float =
+    (0.45f + 0.40f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+internal fun dividerAlpha(cardAlpha: Float): Float =
+    (0.55f + 0.35f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+
+/**
+ * 日间卡片感知校正（2026-12-21 晚 mulin：设置页夜间透明好、日间没有）。
+ * 根因不是日间没吃透明度：浅色卡面近纯白 + 浅色蒙版近白，92% 白卡压在
+ * 58% 白蒙版上，壁纸只剩百分之几，白卡白底看不出透。夜间卡面近黑、
+ * 蒙版压黑，卡与周围壁纸的明暗差天然显形。日间设了背景图时对卡片
+ * alpha 做感知 gamma（92%→约 88%、80%→70%、60%→44%），
+ * 100%（含关毛玻璃）仍实心、40% 下限不破，浅色壁纸透得出来；
+ * 没设图/夜间不校正，滑杆数值口径不变。
+ */
+internal fun effectiveCardAlpha(cardAlpha: Float, dark: Boolean, customBackground: Boolean): Float {
+    val a = cardAlpha.coerceIn(0.4f, 1f)
+    if (dark || !customBackground || a >= 1f) return a
+    return Math.pow(a.toDouble(), 1.6).toFloat().coerceIn(0.4f, 1f)
+}
+
 /** 卡片底色；按用户调的卡片不透明度透出背景图/页面底，没设图也生效。 */
 val CardWhite: Color
-    get() = palette.surface.copy(alpha = QingJiThemeState.cardAlpha)
+    get() = palette.surface.copy(
+        alpha = effectiveCardAlpha(
+            QingJiThemeState.cardAlpha,
+            QingJiThemeState.darkMode,
+            QingJiThemeState.customBackgroundActive
+        )
+    )
 
 /** 主文字 */
 val TextPrimary: Color get() = palette.textPrimary
@@ -220,8 +259,9 @@ val OnBackgroundTextShadow: Color
 /** 次要文字 */
 val TextSecondary: Color get() = palette.textSecondary
 
-/** 分割线 */
-val DividerColor: Color get() = palette.divider
+/** 分割线；轻透跟卡片融合，不再是压在玻璃卡上的实心灰线。 */
+val DividerColor: Color
+    get() = palette.divider.copy(alpha = dividerAlpha(QingJiThemeState.cardAlpha))
 
 // ---------- V1 新增 Token：公共组件与页面统一从这里取 ----------
 
@@ -239,8 +279,9 @@ val SurfaceVariant: Color
     get() = palette.surfaceVariant.copy(
         alpha = (0.35f + 0.45f * QingJiThemeState.cardAlpha).coerceAtMost(0.85f)
     )
-/** 选中容器 */
-val SurfaceSelected: Color get() = palette.surfaceSelected
+/** 选中容器；半透明跟卡片融合。 */
+val SurfaceSelected: Color
+    get() = palette.surfaceSelected.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 /** 输入框背景；比卡片略实一点。 */
 val SurfaceInput: Color
     get() = palette.surfaceInput.copy(
@@ -292,11 +333,13 @@ val DividerStrongColor: Color get() = palette.dividerStrong
 val OutlineColor: Color get() = palette.outline
 /** 弱描边 */
 val OutlineVariantColor: Color get() = palette.outlineVariant
-/** 禁用容器 */
-val DisabledContainer: Color get() = palette.disabledContainer
+/** 禁用容器；半透明跟卡片融合。 */
+val DisabledContainer: Color
+    get() = palette.disabledContainer.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 
-/** 进度轨道 */
-val ProgressTrackColor: Color get() = palette.progressTrack
+/** 进度轨道；半透明跟卡片/背景融合，填充数据色保持实色。 */
+val ProgressTrackColor: Color
+    get() = palette.progressTrack.copy(alpha = trackAlpha(QingJiThemeState.cardAlpha))
 /** 进度填充 */
 val ProgressFillColor: Color get() = palette.progressFill
 /** 焦点指示 */
@@ -317,16 +360,24 @@ val TextDisabled: Color get() = if (isDark) Dark.TextDisabled else LightSurface.
 val BorderSubtle: Color get() = if (isDark) Dark.BorderSubtle else LightSurface.BorderSubtle
 /** 成功状态 */
 val Success: Color get() = if (isDark) Dark.Success else LightSurface.Success
-val SuccessContainer: Color get() = if (isDark) Dark.SuccessContainer else LightSurface.SuccessContainer
+val SuccessContainer: Color
+    get() = (if (isDark) Dark.SuccessContainer else LightSurface.SuccessContainer)
+        .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 /** 警告状态 */
 val Warning: Color get() = if (isDark) Dark.Warning else LightSurface.Warning
-val WarningContainer: Color get() = if (isDark) Dark.WarningContainer else LightSurface.WarningContainer
+val WarningContainer: Color
+    get() = (if (isDark) Dark.WarningContainer else LightSurface.WarningContainer)
+        .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 /** 危险状态 */
 val Danger: Color get() = if (isDark) Dark.Danger else LightSurface.Danger
-val DangerContainer: Color get() = if (isDark) Dark.DangerContainer else LightSurface.DangerContainer
+val DangerContainer: Color
+    get() = (if (isDark) Dark.DangerContainer else LightSurface.DangerContainer)
+        .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 /** 信息状态 */
 val Info: Color get() = if (isDark) Dark.Info else LightSurface.Info
-val InfoContainer: Color get() = if (isDark) Dark.InfoContainer else LightSurface.InfoContainer
+val InfoContainer: Color
+    get() = (if (isDark) Dark.InfoContainer else LightSurface.InfoContainer)
+        .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 
 
 /** 警示橙：BMI 超重段（随主题切换） */
@@ -359,18 +410,25 @@ val NormalGreen: Color get() = Success
  * ============================================================
  */
 object MultiColor {
-    /** 纯黑夜间把多彩前景色压暗一档，只改主绿不够，蓝橙紫在黑底一样跳。 */
+    /**
+     * 纯黑夜间把多彩前景色压暗降饱和（Material dark tonal 口径：
+     * 大面积/高饱和色在黑底上降明度与饱和，小字小图标仍保对比）。
+     * 2026-12-21 晚 mulin：夜间有些地方太亮猛亮——22% 不够，提到 30%；
+     * 饮水是例外，单独回调（见 dimWater）。
+     */
     private fun dim(color: Color): Color =
-        if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, 0.22f) else color
+        if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, 0.30f) else color
 
-    // 喝水：杯壁 / 水体 / 水面 / 数字。水杯是大面积亮色，纯黑夜间压暗要比
-    // 小图标的 22% 更狠（水体约一半），不然黑底上一杯浅蓝闪眼睛；浅色不变。
+    // 喝水：杯壁 / 水体 / 水面 / 数字。2026-12-21 曾压暗约一半治闪眼，
+    // 当晚 mulin 反馈夜间太暗，回调到原亮与压暗版中间（压暗量减半）：
+    // 杯壁 38%→19%、水体 48%→24%、水面 45%→23%，数字只轻压 10%。
+    // 设置预览/首页/小组件同源取这里（小组件位图色同步取中间值）。
     private fun dimWater(color: Color, amount: Float): Color =
         if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, amount) else color
-    val WaterOutline: Color get() = dimWater(Color(0xFFBCDCEA), 0.38f)
-    val WaterFill: Color get() = dimWater(Color(0xFF97D3EE), 0.48f)
-    val WaterSurface: Color get() = dimWater(Color(0xFFC7EAF6), 0.45f)
-    val WaterText: Color get() = dim(Color(0xFF3FA9C9))
+    val WaterOutline: Color get() = dimWater(Color(0xFFBCDCEA), 0.19f)
+    val WaterFill: Color get() = dimWater(Color(0xFF97D3EE), 0.24f)
+    val WaterSurface: Color get() = dimWater(Color(0xFFC7EAF6), 0.23f)
+    val WaterText: Color get() = dimWater(Color(0xFF3FA9C9), 0.10f)
 
     // 断食 / 连续天数：橙
     val FastingText: Color get() = dim(Color(0xFFE0803A))
@@ -393,9 +451,12 @@ object MultiColor {
     val QuickBook: Color get() = dim(Color(0xFF9B8AFB))
     val QuickCamera: Color get() = dim(Color(0xFF26A69A))
 
-    // 加号面板横幅：纯色鼠尾草绿（页面不画渐变），不是主题绿
-    val Scan = Color(0xFF93BE9B)
-    val ScanArrow = Color(0xFF4F8B63)
+    // 加号面板横幅：纯色鼠尾草绿（页面不画渐变），不是主题绿。
+    // 夜间大面积浅绿在纯黑上猛亮且白字对比只有约 2.2:1（WCAG 不过），
+    // 改深色 tonal 绿（约 #2F4A38，白字对比约 9:1），箭头圆底是深色
+    // 表面，箭头改浅绿保对比；日间保持原鼠尾草绿。
+    val Scan: Color get() = if (isDark) Color(0xFF2F4A38) else Color(0xFF93BE9B)
+    val ScanArrow: Color get() = if (isDark) Color(0xFF9CC8A8) else Color(0xFF4F8B63)
 
     val Voice: Color get() = dim(Color(0xFFC2569B))          // 语音输入：粉紫
     val FoodLibrary: Color get() = dim(Color(0xFF8E62C4))    // 食物库：紫
@@ -409,12 +470,26 @@ object MultiColor {
 
     // ---------- QJ-DESIGN-SYSTEM-V1：功能容器色（深色模式用） ----------
     // 前景色故意不变（亮度已能在深色底识别），容器色单独给低明度映射。
-    val BreakfastContainer: Color get() = if (isDark) Color(0xFF241B0E) else Color(0xFFFFF3DF)
-    val LunchContainer: Color get() = if (isDark) Color(0xFF0E2117) else Color(0xFFE8F5EF)
-    val DinnerContainer: Color get() = if (isDark) Color(0xFF101A28) else Color(0xFFE8F0FB)
-    val SnackContainer: Color get() = if (isDark) Color(0xFF17142A) else Color(0xFFF0EDFF)
-    val WaterContainer: Color get() = if (isDark) Color(0xFF0D1E24) else Color(0xFFE8F5FA)
-    val FastingContainer: Color get() = if (isDark) Color(0xFF22180D) else Color(0xFFFFF3DF)
+    // 容器色半透明跟卡片融合（containerAlpha），夜间本就是低明度 tonal，
+    // 再叠透明透出卡面/壁纸，不再是实心色块。
+    val BreakfastContainer: Color
+        get() = (if (isDark) Color(0xFF241B0E) else Color(0xFFFFF3DF))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+    val LunchContainer: Color
+        get() = (if (isDark) Color(0xFF0E2117) else Color(0xFFE8F5EF))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+    val DinnerContainer: Color
+        get() = (if (isDark) Color(0xFF101A28) else Color(0xFFE8F0FB))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+    val SnackContainer: Color
+        get() = (if (isDark) Color(0xFF17142A) else Color(0xFFF0EDFF))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+    val WaterContainer: Color
+        get() = (if (isDark) Color(0xFF0D1E24) else Color(0xFFE8F5FA))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+    val FastingContainer: Color
+        get() = (if (isDark) Color(0xFF22180D) else Color(0xFFFFF3DF))
+            .copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
 
     /** 断食/连续天数背景：深色下改成低明度棕橙，避免 #FFF3DF 刺眼 */
     val FastingBg: Color get() = FastingContainer

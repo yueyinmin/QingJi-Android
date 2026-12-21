@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -30,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,6 +52,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -116,6 +120,30 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
     }.collectAsState(initial = WoodenFishState())
 
+    // 声音预加载：进页就在后台合成 4 个微随机变体并建好 AudioTrack，
+    // 敲击时只回绕播放头直接 play，不再现合成+新建轨道（延迟根源）。
+    val knockPlayer = remember { KnockPlayer() }
+    LaunchedEffect(knockPlayer) { knockPlayer.prepare() }
+    DisposableEffect(knockPlayer) { onDispose { knockPlayer.release() } }
+
+    // 黑底同步状态栏：本页恒黑底，进页强制状态栏/导航栏浅色图标
+    // （浅色主题下原是深色图标，压黑底看不见），离页恢复进页前的值。
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? android.app.Activity)?.window
+        val controller = window?.let {
+            androidx.core.view.WindowInsetsControllerCompat(it, it.decorView)
+        }
+        val prevStatus = controller?.isAppearanceLightStatusBars
+        val prevNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            if (prevStatus != null) controller?.isAppearanceLightStatusBars = prevStatus
+            if (prevNav != null) controller?.isAppearanceLightNavigationBars = prevNav
+        }
+    }
+
     var hitCount by remember { mutableLongStateOf(0L) }
     val plusIds = remember { mutableStateListOf<Long>() }
     var showReset by remember { mutableStateOf(false) }
@@ -132,7 +160,10 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val id = hitCount
         plusIds.add(id)
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (state.sound) scope.launch { playKnock() }
+        if (state.sound) {
+            // 预加载好的轨道直接播；极少数还没备好时补备再播，不丢声。
+            if (!knockPlayer.play()) scope.launch { knockPlayer.prepare(); knockPlayer.play() }
+        }
         scope.launch {
             context.woodenFishDataStore.edit { prefs ->
                 val today = if (prefs[KEY_DATE] == todayStr) prefs[KEY_TODAY] ?: 0L else 0L
@@ -140,7 +171,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 prefs[KEY_TODAY] = today + 1
                 prefs[KEY_TOTAL] = (prefs[KEY_TOTAL] ?: 0L) + 1
             }
-            delay(950)
+            delay(1150)
             plusIds.remove(id)
         }
     }
@@ -225,7 +256,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 drawCircle(color = Color.Black, radius = 16f * sx, center = p(146f, 151f))
             }
             plusIds.forEach { id ->
-                key(id) { PlusOne() }
+                key(id) { PlusOne(id) }
             }
         }
 
@@ -275,60 +306,79 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 功德 +1 浮字。旧版白字居中压在白色鱼身上，白压白看不见（根因）。
+ * 改到鱼身上方黑底区升起：黑胶囊衬底 + 白边 + 白字，叠到哪都看得清；
+ * 连敲时按 id 左右错开，不叠成一坨。
+ */
 @Composable
-private fun PlusOne() {
+private fun androidx.compose.foundation.layout.BoxScope.PlusOne(id: Long) {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(900)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(1050)) }
     val t = progress.value
+    val alpha = when {
+        t < 0.12f -> t / 0.12f
+        t > 0.75f -> 1f - (t - 0.75f) / 0.25f
+        else -> 1f
+    }
     Text(
         "功德 +1",
-        color = Color.White.copy(alpha = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f),
-        fontSize = 24.sp,
+        color = Color.White.copy(alpha = alpha),
+        fontSize = 26.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.offset(y = (10 - 74 * t).dp)
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .offset(x = (((id % 5) - 2) * 22).dp, y = (18 - 56 * t).dp)
+            .background(Color.Black.copy(alpha = 0.55f * alpha), RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.35f * alpha), RoundedCornerShape(999.dp))
+            .padding(horizontal = 14.dp, vertical = 5.dp)
     )
 }
 
 /**
- * 闷木鱼声合成：空心木腔多模态共振，主频 295Hz、泛音 2.57/4.64 倍，
- * 高频模态衰减远快于基音；频率基本固定（起音 30ms 微沉，不做鼓式滑音），
- * 每敲频率 ±1.5%、力度 ±8% 随机，没有两声完全一样。
+ * 木鱼声预加载播放器（2026-12-21 晚修声音延迟）：进页后台合成
+ * 4 个微随机变体、各建一条 MODE_STATIC + 低延迟 AudioTrack 并写好
+ * PCM；敲击只回绕播放头 play，零合成零建轨。4 条轮播，连敲不互相
+ * 截断。离页 release。
  */
-private suspend fun playKnock() = withContext(Dispatchers.Default) {
-    runCatching {
-        val sampleRate = 44100
-        val durationSec = 0.35
-        val count = (sampleRate * durationSec).toInt()
-        val detune = 1.0 + (Random.nextDouble() * 2 - 1) * 0.015
-        val force = 1.0 + (Random.nextDouble() * 2 - 1) * 0.08
-        val modes = listOf(
-            Triple(295.0, 0.55, 0.30),
-            Triple(758.0, 0.16, 0.12),
-            Triple(1369.0, 0.05, 0.05)
-        )
-        val pcm = ShortArray(count)
-        var lowpassState = 0.0
-        val alpha = 0.42 // 一阶低通约 1800Hz 量级，压掉高频泛音
-        for (i in 0 until count) {
-            val t = i.toDouble() / sampleRate
-            var sample = 0.0
-            modes.forEachIndexed { index, (freq, gain, decay) ->
-                val f = if (index == 0 && t < 0.03) {
-                    (306.0 + (freq - 306.0) * (t / 0.03)) * detune
-                } else {
-                    freq * detune
-                }
-                sample += gain * force * sin(2 * PI * f * t) * exp(-t / (decay / 3.0))
-            }
-            // 槌头接触噪声：极短 12ms，只留接触感不出脆哒声
-            if (t < 0.012) {
-                sample += 0.08 * (Random.nextDouble() * 2 - 1) * (1 - t / 0.012)
-            }
-            lowpassState += alpha * (sample - lowpassState)
-            pcm[i] = (lowpassState * 0.9 * Short.MAX_VALUE)
-                .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+private class KnockPlayer {
+    private val tracks = mutableListOf<AudioTrack>()
+    private var next = 0
+
+    suspend fun prepare() {
+        if (tracks.isNotEmpty()) return
+        val built = withContext(Dispatchers.Default) {
+            (0 until 4).mapNotNull { buildTrack(synthesizeKnock()) }
         }
-        val track = AudioTrack.Builder()
+        synchronized(tracks) {
+            if (tracks.isEmpty()) tracks.addAll(built) else built.forEach { it.release() }
+        }
+    }
+
+    /** 直接播一条预加载轨道；还没备好返回 false，调用方补备。 */
+    fun play(): Boolean {
+        val track = synchronized(tracks) {
+            if (tracks.isEmpty()) return false
+            tracks[next % tracks.size].also { next++ }
+        }
+        return runCatching {
+            if (track.state != AudioTrack.STATE_INITIALIZED) return false
+            track.pause()
+            track.playbackHeadPosition = 0
+            track.play()
+            true
+        }.getOrDefault(false)
+    }
+
+    fun release() {
+        synchronized(tracks) {
+            tracks.forEach { runCatching { it.stop() }; it.release() }
+            tracks.clear()
+        }
+    }
+
+    private fun buildTrack(pcm: ShortArray): AudioTrack? = runCatching {
+        AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
@@ -337,18 +387,55 @@ private suspend fun playKnock() = withContext(Dispatchers.Default) {
             )
             .setAudioFormat(
                 AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
+                    .setSampleRate(44100)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                     .build()
             )
             .setBufferSizeInBytes(pcm.size * 2)
             .setTransferMode(AudioTrack.MODE_STATIC)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
-        track.write(pcm, 0, pcm.size)
-        track.play()
-        delay(400)
-        track.stop()
-        track.release()
+            .also { it.write(pcm, 0, pcm.size) }
+    }.getOrNull()
+}
+
+/**
+ * 闷木鱼声合成：空心木腔多模态共振，主频 295Hz、泛音 2.57/4.64 倍，
+ * 高频模态衰减远快于基音；频率基本固定（起音 30ms 微沉，不做鼓式滑音），
+ * 每变体频率 ±1.5%、力度 ±8% 随机。只在预加载时跑，不在敲击路径上。
+ */
+private fun synthesizeKnock(): ShortArray {
+    val sampleRate = 44100
+    val count = (sampleRate * 0.35).toInt()
+    val detune = 1.0 + (Random.nextDouble() * 2 - 1) * 0.015
+    val force = 1.0 + (Random.nextDouble() * 2 - 1) * 0.08
+    val modes = listOf(
+        Triple(295.0, 0.55, 0.30),
+        Triple(758.0, 0.16, 0.12),
+        Triple(1369.0, 0.05, 0.05)
+    )
+    val pcm = ShortArray(count)
+    var lowpassState = 0.0
+    val alpha = 0.42 // 一阶低通约 1800Hz 量级，压掉高频泛音
+    for (i in 0 until count) {
+        val t = i.toDouble() / sampleRate
+        var sample = 0.0
+        modes.forEachIndexed { index, (freq, gain, decay) ->
+            val f = if (index == 0 && t < 0.03) {
+                (306.0 + (freq - 306.0) * (t / 0.03)) * detune
+            } else {
+                freq * detune
+            }
+            sample += gain * force * sin(2 * PI * f * t) * exp(-t / (decay / 3.0))
+        }
+        // 槌头接触噪声：极短 12ms，只留接触感不出脆哒声
+        if (t < 0.012) {
+            sample += 0.08 * (Random.nextDouble() * 2 - 1) * (1 - t / 0.012)
+        }
+        lowpassState += alpha * (sample - lowpassState)
+        pcm[i] = (lowpassState * 0.9 * Short.MAX_VALUE)
+            .toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
     }
+    return pcm
 }

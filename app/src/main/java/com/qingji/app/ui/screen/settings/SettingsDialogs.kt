@@ -4,6 +4,7 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.components.QingJiSearchBar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -238,6 +239,8 @@ fun SettingsCard(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(CardWhite)
+            // 玻璃描边同 SectionCard：日间半透明卡与浅壁纸分得开
+            .border(1.dp, DividerColor, RoundedCornerShape(20.dp))
     ) {
         content()
     }

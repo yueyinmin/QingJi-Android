@@ -190,7 +190,9 @@ class ThemePaletteTest {
         val sky = AccentThemes.palette("sky", true)
         assertEquals(sky.surface, CardWhite)
         assertEquals(sky.pageBackground, PageBackground)
-        assertEquals(sky.divider, DividerColor)
+        // 分隔线带 dividerAlpha（卡拉满时 0.90），色相同源、alpha 半透明。
+        assertEquals(sky.divider.red, DividerColor.red, 0.001f)
+        assertEquals(0.90f, DividerColor.alpha, 0.01f)
         assertEquals(sky.primary, QingJiGreen)
 
         QingJiThemeState.applyAccent("purple")

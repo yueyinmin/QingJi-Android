@@ -45,15 +45,13 @@ import com.qingji.app.ui.theme.TextPrimary
  * 否则会把根层背景一起擦掉。淡出区间见 ChatDimens.topFadeStart/End。
  */
 fun Modifier.aiChatMessageTopFade(
-    fontScale: Float,
-    bottomStrength: () -> Float = { 0f }
+    fontScale: Float
 ): Modifier = qingJiScrollEdgeFade(
-    topHeight = ChatDimens.topFadeEnd(fontScale),
-    bottomHeight = 44.dp
-) { _, _, _ ->
-    // 顶部恒淡（内容滚到头像后面），底部只在还能继续滚时淡，
-    // 贴底时最后一条完整露出在输入栏上方，不被淡掉。
-    1f to bottomStrength()
+    topHeight = ChatDimens.topFadeEnd(fontScale)
+) { _, _ ->
+    // 只保留顶部恒淡（内容滚到头像后面）；输入栏上方底部淡出
+    // 2026-12-21 晚同全 App 口径去掉，最后一条完整露出。
+    1f
 }
 
 /**

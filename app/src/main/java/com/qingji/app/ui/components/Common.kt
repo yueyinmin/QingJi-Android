@@ -1,5 +1,6 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +89,9 @@ fun SectionCard(
         // 全 App 统一卡片圆角（图标规范 18~22dp，取 20）
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
+        // 玻璃描边：日间半透明卡压浅壁纸时靠这圈细边分开卡与背景，
+        // 夜间同样是 tonal 分层；描边本身半透明，不画实心框。
+        border = BorderStroke(1.dp, DividerColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(

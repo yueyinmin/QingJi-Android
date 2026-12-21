@@ -52,11 +52,10 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.monthDayLabel
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
-import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
-import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
@@ -81,7 +80,7 @@ internal fun TimeRangeChips(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            .background(PageBackground)
+            .background(SurfaceVariant)
             .padding(4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
@@ -303,7 +302,7 @@ internal fun WeightChart(
                                 }
                                 // 白底衬：标签压在曲线/面积上也读得清
                                 drawRoundRect(
-                                    color = Color.White.copy(alpha = 0.85f),
+                                    color = CardWhite.copy(alpha = 0.88f),
                                     topLeft = Offset(
                                         labelX - 4.dp.toPx(), labelY - 1.dp.toPx()
                                     ),
