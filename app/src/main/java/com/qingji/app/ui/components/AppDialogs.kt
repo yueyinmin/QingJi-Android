@@ -1,12 +1,22 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.CardWhite
@@ -49,17 +62,20 @@ import com.qingji.app.ui.theme.SurfaceSheet
 import com.qingji.app.ui.theme.DividerStrongColor
 import com.qingji.app.ui.theme.DisabledContainer
 import com.qingji.app.ui.theme.QingJiThemeState
+import com.qingji.app.ui.theme.Motion
 
 /**
  * ============================================================
  * 弹窗统一规范（v2.6）
  * ------------------------------------------------------------
  * 之前全 App 有二十多处弹窗，标题字号、按钮样式、圆角各写各的。
- * 现在收敛成两个标准组件，所有弹窗二选一：
+ * 现在收敛成三个标准组件：
  *
  * 1. **AppBottomSheet** —— 带输入框、有多个控件的操作面板
  *    （填克数、录运动、选时间…）。从底部浮起，键盘弹出来也不挤。
- * 2. **AppDialog** —— 确认、说明这类「看一眼、点一下」的轻量交互
+ * 2. **AppTopSheet** —— 入口在页面顶部的下拉面板（首页日期月历）。
+ *    从屏幕顶部拉下来，点遮罩/返回收回顶部。
+ * 3. **AppDialog** —— 确认、说明这类「看一眼、点一下」的轻量交互
  *    （删除确认、清缓存…）。居中小窗，快进快出。
  *
  * 共同样式：标题 18sp 粗体、正文 13sp、主按钮绿色胶囊、圆角统一。
@@ -187,6 +203,119 @@ fun AppBottomSheet(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                         color = TextOnPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * 顶部下拉面板骨架：标题 + 副标题 + 内容。
+ *
+ * 2026-12-21 mulin 截图修正：首页日期入口在左上角，点开却从底部弹，
+ * 方向对不上。入口在顶部的面板统一从顶部拉下来：遮罩淡入、面板
+ * slideInVertically 从屏幕外上方落下；点遮罩/按返回先向上收回再回调
+ * onDismiss。内容里需要主动关闭时用参数里的 requestDismiss，
+ * 不要直接调外层 onDismiss，否则没有收回动画。
+ */
+@Composable
+fun AppTopSheet(
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.(requestDismiss: () -> Unit) -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    val requestDismiss: () -> Unit = {
+        if (!closing) {
+            closing = true
+            visible = false
+        }
+    }
+    LaunchedEffect(Unit) { visible = true }
+    LaunchedEffect(closing) {
+        if (closing) {
+            kotlinx.coroutines.delay(Motion.Normal.toLong())
+            onDismiss()
+        }
+    }
+    Dialog(
+        onDismissRequest = requestDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(animationSpec = tween(Motion.Normal, easing = Motion.decelerate)),
+                exit = fadeOut(animationSpec = tween(Motion.Normal, easing = Motion.accelerate)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(DialogScrim)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = requestDismiss
+                        )
+                )
+            }
+            AnimatedVisibility(
+                visible = visible,
+                enter = slideInVertically(
+                    initialOffsetY = { -it },
+                    animationSpec = tween(Motion.Slow, easing = Motion.decelerate)
+                ),
+                exit = slideOutVertically(
+                    targetOffsetY = { -it },
+                    animationSpec = tween(Motion.Normal, easing = Motion.accelerate)
+                ),
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.92f).dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = maxHeight)
+                        .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+                        .background(SurfaceSheet)
+                        // 面板贴屏幕顶，内容让开状态栏；点面板本身不穿透到遮罩
+                        .statusBarsPadding()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 14.dp, bottom = 14.dp)
+                ) {
+                    Text(
+                        text = com.qingji.app.ui.i18n.s(title),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(text = com.qingji.app.ui.i18n.s(subtitle), fontSize = 12.sp, color = TextSecondary)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    content(requestDismiss)
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(DividerStrongColor)
                     )
                 }
             }
