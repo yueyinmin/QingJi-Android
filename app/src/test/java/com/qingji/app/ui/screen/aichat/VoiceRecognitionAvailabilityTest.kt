@@ -98,9 +98,17 @@ class VoiceRecognitionAvailabilityTest {
             )
         )
         assertFalse(
-            "没权限换服务也没用",
+            "真没授权换服务也没用，终局提示开权限",
             VoiceRecognitionRules.shouldTryNextService(
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, hasPartialResult = false
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, hasPartialResult = false,
+                micPermissionGranted = false
+            )
+        )
+        assertTrue(
+            "已授权还报权限不足是服务误报，必须换服务/兜底不许误报没权限",
+            VoiceRecognitionRules.shouldTryNextService(
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, hasPartialResult = false,
+                micPermissionGranted = true
             )
         )
         // 系统语音界面 RESULT_* 错误码须转应用内兜底，用户取消(-1/0)不转
@@ -119,12 +127,19 @@ class VoiceRecognitionAvailabilityTest {
             )
         }
         for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH,
-            SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) {
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
             assertEquals(VoiceRecognitionRules.ErrorAction.TERMINAL,
                 VoiceRecognitionRules.classifyError(error, hasPartialResult = false,
                     elapsedSinceReadyMs = 4_000, beganSpeech = true))
         }
+        assertEquals(VoiceRecognitionRules.ErrorAction.TERMINAL,
+            VoiceRecognitionRules.classifyError(
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+                hasPartialResult = false, micPermissionGranted = false))
+        assertEquals(VoiceRecognitionRules.ErrorAction.TRY_NEXT_SERVICE,
+            VoiceRecognitionRules.classifyError(
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS,
+                hasPartialResult = false, micPermissionGranted = true))
         assertEquals(VoiceRecognitionRules.ErrorAction.TERMINAL,
             VoiceRecognitionRules.classifyError(99, hasPartialResult = true,
                 elapsedSinceReadyMs = 3_000, beganSpeech = true))
@@ -173,9 +188,10 @@ class VoiceRecognitionAvailabilityTest {
         assertTrue("AI 转写走自动切换，不再有漂浮入口", "ProviderVoiceRecorder" in screen &&
             "transcribeSpeech" in screen && "AiTranscribeFallbackDialog" in screen &&
             "使用 AI 转写（" !in screen)
-        assertTrue(
-            "系统语音界面只作用户主动选择的次入口",
-            "launchSystemVoice" in screen && "改用系统语音输入界面" in screen
+        assertFalse(
+            "系统语音界面入口直接去掉只走 RecognitionService（真我查得到处理者却拉不起界面）",
+            "launchSystemVoice" in screen || "改用系统语音输入界面" in screen ||
+                "hasSystemVoiceUi" in screen
         )
         assertTrue(
             "主路径不得默认调用服务商转写",
@@ -322,7 +338,7 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `没onReady就没听清换服务 系统界面入口按可达性显隐失败兜底`() {
+    fun `没onReady就没听清换服务 系统界面入口去掉只走服务`() {
         // 服务没开始听就回 NO_MATCH/TIMEOUT 是占位服务，换下一个
         for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH,
             SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
@@ -334,10 +350,14 @@ class VoiceRecognitionAvailabilityTest {
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
-        assertTrue("系统界面入口须按可达性显隐", "hasSystemVoiceUi" in screen &&
-            "if (hasVoiceUi)" in screen)
-        assertTrue("系统界面失败须转应用内/AI兜底不只报错",
-            "pendingVoiceFallback" in screen)
+        assertFalse("不得再露系统语音界面入口",
+            "hasSystemVoiceUi" in screen || "改用系统语音输入界面" in screen)
+        val helper = readSource(
+            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
+            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
+        )
+        assertTrue("已授权报权限不足须同服务重试一次再换服务",
+            "permissionErrorRetried" in helper && "micPermissionGranted" in helper)
         assertFalse("不得再弹没有系统语音输入界面红框文案",
             "这台手机没有系统语音输入界面，点上面的开始说话" in screen)
     }

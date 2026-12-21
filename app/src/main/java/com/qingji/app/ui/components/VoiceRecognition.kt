@@ -57,7 +57,7 @@ object VoiceRecognitionRules {
     /**
      * 2026-12-21 审计 P0：旧白名单外的错误码（未知码、ERROR_CANNOT_CHECK_SUPPORT 等）
      * 直接 onError 只显示提示，永远进不了 AI 转写兜底。现改为黑名单终局：
-     * 只有「没听清/没说话」（真听过）与权限错误是终局，其余一律视为服务类
+     * 只有「没听清/没说话」（真听过）与真没授权的权限错误是终局，其余一律视为服务类
      * 故障换下一个候选，全部失败统一 onUnavailable。已有 partial 不重录，
      * 保留已听到的文字直接提示。用户取消不走 onError（stop/cancel 自行复位）。
      */
@@ -65,11 +65,17 @@ object VoiceRecognitionRules {
         error: Int,
         hasPartialResult: Boolean,
         elapsedSinceReadyMs: Long = Long.MAX_VALUE,
-        beganSpeech: Boolean = false
+        beganSpeech: Boolean = false,
+        micPermissionGranted: Boolean = false
     ): ErrorAction {
         if (hasPartialResult) return ErrorAction.TERMINAL
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-            return ErrorAction.TERMINAL
+            // 真没授权才是终局（提示去开权限）。已授权还回这个码是服务侧
+            // 误报（授权后首次启动、厂商服务没刷新权限状态都见过，真我
+            // 真机第一次点语音就报没给麦克风、实际已给）：换服务/兜底，
+            // 不能把「去系统设置打开」甩给已经授权的用户。
+            return if (micPermissionGranted) ErrorAction.TRY_NEXT_SERVICE
+            else ErrorAction.TERMINAL
         }
         if (error == SpeechRecognizer.ERROR_NO_MATCH ||
             error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
@@ -87,9 +93,11 @@ object VoiceRecognitionRules {
         error: Int,
         hasPartialResult: Boolean,
         elapsedSinceReadyMs: Long = Long.MAX_VALUE,
-        beganSpeech: Boolean = false
-    ): Boolean = classifyError(error, hasPartialResult, elapsedSinceReadyMs, beganSpeech) ==
-        ErrorAction.TRY_NEXT_SERVICE
+        beganSpeech: Boolean = false,
+        micPermissionGranted: Boolean = false
+    ): Boolean = classifyError(
+        error, hasPartialResult, elapsedSinceReadyMs, beganSpeech, micPermissionGranted
+    ) == ErrorAction.TRY_NEXT_SERVICE
 
     /** 系统语音界面返回的 RecognizerIntent.RESULT_* 错误码（1..5），应转应用内识别兜底。 */
     fun isSystemUiErrorResult(resultCode: Int): Boolean = resultCode in 1..5
@@ -263,6 +271,7 @@ class InAppVoiceRecognizer(
     private var readyAtMs = 0L
     private var beganSpeech = false
     private var hasPartialResult = false
+    private var permissionErrorRetried = false
     private var destroyed = false
     private var active = false
     private var stopping = false
@@ -282,6 +291,7 @@ class InAppVoiceRecognizer(
                     .getOrDefault(false)
             ) listOf(Candidate.OnDevice) else emptyList()
         candidateIndex = 0
+        permissionErrorRetried = false
         startCurrent()
     }
 
@@ -392,8 +402,24 @@ class InAppVoiceRecognizer(
                     "已开口=$beganSpeech 已有partial=$hasPartialResult 语言=${language ?: "默认"}",
                 null
             )
-            if (VoiceRecognitionRules.shouldTryNextService(
-                    error, hasPartialResult, elapsed, beganSpeech
+            val micGranted = appContext.checkSelfPermission(
+                android.Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
+                micGranted && !hasPartialResult && !permissionErrorRetried
+            ) {
+                // 已授权却报权限不足：多半是授权后首次启动服务没刷新状态，
+                // 同一服务延迟重试一次（Eta 同机可用、只走 RecognitionService
+                // 不拉系统界面）；再报就走下面换服务/统一兜底 AI 转写。
+                permissionErrorRetried = true
+                mainHandler.postDelayed({
+                    if (!destroyed && active && !stopping && gen == generation) {
+                        startCurrent()
+                    }
+                }, 300L)
+            } else if (VoiceRecognitionRules.shouldTryNextService(
+                    error, hasPartialResult, elapsed, beganSpeech,
+                    micPermissionGranted = micGranted
                 )
             ) {
                 tryNextOrUnavailable(error)

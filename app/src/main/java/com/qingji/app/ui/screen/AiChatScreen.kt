@@ -65,7 +65,6 @@ import com.qingji.app.ui.components.NudgeCard
 import com.qingji.app.ui.navigation.DockBottomMargin
 import com.qingji.app.ui.navigation.DockHorizontalMargin
 import com.qingji.app.ui.components.VoiceRecognitionRules
-import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.PermissionRationaleDialog
 import com.qingji.app.ui.screen.aichat.AiChatCircleBar
 import com.qingji.app.ui.screen.aichat.aiChatMessageTopFade
@@ -231,7 +230,16 @@ fun AiChatScreen(
                 if (voiceAutoSend && text.isNotBlank()) vm.send()
             },
             onError = { error ->
-                voiceHint = sNow(VoiceRecognitionRules.errorMessageKey(error))
+                // 已授权还收到权限错误码是服务误报（识别器已重试/换服务），
+                // 不许提示去开权限；真没授权才走权限文案。
+                val micGranted = appContext.checkSelfPermission(
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+                voiceHint = sNow(
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && micGranted)
+                        "没听清，再说一遍试试"
+                    else VoiceRecognitionRules.errorMessageKey(error)
+                )
             },
             onUnavailable = { error ->
                 // 已注册的系统服务全部失败 = 这台手机没有能用的系统语音，
