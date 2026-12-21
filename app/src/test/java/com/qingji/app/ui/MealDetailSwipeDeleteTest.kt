@@ -35,8 +35,7 @@ class MealDetailSwipeDeleteTest {
 
     @Test
     fun `克数合并营养行这一份共多少克首页详情共用`() {
-        // 2026-12-20 mulin 改定：克数不再孤零零单独一行，
-        // 写成「这一份共 X 克」打头合并进营养行，首页详情共用。
+        // 2026-12-21 mulin 验收 55 改定：营养素一行、克数「这一份共 X 克」下一行。
         assertTrue("详情应复用 FoodMacroLines", detail.contains("FoodMacroLines(log.grams"))
         assertFalse("详情不应再把克数拼进营养行", detail.contains("g · 蛋白"))
         assertTrue("详情保留修改入口", detail.contains("text = s(\"修改\")"))
@@ -48,8 +47,8 @@ class MealDetailSwipeDeleteTest {
         assertTrue("应有共用组件", macro >= 0)
         val body = comp.substring(macro)
         assertTrue("三大营养一排", body.contains("蛋白") && body.contains("碳水") && body.contains("脂肪"))
-        assertTrue("克数注释份量打头", body.contains("这一份共"))
-        assertTrue("份量在营养前面同一行", body.indexOf("这一份共") < body.indexOf("蛋白"))
+        assertTrue("克数注释份量", body.contains("这一份共"))
+        assertTrue("营养素行在克数行上面", body.indexOf("text = macros") < body.indexOf("text = portion"))
         assertFalse("不再单独一行克数", body.contains("\"\${grams.toInt()} g\""))
     }
 

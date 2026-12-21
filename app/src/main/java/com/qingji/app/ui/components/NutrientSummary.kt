@@ -60,11 +60,8 @@ private fun MacroColumn(
 }
 
 /**
- * 单条食物营养一行（2026-12-20 mulin 改定，替代 12-16 两行排法）：
- * 克数不再孤零零单独一行，按行业份量标注习惯写成「这一份共 X 克」
- * 打头、三大营养跟在后面同一行，读起来是一句话：
- * 这一份共 300 克 · 蛋白 7g · 碳水 77g · 脂肪 0g。
- * 大字档允许换行（maxLines=2），不硬溢出盖右侧千卡。
+ * 单条食物营养两行（2026-12-21 mulin 验收 55 改定）：
+ * 第一行三大营养素一行，第二行克数「这一份共 X 克」。
  * 首页餐食行与餐食详情共用，改一处两处一致。
  */
 @Composable
@@ -81,10 +78,8 @@ fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
             s(" · 碳水 ") + "${carb.toInt()}g" +
             s(" · 脂肪 ") + "${fat.toInt()}g"
     }
-    Text(
-        text = portion + s(" · ") + macros,
-        fontSize = 11.sp,
-        color = TextSecondary,
-        maxLines = 2
-    )
+    Column {
+        Text(text = macros, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+        Text(text = portion, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+    }
 }
