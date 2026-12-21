@@ -82,11 +82,13 @@ object AiIntentRouter {
         }
 
         if (Regex("训练|运动|健身|深蹲|卧推|硬拉|提踵|划船|有氧|跑步").containsMatchIn(q)) {
+            // 与候选卡生成器同一口径：「今天跑步一个小时」这类已完成陈述是记录，不是查询。
+            val record = AiActionCardGenerator.isTrainingRecordStatement(q)
             return AiIntent(
-                if (Regex("记录|计入|做完|完成|练了").containsMatchIn(q)) "ACTION_CREATE" else "DATA_QUERY",
+                if (record) "ACTION_CREATE" else "DATA_QUERY",
                 setOf(AiDomain.TRAINING), false,
                 setOf("get_training_history", "get_training_plan", "analyze_training", "suggest_plan_change"),
-                Regex("记录|计入|做完|完成|练了|计划").containsMatchIn(q)
+                record || q.contains("计划")
             )
         }
 

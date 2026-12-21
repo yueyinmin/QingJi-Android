@@ -429,6 +429,27 @@ object AiActionCardGenerator {
     private fun isTrainingIntent(q: String): Boolean =
         Regex("训练|练|运动|健身|深蹲|卧推|硬拉|提踵|划船|高位下拉|面拉|弯举|有氧|跑步|慢跑|骑行|游泳|快走|走路|步行").containsMatchIn(q)
 
+    /**
+     * 已完成运动的陈述也算记录意图，不必带「记录/记一下」。
+     * 真机截图：「今天跑步一个小时」「今天跑步一小时配速12km每小时」只有活动+时长/配速，
+     * 旧门禁只认完成/练了/记录等动词，两句都被当查询，模型却在正文里说已生成候选卡，界面无卡。
+     * 未来计划（打算/明天去跑）与疑问句不算，仍走查询/计划链路。
+     */
+    fun isTrainingRecordStatement(q: String): Boolean {
+        if (!isTrainingIntent(q)) return false
+        if (isQueryQuestion(q)) return false
+        if (Regex("完成|做完|练了|记录|计入|记一下|跑了|游了|骑了|走了|做了").containsMatchIn(q)) return true
+        if (Regex("打算|计划|准备|想去|要去|明天|后天|下次|以后").containsMatchIn(q)) return false
+        val hasActivity = Regex(
+            "跑步|慢跑|骑行|游泳|快走|走路|步行|深蹲|卧推|硬拉|俯卧撑|引体向上|训练|运动|健身"
+        ).containsMatchIn(q)
+        val hasQuantity = Regex(
+            "\\d+(?:\\.\\d+)?\\s*(?:个)?小时|半小时|[一二两三四五六七八九十]个?小时|\\d+\\s*分钟|" +
+                "\\d+(?:\\.\\d+)?\\s*(?:公里|km|千米)|配速|\\d+\\s*组|\\d+\\s*次"
+        ).containsMatchIn(q)
+        return hasActivity && hasQuantity
+    }
+
     private fun isFoodIntent(q: String): Boolean =
         Regex("吃|食物|饮食|餐|热量|卡路里|营养|记一笔").containsMatchIn(q)
 
@@ -459,11 +480,25 @@ object AiActionCardGenerator {
         return (parse(question) ?: parse(answer) ?: 0).coerceIn(0, 24 * 60)
     }
 
+    /** 配速补充（如配速12km/h）写进有氧备注并推距离，不丢用户补的信息。 */
+    private fun paceNoteFor(question: String, durationMinutes: Int): String? {
+        val pace = Regex("配速\\s*(\\d+(?:\\.\\d+)?)\\s*(?:km/h|公里/小时|km每小时)", RegexOption.IGNORE_CASE)
+            .find(question)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+        if (pace <= 0.0 || pace > 60.0) return null
+        val paceText = if (pace % 1.0 == 0.0) pace.toInt().toString() else pace.toString()
+        val distance = if (durationMinutes > 0) pace * durationMinutes / 60.0 else 0.0
+        return if (distance > 0.0) {
+            val dText = if (distance % 1.0 == 0.0) distance.toInt().toString()
+            else String.format(java.util.Locale.US, "%.1f", distance)
+            "配速 ${paceText}km/h，约 ${dText} 公里"
+        } else "配速 ${paceText}km/h"
+    }
+
     fun forTrainingRecord(question: String, answer: String, contextAnswer: String): Generated? {
         if (isCustomExerciseCreateIntent(question)) return null
         if (isQueryQuestion(question)) return null
         if (!isTrainingIntent(question)) return null
-        if (!Regex("完成|做完|练了|记录|计入|记一下").containsMatchIn(question)) return null
+        if (!isTrainingRecordStatement(question)) return null
         val source = "$question\n$answer\n$contextAnswer"
         val names = Regex(
             "高位下拉|坐姿绳索划船|面拉|锤式弯举|杠铃深蹲|哑铃罗马尼亚硬拉|腿举|提踵|深蹲|俯卧撑|平板支撑|引体向上|哑铃弯举|硬拉|卧推|跑步|慢跑|骑行|游泳|快走|走路|步行"
@@ -497,7 +532,10 @@ object AiActionCardGenerator {
                 name = cardioNames.joinToString("+"),
                 order = order++,
                 durationSec = durationMinutes * 60L,
-                note = if (cardioNames.size > 1) "混合有氧，总时长按你说的记" else ""
+                note = listOfNotNull(
+                    if (cardioNames.size > 1) "混合有氧，总时长按你说的记" else null,
+                    paceNoteFor(question, durationMinutes)
+                ).joinToString("；")
             )
             items.put(WorkoutItem.toJson(item))
         }

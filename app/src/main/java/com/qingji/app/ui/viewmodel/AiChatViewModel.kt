@@ -669,6 +669,32 @@ class AiChatViewModel private constructor(
             )
         }
         if (generatedList.isEmpty()) return
+        // 同一场运动重复补充（如先说跑步一小时、再补配速）更新待确认的训练卡，不叠第二张重复卡。
+        val singleTraining = generatedList.singleOrNull()
+            ?.takeIf { it.proposalType == "TRAINING_RECORD_CREATE" }
+        if (singleTraining != null && pending?.proposalType == "TRAINING_RECORD_CREATE") {
+            fun itemNames(json: String): Set<String> = runCatching {
+                val arr = org.json.JSONObject(json).optJSONArray("items")
+                (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    arr?.optString(i)?.let { raw ->
+                        runCatching { org.json.JSONObject(raw).optString("n") }.getOrNull()
+                    }?.takeIf { it.isNotBlank() }
+                }.toSet()
+            }.getOrDefault(emptySet())
+            val sameDate = runCatching {
+                org.json.JSONObject(singleTraining.afterJson).optString("date") ==
+                    org.json.JSONObject(pending.afterJson).optString("date")
+            }.getOrDefault(false)
+            if (sameDate && itemNames(singleTraining.afterJson) == itemNames(pending.afterJson) &&
+                itemNames(singleTraining.afterJson).isNotEmpty()
+            ) {
+                runCatching {
+                    manager.updatePending(pending.id, singleTraining.payload.title, singleTraining.afterJson)
+                }
+                refreshProposals()
+                return
+            }
+        }
         // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入；多菜同图共用，引用保护删图）
         val taskImagePath = pendingImagePath
         generatedList.forEachIndexed { index, generated ->

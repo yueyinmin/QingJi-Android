@@ -144,6 +144,26 @@ class AiActionCardGeneratorTest {
     }
 
     @Test
+    fun completedCardioStatementWithoutRecordVerbCreatesCard() {
+        // 真机截图 2026-12-21：只说活动+时长/配速、没说「记录」，旧门禁当查询不落卡，
+        // 模型正文却说已生成候选卡，界面无卡。
+        val first = AiActionCardGenerator.generate("今天跑步一个小时", "好的")!!
+        assertEquals("TRAINING_RECORD_CREATE", first.proposalType)
+        assertEquals(60, org.json.JSONObject(first.afterJson).getInt("durationMinutes"))
+        val second = AiActionCardGenerator.generate("今天跑步一小时配速12km每小时", "好的")!!
+        assertEquals("TRAINING_RECORD_CREATE", second.proposalType)
+        val item = com.qingji.app.domain.WorkoutItem.fromJson(
+            org.json.JSONObject(second.afterJson).getJSONArray("items").getString(0)
+        ) as com.qingji.app.domain.WorkoutItem.Cardio
+        assertEquals(3600L, item.durationSec)
+        assertTrue(item.note.contains("12km/h"))
+        assertTrue(item.note.contains("12 公里"))
+        // 未来计划与疑问仍不落卡。
+        assertEquals(null, AiActionCardGenerator.generate("明天打算跑步一个小时", "好的"))
+        assertEquals(null, AiActionCardGenerator.generate("跑步一个小时消耗多少", "约600千卡"))
+    }
+
+    @Test
     fun eveningMealIsDinnerNotLunch() {
         val generated = AiActionCardGenerator.generate(
             "昨天晚上吃了牛肉面，帮我记下来",
