@@ -33,3 +33,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "QingJi"
 include(":app")
+// Baseline Profile 生成器（com.android.test，只在连设备生成 profile 时构建，不进正式包）
+include(":baselineprofile")

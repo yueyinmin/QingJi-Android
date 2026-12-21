@@ -4,6 +4,7 @@ import android.app.Application
 import com.qingji.app.data.repository.QingJiRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -23,6 +24,31 @@ class QingJiApp : Application() {
         //   · 运动库仍是 Kotlin 常量，按「表空才灌」的方式补齐
         // 放在后台线程是因为开库、拷文件是慢活，主线程做会卡启动甚至 ANR。
         // --------------------------------------------------------
+        // 历史图片存储清理（删泄漏临时原图、重压历史大图）延后 15 秒单独跑
+        // （v1.5.6 D批性能P1 审计）：它要扫 4 个图片目录并可能逐张重压，
+        // 原先排在启动 IO 串行链中间，与首帧组合、首页 Room 查询抢 IO/CPU，
+        // 还拖慢后面的识别任务对账/提案收尾。清理本身不影响任何界面与数据
+        // 正确性、幂等可重跑，进程在 15 秒内被杀就下次启动再清。
+        CoroutineScope(Dispatchers.IO).launch {
+            delay(15_000)
+            runCatching {
+                val cleanup = com.qingji.app.data.remote.ImageRecorder
+                    .cleanupStoredImages(this@QingJiApp)
+                if (cleanup.savedBytes > 0) {
+                    com.qingji.app.util.AppErrorLog.record(
+                        this@QingJiApp, "图片存储清理",
+                        "删除临时原图 ${cleanup.deletedTempFiles} 张、重压 " +
+                            "${cleanup.recompressedFiles} 张，释放 ${cleanup.savedBytes / 1024} KB",
+                        null
+                    )
+                }
+            }.onFailure { e ->
+                com.qingji.app.util.AppErrorLog.record(
+                    this@QingJiApp, "图片存储清理", e.message, e
+                )
+            }
+        }
+
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 // P1-05：在任何业务读取日期之前恢复记录时区。
@@ -39,25 +65,6 @@ class QingJiApp : Application() {
                 // 没把更新广播送到，小组件就停在加载转圈；打开 App 即重绘，
                 // 不用等 30 分钟周期刷新。没放小组件时 updateAll 是空操作。
                 com.qingji.app.widget.WidgetRefresher.refresh(this@QingJiApp)
-
-                // 历史图片存储清理：删旧版泄漏的临时原图、重压历史大图。
-                // 后台跑、失败不拦启动；幂等，每次启动都可跑。
-                runCatching {
-                    val cleanup = com.qingji.app.data.remote.ImageRecorder
-                        .cleanupStoredImages(this@QingJiApp)
-                    if (cleanup.savedBytes > 0) {
-                        com.qingji.app.util.AppErrorLog.record(
-                            this@QingJiApp, "图片存储清理",
-                            "删除临时原图 ${cleanup.deletedTempFiles} 张、重压 " +
-                                "${cleanup.recompressedFiles} 张，释放 ${cleanup.savedBytes / 1024} KB",
-                            null
-                        )
-                    }
-                }.onFailure { e ->
-                    com.qingji.app.util.AppErrorLog.record(
-                        this@QingJiApp, "图片存储清理", e.message, e
-                    )
-                }
 
                 // 识别占位阶段 2 启动对账：过期租约 RUNNING 回 QUEUED，
                 // 有可认领任务就入队恢复 Worker（杀进程/强停后重开状态真实，

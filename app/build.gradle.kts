@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)   // 用 Compose 写界面必须开这个
     alias(libs.plugins.ksp)              // Room 生成代码要用注解处理器
+    alias(libs.plugins.androidx.baselineprofile) // Baseline Profile 生成/合并（v1.5.6 D批）
 }
 
 // ------------------------------------------------------------
@@ -215,6 +216,15 @@ android {
     }
 }
 
+// Baseline Profile（v1.5.6 D批性能P1）：生成结果合并进 main 一份、全 variant 共用，
+// 写回 src/main/generated/baselineProfiles/ 并提交仓库，release 构建由 AGP/R8
+// 编成 assets/dexopt/baseline.prof。当前仓库里那份是手工种子规则（见
+// baselineprofile/README.md），真机/模拟器生成后会被覆盖——生成前不要宣称已实测提速。
+baselineProfile {
+    mergeIntoMain = true
+    saveInSrc = true
+}
+
 // Room 需要把表结构导出成 JSON（每次改表结构会自动生成新版本，方便以后写升级脚本）
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -273,6 +283,12 @@ dependencies {
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
+
+    // Baseline Profile 安装器：轻记走 GitHub/酷安等非 Play 渠道，没有 Play 的
+    // 云端 profile 下发，靠它在首次启动把包内 baseline.prof 交给 ART 预编译。
+    implementation(libs.androidx.profileinstaller)
+    // 生成器模块只在 generateBaselineProfile 任务时用，不进正式包
+    baselineProfile(project(":baselineprofile"))
 
     // 本地单元测试（只测纯 Kotlin 逻辑，不需要手机/模拟器）
     testImplementation(libs.junit)

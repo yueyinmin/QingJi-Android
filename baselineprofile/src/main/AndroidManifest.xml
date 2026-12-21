@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Baseline Profile 生成器模块的空清单：com.android.test 模块要求有清单，
+     目标应用由 build.gradle.kts 的 targetProjectPath 指定，这里不声明组件。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
