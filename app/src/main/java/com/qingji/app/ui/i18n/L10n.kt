@@ -23,6 +23,12 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- GitHub Star 引导（2026-12-21） ----------
+    "给轻记一个 Star" to "Star QingJi",
+    "已经用轻记一周啦" to "A week with QingJi already",
+    "轻记是免费开源的，没有广告也不卖会员。如果它对你有帮助，去 GitHub 给个 Star，就是对开发者很大的鼓励。" to "QingJi is free and open source, with no ads and no membership. If it helps you, a Star on GitHub means a lot to the developer.",
+    "去 GitHub 给个 Star" to "Star it on GitHub",
+    "稍后提醒" to "Remind me later",
     // ---------- ModelGateway 结构化错误（2026-12-18 v1.5.3） ----------
     "全部动作" to "All exercises",
     "本次组数" to "Sets",
