@@ -74,7 +74,9 @@ object VoiceRecognitionRules {
         if (error == SpeechRecognizer.ERROR_NO_MATCH ||
             error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
         ) {
-            return if (!beganSpeech && elapsedSinceReadyMs in 0 until 1_200L) {
+            // elapsed<0 = 还没 onReady 就报错，服务根本没开始听（占位/连不上
+            // 的服务常这样回 NO_MATCH），必须换下一个，不能判终局没听清。
+            return if (!beganSpeech && elapsedSinceReadyMs < 1_200L) {
                 ErrorAction.TRY_NEXT_SERVICE
             } else ErrorAction.TERMINAL
         }
@@ -111,20 +113,30 @@ object VoiceRecognitionRules {
         else -> "这台手机的语音识别不可用，可以直接在下面手打"
     }
 
-    /** 默认服务排第一，其余保持系统返回顺序，去重。纯逻辑便于单测。 */
+    /**
+     * 候选排序（对齐 Eta 同机可用口径）：系统配置的默认服务第一，
+     * 其次系统应用自带服务（厂商语音），再其他已注册服务。
+     * 旧版只按 query 返回顺序排，默认服务不在册（被 enabled/exported
+     * 过滤或 Settings 留旧值）时系统默认 bind 路径永远轮不到，
+     * 只剩查得到的第三方服务在试，表现为「有服务却判没有」。
+     */
     fun orderCandidates(
         defaultComponent: String?,
-        registered: List<String>
+        registered: List<String>,
+        systemRegistered: List<String> = emptyList()
     ): List<String?> {
         val ordered = LinkedHashSet<String?>()
-        // 默认服务必须在已注册（启用且导出）列表里才排第一：Settings 里可能
-        // 留着已卸载/已停用服务的旧值，直接拿去 bind 会失败甚至闪退（见下）。
         if (!defaultComponent.isNullOrBlank() && defaultComponent in registered) {
             ordered.add(defaultComponent)
         }
+        ordered.addAll(systemRegistered.filter { it in registered })
         ordered.addAll(registered)
-        // 一个都查不到时退回 null = 系统默认服务（isRecognitionAvailable 为 true 时不该发生）
-        if (ordered.isEmpty()) ordered.add(null)
+        // 默认服务不在册/一个都查不到时，最后试 null = 系统默认服务
+        // （createSpeechRecognizer(context) 由系统选服务 bind，
+        // 与逐个指定组件 bind 是两条路，前者可能通后者不通）。
+        if (defaultComponent.isNullOrBlank() || defaultComponent !in registered) {
+            ordered.add(null)
+        }
         return ordered.toList()
     }
 }
@@ -147,14 +159,21 @@ fun recognitionServiceCandidates(context: Context): List<ComponentName?> {
         infos.mapNotNull { info ->
             info.serviceInfo
                 ?.takeIf { it.enabled && it.exported }
-                ?.let { ComponentName(it.packageName, it.name).flattenToString() }
+                ?.let { si ->
+                    val flags = si.applicationInfo?.flags ?: 0
+                    val isSystem = flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 ||
+                        flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
+                    ComponentName(si.packageName, si.name).flattenToString() to isSystem
+                }
         }
     }.getOrDefault(emptyList())
+    val registeredNames = registered.map { it.first }
+    val systemNames = registered.filter { it.second }.map { it.first }
     val default = runCatching {
         // Settings.Secure.VOICE_RECOGNITION_SERVICE 是隐藏常量，用字面键名读
         Settings.Secure.getString(context.contentResolver, "voice_recognition_service")
     }.getOrNull()
-    return VoiceRecognitionRules.orderCandidates(default, registered)
+    return VoiceRecognitionRules.orderCandidates(default, registeredNames, systemNames)
         .map { it?.let(ComponentName::unflattenFromString) }
 }
 
@@ -170,7 +189,10 @@ fun inAppVoiceIntent(callingPackage: String, language: String?, partialResults: 
             RecognizerIntent.EXTRA_LANGUAGE_MODEL,
             RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
         )
-        if (language != null) putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        if (language != null) {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+        }
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
     }
@@ -186,6 +208,14 @@ fun systemVoiceIntent(prompt: String): Intent =
         putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
     }
 
+/** 系统语音输入界面（Activity）是否存在。很多机型只有 RecognitionService
+ * 没有界面 Activity，入口必须按这个显隐，不能点了才报错。 */
+fun hasSystemVoiceUi(context: Context): Boolean = runCatching {
+    context.packageManager.queryIntentActivities(
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0
+    ).isNotEmpty()
+}.getOrDefault(false)
+
 /**
  * 结构化诊断摘要（不含识别文字/录音/Key）：真机失败时进可导出日志，
  * 区分服务不存在、默认服务不在册、离线不可用等分支，不再靠猜。
@@ -199,11 +229,7 @@ fun voiceDiagnosticSummary(context: Context): String {
     } else false
     val candidates = recognitionServiceCandidates(context)
         .map { it?.flattenToShortString() ?: "系统默认服务" }
-    val activityResolvable = runCatching {
-        context.packageManager.queryIntentActivities(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0
-        ).isNotEmpty()
-    }.getOrDefault(false)
+    val activityResolvable = hasSystemVoiceUi(context)
     return "isRecognitionAvailable=$available onDevice=$onDevice " +
         "candidates=$candidates recognizeSpeechActivity=$activityResolvable " +
         "sdk=${Build.VERSION.SDK_INT}"
@@ -356,7 +382,7 @@ class InAppVoiceRecognizer(
         override fun onError(error: Int) {
             // 已切到下一个服务的旧回调直接丢弃，别误触发再切一次/兜底界面
             if (destroyed || gen != generation) return
-            val elapsed = if (readyAtMs == 0L) Long.MAX_VALUE
+            val elapsed = if (readyAtMs == 0L) -1L
                 else android.os.SystemClock.elapsedRealtime() - readyAtMs
             // 逐候选记日志（不记识别文字）：下次真机失败能从导出日志
             // 看清是哪个服务、什么阶段、什么错误码，不再靠猜。
