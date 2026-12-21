@@ -180,6 +180,30 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
+    fun `语音记录页与AI管家同识别方式 云端设置直接转写`() {
+        // 2026-12-21 真机：管家语音可以、记录里不行。根因记录页不读
+        // voiceEngine 设置，选了云端仍硬走系统语音；且自动兜底在识别
+        // 回调里直接开录音抢麦克风，partial 开着与管家口径也不一致。
+        val screen = readSource(
+            "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
+        )
+        assertTrue("记录页须读 voiceEngine 设置", "voiceEngine" in screen)
+        assertTrue(
+            "选云端须直接 AI 转写",
+            "voiceEngine == \"cloud\"" in screen
+        )
+        assertTrue(
+            "自动兜底须延到组合外，同 AI 管家 aiFallbackPending",
+            "aiFallbackPending" in screen
+        )
+        assertTrue(
+            "partial 口径与 AI 管家一致关掉",
+            "partialResults = false" in screen
+        )
+    }
+
+    @Test
     fun `语音记录页系统识别优先 无系统语音自动AI转写且保留录音权限`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
