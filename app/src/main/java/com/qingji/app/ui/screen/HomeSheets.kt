@@ -455,7 +455,8 @@ internal fun DateStrip(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            // 选中改回原来圆形形态，与虚线圆同形，不用绿色方块
+                            .clip(CircleShape)
                             .background(if (selected) selectedBg else Color.Transparent)
                             .then(
                                 if (selected) {
