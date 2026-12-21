@@ -58,6 +58,13 @@ data class AiChatUiState(
     val queuedQuestions: List<String> = emptyList(),
     /** V4.1 阶段 E：由真实发送/流式/完成事件驱动的状态文案，不展示隐藏思维链。 */
     val stageLabel: String? = null,
+    /**
+     * v1.5.6 头像状态徽章（思考/查记录/生成/等确认/记好了/出错/已取消）；
+     * null = 空闲。只由真实事件与真实终态驱动，见 PersonaStatus。
+     */
+    val personaStatus: com.qingji.app.ui.screen.aichat.PersonaBadgeStatus? = null,
+    /** v1.5.6 一次性点头/庆祝事件；id 单调递增，同一 id 只播一次。 */
+    val personaMotion: com.qingji.app.ui.screen.aichat.PersonaMotionEvent? = null,
     val hasOlderMessages: Boolean = false,
     /** 刚记住的内容，展示一行提示后自动消失；null = 没有新记忆 */
     val justRemembered: String? = null,

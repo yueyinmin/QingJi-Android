@@ -50,6 +50,7 @@ import com.qingji.app.domain.ai.AiAnalysisLauncher
 import com.qingji.app.domain.ai.AiFoodAnalysisCardBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -58,6 +59,13 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.screen.aichat.PersonaBadgeStatus
+import com.qingji.app.ui.screen.aichat.PersonaMotionEvent
+import com.qingji.app.ui.screen.aichat.PersonaMotionKind
+import com.qingji.app.ui.screen.aichat.personaBadgeStatus
+import com.qingji.app.ui.screen.aichat.personaStatusAfterTransient
+import com.qingji.app.ui.screen.aichat.personaTransientHoldMs
+import com.qingji.app.ui.screen.aichat.shouldPlayPersonaNod
 
 /** AI 管家会话 ViewModel。会话与消息持久化在独立 qingji_ai.db。 */
 class AiChatViewModel private constructor(
@@ -136,14 +144,123 @@ class AiChatViewModel private constructor(
      */
     private var runningTaskId: String? = null
 
+    // ---------- v1.5.6 头像徽章/微动效状态（只改呈现，不改确认边界） ----------
+    /** 完成/取消短暂态的到期任务；新状态到达时取消，新请求立刻覆盖。 */
+    private var personaTransientJob: Job? = null
+    private var personaMotionSeq = 0L
+    private var lastPersonaNodAtMs = 0L
+
+    private fun cancelPersonaTransient() {
+        personaTransientJob?.cancel()
+        personaTransientJob = null
+    }
+
+    private fun nextPersonaMotion(kind: PersonaMotionKind): PersonaMotionEvent =
+        PersonaMotionEvent(id = ++personaMotionSeq, kind = kind)
+
+    /** 设置徽章状态（可带一次性点头/庆祝）；取消未到期的短暂态计时。 */
+    private fun setPersonaStatus(
+        status: PersonaBadgeStatus?,
+        motion: PersonaMotionKind? = null
+    ) {
+        cancelPersonaTransient()
+        val event = motion?.let { nextPersonaMotion(it) }
+        _uiState.update {
+            it.copy(
+                personaStatus = status,
+                personaMotion = event ?: it.personaMotion
+            )
+        }
+    }
+
+    /**
+     * 设置短暂态（记好了约 1.6 秒 / 已取消约 1.2 秒）：到期后按
+     * [returnTo] 回落（还有候选卡等确认就回等确认，否则回姓名）。
+     * 到期前新请求/新状态会取消计时并直接覆盖，不等它走完。
+     */
+    private fun setPersonaTransientStatus(
+        status: PersonaBadgeStatus,
+        motion: PersonaMotionKind? = null,
+        returnTo: () -> PersonaBadgeStatus? = { null }
+    ) {
+        val holdMs = personaTransientHoldMs(status)
+        if (holdMs == null) {
+            setPersonaStatus(status, motion)
+            return
+        }
+        setPersonaStatus(status, motion)
+        personaTransientJob = viewModelScope.launch {
+            delay(holdMs)
+            // 只有仍停在该短暂态且没在跑新请求时才回落
+            if (_uiState.value.personaStatus == status && !_uiState.value.isRunning) {
+                _uiState.update { it.copy(personaStatus = returnTo()) }
+            }
+        }
+    }
+
+    /** 确认候选卡后的徽章：真入账才庆祝；失败显红；其余按剩余待确认卡定。 */
+    private fun applyPersonaAfterConfirm(result: ProposalResult, proposalId: String) {
+        when {
+            result is ProposalResult.Done && result.status == ProposalStatus.EXECUTED ->
+                setPersonaTransientStatus(
+                    PersonaBadgeStatus.Completed,
+                    motion = PersonaMotionKind.Celebrate
+                ) {
+                    personaStatusAfterTransient(
+                        _uiState.value.proposals.any {
+                            it.id != proposalId && it.status == ProposalStatus.PENDING
+                        }
+                    )
+                }
+            result is ProposalResult.Error -> setPersonaStatus(PersonaBadgeStatus.Failed)
+            result.status == ProposalStatus.STALE ||
+                result.status == ProposalStatus.FAILED ||
+                result.status == ProposalStatus.EXPIRED ||
+                result.status == ProposalStatus.REJECTED ->
+                setPersonaStatus(PersonaBadgeStatus.Failed)
+            else -> setPersonaStatus(
+                personaStatusAfterTransient(
+                    _uiState.value.proposals.any {
+                        it.id != proposalId && it.status == ProposalStatus.PENDING
+                    }
+                )
+            )
+        }
+    }
+
     /** 真实事件 → 指定任务。找不到该任务就丢弃：旧请求不能污染新请求。 */
     private suspend fun onAgentEvent(taskId: String, event: AgentEvent) {
-        val manager = taskManager ?: return
-        runCatching { manager.onEventById(taskId, event) }
+        // 任务落库失败/无任务管理器时，UI 状态仍要跟真实事件走，不能整段丢弃
+        taskManager?.let { manager -> runCatching { manager.onEventById(taskId, event) } }
         // UI 状态行只由「当前这次请求」更新
         if (taskId != runningTaskId) return
+        // Completed 先于候选卡落卡到达：立刻显「记好了」会在生成候选卡时
+        // 提前庆祝。终态由 send() 收尾按 linkedProposalId 定（有卡=等确认）。
+        if (event is AgentEvent.Completed) return
+        cancelPersonaTransient()
         val label = event.uiLabel()
-        if (label.isNotBlank()) _uiState.update { it.copy(stageLabel = label) }
+        // 查完记录点头一次（防抖：连查多条不连播）；工具失败不点头
+        val motion = if (event is AgentEvent.ToolCompleted && event.ok) {
+            val now = System.currentTimeMillis()
+            if (shouldPlayPersonaNod(lastPersonaNodAtMs, now)) {
+                lastPersonaNodAtMs = now
+                nextPersonaMotion(PersonaMotionKind.Nod)
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                stageLabel = label.ifBlank { it.stageLabel },
+                personaStatus = event.personaBadgeStatus(),
+                personaMotion = motion ?: it.personaMotion
+            )
+        }
+        if (event is AgentEvent.Cancelled) {
+            setPersonaTransientStatus(PersonaBadgeStatus.Cancelled)
+        }
     }
 
     /** 按 id 结束任务；终态不可被覆盖（取消后 finally 不能再标完成）。 */
@@ -502,6 +619,8 @@ class AiChatViewModel private constructor(
      * 任务表里的 proposalId 只能靠事件文本，用户确认后任务仍停在等待确认。
      */
     private suspend fun linkProposalToTask(proposalId: String, conversationId: String) {
+        // 先记本轮落卡：任务关联失败时头像终态仍要如实显「等你确认」
+        linkedProposalId = proposalId
         val manager = taskManager ?: return
         val taskId = runningTaskId ?: return
         val userMessageId = runCatching { manager.byId(taskId) }.getOrNull()?.userMessageId.orEmpty()
@@ -567,6 +686,8 @@ class AiChatViewModel private constructor(
         if (updated.has("carbG")) updated.put("carbG", round1(updated.optDouble("carbG", 0.0) * ratio))
         if (updated.has("fatG")) updated.put("fatG", round1(updated.optDouble("fatG", 0.0) * ratio))
         runCatching { manager.updatePending(proposalId, proposal.title, updated.toString()) }
+        // 修订的仍是待确认卡：本轮终态是等确认，不是记好了
+        linkedProposalId = proposalId
         refreshProposals()
     }
 
@@ -602,6 +723,7 @@ class AiChatViewModel private constructor(
             if (proposal.proposalType == updateType) after.put("clearMet", false)
         }
         runCatching { manager.updatePending(proposal.id, proposal.title, after.toString()) }
+        linkedProposalId = proposal.id
         refreshProposals()
     }
 
@@ -696,6 +818,7 @@ class AiChatViewModel private constructor(
                 runCatching {
                     manager.updatePending(pending.id, singleTraining.payload.title, singleTraining.afterJson)
                 }
+                linkedProposalId = pending.id
                 refreshProposals()
                 return
             }
@@ -760,6 +883,12 @@ class AiChatViewModel private constructor(
             val result = runCatching { manager.updatePending(proposalId, title, afterJson) }
                 .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
             refreshProposals()
+            // 改完仍是待确认卡；改失败显红徽章
+            if (result is ProposalResult.Error) {
+                setPersonaStatus(PersonaBadgeStatus.Failed)
+            } else {
+                setPersonaStatus(PersonaBadgeStatus.WaitingConfirmation)
+            }
             _uiState.update { state ->
                 state.copy(
                     proposalBusyId = null,
@@ -787,11 +916,13 @@ class AiChatViewModel private constructor(
                 .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
             if (edited is ProposalResult.Error) {
                 refreshProposals()
+                setPersonaStatus(PersonaBadgeStatus.Failed)
                 _uiState.update { it.copy(proposalBusyId = null, error = edited.reason) }
                 return@launch
             }
             if (edited.status != ProposalStatus.PENDING) {
                 refreshProposals()
+                setPersonaStatus(PersonaBadgeStatus.Failed)
                 _uiState.update {
                     it.copy(
                         proposalBusyId = null,
@@ -811,6 +942,7 @@ class AiChatViewModel private constructor(
                 runCatching { tm.onProposalStatus(proposalId, finalStatus) }
             }
             refreshProposals()
+            applyPersonaAfterConfirm(result, proposalId)
             _uiState.update { state ->
                 state.copy(
                     proposalBusyId = null,
@@ -846,6 +978,7 @@ class AiChatViewModel private constructor(
                 runCatching { tm.onProposalStatus(proposalId, finalStatus) }
             }
             refreshProposals()
+            applyPersonaAfterConfirm(result, proposalId)
             _uiState.update { state ->
                 state.copy(
                     proposalBusyId = null,
@@ -871,6 +1004,14 @@ class AiChatViewModel private constructor(
             runCatching { manager.ignore(proposalId) }
             taskManager?.let { tm -> runCatching { tm.onProposalStatus(proposalId, ProposalStatus.IGNORED) } }
             refreshProposals()
+            // 忽略不庆祝：还有待确认卡就继续等确认，没有就回姓名
+            setPersonaStatus(
+                personaStatusAfterTransient(
+                    _uiState.value.proposals.any {
+                        it.id != proposalId && it.status == ProposalStatus.PENDING
+                    }
+                )
+            )
             _uiState.update { it.copy(proposalBusyId = null) }
         }
     }
@@ -1201,7 +1342,13 @@ class AiChatViewModel private constructor(
         // 只把原始描述带去文字记录页，绝不在这里写 food_log，也不消耗一次 AI 额度。
         val recordDescription = recordIntentTextOf(question)
         if (recordDescription != null) {
-            _uiState.update { it.copy(input = "", error = null, pendingDeepLink = RecordDeepLink(recordDescription)) }
+            cancelPersonaTransient()
+            _uiState.update {
+                it.copy(
+                    input = "", error = null, personaStatus = null,
+                    pendingDeepLink = RecordDeepLink(recordDescription)
+                )
+            }
             return
         }
 
@@ -1212,6 +1359,7 @@ class AiChatViewModel private constructor(
         pendingImageBase64 = imageBase64 ?: _uiState.value.attachedImageBase64
         pendingImagePath = snapshotImagePath
         pendingImageMime = snapshotImageMime
+        cancelPersonaTransient()
         _uiState.update {
             it.copy(
                 input = "",
@@ -1219,6 +1367,7 @@ class AiChatViewModel private constructor(
                 justRemembered = null,
                 isRunning = true,
                 stageLabel = sNow("思考中…"),
+                personaStatus = PersonaBadgeStatus.Thinking,
                 attachedImageBase64 = null,
                 attachedImageMime = "image/jpeg",
                 attachedImagePath = "",
@@ -1286,6 +1435,7 @@ class AiChatViewModel private constructor(
                 }
             }
 
+            var personaOutcome = PersonaBadgeStatus.Completed
             try {
                 var streamStarted = false
                 val result = if (clarification != null) {
@@ -1310,7 +1460,8 @@ class AiChatViewModel private constructor(
                                     streamStarted = true
                                     state.copy(
                                         pendingMessage = current.copy(text = text, pending = true),
-                                        stageLabel = sNow("生成中…")
+                                        stageLabel = sNow("生成中…"),
+                                        personaStatus = PersonaBadgeStatus.Generating
                                     )
                                 }
                             }
@@ -1325,7 +1476,12 @@ class AiChatViewModel private constructor(
                             it is java.io.IOException
                         }
                         if (!net) throw e
-                        _uiState.update { it.copy(stageLabel = sNow("重新连接中…")) }
+                        _uiState.update {
+                            it.copy(
+                                stageLabel = sNow("重新连接中…"),
+                                personaStatus = PersonaBadgeStatus.Thinking
+                            )
+                        }
                         kotlinx.coroutines.delay(1500)
                         streamStarted = false
                         runner(
@@ -1338,7 +1494,8 @@ class AiChatViewModel private constructor(
                                         streamStarted = true
                                         state.copy(
                                         pendingMessage = current.copy(text = text, pending = true),
-                                        stageLabel = sNow("生成中…")
+                                        stageLabel = sNow("生成中…"),
+                                        personaStatus = PersonaBadgeStatus.Generating
                                     )
                                     }
                                 }
@@ -1438,9 +1595,11 @@ class AiChatViewModel private constructor(
                 consecutiveTruncations = 0
                 _uiState.update { it.copy(showNewConversationHint = false) }
             } catch (e: CancellationException) {
+                personaOutcome = PersonaBadgeStatus.Cancelled
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.CANCELLED, "USER_CANCELLED") }
                 store.appendErrorMessage(pendingId, conversationId, sNow("已取消"))
             } catch (e: Throwable) {
+                personaOutcome = PersonaBadgeStatus.Failed
                 requestTaskId?.let { finishTask(it, AgentTaskStatus.FAILED, e::class.simpleName ?: "ERROR") }
                 com.qingji.app.util.AppErrorLog.record("AI管家", e.message, e)
                 val readable = readableAiChatError(e)
@@ -1467,6 +1626,23 @@ class AiChatViewModel private constructor(
                     _uiState.update {
                         it.copy(isRunning = false, pendingMessage = null, stageLabel = null)
                     }
+                    // 头像终态按真实结果定：失败红、取消灰短暂、本轮落了
+                    // 候选卡等确认（不提前庆祝）、真完成记好了+小跳。
+                    // 有排队消息马上自动发下一条时不庆祝，新请求直接覆盖。
+                    when {
+                        personaOutcome == PersonaBadgeStatus.Failed ->
+                            setPersonaStatus(PersonaBadgeStatus.Failed)
+                        personaOutcome == PersonaBadgeStatus.Cancelled ->
+                            setPersonaTransientStatus(PersonaBadgeStatus.Cancelled)
+                        linkedProposalId != null ->
+                            setPersonaStatus(PersonaBadgeStatus.WaitingConfirmation)
+                        _uiState.value.queuedQuestions.isNotEmpty() ->
+                            setPersonaStatus(PersonaBadgeStatus.Completed)
+                        else -> setPersonaTransientStatus(
+                            PersonaBadgeStatus.Completed,
+                            motion = PersonaMotionKind.Celebrate
+                        )
+                    }
                     val next = _uiState.value.queuedQuestions.firstOrNull()
                     if (next != null) {
                         _uiState.update { it.copy(queuedQuestions = it.queuedQuestions.drop(1)) }
@@ -1492,6 +1668,8 @@ class AiChatViewModel private constructor(
             it.copy(isRunning = false, pendingMessage = null, queuedQuestions = emptyList(),
                 stageLabel = sNow("已取消"), error = sNow("已取消"))
         }
+        // 已取消：灰徽章短暂停留后回姓名，不庆祝
+        setPersonaTransientStatus(PersonaBadgeStatus.Cancelled)
     }
 
     /** Eta Steer 插话：打断当前轮，立刻带新指令开新轮；已排队的不丢，排在插话之后。候选卡确认边界不变。 */
@@ -1814,6 +1992,8 @@ class AiChatViewModel private constructor(
         messageLimit = 100
         consecutiveTruncations = 0
         val persona = _uiState.value.conversations.firstOrNull { it.id == id }?.persona
+        // 切会话不把上一段的徽章带过去；运行中切（发送时建会话）不清思考态
+        if (!_uiState.value.isRunning) cancelPersonaTransient()
         _uiState.update {
             it.copy(
                 persona = persona ?: it.persona,
@@ -1821,7 +2001,8 @@ class AiChatViewModel private constructor(
                 pendingMessage = null,
                 error = null,
                 showNewConversationHint = false,
-                hasOlderMessages = false
+                hasOlderMessages = false,
+                personaStatus = if (it.isRunning) it.personaStatus else null
             )
         }
         persona?.let { syncCurrentPersona(it) }

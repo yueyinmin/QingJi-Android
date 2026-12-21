@@ -2242,6 +2242,8 @@ private val EN: Map<String, String> = mapOf(
     "查记录中…" to "Checking your records…",
     "整理中…" to "Organizing…",
     "等你确认" to "Waiting for your confirmation",
+    "记好了" to "Done",
+    "出错了" to "Something went wrong",
     "重新连接中…" to "Reconnecting…",
     "生成分析" to "Generate analysis",
     "以上仅为饮食记录的描述与建议，不构成任何医疗意见" to "This describes your food log with suggestions only; it is not medical advice",

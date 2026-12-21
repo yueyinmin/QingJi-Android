@@ -578,6 +578,8 @@ fun AiChatScreen(
             persona = state.persona,
             onClick = { if (!state.isRunning) showPersonaPicker = true },
             statusLabel = if (state.isRunning) state.stageLabel ?: s("思考中…") else null,
+            badgeStatus = state.personaStatus,
+            motionEvent = state.personaMotion,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(2f)

@@ -4,6 +4,7 @@ import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import android.provider.Settings
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +40,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,11 +49,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +69,7 @@ import com.qingji.app.R
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.domain.ai.persona.PersonaStyleProfile
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
@@ -72,6 +82,9 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** 内置人物图映射；未知 key 回退大肥鱼，图缺失不崩。 */
 fun personaDrawableRes(imageKey: String): Int = when (imageKey) {
@@ -141,10 +154,19 @@ fun PersonaAvatar(
 /**
  * v1.5.4 顶部人物（仿 Muse 排法）：头像居中浮在渐变遮挡上，
  * 胶囊压在头像下半部——平时只显示 AI 管家姓名，工作时同一颗胶囊
- * 换成绿点呼吸 + 动态（思考中/查记录中/生成中/等你确认），
- * 做完换回姓名。点头像或胶囊打开换人物抽屉，不再单独挂按钮。
+ * 换成动态文字（思考中/查记录中/生成中/等你确认），做完换回姓名。
+ * 点头像或胶囊打开换人物抽屉，不再单独挂按钮。
  * 胶囊宽度随文字伸缩、中心不动，本身不跟头像浮，免得文字晃。
  * 呼吸浮动只在页面可见时跑（离屏即不组合），系统关动画时静止。
+ *
+ * v1.5.6 A+C（mulin 选定）：头像右上角加状态徽章（思考?蓝/查记录◎绿/
+ * 生成…紫/等确认!橙/记好了✓绿/出错×红/已取消灰—），胶囊文字照旧；
+ * 有徽章时去掉胶囊里的绿点，避免双信号重复播报（无徽章但有动态文字时
+ * 保留绿点兜底）。查完记录点头一次、真完成庆祝小跳一次（带叶子色
+ * 粒子），与呼吸叠加；关系统动画或关页面切换动画时徽章静止、
+ * 点头小跳呼吸全停，徽章本身静态显示。眨眼不做。
+ * 首页下拉人格层复用本组件但不传状态（首页无 Agent 状态源），
+ * 保持空闲无徽章，不编状态；自定义人物同样显示徽章（与图片无关）。
  */
 @Composable
 fun PersonaHeader(
@@ -152,7 +174,11 @@ fun PersonaHeader(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     /** 头像下动态状态（思考中/查记录中/生成中）；null = 空闲，胶囊显示姓名。 */
-    statusLabel: String? = null
+    statusLabel: String? = null,
+    /** v1.5.6 状态徽章；null = 无徽章（空闲/首页下拉层）。 */
+    badgeStatus: PersonaBadgeStatus? = null,
+    /** v1.5.6 一次性点头/庆祝事件；同一 id 只播一次，离屏回来不补播。 */
+    motionEvent: PersonaMotionEvent? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
     // 字号档最高 130%，旧阈值 >1.3 永远触发不了，大字档头像一直 92dp 顶着渐变。
@@ -161,21 +187,103 @@ fun PersonaHeader(
         fontScale >= 1.14f -> 84.dp
         else -> 92.dp
     }
+    val context = LocalContext.current
+    val animatorScale = remember {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+            )
+        }.getOrDefault(1f)
+    }
+    val motionEnabled = personaMotionEnabled(
+        pageTransition = LocalAppSettings.current.pageTransition,
+        animatorDurationScale = animatorScale
+    )
+
+    // 一次性动效：首次组合时已有的事件视为已播（切页回来不补播），
+    // 之后 id 变化才播；关动画时直接记为已播，不排队等开动画再补。
+    var lastPlayedMotionId by remember { mutableStateOf(motionEvent?.id ?: 0L) }
+    var activeMotion by remember { mutableStateOf<PersonaMotionEvent?>(null) }
+    val motionProgress = remember { Animatable(0f) }
+    LaunchedEffect(motionEvent?.id, motionEnabled) {
+        val event = motionEvent ?: return@LaunchedEffect
+        if (!shouldPlayPersonaMotion(lastPlayedMotionId, event, motionEnabled)) {
+            lastPlayedMotionId = event.id
+            if (!motionEnabled) activeMotion = null
+            return@LaunchedEffect
+        }
+        lastPlayedMotionId = event.id
+        activeMotion = event
+        motionProgress.snapTo(0f)
+        motionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = if (event.kind == PersonaMotionKind.Nod) 420 else 620
+            )
+        )
+        activeMotion = null
+        motionProgress.snapTo(0f)
+    }
+    val density = LocalDensity.current
+    val progress = motionProgress.value
+    val nodActive = activeMotion?.kind == PersonaMotionKind.Nod
+    val celebrateActive = activeMotion?.kind == PersonaMotionKind.Celebrate
+
     Column(
         // 按压 A 版（浅绿底轻缩裁圆角），不用裸 clickable 的灰方片
         modifier = modifier.pressable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
-            PersonaAvatar(
-                imageKey = persona.imageKey,
-                imagePath = persona.imagePath,
-                breathing = true,
+            // 头像 + 徽章 + 粒子同层变换：点头/小跳时徽章跟着走，不脱节；
+            // 胶囊不在这层里，文字不晃（与呼吸浮动同口径）。
+            Box(
                 modifier = Modifier
                     .size(avatarSize)
-                    .shadow(10.dp, CircleShape)
-                    .border(3.dp, CardWhite.copy(alpha = 0.95f), CircleShape)
-            )
+                    .graphicsLayer {
+                        val offsetDp = when {
+                            nodActive -> personaNodOffsetDp(progress)
+                            celebrateActive -> personaCelebrateOffsetDp(progress)
+                            else -> 0f
+                        }
+                        translationY = with(density) { offsetDp.dp.toPx() }
+                        rotationX = if (nodActive) personaNodRotationX(progress) else 0f
+                        cameraDistance = 20f * density.density
+                        val scale = if (celebrateActive) personaCelebrateScale(progress) else 1f
+                        scaleX = scale
+                        scaleY = scale
+                    }
+            ) {
+                PersonaAvatar(
+                    imageKey = persona.imageKey,
+                    imagePath = persona.imagePath,
+                    breathing = motionEnabled,
+                    modifier = Modifier
+                        .size(avatarSize)
+                        .shadow(10.dp, CircleShape)
+                        .border(3.dp, CardWhite.copy(alpha = 0.95f), CircleShape)
+                )
+                if (celebrateActive) {
+                    PersonaCelebrateParticles(
+                        progress = progress,
+                        modifier = Modifier
+                            .size(avatarSize + 28.dp)
+                            .align(Alignment.Center)
+                    )
+                }
+                if (badgeStatus != null) {
+                    PersonaStatusBadge(
+                        status = badgeStatus,
+                        badgeSizeDp = personaBadgeSizeDp(avatarSize.value.toInt()),
+                        motionEnabled = motionEnabled,
+                        // 骑在头像右上边缘：只探出右上一点，不伸出顶部被首页
+                        // 人格层/AI 页顶边裁掉，大字档也不遮脸。
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 3.dp, y = 1.dp)
+                    )
+                }
+            }
             // 胶囊压头像下半部：负偏移让它骑在头像下沿上
             Row(
                 modifier = Modifier
@@ -184,26 +292,23 @@ fun PersonaHeader(
                     .clip(RoundedCornerShape(999.dp))
                     .background(CardWhite.copy(alpha = 0.96f))
                     .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
+                        animationSpec = if (motionEnabled) {
+                            spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        } else {
+                            tween(durationMillis = 0)
+                        }
                     )
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (statusLabel != null) {
-                    val context = LocalContext.current
-                    val reduceMotion = remember {
-                        runCatching {
-                            Settings.Global.getFloat(
-                                context.contentResolver,
-                                Settings.Global.ANIMATOR_DURATION_SCALE, 1f
-                            ) == 0f
-                        }.getOrDefault(false)
-                    }
+                // 有徽章时去绿点：徽章已给一眼状态，绿点再呼吸是双信号；
+                // 无徽章但有动态文字（排队等）保留绿点兜底。
+                if (statusLabel != null && badgeStatus == null) {
                     var dotAlpha = 1f
-                    if (!reduceMotion) {
+                    if (motionEnabled) {
                         val transition = rememberInfiniteTransition(label = "persona-status-dot")
                         val a by transition.animateFloat(
                             initialValue = 0.35f, targetValue = 1f,
@@ -225,7 +330,11 @@ fun PersonaHeader(
                     Spacer(Modifier.width(7.dp))
                 }
                 Text(
-                    text = statusLabel ?: persona.name,
+                    // 运行态显 stageLabel 具体动态；等确认/记好了/出错/已取消
+                    // 显徽章同口径文案；其余显姓名。胶囊文字口径照旧。
+                    text = statusLabel
+                        ?: badgeStatus?.let { personaBadgeVisual(it).capsuleLabelKey }?.let { s(it) }
+                        ?: persona.name,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -236,6 +345,161 @@ fun PersonaHeader(
         }
         // 给压下来的胶囊留位，避免盖住下面第一条消息
         Spacer(Modifier.height(18.dp))
+    }
+}
+
+/**
+ * 状态徽章：圆形色底 + 白色线条图标 + 白描边，与八人格/自定义图无关，
+ * 一套共用。关动画时静态显示（不弹入、不闪烁）。
+ */
+@Composable
+private fun PersonaStatusBadge(
+    status: PersonaBadgeStatus,
+    badgeSizeDp: Int,
+    motionEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val visual = personaBadgeVisual(status)
+    val description = s(visual.labelKey)
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(status, motionEnabled) {
+        if (motionEnabled) {
+            scale.snapTo(0.7f)
+            scale.animateTo(1f, animationSpec = tween(durationMillis = 180))
+        } else {
+            scale.snapTo(1f)
+        }
+    }
+    Box(
+        modifier = modifier
+            .size(badgeSizeDp.dp)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .shadow(4.dp, CircleShape)
+            .clip(CircleShape)
+            .background(Color(visual.colorArgb))
+            .border(2.dp, Color.White, CircleShape)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size((badgeSizeDp * 0.62f).dp)) {
+            val stroke = size.minDimension * 0.11f
+            val white = Color.White
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            when (visual.glyph) {
+                PersonaBadgeGlyph.Question -> {
+                    // 问号上半弧 + 竖笔 + 圆点
+                    drawArc(
+                        color = white,
+                        startAngle = -200f,
+                        sweepAngle = 250f,
+                        useCenter = false,
+                        topLeft = Offset(cx - size.width * 0.26f, cy - size.height * 0.42f),
+                        size = androidx.compose.ui.geometry.Size(
+                            size.width * 0.52f, size.height * 0.52f
+                        ),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    drawLine(
+                        white,
+                        Offset(cx + size.width * 0.17f, cy + size.height * 0.04f),
+                        Offset(cx, cy + size.height * 0.20f),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawCircle(white, radius = stroke * 0.62f, center = Offset(cx, cy + size.height * 0.40f))
+                }
+                PersonaBadgeGlyph.Target -> {
+                    drawCircle(
+                        white, radius = size.minDimension * 0.34f,
+                        center = Offset(cx, cy), style = Stroke(width = stroke)
+                    )
+                    drawCircle(
+                        white, radius = size.minDimension * 0.15f,
+                        center = Offset(cx, cy), style = Stroke(width = stroke)
+                    )
+                }
+                PersonaBadgeGlyph.Ellipsis -> {
+                    listOf(-0.30f, 0f, 0.30f).forEach { dx ->
+                        drawCircle(
+                            white, radius = stroke * 0.72f,
+                            center = Offset(cx + size.width * dx, cy)
+                        )
+                    }
+                }
+                PersonaBadgeGlyph.Exclamation -> {
+                    drawLine(
+                        white,
+                        Offset(cx, cy - size.height * 0.38f),
+                        Offset(cx, cy + size.height * 0.14f),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawCircle(white, radius = stroke * 0.62f, center = Offset(cx, cy + size.height * 0.36f))
+                }
+                PersonaBadgeGlyph.Check -> {
+                    drawLine(
+                        white,
+                        Offset(cx - size.width * 0.34f, cy + size.height * 0.02f),
+                        Offset(cx - size.width * 0.10f, cy + size.height * 0.30f),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        white,
+                        Offset(cx - size.width * 0.10f, cy + size.height * 0.30f),
+                        Offset(cx + size.width * 0.36f, cy - size.height * 0.32f),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                }
+                PersonaBadgeGlyph.Cross -> {
+                    val r = size.minDimension * 0.28f
+                    drawLine(
+                        white, Offset(cx - r, cy - r), Offset(cx + r, cy + r),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        white, Offset(cx + r, cy - r), Offset(cx - r, cy + r),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                }
+                PersonaBadgeGlyph.Dash -> {
+                    drawLine(
+                        white,
+                        Offset(cx - size.width * 0.30f, cy),
+                        Offset(cx + size.width * 0.30f, cy),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 庆祝小跳的叶子色粒子：几颗小圆点向外散开后消失，克制不俗。 */
+@Composable
+private fun PersonaCelebrateParticles(progress: Float, modifier: Modifier = Modifier) {
+    val alpha = personaCelebrateParticleAlpha(progress)
+    if (alpha <= 0.01f) return
+    val colors = listOf(
+        Color(0xFF2E9E62), Color(0xFF7BC47F), Color(0xFF1F8A70),
+        Color(0xFF2E9E62), Color(0xFF7BC47F), Color(0xFF1F8A70), Color(0xFF7BC47F)
+    )
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val baseRadius = size.minDimension / 2f - 14.dp.toPx()
+        val radius = baseRadius + progress * 10.dp.toPx()
+        colors.forEachIndexed { index, color ->
+            // 只在上半圈和两侧散，不压胶囊
+            val angle = PI * (0.08 + index * 0.14)
+            val x = center.x + (cos(angle) * radius).toFloat()
+            val y = center.y - (sin(angle) * radius).toFloat()
+            drawCircle(
+                color = color.copy(alpha = alpha),
+                radius = (2.6f - progress * 0.9f).dp.toPx(),
+                center = Offset(x, y)
+            )
+        }
     }
 }
 
