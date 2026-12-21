@@ -96,7 +96,8 @@ import java.time.LocalDate
 
 
 /**
- * 今日数据三卡（2026-12-21 首页重排第一版）：热量卡整宽，营养素卡与水杯卡并排。
+ * 今日数据卡（2026-12-21 首页重排第一版）：饮水卡开启时热量、营养素、水杯分三卡；
+ * 关闭饮水卡时按之前版本原样，热量与营养素回到同一张卡（灰线分隔、断食条在卡底）。
  * 全部数字来自数据库：profile 给目标，food_log 汇总给已吃，water_log 给饮水。
  * 档案还没算过目标（=0）时兜底 2000 千卡，避免除零和显示 0/0。
  * 计算口径与拆卡前一致，只换排布。
@@ -180,9 +181,10 @@ internal fun TodaySummaryCard(
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { kcalAnimReady = true }
 
-    // 2026-12-21 首页重排第一版（mulin 定）：热量、营养素、水杯分开三张卡——
+    // 2026-12-21 首页重排第一版（mulin 定）：饮水卡开启时热量、营养素、水杯分开三张卡——
     // 热量卡整宽（连续天数进卡右上、轻断食条仍在卡底），
     // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
+    // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
     Column(modifier = Modifier.fillMaxWidth()) {
     SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp) {
         // ---------- 标题行：今日剩余 › ----------
@@ -268,7 +270,24 @@ internal fun TodaySummaryCard(
             color = TextSecondary
         )
 
-        Spacer(Modifier.height(6.dp))
+        if (!showWater) {
+            Spacer(Modifier.height(10.dp))
+            // 灰线隔开热量区和「营养素」，但不分成两块卡片（之前版本原样）
+            androidx.compose.material3.HorizontalDivider(color = DividerColor)
+            Spacer(Modifier.height(10.dp))
+            NutrientSection(
+                state = state,
+                proteinGoal = profile?.proteinGoalG ?: 0,
+                carbGoal = profile?.carbGoalG ?: 0,
+                fatGoal = profile?.fatGoalG ?: 0,
+                progressBarStyle = progressBarStyle,
+                animateProgress = animateProgress,
+                titleSpacer = 8.dp
+            )
+            Spacer(Modifier.height(10.dp))
+        } else {
+            Spacer(Modifier.height(6.dp))
+        }
 
         // ---------- 轻断食状态条（2026-11-12 三态，对标竞品） ----------
         // 进食中 = 浅绿底绿字、断食中 = 浅橙底橙字、未开始 = 灰底灰字；
@@ -356,6 +375,7 @@ internal fun TodaySummaryCard(
         }
     } // 热量卡结束
 
+    if (showWater) {
     Spacer(Modifier.height(10.dp))
 
     Row(
@@ -371,53 +391,18 @@ internal fun TodaySummaryCard(
                     .clickable { onOpenTodayData() },
                 contentPadding = 14.dp
             ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = s("营养素 (g)"),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(text = "›", fontSize = 16.sp, color = TextSecondary)
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
-            NutrientColumn(
-                name = s("蛋白质"),
-                current = state.totalProtein.toInt(),
-                goal = profile?.proteinGoalG ?: 0,
-                dotColor = MacroProtein,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-            NutrientColumn(
-                name = s("碳水"),
-                current = state.totalCarb.toInt(),
-                goal = profile?.carbGoalG ?: 0,
-                dotColor = MacroCarb,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-            NutrientColumn(
-                name = s("脂肪"),
-                current = state.totalFat.toInt(),
-                goal = profile?.fatGoalG ?: 0,
-                dotColor = MacroFat,
-                progressBarStyle = progressBarStyle,
-                animationEnabled = animateProgress,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        NutrientSection(
+            state = state,
+            proteinGoal = profile?.proteinGoalG ?: 0,
+            carbGoal = profile?.carbGoalG ?: 0,
+            fatGoal = profile?.fatGoalG ?: 0,
+            progressBarStyle = progressBarStyle,
+            animateProgress = animateProgress,
+            titleSpacer = 6.dp
+        )
             }
         }
-        if (showWater) {
-            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 SectionCard(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -470,10 +455,67 @@ internal fun TodaySummaryCard(
                         )
                     }
                 }
-            }
         }
     }
-    } // 三卡 Column 结束
+    }
+    } // 今日数据 Column 结束
+}
+
+
+/** 营养素区：三卡时在营养素卡内，关饮水卡时按旧版在热量卡内，内容同一份。 */
+@Composable
+private fun NutrientSection(
+    state: HomeUiState,
+    proteinGoal: Int,
+    carbGoal: Int,
+    fatGoal: Int,
+    progressBarStyle: com.qingji.app.ui.components.ProgressBarStyle,
+    animateProgress: Boolean,
+    titleSpacer: androidx.compose.ui.unit.Dp
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = s("营养素 (g)"),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+    }
+    Spacer(Modifier.height(titleSpacer))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
+        NutrientColumn(
+            name = s("蛋白质"),
+            current = state.totalProtein.toInt(),
+            goal = proteinGoal,
+            dotColor = MacroProtein,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+        NutrientColumn(
+            name = s("碳水"),
+            current = state.totalCarb.toInt(),
+            goal = carbGoal,
+            dotColor = MacroCarb,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+        NutrientColumn(
+            name = s("脂肪"),
+            current = state.totalFat.toInt(),
+            goal = fatGoal,
+            dotColor = MacroFat,
+            progressBarStyle = progressBarStyle,
+            animationEnabled = animateProgress,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }
 
 
