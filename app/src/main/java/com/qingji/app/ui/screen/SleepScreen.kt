@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -171,7 +173,7 @@ fun SleepScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
                     .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 Spacer(Modifier.height(8.dp))
@@ -270,7 +272,7 @@ fun SleepScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(8.dp))
@@ -942,7 +944,7 @@ private fun SleepFormSheet(
             // ---------- 内容区（滚动） ----------
             Column(
                 modifier = Modifier.fillMaxWidth().weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
                     .padding(horizontal = Dimens.ScreenPadding)
             ) {
                 Spacer(Modifier.height(8.dp))

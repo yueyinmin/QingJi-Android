@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -84,7 +86,7 @@ private fun ToolScaffold(title: String, onBack: () -> Unit, content: @Composable
     Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s(title), onBack = onBack)
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+            modifier = Modifier.weight(1f).qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,7 +161,7 @@ fun BrandMenuScreen(
                 }
                 Spacer(Modifier.height(4.dp))
 
-                LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                QingJiLazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     item { Spacer(Modifier.height(4.dp)) }
                     if (filtered.isEmpty()) {
                         item { HintBox(text = s("这道分类下暂时没有菜品")) }

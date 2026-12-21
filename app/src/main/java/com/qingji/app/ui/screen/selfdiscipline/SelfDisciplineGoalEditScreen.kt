@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.selfdiscipline
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -101,7 +103,7 @@ fun SelfDisciplineGoalEditScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))

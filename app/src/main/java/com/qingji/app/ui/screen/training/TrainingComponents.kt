@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.exerciseDisplayName
@@ -935,7 +937,7 @@ fun ExercisePickerSheet(
             MuscleCategoryTabs(selected = category, onSelect = { category = it })
             Spacer(Modifier.height(10.dp))
 
-            LazyColumn(
+            QingJiLazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 340.dp),

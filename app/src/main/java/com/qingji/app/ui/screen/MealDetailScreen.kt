@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import com.qingji.app.util.logFailure
 
 import android.app.Activity
@@ -229,7 +231,7 @@ fun MealDetailScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(Dimens.Gap))

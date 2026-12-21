@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.animation.animateContentSize
@@ -63,7 +65,7 @@ fun <T> ExpandableHistoryList(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (expanded) Modifier.heightIn(max = maxExpandedHeight) else Modifier)
-                .then(if (expanded) Modifier.verticalScroll(listScroll) else Modifier)
+                .then(if (expanded) Modifier.qingJiVerticalScrollWithEdgeFade(listScroll) else Modifier)
         ) {
             shown.forEach { item ->
                 itemContent(item)

@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import com.qingji.app.data.photo.ProgressPhotoStore
 import com.qingji.app.domain.AppClock
 import androidx.compose.foundation.ScrollState
@@ -224,7 +226,7 @@ fun ProgressScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(scrollState)
+            .qingJiVerticalScrollWithEdgeFade(scrollState)
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(16.dp))

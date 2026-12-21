@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.components.QingJiSearchBar
@@ -110,7 +113,7 @@ fun ExerciseLibraryScreen(
         // v1.4 性能专项（工单 11）：旧写法 Column+verticalScroll 会把 302 张动作卡
         // 全部组合出来再滚动，进页面和来回切分类都明显卡顿；
         // LazyColumn 视口外不组合，图片也在可见时才加载。
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = Dimens.ScreenPadding)
@@ -244,7 +247,7 @@ fun ExerciseDetailScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))

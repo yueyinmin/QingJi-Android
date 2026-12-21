@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 
@@ -485,7 +487,7 @@ fun SettingsScreen(
         SettingsSearchBox(query = query, onQueryChange = { query = it })
 
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(listScroll).padding(horizontal = 12.dp)
+            modifier = Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade(listScroll).padding(horizontal = 12.dp)
         ) {
             if (q.isNotBlank()) {
                 // ---- 搜索结果 ----
@@ -894,7 +896,7 @@ fun SettingsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        modifier = Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade()
                     ) {
                         SettingsCard {
                             com.qingji.app.ui.components.ProgressBarStylePicker(
@@ -1106,7 +1108,7 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier.fillMaxSize().background(ScreenBackground)
                         .padding(horizontal = 12.dp)
-                        .verticalScroll(rememberScrollState())
+                        .qingJiVerticalScrollWithEdgeFade()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),

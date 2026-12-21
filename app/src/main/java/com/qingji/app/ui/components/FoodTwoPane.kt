@@ -66,7 +66,7 @@ fun FoodTwoPane(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // ---------- 左侧：竖排分类导航（玻璃面板） ----------
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier
                 .width(88.dp)
                 .fillMaxHeight()

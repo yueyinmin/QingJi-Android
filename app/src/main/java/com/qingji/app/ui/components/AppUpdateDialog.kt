@@ -158,7 +158,7 @@ private fun AppUpdateDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 380.dp)
-                    .verticalScroll(rememberScrollState())
+                    .qingJiVerticalScrollWithEdgeFade()
             ) {
                 when (state) {
                     UpdateUiState.Checking -> Text(

@@ -102,7 +102,7 @@ fun RecognitionSettingsSheet(
                         .padding(6.dp)
                 )
             }
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.qingJiVerticalScrollWithEdgeFade()) {
                 Spacer(Modifier.height(14.dp))
                 Text(
                     s("备注（可选）"),

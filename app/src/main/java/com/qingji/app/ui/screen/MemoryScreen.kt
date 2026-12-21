@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -82,7 +84,7 @@ fun MemoryScreen(
     ) {
         PageTopBar(title = s("AI 长期记忆"), onBack = onBack)
 
-        LazyColumn(
+        QingJiLazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),

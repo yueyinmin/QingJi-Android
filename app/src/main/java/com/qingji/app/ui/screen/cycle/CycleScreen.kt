@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.cycle
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -214,7 +216,7 @@ private fun CycleContent() {
             }
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -279,7 +281,7 @@ private fun CycleGuide(
     var showDatePicker by remember { mutableStateOf(false) }
     val pageCount = 6
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().qingJiVerticalScrollWithEdgeFade()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

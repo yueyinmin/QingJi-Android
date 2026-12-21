@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import com.qingji.app.ui.theme.QingJiChevronDown
 
 import androidx.compose.animation.animateContentSize
@@ -739,7 +741,7 @@ internal fun MealCard(
                     .fillMaxWidth()
                     .then(if (expandedFoods) Modifier.heightIn(max = 300.dp) else Modifier)
                     .then(if (expandedFoods) {
-                        Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        Modifier.qingJiVerticalScrollWithEdgeFade()
                     } else Modifier)
                     .animateContentSize()
             ) {

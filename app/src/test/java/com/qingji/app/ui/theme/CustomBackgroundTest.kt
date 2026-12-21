@@ -138,7 +138,7 @@ class CustomBackgroundTest {
         assertTrue("选图目标锁定", page.contains("val dark = pickerDark"))
         assertTrue("点卡提示在", page.contains("点卡片选图"))
         // 整页可滚，滑杆/开关/移除更换双钮小屏完整可达，不被挤出屏。
-        assertTrue("背景页整页可滚", page.contains("verticalScroll(rememberScrollState())"))
+        assertTrue("背景页整页可滚", page.contains("qingJiVerticalScrollWithEdgeFade()"))
         // 按压 A 版：全页无裸 clickable 灰色方块，统一 pressable。
         assertTrue("背景页无裸 clickable", !page.contains(".clickable"))
         assertTrue("背景页走 pressable", page.contains(".pressable"))

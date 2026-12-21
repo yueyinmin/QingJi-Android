@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.training
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +52,7 @@ fun TrainingCenterScreen(
         modifier = modifier
             .fillMaxSize()
             .background(ScreenBackground)
-            .verticalScroll(rememberScrollState())
+            .qingJiVerticalScrollWithEdgeFade()
     ) {
         PageTopBar(title = s("训练中心"), onBack = onBack)
         GroupCard {

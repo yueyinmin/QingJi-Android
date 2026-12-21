@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.QingJiLazyColumn
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +184,7 @@ fun UserBrandManageScreen(
                     HintBox(text = s("这个品牌还没有菜品，点上方「新增菜品」添加"))
                 }
             } else {
-                LazyColumn(
+                QingJiLazyColumn(
                     modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -328,7 +331,7 @@ private fun BrandFormSheet(
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.qingJiVerticalScrollWithEdgeFade()) {
             LabeledTextField(label = s("品牌名称 *"), value = name, onValueChange = { name = it }, hint = s("例如：老乡鸡、肯德基"))
             Spacer(Modifier.height(10.dp))
             LabeledTextField(label = s("品牌标识（emoji）"), value = icon, onValueChange = { icon = it }, hint = s("例如：🏪 🍗 🍜"))
@@ -397,7 +400,7 @@ private fun DishFormSheet(
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.qingJiVerticalScrollWithEdgeFade()) {
             LabeledTextField(label = s("菜品名称 *"), value = name, onValueChange = { name = it }, hint = s("例如：肥西老母鸡汤"))
             Spacer(Modifier.height(10.dp))
             LabeledTextField(label = s("菜品分类"), value = category, onValueChange = { category = it }, hint = s("例如：主食 / 凉拌 / 饮品"))
@@ -474,7 +477,7 @@ private fun BrandDishAddToMealSheet(
         skipPartiallyExpanded = true,
         onDismiss = onDismiss
     ) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.qingJiVerticalScrollWithEdgeFade()) {
             Text(s("吃了多少（") + s(FoodNutritionCalculator.basisLabel(dish.nutritionBasis)) + "）", fontSize = 13.sp, color = TextSecondary)
             Spacer(Modifier.height(6.dp))
             LabeledTextField(label = s("克数 / 毫升 / 份数重量"), value = grams, onValueChange = { grams = it }, decimalOnly = true)

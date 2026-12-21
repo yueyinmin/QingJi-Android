@@ -1,5 +1,7 @@
 package com.qingji.app.ui.debug
 
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -48,7 +50,7 @@ fun ThemeGalleryScreen(onClose: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(p.pageBackground)
-            .verticalScroll(rememberScrollState())
+            .qingJiVerticalScrollWithEdgeFade()
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

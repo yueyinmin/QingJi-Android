@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.training
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.repsUnit
@@ -227,7 +229,7 @@ fun TrainingDiaryContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(12.dp))
@@ -390,7 +392,7 @@ fun TrainingDiaryContent(
             skipPartiallyExpanded = true,
             onDismiss = { detailUuid = null }
         ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.qingJiVerticalScrollWithEdgeFade()) {
                 // QJ 来源信息：从计划启动的训练显示来源快照，手动训练不显示
                 session?.source?.takeIf { it.startsWith("plan:") }?.let { src ->
                     Text(

@@ -146,7 +146,7 @@ fun QuickActionColumn(
         modifier = modifier
             .padding(bottom = bottomGap)
             .heightIn(max = maxColumnHeight)
-            .verticalScroll(rememberScrollState())
+            .qingJiVerticalScrollWithEdgeFade()
             .graphicsLayer { alpha = columnAlpha },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)

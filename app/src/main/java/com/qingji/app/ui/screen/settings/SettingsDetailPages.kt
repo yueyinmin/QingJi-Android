@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen.settings
+
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
@@ -100,7 +102,7 @@ fun SettingsDetailScaffold(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
             Spacer(Modifier.height(Dimens.Gap))
@@ -143,7 +145,7 @@ fun SettingsDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 420.dp)
-                .verticalScroll(rememberScrollState())
+                .qingJiVerticalScrollWithEdgeFade()
         ) {
             content()
         }

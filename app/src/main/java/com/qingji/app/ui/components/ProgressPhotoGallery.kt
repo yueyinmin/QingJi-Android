@@ -138,7 +138,7 @@ private fun GridView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .qingJiVerticalScrollWithEdgeFade()
     ) {
         photos.chunked(3).forEach { row ->
             Row(
