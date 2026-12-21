@@ -74,7 +74,7 @@ class HomeDualModeTest {
         // 2026-12-21 首页重排第一版：热量/营养素/水杯分三卡，
         // 热量卡与营养素卡外层点击开今日数据，水杯卡点开喝水菜单
         assertTrue(cards.contains("onOpenTodayData: () -> Unit = {}"))
-        assertTrue(cards.contains("SectionCard(modifier = Modifier.clickable { onOpenTodayData() })"))
+        assertTrue(cards.contains("SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp)"))
         // 内部原有交互仍在
         assertTrue(cards.contains("onClick = onCupClick"))
         assertTrue(cards.contains(".clickable { onOpenFasting() }"))
