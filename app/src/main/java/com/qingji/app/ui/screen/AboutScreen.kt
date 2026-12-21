@@ -91,7 +91,7 @@ private const val GITHUB_PROFILE_URL = "https://github.com/yueyinmin"
 private const val GITHUB_HANDLE = "@yueyinmin"
 
 /** 关于页内部的页面，详情页用本地状态切换，不新增 NavHost 路由、不动导航栈。 */
-private enum class AboutPage { MAIN, VERSION, CHANGELOG, CALIBER, LICENSES }
+private enum class AboutPage { MAIN, VERSION, CHANGELOG, CALIBER, LICENSES, CAPABILITY }
 
 @Composable
 fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: () -> Unit = {}) {
@@ -104,6 +104,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
         AboutPage.CHANGELOG -> s("更新记录")
         AboutPage.CALIBER -> s("数据与算法口径")
         AboutPage.LICENSES -> s("开源许可")
+        AboutPage.CAPABILITY -> s("AI 能力说明")
     }
     // 详情页的返回只回主页面；主页面的返回才真正退出（整页或弹层）。
     val goBack: () -> Unit =
@@ -122,6 +123,7 @@ fun AboutScreen(onBack: () -> Unit, useSheet: Boolean = false, onOpenPrivacy: ()
             AboutPage.VERSION -> VersionContent()
             AboutPage.CHANGELOG -> ChangeLogContent()
             AboutPage.CALIBER -> CaliberContent()
+            AboutPage.CAPABILITY -> CapabilityContent()
             AboutPage.LICENSES -> OpenSourceLicensesContent(
                 onOpenUrl = { openUrl(context, it) }
             )
@@ -296,6 +298,27 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
             color = TextSecondary,
             lineHeight = 20.sp
         )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .pressable { onOpen(AboutPage.CAPABILITY) }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = s("查看能力说明详情"),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = QingJiGreenDark
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = QingJiGreenDark,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 
     Spacer(Modifier.height(20.dp))
@@ -515,6 +538,43 @@ private fun ChangeLogContent() {
         }
         Spacer(Modifier.height(10.dp))
     }
+}
+
+// ------------------------------------------------------------
+// 详情页：AI 能力说明（摘要在主页面，详情在这里；文案与真实链路一致）
+// ------------------------------------------------------------
+@Composable
+private fun CapabilityContent() {
+    Spacer(Modifier.height(12.dp))
+    SectionCard {
+        CaliberRow(
+            title = s("AI 从哪来"),
+            body = s("轻记没有自己的 AI 服务器。识别和管家对话都用你自己填的 Key，") +
+                s("直连你选的服务商；不填 Key，食物库、手动记录、训练和日记照常能用。")
+        )
+        CaliberRow(
+            title = s("会发什么"),
+            body = s("你主动发起识别或对话时，照片、文字、语音转写，以及回答问题需要的") +
+                s("相关健康记录摘要，会直接发给你的服务商。轻记不经手、不留副本，") +
+                s("服务商怎么处理以它的条款为准。")
+        )
+        CaliberRow(
+            title = s("AI 不能直接改你的记录"),
+            body = s("AI 只生成候选卡或提案，你点确认后才写入本地；不确认就不记。") +
+                s("长期记忆也一样，先提议、你确认了才存。")
+        )
+        CaliberRow(
+            title = s("识别结果要自己核对"),
+            body = s("照片识别是估算：食堂、外食没秤，克数和热量都可能偏。") +
+                s("保存前看一眼，份量和数字都能改，改完再确认。")
+        )
+        CaliberRow(
+            title = s("费用"),
+            body = s("调用消耗的是你自己账号的额度，轻记不卖额度、不代扣费。") +
+                s("系统语音识别不耗 AI 额度；没有系统语音时改用 AI 转写会先提示。")
+        )
+    }
+    Spacer(Modifier.height(20.dp))
 }
 
 // ------------------------------------------------------------

@@ -33,7 +33,7 @@ class AboutBrandCardTest {
         listOf(
             "检查更新", "自动检查更新", "版本信息", "更新记录",
             "隐私与安全", "AI 能力说明", "故障排查", "ExportLogButton()",
-            "数据与算法口径", "开源许可", "源代码", "维护者", "当前版本"
+            "数据与算法口径", "开源许可", "源代码", "维护者", "当前版本", "查看能力说明详情", "CapabilityContent"
         ).forEach { assertTrue("入口缺失: $it", src.contains(it)) }
     }
 }
