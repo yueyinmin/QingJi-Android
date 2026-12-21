@@ -200,7 +200,7 @@ fun HomeScreen(
     val personaScope = rememberCoroutineScope()
     val density = LocalDensity.current
     val personaLayerPx = with(density) {
-        com.qingji.app.ui.screen.home.HOME_PERSONA_LAYER_HEIGHT_DP.dp.toPx()
+        com.qingji.app.ui.screen.home.homePersonaLayerHeightDp(density.fontScale).dp.toPx()
     }
     fun settlePersona(expanded: Boolean) {
         personaExpanded = expanded
@@ -407,8 +407,9 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(
-                        (com.qingji.app.ui.screen.home.HOME_PERSONA_LAYER_HEIGHT_DP *
-                            personaFraction.value).dp
+                        (com.qingji.app.ui.screen.home.homePersonaLayerHeightDp(
+                            androidx.compose.ui.platform.LocalDensity.current.fontScale
+                        ) * personaFraction.value).dp
                     )
                     .clip(RoundedCornerShape(24.dp))
                     .alpha(personaFraction.value)

@@ -68,6 +68,10 @@ fun rememberHomePersona(): PersonaDefinition {
 /** 人格层展开高度（dp）：PersonaHeader + 一句话，HomeScreen 跟手换算共用。 */
 const val HOME_PERSONA_LAYER_HEIGHT_DP = 168
 
+/** 大字档一句话与胶囊变高，人格层同步长高，不被下方周条盖住。 */
+fun homePersonaLayerHeightDp(fontScale: Float): Float =
+    HOME_PERSONA_LAYER_HEIGHT_DP + ((fontScale - 1f).coerceAtLeast(0f) * 100f)
+
 /** 下拉跟手进度：deltaPx 向下为正，夹在 0..1，带一点阻尼感由调用方乘系数。 */
 fun personaPullFraction(current: Float, deltaPx: Float, layerPx: Float): Float =
     if (layerPx <= 0f) current else (current + deltaPx / layerPx).coerceIn(0f, 1f)
@@ -88,7 +92,7 @@ fun personaHandleAlpha(fraction: Float): Float =
  * 同步长高，羽化段始终落在周条下方的卡片区，不横切人格层。
  */
 fun personaScrimHeightDp(fraction: Float): Float =
-    340f + HOME_PERSONA_LAYER_HEIGHT_DP * fraction.coerceIn(0f, 1f)
+    340f + homePersonaLayerHeightDp(1f) * fraction.coerceIn(0f, 1f)
 
 /**
  * 蒙版羽化曲线：相对强度（乘采样给的 alpha）随纵向位置的停靠点。
@@ -199,7 +203,7 @@ fun HomePersonaHero(
             // 与 AI 页同一 key：点头像进 AI 页时头像胶囊 morph 过去，不再硬切
             modifier = Modifier.personaHeaderSharedElement()
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(16.dp))
         Text(
             text = s(homePersonaLine(state, isToday)),
             fontSize = 15.sp,
