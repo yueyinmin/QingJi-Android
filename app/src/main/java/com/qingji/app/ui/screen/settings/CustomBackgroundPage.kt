@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -417,18 +415,13 @@ private fun BackgroundOpacitySlider(
             Spacer(Modifier.weight(1f))
             Text("${value.toInt()}%", fontSize = 13.sp, color = TextSecondary)
         }
-        Slider(
+        com.qingji.app.ui.components.QingJiSlider(
             value = value,
             onValueChange = onChange,
             onValueChangeFinished = {
                 onCommit(value.toInt().coerceIn(range.start.toInt(), range.endInclusive.toInt()))
             },
             valueRange = range,
-            colors = SliderDefaults.colors(
-                thumbColor = QingJiGreen,
-                activeTrackColor = QingJiGreen,
-                inactiveTrackColor = QingJiGreen.copy(alpha = 0.18f)
-            ),
             modifier = Modifier.fillMaxWidth()
         )
     }

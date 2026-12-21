@@ -33,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -403,15 +401,11 @@ private fun StyleSliderRow(
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(64.dp)
         )
-        Slider(
+        com.qingji.app.ui.components.QingJiSlider(
             value = value.toFloat(),
             onValueChange = { onDraftChange(it.toInt().coerceIn(0, 100)) },
             onValueChangeFinished = onFinished,
             valueRange = 0f..100f,
-            colors = SliderDefaults.colors(
-                thumbColor = QingJiGreenDark,
-                activeTrackColor = QingJiGreenDark
-            ),
             modifier = Modifier.weight(1f)
         )
         Text(

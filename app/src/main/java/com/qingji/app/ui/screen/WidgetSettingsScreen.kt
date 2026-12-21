@@ -357,57 +357,18 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
 }
 
 
-/**
- * 当前风格滑杆：主题色粗轨道 + 白色圆钮（主题描边），无刻度点。
- * 原默认 Material 滑杆带近百个 steps 刻度点，又密又丑；这里 steps=0
- * 自由拖动，松手时由调用方取整落盘，仍是每 1% 一档。
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 小组件透明度滑杆：复用全 App 共用圆钮滑杆。 */
 @Composable
 private fun OpacitySlider(
     value: Float,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit
 ) {
-    Slider(
+    com.qingji.app.ui.components.QingJiSlider(
         value = value,
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         valueRange = WidgetSpec.ALPHA_MIN.toFloat()..WidgetSpec.ALPHA_MAX.toFloat(),
-        steps = 0,
-        colors = SliderDefaults.colors(
-            thumbColor = CardWhite,
-            activeTrackColor = QingJiGreen,
-            inactiveTrackColor = QingJiGreenLight
-        ),
-        thumb = {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(CardWhite)
-                    .border(2.dp, QingJiGreen, RoundedCornerShape(999.dp))
-            )
-        },
-        track = { state ->
-            val fraction = ((state.value - WidgetSpec.ALPHA_MIN) /
-                (WidgetSpec.ALPHA_MAX - WidgetSpec.ALPHA_MIN).toFloat()).coerceIn(0f, 1f)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(QingJiGreenLight)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreen)
-                )
-            }
-        },
         modifier = Modifier.fillMaxWidth()
     )
 }
