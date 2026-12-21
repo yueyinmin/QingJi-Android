@@ -360,9 +360,12 @@ internal fun DateStrip(
     val onBgSecondary = OnBackgroundTextSecondary
     // 虚线圆用主题色（2026-12-21 mulin：不要黑灰圈），随主题/壁纸翻面
     val dashColor = OnBackgroundAccent.copy(alpha = 0.55f)
-    val selectedBg = OnBackgroundAccent.copy(alpha = 0.22f)
+    // 选中恢复圆角方块（2026-12-21 mulin：形状可以、配色丑）：
+    // 主题柔和底（primarySoft，深色下自动变深底）+ 主题深绿字，
+    // 不再用强调色低透明度洗一层，压在花壁纸上也辨得清、不刺眼。
+    val selectedBg = QingJiGreenLight.copy(alpha = 0.92f)
     val selectedText = OnBackgroundAccent
-    val dotColor = OnBackgroundAccent
+    val dotColor = QingJiGreen
 
     // 与 Root 一级页面左右滑同一触发口径：拖满 72dp，或 28dp 内 260ms 快滑。
     val density = LocalDensity.current
@@ -455,8 +458,8 @@ internal fun DateStrip(
                     Box(
                         modifier = Modifier
                             .size(34.dp)
-                            // 选中改回原来圆形形态，与虚线圆同形，不用绿色方块
-                            .clip(CircleShape)
+                            // 选中是圆角方块、未选虚线圆（原形态，配色见上）
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) selectedBg else Color.Transparent)
                             .then(
                                 if (selected) {

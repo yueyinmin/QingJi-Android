@@ -79,9 +79,15 @@ fun personaPullSettleExpanded(fraction: Float, velocityY: Float): Boolean = when
     else -> fraction >= 0.45f
 }
 
+/** 手柄胶囊随展开进度消失：进度过七成先淡完，不和大头像胶囊重名叠影。 */
+fun personaHandleAlpha(fraction: Float): Float =
+    (1f - fraction.coerceIn(0f, 1f) * 1.4f).coerceIn(0f, 1f)
+
 /**
  * 顶部手柄：小头像 + 名字胶囊，平时只占顶部一行做发现性提示。
  * 点按切换展开/收起，竖向拖动跟手拉人格层（HomeScreen 持有进度）。
+ * 展开进度驱动胶囊上移、淡出、缩小并收高（2026-12-21 mulin：下拉后
+ * 上面胶囊应消失），收起反向长回来；展开过半不再可点，避免点到隐形钮。
  */
 @Composable
 fun HomePersonaPullHandle(
@@ -89,12 +95,21 @@ fun HomePersonaPullHandle(
     onToggle: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: (Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fraction: Float = if (expanded) 1f else 0f
 ) {
     val persona = rememberHomePersona()
+    val f = fraction.coerceIn(0f, 1f)
     Row(
         modifier = modifier
-            .height(44.dp)
+            .height((44f * (1f - f)).dp)
+            .graphicsLayer {
+                alpha = personaHandleAlpha(f)
+                translationY = -36.dp.toPx() * f
+                val s = 1f - 0.18f * f
+                scaleX = s
+                scaleY = s
+            }
             .clip(RoundedCornerShape(999.dp))
             .background(CardWhite.copy(alpha = 0.72f))
             .pointerInput(expanded) {
@@ -106,9 +121,9 @@ fun HomePersonaPullHandle(
                     onDrag(dragAmount)
                 }
             }
-            .pressable { onToggle() }
+            .pressable(enabled = f < 0.5f) { onToggle() }
             .semantics {
-                contentDescription = if (expanded) "收起管家" else "下拉找管家"
+                contentDescription = if (f >= 0.5f) "" else "下拉找管家"
             }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically

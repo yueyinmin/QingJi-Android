@@ -28,6 +28,12 @@ class HomePersonaHeroTest {
         assertEquals(0f, personaPullFraction(0.1f, -100f, 200f), 0.001f)
     }
 
+    @Test fun handleCapsuleFadesOutWithExpansion() {
+        assertEquals(1f, personaHandleAlpha(0f), 0.001f)
+        assertTrue(personaHandleAlpha(0.5f) in 0.01f..0.99f)
+        assertEquals(0f, personaHandleAlpha(1f), 0.001f)
+    }
+
     @Test fun pullSettleByVelocityThenFraction() {
         assertTrue(personaPullSettleExpanded(0.1f, 800f))
         assertFalse(personaPullSettleExpanded(0.9f, -800f))

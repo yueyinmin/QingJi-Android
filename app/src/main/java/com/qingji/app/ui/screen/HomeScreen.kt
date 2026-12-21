@@ -380,7 +380,8 @@ fun HomeScreen(
                         )
                     )
                 },
-                modifier = Modifier.align(Alignment.TopCenter)
+                modifier = Modifier.align(Alignment.TopCenter),
+                fraction = personaFraction.value
             )
         }
 
