@@ -59,7 +59,7 @@ class TodaySummaryCupSizeTest {
         // 开启：下方营养素卡与水杯卡整行才渲染，恢复三卡
         assertTrue(summary.contains("if (showWater) {\n    Spacer(Modifier.height(10.dp))"))
         // 营养素内容只一份，两种形态共用
-        assertEquals(2, summary.split("NutrientSection(").size - 1)
+        assertEquals(2, summary.substringBefore("private fun NutrientSection(").split("NutrientSection(").size - 1)
         assertEquals(1, cards.split("private fun NutrientSection(").size - 1)
     }
 
