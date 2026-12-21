@@ -120,6 +120,8 @@ private val EN: Map<String, String> = mapOf(
     "生理周期" to "Cycle",
     "分析" to "Analysis",
     "经期" to "Period",
+    "生理期" to "Period",
+    "预测生理期" to "Predicted period",
     "卵泡期" to "Follicular",
     "排卵期" to "Ovulation",
     "黄体期" to "Luteal",
