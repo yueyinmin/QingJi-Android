@@ -9,6 +9,7 @@ import com.qingji.app.ai.agent.AgentToolExecution
 import com.qingji.app.ai.agent.TrustLabel
 import com.qingji.app.data.local.ai.AiDatabase
 import com.qingji.app.data.remote.ai.TokenUsage
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -136,6 +137,29 @@ class RoomAiChatStoreTest {
             )
             // 上游没给 usage 就不插行，统计页宁可显示「没有数据」
             assertEquals(1, db.aiChatDao().countAllTokenUsage())
+
+            // 非对话调用（识别）经记录器落同一张表，累计聚合两行一起算
+            AiTokenUsageRecorder.record(
+                dao = db.aiChatDao(),
+                usage = TokenUsage(promptTokens = 80, completionTokens = 10, totalTokens = 90),
+                providerId = 3,
+                modelId = "glm-5.3-flash",
+                taskType = "recognition"
+            )
+            // 只有 total 没拆分的不写行，不造输入/输出拆分
+            AiTokenUsageRecorder.record(
+                dao = db.aiChatDao(),
+                usage = TokenUsage(promptTokens = null, completionTokens = null, totalTokens = 50),
+                providerId = 3,
+                modelId = "glm-5.3-flash",
+                taskType = "recognition"
+            )
+            val totals = db.aiChatDao().observeTokenUsageTotals().first()
+            assertEquals(2, totals.records)
+            assertEquals(200L, totals.inputTokens)
+            assertEquals(50L, totals.outputTokens)
+            assertEquals(250L, totals.totalTokens)
+            assertTrue(totals.hasData)
         } finally {
             db.close()
         }

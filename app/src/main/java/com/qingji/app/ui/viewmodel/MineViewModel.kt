@@ -10,6 +10,7 @@ import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import com.qingji.app.util.AppErrorLog
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,24 @@ class MineViewModel(app: Application) : AndroidViewModel(app) {
     val totals: StateFlow<Map<String, Int>> = repo.observeUsageAll()
         .map { rows -> rows.groupBy { it.type }.mapValues { (_, list) -> list.sumOf { it.count } } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /**
+     * 累计 Token 用量（ai_token_usage 全表聚合：管家对话 + 识别/修正/分析）。
+     * 只统计服务商返回过 usage 的调用；查失败记可导出日志并按无数据展示，
+     * 不让「我的」页崩，也不显示 0 冒充。
+     */
+    val tokenTotals: StateFlow<com.qingji.app.data.local.ai.AiTokenUsageTotals> =
+        com.qingji.app.data.local.ai.AiDatabase.get(app).aiChatDao().observeTokenUsageTotals()
+            .catch { e ->
+                if (e is CancellationException) throw e
+                AppErrorLog.record("我的/Token用量统计", e.message, e)
+                emit(com.qingji.app.data.local.ai.AiTokenUsageTotals())
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                com.qingji.app.data.local.ai.AiTokenUsageTotals()
+            )
 
     val profile: StateFlow<UserProfile?> = repo.observeProfile()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

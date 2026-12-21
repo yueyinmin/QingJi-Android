@@ -7,6 +7,20 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * 累计 Token 用量（「我的」页调用统计卡）。
+ * 只汇总服务商真的返回过 usage 的调用；没返回/旧版本没记录的调用不在内，
+ * 界面必须如实说明，不能拿调用次数反推 token。
+ */
+data class AiTokenUsageTotals(
+    val records: Int = 0,
+    val inputTokens: Long? = null,
+    val outputTokens: Long? = null
+) {
+    val hasData: Boolean get() = records > 0 && (inputTokens != null || outputTokens != null)
+    val totalTokens: Long get() = (inputTokens ?: 0L) + (outputTokens ?: 0L)
+}
+
 @Dao
 interface AiChatDao {
 
@@ -201,4 +215,11 @@ interface AiChatDao {
 
     @Query("SELECT * FROM ai_token_usage WHERE conversationId = :conversationId ORDER BY requestedAt ASC")
     suspend fun tokenUsageOf(conversationId: String): List<AiTokenUsageEntity>
+
+    /** 累计输入/输出 token（全表聚合，含对话与识别等非对话调用）。 */
+    @Query(
+        "SELECT COUNT(*) AS records, SUM(inputTokens) AS inputTokens, " +
+            "SUM(outputTokens) AS outputTokens FROM ai_token_usage"
+    )
+    fun observeTokenUsageTotals(): Flow<AiTokenUsageTotals>
 }

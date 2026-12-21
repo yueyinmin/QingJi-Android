@@ -126,6 +126,7 @@ fun MineScreen(
     val totals by vm.totals.collectAsState()
     val profile by vm.profile.collectAsState()
     val monthAi by vm.monthAi.collectAsState()
+    val tokenTotals by vm.tokenTotals.collectAsState()
     val achievements by vm.achievements.collectAsState()
     val streakInfo by vm.streakInfo.collectAsState()
 
@@ -252,7 +253,7 @@ fun MineScreen(
         // v7：补回 12dp 间距——删使用情况分组时把它一起删了，
         // 导致训练管理和调用统计两张卡叠在一起（主人反馈）。
         Spacer(Modifier.height(12.dp))
-        UsageCard(totalAi = totals["ai"] ?: 0, monthAi = monthAi)
+        UsageCard(totalAi = totals["ai"] ?: 0, monthAi = monthAi, tokenTotals = tokenTotals)
 
         // v9：悬浮底栏会盖住页面最后一段内容（调用统计正好在页尾）。
         // 悬浮模式让滚动尾部多让出 Dock 高度（60+底悬10+手势条24+间距12）。
@@ -446,9 +447,19 @@ private fun UsageMiniRow(cell: StatCell, modifier: Modifier = Modifier) {
     }
 }
 
-/** 调用统计：v8 改成和其他分组一致的行式布局，去掉「本月 X 次」徽章。token 和费用不瞎估。 */
+/**
+ * 调用统计：v8 改成和其他分组一致的行式布局，去掉「本月 X 次」徽章。
+ * token 读 ai_token_usage 真实聚合（管家对话 + 识别/修正/分析，只含
+ * 服务商返回过 usage 的调用）；此前两行写死「—」，有数据也看不见。
+ * 花费没有价格表就不估金额——各模型单价不同且会变，写死价格算出的
+ * 钱数是假精确，如实说未设价格、以服务商账单为准。
+ */
 @Composable
-private fun UsageCard(totalAi: Int, monthAi: Int) {
+private fun UsageCard(
+    totalAi: Int,
+    monthAi: Int,
+    tokenTotals: com.qingji.app.data.local.ai.AiTokenUsageTotals
+) {
     GroupCard {
         SettingsRow(
             title = s("累计 AI 调用"),
@@ -463,7 +474,18 @@ private fun UsageCard(totalAi: Int, monthAi: Int) {
             title = s("消耗 token"),
             icon = Icons.Outlined.Description,
             tone = IconTones.Blue,
-            trailing = "—",
+            subtitle = if (tokenTotals.hasData) {
+                s("输入 ") + formatTokenCount(tokenTotals.inputTokens ?: 0L) +
+                    s(" · 输出 ") + formatTokenCount(tokenTotals.outputTokens ?: 0L) +
+                    s("（仅统计服务商返回的用量）")
+            } else {
+                s("旧调用未记录、无法回补，新调用起累计")
+            },
+            trailing = if (tokenTotals.hasData) {
+                formatTokenCount(tokenTotals.totalTokens)
+            } else {
+                s("暂无记录")
+            },
             showArrow = false,
             onClick = {}
         )
@@ -472,12 +494,17 @@ private fun UsageCard(totalAi: Int, monthAi: Int) {
             title = s("估算花费"),
             icon = Icons.Outlined.Payments,
             tone = IconTones.Orange,
-            trailing = "—",
+            subtitle = s("未设模型价格，以服务商账单为准"),
+            trailing = s("未设价格"),
             showArrow = false,
             onClick = {}
         )
     }
 }
+
+/** token 数千分位展示（1234567 → 1,234,567），不缩写成万以免对不上账单。 */
+private fun formatTokenCount(value: Long): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value)
 
 /** 数据：目标 + 成就两个入口。 */
 @Composable

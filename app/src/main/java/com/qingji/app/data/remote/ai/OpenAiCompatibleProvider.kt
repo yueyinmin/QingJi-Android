@@ -109,19 +109,13 @@ class OpenAiCompatibleProvider(
 
         try {
             validate(request.config, request.key, model)
-            val body = buildBodyJson(
-                request = request,
-                includeResponseFormat = false,
-                stream = true
-            )
+            // 流式默认不带 usage（OpenAI/智谱/DeepSeek 等都要显式
+            // stream_options.include_usage，末尾才给一个 usage 块）；
+            // 此前没带，管家对话的 token 永远记不上。个别兼容实现不认
+            // 这个字段会 400，记住后降级为不带字段重发，不让统计拖垮对话。
+            val usageKey = responseFormatKey(request.config, model)
+            var includeUsage = usageKey !in streamOptionsUnsupported
             val client = clientFactory(request.config)
-            val httpRequest = Request.Builder()
-                .url(endpoint(request.config))
-                .addHeader("Authorization", "Bearer ${request.key}")
-                .addHeader("Content-Type", "application/json")
-                .post(body.toRequestBody(JSON_MEDIA))
-                .build()
-            activeCall = client.newCall(httpRequest)
             // v1.5.5 AI 计时日志：首个思考 delta / 首个正文 delta / 总耗时，
             // 只记时间与 token 数，思考与正文内容都不进日志。
             val timingStartMs = System.currentTimeMillis()
@@ -131,11 +125,42 @@ class OpenAiCompatibleProvider(
             // P1-2：透传上游 finish_reason，length 截断不能在流式侧被丢掉。
             var streamFinishReason: String? = null
 
-            withContext(Dispatchers.IO) {
+            var attempt = 0
+            while (true) {
+                val body = buildBodyJson(
+                    request = request,
+                    includeResponseFormat = false,
+                    stream = true,
+                    includeUsage = includeUsage
+                )
+                val httpRequest = Request.Builder()
+                    .url(endpoint(request.config))
+                    .addHeader("Authorization", "Bearer ${request.key}")
+                    .addHeader("Content-Type", "application/json")
+                    .post(body.toRequestBody(JSON_MEDIA))
+                    .build()
+                activeCall = client.newCall(httpRequest)
+                var retryWithoutUsage = false
+                withContext(Dispatchers.IO) {
                 activeCall!!.execute().use { response ->
                     if (response.code !in 200..299) {
+                        val errorBody = response.body?.string().orEmpty()
+                        if (includeUsage && attempt == 0 &&
+                            (response.code == 400 || response.code == 422) &&
+                            (errorBody.contains("stream_options") ||
+                                errorBody.contains("include_usage"))
+                        ) {
+                            // 还没发出任何 delta，整请求重发不会重复内容
+                            streamOptionsUnsupported.add(usageKey)
+                            AppErrorLog.record(
+                                "AI用量记录",
+                                "model=" + model + " 服务商不认 stream_options，降级不带 usage 重发"
+                            )
+                            retryWithoutUsage = true
+                            return@use
+                        }
                         throw mapHttpError(
-                            HttpResult(response.code, response.body?.string().orEmpty()),
+                            HttpResult(response.code, errorBody),
                             model = model,
                             hasImage = request.messages.hasImagePart(),
                             imageCount = request.messages.imageCount()
@@ -170,7 +195,16 @@ class OpenAiCompatibleProvider(
                             break
                         }
 
-                        event.optJSONObject("usage")?.let { streamUsage = parseUsage(it) }
+                        // 末尾 usage 块 choices 为空也要收（上面已处理 error）；
+                        // 空 usage 对象不覆盖先前已收到的真实数字
+                        event.optJSONObject("usage")?.let { usageJson ->
+                            val parsed = parseUsage(usageJson)
+                            if (parsed.promptTokens != null || parsed.completionTokens != null ||
+                                parsed.totalTokens != null
+                            ) {
+                                streamUsage = parsed
+                            }
+                        }
                         val choice = event.optJSONArray("choices")?.optJSONObject(0) ?: continue
                         // 大多数供应商用 delta；少数兼容实现直接给 message。
                         val delta = choice.optJSONObject("delta") ?: choice.optJSONObject("message")
@@ -223,6 +257,10 @@ class OpenAiCompatibleProvider(
 
                     completeToolCalls(accumulators) { trySend(it) }
                 }
+                }
+                if (!retryWithoutUsage) break
+                includeUsage = false
+                attempt++
             }
 
             AppErrorLog.record(
@@ -406,7 +444,8 @@ class OpenAiCompatibleProvider(
     private fun buildBodyJson(
         request: AiRequest,
         includeResponseFormat: Boolean,
-        stream: Boolean
+        stream: Boolean,
+        includeUsage: Boolean = false
     ): String {
         val model = modelFor(request)
         return JSONObject().apply {
@@ -416,7 +455,12 @@ class OpenAiCompatibleProvider(
             if (includeResponseFormat) {
                 put("response_format", JSONObject().put("type", "json_object"))
             }
-            if (stream) put("stream", true)
+            if (stream) {
+                put("stream", true)
+                if (includeUsage) {
+                    put("stream_options", JSONObject().put("include_usage", true))
+                }
+            }
             if (request.tools.isNotEmpty()) {
                 put("tools", JSONArray().apply {
                     request.tools.forEach { tool ->
@@ -635,14 +679,35 @@ class OpenAiCompatibleProvider(
         }
     }
 
-    private fun parseUsage(obj: JSONObject): TokenUsage = TokenUsage(
-        promptTokens = obj.optIntOrNull("prompt_tokens"),
-        completionTokens = obj.optIntOrNull("completion_tokens"),
-        totalTokens = obj.optIntOrNull("total_tokens")
-    )
+    /**
+     * 各厂商 usage 字段名不一：OpenAI/智谱/DeepSeek/通义/Kimi/硅基流动用
+     * prompt_tokens/completion_tokens/total_tokens；Anthropic 风格网关与
+     * 部分兼容实现用 input_tokens/output_tokens（且常不给 total）；
+     * 少数网关用驼峰或把数字写成字符串。都认，total 缺失时用输入+输出补，
+     * 不按字数估算。负数视为无效字段。
+     */
+    private fun parseUsage(obj: JSONObject): TokenUsage {
+        val prompt = obj.optIntOrNull("prompt_tokens", "input_tokens", "promptTokens", "inputTokens")
+        val completion = obj.optIntOrNull(
+            "completion_tokens", "output_tokens", "completionTokens", "outputTokens"
+        )
+        val total = obj.optIntOrNull("total_tokens", "totalTokens")
+            ?: if (prompt != null && completion != null) prompt + completion else null
+        return TokenUsage(promptTokens = prompt, completionTokens = completion, totalTokens = total)
+    }
 
-    private fun JSONObject.optIntOrNull(name: String): Int? =
-        if (has(name) && !isNull(name)) optInt(name) else null
+    private fun JSONObject.optIntOrNull(vararg names: String): Int? {
+        for (name in names) {
+            if (!has(name) || isNull(name)) continue
+            val value = when (val raw = opt(name)) {
+                is Number -> raw.toInt()
+                is String -> raw.trim().toIntOrNull()
+                else -> null
+            }
+            if (value != null && value >= 0) return value
+        }
+        return null
+    }
 
     /**
      * 按模型代际补参数。GLM-5.3-Flash 官方推荐 temperature=1、top_p=0.95，
@@ -912,6 +977,10 @@ class OpenAiCompatibleProvider(
     companion object {
         /** 已确认不支持 response_format 的 baseUrl+model，进程内记住免每次双请求。 */
         private val responseFormatUnsupported: MutableSet<String> =
+            ConcurrentHashMap.newKeySet()
+
+        /** 已确认不认 stream_options 的 baseUrl+model，进程内记住免每次先吃一个 400。 */
+        private val streamOptionsUnsupported: MutableSet<String> =
             ConcurrentHashMap.newKeySet()
 
         internal fun responseFormatKey(config: AiConfig, model: String): String =

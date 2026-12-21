@@ -334,7 +334,9 @@ class OpenAiCompatibleProviderTest {
 
             data: {"choices":[{"delta":{"content":"好"},"finish_reason":null}]}
 
-            data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+            data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":null}
+
+            data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
 
             data: [DONE]
 
@@ -359,6 +361,56 @@ class OpenAiCompatibleProviderTest {
 
         val body = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
         assertTrue(body.getBoolean("stream"))
+        // 不带 include_usage，流式末尾就没有 usage 块，token 永远记不上
+        assertTrue(body.getJSONObject("stream_options").getBoolean("include_usage"))
+    }
+
+    @Test
+    fun stream_providerRejectsStreamOptions_retriesWithoutIt() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody("""{"error":{"message":"unknown field stream_options"}}""")
+        )
+        val sse = """
+            data: {"choices":[{"delta":{"content":"降级成功"},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+        """.trimIndent()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(sse)
+        )
+
+        val events = OpenAiCompatibleProvider().stream(simpleRequest()).toList()
+
+        assertEquals(
+            listOf("降级成功"),
+            events.filterIsInstance<AiStreamEvent.TextDelta>().map { it.text }
+        )
+        assertTrue(events.any { it is AiStreamEvent.Completed })
+        val first = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        val second = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        assertTrue(first.has("stream_options"))
+        assertFalse(second.has("stream_options"))
+    }
+
+    @Test
+    fun generate_inputOutputTokenFields_parseAndSumTotal() = runTest {
+        // Anthropic 风格网关：input_tokens/output_tokens 且不给 total
+        server.enqueue(
+            MockResponse().setBody(
+                """{"choices":[{"message":{"role":"assistant","content":"好"}}],
+                    "usage":{"input_tokens":30,"output_tokens":7}}"""
+            )
+        )
+
+        val response = OpenAiCompatibleProvider().generate(simpleRequest())
+
+        assertEquals(30, response.usage?.promptTokens)
+        assertEquals(7, response.usage?.completionTokens)
+        assertEquals(37, response.usage?.totalTokens)
     }
 
     @Test

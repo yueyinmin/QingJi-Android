@@ -307,6 +307,15 @@ class QingJiRepository(
                         deepRecognition = deepRecognition
                     )
                 )
+                // 识别类调用的 usage 此前只进计时日志就丢了，这里落库供
+                // 「我的」页累计（截断重试的那一趟同样花了 token，一并记）
+                com.qingji.app.data.ai.AiTokenUsageRecorder.record(
+                    context = context,
+                    usage = response.usage,
+                    providerId = config.id,
+                    modelId = response.actualModel ?: response.model.orEmpty(),
+                    taskType = "recognition"
+                )
                 if (requestId.isNotBlank()) {
                     val detail = buildString {
                         append("model=").append(response.actualModel.orEmpty())
@@ -588,6 +597,7 @@ class QingJiRepository(
     private suspend fun generateWithTruncationRetry(request: AiRequest): AiResponse {
         currentCoroutineContext().ensureActive()
         val first = aiProvider.generate(request)
+        recordGenerateUsage(request, first)
         if (first.finishReason != "length") return first
         // 截断后准备重试前若已取消，不再发第二次请求
         currentCoroutineContext().ensureActive()
@@ -604,8 +614,20 @@ class QingJiRepository(
                 maxTokens = AiTokenBudget.truncationRetryMaxTokens(request.maxTokens, model)
             )
         )
+        recordGenerateUsage(request, retry)
         if (retry.finishReason == "length") throw AiTokenBudget.truncationError()
         return retry
+    }
+
+    /** 修正/分析类非对话调用的 usage 落库（口径同识别，见 AiTokenUsageRecorder）。 */
+    private suspend fun recordGenerateUsage(request: AiRequest, response: AiResponse) {
+        com.qingji.app.data.ai.AiTokenUsageRecorder.record(
+            context = context,
+            usage = response.usage,
+            providerId = request.config.id,
+            modelId = response.actualModel ?: response.model.orEmpty(),
+            taskType = "generate"
+        )
     }
 
     // ---------- 首页当天数据 ----------

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.util.AppErrorLog
 import java.util.UUID
 
 /** 基于 qingji_ai.db v1 的会话存储。 */
@@ -211,6 +212,14 @@ class RoomAiChatStore(
                         taskType = result.taskType.ifBlank { "agent_chat" },
                         requestedAt = System.currentTimeMillis()
                     )
+                )
+            }.onFailure { e ->
+                // 记录失败不能静默：进可导出日志（不记 Key/正文），消息本身照常展示
+                AppErrorLog.record(
+                    "AI用量记录",
+                    "taskType=" + result.taskType.ifBlank { "agent_chat" } +
+                        " model=" + result.modelId + " 记录失败",
+                    e
                 )
             }
         }
