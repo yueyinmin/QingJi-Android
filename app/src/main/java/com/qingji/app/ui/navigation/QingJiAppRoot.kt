@@ -1441,6 +1441,7 @@ fun QingJiAppRoot(
     // 不新建第二套饮水逻辑，日期用 AppClock.today() 保证跨午夜取本地当天。
     if (showMoodSheet) {
         androidx.compose.material3.AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showMoodSheet = false },
             title = { androidx.compose.material3.Text(com.qingji.app.ui.i18n.s("记录心情")) },
             text = {
@@ -1527,66 +1528,6 @@ fun QingJiAppRoot(
                 modifier = Modifier.padding(bottom = 104.dp)
             )
         }
-    }
-
-    // GitHub Star 引导：使用满 7 天且有记录才弹一次（判定 GitHubStarPromptRules，
-    // 状态只存本机）。只在首页弹，成就庆祝和三步引导在场时让路，不叠弹窗。
-    val starPromptStore = remember {
-        com.qingji.app.data.prefs.GitHubStarPromptStore(context)
-    }
-    var showStarPrompt by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val today = com.qingji.app.domain.AppClock.today()
-        val firstUse = starPromptStore.ensureFirstUseEpochDay(today.toEpochDay())
-        val activeDates = appRepo.observeActiveDates().first()
-        showStarPrompt = com.qingji.app.domain.GitHubStarPromptRules.shouldShow(
-            todayEpochDay = today.toEpochDay(),
-            firstUseEpochDay = firstUse,
-            earliestRecordEpochDay = activeDates.minOrNull()?.toEpochDay(),
-            hasRecord = activeDates.isNotEmpty(),
-            state = starPromptStore.state,
-            snoozeUntilEpochDay = starPromptStore.snoozeUntilEpochDay
-        )
-    }
-    if (showStarPrompt &&
-        currentRoute == QingJiTab.Home.route &&
-        celebrationQueue.isEmpty() &&
-        !com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState)
-    ) {
-        com.qingji.app.ui.components.GitHubStarPromptDialog(
-            onOpenRepo = {
-                showStarPrompt = false
-                try {
-                    context.startActivity(
-                        android.content.Intent(
-                            android.content.Intent.ACTION_VIEW,
-                            android.net.Uri.parse(
-                                com.qingji.app.domain.GitHubStarPromptRules.REPO_URL
-                            )
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                    starPromptStore.markDone()
-                } catch (e: Exception) {
-                    // 没浏览器打不开：记日志，7 天后再问，不把这次点击记成已完成
-                    com.qingji.app.util.AppErrorLog.record(
-                        "GitHubStar引导/打开仓库", "打开仓库失败", e
-                    )
-                    starPromptStore.snooze(
-                        com.qingji.app.domain.AppClock.today().toEpochDay()
-                    )
-                }
-            },
-            onLater = {
-                showStarPrompt = false
-                starPromptStore.snooze(
-                    com.qingji.app.domain.AppClock.today().toEpochDay()
-                )
-            },
-            onNever = {
-                showStarPrompt = false
-                starPromptStore.markNever()
-            }
-        )
     }
 
     // 成就奖杯弹窗：队列逐枚弹，点「太棒了 / 下一枚」或点遮罩都进下一枚。

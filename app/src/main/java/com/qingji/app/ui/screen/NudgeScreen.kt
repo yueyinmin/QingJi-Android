@@ -254,6 +254,7 @@ fun NudgeScreen(
 
     deleteTarget?.let { record ->
         androidx.compose.material3.AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { deleteTarget = null },
             title = { Text(s("删除这条记录？")) },
             text = { Text(s("只删历史，不影响提醒设置，也不影响你的饮食/训练数据。")) },

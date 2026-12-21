@@ -472,6 +472,7 @@ fun CustomPersonaEditorDialog(
     var prompt by remember(existing?.id) { mutableStateOf(existing?.customPrompt.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
+        containerColor = com.qingji.app.ui.theme.SurfaceDialog,
         onDismissRequest = onDismiss,
         title = { Text(s(if (existing == null) "自定义人物" else "编辑人物")) },
         text = {

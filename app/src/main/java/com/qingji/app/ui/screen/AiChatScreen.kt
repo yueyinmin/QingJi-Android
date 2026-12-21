@@ -879,6 +879,7 @@ fun AiChatScreen(
     // V6.1：任务记录清理。只清 ai_agent_task 与提案关联，聊天记录、健康数据都不动。
     if (showClearTasks) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showClearTasks = false },
             title = { Text(s("清理 AI 任务记录？")) },
             text = {
@@ -928,6 +929,7 @@ fun AiChatScreen(
     val targetRenameId = renameTargetId
     if (targetRenameId != null) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { renameTargetId = null },
             title = { Text(s("修改会话名称")) },
             text = {
@@ -958,6 +960,7 @@ fun AiChatScreen(
     }
     if (targetDeleteIds.isNotEmpty()) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { deleteTargetIds = emptyList() },
             title = {
                 Text(

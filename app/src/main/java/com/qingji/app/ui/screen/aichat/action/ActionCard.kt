@@ -97,6 +97,7 @@ fun ActionCard(
 
     if (editing.value) {
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { editing.value = false },
             title = { Text(s("编辑候选数据")) },
             text = {

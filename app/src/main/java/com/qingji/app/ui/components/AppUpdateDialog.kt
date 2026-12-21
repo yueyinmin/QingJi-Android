@@ -30,7 +30,7 @@ import com.qingji.app.data.update.AppUpdateStore
 import com.qingji.app.data.update.AppUpdater
 import com.qingji.app.data.update.UpdateInfo
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.SurfaceDialog
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -149,7 +149,7 @@ private fun AppUpdateDialog(
             if (state !is UpdateUiState.Downloading) later()
         },
         shape = RoundedCornerShape(20.dp),
-        containerColor = CardWhite,
+        containerColor = SurfaceDialog,
         title = {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         },

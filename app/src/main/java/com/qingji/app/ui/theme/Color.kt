@@ -179,8 +179,8 @@ val DividerColor: Color get() = palette.divider
 
 /** 页面顶部（状态栏后）底色 */
 val PageBackgroundTop: Color get() = palette.pageBackgroundTop
-/** 浮层卡片：弹出菜单等。弹窗类始终不透明，不透下面界面。 */
-val SurfaceElevated: Color get() = palette.surfaceElevated
+/** 浮层卡片：弹出菜单等。弹窗类实心不透明（2026-12-21 mulin 定：弹窗不用玻璃材质），不吃卡片透明度/毛玻璃开关。 */
+val SurfaceElevated: Color get() = palette.surfaceElevated.copy(alpha = 1f)
 /**
  * 次级容器/灰块：卡片内的分区、无效态底。
  * 灰块叠在卡片上再用卡片同透明度会双层叠加近乎实心（2026-12-21 验收 50 不通过：
@@ -219,9 +219,9 @@ val SurfaceNavigation: Color
 val SurfaceFloating: Color
     get() = palette.surface.copy(alpha = functionalAlpha)
 /** 居中弹窗背景：始终不透明，不透下面界面（卡片透明度不影响弹窗）。 */
-val SurfaceDialog: Color get() = palette.surfaceDialog
+val SurfaceDialog: Color get() = palette.surfaceDialog.copy(alpha = 1f)
 /** 底部弹层背景：始终不透明，不透下面界面（卡片透明度不影响抽屉）。 */
-val SurfaceSheet: Color get() = palette.surfaceSheet
+val SurfaceSheet: Color get() = palette.surfaceSheet.copy(alpha = 1f)
 
 /**
  * 弹窗/抽屉蒙版：与背景深浅对齐——浅色背景黑 28%，深色纯黑背景

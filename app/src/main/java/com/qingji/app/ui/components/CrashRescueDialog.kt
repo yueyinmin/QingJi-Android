@@ -23,6 +23,7 @@ fun CrashRescueDialog() {
     var pendingCrashAt by remember { mutableStateOf(CrashLogStore.unseenCrashAt(context)) }
     val crashAt = pendingCrashAt ?: return
     AlertDialog(
+        containerColor = com.qingji.app.ui.theme.SurfaceDialog,
         onDismissRequest = {
             CrashLogStore.markCrashSeen(context, crashAt)
             pendingCrashAt = null

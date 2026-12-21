@@ -183,6 +183,7 @@ fun MemoryScreen(
 
     state.message?.let { message ->
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = vm::dismissMessage,
             confirmButton = {
                 TextButton(onClick = vm::dismissMessage) { Text(s("知道了")) }
@@ -194,6 +195,7 @@ fun MemoryScreen(
 
     editTarget?.let { record ->
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { editTarget = null },
             confirmButton = {
                 TextButton(onClick = {
@@ -227,6 +229,7 @@ fun MemoryScreen(
 
     deleteTarget?.let { record ->
         AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { deleteTarget = null },
             confirmButton = {
                 TextButton(onClick = {
