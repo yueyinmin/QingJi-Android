@@ -57,8 +57,13 @@ class QuickActionColumnTest {
     fun `滚动变淡不消失 图标放大`() {
         assertTrue(fab.contains("targetValue = if (scrolling) 0.35f else 1f"))
         assertTrue(fab.contains("graphicsLayer { alpha = columnAlpha }"))
-        assertTrue(fab.contains("val buttonSize = if (compact) 50.dp else 56.dp"))
-        assertTrue(fab.contains("val iconSize = if (compact) 24.dp else 28.dp"))
+        // 常规 56/28、小屏 50/24、首页主角区紧凑 44/22（热区下限）
+        assertTrue(fab.contains("compact -> 44.dp"))
+        assertTrue(fab.contains("narrow -> 50.dp"))
+        assertTrue(fab.contains("else -> 56.dp"))
+        assertTrue(fab.contains("compact -> 22.dp"))
+        assertTrue(fab.contains("narrow -> 24.dp"))
+        assertTrue(fab.contains("else -> 28.dp"))
     }
 
     @Test
