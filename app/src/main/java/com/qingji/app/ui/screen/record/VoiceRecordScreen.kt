@@ -121,6 +121,11 @@ fun VoiceRecordScreen(
     var pendingAiTranscribe by remember { mutableStateOf(false) }
     val aiFallbackHintDismissed =
         LocalAppSettings.current.aiTranscribeFallbackHintDismissed
+    // 与 AI 管家同一识别方式设置：选了云端就直接 AI 转写。旧版记录页
+    // 不读这个设置，管家走云端能用、记录页却硬走坏掉的系统语音，
+    // 表现为「管家语音可以，记录里语音不行」（2026-12-21 真机）。
+    val voiceEngine = LocalAppSettings.current.voiceEngine
+    var aiFallbackPending by remember { mutableStateOf(false) }
     var showAiFallbackHint by remember { mutableStateOf(false) }
     // isListening 系统/AI 共用，必须分清当前是哪种在听，否则点大按钮
     // 停的是没在跑的那个，正在录的停不下来（2026-12-19 真机）。
@@ -189,6 +194,15 @@ fun VoiceRecordScreen(
         if (recorder.start()) { isListening = true; aiRecording = true }
     }
 
+    // 自动切换延到组合外执行（同 AI 管家）：识别回调里直接开录音会和
+    // 识别器收尾抢麦克风，录音起不来又没提示。
+    androidx.compose.runtime.LaunchedEffect(aiFallbackPending) {
+        if (aiFallbackPending) {
+            aiFallbackPending = false
+            startAiTranscribe(autoFallback = true)
+        }
+    }
+
     fun startListening() {
         // 主路径：系统 SpeechRecognizer，不调用 AI、不计 AI 额度。
         errorText = ""
@@ -199,6 +213,12 @@ fun VoiceRecordScreen(
             voiceRecognizer?.stop()
             return
         }
+        if (voiceEngine == "cloud") {
+            // 用户在设置里选了云端转写（同 AI 管家），直接录音转写，
+            // 不再先试系统语音失败一轮。
+            startAiTranscribe()
+            return
+        }
         if (AiTranscribeFallbackRules.shouldAutoTranscribe(
                 systemAvailable = canRecognize, allServicesFailed = false
             )
@@ -207,7 +227,7 @@ fun VoiceRecordScreen(
             com.qingji.app.util.AppErrorLog.record(
                 "语音识别", "系统识别不可用，自动改 AI 转写 " + voiceDiagnosticSummary(context), null
             )
-            startAiTranscribe(autoFallback = true)
+            aiFallbackPending = true
             return
         }
         sessionBaseText = recognizedText.trim()
@@ -251,14 +271,14 @@ fun VoiceRecordScreen(
                 if (AiTranscribeFallbackRules.shouldAutoTranscribe(
                         systemAvailable = true, allServicesFailed = true
                     )
-                ) startAiTranscribe(autoFallback = true)
+                ) aiFallbackPending = true
                 else errorText =
                     sNow("当前手机没有可用的系统语音识别服务，你可以直接输入文字。")
             },
             onLevel = { voiceLevel = it }
         ).also { voiceRecognizer = it }
         isListening = true
-        recognizer.start(language = "zh-CN", partialResults = true)
+        recognizer.start(language = "zh-CN", partialResults = false)
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -275,7 +295,7 @@ fun VoiceRecordScreen(
     if (showMicRationale) {
         PermissionRationaleDialog(
             title = "用麦克风说一句",
-            body = if (pendingAiTranscribe || !canRecognize) "这台手机没有系统语音，录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。不授权也可以直接在下面手打。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。不授权也可以直接在下面手打。",
+            body = if (pendingAiTranscribe || voiceEngine == "cloud" || !canRecognize) "录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。不授权也可以直接在下面手打。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。不授权也可以直接在下面手打。",
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false
@@ -299,7 +319,8 @@ fun VoiceRecordScreen(
         ) {
             Spacer(Modifier.height(18.dp))
             HintBox(
-                text = if (canRecognize) s("说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。")
+                text = if (voiceEngine == "cloud") s("已在设置里选云端转写：录音发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度；食物拆解也使用 AI。")
+                else if (canRecognize) s("说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。")
                 else s("这台手机没有系统语音，点开始说话会自动用 AI 转写，会消耗 AI 调用额度；食物拆解也使用 AI。")
             )
             Spacer(Modifier.height(12.dp))
@@ -323,7 +344,7 @@ fun VoiceRecordScreen(
                             val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                                 voiceContext, Manifest.permission.RECORD_AUDIO
                             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                            pendingAiTranscribe = false
+                            pendingAiTranscribe = voiceEngine == "cloud"
                             if (aiRecording) {
                                 // AI 录音中点大按钮 = 停录音去转写
                                 voiceRecorder?.stop()?.let { transcribe(it) }
