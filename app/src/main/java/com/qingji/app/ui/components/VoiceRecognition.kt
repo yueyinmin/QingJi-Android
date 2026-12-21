@@ -253,7 +253,8 @@ class InAppVoiceRecognizer(
     private val onPartial: (String) -> Unit,
     private val onResult: (String) -> Unit,
     private val onError: (Int) -> Unit,
-    private val onUnavailable: (Int) -> Unit
+    private val onUnavailable: (Int) -> Unit,
+    private val onLevel: (Float) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
@@ -385,7 +386,9 @@ class InAppVoiceRecognizer(
             if (gen == generation) beganSpeech = true
         }
 
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) {
+            if (gen == generation && active) onLevel(VoiceLevelRules.fromRmsDb(rmsdB))
+        }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
 

@@ -1473,6 +1473,8 @@ private val EN: Map<String, String> = mapOf(
     "● 正在录音，点一下结束" to "● Recording — tap to finish",
     "● 正在录音，再点一下结束" to "● Recording — tap again to finish",
     "转写中…" to "Transcribing…",
+    "正在录音" to "Recording",
+    "停止录音" to "Stop recording",
     "说完停顿一下会自动结束，也可以点一下结束" to "Pause to finish automatically, or tap to finish",
     "服务商不支持语音时，用系统语音兜底 →" to "Provider has no speech? Use system voice →",
     "语音转写失败，请手动输入" to "Voice transcription failed — please type instead",

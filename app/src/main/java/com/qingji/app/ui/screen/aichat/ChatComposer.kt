@@ -1,6 +1,11 @@
 package com.qingji.app.ui.screen.aichat
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -46,6 +51,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.ui.components.VoiceCapsulePhase
+import com.qingji.app.ui.components.VoiceRecordingCapsuleContent
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.navigation.dockHeightFor
 import com.qingji.app.ui.theme.SurfaceFloating
@@ -79,6 +86,10 @@ fun ChatComposer(
     onSend: () -> Unit,
     onCancel: () -> Unit,
     onSteer: () -> Unit = {},
+    voicePhase: VoiceCapsulePhase = VoiceCapsulePhase.Idle,
+    voiceLevel: Float = 0f,
+    voiceElapsedSeconds: Long = 0,
+    onStopVoice: () -> Unit = onStartVoice,
     modifier: Modifier = Modifier
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -144,7 +155,7 @@ fun ChatComposer(
                     shape = shape
                 )
         ) {
-            if (hasAttachment) {
+            if (hasAttachment && voicePhase == VoiceCapsulePhase.Idle) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -173,6 +184,23 @@ fun ChatComposer(
                 }
             }
 
+            AnimatedContent(
+                targetState = voicePhase != VoiceCapsulePhase.Idle,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "composer-voice-morph"
+            ) { recording ->
+            if (recording) {
+                // 第三版 morph：同一输入胶囊长高，文字区换真实音量波形+计时+红停止。
+                // animateContentSize 驱动高度，键盘收起的 IME 位移在外层同步发生，
+                // 两段动画叠在一起盖住键盘消失那一跳。
+                VoiceRecordingCapsuleContent(
+                    phase = voicePhase,
+                    level = voiceLevel,
+                    elapsedSeconds = voiceElapsedSeconds,
+                    onStop = onStopVoice,
+                    modifier = Modifier.heightIn(min = 92.dp)
+                )
+            } else {
             Box(modifier = Modifier.fillMaxWidth()) {
                 BasicTextField(
                     value = input,
@@ -241,6 +269,8 @@ fun ChatComposer(
                         onSteer = onSteer
                     )
                 }
+            }
+            }
             }
         }
     }
