@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.theme.QingJiChevronDown
+
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -21,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -302,12 +303,8 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.size(4.dp))
                 // 下拉箭头：点它和点标题一样弹出日历（不再用 emoji 胶囊）
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = s("选择日期"),
-                    tint = QingJiGreenDark,
-                    modifier = Modifier
-                        .size(24.dp)
+                QingJiChevronDown(tint = QingJiGreenDark, modifier = Modifier
+                        .size(24.dp, contentDescription = s("选择日期"))
                         .pressable { showDatePicker = true }
                 )
             }

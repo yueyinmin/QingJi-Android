@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.progress
 
+import com.qingji.app.ui.theme.QingJiChevronDown
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -419,9 +420,7 @@ private fun ExerciseDiaryCard(
                     fontSize = TextSizes.Caption, color = QingJiGreen,
                     fontWeight = FontWeight.SemiBold)
                 if (session != null) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
+                    QingJiChevronDown(
                         tint = TextSecondary,
                         modifier = Modifier.size(18.dp)
                             .graphicsLayer { rotationZ = arrowRotation }

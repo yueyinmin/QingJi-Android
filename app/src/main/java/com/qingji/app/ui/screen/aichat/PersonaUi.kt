@@ -58,6 +58,7 @@ import com.qingji.app.R
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.ui.theme.pressable
 import com.qingji.app.domain.ai.persona.PersonaStyleProfile
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.ui.components.AppBottomSheet
@@ -159,7 +160,8 @@ fun PersonaHeader(
         else -> 92.dp
     }
     Column(
-        modifier = modifier.clickable { onClick() },
+        // 按压 A 版（浅绿底轻缩裁圆角），不用裸 clickable 的灰方片
+        modifier = modifier.pressable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
