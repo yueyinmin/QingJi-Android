@@ -54,7 +54,7 @@ fun HomePersonaHero(
         modifier = modifier
             .fillMaxWidth()
             .pressable { onOpenAiChat() }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 与 AI 页完全同一组件：92dp 头像居中、白胶囊压下半部只显姓名，
@@ -69,10 +69,10 @@ fun HomePersonaHero(
             ),
             onClick = onOpenAiChat
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             text = s(homePersonaLine(state, isToday)),
-            fontSize = 16.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
             textAlign = TextAlign.Center,

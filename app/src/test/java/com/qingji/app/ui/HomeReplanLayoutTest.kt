@@ -32,10 +32,12 @@ class HomeReplanLayoutTest {
 
     @Test
     fun `日期无底色小字左上角 周条原形态在主角区下方`() {
-        // 日期 22sp 大字退役，小胶囊 14sp；顶部行先日期、后主角、再周条
+        // 日期 22sp 大字退役，小字 14sp；头像贴顶与日期同层叠放，
+        // 日期不再独占一行把头像顶下去（2026-12-21 截图修正）
         assertFalse(home.contains("fontSize = 22.sp"))
         assertTrue(home.contains("monthDayLabel(state.date)"))
-        assertTrue(home.indexOf("monthDayLabel") < home.indexOf("HomePersonaHero("))
+        assertTrue(home.contains("Alignment.TopStart"))
+        assertTrue(home.contains("Modifier.padding(top = 2.dp)"))
         assertTrue(home.indexOf("HomePersonaHero(") < home.indexOf("DateStrip(state = state"))
         // 周条还是原组件原调用，没收窄居中改造
         assertTrue(home.contains("DateStrip(state = state, onSelect = vm::selectDate)"))

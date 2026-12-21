@@ -40,8 +40,8 @@ class TodaySummaryCupSizeTest {
         // 旧的一卡左右栏形态退役：不再有 216dp 高水杯栏和灰线分隔
         assertFalse(summary.contains("height = 216.dp"))
         assertFalse(summary.contains("灰线隔开热量区"))
-        // 水杯在自己的卡里，杯高 96dp，标题行带已喝/目标
-        assertTrue(summary.contains("height = 96.dp"))
+        // 水杯在自己的卡里，杯高 84dp（2026-12-21 收紧首屏），标题行带已喝/目标
+        assertTrue(summary.contains("height = 84.dp"))
         assertTrue(summary.contains("s(\"饮水\")"))
         assertTrue(summary.contains("softWrap = false"))
     }

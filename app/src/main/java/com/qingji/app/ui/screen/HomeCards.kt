@@ -181,7 +181,7 @@ internal fun TodaySummaryCard(
     // 热量卡整宽（连续天数进卡右上、轻断食条仍在卡底），
     // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
     Column(modifier = Modifier.fillMaxWidth()) {
-    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }) {
+    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
@@ -214,13 +214,13 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
 
         // 数字变化时上下滚动一下：吃完记一笔，能明显看到剩余额度往下掉
         com.qingji.app.ui.components.AnimatedNumber(
             value = remainingKcal,
             style = androidx.compose.ui.text.TextStyle(
-                fontSize = 34.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
             ),
             color = if (remainingKcal < 0) DangerRed else TextPrimary,
@@ -244,7 +244,7 @@ internal fun TodaySummaryCard(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         // QJ-PROGRESS-V2：主 kcal 进度条使用七种特效。
         // 原先叠在条上的小圆点已移除：它会盖住彗星光核/流光高光，让特效看起来「开了跟没开一样」；
@@ -256,7 +256,7 @@ internal fun TodaySummaryCard(
             // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
             animationEnabled = animateProgress
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         // 只写已吃与目标：还剩/超出多少主数字已经说了，
         // 不再在右边重复「反超/预期缺口」；加回额度见上方小字。
         Text(
@@ -265,7 +265,7 @@ internal fun TodaySummaryCard(
             color = TextSecondary
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
 
         // ---------- 轻断食状态条（2026-11-12 三态，对标竞品） ----------
         // 进食中 = 浅绿底绿字、断食中 = 浅橙底橙字、未开始 = 灰底灰字；
@@ -340,7 +340,7 @@ internal fun TodaySummaryCard(
                     .clip(RoundedCornerShape(999.dp))
                     .background(streakBg)
                     .clickable { onOpenFasting() }
-                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -353,7 +353,7 @@ internal fun TodaySummaryCard(
         }
     } // 热量卡结束
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
 
     Row(
         modifier = Modifier
@@ -365,7 +365,8 @@ internal fun TodaySummaryCard(
             SectionCard(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .clickable { onOpenTodayData() }
+                    .clickable { onOpenTodayData() },
+                contentPadding = 14.dp
             ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -380,7 +381,7 @@ internal fun TodaySummaryCard(
             Spacer(Modifier.width(4.dp))
             Text(text = "›", fontSize = 16.sp, color = TextSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
             NutrientColumn(
                 name = s("蛋白质"),
@@ -417,7 +418,8 @@ internal fun TodaySummaryCard(
                 SectionCard(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .clickable { onCupClick() }
+                        .clickable { onCupClick() },
+                    contentPadding = 14.dp
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -438,19 +440,19 @@ internal fun TodaySummaryCard(
                             softWrap = false
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(96.dp),
+                            .height(84.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         WaterCup(
                             ratio = state.waterMl.toFloat() / goalWater.coerceAtLeast(1),
                             bubbleLevel = waterBubbles,
                             modifier = Modifier.size(
-                                width = if (com.qingji.app.ui.components.isHugeFont()) 54.dp else 64.dp,
-                                height = 96.dp
+                                width = if (com.qingji.app.ui.components.isHugeFont()) 50.dp else 58.dp,
+                                height = 84.dp
                             ),
                             onClick = onCupClick,
                             // 参考图里水是蓝色的：固定语义色，不跟主题变

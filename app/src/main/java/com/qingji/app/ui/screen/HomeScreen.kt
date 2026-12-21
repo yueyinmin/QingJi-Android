@@ -264,74 +264,69 @@ fun HomeScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
-        Spacer(Modifier.height(8.dp))
-
-        // ---------- 顶部行：日期小字左上角、无底色（2026-12-21 mulin 截图修正） ----------
-        // 日期胶囊绿底太丑：去掉底色只留小字放左上角；不改变周条形态，
-        // 连续天数在今日剩余卡；历史日期时「回到今天」跟在日期后面。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 小日期：14sp 无底色，整行可点开月历（可跨年选）
+        // ---------- 顶部区：头像贴顶 + 日期左上角同层（2026-12-21 mulin 截图修正） ----------
+        // 原来日期独占一行 44dp 再加上下间距，头像被顶到 AI 页位置下方，
+        // 上面余量太多、下面营养素/水杯被底栏遮。现与 AI 页同口径：
+        // PersonaHeader 贴顶居中（padding top 2dp），日期无底色小字叠在
+        // 左上角同一层，不再独占一行；周条形态不变，连续天数在今日剩余卡。
+        Box(modifier = Modifier.fillMaxWidth()) {
+            com.qingji.app.ui.screen.home.HomePersonaHero(
+                state = state,
+                isToday = state.date == today,
+                onOpenAiChat = onOpenAiChat,
+                modifier = Modifier.padding(top = 2.dp)
+            )
             Row(
-                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .pressable { showDatePicker = true }
-                    .padding(end = 6.dp, top = 8.dp, bottom = 8.dp)
+                    .align(Alignment.TopStart)
+                    .height(44.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = TextPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Icon(
-                    imageVector = Icons.Filled.KeyboardArrowDown,
-                    contentDescription = s("选择日期"),
-                    tint = TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            if (state.date != today) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = s("回到今天"),
-                    fontSize = 12.sp,
-                    color = QingJiGreenDark,
-                    maxLines = 1,
-                    softWrap = false,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
-                        .clickable { vm.backToToday() }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                )
+                        .pressable { showDatePicker = true }
+                        .padding(end = 6.dp, top = 8.dp, bottom = 8.dp)
+                ) {
+                    Text(
+                        text = com.qingji.app.ui.i18n.monthDayLabel(state.date),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        contentDescription = s("选择日期"),
+                        tint = TextPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                if (state.date != today) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = s("回到今天"),
+                        fontSize = 12.sp,
+                        color = QingJiGreenDark,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(QingJiGreenLight)
+                            .clickable { vm.backToToday() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(4.dp))
-
-        // ---------- 差异化 A 版：人格管家主角（分支实验） ----------
-        // 头像居中 + 名字胶囊 + 一句真实数据的话，点整块进 AI 管家；
-        // 数字退第二层，热量/营养素/水杯在下方分卡。
-        com.qingji.app.ui.screen.home.HomePersonaHero(
-            state = state,
-            isToday = state.date == today,
-            onOpenAiChat = onOpenAiChat
-        )
-
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
 
         // ---------- 一周日期条（可点，原形态不改、不居中收窄） ----------
         DateStrip(state = state, onSelect = vm::selectDate)
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         // ---------- 今日剩余（热量卡）+ 营养素卡 + 水杯卡，三者分开 ----------
         // 卡片依次浮上来（每张错开 45ms），比整页「啪」一下出现柔和得多
