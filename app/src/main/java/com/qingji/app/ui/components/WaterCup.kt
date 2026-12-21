@@ -99,6 +99,9 @@ fun WaterCup(
     val surface = surfaceColor ?: QingJiGreen.copy(alpha = 0.5f)
     val bubbleColor = bubbleTint ?: QingJiGreen.copy(alpha = 0.28f)
     val textNormal = outlineColor ?: Color(0xFF8A8F98)
+    // 纯黑夜间：白色高光/气泡边/玻璃反光/百分比胶囊压暗，浅色不变。
+    val dark = com.qingji.app.ui.theme.QingJiThemeState.darkMode
+    val highlightScale = if (dark) 0.35f else 1f
 
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -343,13 +346,13 @@ fun WaterCup(
                         center = Offset(frame.x, frame.y)
                     )
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.20f * frame.alpha),
+                        color = Color.White.copy(alpha = 0.20f * frame.alpha * highlightScale),
                         radius = frame.radius,
                         center = Offset(frame.x, frame.y),
                         style = Stroke(width = g.stroke * 0.55f)
                     )
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.38f * frame.alpha),
+                        color = Color.White.copy(alpha = 0.38f * frame.alpha * highlightScale),
                         radius = frame.radius * 0.32f,
                         center = Offset(frame.x - frame.radius * 0.35f, frame.y - frame.radius * 0.35f)
                     )
@@ -364,7 +367,7 @@ fun WaterCup(
                 val reflBottom = minOf(refl.bottomY, innerBottom - 4.dp.toPx())
                 if (reflBottom > reflTop + 8.dp.toPx()) {
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.30f),
+                        color = Color.White.copy(alpha = 0.30f * highlightScale),
                         topLeft = Offset(refl.topOuterX, reflTop),
                         size = Size(refl.topInnerX - refl.topOuterX, reflBottom - reflTop),
                         cornerRadius = CornerRadius((refl.topInnerX - refl.topOuterX) / 2f)
@@ -418,7 +421,7 @@ fun WaterCup(
             val centerY = capsule.centerY + bob
             val left = g.centerX - capsule.width / 2f
             val topY = centerY - capsule.height / 2f
-            val capsuleFill = Color.White.copy(alpha = 0.88f)
+            val capsuleFill = if (dark) Color(0xFF14202A).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.88f)
             val capsuleStroke = surface.copy(alpha = 0.85f)
             // 小尖角：胶囊底边中心向下的小三角，尖端指向水面。
             pointerPath.rewind()
@@ -456,7 +459,7 @@ fun WaterCup(
         val cached = textLayout
         if (cached != null && levelSafe > 0.1f) {
             val inWater = g.textY > waterTop
-            val color = if (inWater) Color.White.copy(alpha = 0.92f) else textNormal.copy(alpha = 0.85f)
+            val color = if (inWater) Color.White.copy(alpha = if (dark) 0.78f else 0.92f) else textNormal.copy(alpha = 0.85f)
             // 7sp 下限仍放不下的极长文字由 clip 兜底，绝不越出杯壁。
             clipPath(cupPath) {
                 drawText(

@@ -308,10 +308,13 @@ object MultiColor {
     private fun dim(color: Color): Color =
         if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, 0.22f) else color
 
-    // 喝水：杯壁 / 水体 / 水面 / 数字
-    val WaterOutline = Color(0xFFBCDCEA)
-    val WaterFill = Color(0xFF97D3EE)
-    val WaterSurface = Color(0xFFC7EAF6)
+    // 喝水：杯壁 / 水体 / 水面 / 数字。水杯是大面积亮色，纯黑夜间压暗要比
+    // 小图标的 22% 更狠（水体约一半），不然黑底上一杯浅蓝闪眼睛；浅色不变。
+    private fun dimWater(color: Color, amount: Float): Color =
+        if (isDark) androidx.compose.ui.graphics.lerp(color, Color.Black, amount) else color
+    val WaterOutline: Color get() = dimWater(Color(0xFFBCDCEA), 0.38f)
+    val WaterFill: Color get() = dimWater(Color(0xFF97D3EE), 0.48f)
+    val WaterSurface: Color get() = dimWater(Color(0xFFC7EAF6), 0.45f)
     val WaterText: Color get() = dim(Color(0xFF3FA9C9))
 
     // 断食 / 连续天数：橙
