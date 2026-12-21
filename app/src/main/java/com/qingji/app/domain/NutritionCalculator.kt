@@ -86,7 +86,10 @@ object NutritionCalculator {
         heightCm: Double,
         weightKg: Double,
         activityLevel: Int,
-        mode: String
+        mode: String,
+        // 自适应 TDEE（v1.5.6）：有反推值时替换公式 TDEE，BMR 与安全下限不变；
+        // null = 纯公式，老调用行为不变。注入方见 AdaptiveTdeeCalculator。
+        tdeeOverrideKcal: Int? = null
     ): Goal {
         // 输入边界：非有限值、0、负数、明显填错的数一律回落到常见值。
         // 以前只判了 > 0，手工输入或导入脏数据带进 NaN 时整页数字都会坏掉。
@@ -96,7 +99,8 @@ object NutritionCalculator {
 
         val genderBonus = if (gender == "female") -161.0 else 5.0
         val bmr = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge + genderBonus
-        val tdee = bmr * activityFactor(activityLevel)
+        val tdee = tdeeOverrideKcal?.takeIf { it > 0 }?.toDouble()
+            ?: (bmr * activityFactor(activityLevel))
 
         var kcal = when (mode) {
             MODE_LOSE -> tdee - 500.0
@@ -163,11 +167,18 @@ object NutritionCalculator {
         targetWeightKg: Double,
         activityLevel: Int,
         mode: String,
-        planDays: Int?
+        planDays: Int?,
+        tdeeOverrideKcal: Int? = null
     ): Goal? = if (planDays != null && mode != MODE_KEEP) {
-        computePlan(gender, age, heightCm, currentWeightKg, targetWeightKg, planDays, activityLevel)?.goal
+        computePlan(
+            gender, age, heightCm, currentWeightKg, targetWeightKg, planDays,
+            activityLevel, tdeeOverrideKcal
+        )?.goal
     } else {
-        compute(gender, age, heightCm, currentWeightKg, activityLevel, mode)
+        compute(
+            gender, age, heightCm, currentWeightKg, activityLevel, mode,
+            tdeeOverrideKcal
+        )
     }
 
     /** 已定热量 → 三大营养素目标。固定模式与目标时长计划共用，避免两套宏量口径。 */
@@ -270,7 +281,8 @@ object NutritionCalculator {
         currentWeightKg: Double,
         targetWeightKg: Double,
         planDays: Int,
-        activityLevel: Int
+        activityLevel: Int,
+        tdeeOverrideKcal: Int? = null
     ): Plan? {
         if (!heightCm.isSane() || heightCm !in 80.0..250.0) return null
         if (!currentWeightKg.isSane() || currentWeightKg !in 20.0..350.0) return null
@@ -280,7 +292,9 @@ object NutritionCalculator {
         val safeAge = age.coerceIn(10, 100)
         val genderBonus = if (gender == "female") -161.0 else 5.0
         val bmr = 10 * currentWeightKg + 6.25 * heightCm - 5 * safeAge + genderBonus
-        val tdee = bmr * activityFactor(activityLevel)
+        // 自适应注入时计划预算 = 反推消耗 + 计划每日增减，安全钳制口径不变
+        val tdee = tdeeOverrideKcal?.takeIf { it > 0 }?.toDouble()
+            ?: (bmr * activityFactor(activityLevel))
 
         val deltaKg = targetWeightKg - currentWeightKg
         val dailyDeltaKcal = deltaKg * KCAL_PER_KG_BODY / planDays

@@ -87,6 +87,17 @@ class QingJiApp : Application() {
                 repo.ensurePresetFoods()
                 repo.ensurePresetExercises()
 
+                // 自适应 TDEE 每日刷新（v1.5.6）：预算只在进设置保存时
+                // 更新的话反推值永远不会自己动；每天最多算一次，自定义
+                // 热量启用/记录不够时不碰预算，失败日志留痕不拦启动。
+                runCatching {
+                    com.qingji.app.data.AdaptiveTdeeService.refreshIfDue(this@QingJiApp)
+                }.onFailure { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        this@QingJiApp, "启动/自适应TDEE刷新", e.message, e
+                    )
+                }
+
                 // v2.8：默认档案不灌入——首次启动走引导页让用户填自己的数据。
 
                 // --------------------------------------------------------

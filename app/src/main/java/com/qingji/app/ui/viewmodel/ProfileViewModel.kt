@@ -57,7 +57,8 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             // 一份和当前模式矛盾的计划在进展页继续显示。
             val planDays = if (mode == NutritionCalculator.MODE_KEEP) null
                 else NutritionCalculator.planDays(planValue, planUnit)
-            val autoGoal = NutritionCalculator.computeAuto(
+            val stored = SettingsStore.observe(getApplication()).first()
+            val formulaGoal = NutritionCalculator.computeAuto(
                 gender = profile.gender,
                 age = age,
                 heightCm = profile.heightCm,
@@ -67,10 +68,28 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 mode = mode,
                 planDays = planDays
             ) ?: error("目标时长计划参数不合法，无法反推预算")
+            // 自适应 TDEE 注入自动预算（自定义启用时不注入，自定义优先）；
+            // 数据不够/开关关时 override 为 null，纯公式老行为。
+            val adaptiveTdeeOverride = adaptiveOverride(
+                enabled = stored.adaptiveTdeeEnabled && stored.customKcalGoal <= 0,
+                formulaTdeeKcal = formulaGoal.tdee,
+                settings = stored
+            )
+            val autoGoal = if (adaptiveTdeeOverride == null) formulaGoal
+                else NutritionCalculator.computeAuto(
+                    gender = profile.gender,
+                    age = age,
+                    heightCm = profile.heightCm,
+                    currentWeightKg = currentWeight,
+                    targetWeightKg = profile.targetWeight,
+                    activityLevel = profile.activityLevel,
+                    mode = mode,
+                    planDays = planDays,
+                    tdeeOverrideKcal = adaptiveTdeeOverride
+                ) ?: formulaGoal
 
             // 起点快照只在计划本身变了（时长/单位/目标体重）或还没有快照时重置；
             // 只改饮水目标之类无关项保存时，不能把进展页的「已减」清零重来。
-            val stored = SettingsStore.observe(getApplication()).first()
             // 自定义每日目标热量启用时覆盖自动预算：改资料不悄悄把用户定的值冲掉，
             // 关自定义在设置里操作、关时恢复自动（见 SettingsViewModel）。
             val goal = NutritionCalculator.applyCustomKcal(
@@ -96,6 +115,7 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             // 以前只有首次引导会写这个键，用户在资料页把「减重」改成「增肌」后，
             // DataStore 里还是旧的，别的读 goalMode 的地方（首页目标状态、引导重进）
             // 就会和档案里的目标对不上。这里补上，让两处永远一致。
+            persistAdaptiveSnapshot(adaptiveTdeeOverride)
             SettingsStore.set(getApplication(), SettingsKeys.GOAL_MODE, mode)
             SettingsStore.saveGoalPlan(
                 context = getApplication(),
@@ -141,7 +161,8 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
         proteinPct: Int,
         carbPct: Int,
         fatPct: Int,
-        compensationPct: Int
+        compensationPct: Int,
+        adaptiveEnabled: Boolean = true
     ): Boolean {
         return try {
             val current = repo.observeProfile().first()
@@ -166,7 +187,7 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             }
             val effectivePlanUnit = if (planActive) planUnit else stored.goalPlanUnit
             val planDays = NutritionCalculator.planDays(effectivePlanValue, effectivePlanUnit)
-            val autoGoal = NutritionCalculator.computeAuto(
+            val formulaGoal = NutritionCalculator.computeAuto(
                 gender = current.gender,
                 age = age,
                 heightCm = current.heightCm,
@@ -176,6 +197,25 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 mode = mode,
                 planDays = planDays
             ) ?: error("目标时长计划参数不合法，无法反推预算")
+            // 自适应注入：自定义算法不注入（手填值优先），关开关回公式
+            val adaptiveTdeeOverride = adaptiveOverride(
+                enabled = adaptiveEnabled &&
+                    algorithm != GoalCalorieRules.ALGO_CUSTOM,
+                formulaTdeeKcal = formulaGoal.tdee,
+                settings = stored
+            )
+            val autoGoal = if (adaptiveTdeeOverride == null) formulaGoal
+                else NutritionCalculator.computeAuto(
+                    gender = current.gender,
+                    age = age,
+                    heightCm = current.heightCm,
+                    currentWeightKg = currentWeight,
+                    targetWeightKg = targetWeightKg,
+                    activityLevel = activityLevel,
+                    mode = mode,
+                    planDays = planDays,
+                    tdeeOverrideKcal = adaptiveTdeeOverride
+                ) ?: formulaGoal
 
             val effectiveCustom = if (algorithm == GoalCalorieRules.ALGO_CUSTOM) {
                 customKcal.coerceIn(
@@ -203,6 +243,8 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
             val app = getApplication<android.app.Application>()
+            SettingsStore.set(app, SettingsKeys.ADAPTIVE_TDEE_ENABLED, adaptiveEnabled)
+            persistAdaptiveSnapshot(adaptiveTdeeOverride)
             SettingsStore.set(app, SettingsKeys.GOAL_MODE, mode)
             SettingsStore.set(app, SettingsKeys.CUSTOM_KCAL_GOAL, effectiveCustom)
             SettingsStore.set(app, SettingsKeys.WATER_GOAL, safeWater)
@@ -243,5 +285,39 @@ class ProfileViewModel(app: Application) : AndroidViewModel(app) {
             AppErrorLog.record("目标与热量/保存", e.message, e)
             false
         }
+    }
+
+    /**
+     * 自适应注入值：开关开且记录门槛够才有，null = 回退公式。
+     * 评估失败不拦保存（预算先按公式落，日志留痕），同每日刷新口径。
+     */
+    private suspend fun adaptiveOverride(
+        enabled: Boolean,
+        formulaTdeeKcal: Int,
+        settings: com.qingji.app.data.prefs.QingJiSettings
+    ): Int? {
+        if (!enabled) return null
+        return try {
+            com.qingji.app.data.AdaptiveTdeeService.evaluate(
+                getApplication(), formulaTdeeKcal, settings, repo
+            ).adaptiveTdeeKcal
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppErrorLog.record("自适应TDEE/保存评估", e.message, e)
+            null
+        }
+    }
+
+    /** 快照与本次保存的预算同进退：注入了记值+日期，没注入清掉（补偿随之恢复）。 */
+    private suspend fun persistAdaptiveSnapshot(adaptiveOverride: Int?) {
+        SettingsStore.set(
+            getApplication(), SettingsKeys.ADAPTIVE_TDEE_APPLIED_KCAL,
+            adaptiveOverride ?: 0
+        )
+        SettingsStore.set(
+            getApplication(), SettingsKeys.ADAPTIVE_TDEE_APPLIED_EPOCH_DAY,
+            if (adaptiveOverride != null) AppClock.today().toEpochDay() else 0L
+        )
     }
 }

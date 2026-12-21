@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.prefs.SettingsStore
+import com.qingji.app.domain.AdaptiveTdeeCalculator
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.GoalCalorieRules
 import com.qingji.app.domain.NutritionCalculator
@@ -109,6 +111,10 @@ fun GoalCalorieScreen(
     var carbPct by remember { mutableStateOf("50") }
     var fatPct by remember { mutableStateOf("25") }
     var compensationPct by remember { mutableStateOf(50) }
+    var adaptiveEnabled by remember { mutableStateOf(true) }
+    var adaptiveResult by remember {
+        mutableStateOf<AdaptiveTdeeCalculator.Result?>(null)
+    }
     var errorText by remember { mutableStateOf("") }
     var showLowConfirm by remember { mutableStateOf(false) }
 
@@ -131,6 +137,7 @@ fun GoalCalorieScreen(
         carbPct = stored.carbPct.toString()
         fatPct = stored.fatPct.toString()
         compensationPct = stored.exerciseCompensationPct
+        adaptiveEnabled = stored.adaptiveTdeeEnabled
         settingsLoaded = true
     }
     LaunchedEffect(saved) {
@@ -156,6 +163,21 @@ fun GoalCalorieScreen(
         activityLevel = activityLevel,
         mode = mode
     )
+    // 自适应评估：公式 TDEE 变（活动量/体重变）就重算，依据天数随之刷新；
+    // 评估只读记录不写库，保存时 ProfileViewModel 用同一服务再算一遍注入。
+    LaunchedEffect(loaded, fixedPreview.tdee) {
+        if (loaded) {
+            val stored = SettingsStore.observe(context).first()
+            adaptiveResult = runCatching {
+                com.qingji.app.data.AdaptiveTdeeService.evaluate(
+                    context, fixedPreview.tdee, stored
+                )
+            }.getOrNull()
+        }
+    }
+    val adaptiveTdee = if (adaptiveEnabled &&
+        algorithm != GoalCalorieRules.ALGO_CUSTOM
+    ) adaptiveResult?.adaptiveTdeeKcal else null
     val planPreview = if (algorithm == GoalCalorieRules.ALGO_PLAN &&
         mode != NutritionCalculator.MODE_KEEP
     ) {
@@ -167,11 +189,20 @@ fun GoalCalorieScreen(
                 currentWeightKg = currentKg,
                 targetWeightKg = targetKg,
                 planDays = days,
-                activityLevel = activityLevel
+                activityLevel = activityLevel,
+                tdeeOverrideKcal = adaptiveTdee
             )
         }
     } else null
-    val autoPreview = planPreview?.goal ?: fixedPreview
+    val autoPreview = planPreview?.goal ?: NutritionCalculator.compute(
+        gender = profile?.gender ?: "male",
+        age = age,
+        heightCm = heightCm,
+        weightKg = currentKg,
+        activityLevel = activityLevel,
+        mode = mode,
+        tdeeOverrideKcal = adaptiveTdee
+    )
     val customKcal = customKcalText.toIntOrNull() ?: 0
     val budgetKcal = if (algorithm == GoalCalorieRules.ALGO_CUSTOM && customKcal > 0) {
         customKcal.coerceIn(NutritionCalculator.CUSTOM_KCAL_MIN, NutritionCalculator.CUSTOM_KCAL_MAX)
@@ -181,7 +212,10 @@ fun GoalCalorieScreen(
     val fPct = fatPct.toIntOrNull() ?: 0
     val macroValid = GoalCalorieRules.isMacroValid(pPct, cPct, fPct)
     val (proteinG, carbG, fatG) = GoalCalorieRules.macroGrams(budgetKcal, pPct, cPct, fPct)
-    val compensation = GoalCalorieRules.compensationPreview(budgetKcal, compensationPct)
+    // 自适应已注入时补偿停用（反推消耗已含真实运动），预览与首页同口径
+    val compensation = GoalCalorieRules.compensationPreview(
+        budgetKcal, if (adaptiveTdee != null) 0 else compensationPct
+    )
     val safetyFloor = NutritionCalculator.safetyFloorKcalInt(
         profile?.gender ?: "male", autoPreview.bmr
     )
@@ -231,7 +265,8 @@ fun GoalCalorieScreen(
                         proteinPct = pPct,
                         carbPct = cPct,
                         fatPct = fPct,
-                        compensationPct = compensationPct
+                        compensationPct = compensationPct,
+                        adaptiveEnabled = adaptiveEnabled
                     )
                     if (ok) {
                         Toast.makeText(
@@ -429,6 +464,51 @@ fun GoalCalorieScreen(
             Spacer(Modifier.height(12.dp))
 
             SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = s("自适应消耗"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = s("用你最近的饮食和体重记录反推真实消耗，校准公式估算"),
+                            fontSize = 12.sp,
+                            color = TextSecondary,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    Switch(
+                        checked = adaptiveEnabled,
+                        onCheckedChange = { adaptiveEnabled = it }
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = adaptiveBasisText(adaptiveEnabled, adaptiveResult),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    lineHeight = 18.sp
+                )
+                if (adaptiveTdee != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = s("反推消耗已含运动，运动消耗补偿先停用，关掉自适应后按原比例恢复"),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            SectionCard {
                 Text(
                     text = s("营养素分配"),
                     fontSize = 15.sp,
@@ -555,7 +635,18 @@ fun GoalCalorieScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 GoalPreviewRow(s("基础代谢 BMR"), "" + autoPreview.bmr + s(" 千卡"))
-                GoalPreviewRow(s("每日总消耗 TDEE"), "" + autoPreview.tdee + s(" 千卡"))
+                GoalPreviewRow(
+                    s("每日总消耗 TDEE（公式）"),
+                    "" + fixedPreview.tdee + s(" 千卡")
+                )
+                if (adaptiveEnabled) {
+                    val readyTdee = adaptiveResult?.adaptiveTdeeKcal
+                    GoalPreviewRow(
+                        s("每日总消耗 TDEE（自适应）"),
+                        if (readyTdee != null) "" + readyTdee + s(" 千卡")
+                        else s("记录还不够，先按公式")
+                    )
+                }
                 GoalPreviewRow(
                     when (algorithm) {
                         GoalCalorieRules.ALGO_CUSTOM -> s("热量预算（自定义）")
@@ -671,7 +762,8 @@ fun GoalCalorieScreen(
                             proteinPct = pPct,
                             carbPct = cPct,
                             fatPct = fPct,
-                            compensationPct = compensationPct
+                            compensationPct = compensationPct,
+                            adaptiveEnabled = adaptiveEnabled
                         )
                         if (ok) {
                             Toast.makeText(
@@ -761,4 +853,42 @@ private fun goalPlanSpeedText(kgPerWeek: Double, unit: String): String {
     return direction +
         WeightUnit.format(kotlin.math.abs(kgPerWeek), unit, 2) +
         " " + s(WeightUnit.symbol(unit)) + s("/周")
+}
+
+/** 自适应依据一行：算出来了说清依据天数，没算出来说清还差什么，不假装。 */
+@Composable
+private fun adaptiveBasisText(
+    enabled: Boolean,
+    result: AdaptiveTdeeCalculator.Result?
+): String {
+    if (!enabled) return s("关着时按公式算消耗，打开后记录够了自动校准")
+    if (result == null) return s("正在看你最近的记录…")
+    return when (result.status) {
+        AdaptiveTdeeCalculator.Status.READY ->
+            s("依据近 ") + AdaptiveTdeeCalculator.WINDOW_DAYS + s(" 天：有效饮食记录 ") +
+                result.validDays + s(" 天、称重 ") + result.weightSamples + s(" 次") +
+                (result.meanIntakeKcal?.let { s("，平均每天吃 ") + it + s(" 千卡") } ?: "") +
+                (result.slopeKgPerWeek?.let {
+                    s("，体重趋势每周 ") +
+                        (if (it < -0.005) s("减 ") else if (it > 0.005) s("增 ") else "") +
+                        WeightUnit.format(
+                            kotlin.math.abs(it),
+                            com.qingji.app.ui.LocalAppSettings.current.unit, 2
+                        ) + " " + s(
+                            WeightUnit.symbol(
+                                com.qingji.app.ui.LocalAppSettings.current.unit
+                            )
+                        )
+                } ?: "")
+        AdaptiveTdeeCalculator.Status.INSUFFICIENT_INTAKE ->
+            s("还差 ") +
+                (AdaptiveTdeeCalculator.MIN_VALID_DAYS - result.validDays).coerceAtLeast(0) +
+                s(" 天有效饮食记录（记满一天的日子才算），攒够后自动校准，先按公式算")
+        AdaptiveTdeeCalculator.Status.INSUFFICIENT_WEIGHT ->
+            s("饮食记录够了，还差称重：至少 ") +
+                AdaptiveTdeeCalculator.MIN_WEIGHT_SAMPLES + s(" 次、跨 ") +
+                AdaptiveTdeeCalculator.MIN_WEIGHT_SPAN_DAYS +
+                s(" 天、最近一周内称过（现在 ") + result.weightSamples +
+                s(" 次），先按公式算")
+    }
 }

@@ -191,6 +191,16 @@ object SettingsKeys {
      */
     val CUSTOM_KCAL_GOAL = intPreferencesKey("custom_kcal_goal")
     /**
+     * 自适应 TDEE（v1.5.6）：开关默认开，但要攒够记录门槛才真正注入预算
+     * （见 AdaptiveTdeeCalculator），记录不够时行为与纯公式完全一致。
+     * APPLIED_* 是上次已应用的反推值快照：限速的锚 + 运动补偿闸门的判据
+     * （反推消耗已含真实运动，再加补偿是重复计算）。派生值不进备份，
+     * 开关属本机偏好同字体档位口径，也不进备份。
+     */
+    val ADAPTIVE_TDEE_ENABLED = booleanPreferencesKey("adaptive_tdee_enabled")
+    val ADAPTIVE_TDEE_APPLIED_KCAL = intPreferencesKey("adaptive_tdee_applied_kcal")
+    val ADAPTIVE_TDEE_APPLIED_EPOCH_DAY = longPreferencesKey("adaptive_tdee_applied_epoch_day")
+    /**
      * 轻记字体大小档位（2026-12-19）：0 小 / 1 标准 / 2 大 / 3 特大，
      * 见 domain.AppFontScale。不存 = 还没落档，首次打开按系统字号就近落一档后固定，
      * 之后改系统字体不影响轻记。本机显示偏好，不进备份。
@@ -337,6 +347,12 @@ data class QingJiSettings(
     val goalPlanStartWeightKg: Double = 0.0,
     /** 自定义每日目标热量千卡；0 = 未启用走自动预算。 */
     val customKcalGoal: Int = 0,
+    /** 自适应 TDEE 开关，默认开（门槛不够不注入，见 AdaptiveTdeeCalculator）。 */
+    val adaptiveTdeeEnabled: Boolean = true,
+    /** 上次已应用的自适应 TDEE 快照千卡；0 = 没应用过/已回退公式。 */
+    val adaptiveTdeeAppliedKcal: Int = 0,
+    /** 快照应用日期（epochDay），限速与每日刷新判据。 */
+    val adaptiveTdeeAppliedEpochDay: Long = 0L,
     /** 字体大小档位存值；null = 还没落档（首次打开按系统字号就近落档）。 */
     val fontScaleLevel: Int? = null,
     /** 无系统语音自动 AI 转写提示是否已选「以后不再提示」。 */
@@ -399,9 +415,16 @@ object SettingsStore {
                     // 0% = 关闭）。旧逻辑只读布尔键，而设置页从来没有开关 UI，
                     // 只能调比例——导致布尔键永远是 false，补偿永远不加回额度，
                     // 主人「开了补偿但今日剩余纹丝不动」就是这里。
+                    // 自适应 TDEE 已应用（且非自定义预算）时补偿自动停用：
+                    // 反推消耗已含全部真实运动消耗，再按比例加回是重复计算。
+                    // 比例本身保留，关自适应/切自定义后恢复；四处加回点
+                    // （首页/今日表/小组件/周报）都读这个布尔，一处闸门全口径一致。
                     exerciseCompensation =
-                        (p[SettingsKeys.EXERCISE_COMPENSATION] ?: false) ||
-                            (p[SettingsKeys.EXERCISE_COMPENSATION_PCT] ?: 50) > 0,
+                        ((p[SettingsKeys.EXERCISE_COMPENSATION] ?: false) ||
+                            (p[SettingsKeys.EXERCISE_COMPENSATION_PCT] ?: 50) > 0) &&
+                            !((p[SettingsKeys.ADAPTIVE_TDEE_ENABLED] ?: true) &&
+                                (p[SettingsKeys.ADAPTIVE_TDEE_APPLIED_KCAL] ?: 0) > 0 &&
+                                (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0) <= 0),
                     exerciseCompensationPct = p[SettingsKeys.EXERCISE_COMPENSATION_PCT] ?: 50,
                     dietPreference = p[SettingsKeys.DIET_PREFERENCE] ?: "",
                     autoMeal = p[SettingsKeys.AUTO_MEAL] ?: true,
@@ -489,6 +512,11 @@ object SettingsStore {
                     goalPlanStartEpochDay = p[SettingsKeys.GOAL_PLAN_START_EPOCH_DAY] ?: 0L,
                     goalPlanStartWeightKg = p[SettingsKeys.GOAL_PLAN_START_WEIGHT_KG] ?: 0.0,
                     customKcalGoal = (p[SettingsKeys.CUSTOM_KCAL_GOAL] ?: 0).coerceAtLeast(0),
+                    adaptiveTdeeEnabled = p[SettingsKeys.ADAPTIVE_TDEE_ENABLED] ?: true,
+                    adaptiveTdeeAppliedKcal =
+                        (p[SettingsKeys.ADAPTIVE_TDEE_APPLIED_KCAL] ?: 0).coerceAtLeast(0),
+                    adaptiveTdeeAppliedEpochDay =
+                        (p[SettingsKeys.ADAPTIVE_TDEE_APPLIED_EPOCH_DAY] ?: 0L).coerceAtLeast(0L),
                     // 非法存值按没落档处理，MainActivity 会重新就近落一档，绝不崩
                     fontScaleLevel = com.qingji.app.domain.AppFontScale
                         .fromStored(p[SettingsKeys.FONT_SCALE_LEVEL])?.storedValue,
