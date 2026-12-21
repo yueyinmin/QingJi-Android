@@ -49,6 +49,7 @@ import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
 import com.qingji.app.ui.components.voiceDiagnosticSummary
 import com.qingji.app.ui.components.VoiceRecognitionRules
+import com.qingji.app.ui.components.hasSystemVoiceUi
 import com.qingji.app.ui.components.systemVoiceIntent
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.MealSelector
@@ -104,6 +105,9 @@ fun VoiceRecordScreen(
     var showDatePicker by remember { mutableStateOf(false) }
 
     val canRecognize = remember { SpeechRecognizer.isRecognitionAvailable(context) }
+    // 系统语音界面 Activity 与 RecognitionService 是两回事：真我等机型
+    // 有服务没界面，入口按界面可达性显隐，没界面不露、点了也不报错。
+    val hasVoiceUi = remember { hasSystemVoiceUi(context) }
     val noVoiceOnDevice = !canRecognize
     var voiceRecorder by remember { mutableStateOf<ProviderVoiceRecorder?>(null) }
     var voiceRecognizer by remember { mutableStateOf<InAppVoiceRecognizer?>(null) }
@@ -111,6 +115,7 @@ fun VoiceRecordScreen(
     var sessionBaseText by remember { mutableStateOf("") }
     var userEditedDuringListening by remember { mutableStateOf(false) }
     var pendingAiTranscribe by remember { mutableStateOf(false) }
+    var pendingVoiceFallback by remember { mutableStateOf(false) }
     val aiFallbackHintDismissed =
         LocalAppSettings.current.aiTranscribeFallbackHintDismissed
     var showAiFallbackHint by remember { mutableStateOf(false) }
@@ -134,7 +139,7 @@ fun VoiceRecordScreen(
             com.qingji.app.util.AppErrorLog.record(
                 "语音识别", "语音记录系统语音界面返回错误码 ${result.resultCode}", null
             )
-            errorText = sNow("系统语音服务没识别成功，可以直接在下面手打")
+            pendingVoiceFallback = true
         } else if (result.resultCode == android.app.Activity.RESULT_OK) {
             errorText = sNow("没听清，可以直接在下面手打")
         }
@@ -171,13 +176,20 @@ fun VoiceRecordScreen(
             context.packageManager.queryIntentActivities(intent, 0).isNotEmpty()
         }.getOrDefault(false)
         if (!resolvable) {
+            // 没界面不报错吓人：直接转应用内识别 / AI 转写兜底。
             isListening = false
-            errorText = sNow("这台手机没有系统语音输入界面，点上面的开始说话会自动用 AI 转写，或直接在下面手打")
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别", "系统语音界面不可达，转应用内/AI兜底 " + voiceDiagnosticSummary(context), null
+            )
+            pendingVoiceFallback = true
             return
         }
         runCatching { systemVoiceLauncher.launch(intent) }.onFailure {
             isListening = false
-            errorText = sNow("这台手机没有系统语音输入界面，点上面的开始说话会自动用 AI 转写，或直接在下面手打")
+            com.qingji.app.util.AppErrorLog.record(
+                "语音识别", "系统语音界面拉起失败，转应用内/AI兜底 " + voiceDiagnosticSummary(context), null
+            )
+            pendingVoiceFallback = true
         }
     }
 
@@ -285,6 +297,18 @@ fun VoiceRecordScreen(
         )
     }
 
+    // 系统界面不可达/失败后的兜底：有麦克风权限直接应用内识别
+    // （无系统服务时 startListening 内自动 AI 转写），没权限先说明用途。
+    androidx.compose.runtime.LaunchedEffect(pendingVoiceFallback) {
+        if (pendingVoiceFallback) {
+            pendingVoiceFallback = false
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                voiceContext, Manifest.permission.RECORD_AUDIO
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (granted) startListening() else showMicRationale = true
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -298,7 +322,7 @@ fun VoiceRecordScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
         ) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(18.dp))
             HintBox(
                 text = if (canRecognize) s("说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。")
                 else s("这台手机没有系统语音，点开始说话会自动用 AI 转写，会消耗 AI 调用额度；食物拆解也使用 AI。")
@@ -364,12 +388,14 @@ fun VoiceRecordScreen(
                         }
                     )
                 }
-                Text(
-                    text = s("改用系统语音输入界面 →"),
-                    fontSize = 12.sp, color = TextSecondary,
-                    modifier = Modifier.clickable { if (!isListening && !isTranscribing) launchSystemVoice() }
-                        .padding(4.dp)
-                )
+                if (hasVoiceUi) {
+                    Text(
+                        text = s("改用系统语音输入界面 →"),
+                        fontSize = 12.sp, color = TextSecondary,
+                        modifier = Modifier.clickable { if (!isListening && !isTranscribing) launchSystemVoice() }
+                            .padding(4.dp)
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
                     label = s("识别出来的文字（可以手改）"),

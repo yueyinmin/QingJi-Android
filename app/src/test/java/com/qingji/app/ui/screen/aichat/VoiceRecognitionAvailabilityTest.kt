@@ -233,9 +233,25 @@ class VoiceRecognitionAvailabilityTest {
     fun `默认服务不在册时不得排进候选 防bind失败闪退`() {
         // Settings 里留着已卸载/已停用服务的旧值：直接 bind 必失败，
         // 旧代码随后裸 destroy() 解绑未注册连接抛异常，点录音直接闪退。
+        // 默认不在册时最后保留系统默认 bind 兜底（null），不能只剩第三方服务
         assertEquals(
-            listOf("b/.Svc"),
+            listOf("b/.Svc", null),
             VoiceRecognitionRules.orderCandidates("gone/.Svc", listOf("b/.Svc"))
+        )
+        // 系统应用服务排在第三方前面（Eta 同机可用口径）
+        assertEquals(
+            listOf("vendor/.Svc", "google/.Svc"),
+            VoiceRecognitionRules.orderCandidates(
+                "vendor/.Svc", listOf("google/.Svc", "vendor/.Svc"),
+                systemRegistered = listOf("vendor/.Svc")
+            )
+        )
+        assertEquals(
+            listOf("vendor/.Svc", "google/.Svc", null),
+            VoiceRecognitionRules.orderCandidates(
+                null, listOf("google/.Svc", "vendor/.Svc"),
+                systemRegistered = listOf("vendor/.Svc")
+            )
         )
         assertTrue(
             "服务忙（还没开始听）应换下一个服务",
@@ -303,5 +319,26 @@ class VoiceRecognitionAvailabilityTest {
         assertTrue("voiceDiagnosticSummary" in helper)
         assertTrue("isOnDeviceRecognitionAvailable" in helper)
         assertTrue("fun stop()" in helper && "fun cancel()" in helper)
+    }
+
+    @Test
+    fun `没onReady就没听清换服务 系统界面入口按可达性显隐失败兜底`() {
+        // 服务没开始听就回 NO_MATCH/TIMEOUT 是占位服务，换下一个
+        for (error in listOf(SpeechRecognizer.ERROR_NO_MATCH,
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+            assertTrue(VoiceRecognitionRules.shouldTryNextService(
+                error, hasPartialResult = false,
+                elapsedSinceReadyMs = -1, beganSpeech = false))
+        }
+        val screen = readSource(
+            "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
+        )
+        assertTrue("系统界面入口须按可达性显隐", "hasSystemVoiceUi" in screen &&
+            "if (hasVoiceUi)" in screen)
+        assertTrue("系统界面失败须转应用内/AI兜底不只报错",
+            "pendingVoiceFallback" in screen)
+        assertFalse("不得再弹没有系统语音输入界面红框文案",
+            "这台手机没有系统语音输入界面，点上面的开始说话" in screen)
     }
 }
