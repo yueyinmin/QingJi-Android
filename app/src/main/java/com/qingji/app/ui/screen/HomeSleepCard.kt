@@ -3,7 +3,6 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +61,8 @@ internal fun SleepSummaryCard(
     }
     SectionCard(
         contentPadding = 14.dp,
-        modifier = modifier.clickable { onClick() }
+        modifier = modifier,
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

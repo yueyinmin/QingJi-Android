@@ -71,6 +71,7 @@ import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.theme.pressable
+import com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope
 import com.qingji.app.domain.ai.persona.PersonaStyleProfile
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.ui.components.AppBottomSheet
@@ -103,7 +104,8 @@ fun PersonaAvatar(
     imageKey: String,
     imagePath: String,
     modifier: Modifier = Modifier,
-    breathing: Boolean = false
+    breathing: Boolean = false,
+    breathingPaused: Boolean = false
 ) {
     val context = LocalContext.current
     val reduceMotion = remember {
@@ -125,8 +127,15 @@ fun PersonaAvatar(
             ),
             label = "persona-breathing-t"
         )
-        offsetY = -5f * t
-        scale = 1f + 0.02f * t
+        // 转场期间两边头像各跑一份呼吸、相位不同，morph 叠加就抽搐
+        // （2026-12-22 mulin 录屏）。幅度平滑收至 0 再放开，不硬停跳位。
+        val amp by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (breathingPaused) 0f else 1f,
+            animationSpec = tween(durationMillis = 180),
+            label = "persona-breathing-amp"
+        )
+        offsetY = -5f * t * amp
+        scale = 1f + 0.02f * t * amp
     }
     val density = LocalDensity.current
     val animated = modifier.graphicsLayer {
@@ -199,6 +208,10 @@ fun PersonaHeader(
         pageTransition = LocalAppSettings.current.pageTransition,
         animatorDurationScale = animatorScale
     )
+    // 首页↔AI 页共享 morph 进行中：呼吸收幅、胶囊不弹簧伸缩、
+    // 按压不缩放，三处独立动画叠加正是头像抽搐来源。
+    val navTransitionRunning =
+        LocalNavAnimatedVisibilityScope.current?.transition?.isRunning == true
 
     // 一次性动效：首次组合时已有的事件视为已播（切页回来不补播），
     // 之后 id 变化才播；关动画时直接记为已播，不排队等开动画再补。
@@ -231,7 +244,7 @@ fun PersonaHeader(
 
     Column(
         // 按压 A 版（浅绿底轻缩裁圆角），不用裸 clickable 的灰方片
-        modifier = modifier.pressable { onClick() },
+        modifier = modifier.pressable(cornerRadius = 24.dp, scaleOnPress = false) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
@@ -258,6 +271,7 @@ fun PersonaHeader(
                     imageKey = persona.imageKey,
                     imagePath = persona.imagePath,
                     breathing = motionEnabled,
+                    breathingPaused = navTransitionRunning,
                     modifier = Modifier
                         .size(avatarSize)
                         .shadow(10.dp, CircleShape)
@@ -292,7 +306,7 @@ fun PersonaHeader(
                     .clip(RoundedCornerShape(999.dp))
                     .background(CardWhite.copy(alpha = 0.96f))
                     .animateContentSize(
-                        animationSpec = if (motionEnabled) {
+                        animationSpec = if (motionEnabled && !navTransitionRunning) {
                             spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMediumLow

@@ -207,7 +207,7 @@ fun TrainingPlanScreen(
             Spacer(Modifier.height(8.dp))
             TrainingTemplateData.templates.forEach { t ->
                 SectionCard(
-                    modifier = Modifier.clickable { pendingTemplate = t.id },
+                    onClick = { pendingTemplate = t.id },
                     contentPadding = Dimens.CardPaddingCompact
                 ) {
                     Text(s(t.name), fontSize = TextSizes.CardTitle,

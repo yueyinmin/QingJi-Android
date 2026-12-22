@@ -82,10 +82,19 @@ fun ThinProgressBar(
 fun SectionCard(
     modifier: Modifier = Modifier,
     contentPadding: Dp = 16.dp,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        // 整卡点击必须收进卡内：clickable 挂在 Card 外层时涟漪按矩形
+        // 边界画、溢出 20dp 圆角成灰方块（2026-12-22 mulin 首页反馈）。
+        // 这里先按卡圆角 clip 再走 A 版按压，底色只在圆角内。
+        modifier = modifier.fillMaxWidth().then(
+            if (onClick != null) {
+                Modifier.clip(RoundedCornerShape(20.dp))
+                    .com.qingji.app.ui.theme.pressable(cornerRadius = 20.dp, overlayAboveContent = true) { onClick() }
+            } else Modifier
+        ),
         // 全 App 统一卡片圆角（图标规范 18~22dp，取 20）
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = CardWhite),

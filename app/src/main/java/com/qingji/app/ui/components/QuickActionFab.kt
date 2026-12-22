@@ -2,7 +2,7 @@ package com.qingji.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import com.qingji.app.ui.theme.pressable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -203,7 +203,7 @@ private fun QuickActionButton(
             .clip(RoundedCornerShape(15.dp))
             .background(SurfaceFloating)
             .border(1.dp, OutlineVariantColor, RoundedCornerShape(15.dp))
-            .clickable { onClick() },
+            .pressable(cornerRadius = 15.dp) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         // 浅色底跟着外层走，不再重复写 52dp

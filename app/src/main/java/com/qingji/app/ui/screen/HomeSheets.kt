@@ -437,7 +437,7 @@ internal fun DateStrip(
                         // 翻周时会左右抽动，固定住就不抖了
                         .width(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = !isFuture) { onSelect(date) }
+                        .pressable(enabled = !isFuture, cornerRadius = 12.dp) { onSelect(date) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

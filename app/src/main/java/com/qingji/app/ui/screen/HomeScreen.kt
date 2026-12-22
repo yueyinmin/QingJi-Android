@@ -7,7 +7,6 @@ import com.qingji.app.ui.theme.QingJiChevronDown
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -380,7 +379,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
-                            .clickable { vm.backToToday() }
+                            .pressable(cornerRadius = 999.dp) { vm.backToToday() }
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
                 }
@@ -487,7 +486,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(QingJiGreenLight)
-                            .pressable { onOpenDailyReview(state.date) }
+                            .pressable(cornerRadius = 999.dp) { onOpenDailyReview(state.date) }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -187,7 +186,7 @@ internal fun TodaySummaryCard(
     // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
     // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
     Column(modifier = Modifier.fillMaxWidth()) {
-    SectionCard(modifier = Modifier.clickable { onOpenTodayData() }, contentPadding = 14.dp) {
+    SectionCard(contentPadding = 14.dp, onClick = { onOpenTodayData() }) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
@@ -362,7 +361,7 @@ internal fun TodaySummaryCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(streakBg)
-                    .clickable { onOpenFasting() }
+                    .pressable(cornerRadius = 999.dp) { onOpenFasting() }
                     .padding(horizontal = 10.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -387,10 +386,9 @@ internal fun TodaySummaryCard(
     ) {
         Box(modifier = Modifier.weight(1.55f).fillMaxHeight()) {
             SectionCard(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .clickable { onOpenTodayData() },
-                contentPadding = 14.dp
+                modifier = Modifier.fillMaxHeight(),
+                contentPadding = 14.dp,
+                onClick = { onOpenTodayData() }
             ) {
         NutrientSection(
             state = state,
@@ -405,10 +403,9 @@ internal fun TodaySummaryCard(
         }
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 SectionCard(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clickable { onCupClick() },
-                    contentPadding = 14.dp
+                    modifier = Modifier.fillMaxHeight(),
+                    contentPadding = 14.dp,
+                    onClick = { onCupClick() }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

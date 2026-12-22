@@ -362,7 +362,7 @@ fun MoodDiaryContent(
             } else {
                 dayDiaries.forEach { diary ->
                     SectionCard(
-                        modifier = Modifier.clickable { onOpenEdit(diary.id) },
+                        onClick = { onOpenEdit(diary.id) },
                         contentPadding = Dimens.CardPaddingCompact
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

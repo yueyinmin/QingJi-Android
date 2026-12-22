@@ -156,7 +156,7 @@ fun AerobicLibraryScreen(
                 items(count = shown.size, key = { i -> shown[i].uuid }) { i ->
                     val e = shown[i]
                     SectionCard(
-                        modifier = Modifier.clickable { onOpenDetail(e.uuid) },
+                        onClick = { onOpenDetail(e.uuid) },
                         contentPadding = Dimens.CardPaddingCompact
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

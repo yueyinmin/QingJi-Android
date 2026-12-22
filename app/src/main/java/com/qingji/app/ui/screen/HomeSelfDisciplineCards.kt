@@ -3,7 +3,7 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import com.qingji.app.ui.theme.pressable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,7 +50,7 @@ internal fun SelfDisciplineQuickCard(
             Text(s("今日自律"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary, modifier = Modifier.weight(1f))
             Text(s("查看全部 ›"), fontSize = TextSizes.Caption, color = QingJiGreen,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onOpen() }
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(cornerRadius = 8.dp) { onOpen() }
                     .padding(horizontal = 6.dp, vertical = 4.dp))
         }
         enabledGoals.forEach { goal ->
@@ -86,7 +86,7 @@ private fun GoalCheckinRow(
             color = QingJiGreen,
             modifier = Modifier.clip(RoundedCornerShape(999.dp))
                 .background(QingJiGreenLight)
-                .clickable { onCheckin() }
+                .pressable(cornerRadius = 999.dp) { onCheckin() }
                 .padding(horizontal = 14.dp, vertical = 7.dp)
         )
     }

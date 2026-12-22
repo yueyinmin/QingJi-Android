@@ -145,7 +145,7 @@ fun HomePersonaPullHandle(
                     onDrag(dragAmount)
                 }
             }
-            .pressable(enabled = f < 0.5f) { onToggle() }
+            .pressable(enabled = f < 0.5f, cornerRadius = 999.dp) { onToggle() }
             .semantics {
                 contentDescription = if (f >= 0.5f) "" else "下拉找管家"
             }
@@ -185,7 +185,7 @@ fun HomePersonaHero(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .pressable { onOpenAiChat() }
+            .pressable(cornerRadius = 24.dp, scaleOnPress = false) { onOpenAiChat() }
             .padding(vertical = 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

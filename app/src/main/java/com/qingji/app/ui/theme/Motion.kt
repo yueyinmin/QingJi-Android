@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -140,14 +141,20 @@ object Motion {
  * 同时轻缩到 98.5% 回弹。选中态靠底色/描边/对勾长期表达，
  * 不靠按压灰块。禁用态无反馈。
  */
-fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+fun Modifier.pressable(
+    enabled: Boolean = true,
+    cornerRadius: androidx.compose.ui.unit.Dp = 12.dp,
+    scaleOnPress: Boolean = true,
+    overlayAboveContent: Boolean = false,
+    onClick: () -> Unit
+): Modifier = composed {
     val interaction = androidx.compose.runtime.remember {
         androidx.compose.foundation.interaction.MutableInteractionSource()
     }
     val pressed by interaction.collectIsPressedAsState()
     val active = pressed && enabled
     val scale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (active) 0.985f else 1f,
+        targetValue = if (active && scaleOnPress) 0.985f else 1f,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium),
         label = "pressScale"
     )
@@ -160,11 +167,27 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
     this.graphicsLayer {
         scaleX = scale
         scaleY = scale
-    }.drawBehind {
-        if (overlayAlpha > 0f) {
+    }.then(
+        // 整卡按压时底色要压在卡面之上（卡面近不透明时 drawBehind
+        // 会被盖住只剩缩放）；普通行/钮仍画在内容之后不罩文字图标。
+        if (overlayAboveContent) Modifier.drawWithContent {
+            drawContent()
+            if (overlayAlpha > 0f) {
+                val r = minOf(cornerRadius.toPx(), size.minDimension / 2f)
+                drawRoundRect(
+                    color = overlay.copy(alpha = overlayAlpha),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(r)
+                )
+            }
+        } else Modifier
+    ).drawBehind {
+        if (!overlayAboveContent && overlayAlpha > 0f) {
+            // 圆角与元素自身形状一致（卡 20dp/胶囊全圆），不再一律 12dp
+            // 露出方角灰边（2026-12-22 mulin 首页各卡灰方块）。
+            val r = minOf(cornerRadius.toPx(), size.minDimension / 2f)
             drawRoundRect(
                 color = overlay.copy(alpha = overlayAlpha),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r)
             )
         }
     }.clickable(
