@@ -57,8 +57,12 @@ class CycleGuideInteractionTest {
             cell.contains("PathEffect.dashPathEffect")
         )
         assertTrue(
-            "实际经期虚线应更粗以区别预测",
-            cell.contains("if (actual) 2.dp else 1.2.dp")
+            "经期应靠底部小点区分实际/预测（B 版，与首页月历一致）",
+            cell.contains("CyclePeriodDot(periodMark")
+        )
+        assertFalse(
+            "实际经期不应再靠更粗虚线区分",
+            cell.contains("if (actual) 2.dp")
         )
         assertFalse(
             "未选中不应再是实线空心圈边框",
