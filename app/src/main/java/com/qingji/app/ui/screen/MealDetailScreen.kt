@@ -356,8 +356,9 @@ fun MealDetailScreen(
                     )
                 } else {
                     // 同首页餐卡：逐条成卡（2026-12-22 改回原来），逐道修改/左滑删照常。
-                    state.logs.forEachIndexed { index, log ->
-                        if (index > 0) {
+                    val firstLogId = state.logs.first().id
+                    state.logs.forEach { log ->
+                        if (log.id != firstLogId) {
                             Spacer(Modifier.height(8.dp))
                         }
                         // 稳定组合身份（与首页一致）：无 key 时按下标复用槽位，
@@ -383,7 +384,7 @@ fun MealDetailScreen(
                             )
                         }
                         } // key(log.id)
-                        } // state.logs.forEachIndexed
+                        } // state.logs.forEach
                 }
             }
 
