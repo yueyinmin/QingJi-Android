@@ -53,15 +53,16 @@ object NutritionSanity {
         // 含肉整菜热量密度下限 55 千卡/100g（纯冬瓜约 12，但带肉丝加油不可能只有 12）。
         if (hasMeat && k < 55.0 * per100) { k = 55.0 * per100; corrected = true }
         // 汤面类密度上限：熟面+配菜约 110~160 千卡/100g，超过多半按干重算的。
-        if (NOODLE_SOUP.any { name.contains(it) } && k > 175.0 * per100) {
-            k = 150.0 * per100; corrected = true
+        if (NOODLE_SOUP.any { name.contains(it) } && k > 230.0 * per100) {
+            k = 175.0 * per100; corrected = true
         }
         // kcal 与宏量互相校验：宏量热量明显高于标称 kcal 时以宏量为准抬升；
         // 标称远高于宏量（>1.6 倍且差 >80）时压回宏量附近，防干重密度类高估。
         val macroKcal = 4 * p + 4 * c + 9 * f
         if (macroKcal > k * 1.25 && macroKcal - k > 30) {
             k = macroKcal; corrected = true
-        } else if (macroKcal > 0 && k > macroKcal * 1.6 && k - macroKcal > 80) {
+        } else if (macroKcal > k * 0.5 && k > macroKcal * 1.6 && k - macroKcal > 80) {
+            // 宏量明显不全（远低于标称）时不拿它压 kcal，只在宏量大体齐全时校验。
             k = macroKcal * 1.15; corrected = true
         }
         // 宏量全 0 但有热量：按常见配比拆，避免卡面蛋白脂肪全 0。

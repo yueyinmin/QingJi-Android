@@ -858,7 +858,10 @@ object AiActionCardGenerator {
         var carb = macro(proposal.carbG, 500.0, "carbG")
         var fat = macro(proposal.fatG, 300.0, "fatG")
         // 营养合理性兜底：含肉菜蛋白脂肪为 0、汤面按干重算等明显错误本地纠正并标待核对。
-        val sane = com.qingji.app.domain.NutritionSanity.sanitize(name, grams, kcal, protein, carb, fat)
+        // 已有默认/越界字段时整卡已标待核对，不再叠加纠正改掉默认值口径。
+        val sane = if (defaulted.isEmpty())
+            com.qingji.app.domain.NutritionSanity.sanitize(name, grams, kcal, protein, carb, fat)
+        else com.qingji.app.domain.NutritionSanity.Result(kcal, protein, carb, fat, corrected = false)
         val saneKcal = sane.kcal
         if (sane.corrected) {
             protein = sane.proteinG; carb = sane.carbG; fat = sane.fatG
