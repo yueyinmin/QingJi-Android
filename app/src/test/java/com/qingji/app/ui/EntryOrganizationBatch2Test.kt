@@ -54,9 +54,12 @@ class EntryOrganizationBatch2Test {
 
     @Test
     fun `我的训练八行收成训练中心一行 八入口全保留`() {
-        // 我的页只剩一行训练中心，旧 8 行与旧回调不再出现
+        // 2026-12-22 改设置页同款就地展开下拉：我的页一行训练中心点开
+        // 原地展开共用入口列表，不再跳二级页，旧 8 行不直接堆在我的页
         assertTrue(mine.contains("s(\"训练中心\")"))
-        assertTrue(mine.contains("onOpenTrainingCenter"))
+        assertTrue(mine.contains("trainingExpanded"))
+        assertTrue(mine.contains("TrainingCenterEntries"))
+        assertFalse(mine.contains("onOpenTrainingCenter"))
         assertFalse(mine.contains("TrainingGroup"))
         assertFalse(mine.contains("s(\"训练记录\")"))
         assertFalse(mine.contains("s(\"力训动作库\")"))
@@ -72,7 +75,12 @@ class EntryOrganizationBatch2Test {
         assertTrue(dest.contains("const val TrainingCenter = \"training_center\""))
         assertTrue(dest.contains("TrainingCenter, TrainingActive"))
         assertTrue(root.contains("composable(QingJiRoutes.TrainingCenter)"))
-        assertTrue(root.contains("onOpenTrainingCenter = { navController.navigate(QingJiRoutes.TrainingCenter) }"))
+        // 我的页展开的 8 个入口在 Root 各有去处（二级页路由保留可达）
+        listOf(
+            "onOpenTrainingHistory = { navController.navigate(QingJiRoutes.TrainingHistory) }",
+            "onStartTraining = { navController.navigate(QingJiRoutes.TrainingActive) }",
+            "onOpenPersonalBest = { navController.navigate(QingJiRoutes.PersonalBest) }"
+        ).forEach { assertTrue("Root 缺接线 $it", root.contains(it)) }
     }
 
     @Test
