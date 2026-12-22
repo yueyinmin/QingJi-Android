@@ -46,9 +46,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.WaterQuickAdd
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
-import com.qingji.app.ui.components.CycleActualRingColor
-import com.qingji.app.ui.components.CyclePeriodMark
-import com.qingji.app.ui.components.CyclePredictedRingColor
+import com.qingji.app.ui.components.CyclePeriodDot
 import com.qingji.app.ui.components.RecordDateDialog
 import com.qingji.app.ui.components.rememberCyclePeriodMarks
 import com.qingji.app.ui.components.RecordDateTimeRow
@@ -365,10 +363,8 @@ internal fun DateStrip(
     // 虚线圆 + 选中圆角方块都保留，配色改回原来（2026-12-21 mulin 定）：
     // 与 main 原口径一致，虚线主题绿 42%、选中主题绿 16% 底 + 深绿字。
     val dashColor = QingJiGreen.copy(alpha = 0.42f)
-    // 生理期红圈（仅开启生理期时）：实际实线红圈、预测虚线红圈。
+    // 生理期小点（仅开启生理期时，B 版）：实际实心、预测空心，在数字下方。
     val cycleMarks = rememberCyclePeriodMarks()
-    val actualRing = CycleActualRingColor
-    val predictedRing = CyclePredictedRingColor
     val selectedBg = QingJiGreen.copy(alpha = 0.16f)
     val selectedText = QingJiGreenDark
     val dotColor = QingJiGreen
@@ -469,35 +465,18 @@ internal fun DateStrip(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (selected) selectedBg else Color.Transparent)
                             .drawBehind {
-                                // 生理期红圈优先于普通虚线圈；选中方块底保留，
-                                // 红圈叠在方块内同样看得清。实际实线、预测虚线。
-                                when (cycleMark) {
-                                    CyclePeriodMark.ACTUAL -> drawCircle(
-                                        color = actualRing,
-                                        radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                        style = Stroke(width = 2.dp.toPx())
-                                    )
-                                    CyclePeriodMark.PREDICTED -> drawCircle(
-                                        color = predictedRing,
-                                        radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                        style = Stroke(
-                                            width = 1.6.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(
-                                                floatArrayOf(5f, 4f)
-                                            )
+                                // 经期不再画圈（B 版小点在下方），虚线圆照常：
+                                // 未选中一律虚线圆，选中圆角方块，不因经期变样。
+                                if (!selected) drawCircle(
+                                    color = dashColor,
+                                    radius = (size.minDimension - 2.dp.toPx()) / 2,
+                                    style = Stroke(
+                                        width = 1.2.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(
+                                            floatArrayOf(6f, 5f)
                                         )
                                     )
-                                    null -> if (!selected) drawCircle(
-                                        color = dashColor,
-                                        radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                        style = Stroke(
-                                            width = 1.2.dp.toPx(),
-                                            pathEffect = PathEffect.dashPathEffect(
-                                                floatArrayOf(6f, 5f)
-                                            )
-                                        )
-                                    )
-                                }
+                                )
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -520,12 +499,23 @@ internal fun DateStrip(
                         )
                     }
                     Spacer(Modifier.height(4.dp))
+                    // 数字下方小点槽（固定高不抖）：经期点优先（实际实心/预测空心），
+                    // 选中日本身有方块底+加粗字，不靠绿点也看得出；非经期选中仍绿点。
                     Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(if (selected) dotColor else Color.Transparent)
-                    )
+                        modifier = Modifier.size(6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (cycleMark != null) {
+                            CyclePeriodDot(cycleMark)
+                        } else if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                        }
+                    }
                 }
             }
         }

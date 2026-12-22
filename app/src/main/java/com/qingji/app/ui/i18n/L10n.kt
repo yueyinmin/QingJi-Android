@@ -183,7 +183,7 @@ private val EN: Map<String, String> = mapOf(
     "情绪低落" to "Low mood",
     "食欲强" to "Strong appetite",
     "腰酸" to "Backache",
-    "选中为对应阶段色块，未选中为虚线圈；实际经期虚线更粗，排卵期为估算" to "Selected is a phase-colour block, unselected is a dashed circle; actual period dashes are thicker, ovulation is an estimate",
+    "选中为对应阶段色块，未选中为虚线圈；经期数字下有实心小点，预测经期为空心点，排卵期为估算" to "Selected is a phase-colour block, unselected is a dashed circle; period days have a solid dot under the number, predicted period days a hollow dot, ovulation is an estimate",
     "取消标记" to "Unmark",
     "生理周期已关闭" to "Cycle tracking is off",
     "首页和月历不再标生理期，之前的记录还留着，重新开启就能接着看。要彻底删掉记录，开启后在周期设置里删。" to "Home and calendar no longer mark your period. Past records are kept; turn it back on to see them. To delete records, turn it on and use Cycle settings.",

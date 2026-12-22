@@ -2,7 +2,6 @@ package com.qingji.app.ui.components
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,9 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,10 +66,8 @@ fun MonthPickerSheet(
     onDismiss: () -> Unit
 ) {
     val today = AppClock.today()
-    // 生理期红圈（仅开启生理期时，与首页周条同口径）：实际实线、预测虚线。
+    // 生理期小点（仅开启生理期时，与首页周条同口径 B 版）：实际实心、预测空心。
     val cycleMarks = rememberCyclePeriodMarks()
-    val actualRing = CycleActualRingColor
-    val predictedRing = CyclePredictedRingColor
 
     // 日历当前显示的年月（和「选中的日期」是两回事：可以先翻到别的月份看）
     var viewYear by remember { mutableIntStateOf(selected.year) }
@@ -256,25 +250,6 @@ fun MonthPickerSheet(
                                     .height(38.dp)
                                     .clip(CircleShape)
                                     .background(bgColor)
-                                    .then(
-                                        when (cycleMark) {
-                                            CyclePeriodMark.ACTUAL ->
-                                                Modifier.border(2.dp, actualRing, CircleShape)
-                                            CyclePeriodMark.PREDICTED -> Modifier.drawBehind {
-                                                drawCircle(
-                                                    color = predictedRing,
-                                                    radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                                    style = Stroke(
-                                                        width = 1.6.dp.toPx(),
-                                                        pathEffect = PathEffect.dashPathEffect(
-                                                            floatArrayOf(5f, 4f)
-                                                        )
-                                                    )
-                                                )
-                                            }
-                                            null -> Modifier
-                                        }
-                                    )
                                     .clickable(enabled = enabled) {
                                         onSelect(date)
                                         // 先向上收回再真正关闭，不直接 onDismiss
@@ -282,12 +257,30 @@ fun MonthPickerSheet(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "${date.dayOfMonth}",
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = textColor
-                                )
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${date.dayOfMonth}",
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = textColor
+                                    )
+                                    // 经期小点在数字正下方；开启生理期时每格都留槽，
+                                    // 数字不因有没有点上下跳。选中实色底上点翻白。
+                                    if (cycleMarks != null) {
+                                        Spacer(Modifier.height(2.dp))
+                                        Box(
+                                            Modifier.size(6.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (cycleMark != null) {
+                                                CyclePeriodDot(
+                                                    cycleMark,
+                                                    onFilledBackground = isSelected
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -301,25 +294,11 @@ fun MonthPickerSheet(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(14.dp).clip(CircleShape)
-                            .border(2.dp, actualRing, CircleShape)
-                    )
+                    CyclePeriodDot(CyclePeriodMark.ACTUAL)
                     Spacer(Modifier.width(4.dp))
                     Text(s("生理期"), fontSize = 11.sp, color = TextSecondary)
                     Spacer(Modifier.width(14.dp))
-                    Box(
-                        Modifier.size(14.dp).drawBehind {
-                            drawCircle(
-                                color = predictedRing,
-                                radius = (size.minDimension - 2.dp.toPx()) / 2,
-                                style = Stroke(
-                                    width = 1.6.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f))
-                                )
-                            )
-                        }
-                    )
+                    CyclePeriodDot(CyclePeriodMark.PREDICTED)
                     Spacer(Modifier.width(4.dp))
                     Text(s("预测生理期"), fontSize = 11.sp, color = TextSecondary)
                 }

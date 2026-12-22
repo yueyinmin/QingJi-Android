@@ -173,7 +173,7 @@ object SettingsKeys {
     val CYCLE_STAGE = stringPreferencesKey("cycle_stage")
     val CYCLE_TYPICAL_DAYS = intPreferencesKey("cycle_typical_days")
     val CYCLE_PAUSE_PREDICTION = booleanPreferencesKey("cycle_pause_prediction")
-    /** 生理周期功能开关：关 = 首页/月历不标红圈、周期页只留开启入口，记录保留不删（删数据是另一回事）。 */
+    /** 生理周期功能开关：关 = 首页/月历不标生理期、周期页只留开启入口，记录保留不删（删数据是另一回事）。 */
     val CYCLE_ENABLED = booleanPreferencesKey("cycle_enabled")
     /**
      * 目标时长热量预算计划（2026-12-18）：目标体重复用档案 user_profile.targetWeight，

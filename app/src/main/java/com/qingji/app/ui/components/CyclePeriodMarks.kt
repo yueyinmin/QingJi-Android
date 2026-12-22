@@ -1,11 +1,19 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.prefs.DiaryPrivacyStore
 import com.qingji.app.domain.AppClock
@@ -17,11 +25,12 @@ import com.qingji.app.ui.theme.QingJiThemeState
 import java.time.LocalDate
 
 /**
- * 首页周条 / 月历月历的生理期红圈标记（2026-12-21 晚 mulin 定）。
+ * 首页周条 / 月历 / 生理周期页的生理期标记（2026-12-22 mulin 选 B 版）。
  *
  * 只在开启生理期（完成周期引导）时显示；日记隐私锁开启时不露
  * （首页/月历是公开面，周期页本身走隐私门，这里同口径保守）。
- * 实际经期 = 红色实线圈，预测经期 = 红色虚线圈，一眼分得清；
+ * 实际经期 = 日期数字下小玫红实心点，预测经期 = 空心点；
+ * 原来的粗红圈连续多天排成一排比选中日还抢眼，小点不跟选中/今天打架。
  * 预测口径与周期页同一份 CyclePredictor（暂停预测时只有实际）。
  */
 enum class CyclePeriodMark { ACTUAL, PREDICTED }
@@ -37,13 +46,34 @@ class CyclePeriodMarks(
     }
 }
 
-/** 实际经期红圈色：日间深红、夜间压暗一档不刺眼，壁纸上都看得清。 */
-val CycleActualRingColor: Color
-    get() = if (QingJiThemeState.darkMode) Color(0xFFE57373) else Color(0xFFD64545)
+/** 经期小点色：玫红，日间够深在浅底/壁纸上看得清，夜间提亮一档不沉进纯黑。 */
+val CyclePeriodDotColor: Color
+    get() = if (QingJiThemeState.darkMode) Color(0xFFF27A9B) else Color(0xFFD6336C)
 
-/** 预测经期虚线圈色：同红降透明，与实际实线圈区分。 */
-val CyclePredictedRingColor: Color
-    get() = CycleActualRingColor.copy(alpha = 0.55f)
+/**
+ * 生理期底部小点，三处共用同一形态：实际实心、预测空心。
+ * [onFilledBackground] 是选中色块这类实色底，点翻白才看得清。
+ */
+@Composable
+fun CyclePeriodDot(
+    mark: CyclePeriodMark,
+    modifier: Modifier = Modifier,
+    onFilledBackground: Boolean = false
+) {
+    val color = if (onFilledBackground) Color.White else CyclePeriodDotColor
+    Box(
+        modifier = modifier
+            .size(6.dp)
+            .clip(CircleShape)
+            .then(
+                if (mark == CyclePeriodMark.ACTUAL) {
+                    Modifier.background(color)
+                } else {
+                    Modifier.border(1.4.dp, color.copy(alpha = 0.8f), CircleShape)
+                }
+            )
+    )
+}
 
 @Composable
 fun rememberCyclePeriodMarks(): CyclePeriodMarks? {

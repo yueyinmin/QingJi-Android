@@ -64,6 +64,8 @@ import com.qingji.app.domain.CyclePrediction
 import com.qingji.app.domain.CyclePredictor
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.CyclePeriodDot
+import com.qingji.app.ui.components.CyclePeriodMark
 import com.qingji.app.ui.components.DiaryPrivacyGate
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.PageTopBar
@@ -779,7 +781,7 @@ private fun CycleCalendarTab(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            s("选中为对应阶段色块，未选中为虚线圈；实际经期虚线更粗，排卵期为估算"),
+            s("选中为对应阶段色块，未选中为虚线圈；经期数字下有实心小点，预测经期为空心点，排卵期为估算"),
             fontSize = 11.sp, color = TextSecondary
         )
     }
@@ -999,8 +1001,9 @@ private fun CycleDayCell(
     // 跟首页日期条同一套语言：选中是对应颜色的圆角方块，没选中是虚线圆。
     // 颜色取这一天所属阶段（经期粉/卵泡蓝/排卵紫/黄体橙），无阶段时用主题绿；
     // 之前未选中是实线空心圈、实际经期整颗实心粉，选中方块混在里面看着怪。
-    // 实际经期未选中时虚线更粗并带浅粉底，与预测经期的细虚线区分，不丢信息。
-    // 「今日」不把小字塞进格子挤日期，仍是日期下方一个小圆点。
+    // 经期区分与首页/月历同口径（B 版）：数字下实心小点=实际、空心点=预测，
+    // 不再靠虚线粗细和浅粉底区分；阶段虚线圈只表阶段。
+    // 「今日」不把小字塞进格子挤日期，仍是日期下方一个小圆点；与经期点同日并排。
     val blockColor = when {
         actual || predicted -> PeriodPink
         phase == CyclePhase.UNKNOWN -> QingJiGreen
@@ -1018,7 +1021,9 @@ private fun CycleDayCell(
             .background(
                 when {
                     selected -> blockColor
-                    actual || inWindow -> PeriodPinkSoft
+                    // 预测窗口（范围）保留浅粉底表「可能在这几天」，
+                    // 实际经期本身靠实心小点，不再整格铺粉。
+                    inWindow -> PeriodPinkSoft
                     else -> Color.Transparent
                 }
             )
@@ -1031,7 +1036,7 @@ private fun CycleDayCell(
                             color = dashColor,
                             radius = (size.minDimension - 2.dp.toPx()) / 2,
                             style = Stroke(
-                                width = (if (actual) 2.dp else 1.2.dp).toPx(),
+                                width = 1.2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(
                                     floatArrayOf(6f, 5f)
                                 )
@@ -1061,12 +1066,29 @@ private fun CycleDayCell(
                 else -> color
             }
         )
-        if (date == today) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                    .size(4.dp).clip(CircleShape)
-                    .background(if (selected) Color.White else QingJiGreen)
-            )
+        // 底部小点行：经期点（实际实心/预测空心，与首页月历同形态）+
+        // 今日绿点，同日并排不互相盖掉；选中实色块上都翻白。
+        val periodMark = when {
+            actual -> CyclePeriodMark.ACTUAL
+            predicted -> CyclePeriodMark.PREDICTED
+            else -> null
+        }
+        if (periodMark != null || date == today) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (periodMark != null) {
+                    CyclePeriodDot(periodMark, onFilledBackground = selected)
+                }
+                if (date == today) {
+                    Box(
+                        Modifier.size(4.dp).clip(CircleShape)
+                            .background(if (selected) Color.White else QingJiGreen)
+                    )
+                }
+            }
         }
     }
 }

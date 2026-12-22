@@ -5,13 +5,14 @@ import com.qingji.app.domain.CyclePredictor
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 首页周条 / 月历生理期红圈（2026-12-21 晚）：实际实线、预测虚线，
- * 仅开启生理期时显示，隐私锁开启不露。
+ * 首页周条 / 月历 / 生理周期页生理期小点（2026-12-22 B 版）：
+ * 实际实心点、预测空心点，仅开启生理期时显示，隐私锁开启不露。
  */
 class CyclePeriodMarksTest {
 
@@ -54,10 +55,17 @@ class CyclePeriodMarksTest {
         assertTrue(marks.contains("privacy!!.enabled"))
         val strip = source("com/qingji/app/ui/screen/HomeSheets.kt")
         assertTrue(strip.contains("rememberCyclePeriodMarks()"))
-        assertTrue(strip.contains("CyclePeriodMark.ACTUAL"))
-        assertTrue(strip.contains("CyclePeriodMark.PREDICTED"))
+        assertTrue(strip.contains("CyclePeriodDot(cycleMark)"))
         val month = source("com/qingji/app/ui/components/MonthPickerSheet.kt")
         assertTrue(month.contains("rememberCyclePeriodMarks()"))
+        assertTrue(month.contains("CyclePeriodDot("))
         assertTrue(month.contains("预测生理期"))
+        // 生理周期页日历同形态小点；三处都不再画粗红圈。
+        val cycle = source("com/qingji/app/ui/screen/cycle/CycleScreen.kt")
+        assertTrue(cycle.contains("CyclePeriodDot(periodMark"))
+        listOf(strip, month, cycle, marks).forEach {
+            assertFalse(it.contains("CycleActualRingColor"))
+            assertFalse(it.contains("CyclePredictedRingColor"))
+        }
     }
 }
