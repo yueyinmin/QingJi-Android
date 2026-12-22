@@ -813,16 +813,9 @@ internal fun MealCard(
                     } else Modifier)
                     .animateContentSize()
             ) {
-            // 同一张照片识别出的多道菜并成一张餐食卡、组内分隔线隔开，
-            // 照片只在第一道菜旁显示一次；数据仍分条，左滑删/点进详情逐道照常。
-            com.qingji.app.ui.components.groupConsecutiveSameImage(shownFoods)
-                .forEach { group ->
-                androidx.compose.runtime.key(group.first().id) {
-                com.qingji.app.ui.components.MealFoodGroupCard {
-                group.forEachIndexed { groupIndex, log ->
-                if (groupIndex > 0) {
-                    com.qingji.app.ui.components.MealFoodGroupDivider(startInset = 62.dp)
-                }
+            // 餐食逐条成卡（2026-12-22 mulin 真机看过同图合卡后改回原来）：
+            // 每道菜一张内层卡、卡间留空隙，同图照片各自显示。
+            shownFoods.forEach { log ->
                 // QJ-FOOD-LOG-SWIPE-ENGINE-V4：稳定组合身份。
                 // 旧版 forEachIndexed 以下标做身份，删除/插入后 Compose 复用错位，
                 // 会出现"多条同时展开"或残留动画。用 log.id 作 key，折叠态增删
@@ -866,11 +859,7 @@ internal fun MealCard(
                 ) {
                     // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标；两者同为 44dp/12dp 圆角，行高与左边缘对齐
                     val thumbPath = androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
-                    // 同图组内照片只贴一次（第一道菜旁）；后面的菜留同宽空位对齐文字，
-                    // 删掉第一道后下一道自动成为组首、照片跟着显示，不会丢图。
-                    if (thumbPath != null && groupIndex > 0) {
-                        Spacer(Modifier.size(44.dp))
-                    } else if (thumbPath != null) {
+                    if (thumbPath != null) {
                         coil.compose.AsyncImage(
                             model = java.io.File(thumbPath),
                             contentDescription = s("食物照片"),
@@ -906,12 +895,9 @@ internal fun MealCard(
                     )
                 }
                 }   // SwipeToRevealDelete content 结束
-                }   // key(log.id) 结束
-                }   // group.forEachIndexed 结束
-                }   // MealFoodGroupCard 结束
                 Spacer(Modifier.height(8.dp))
-                }   // key(group.first().id) 结束
-                }   // 分组 forEach 结束
+                }   // key(log.id) 结束
+                }   // shownFoods.forEach 结束
             // QJ：超过3条才显示展开入口；F 阶段 N>=6 统一叫「展开全部 / 收起」
             if (items.size > 3) {
                 Text(

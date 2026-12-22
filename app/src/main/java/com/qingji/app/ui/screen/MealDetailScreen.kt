@@ -355,18 +355,10 @@ fun MealDetailScreen(
                         color = TextSecondary
                     )
                 } else {
-                    // 同首页餐卡：同一张照片的多道菜并成一张卡、组内分隔线隔开，
-                    // 数据仍分条，逐道修改/左滑删照常。
-                    com.qingji.app.ui.components.groupConsecutiveSameImage(state.logs)
-                        .forEachIndexed { groupIndex, group ->
-                        androidx.compose.runtime.key(group.first().id) {
-                        if (groupIndex > 0) {
+                    // 同首页餐卡：逐条成卡（2026-12-22 改回原来），逐道修改/左滑删照常。
+                    state.logs.forEachIndexed { index, log ->
+                        if (index > 0) {
                             Spacer(Modifier.height(8.dp))
-                        }
-                        com.qingji.app.ui.components.MealFoodGroupCard {
-                        group.forEachIndexed { indexInGroup, log ->
-                        if (indexInGroup > 0) {
-                            com.qingji.app.ui.components.MealFoodGroupDivider(startInset = 56.dp)
                         }
                         // 稳定组合身份（与首页一致）：无 key 时按下标复用槽位，
                         // 删掉已展开的第一条后，下一条会继承 Revealed 锚点状态，
@@ -391,10 +383,7 @@ fun MealDetailScreen(
                             )
                         }
                         } // key(log.id)
-                        } // group.forEachIndexed
-                        } // MealFoodGroupCard
-                        } // key(group.first().id)
-                        } // 分组 forEachIndexed
+                        } // state.logs.forEachIndexed
                 }
             }
 
