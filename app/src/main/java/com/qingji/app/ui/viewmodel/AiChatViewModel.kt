@@ -1016,6 +1016,88 @@ class AiChatViewModel private constructor(
         }
     }
 
+    /**
+     * A+C 合卡批量确认：选中逐条「保存编辑后确认」、未选逐条忽略，串行走原提案状态机。
+     * 任一条失败不回滚已入账的（数据分条），失败原因回显；庆祝只在真有入账时触发。
+     */
+    fun confirmFoodLogGroup(selected: List<Pair<String, String>>, unselectedIds: List<String>) {
+        val manager = proposalManager ?: return
+        if (selected.isEmpty() || _uiState.value.proposalBusyId != null) return
+        val decidable = _uiState.value.proposals
+            .filter { ProposalUiRules.canDecide(it.status) }.map { it.id }.toSet()
+        val todo = selected.filter { it.first in decidable }
+        if (todo.isEmpty()) {
+            _uiState.update { it.copy(error = sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")) }
+            return
+        }
+        _uiState.update { it.copy(proposalBusyId = todo.first().first, error = null) }
+        viewModelScope.launch {
+            var lastResult: ProposalResult? = null
+            var firstError: String? = null
+            for ((proposalId, afterJson) in todo) {
+                val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
+                val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
+                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
+                if (edited is ProposalResult.Error || edited.status != ProposalStatus.PENDING) {
+                    if (firstError == null) {
+                        firstError = (edited as? ProposalResult.Error)?.reason
+                            ?: sNow("这张卡已处理，不能再记录；想记的话重新跟管家说一句")
+                    }
+                    continue
+                }
+                val result = runCatching { manager.confirm(proposalId) }
+                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
+                taskManager?.let { tm ->
+                    val finalStatus = when (result) {
+                        is ProposalResult.Done -> result.status
+                        is ProposalResult.Error -> ProposalStatus.FAILED
+                    }
+                    runCatching { tm.onProposalStatus(proposalId, finalStatus) }
+                }
+                if (result is ProposalResult.Error && firstError == null) firstError = result.reason
+                lastResult = result
+            }
+            for (proposalId in unselectedIds.filter { it in decidable }) {
+                runCatching { manager.ignore(proposalId) }
+                taskManager?.let { tm -> runCatching { tm.onProposalStatus(proposalId, ProposalStatus.IGNORED) } }
+            }
+            refreshProposals()
+            val executedAny = (lastResult as? ProposalResult.Done)?.status == ProposalStatus.EXECUTED
+            when {
+                executedAny -> applyPersonaAfterConfirm(lastResult!!, todo.last().first)
+                firstError != null -> setPersonaStatus(PersonaBadgeStatus.Failed)
+                else -> setPersonaStatus(PersonaBadgeStatus.WaitingConfirmation)
+            }
+            _uiState.update { it.copy(proposalBusyId = null, error = firstError) }
+        }
+    }
+
+    /** A+C 合卡整卡忽略：待确认的逐条标 IGNORED，不写任何记录。 */
+    fun ignoreFoodLogGroup(proposalIds: List<String>) {
+        val manager = proposalManager ?: return
+        if (proposalIds.isEmpty() || _uiState.value.proposalBusyId != null) return
+        val decidable = _uiState.value.proposals
+            .filter { ProposalUiRules.canDecide(it.status) }.map { it.id }.toSet()
+        val todo = proposalIds.filter { it in decidable }
+        if (todo.isEmpty()) return
+        _uiState.update { it.copy(proposalBusyId = todo.first(), error = null) }
+        viewModelScope.launch {
+            for (proposalId in todo) {
+                runCatching { manager.ignore(proposalId) }
+                taskManager?.let { tm -> runCatching { tm.onProposalStatus(proposalId, ProposalStatus.IGNORED) } }
+            }
+            refreshProposals()
+            setPersonaStatus(
+                personaStatusAfterTransient(
+                    _uiState.value.proposals.any {
+                        it.id !in todo && it.status == ProposalStatus.PENDING
+                    }
+                )
+            )
+            _uiState.update { it.copy(proposalBusyId = null) }
+        }
+    }
+
     /** v1.5.4 切换人格：更新当前会话快照 + 设为默认；历史消息身份不变。 */
     fun selectPersona(definition: PersonaDefinition) {
         val snapshot = PersonaSnapshot.of(definition)

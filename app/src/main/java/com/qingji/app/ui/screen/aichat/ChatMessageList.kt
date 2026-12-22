@@ -25,6 +25,9 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.ChatMessageUi
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.data.ai.rich.AiActionCardPayload
+import com.qingji.app.ui.screen.aichat.action.FoodLogGroupCard
+import org.json.JSONObject
 
 /**
  * 消息列表（工单 4.1~4.4）。
@@ -54,6 +57,9 @@ fun ChatMessageList(
     onIgnoreProposal: (String) -> Unit = {},
     onEditProposal: (String, String) -> Unit = { _, _ -> },
     onEditAndConfirmProposal: (String, String) -> Unit = { _, _ -> },
+    /** A+C 合卡：多菜勾选后批量确认（选中逐条入账、未选逐条忽略）。 */
+    onConfirmFoodLogGroup: (List<Pair<String, String>>, List<String>) -> Unit = { _, _ -> },
+    onIgnoreFoodLogGroup: (List<String>) -> Unit = {},
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> },
     /** 悬浮底栏高度：列表滚到最后一条时不被底栏遮挡 */
     bottomPadding: Dp = 6.dp,
@@ -87,7 +93,19 @@ fun ChatMessageList(
                     modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
                 )
             }
-            items(messages, key = { it.id }) { message ->
+            items(groupFoodLogMessages(messages), key = { it.first().id }) { group ->
+                if (group.size > 1) {
+                    // A+C 合卡：同一餐连续多道菜只画一张汇总勾选卡，数据仍分条。
+                    FoodLogGroupCard(
+                        items = group.map { msg ->
+                            (msg.rich!!.payload as AiActionCardPayload) to msg.proposal!!
+                        },
+                        busy = group.any { it.proposal!!.id == proposalBusyId },
+                        onConfirmGroup = onConfirmFoodLogGroup,
+                        onIgnoreGroup = onIgnoreFoodLogGroup
+                    )
+                } else {
+                val message = group.first()
                 RichMessageRenderer(
                     message = message,
                     maxBubbleWidth = maxBubbleWidth,
@@ -101,6 +119,7 @@ fun ChatMessageList(
                     onEditAndConfirmProposal = onEditAndConfirmProposal,
                     onRecordRecommendation = onRecordRecommendation
                 )
+                }
             }
             if (quickPrompts.isNotEmpty()) {
                 item(key = "quick-prompts") {
@@ -133,4 +152,32 @@ private fun OlderMessagesRow(enabled: Boolean, onLoadOlder: () -> Unit) {
             .clickable(enabled = enabled) { onLoadOlder() }
             .padding(vertical = 7.dp)
     )
+}
+
+
+/**
+ * A+C 合卡分组（纯函数）：连续的 FOOD_LOG_ADD 候选、且同一日期同一餐次，才并成一组；
+ * 单道、不同餐次/日期、被其他消息隔开的都不合，顺序不搬动。
+ */
+internal fun groupFoodLogMessages(messages: List<ChatMessageUi>): List<List<ChatMessageUi>> {
+    fun foodKey(message: ChatMessageUi): String? {
+        val payload = message.rich?.payload as? AiActionCardPayload ?: return null
+        if (payload.actionType != "FOOD_LOG_ADD") return null
+        val proposal = message.proposal ?: return null
+        val json = runCatching { JSONObject(proposal.afterJson) }.getOrNull() ?: return null
+        return json.optString("date") + "|" + json.optString("mealType")
+    }
+    val groups = mutableListOf<List<ChatMessageUi>>()
+    var i = 0
+    while (i < messages.size) {
+        val key = foodKey(messages[i])
+        if (key == null) {
+            groups += listOf(messages[i]); i++
+        } else {
+            var j = i + 1
+            while (j < messages.size && foodKey(messages[j]) == key) j++
+            groups += messages.subList(i, j).toList(); i = j
+        }
+    }
+    return groups
 }
