@@ -5,6 +5,8 @@ import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.ScrollState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -108,8 +110,15 @@ fun MineScreen(
     onOpenProfile: () -> Unit,
     /** 目标与热量统一页（原「我的目标」弹窗已删，直达完整页） */
     onOpenGoalCalorie: () -> Unit = {},
-    /** 训练中心二级页（2026-12-20 入口整理：原训练管理 8 行收成一行） */
-    onOpenTrainingCenter: () -> Unit = {},
+    /** 训练中心 8 个入口（「我的」页就地展开下拉，与设置页分类同款，不再进二级页） */
+    onOpenTrainingHistory: () -> Unit = {},
+    onStartTraining: () -> Unit = {},
+    onOpenTrainingPlan: () -> Unit = {},
+    onOpenExerciseLibrary: () -> Unit = {},
+    onOpenAerobicLibrary: () -> Unit = {},
+    onOpenExerciseFavorites: () -> Unit = {},
+    onOpenCustomExerciseManage: () -> Unit = {},
+    onOpenPersonalBest: () -> Unit = {},
     /** 生理周期（2026-12-20 入口整理：从工具页挪到「我的 → 健康」组） */
     onOpenCycle: () -> Unit = {},
     /** 2026-11-24：工具页（卡路里换算等，只留计算器） */
@@ -135,6 +144,7 @@ fun MineScreen(
     val settings = com.qingji.app.ui.LocalAppSettings.current
 
     var showAchievementDialog by remember { mutableStateOf(false) }
+    var trainingExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -211,17 +221,32 @@ fun MineScreen(
             )
         }
 
-        // 入口整理批次 2：训练管理 8 行收成一行「训练中心」进二级页，
-        // 记录/开始/计划/动作库/收藏/自定义/个人最佳都在里面，去处不变。
+        // 训练中心改设置页同款就地展开下拉（2026-12-22 mulin 定）：
+        // 点「训练中心」在原地展开 8 个入口，再点收起，不跳二级页；
+        // 入口列表与训练中心页共用 TrainingCenterEntries 一份。
         GroupHeader(s("训练管理"))
         GroupCard {
-            SettingsRow(
-                title = s("训练中心"),
-                icon = Icons.Outlined.FitnessCenter,
-                tone = IconTones.Orange,
-                trailing = s("记录 · 计划 · 动作库"),
-                onClick = onOpenTrainingCenter
-            )
+            Column(Modifier.animateContentSize(tween(200))) {
+                SettingsRow(
+                    title = s("训练中心"),
+                    icon = Icons.Outlined.FitnessCenter,
+                    tone = IconTones.Orange,
+                    trailing = s(if (trainingExpanded) "收起" else "展开"),
+                    onClick = { trainingExpanded = !trainingExpanded }
+                )
+                if (trainingExpanded) {
+                    com.qingji.app.ui.screen.training.TrainingCenterEntries(
+                        onOpenTrainingHistory = onOpenTrainingHistory,
+                        onStartTraining = onStartTraining,
+                        onOpenTrainingPlan = onOpenTrainingPlan,
+                        onOpenExerciseLibrary = onOpenExerciseLibrary,
+                        onOpenAerobicLibrary = onOpenAerobicLibrary,
+                        onOpenFavorites = onOpenExerciseFavorites,
+                        onOpenCustomExerciseManage = onOpenCustomExerciseManage,
+                        onOpenPersonalBest = onOpenPersonalBest
+                    )
+                }
+            }
         }
 
         // 生理周期是健康记录不是计算器：从工具页挪到健康组，

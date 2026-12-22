@@ -55,6 +55,29 @@ fun TrainingCenterScreen(
             .qingJiVerticalScrollWithEdgeFade()
     ) {
         PageTopBar(title = s("训练中心"), onBack = onBack)
+        TrainingCenterEntries(
+            onOpenTrainingHistory, onStartTraining, onOpenTrainingPlan,
+            onOpenExerciseLibrary, onOpenAerobicLibrary, onOpenFavorites,
+            onOpenCustomExerciseManage, onOpenPersonalBest
+        )
+    }
+}
+
+/**
+ * 训练中心 8 个入口的唯一一份列表：「我的」页就地展开和训练中心二级页
+ * 共用，改入口只改这里，两处不会对不上。
+ */
+@Composable
+fun TrainingCenterEntries(
+    onOpenTrainingHistory: () -> Unit,
+    onStartTraining: () -> Unit,
+    onOpenTrainingPlan: () -> Unit,
+    onOpenExerciseLibrary: () -> Unit,
+    onOpenAerobicLibrary: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenCustomExerciseManage: () -> Unit,
+    onOpenPersonalBest: () -> Unit
+) {
         GroupCard {
             SettingsRow(s("训练日记"), Icons.Outlined.History, IconTones.Blue, onClick = onOpenTrainingHistory)
             GroupDivider()
@@ -72,5 +95,4 @@ fun TrainingCenterScreen(
             GroupDivider()
             SettingsRow(s("个人最佳"), Icons.Outlined.WorkspacePremium, IconTones.Green, onClick = onOpenPersonalBest)
         }
-    }
 }
