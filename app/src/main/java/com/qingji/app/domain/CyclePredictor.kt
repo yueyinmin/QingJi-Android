@@ -98,6 +98,24 @@ object CyclePredictor {
         return out
     }
 
+    /** 编辑一整段经期：把旧区间换成新起止日，与相邻段重叠/相接时合并。 */
+    fun replacePeriod(
+        periods: List<CyclePeriodRange>,
+        old: CyclePeriodRange,
+        newStart: LocalDate,
+        newEnd: LocalDate
+    ): List<CyclePeriodRange> {
+        val start = if (newEnd.isBefore(newStart)) newEnd else newStart
+        val end = if (newEnd.isBefore(newStart)) newStart else newEnd
+        return normalize(normalize(periods).filter { it != old } + CyclePeriodRange(start, end))
+    }
+
+    /** 删除一整段经期（误记整段时用；单日取消走 unmarkDay）。 */
+    fun deletePeriod(
+        periods: List<CyclePeriodRange>,
+        target: CyclePeriodRange
+    ): List<CyclePeriodRange> = normalize(periods).filter { it != target }
+
     fun completeCycleLengths(periods: List<CyclePeriodRange>): List<Int> {
         val starts = normalize(periods).map { it.start }
         return starts.zipWithNext { a, b -> ChronoUnit.DAYS.between(a, b).toInt() }

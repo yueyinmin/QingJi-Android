@@ -63,6 +63,7 @@ import com.qingji.app.domain.CyclePhase
 import com.qingji.app.domain.CyclePrediction
 import com.qingji.app.domain.CyclePredictor
 import com.qingji.app.ui.LocalAppSettings
+import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.DiaryPrivacyGate
 import com.qingji.app.ui.components.MonthPickerSheet
 import com.qingji.app.ui.components.PageTopBar
@@ -212,6 +213,34 @@ private fun CycleContent() {
         return
     }
 
+    var showDeleteAll by remember { mutableStateOf(false) }
+    if (!settings.cycleEnabled) {
+        // 关闭功能 ≠ 删数据（行业口径：停用追踪保留记录，删除单独确认）。
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionCard {
+                Text(s("生理周期已关闭"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    s("首页和月历不再标生理期，之前的记录还留着，重新开启就能接着看。要彻底删掉记录，开启后在周期设置里删。"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        scope.launch { SettingsStore.set(context, SettingsKeys.CYCLE_ENABLED, true) }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = QingJiGreen)
+                ) { Text(s("重新开启生理周期"), color = Color.White) }
+            }
+        }
+        return
+    }
+
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -247,7 +276,16 @@ private fun CycleContent() {
                     weekStartDay = settings.weekStartDay,
                     onMark = { date -> savePeriods(CyclePredictor.markDay(periods, date)) },
                     onUnmark = { date -> savePeriods(CyclePredictor.unmarkDay(periods, date)) },
-                    onSaveDayLog = { log -> scope.launch { dao.upsertDayLog(log) } }
+                    onSaveDayLog = { log -> scope.launch { dao.upsertDayLog(log) } },
+                    onReplacePeriod = { old, start, end ->
+                        savePeriods(CyclePredictor.replacePeriod(periods, old, start, end))
+                    },
+                    onDeletePeriod = { target ->
+                        savePeriods(CyclePredictor.deletePeriod(periods, target))
+                    },
+                    onDeleteDayLog = { date ->
+                        scope.launch { dao.deleteDayLog(date.toString()) }
+                    }
                 )
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,6 +306,75 @@ private fun CycleContent() {
                         )
                     }
                 }
+                SectionCard {
+                    Text(s("周期设置"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s("生理周期功能"), fontSize = 14.sp, color = TextPrimary)
+                            Text(
+                                s("关闭后首页和月历不再标生理期，记录保留不删"),
+                                fontSize = 11.sp, color = TextSecondary
+                            )
+                        }
+                        Switch(
+                            checked = settings.cycleEnabled,
+                            onCheckedChange = { value ->
+                                scope.launch {
+                                    SettingsStore.set(context, SettingsKeys.CYCLE_ENABLED, value)
+                                }
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(s("当前阶段"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                    Spacer(Modifier.height(6.dp))
+                    val stages = listOf("regular", "perimenopause", "postmenopause")
+                    ChipRow(
+                        labels = listOf("规律经期", "围绝经期", "绝经后期"),
+                        selected = setOf(stages.indexOf(settings.cycleStage).coerceAtLeast(0))
+                    ) { index ->
+                        scope.launch {
+                            SettingsStore.set(context, SettingsKeys.CYCLE_STAGE, stages[index])
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s("平常周期天数"), fontSize = 14.sp, color = TextPrimary)
+                            Text(
+                                s("记录满 3 个完整周期后改用你的数据预测"),
+                                fontSize = 11.sp, color = TextSecondary
+                            )
+                        }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                SettingsStore.set(
+                                    context, SettingsKeys.CYCLE_TYPICAL_DAYS,
+                                    (settings.cycleTypicalDays - 1).coerceAtLeast(15)
+                                )
+                            }
+                        }) { Text("−", fontSize = 16.sp) }
+                        Text(
+                            "${settings.cycleTypicalDays} " + s("天"),
+                            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                            textAlign = TextAlign.Center, modifier = Modifier.width(64.dp)
+                        )
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                SettingsStore.set(
+                                    context, SettingsKeys.CYCLE_TYPICAL_DAYS,
+                                    (settings.cycleTypicalDays + 1).coerceAtMost(60)
+                                )
+                            }
+                        }) { Text("+", fontSize = 16.sp) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showDeleteAll = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(s("删除全部周期记录"), fontSize = 13.sp, color = DangerRed) }
+                }
             } else {
                 CycleAnalysisTab(
                     today = today,
@@ -277,6 +384,25 @@ private fun CycleContent() {
                 )
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+    if (showDeleteAll) {
+        AppDialog(
+            title = "删除全部周期记录？",
+            onDismiss = { showDeleteAll = false },
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                scope.launch {
+                    dao.clearDayLogs()
+                    dao.clearPeriods()
+                }
+            }
+        ) {
+            Text(
+                s("所有经期区间和每天的出血量、感受、备注都会删掉，删了找不回来。只是不想再标生理期的话，关掉上面的生理周期功能就行，记录会留着。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
         }
     }
 }
@@ -512,14 +638,15 @@ private fun LegendRow() {
 private fun ChipRow(labels: List<String>, selected: Set<Int>, onToggle: (Int) -> Unit) {
     // 等宽三列网格：芯片按内容自然宽度排会长短不一、第二行错位看着乱；
     // 每格同宽同高、文字居中，不满一行用等宽空位补齐（出血量第 4 个不拉满整行）。
+    val columns = com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.chunked(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2)).forEachIndexed { rowIndex, rowLabels ->
+        labels.chunked(columns).forEachIndexed { rowIndex, rowLabels ->
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 rowLabels.forEachIndexed { colIndex, label ->
-                    val index = rowIndex * 3 + colIndex
+                    val index = rowIndex * columns + colIndex
                     val isSelected = index in selected
                     Box(
                         Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(50))
@@ -538,7 +665,7 @@ private fun ChipRow(labels: List<String>, selected: Set<Int>, onToggle: (Int) ->
                         )
                     }
                 }
-                repeat(com.qingji.app.ui.components.adaptiveColumns(normal = 3, large = 3, huge = 2) - rowLabels.size) { Spacer(Modifier.weight(1f)) }
+                repeat(columns - rowLabels.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -553,12 +680,21 @@ private fun CycleCalendarTab(
     weekStartDay: Int,
     onMark: (LocalDate) -> Unit,
     onUnmark: (LocalDate) -> Unit,
-    onSaveDayLog: (CycleDayLogEntity) -> Unit
+    onSaveDayLog: (CycleDayLogEntity) -> Unit,
+    onReplacePeriod: (CyclePeriodRange, LocalDate, LocalDate) -> Unit,
+    onDeletePeriod: (CyclePeriodRange) -> Unit,
+    onDeleteDayLog: (LocalDate) -> Unit
 ) {
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var selected by remember { mutableStateOf(today) }
     val selectedLog = dayLogs.firstOrNull { it.date == selected }
     var note by remember(selected, selectedLog?.note) { mutableStateOf(selectedLog?.note ?: "") }
+    var editTarget by remember { mutableStateOf<CyclePeriodRange?>(null) }
+    var editStart by remember { mutableStateOf(today) }
+    var editEnd by remember { mutableStateOf(today) }
+    var pickingEditStart by remember { mutableStateOf<Boolean?>(null) }
+    var deleteTarget by remember { mutableStateOf<CyclePeriodRange?>(null) }
+    var deleteLogDate by remember { mutableStateOf<LocalDate?>(null) }
     val todayPhase = CyclePredictor.phaseOn(today, periods, prediction)
     val currentPeriod = periods.firstOrNull { it.contains(today) }
 
@@ -669,6 +805,29 @@ private fun CycleCalendarTab(
                 Text(s(if (isPeriod) "取消标记" else "标记经期"), fontSize = 12.sp)
             }
         }
+        if (periodOfSelected != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                s("这一段经期") + " " + periodOfSelected.start.toString() + " – " +
+                    periodOfSelected.end.toString() + " · " + periodOfSelected.days + " " + s("天"),
+                fontSize = 12.sp, color = TextSecondary
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        editTarget = periodOfSelected
+                        editStart = periodOfSelected.start
+                        editEnd = periodOfSelected.end
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text(s("编辑这段经期"), fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = { deleteTarget = periodOfSelected },
+                    modifier = Modifier.weight(1f)
+                ) { Text(s("删除这段经期"), fontSize = 12.sp, color = DangerRed) }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Text(s("出血量"), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
         Spacer(Modifier.height(6.dp))
@@ -724,6 +883,13 @@ private fun CycleCalendarTab(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = QingJiGreen)
         ) { Text(s("保存"), color = Color.White) }
+        if (selectedLog != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { deleteLogDate = selected },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(s("删除这天的出血量、感受和备注"), fontSize = 12.sp, color = DangerRed) }
+        }
     }
 
     Button(
@@ -732,6 +898,90 @@ private fun CycleCalendarTab(
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(containerColor = QingJiGreen)
     ) { Text(s("记录今天"), color = Color.White) }
+
+    editTarget?.let { target ->
+        AppDialog(
+            title = "编辑这段经期",
+            onDismiss = { editTarget = null },
+            confirmText = "保存",
+            onConfirm = {
+                onReplacePeriod(target, editStart, editEnd)
+                editTarget = null
+            }
+        ) {
+            Text(
+                s("改开始日和结束日，保存后预测会按新的日期重算。和相邻经期接上会自动合并。"),
+                fontSize = 12.sp, color = TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s("开始日"), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { pickingEditStart = true }) {
+                    Text(editStart.toString(), fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(s("结束日"), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { pickingEditStart = false }) {
+                    Text(editEnd.toString(), fontSize = 13.sp)
+                }
+            }
+            if (editEnd.isBefore(editStart)) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    s("结束日早于开始日，保存时会自动对调"),
+                    fontSize = 12.sp, color = DangerRed
+                )
+            }
+        }
+    }
+    pickingEditStart?.let { isStart ->
+        MonthPickerSheet(
+            selected = if (isStart) editStart else editEnd,
+            onSelect = { date ->
+                if (isStart) editStart = date else editEnd = date
+                pickingEditStart = null
+            },
+            onDismiss = { pickingEditStart = null }
+        )
+    }
+    deleteTarget?.let { target ->
+        AppDialog(
+            title = "删除这段经期？",
+            onDismiss = { deleteTarget = null },
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                onDeletePeriod(target)
+                deleteTarget = null
+            }
+        ) {
+            Text(
+                target.start.toString() + " – " + target.end.toString() + " · " +
+                    target.days + " " + s("天") + "。" +
+                    s("整段删掉，预测按剩下的记录重算。只是某一天标错了，用取消标记只去掉那一天。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
+        }
+    }
+    deleteLogDate?.let { date ->
+        AppDialog(
+            title = "删除这天的记录？",
+            onDismiss = { deleteLogDate = null },
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                onDeleteDayLog(date)
+                deleteLogDate = null
+            }
+        ) {
+            Text(
+                s("这天的出血量、感受和备注会删掉，经期标记本身不受影响。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
+        }
+    }
 }
 
 @Composable

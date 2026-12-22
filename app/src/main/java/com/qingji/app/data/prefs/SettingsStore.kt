@@ -173,6 +173,8 @@ object SettingsKeys {
     val CYCLE_STAGE = stringPreferencesKey("cycle_stage")
     val CYCLE_TYPICAL_DAYS = intPreferencesKey("cycle_typical_days")
     val CYCLE_PAUSE_PREDICTION = booleanPreferencesKey("cycle_pause_prediction")
+    /** 生理周期功能开关：关 = 首页/月历不标红圈、周期页只留开启入口，记录保留不删（删数据是另一回事）。 */
+    val CYCLE_ENABLED = booleanPreferencesKey("cycle_enabled")
     /**
      * 目标时长热量预算计划（2026-12-18）：目标体重复用档案 user_profile.targetWeight，
      * 这里只存计划时长与起点快照，不新增 Room 表、不做迁移。
@@ -347,6 +349,7 @@ data class QingJiSettings(
     val cycleStage: String = "regular",
     val cycleTypicalDays: Int = 29,
     val cyclePausePrediction: Boolean = false,
+    val cycleEnabled: Boolean = true,
     /** 目标时长计划：时长数值（0=未启用）/ 单位 week·month / 起点日期与起点体重kg */
     val goalPlanValue: Int = 0,
     val goalPlanUnit: String = "month",
@@ -515,6 +518,7 @@ object SettingsStore {
                         ?: "regular",
                     cycleTypicalDays = (p[SettingsKeys.CYCLE_TYPICAL_DAYS] ?: 29).coerceIn(15, 60),
                     cyclePausePrediction = p[SettingsKeys.CYCLE_PAUSE_PREDICTION] ?: false,
+                    cycleEnabled = p[SettingsKeys.CYCLE_ENABLED] ?: true,
                     goalPlanValue = (p[SettingsKeys.GOAL_PLAN_VALUE] ?: 0).coerceAtLeast(0),
                     goalPlanUnit = p[SettingsKeys.GOAL_PLAN_UNIT]
                         ?.takeIf { it == "week" || it == "month" } ?: "month",

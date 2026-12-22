@@ -55,7 +55,7 @@ fun rememberCyclePeriodMarks(): CyclePeriodMarks? {
     val entities by dao.observePeriods().collectAsState(initial = emptyList())
     val today = remember { AppClock.today() }
     // 没开启生理期、隐私配置还没读到、或已开启隐私锁：不露标记。
-    if (!settings.cycleGuideSeen || privacy == null || privacy!!.enabled) return null
+    if (!settings.cycleGuideSeen || !settings.cycleEnabled || privacy == null || privacy!!.enabled) return null
     return remember(entities, settings.cycleTypicalDays, settings.cyclePausePrediction, settings.cycleStage) {
         val periods = CyclePredictor.normalize(
             entities.map { CyclePeriodRange(it.startDate, it.endDate) }
