@@ -77,7 +77,9 @@ class HomeDualModeTest {
         assertTrue(cards.contains("SectionCard(contentPadding = 14.dp, onClick = { onOpenTodayData() })"))
         // 内部原有交互仍在
         assertTrue(cards.contains("onClick = { onCupClick() }"))
-        assertTrue(cards.contains(".pressable(cornerRadius = 999.dp) { onOpenFasting() }"))
+        // 轻断食条 2026-12-22 改走共用胶囊组件，入口仍是 onOpenFasting
+        assertTrue(cards.contains("QingJiCapsuleButton("))
+        assertTrue(cards.contains("onClick = onOpenFasting"))
         // 卡片原有的热量计算没有换实现
         assertTrue(cards.contains("ExerciseCompensation.remainingWithBonus("))
         assertTrue(cards.contains("ExerciseCompensation.bonusKcal("))
