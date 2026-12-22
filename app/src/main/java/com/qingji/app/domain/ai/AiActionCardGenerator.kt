@@ -854,15 +854,24 @@ object AiActionCardGenerator {
             if (!value.isFinite() || value <= 0.0 || value > max) defaulted += field
             return if (value.isFinite()) value.coerceIn(0.0, max) else 0.0
         }
-        val protein = macro(proposal.proteinG, 300.0, "proteinG")
-        val carb = macro(proposal.carbG, 500.0, "carbG")
-        val fat = macro(proposal.fatG, 300.0, "fatG")
+        var protein = macro(proposal.proteinG, 300.0, "proteinG")
+        var carb = macro(proposal.carbG, 500.0, "carbG")
+        var fat = macro(proposal.fatG, 300.0, "fatG")
+        // 营养合理性兜底：含肉菜蛋白脂肪为 0、汤面按干重算等明显错误本地纠正并标待核对。
+        val sane = com.qingji.app.domain.NutritionSanity.sanitize(name, grams, kcal, protein, carb, fat)
+        val saneKcal = sane.kcal
+        if (sane.corrected) {
+            protein = sane.proteinG; carb = sane.carbG; fat = sane.fatG
+            listOf("kcal", "proteinG", "carbG", "fatG").forEach {
+                if (it !in defaulted) defaulted += it
+            }
+        }
         val meal = proposal.mealType.takeIf { it in setOf("breakfast", "lunch", "dinner", "snack") }
             ?: mealForQuestion(question) ?: "lunch"
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
             .put("mealType", meal).put("foodName", name)
-            .put("grams", grams).put("kcal", round1(kcal))
+            .put("grams", grams).put("kcal", round1(saneKcal))
             .put("proteinG", protein)
             .put("carbG", carb)
             .put("fatG", fat)
@@ -878,7 +887,7 @@ object AiActionCardGenerator {
                 actionType = "FOOD_LOG_ADD", proposalId = "",
                 title = "记录到${dateLabel(question)}$label：$name",
                 summary = buildString {
-                    append("估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
+                    append("估算 ${grams.toInt()}g · ${round1(saneKcal)} kcal，可改。")
                     if (defaulted.isNotEmpty()) {
                         append("待核对：")
                         append(defaulted.joinToString("、") { defaultedFieldLabel(it) })

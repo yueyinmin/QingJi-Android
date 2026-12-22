@@ -21,8 +21,32 @@ object AiRecognitionSanitizer {
     )
 
     fun sanitize(result: AiRecognitionResult): AiRecognitionResult {
-        if (result.items.size < 2) return result
         val notes = mutableListOf<String>()
+        // 营养合理性兜底对每条都做（单条也做）：含肉菜蛋白脂肪为 0、密度不可能等。
+        val sanityItems = result.items.map { item ->
+            if (item.nutritionSource.equals("label", true)) item else {
+                val fixed = com.qingji.app.domain.NutritionSanity.sanitize(
+                    item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG
+                )
+                if (!fixed.corrected) item else {
+                    notes.add("「${item.name}」营养数值不合理，已按常见密度修正，请核对")
+                    item.copy(
+                        kcal = fixed.kcal, proteinG = fixed.proteinG,
+                        carbG = fixed.carbG, fatG = fixed.fatG,
+                        confidence = minOf(item.confidence, 0.6)
+                    )
+                }
+            }
+        }
+        val base = if (sanityItems == result.items) result
+            else result.copy(items = sanityItems, totalKcal = sanityItems.sumOf { it.kcal })
+        if (base.items.size < 2) {
+            return if (notes.isEmpty()) base else base.copy(
+                advice = listOf(base.advice.trim(), "⚠ " + notes.distinct().take(2).joinToString("；"))
+                    .filter { it.isNotBlank() }.joinToString("\n")
+            )
+        }
+        val result = base
 
         val seasoningIndexes = result.items.indices.filter { i ->
             val item = result.items[i]
