@@ -80,6 +80,8 @@ class HomeDualModeTest {
         // 轻断食条 2026-12-22 改走共用胶囊组件，入口仍是 onOpenFasting
         assertTrue(cards.contains("QingJiCapsuleButton("))
         assertTrue(cards.contains("onClick = onOpenFasting"))
+        // 轻断食胶囊透明度与卡片一致，不走容器折算 alpha
+        assertTrue(cards.contains("streakBg.copy(alpha = CardWhite.alpha)"))
         // 卡片原有的热量计算没有换实现
         assertTrue(cards.contains("ExerciseCompensation.remainingWithBonus("))
         assertTrue(cards.contains("ExerciseCompensation.bonusKcal("))

@@ -357,11 +357,14 @@ internal fun TodaySummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            // 与回到今天/复盘同款胶囊组件，三态语义色保留、只统一形态
+            // 与回到今天/复盘同款胶囊组件，三态语义色保留、只统一形态；
+            // 透明度与卡片一致（2026-12-22 mulin）：三态底色原本走容器折算
+            // alpha、比卡面更透/更实一档，压在卡里像另一块材质，现直接取
+            // CardWhite.alpha，调卡片透明度时胶囊跟着同档透。
             com.qingji.app.ui.components.QingJiCapsuleButton(
                 text = "⏱ " + streakText,
                 fontSize = 10.sp,
-                backgroundColor = streakBg,
+                backgroundColor = streakBg.copy(alpha = CardWhite.alpha),
                 contentColor = streakFg,
                 onClick = onOpenFasting
             )
