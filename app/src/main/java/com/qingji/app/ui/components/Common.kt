@@ -35,6 +35,7 @@ import com.qingji.app.ui.theme.TextSecondary
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.theme.pressable
 
 /**
  * 全 App 复用的两个小零件：细进度条 + 白色卡片。
@@ -92,7 +93,7 @@ fun SectionCard(
         modifier = modifier.fillMaxWidth().then(
             if (onClick != null) {
                 Modifier.clip(RoundedCornerShape(20.dp))
-                    .com.qingji.app.ui.theme.pressable(cornerRadius = 20.dp, overlayAboveContent = true) { onClick() }
+                    .pressable(cornerRadius = 20.dp, overlayAboveContent = true) { onClick() }
             } else Modifier
         ),
         // 全 App 统一卡片圆角（图标规范 18~22dp，取 20）
