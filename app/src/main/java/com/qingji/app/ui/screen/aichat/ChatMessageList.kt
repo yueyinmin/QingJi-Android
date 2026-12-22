@@ -60,6 +60,9 @@ fun ChatMessageList(
     /** A+C 合卡：多菜勾选后批量确认（选中逐条入账、未选逐条忽略）。 */
     onConfirmFoodLogGroup: (List<Pair<String, String>>, List<String>) -> Unit = { _, _ -> },
     onIgnoreFoodLogGroup: (List<String>) -> Unit = {},
+    foodProgressByDate: Map<String, com.qingji.app.ui.viewmodel.FoodDayProgress> = emptyMap(),
+    onUndoFoodLogGroup: (List<String>) -> Unit = {},
+    onViewFoodRecords: () -> Unit = {},
     onRecordRecommendation: (String, String, List<com.qingji.app.data.ai.rich.AiFoodRecommendationItem>) -> Unit = { _, _, _ -> },
     /** 悬浮底栏高度：列表滚到最后一条时不被底栏遮挡 */
     bottomPadding: Dp = 6.dp,
@@ -102,7 +105,14 @@ fun ChatMessageList(
                         },
                         busy = group.any { it.proposal!!.id == proposalBusyId },
                         onConfirmGroup = onConfirmFoodLogGroup,
-                        onIgnoreGroup = onIgnoreFoodLogGroup
+                        onIgnoreGroup = onIgnoreFoodLogGroup,
+                        progress = foodProgressByDate[
+                            runCatching {
+                                JSONObject(group.first().proposal!!.afterJson).optString("date")
+                            }.getOrNull()
+                        ],
+                        onUndoGroup = onUndoFoodLogGroup,
+                        onViewRecords = onViewFoodRecords
                     )
                 } else {
                 val message = group.first()

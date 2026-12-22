@@ -19,6 +19,8 @@ object ProposalStatus {
     const val STALE = "STALE"
     const val FAILED = "FAILED"
     const val EXPIRED = "EXPIRED"
+    /** 已入账后用户在卡上撤销：记录已删，提案终态不可再确认。 */
+    const val UNDONE = "UNDONE"
 }
 
 sealed class ProposalResult(val status: String) {
@@ -147,6 +149,14 @@ class ProposalManager(
         }
         cleanupProposalImage(proposal)
         return ProposalResult.Done(ProposalStatus.IGNORED)
+    }
+
+    /** 已入账提案撤销：仅 EXECUTED 可转 UNDONE（记录删除由调用方先做）。 */
+    suspend fun markUndone(proposalId: String): Boolean {
+        val proposal = displayDao.proposal(proposalId) ?: return false
+        if (proposal.status != ProposalStatus.EXECUTED) return false
+        displayDao.updateProposalStatus(proposalId, ProposalStatus.UNDONE, clock())
+        return true
     }
 
     /** 会话页恢复时加载展示状态；主库权威状态仍由 reconcile/confirm 维护。 */

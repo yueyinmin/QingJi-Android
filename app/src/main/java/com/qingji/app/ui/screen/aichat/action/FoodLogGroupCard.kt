@@ -1,11 +1,14 @@
 package com.qingji.app.ui.screen.aichat.action
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
+import com.qingji.app.ui.viewmodel.FoodDayProgress
 import org.json.JSONObject
 
 /** 合卡里的一道菜：解析好的展示字段，营养随克数编辑本地重算。 */
@@ -105,6 +109,10 @@ fun FoodLogGroupCard(
     busy: Boolean,
     onConfirmGroup: (selected: List<Pair<String, String>>, unselectedIds: List<String>) -> Unit,
     onIgnoreGroup: (List<String>) -> Unit,
+    /** 保存后同卡展开的饮食进度；null = 还没保存/没设目标，不画圆环。 */
+    progress: FoodDayProgress? = null,
+    onUndoGroup: (List<String>) -> Unit = {},
+    onViewRecords: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val groupKey = items.joinToString("|") { "${it.second.id}:${it.second.updatedAt}" }
@@ -291,10 +299,91 @@ fun FoodLogGroupCard(
             }
             Spacer(Modifier.height(10.dp))
             if (allExecuted) {
-                Text(
-                    s("✓ 已记录到") + s(MealRules.label(mealType)) + s("，可在首页查看"),
-                    fontSize = 12.sp, color = QingJiGreenDark
-                )
+                if (progress != null) {
+                    Text(
+                        s("我的饮食进度"),
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "${progress.remainingKcal}",
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                            )
+                            Text(s("剩余热量"), fontSize = 11.sp, color = TextSecondary)
+                        }
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(104.dp)) {
+                            val fraction = if (progress.goalKcal > 0)
+                                (progress.eatenKcal.toFloat() / progress.goalKcal).coerceIn(0f, 1f)
+                            else 0f
+                            Canvas(modifier = Modifier.size(104.dp)) {
+                                val stroke = 10.dp.toPx()
+                                drawArc(
+                                    color = QingJiGreenLight, startAngle = -90f, sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+                                )
+                                drawArc(
+                                    color = QingJiGreenDark, startAngle = -90f,
+                                    sweepAngle = 360f * fraction, useCenter = false,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        stroke,
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "${progress.eatenKcal}",
+                                    fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                                )
+                                Text(s("今日已摄入"), fontSize = 10.sp, color = TextSecondary)
+                                Text(
+                                    s("推荐摄入") + " ${progress.goalKcal}",
+                                    fontSize = 10.sp, color = TextSecondary
+                                )
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "${progress.exerciseKcal}",
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary
+                            )
+                            Text(s("运动消耗"), fontSize = 11.sp, color = TextSecondary)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        s("已保存到今日记录"),
+                        fontSize = 12.sp, color = TextSecondary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        s("撤销"), fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                            .pressable { if (!busy) onUndoGroup(parsed.map { it.proposalId }) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    Text(s("｜"), fontSize = 12.sp, color = TextSecondary)
+                    Text(
+                        s("查看"), fontSize = 12.sp, color = QingJiGreenDark,
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                            .pressable { onViewRecords() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
             } else if (!anyDecidable) {
                 Text(
                     s("这张卡不再记录；想记的话重新跟管家说一句"),

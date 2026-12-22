@@ -548,6 +548,9 @@ fun AiChatScreen(
             onEditAndConfirmProposal = { id, json -> vm.editAndConfirmProposal(id, json) },
             onConfirmFoodLogGroup = { selected, unselected -> vm.confirmFoodLogGroup(selected, unselected) },
             onIgnoreFoodLogGroup = { ids -> vm.ignoreFoodLogGroup(ids) },
+            foodProgressByDate = state.foodProgressByDate,
+            onUndoFoodLogGroup = { ids -> vm.undoFoodLogGroup(ids) },
+            onViewFoodRecords = onBack,
             onRecordRecommendation = { date, meal, items ->
                 vm.queueRecommendationForRecord(date, meal, items)
             }

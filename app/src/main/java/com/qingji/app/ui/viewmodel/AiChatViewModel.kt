@@ -533,6 +533,80 @@ class AiChatViewModel private constructor(
         viewModelScope.launch {
             val list = runCatching { manager.allProposals() }.getOrDefault(emptyList())
             _uiState.update { it.copy(proposals = list) }
+            // 已保存的饮食卡同卡展开进度：按卡上日期各算一份（与首页剩余同一口径）。
+            list.filter { it.proposalType == "FOOD_LOG_ADD" && it.status == ProposalStatus.EXECUTED }
+                .mapNotNull { runCatching { org.json.JSONObject(it.afterJson).optString("date") }.getOrNull() }
+                .filter { it.isNotBlank() }.distinct()
+                .forEach { loadFoodProgress(it) }
+        }
+    }
+
+    /** 饮食进度：已摄入/推荐预算/剩余/运动消耗；没设目标就不放，不编剩余。 */
+    private suspend fun loadFoodProgress(dateText: String) {
+        if (!usesRealStore) return
+        val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: return
+        val progress = runCatching {
+            val profile = repo.currentProfile() ?: return@runCatching null
+            val goal = profile.dailyKcalGoal.takeIf { it > 0 } ?: return@runCatching null
+            val eaten = (repo.observeDailySummary(date).first()?.totalKcal ?: 0.0).toInt()
+            val exercise = HealthRepository(getApplication())
+                .observeDailyExerciseCalories(date).first()
+            val settings = com.qingji.app.data.prefs.SettingsStore
+                .observe(getApplication()).first()
+            FoodDayProgress(
+                date = dateText,
+                eatenKcal = eaten,
+                goalKcal = goal,
+                remainingKcal = com.qingji.app.domain.ExerciseCompensation.remainingWithBonus(
+                    goalKcal = goal, eatenKcal = eaten, exerciseKcal = exercise,
+                    enabled = settings.exerciseCompensation,
+                    pct = settings.exerciseCompensationPct
+                ),
+                exerciseKcal = exercise.toInt().coerceAtLeast(0)
+            )
+        }.getOrNull() ?: return
+        _uiState.update { it.copy(foodProgressByDate = it.foodProgressByDate + (dateText to progress)) }
+    }
+
+    /**
+     * 保存后撤销整组：按日期/餐次/菜名/克数/热量匹配刚入账的记录逐条删除
+     * （同名同量多条时删最新一条），提案转已撤销终态，进度随之刷新。
+     */
+    fun undoFoodLogGroup(proposalIds: List<String>) {
+        val manager = proposalManager ?: return
+        if (proposalIds.isEmpty() || _uiState.value.proposalBusyId != null) return
+        val executed = _uiState.value.proposals
+            .filter { it.id in proposalIds && it.status == ProposalStatus.EXECUTED }
+        if (executed.isEmpty()) return
+        _uiState.update { it.copy(proposalBusyId = executed.first().id, error = null) }
+        viewModelScope.launch {
+            var undoneAny = false
+            val dates = mutableSetOf<String>()
+            for (proposal in executed) {
+                val json = runCatching { org.json.JSONObject(proposal.afterJson) }.getOrNull() ?: continue
+                val dateText = json.optString("date")
+                val date = runCatching { LocalDate.parse(dateText) }.getOrNull() ?: continue
+                dates += dateText
+                val logs = runCatching { repo.observeFoodLogs(date).first() }.getOrDefault(emptyList())
+                val match = logs.filter { log ->
+                    log.mealType == json.optString("mealType") &&
+                        log.foodName == json.optString("foodName") &&
+                        kotlin.math.abs(log.grams - json.optDouble("grams", -1.0)) < 0.6 &&
+                        kotlin.math.abs(log.kcal - json.optDouble("kcal", -1.0)) < 1.6
+                }.maxByOrNull { it.id }
+                if (match != null && repo.deleteFoodLog(match.id)) {
+                    manager.markUndone(proposal.id)
+                    undoneAny = true
+                }
+            }
+            refreshProposals()
+            dates.forEach { loadFoodProgress(it) }
+            _uiState.update {
+                it.copy(
+                    proposalBusyId = null,
+                    error = if (undoneAny) null else sNow("没找到这组记录，可能已经删过了")
+                )
+            }
         }
     }
 

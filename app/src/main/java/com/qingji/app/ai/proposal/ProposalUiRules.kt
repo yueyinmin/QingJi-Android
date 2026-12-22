@@ -16,7 +16,8 @@ object ProposalUiRules {
         ProposalStatus.IGNORED,
         ProposalStatus.STALE,
         ProposalStatus.FAILED,
-        ProposalStatus.EXPIRED -> true
+        ProposalStatus.EXPIRED,
+        ProposalStatus.UNDONE -> true
 
         else -> false
     }
@@ -30,6 +31,7 @@ object ProposalUiRules {
         ProposalStatus.STALE -> "已失效"
         ProposalStatus.FAILED -> "执行失败"
         ProposalStatus.EXPIRED -> "已过期"
+        ProposalStatus.UNDONE -> "已撤销"
         else -> "未知状态"
     }
 

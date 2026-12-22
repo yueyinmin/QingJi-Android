@@ -43,6 +43,15 @@ data class RecordDeepLink(
     val mealType: String = ""
 )
 
+/** 保存后同卡展开的饮食进度（与首页剩余同一口径：预算+运动补偿-已摄入）。 */
+data class FoodDayProgress(
+    val date: String,
+    val eatenKcal: Int,
+    val goalKcal: Int,
+    val remainingKcal: Int,
+    val exerciseKcal: Int
+)
+
 data class AiChatUiState(
     val persistedMessages: List<ChatMessageUi> = emptyList(),
     val pendingMessage: ChatMessageUi? = null,
@@ -77,6 +86,8 @@ data class AiChatUiState(
     val proposals: List<AiProposalEntity> = emptyList(),
     /** 阶段 D：正在确认/忽略的提案 id；非空时所有提案按钮禁用，防重复点击。 */
     val proposalBusyId: String? = null,
+    /** 已保存饮食卡展开进度，按日期一份；无目标时不放，不编剩余。 */
+    val foodProgressByDate: Map<String, FoodDayProgress> = emptyMap(),
     /** 阶段 D：待处理的「去记一笔」深链，由页面消费后跳文字记录页。 */
     val pendingDeepLink: RecordDeepLink? = null,
     /** 复盘入口在聊天框上方生成待发送总结入口，不再自动发送。 */
