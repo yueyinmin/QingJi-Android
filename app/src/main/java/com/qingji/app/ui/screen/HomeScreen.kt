@@ -368,19 +368,20 @@ fun HomeScreen(
                         contentDescription = s("选择日期")
                     )
                 }
-                if (state.date != today) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
+            }
+            // 回到今天放右上角与日期同行对应（2026-12-22 mulin）：
+            // 以前紧挨日期在左侧，居中人格手柄展开/名字长时直接压住它；
+            // 右上与日期、手柄三者各占一段，互不遮挡。
+            if (state.date != today) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .height(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("回到今天"),
-                        fontSize = 12.sp,
-                        color = QingJiGreenDark,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
-                            .pressable(cornerRadius = 999.dp) { vm.backToToday() }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                        onClick = { vm.backToToday() }
                     )
                 }
             }
@@ -477,17 +478,10 @@ fun HomeScreen(
                 // 复盘今日放首页今日记录旁（AI 管家入口在记一笔/底栏）。
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
-                    Text(
+                    com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s(if (state.date == today) s("✦ 复盘今日") else s("✦ 复盘当日")),
                         fontSize = 11.sp,
-                        color = QingJiGreenDark,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
-                            .pressable(cornerRadius = 999.dp) { onOpenDailyReview(state.date) }
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                        onClick = { onOpenDailyReview(state.date) }
                     )
                 }
             }

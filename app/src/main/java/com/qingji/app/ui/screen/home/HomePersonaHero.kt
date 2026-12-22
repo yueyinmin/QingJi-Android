@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,7 +36,8 @@ import com.qingji.app.ui.i18n.s
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.QingJiChevronDown
 import androidx.compose.ui.graphics.graphicsLayer
 import com.qingji.app.ui.theme.OnBackgroundTextPrimary
@@ -135,7 +137,8 @@ fun HomePersonaPullHandle(
                 scaleY = s
             }
             .clip(RoundedCornerShape(999.dp))
-            .background(CardWhite.copy(alpha = 0.72f))
+            .background(SurfaceFloating)
+            .border(1.dp, OutlineVariantColor, RoundedCornerShape(999.dp))
             .pointerInput(expanded) {
                 detectVerticalDragGestures(
                     onDragEnd = { onDragEnd(0f) },

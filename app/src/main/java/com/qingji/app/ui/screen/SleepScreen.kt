@@ -210,10 +210,12 @@ fun SleepScreen(
                     )
                 }
                 if (!isToday) {
-                    TextButton(
+                    com.qingji.app.ui.components.QingJiCapsuleButton(
+                        text = s("回到今天"),
+                        fontSize = TextSizes.Caption,
                         onClick = { vm.backToToday() },
                         modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) { Text(s("回到今天"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
     
@@ -309,10 +311,12 @@ fun SleepScreen(
                 )
             }
             if (!isToday) {
-                TextButton(
+                com.qingji.app.ui.components.QingJiCapsuleButton(
+                    text = s("回到今天"),
+                    fontSize = TextSizes.Caption,
                     onClick = { vm.backToToday() },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) { Text(s("回到今天"), fontSize = TextSizes.Caption, color = QingJiGreen) }
+                )
             }
             Spacer(Modifier.height(8.dp))
 

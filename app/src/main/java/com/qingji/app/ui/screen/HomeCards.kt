@@ -357,21 +357,14 @@ internal fun TodaySummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(streakBg)
-                    .pressable(cornerRadius = 999.dp) { onOpenFasting() }
-                    .padding(horizontal = 10.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "⏱ " + streakText,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = streakFg
-                )
-            }
+            // 与回到今天/复盘同款胶囊组件，三态语义色保留、只统一形态
+            com.qingji.app.ui.components.QingJiCapsuleButton(
+                text = "⏱ " + streakText,
+                fontSize = 10.sp,
+                backgroundColor = streakBg,
+                contentColor = streakFg,
+                onClick = onOpenFasting
+            )
         }
     } // 热量卡结束
 

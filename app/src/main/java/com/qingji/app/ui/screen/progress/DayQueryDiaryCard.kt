@@ -126,12 +126,10 @@ fun <T> DayQueryDiaryCard(
             }
         }
         if (!isToday) {
-            Text(
+            com.qingji.app.ui.components.QingJiCapsuleButton(
                 text = s("回到今天"),
-                fontSize = TextSizes.Tiny, color = QingJiGreen,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable { onBackToToday() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                fontSize = TextSizes.Tiny,
+                onClick = onBackToToday
             )
         }
         Spacer(Modifier.height(8.dp))
