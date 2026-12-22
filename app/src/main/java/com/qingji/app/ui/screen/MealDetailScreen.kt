@@ -355,15 +355,23 @@ fun MealDetailScreen(
                         color = TextSecondary
                     )
                 } else {
-                    state.logs.forEach { log ->
+                    // 同首页餐卡：同一张照片的多道菜并成一张卡、组内分隔线隔开，
+                    // 数据仍分条，逐道修改/左滑删照常。
+                    com.qingji.app.ui.components.groupConsecutiveSameImage(state.logs)
+                        .forEachIndexed { groupIndex, group ->
+                        androidx.compose.runtime.key(group.first().id) {
+                        if (groupIndex > 0) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        com.qingji.app.ui.components.MealFoodGroupCard {
+                        group.forEachIndexed { indexInGroup, log ->
+                        if (indexInGroup > 0) {
+                            com.qingji.app.ui.components.MealFoodGroupDivider(startInset = 56.dp)
+                        }
                         // 稳定组合身份（与首页一致）：无 key 时按下标复用槽位，
                         // 删掉已展开的第一条后，下一条会继承 Revealed 锚点状态，
                         // 粉色删除胶囊随收回动画残影在剩余行上（真机视频根因）。
                         androidx.compose.runtime.key(log.id) {
-                        if (log.id != state.logs.first().id) {
-                            // 行本身是内层卡，卡间只留空隙不再画分隔线（同首页餐卡）
-                            Spacer(Modifier.height(8.dp))
-                        }
                         com.qingji.app.ui.components.SwipeToRevealDelete(
                             onDelete = { pendingDeleteLog = log },
                             isRevealed = expandedFoodLogId == log.id,
@@ -383,7 +391,10 @@ fun MealDetailScreen(
                             )
                         }
                         } // key(log.id)
-                    }
+                        } // group.forEachIndexed
+                        } // MealFoodGroupCard
+                        } // key(group.first().id)
+                        } // 分组 forEachIndexed
                 }
             }
 
