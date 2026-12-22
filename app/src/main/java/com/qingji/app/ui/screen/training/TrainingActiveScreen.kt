@@ -73,6 +73,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.TrainingViewModel
+import com.qingji.app.ui.navigation.QingJiFloatingDockShell
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -508,15 +509,13 @@ fun TrainingActiveScreen(
             }
         }
 
-        // 底部固定操作条
+        // 底部固定操作条：套首页悬浮胶囊壳（左右留边、圆角、悬空），
+        // 内容（放弃/保存训练）不变；壳内含导航栏让位，按钮不贴手势区。
+        QingJiFloatingDockShell {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
-                // 实测：手势导航下，按钮贴近屏幕底边时会有一截点不到。
-                // 主动给底部导航条让位，把整排按钮抬到手势区之上。
-                .navigationBarsPadding()
-                .padding(horizontal = Dimens.ScreenPadding, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(onClick = { showDiscard = true }, modifier = Modifier.weight(1f)) {
@@ -530,6 +529,7 @@ fun TrainingActiveScreen(
             ) {
                 Text(if (saving) s("保存中…") else s("保存训练"), fontSize = TextSizes.Body)
             }
+        }
         }
     }
 

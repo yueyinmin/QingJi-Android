@@ -73,6 +73,7 @@ import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.viewmodel.RecognitionTaskViewModel
+import com.qingji.app.ui.navigation.QingJiFloatingDockShell
 import java.io.File
 
 /**
@@ -535,11 +536,10 @@ fun RecognitionTaskScreen(
         // 底部固定保存栏：滚动到哪都知道下一步，识别中禁用防误存旧结果
         if (items.isNotEmpty()) {
             val verdict = items.verdict()
+            QingJiFloatingDockShell {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CardWhite)
-                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -579,6 +579,7 @@ fun RecognitionTaskScreen(
                         modifier = Modifier.width(132.dp)
                     )
                 }
+            }
             }
         }
     }

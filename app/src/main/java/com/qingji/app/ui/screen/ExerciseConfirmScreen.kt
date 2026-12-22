@@ -56,6 +56,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.ExerciseViewModel
+import com.qingji.app.ui.navigation.QingJiFloatingDockShell
 import java.time.LocalDateTime
 
 /**
@@ -298,11 +299,11 @@ fun ExerciseConfirmScreen(
             Spacer(Modifier.height(16.dp))
         }
 
-        // ---------- 底部固定区：日期时间 + 保存 ----------
+        // ---------- 底部固定区：日期时间 + 保存（悬浮胶囊壳，内容不变） ----------
+        QingJiFloatingDockShell {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
@@ -363,6 +364,7 @@ fun ExerciseConfirmScreen(
                     color = Color.White
                 )
             }
+        }
         }
     }
 

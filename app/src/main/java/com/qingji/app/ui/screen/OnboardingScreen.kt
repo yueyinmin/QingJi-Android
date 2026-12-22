@@ -70,6 +70,7 @@ import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.viewmodel.OnboardingAnswers
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.navigation.QingJiFloatingDockShell
 
 
 /**
@@ -290,11 +291,12 @@ fun OnboardingScreen(
 
         Spacer(Modifier.height(16.dp))
 
-        // ---------- 底部按钮：固定在屏幕底端 ----------
+        // ---------- 底部按钮：悬浮胶囊壳，内容（上一步/下一步）不变 ----------
+        QingJiFloatingDockShell {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (step > STEP_WELCOME) {
@@ -336,7 +338,7 @@ fun OnboardingScreen(
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        }
     }
 }
 

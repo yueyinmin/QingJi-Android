@@ -69,6 +69,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.TrainingPlanViewModel
+import com.qingji.app.ui.navigation.QingJiFloatingDockShell
 
 /**
  * 力量动作库 / 我的收藏（2026-11-24：原「动作库」改名）。
@@ -349,11 +350,11 @@ fun ExerciseDetailScreen(
         // 都按有氧处理；不再只看 preset 前缀。两者入口文案一致，落点由 Root 分流：
         // preset → 确认页（MET/步数/公里），CARDIO action → 训练页纯有氧草稿。
         val isAerobic = com.qingji.app.domain.AerobicLibrary.isAerobic(e)
+        QingJiFloatingDockShell {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(CardWhite)
-                .padding(horizontal = Dimens.ScreenPadding, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 预设项只在内存里，收藏不能写动作库，按钮禁用并说明
@@ -380,6 +381,7 @@ fun ExerciseDetailScreen(
                     fontSize = TextSizes.Body
                 )
             }
+        }
         }
     }
 }
