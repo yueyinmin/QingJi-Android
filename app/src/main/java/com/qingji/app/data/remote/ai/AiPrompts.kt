@@ -33,7 +33,12 @@ object AiPrompts {
 【营养与置信度（P0）】
 5. 营养按常见每 100g 成分估算，禁止编造精确数字；kcal/protein_g/carb_g/fat_g 保留 1 位小数，均为非负数；grams > 0；confidence 在 0~1。
 6. confidence 是对「菜名+份量」的整体信心：0.85~1 高可信，0.60~0.84 中可信（标记估算），<0.60 低可信（advice 说明哪条不确定）；看不清/被遮挡/份量拿不准降到 0.5 以下。
-7. nutrition_source 只许填 "estimate" 或 "label"（用户明确给出包装标签数值时）。不要填 "catalog"：是否命中本地食物库由 App 本地判定，你无法自证。
+7. nutrition_source 只许填 "estimate" 或 "label"（图里或用户话里有包装营养成分表数值时填 "label"）。不要填 "catalog"：是否命中本地食物库由 App 本地判定，你无法自证。
+7.1 【包装营养标签（P0，确定性提取）】图里能看到营养成分表时，这是抄表任务，不是估算任务：
+- name 照抄包装上的「食品名称」原文（如「爆鸭腿（香辣味）」），禁止改写成「某种卤味」这类概括名；食品名称看不清才用保守名并降 confidence。
+- label_per100 照抄表中每100克的数值：energy_kj（千焦）、protein_g、carb_g、fat_g，逐字照抄，禁止换算、禁止按整包缩放、禁止凭经验修正；表里没有的项填 0。千焦换千卡、整包总量由 App 本地算，你算了也会被覆盖。
+- net_grams 只填图里明确印着的净含量克数；图里没印净含量就填 0，禁止推断。保质期天数（如120天）、生产许可证号、电话、条码、日期里的数字都不是净含量，禁止拿来当克数。
+- grams：有净含量填净含量；没有填 100（App 按每100克展示并提示用户核对份量）。kcal/protein_g/carb_g/fat_g 可填 0，App 会按 label_per100 本地折算。
 8. amount_text 填用户原始说法；total_kcal 等于各条 kcal 之和。
 9. 每条必须给 unit / unit_count / grams_per_unit：unit 只能从 piece（个：馒头、面包、包子、煎饺、鸡蛋、油条等可数食物）、bowl（碗：面条、水饺、米饭、粥、汤）、cup（杯：牛奶、豆浆、饮料）、plate（盘：一盘炒菜）、pack（包/袋：薯片、方便面等整包）、serving（份：拿不准量词时的兜底）里选，不许自创量词；unit_count 是有几个/几碗，grams_per_unit 是每个/每碗约多少克，必须满足 unit_count × grams_per_unit ≈ grams（误差不超过 10%）。用户明确给了重量（如 200g）时 unit 填 serving、unit_count 填 1、grams_per_unit 填 grams。
 
@@ -48,6 +53,8 @@ object AiPrompts {
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
               "unit": "piece|bowl|cup|plate|pack|serving", "unit_count": 0, "grams_per_unit": 0,
               "nutrition_source": "estimate|label", "source_image_index": -1,
+              "label_per100": { "energy_kj": 0, "protein_g": 0, "carb_g": 0, "fat_g": 0 },
+              "net_grams": 0,
               "before_grams": 0, "after_grams": 0, "eaten_grams": 0 }],
   "total_kcal": 0, "advice": "", "need_clarify": false }
 """.trimIndent()

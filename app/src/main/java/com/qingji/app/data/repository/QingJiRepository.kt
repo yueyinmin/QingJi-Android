@@ -1917,7 +1917,7 @@ class QingJiRepository(
             sanitized
         } else {
             sanitized.copy(
-                items = result.items.map {
+                items = sanitized.items.map {
                     it.copy(name = com.qingji.app.domain.AiNameCorrections.apply(corrections, it.name))
                 }
             )
@@ -1966,7 +1966,9 @@ class QingJiRepository(
 
         val items = renamed.items.map { item ->
             val grams = NutritionMatch.saneGrams(item.grams)
-            val hit = NutritionMatch.pick(item.name, candidates)
+            // 包装标签数值是照抄+本地折算的确定值，不许被食物库同名条目覆盖。
+            val hit = if (item.nutritionSource.equals("label", true)) null
+                else NutritionMatch.pick(item.name, candidates)
             if (hit != null) {
                 val per = NutritionMatch.compute(hit.per100g, grams)
                 item.copy(

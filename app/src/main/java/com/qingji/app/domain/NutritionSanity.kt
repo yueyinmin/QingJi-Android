@@ -17,7 +17,16 @@ object NutritionSanity {
         val proteinG: Double,
         val carbG: Double,
         val fatG: Double,
-        val corrected: Boolean
+        val corrected: Boolean,
+        /** 数值超出这类食物的物理常识（如卤味每100克脂肪50g）：不擅自改数，标异常让用户核对。 */
+        val suspect: Boolean = false,
+        val suspectNote: String = ""
+    )
+
+    // 真能到高脂肪密度的食物：纯油/黄油/坚果/芝麻酱等每100克脂肪50g以上是真的。
+    private val HIGH_FAT_OK = listOf(
+        "油", "黄油", "奶油", "坚果", "花生", "核桃", "杏仁", "腰果", "芝麻", "椰子",
+        "奶酪", "芝士", "培根", "肥肉", "五花", "猪油", "牛油果", "巧克力", "酥"
     )
 
     private val MEAT = listOf(
@@ -27,7 +36,15 @@ object NutritionSanity {
     private val NOODLE_SOUP = listOf("拉面", "汤面", "牛肉面", "米线", "米粉", "河粉", "馄饨", "面条")
     private val COOKED = listOf("炒", "炖", "烧", "焖", "煮", "蒸", "卤")
 
-    fun sanitize(name: String, grams: Double, kcal: Double, proteinG: Double, carbG: Double, fatG: Double): Result {
+    /**
+     * @param labelMode 包装标签数值：照抄的数不做密度下限等「纠正」（纯油、蛋白粉
+     * 这类标签值本来就极端），只做物理上限异常标记，防模型把估算冒充标签
+     * （如卤鸭腿每100克脂肪报50g，宏量与热量同步虚高时4/4/9校验也查不出来）。
+     */
+    fun sanitize(
+        name: String, grams: Double, kcal: Double, proteinG: Double, carbG: Double, fatG: Double,
+        labelMode: Boolean = false
+    ): Result {
         if (grams <= 0 || !grams.isFinite()) {
             return Result(kcal, proteinG, carbG, fatG, corrected = false)
         }
@@ -41,6 +58,7 @@ object NutritionSanity {
         val fried = FRIED.any { name.contains(it) }
         val cooked = hasMeat || COOKED.any { name.contains(it) }
 
+        if (!labelMode) {
         // 含肉菜蛋白不可能是 0：按整菜至少 3g/100g 兜底（冬瓜炒肉丝这类以菜为主也成立）。
         if (hasMeat && p < 3.0 * per100) { p = 3.0 * per100; corrected = true }
         // 炒/炖等熟菜脂肪含烹调油：至少 2g/100g，油炸类至少 4g/100g。
@@ -69,8 +87,28 @@ object NutritionSanity {
         if (p == 0.0 && c == 0.0 && f == 0.0 && k > 0) {
             p = k * 0.20 / 4; c = k * 0.50 / 4; f = k * 0.30 / 9; corrected = true
         }
+        }
+        // 物理上限异常标记（标签与估算都查）：宏量与热量同步虚高时 4/4/9 互相
+        // 校验查不出来（如蛋白34.5+脂肪50+碳水7.2、热量617/100g 自洽但不可能
+        // 出现在卤鸭腿上），只能靠密度上限拦。真高脂食物在白名单里不误报。
+        val fatPer100 = f / per100
+        val kcalPer100 = k / per100
+        val macroPer100 = (p + c + f) / per100
+        val highFatOk = HIGH_FAT_OK.any { name.contains(it) }
+        val suspectNote = when {
+            macroPer100 > 105.0 ->
+                "「$name」三大营养素合计每100克${macroPer100.toInt()}g，超过食物本身重量"
+            fatPer100 > 45.0 && !highFatOk ->
+                "「$name」每100克脂肪${fatPer100.toInt()}g，超出这类食物常识，疑似读错标签"
+            kcalPer100 > 700.0 && !highFatOk ->
+                "「$name」每100克${kcalPer100.toInt()}千卡，超出这类食物常识，疑似读错标签"
+            else -> ""
+        }
         fun r1(v: Double) = round(max(0.0, v) * 10) / 10.0
-        val out = Result(r1(k), r1(p), r1(c), r1(f), corrected)
+        val out = Result(
+            r1(k), r1(p), r1(c), r1(f), corrected,
+            suspect = suspectNote.isNotEmpty(), suspectNote = suspectNote
+        )
         // 只有数值真的变了才算纠正，避免浮点误差误报待核对。
         val changed = abs(out.kcal - kcal) > 0.6 || abs(out.proteinG - proteinG) > 0.6 ||
             abs(out.carbG - carbG) > 0.6 || abs(out.fatG - fatG) > 0.6

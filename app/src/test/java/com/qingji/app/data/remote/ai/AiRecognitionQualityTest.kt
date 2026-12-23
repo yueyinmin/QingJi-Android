@@ -35,6 +35,31 @@ class AiRecognitionQualityTest {
     }
 
     @Test
+    fun `包装标签每百克本地折算覆盖模型总量`() {
+        // 汤老鸭爆鸭腿标签：1175千焦/蛋白34.5/脂肪12.6/碳水7.2 每100克。
+        // 模型自己算的总量故意给错，本地折算必须覆盖：1175/4.184≈280.8千卡。
+        val json = """{"meal_type":"snack","items":[{"name":"爆鸭腿（香辣味）","grams":120,"kcal":999,"protein_g":99,"carb_g":99,"fat_g":50,"confidence":0.9,"nutrition_source":"label","label_per100":{"energy_kj":1175,"protein_g":34.5,"carb_g":7.2,"fat_g":12.6},"net_grams":120}],"advice":"","need_clarify":false}"""
+        val item = AiRecognitionParser.parse(json).items[0]
+        assertEquals("label", item.nutritionSource)
+        assertEquals(120.0, item.grams, 0.01)
+        assertEquals(337.0, item.kcal, 1.0)
+        assertEquals(41.4, item.proteinG, 0.1)
+        assertEquals(15.1, item.fatG, 0.1)
+    }
+
+    @Test
+    fun `包装标签没净含量按每百克展示并提示核对`() {
+        val json = """{"meal_type":"snack","items":[{"name":"爆鸭腿（香辣味）","grams":120,"kcal":337,"protein_g":41.4,"carb_g":8.6,"fat_g":15.1,"confidence":0.9,"nutrition_source":"label","label_per100":{"energy_kj":1175,"protein_g":34.5,"carb_g":7.2,"fat_g":12.6},"net_grams":0}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        val item = result.items[0]
+        // 图上没印净含量就不编120克：按每100克，置信度压低并提示。
+        assertEquals(100.0, item.grams, 0.01)
+        assertEquals(280.8, item.kcal, 1.0)
+        assertTrue(item.confidence <= 0.5)
+        assertTrue(result.advice.contains("净含量"))
+    }
+
+    @Test
     fun `缺份量时按常见份量估算并降低置信度`() {
         val json = """{"meal_type":"lunch","items":[{"name":"鸡蛋","kcal":72,"protein_g":6,"carb_g":1,"fat_g":5,"confidence":0.9,"nutrition_source":"catalog"}],"advice":"","need_clarify":false}"""
         val result = AiRecognitionParser.parse(json)

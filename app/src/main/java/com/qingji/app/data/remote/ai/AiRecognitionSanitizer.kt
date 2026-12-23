@@ -24,11 +24,19 @@ object AiRecognitionSanitizer {
         val notes = mutableListOf<String>()
         // 营养合理性兜底对每条都做（单条也做）：含肉菜蛋白脂肪为 0、密度不可能等。
         val sanityItems = result.items.map { item ->
-            if (item.nutritionSource.equals("label", true)) item else {
-                val fixed = com.qingji.app.domain.NutritionSanity.sanitize(
-                    item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG
-                )
-                if (!fixed.corrected) item else {
+            // 标签条目以前整条豁免校验，模型把估算标成 label 时脂肪50g/100g 也能
+            // 直接过。现在标签只豁免「纠正」，物理上限异常标记照查。
+            val isLabel = item.nutritionSource.equals("label", true)
+            val fixed = com.qingji.app.domain.NutritionSanity.sanitize(
+                item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG,
+                labelMode = isLabel
+            )
+            when {
+                fixed.suspect -> {
+                    notes.add(fixed.suspectNote + "，请对照包装核对")
+                    item.copy(confidence = minOf(item.confidence, 0.3))
+                }
+                fixed.corrected -> {
                     notes.add("「${item.name}」营养数值不合理，已按常见密度修正，请核对")
                     item.copy(
                         kcal = fixed.kcal, proteinG = fixed.proteinG,
@@ -36,6 +44,7 @@ object AiRecognitionSanitizer {
                         confidence = minOf(item.confidence, 0.6)
                     )
                 }
+                else -> item
             }
         }
         val base = if (sanityItems == result.items) result

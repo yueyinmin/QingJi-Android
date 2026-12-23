@@ -76,6 +76,37 @@ object AiRecognitionParser {
             if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
             if (nutritionUnknown) confidence = minOf(confidence, 0.45)
 
+            // 包装营养标签确定性提取：模型只负责照抄每100克数值与净含量，
+            // 千焦→千卡（÷4.184）与整包折算一律本地算，覆盖模型自己算的总量。
+            // 同一张标签识别三次结果不一致，一大半是模型每次现算现编，这里掐掉。
+            val labelObj = item.optJSONObject("label_per100")
+            val labelKj = labelObj?.optDouble("energy_kj", 0.0)?.takeIf { it.isFinite() && it > 0 } ?: 0.0
+            val labelProtein = labelObj?.optDouble("protein_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            val labelCarb = labelObj?.optDouble("carb_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            val labelFat = labelObj?.optDouble("fat_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
+            val hasLabelPer100 = labelKj > 0.0 || labelProtein > 0.0 || labelCarb > 0.0 || labelFat > 0.0
+            val netGrams = item.optDouble("net_grams", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
+            var labelKcal: Double? = null
+            var labelProteinTotal: Double? = null
+            var labelCarbTotal: Double? = null
+            var labelFatTotal: Double? = null
+            var labelGrams: Double? = null
+            if (hasLabelPer100) {
+                nutritionSource = "label"
+                // 净含量图上没印就不编：按每100克展示，标待核对让用户改份量。
+                labelGrams = if (netGrams > 0.0) AiResultRules.saneGrams(netGrams) else 100.0
+                val scale = labelGrams / 100.0
+                labelKcal = if (labelKj > 0.0) labelKj / 4.184 * scale
+                    else (4 * labelProtein + 4 * labelCarb + 9 * labelFat) * scale
+                labelProteinTotal = labelProtein * scale
+                labelCarbTotal = labelCarb * scale
+                labelFatTotal = labelFat * scale
+                if (netGrams <= 0.0) {
+                    confidence = minOf(confidence, 0.5)
+                    notes.add("「$name」包装上没识别到净含量，先按每100克算，请核对实际份量")
+                }
+            }
+
             val overKcal = rawKcal.isFinite() && rawGrams > 0.0 &&
                 rawKcal / rawGrams * 100.0 > AiResultRules.MAX_KCAL_PER_100G
             if (overKcal) {
@@ -89,24 +120,25 @@ object AiRecognitionParser {
                 notes.add("「$name」重复出现，已只保留一条")
                 continue
             }
-            val fatG = AiResultRules.saneMacro(item.optDouble("fat_g", 0.0) * nutritionScale)
-            val cookingAudit = AiResultRules.auditCookingFat(name, grams, fatG)
+            val effectiveGrams = labelGrams ?: grams
+            val fatG = AiResultRules.saneMacro(labelFatTotal ?: (item.optDouble("fat_g", 0.0) * nutritionScale))
+            val cookingAudit = AiResultRules.auditCookingFat(name, effectiveGrams, fatG)
             if (!cookingAudit.ok) {
                 confidence = minOf(confidence, AiResultRules.SUSPECT_CONFIDENCE)
                 notes.add(cookingAudit.note)
             }
             val (unit, unitCount, gramsPerUnit) = PortionRules.saneUnit(
                 item.optString("unit", ""), item.optDouble("unit_count", 0.0),
-                item.optDouble("grams_per_unit", 0.0), grams
+                item.optDouble("grams_per_unit", 0.0), effectiveGrams
             )
             items.add(
                 AiFoodItem(
                     name = name,
                     amountText = item.optString("amount_text", ""),
-                    grams = grams,
-                    kcal = AiResultRules.saneKcal(rawKcal * nutritionScale, grams),
-                    proteinG = AiResultRules.saneMacro(item.optDouble("protein_g", 0.0) * nutritionScale),
-                    carbG = AiResultRules.saneMacro(item.optDouble("carb_g", 0.0) * nutritionScale),
+                    grams = effectiveGrams,
+                    kcal = AiResultRules.saneKcal(labelKcal ?: (rawKcal * nutritionScale), effectiveGrams),
+                    proteinG = AiResultRules.saneMacro(labelProteinTotal ?: (item.optDouble("protein_g", 0.0) * nutritionScale)),
+                    carbG = AiResultRules.saneMacro(labelCarbTotal ?: (item.optDouble("carb_g", 0.0) * nutritionScale)),
                     fatG = fatG,
                     confidence = confidence,
                     nutritionSource = nutritionSource,

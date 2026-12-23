@@ -710,10 +710,11 @@ class OpenAiCompatibleProvider(
     }
 
     /**
-     * 按模型代际补参数。GLM-5.3-Flash 官方推荐 temperature=1、top_p=0.95，
-     * 且思考只能开启；旧代码一律 temperature=0.1 且不带 thinking/top_p，
-     * 识图又慢又笨、测试还容易正文为空。仅图片请求套用官方参数，
-     * 文本/工具请求保持调用方温度，避免 JSON 格式被高温带偏。
+     * 按模型代际补参数。GLM-5.3-Flash 思考只能开启，识别侧用 reasoning_effort=low
+     * 压思考深度。温度不再套官方推荐的 1.0：识别是提取/估算任务不是创作，
+     * 2026-12-23 真机同一张包装营养表连识别三次、三次热量与三大营养素都不同，
+     * 高温就是主因之一。图片请求同样尊重调用方低温（识别传 0.1），
+     * top_p 收紧到 0.9，进一步降随机性。
      */
     /**
      * 按模型上限截断 max_tokens。glm-4v-flash 上限 1024，超了整请求被拒
@@ -740,13 +741,8 @@ class OpenAiCompatibleProvider(
         val isMiniMax = provider == "minimax" || "minimax.cn" in host || "minimax.io" in host ||
             tail.startsWith("minimax-")
         val isGlm53Flash = tail.startsWith("glm-5.3-flash")
-        if (isGlm53Flash && hasImage && !isSiliconFlow) {
-            put("temperature", 1.0)
-            put("top_p", 0.95)
-        } else {
-            put("temperature", temperature)
-            if (isGlm53Flash && !isSiliconFlow) put("top_p", 0.95)
-        }
+        put("temperature", temperature)
+        if (isGlm53Flash && !isSiliconFlow) put("top_p", 0.9)
         // 聊天等非识别请求不干预思考深度，保持厂商默认；
         // 仅智谱原生 GLM-5.3/5.4 显式 thinking=enabled（不发 effort，保持默认 max）。
         if (!disableThinking) {
