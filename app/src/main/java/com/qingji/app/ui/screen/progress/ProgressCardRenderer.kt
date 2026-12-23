@@ -564,13 +564,15 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                     }
                     // 固定预留两行标签：只有一项第二行留空，超过两项第二行收纳 +N；
                     // 两行总高固定，七列对齐、卡片不跳，大字版也不截断。
+                    // 绿块居中（2026-12-23 mulin）：标签列占满整列宽、每行居中，
+                    // 绿块正对上方日期中心，不随最长标签的宽度偏移。
                     Column(
-                        modifier = Modifier.height(42.dp),
+                        modifier = Modifier.fillMaxWidth().height(42.dp),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         labelRows.forEach { label ->
-                            Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
                                 if (label.isNotEmpty()) {
                                     Box(
                                         modifier = Modifier.clip(RoundedCornerShape(6.dp))
@@ -580,6 +582,7 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                                         Text(s(label.removeSuffix("训练")),
                                             fontSize = TextSizes.Tiny, color = QingJiGreen,
                                             maxLines = 1,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     }
                                 }

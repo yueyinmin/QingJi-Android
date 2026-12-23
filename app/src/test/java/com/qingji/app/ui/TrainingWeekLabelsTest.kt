@@ -141,6 +141,9 @@ class TrainingWeekLabelsTest {
         assertTrue("健康同步有氧不兜底力量、按项目名打标签",
             weekHeader.contains("hasTraining = strengthExercises.isNotEmpty()") &&
                 weekHeader.contains("HealthExerciseNames.shortLabel"))
+        assertTrue("运动日记周历绿块标签应整列宽居中、正对日期中心",
+            weekHeader.contains("Modifier.fillMaxWidth().height(42.dp)") &&
+                weekHeader.contains("Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center)"))
         val sessionRow = training.substringAfter("private fun SessionRow(")
         assertTrue("历史/当天列表应显示同一分类标签", sessionRow.contains("trainingCategoryLabels("))
     }
