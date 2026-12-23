@@ -96,7 +96,8 @@ object NutritionSanity {
         val macroPer100 = (p + c + f) / per100
         val highFatOk = HIGH_FAT_OK.any { name.contains(it) }
         val suspectNote = when {
-            macroPer100 > 105.0 ->
+            // 小份量调味料条目（几克油）每100克外推噪声大且会被并入主菜，不查宏量合计。
+            grams >= 30.0 && macroPer100 > 105.0 ->
                 "「$name」三大营养素合计每100克${macroPer100.toInt()}g，超过食物本身重量"
             fatPer100 > 45.0 && !highFatOk ->
                 "「$name」每100克脂肪${fatPer100.toInt()}g，超出这类食物常识，疑似读错标签"
