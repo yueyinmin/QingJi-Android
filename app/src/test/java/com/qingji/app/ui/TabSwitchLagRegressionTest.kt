@@ -1,0 +1,77 @@
+package com.qingji.app.ui
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 底部悬浮菜单连点卡顿真机回归（2026-12-23 mulin 录屏）：
+ * 快速点首页/进展/日记/我的，切换瞬间两页叠影，进展页减重进度
+ * 百分比在 0/2/4/5% 间跳、体重走势线重绘。
+ * 根因三处：Tab 转场总长 300ms（延迟 90 + 淡入 210 + 整页缩放）
+ * 而连点锁只有 200ms，入层没淡完就再 navigate，三页同屏半透明
+ * 整页重绘；进展页减重进度与体重曲线每次进页从 0 重播 900ms；
+ * 日记页训练/心情两层每次进页全量组合。
+ * 修复口径：转场 210ms 无整页缩放、锁与转场同长、连点只记最后
+ * 一击排队；进展入场动画进程内只播一次；日记未打开过的层不组合。
+ */
+class TabSwitchLagRegressionTest {
+
+    private fun sourceOf(relative: String): String {
+        var dir = java.io.File(System.getProperty("user.dir"))
+        repeat(6) {
+            val candidate = java.io.File(dir, relative)
+            if (candidate.exists()) return candidate.readText()
+            dir = dir.parentFile ?: throw AssertionError("找不到 $relative")
+        }
+        throw AssertionError("向上 6 层仍找不到 $relative")
+    }
+
+    @Test
+    fun tabTransitionLockMatchesDurationAndQueuesLastTap() {
+        val src = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
+        )
+        assertTrue("转场总长常量 210ms", src.contains("TAB_TRANSITION_MS = 210L"))
+        assertTrue(
+            "连点锁与转场同长，不再 200ms 提前解锁",
+            src.contains("kotlinx.coroutines.delay(TAB_TRANSITION_MS)")
+        )
+        assertFalse("旧的 200ms 提前解锁不能回来", src.contains("delay(200)"))
+        assertTrue("转场中连点记最后一击排队", src.contains("pendingTab = tab"))
+        assertTrue(
+            "入层淡入用新时长常量（enter/popEnter 两处）",
+            src.split("fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))").size - 1 >= 2
+        )
+        assertFalse("整页缩放不能回来，半透明卡片整层重绘", src.contains("scaleIn("))
+    }
+
+    @Test
+    fun progressEntryAnimationsPlayOncePerProcess() {
+        val body = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/ProgressBodyCards.kt"
+        )
+        val chart = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/ProgressChartCards.kt"
+        )
+        assertTrue("减重进度播过首帧直达", body.contains("ProgressEntryAnim.bodyPlayed"))
+        assertTrue("体重曲线播过首帧直达", chart.contains("ProgressEntryAnim.chartPlayed"))
+        assertFalse("减重进度不再每次 900ms 从 0 长", body.contains("durationMillis = 900"))
+        assertFalse("体重曲线不再每次 900ms 重描", chart.contains("durationMillis = 900"))
+    }
+
+    @Test
+    fun diaryUnvisitedLayerNotComposed() {
+        val src = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"
+        )
+        assertTrue(
+            "训练层未打开过不组合（隐私锁/无锁两条分支）",
+            src.split("if (trainingVisited) TrainingDiaryContent(").size - 1 >= 2
+        )
+        assertTrue(
+            "心情层未打开过不组合（隐私锁/无锁两条分支）",
+            src.split("if (moodVisited) MoodDiaryContent(").size - 1 >= 2
+        )
+    }
+}

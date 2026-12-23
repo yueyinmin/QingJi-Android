@@ -125,11 +125,16 @@ internal fun WeightChart(
     LaunchedEffect(logs.size) { selectedIndex = null }
 
     // 进场时曲线从左往右「画」出来（0 → 1），跟手写一遍曲线一样
-    var chartEntered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { chartEntered = true }
+    // 曲线描绘只播一次：每次进进展页重描 900ms 是连点卡顿与线条重绘的来源，
+    // 播过后首帧整条线直接在（见 ProgressBodyCards 的 ProgressEntryAnim）。
+    var chartEntered by remember { mutableStateOf(ProgressEntryAnim.chartPlayed) }
+    LaunchedEffect(Unit) {
+        chartEntered = true
+        ProgressEntryAnim.chartPlayed = true
+    }
     val reveal by animateFloatAsState(
         targetValue = if (chartEntered) 1f else 0f,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "chartReveal"
     )
 

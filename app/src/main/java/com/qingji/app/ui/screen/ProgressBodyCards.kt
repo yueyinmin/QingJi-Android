@@ -89,11 +89,18 @@ internal fun BodyDataCard(
     /** 点卡片进记体重页 */
     onClick: () -> Unit = {}
 ) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
+    // 入场生长只播一次（2026-12-23 mulin 录屏）：切 Tab 时页面重建，
+    // 旧写法每次进进展页都从 0% 用 900ms 重新长一遍，连点时百分比在
+    // 0/2/4/5% 间跳、还和页面转场叠着重绘。进程内播过就首帧直达，
+    // 之后数据真变化仍走补间（与首页 kcal 进度条首帧 snap 同口径）。
+    var entered by remember { mutableStateOf(ProgressEntryAnim.bodyPlayed) }
+    LaunchedEffect(Unit) {
+        entered = true
+        ProgressEntryAnim.bodyPlayed = true
+    }
     val animProgress by animateFloatAsState(
         targetValue = if (entered) progress else 0f,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
         label = "progressGrow"
     )
 
@@ -539,4 +546,11 @@ internal fun MeasureField(label: String, value: String, onChange: (String) -> Un
             modifier = Modifier.width(110.dp)
         )
     }
+}
+
+
+/** 进展页入场动画进程级开关：减重进度与体重曲线各只播一次，切 Tab 回来不重播。 */
+internal object ProgressEntryAnim {
+    var bodyPlayed: Boolean = false
+    var chartPlayed: Boolean = false
 }

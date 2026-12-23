@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -167,6 +168,15 @@ fun DiaryScreen(
         }
     }
     val trainingOnTop = diaryTrainingLayerOnTop(trainingTab, progress.value)
+    // 未打开过的层先不组合（2026-12-23 连点卡顿）：旧写法训练/心情两层
+    // 每次进日记页都全量组合（两套月历+统计+列表），没看的那层白付一半
+    // 组合与测量成本。首次切到哪层才组合哪层，之后常驻不 dispose，
+    // 内部状态照常保留；切层动画与层级口径不变。
+    var trainingVisited by remember { mutableStateOf(trainingTab) }
+    var moodVisited by remember { mutableStateOf(!trainingTab) }
+    LaunchedEffect(trainingTab) {
+        if (trainingTab) trainingVisited = true else moodVisited = true
+    }
 
     Column(
         modifier = modifier
@@ -279,7 +289,7 @@ fun DiaryScreen(
                     .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
             ) {
-                TrainingDiaryContent(
+                if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
@@ -305,7 +315,7 @@ fun DiaryScreen(
                     .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)
             ) {
-                MoodDiaryContent(
+                if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
                     onOpenEdit = onOpenEdit,
                     onRequestDelete = { pendingDelete = it },
@@ -373,7 +383,7 @@ fun DiaryScreen(
                     .then(if (progress.value >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) Modifier else blockGestures)
             ) {
-                TrainingDiaryContent(
+                if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
                     onStartTraining = onStartTraining,
                     onEditSession = onEditTraining,
@@ -399,7 +409,7 @@ fun DiaryScreen(
                     .then(if (progress.value <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (trainingTab) blockGestures else Modifier)
             ) {
-                MoodDiaryContent(
+                if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
                     onOpenEdit = onOpenEdit,
                     onRequestDelete = { pendingDelete = it },

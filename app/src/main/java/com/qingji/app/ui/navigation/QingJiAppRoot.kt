@@ -11,7 +11,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -125,6 +124,12 @@ import com.qingji.app.ui.theme.ScreenBackground
  * 3. 全屏子页面统一隐藏底部导航栏，返回键和左上角箭头都能回退。
  * ============================================================
  */
+/** 一级 Tab 转场总长：出层淡出 60ms，入层延迟 60ms 后淡入 150ms。连点锁与它同长。 */
+internal const val TAB_TRANSITION_MS = 210L
+internal const val TAB_EXIT_MS = 60
+internal const val TAB_ENTER_DELAY_MS = 60
+internal const val TAB_ENTER_MS = 150
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun QingJiAppRoot(
@@ -260,13 +265,22 @@ fun QingJiAppRoot(
     val tabIndex = tabList.indexOfFirst { it.route == currentRoute }
     var navDirection by remember { mutableIntStateOf(0) }   // 1=去右边, -1=去左边, 0=淡入
     var tabSwitching by remember { mutableStateOf(false) }
+    // 转场中连点的最后一击排队（2026-12-23 mulin 录屏卡顿）：旧锁 200ms 就
+    // 解锁、转场总长却 300ms，连点在入层还没淡完时再 navigate，三页同时在
+    // 组合树里半透明叠影、整页重绘，越点越卡；直接吞掉点击又像没反应。
+    // 现在锁与转场同长，转场中的点击只记最后一击，转场结束立刻执行，
+    // 中间页不逐个播转场。
+    var pendingTab by remember { mutableStateOf<QingJiTab?>(null) }
     // 注意：这里故意不看 settings.swipeNavigate。
     // 只要在一级页，就始终拦截「横向拖拽」——否则拖到卡片上会被当成点击，
     // 顺手把用餐详情之类的页面打开（实测踩到）。开关只决定「拦下来之后切不切」。
     val swipeEnabled = !showAddSheet && tabIndex >= 0 && !tabSwitching
 
     fun goToTab(tab: QingJiTab, direction: Int) {
-        if (tabSwitching) return
+        if (tabSwitching) {
+            pendingTab = tab
+            return
+        }
         // 日记页每次切入都从顶部开始（2026-12-17 mulin 录屏）：训练/心情两层
         // 滚动状态在 Root 常驻保留，切走再回来仍停在上次深滚位置，月历和
         // 「开始训练」被固定标题/胶囊遮住，视口顶部只剩被裁一半的卡片，
@@ -286,12 +300,22 @@ fun QingJiAppRoot(
             launchSingleTop = true
         }
         scope.launch {
-            // 动画 250ms，稍微多留一点再解锁，防止连点连切
-            kotlinx.coroutines.delay(200)
+            // 锁与 Tab 转场同长（出层 60ms + 入层延迟 60ms 淡入 150ms = 210ms）：
+            // 转场没播完不接受下一次 navigate，防三页同屏叠影整页重绘。
+            kotlinx.coroutines.delay(TAB_TRANSITION_MS)
             tabSwitching = false
             // V2：方向用完就归零。否则下一次系统返回 / 二级页进出时，
             // 还会拿着上一次的方向算转场，出现「方向不对」的残留问题。
             navDirection = 0
+            // 转场中连点的最后一击：和当前页不同才执行，方向按索引重算。
+            val next = pendingTab
+            pendingTab = null
+            val nowRoute = navController.currentDestination?.route
+            if (next != null && next.route != nowRoute) {
+                val from = tabList.indexOfFirst { it.route == nowRoute }
+                val to = tabList.indexOfFirst { it.route == next.route }
+                goToTab(next, if (from >= 0 && to >= 0 && to != from) (if (to > from) 1 else -1) else 0)
+            }
         }
     }
 
@@ -541,9 +565,11 @@ fun QingJiAppRoot(
                     // 一级 Tab 之间：轻微横移 10% + 淡入淡出，方向跟着手势/点击走；
                     // 其他路由（详情、弹层页）保持原来的纯淡入，不动。
                     // Tab 转场用 Material fade-through（一级目的地标准模式）：
-                    // 旧页 90ms 先淡出，新页延迟 90ms 淡入+0.97 缩放。
-                    // 不横移——页面背景透明，横移会同屏重叠撕裂；时序错开
-                    // 后两页几乎不同时可见，既有动画又不双影。
+                    // 旧页 60ms 先淡出，新页延迟 60ms 淡入 150ms，总长 210ms。
+                    // 不横移、不整页缩放——页面背景透明、卡片半透明，横移会
+                    // 同屏重叠撕裂，整页 scale 每帧都要重绘整层半透明卡片，
+                    // 是连点卡顿的一份成本（2026-12-23 录屏）；时序错开后
+                    // 两页几乎不同时可见，既有动画又不双影。
                     enterTransition = {
                         // 头像 morph 450ms 减速；内容分层淡入：旧页先淡出，
                         // 新页延迟 120ms 再淡入，两页不同时半透明叠加，防双影撕裂。
@@ -553,8 +579,7 @@ fun QingJiAppRoot(
                         ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
                         else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) fadeIn(tween(210, delayMillis = 90)) +
-                            scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
+                        ) fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                         else com.qingji.app.ui.theme.Motion.pageEnter
                     },
                     exitTransition = {
@@ -564,7 +589,7 @@ fun QingJiAppRoot(
                         ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
                         else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) fadeOut(tween(90))
+                        ) fadeOut(tween(TAB_EXIT_MS))
                         else com.qingji.app.ui.theme.Motion.pageExit
                     },
                     popEnterTransition = {
@@ -575,8 +600,7 @@ fun QingJiAppRoot(
                         ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
                         else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) fadeIn(tween(210, delayMillis = 90)) +
-                            scaleIn(tween(210, delayMillis = 90), initialScale = 0.97f)
+                        ) fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                         else com.qingji.app.ui.theme.Motion.popEnter
                     },
                     popExitTransition = {
@@ -586,7 +610,7 @@ fun QingJiAppRoot(
                         ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
                         else if (initialState.destination.route in tabRoutes &&
                             targetState.destination.route in tabRoutes
-                        ) fadeOut(tween(90))
+                        ) fadeOut(tween(TAB_EXIT_MS))
                         else com.qingji.app.ui.theme.Motion.popExit
                     }
                 ) {
