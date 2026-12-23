@@ -137,7 +137,7 @@ class TrainingWeekLabelsTest {
         assertTrue("周历不显示时间和千卡、只留标签",
             !weekHeader.contains("dayMinutes") && !weekHeader.contains("dayKcal") &&
                 !weekHeader.contains("weekMinutes") && !weekHeader.contains("weekKcal") &&
-                weekHeader.contains("Modifier.height(42.dp)"))
+                weekHeader.contains("height(42.dp)"))
         assertTrue("健康同步有氧不兜底力量、按项目名打标签",
             weekHeader.contains("hasTraining = strengthExercises.isNotEmpty()") &&
                 weekHeader.contains("HealthExerciseNames.shortLabel"))
