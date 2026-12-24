@@ -860,29 +860,52 @@ class AiChatViewModel private constructor(
             )
         }
         val structured = structuredRaw.distinctBy { it.proposalType + "|" + it.afterJson }
+        val hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank()
         val generatedList = structured.ifEmpty {
-            // 裸食物清单（「半盒西兰花加一个卤鸡腿和一个鸡爪」）一菜一卡本地兜底，
-            // 模型只在正文声称生成了卡、没给结构化 proposals 时也不能无卡。
-            com.qingji.app.domain.ai.AiActionCardGenerator.generateFoodList(
-                question, result.answer, lastAssistantAnswer()
-            ).ifEmpty {
+            // 带图优先从模型回答逐项提取菜名份量营养一菜一卡：正文认对了
+            // 「一个馒头约80g、一盒香菇炖鸡约200g、几片午餐肉约50g」，
+            // 卡就必须跟正文一致。旧顺序先切用户原话，把「今日吃了这些」
+            // 「一下 今天的饮食」当两道菜出假卡，图片提取反而排最后没轮到。
+            (if (hasImage) {
+                com.qingji.app.domain.ai.AiActionCardGenerator.generateForImageList(question, result.answer)
+            } else emptyList()).ifEmpty {
+                // 裸食物清单（「蘑菇炖豆花加三片午餐肉，还有半个纯手工大馒头」）
+                // 一菜一卡本地兜底，营养逐项取模型回答；模型只在正文声称
+                // 生成了卡、没给结构化 proposals 时也不能无卡。
+                com.qingji.app.domain.ai.AiActionCardGenerator.generateFoodList(
+                    question, result.answer, lastAssistantAnswer()
+                )
+            }.ifEmpty {
                 listOfNotNull(
                     com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
                         question, result.answer, lastAssistantAnswer(), exercises, currentMet
-                    ) ?: if (pendingImageBase64 != null || pendingImagePath.isNotBlank()) {
-                        com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
-                    } else null
+                    )
                 )
             }
         }
         if (generatedList.isEmpty()) {
-            // 正文声称已生成候选卡却一张都没落：记可导出日志，下次能定位是哪条链断的。
-            if (Regex("候选卡|确认.*写入|确认就.*记").containsMatchIn(result.answer)) {
+            // 正文声称已生成候选卡却一张都没落：记可导出日志，并明说没生成，
+            // 不让用户对着「三张候选卡」的话术找不到卡；提取不到宁可不出卡，
+            // 也不拿用户原话片段凑假卡。
+            val claimsCards = Regex("候选卡|确认.*写入|确认就.*记").containsMatchIn(result.answer)
+            val imageRecordIntent = hasImage &&
+                Regex("记|记录|吃了|饮食|餐").containsMatchIn(question)
+            if (claimsCards || imageRecordIntent) {
                 com.qingji.app.util.AppErrorLog.record(
                     "AI管家/候选卡缺失",
                     "answer claims cards but none generated: intent=${healthIntent.kind} " +
                         "actions=${healthIntent.proposedActions} proposals=${result.proposals.size} " +
-                        "hasImage=${pendingImageBase64 != null || pendingImagePath.isNotBlank()}"
+                        "hasImage=$hasImage"
+                )
+                store.appendAssistantMessage(
+                    UUID.randomUUID().toString(),
+                    conversationId,
+                    result.copy(
+                        answer = sNow("这次没能生成候选卡，我就不拿猜的菜名凑卡了。你可以再发一次，或把菜名和大概份量打字告诉我，我再生成卡片；也可以在首页记一笔里手动记录。"),
+                        conclusions = emptyList(),
+                        warnings = emptyList(),
+                        toolExecutions = emptyList()
+                    )
                 )
             }
             return

@@ -2816,6 +2816,7 @@ private val EN: Map<String, String> = mapOf(
     "已生成 " to "Generated ",
     " 张候选卡片（一菜一卡），请逐张确认后再写入。" to " candidate cards (one per dish). Confirm each before saving.",
     "已生成候选卡片，请确认后再写入。" to "Candidate card ready — confirm before saving.",
+    "这次没能生成候选卡，我就不拿猜的菜名凑卡了。你可以再发一次，或把菜名和大概份量打字告诉我，我再生成卡片；也可以在首页记一笔里手动记录。" to "I couldn't make a candidate card this time, so I won't guess dish names to fill one in. Send it again, or type the dish names with rough portions and I'll make the cards — or log it manually from Home.",
     "修改失败" to "Edit failed",
     "确认失败" to "Confirmation failed",
     "提案已失效：数据已变化，请重新分析后再确认" to "Proposal expired: data changed — re-analyze, then confirm",

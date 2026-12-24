@@ -344,6 +344,60 @@ class AiActionCardGeneratorTest {
     }
 
     @Test
+    fun imageAnswerItemizedGeneratesCardsMatchingAnswerNotQuestion() {
+        // 真机 2026-12-24：发图说「今日吃了这些，帮我记一下 今天的饮食」，
+        // 正文认对三样，合卡却把原话切成「今日吃了这些」「一下 今天的饮食」两道假菜。
+        val q = "今日吃了这些，帮我记一下 今天的饮食"
+        assertTrue(AiActionCardGenerator.foodListFromQuestion(q).isEmpty())
+        val answer = "看图认出来啦：一个馒头（咬过一口，按约80g估）、一盒香菇炖鸡（菌菇炖鸡肉，约200g）、" +
+            "还有几片午餐肉（约50g）。今天还没记过吃的呢，这三张候选卡都按估算填好了，" +
+            "可以单独改重量和餐次，确认一下就写入~一起记嘛！"
+        val cards = AiActionCardGenerator.generateForImageList(q, answer)
+        assertEquals(3, cards.size)
+        assertEquals(listOf("馒头", "香菇炖鸡", "午餐肉"),
+            cards.map { JSONObject(it.afterJson).getString("foodName") })
+        assertEquals(80.0, JSONObject(cards[0].afterJson).getDouble("grams"), 0.001)
+        assertEquals(200.0, JSONObject(cards[1].afterJson).getDouble("grams"), 0.001)
+        assertEquals(50.0, JSONObject(cards[2].afterJson).getDouble("grams"), 0.001)
+        assertTrue(cards.none { it.afterJson.contains("今日吃了这些") })
+        // 回答提取不到菜名时不出假卡。
+        assertTrue(AiActionCardGenerator.generateForImageList(q, "看起来很好吃，确认就写入。").isEmpty())
+        assertNull(AiActionCardGenerator.generateForImage(q, "看起来很好吃。"))
+    }
+
+    @Test
+    fun typedListFirstSegmentWithoutQuantityStillGeneratesCardsWithAnswerNutrition() {
+        // 真机 2026-12-24：打字报三样，正文逐项给了克数千卡宏量并声称三张卡，界面无新卡。
+        // 旧规则要求清单每段都带份量，第一段「蘑菇炖豆花」没份量整表被否。
+        val q = "蘑菇炖豆花加三片午餐肉，还有半个纯手工大馒头"
+        assertEquals(
+            listOf("蘑菇炖豆花", "午餐肉", "纯手工大馒头"),
+            AiActionCardGenerator.foodListFromQuestion(q)
+        )
+        val answer = "都识别好了：蘑菇炖豆花约200g、180千卡、蛋白12g、碳水10g、脂肪9g；" +
+            "午餐肉约45g、140千卡、蛋白6g、碳水2g、脂肪12g；" +
+            "纯手工大馒头约90g、210千卡、蛋白7g、碳水42g、脂肪1g。" +
+            "一共三张候选卡，确认一下就写入午餐。"
+        val cards = AiActionCardGenerator.generateFoodList(q, answer)
+        assertEquals(3, cards.size)
+        val first = JSONObject(cards[0].afterJson)
+        assertEquals("蘑菇炖豆花", first.getString("foodName"))
+        assertEquals(200.0, first.getDouble("grams"), 0.001)
+        assertEquals(180.0, first.getDouble("kcal"), 0.001)
+        assertEquals(12.0, first.getDouble("proteinG"), 0.001)
+        assertEquals(10.0, first.getDouble("carbG"), 0.001)
+        assertEquals(9.0, first.getDouble("fatG"), 0.001)
+        assertTrue(!first.getBoolean("needsReview"))
+        val second = JSONObject(cards[1].afterJson)
+        assertEquals(45.0, second.getDouble("grams"), 0.001)
+        assertEquals(140.0, second.getDouble("kcal"), 0.001)
+        val third = JSONObject(cards[2].afterJson)
+        assertEquals("纯手工大馒头", third.getString("foodName"))
+        assertEquals(90.0, third.getDouble("grams"), 0.001)
+        assertEquals(210.0, third.getDouble("kcal"), 0.001)
+    }
+
+    @Test
     fun mealKeywordsCoverColloquial() {
         assertEquals("breakfast", AiActionCardGenerator.mealForQuestion("早上吃了鸡蛋"))
         assertEquals("lunch", AiActionCardGenerator.mealForQuestion("中午吃了米饭"))

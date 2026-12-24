@@ -122,7 +122,12 @@ object AiActionCardGenerator {
 
     private fun isPlausibleFoodName(name: String): Boolean =
         name.length in 1..20 &&
-            !Regex("动作|运动|力量|有氧|睡眠|喝水|体重|训练|计划|库|日记|打卡|热量|卡路里|营养|记录|一条|一个|怎么").containsMatchIn(name)
+            !Regex(
+                "动作|运动|力量|有氧|睡眠|喝水|体重|训练|计划|库|日记|打卡|热量|卡路里|营养|记录|一条|一个|怎么" +
+                    // 记录意图原话片段不是菜名：真机「今日吃了这些，帮我记一下 今天的饮食」+照片，
+                    // 本地兜底曾把「今日吃了这些」「一下 今天的饮食」切成两道假菜出卡。
+                    "|饮食|这些|帮我|记一下|今日|今天|一下|吃了|喝了|候选卡|确认|写入|估算|识别|这几样|三样|几样"
+            ).containsMatchIn(name)
 
     /**
      * 有写意图但信息不足时，返回一句本地追问，避免 AI 再说“无法写入”。
@@ -759,7 +764,11 @@ object AiActionCardGenerator {
      * 本地却一张都不落，界面无卡。返回清洗后的菜名列表，认不出返回空。
      */
     fun foodListFromQuestion(question: String): List<String> {
+        // 先剥记录意图短语再切分：「今日吃了这些，帮我记一下 今天的饮食」这类
+        // 只有意图没有菜名的话，剥完剩不下菜名，绝不能把原话片段当菜名出假卡。
         val q = question.trim().trimEnd('。', '！', '!', '？', '?')
+            .replace(Regex("帮我记一下|帮我记录|记一下|记录一下|帮我记|今天的饮食|今日的饮食|吃了这些|喝了这些"), "，")
+            .trim('，', ',', ' ')
         if (q.isBlank() || isQueryQuestion(q) || isTrainingIntent(q)) return emptyList()
         if (Regex("买了|想吃|推荐|怎么做|做法|能不能吃|可以吃吗").containsMatchIn(q)) return emptyList()
         val segments = q.split(Regex("加|和|、|，|,|\\+|还有|以及"))
@@ -768,8 +777,14 @@ object AiActionCardGenerator {
         var quantitySegments = 0
         val names = segments.map { segment ->
             var s = segment
-                .replace(Regex("^(今天|中午|午餐|晚餐|早餐|加餐|夜宵|我|吃了|吃|喝了|喝|记一下|帮我记|记录)"), "")
-                .trim()
+            // 前缀可叠：「中午吃了牛肉面」要剥两层才剩菜名。
+            repeat(3) {
+                val stripped = s.replace(
+                    Regex("^(今天|今日|中午|午餐|晚餐|早餐|加餐|夜宵|我|吃了|吃|喝了|喝|记一下|帮我记|记录|还有)"), ""
+                ).trim()
+                if (stripped == s) return@repeat
+                s = stripped
+            }
             val quantity = Regex(
                 "^(半|一|二|两|三|四|五|六|七|八|九|十|\\d+(?:\\.\\d+)?)\\s*" +
                     "(盒|个|份|碗|杯|盘|包|根|块|片|只|条|瓶|罐|袋|克|g|斤|两)"
@@ -779,115 +794,84 @@ object AiActionCardGenerator {
                 s = s.removePrefix(quantity.value).trim()
             }
             s = s.replace(Regex("\\d+(?:\\.\\d+)?\\s*(克|g|kcal|千卡)$", RegexOption.IGNORE_CASE), "").trim()
-            s
+            s.trimEnd('呢', '啊', '呀')
         }
         if (names.any { !isPlausibleFoodName(it) || it.length < 2 }) return emptyList()
-        // 裸清单必须每段都带份量说法才算报菜名，避免「西兰花和鸡腿」这类闲聊被误记；
-        // 带记录动词时放宽到至少一段带份量。
-        if (!hasWriteIntent(q) && quantitySegments < segments.size) return emptyList()
+        // 裸清单至少一段带份量说法才算报菜名：「蘑菇炖豆花加三片午餐肉，还有半个
+        // 纯手工大馒头」第一段没份量，旧规则要求每段都带、整表被否，正文说三张卡
+        // 界面无卡。带记录动词时同样至少一段带份量或菜名本身明确，避免意图句误记；
+        // 「西兰花和鸡腿」这类零份量闲聊仍不算。
+        if (quantitySegments == 0 && !hasWriteIntent(question)) return emptyList()
+        if (quantitySegments == 0 && names.any { it.length > 8 }) return emptyList()
         return names.distinct()
     }
 
-    /**
-     * 裸食物清单 → 一菜一卡本地兜底。模型没给结构化 proposals 时靠它落卡，
-     * 不让正文「已生成候选卡」成为空话。营养优先取模型回答里菜名附近的数值，
-     * 取不到用默认估算并标待核对，确认才写入不变。
-     */
-    fun generateFoodList(
-        question: String,
-        answer: String,
-        contextAnswer: String = ""
-    ): List<Generated> {
-        val names = foodListFromQuestion(question)
-        if (names.size < 2) return emptyList()
-        val askedForFood = Regex("什么食物|食物名称|告诉我.*名称").containsMatchIn(contextAnswer)
-        if (!hasWriteIntent(question) && !askedForFood &&
-            names.size < 2
-        ) return emptyList()
-        val meal = mealForQuestion(question) ?: mealForQuestion(contextAnswer)
-            ?: mealForQuestion(answer) ?: "lunch"
-        val label = when (meal) {
-            "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
-        }
-        return names.map { name ->
-            val near = answer.substringAfter(name, "").take(40)
-            val kcalParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
-                .find(near)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..3000.0 }
-            val gramsParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
-                .find(near)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..2000.0 }
-            val defaulted = mutableListOf<String>()
-            if (gramsParsed == null) defaulted += "grams"
-            if (kcalParsed == null) defaulted += "kcal"
-            defaulted += listOf("proteinG", "carbG", "fatG")
-            val kcal = kcalParsed ?: 400.0
-            val grams = gramsParsed ?: 250.0
-            val after = JSONObject()
-                .put("date", dateForQuestion(question).toString())
-                .put("mealType", meal).put("foodName", name)
-                .put("grams", grams).put("kcal", round1(kcal))
-                .put("proteinG", 20.0).put("carbG", 50.0).put("fatG", 12.0)
-                .put("nutritionSource", "ESTIMATED")
-                .put("defaultedFields", JSONArray(defaulted))
-                .put("needsReview", true)
-                .toString()
-            Generated(
-                payload = AiActionCardPayload(
-                    actionType = "FOOD_LOG_ADD", proposalId = "",
-                    title = "记录到${dateLabel(question)}$label：$name",
-                    summary = buildString {
-                        append("估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
-                        append("待核对：")
-                        append(defaulted.joinToString("、") { defaultedFieldLabel(it) })
-                        append("为默认/缺失估算，确认前请核对。")
-                        if (mealForQuestion(question) == null &&
-                            mealForQuestion(contextAnswer) == null &&
-                            mealForQuestion(answer) == null
-                        ) append("没说哪一餐，先按午餐，可改。")
-                    },
-                    status = "PENDING",
-                    payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
-                ),
-                proposalType = "FOOD_LOG_ADD", targetTable = "food_log",
-                targetRecordId = "$meal:$name", afterJson = after,
-                reason = "用户报了食物清单；一菜一卡，营养为估算，写入前需用户确认。"
-            )
-        }
-    }
+    /** 模型回答里逐项给出的营养：克数/千卡/蛋白/碳水/脂肪，缺哪项哪项为 null。 */
+    internal data class AnswerNutrition(
+        val grams: Double? = null, val kcal: Double? = null,
+        val proteinG: Double? = null, val carbG: Double? = null, val fatG: Double? = null
+    )
 
     /**
-     * 图片餐食：用户发图即记录意图，不再要求问题里带餐次/吃等关键词。
-     * 从模型回答里提取菜名/克数/热量生成真实候选卡，而不是让模型在正文里假装落卡。
+     * 从模型回答里按菜名定位逐项营养。正文已结构化逐项（「蘑菇炖豆花约200g、
+     * 180千卡、蛋白12g、碳水…」）时本地解析落卡，不再全填默认 250g/400千卡/20/50/12。
+     * 只看该菜名到下一道菜名之间的片段，避免串到别道菜的数字。
      */
-    fun generateForImage(question: String, answer: String): Generated? {
-        val clean = answer.replace("\\n", "\n")
-        val name = Regex("(?:内容|菜名|食物|识别结果|这道菜)[：:]\\s*([^\\s×x（(，。；;]{2,20})")
-            .find(clean)?.groupValues?.get(1)
-            ?: Regex("「([^」]{2,20})」").find(clean)?.groupValues?.get(1)
-            ?: Regex("\\*\\*([^*]{2,20})\\*\\*").find(clean)?.groupValues?.get(1)?.trim()
-            ?: Regex("(?:识别为|这是|看起来是|图中是)([^\\s，。；;]{2,20})")
-                .find(clean)?.groupValues?.get(1)
-            ?: foodNameFromQuestion(question)
-            ?: return null
-        if (!isPlausibleFoodName(name)) return null
-        val gramsParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
-            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..2000.0 }
-        val grams = gramsParsed ?: 250.0
-        val kcalParsed = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
-            .find(clean)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 10.0..3000.0 }
-        val kcal = kcalParsed ?: 400.0
-        // P1-6：图片路默认值/硬编码宏量同样明示待核对。
+    internal fun nutritionFromAnswer(answer: String, name: String, allNames: List<String>): AnswerNutrition {
+        val start = answer.indexOf(name)
+        if (start < 0) return AnswerNutrition()
+        var end = minOf(answer.length, start + 160)
+        for (other in allNames) {
+            if (other == name) continue
+            val idx = answer.indexOf(other, start + name.length)
+            if (idx in (start + 1) until end) end = idx
+        }
+        val near = answer.substring(start, end)
+        fun num(pattern: String, range: ClosedFloatingPointRange<Double>): Double? =
+            Regex(pattern, RegexOption.IGNORE_CASE).find(near)?.groupValues?.get(1)
+                ?.toDoubleOrNull()?.takeIf { it in range }
+        // 克数：避开「蛋白12g」这类宏量后面的 g，只认约/共/重/括号里的总克数或裸克数在千卡之前。
+        val grams = num("(?:约|共|重|按)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:克|g)(?![a-zA-Z])", 10.0..2000.0)
+            ?.takeIf { g ->
+                // 若这个数恰好是蛋白/碳水/脂肪的数值（前面紧跟宏量词），不算总克数。
+                val m = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", RegexOption.IGNORE_CASE)
+                    .findAll(near).firstOrNull { it.groupValues[1].toDoubleOrNull() == g }
+                val before = if (m != null) near.substring(maxOf(0, m.range.first - 4), m.range.first) else ""
+                !Regex("蛋白|碳水|脂肪").containsMatchIn(before)
+            }
+        return AnswerNutrition(
+            grams = grams,
+            kcal = num("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", 10.0..3000.0),
+            proteinG = num("蛋白(?:质)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", 0.0..300.0),
+            carbG = num("碳水(?:化合物)?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", 0.0..500.0),
+            fatG = num("脂肪\\s*(\\d+(?:\\.\\d+)?)\\s*(?:克|g)", 0.0..300.0)
+        )
+    }
+
+    /** 一菜一卡的统一组装：营养优先用回答逐项值，缺项才默认并标待核对。 */
+    private fun buildFoodCard(
+        question: String,
+        name: String,
+        meal: String,
+        nutrition: AnswerNutrition,
+        sourceLabel: String,
+        reason: String
+    ): Generated {
         val defaulted = mutableListOf<String>()
-        if (gramsParsed == null) defaulted += "grams"
-        if (kcalParsed == null) defaulted += "kcal"
-        defaulted += listOf("proteinG", "carbG", "fatG")
-        val meal = mealForQuestion(question) ?: mealForQuestion(clean) ?: "lunch"
+        if (nutrition.grams == null) defaulted += "grams"
+        if (nutrition.kcal == null) defaulted += "kcal"
+        if (nutrition.proteinG == null) defaulted += "proteinG"
+        if (nutrition.carbG == null) defaulted += "carbG"
+        if (nutrition.fatG == null) defaulted += "fatG"
+        val grams = nutrition.grams ?: 250.0
+        val kcal = nutrition.kcal ?: 400.0
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
-            .put("mealType", meal)
-            .put("foodName", name)
-            .put("grams", grams)
-            .put("kcal", round1(kcal))
-            .put("proteinG", 20.0).put("carbG", 50.0).put("fatG", 12.0)
+            .put("mealType", meal).put("foodName", name)
+            .put("grams", grams).put("kcal", round1(kcal))
+            .put("proteinG", nutrition.proteinG ?: 20.0)
+            .put("carbG", nutrition.carbG ?: 50.0)
+            .put("fatG", nutrition.fatG ?: 12.0)
             .put("nutritionSource", "ESTIMATED")
             .put("defaultedFields", JSONArray(defaulted))
             .put("needsReview", defaulted.isNotEmpty())
@@ -900,19 +884,125 @@ object AiActionCardGenerator {
                 actionType = "FOOD_LOG_ADD", proposalId = "",
                 title = "记录到${dateLabel(question)}$label：$name",
                 summary = buildString {
-                    append("图片识别估算 ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
-                    if (gramsParsed == null) append("份量为默认 250g，待核对。")
-                    if (kcalParsed == null) append("热量为默认 400 kcal，待核对。")
-                    append("蛋白/碳水/脂肪为默认估算（20/50/12g），待核对。")
+                    append("$sourceLabel ${grams.toInt()}g · ${round1(kcal)} kcal，可改。")
+                    if (defaulted.isNotEmpty()) {
+                        append("待核对：")
+                        append(defaulted.joinToString("、") { defaultedFieldLabel(it) })
+                        append("为默认/缺失估算，确认前请核对。")
+                    }
                 },
                 status = "PENDING",
                 payloadJson = JSONObject().put("mealType", meal).put("foodName", name).toString()
             ),
             proposalType = "FOOD_LOG_ADD", targetTable = "food_log",
             targetRecordId = "$meal:$name", afterJson = after,
-            reason = "用户发图片记录餐食；营养为估算，写入前需用户确认。"
+            reason = reason
         )
     }
+
+    /**
+     * 裸食物清单 → 一菜一卡本地兜底。模型没给结构化 proposals 时靠它落卡，
+     * 不让正文「已生成候选卡」成为空话。菜名来自用户清单，营养逐项取模型回答，
+     * 取不到的字段才默认估算并标待核对，确认才写入不变。
+     */
+    fun generateFoodList(
+        question: String,
+        answer: String,
+        contextAnswer: String = ""
+    ): List<Generated> {
+        val names = foodListFromQuestion(question)
+        if (names.size < 2) return emptyList()
+        val askedForFood = Regex("什么食物|食物名称|告诉我.*名称").containsMatchIn(contextAnswer)
+        if (!hasWriteIntent(question) && !askedForFood &&
+            Regex("候选卡|确认.*写入|确认就.*记").containsMatchIn(answer).not() &&
+            names.none { answer.contains(it) }
+        ) return emptyList()
+        val meal = mealForQuestion(question) ?: mealForQuestion(contextAnswer)
+            ?: mealForQuestion(answer) ?: "lunch"
+        return names.map { name ->
+            buildFoodCard(
+                question, name, meal,
+                nutritionFromAnswer(answer, name, names),
+                sourceLabel = "估算",
+                reason = "用户报了食物清单；一菜一卡，营养为估算，写入前需用户确认。"
+            )
+        }
+    }
+
+    /**
+     * 从模型回答提取菜名清单（带图识别正文）：「一个馒头（咬过一口，按约80g估）、
+     * 一盒香菇炖鸡（菌菇炖鸡肉，约200g）、还有几片午餐肉（约50g）」这类逐项枚举，
+     * 以及「馒头约80g、香菇炖鸡约200g」和编号行。提取不到返回空，绝不拿用户原话凑。
+     */
+    internal fun foodNamesFromAnswer(answer: String): List<String> {
+        val clean = answer.replace("\\n", "\n")
+        val found = linkedSetOf<String>()
+        // 份量词 + 菜名：「一个馒头」「一盒香菇炖鸡」「几片午餐肉」「半个大馒头」
+        Regex(
+            "(?:一个|一盒|一份|一碗|一盘|一杯|一包|一只|一条|一根|几片|几块|几根|几只|几个|" +
+                "半个|半盒|半碗|半份|两片|三片|四片|\\d+\\s*(?:个|盒|份|碗|杯|盘|包|片|块|根|只|条))" +
+                "\\s*([\\u4e00-\\u9fa5A-Za-z]{2,12}?)(?=[（(，。；;、]|约|\\d|\\s|$)"
+        ).findAll(clean).forEach { m ->
+            val name = m.groupValues[1].trim()
+            if (isPlausibleFoodName(name)) found += name
+        }
+        if (found.isEmpty()) {
+            // 菜名 + 克数：「馒头约80g、香菇炖鸡约200g」
+            Regex("([\\u4e00-\\u9fa5]{2,10}?)(?:约|大概)?\\s*\\d+(?:\\.\\d+)?\\s*(?:克|g)(?![a-zA-Z])", RegexOption.IGNORE_CASE)
+                .findAll(clean).forEach { m ->
+                    val name = m.groupValues[1].trim()
+                        .replace(Regex("^(?:还有|以及|和|加|是|为)"), "")
+                    if (isPlausibleFoodName(name) && !Regex("蛋白|碳水|脂肪|热量|共|总").containsMatchIn(name)) {
+                        found += name
+                    }
+                }
+        }
+        if (found.isEmpty()) {
+            // 编号/项目行：「1. 蘑菇炖豆花 200g」「- 午餐肉：50g」
+            Regex("(?m)^\\s*(?:\\d+[.、)]|[-•·])\\s*([^\\s：:，,（(]{2,12})")
+                .findAll(clean).forEach { m ->
+                    val name = m.groupValues[1].trim()
+                    if (isPlausibleFoodName(name)) found += name
+                }
+        }
+        return found.toList()
+    }
+
+    /**
+     * 图片餐食多菜：带图时优先从模型回答逐项提取菜名/克数/营养一菜一卡。
+     * 模型没给结构化 proposals、正文认对了三样时，卡必须跟正文一致；
+     * 提取不到返回空由上层明说重试/手动，不生成假卡。
+     */
+    fun generateForImageList(question: String, answer: String): List<Generated> {
+        val clean = answer.replace("\\n", "\n")
+        var names = foodNamesFromAnswer(clean)
+        if (names.isEmpty()) {
+            val single = Regex("(?:内容|菜名|食物|识别结果|这道菜)[：:]\\s*([^\\s×x（(，。；;]{2,20})")
+                .find(clean)?.groupValues?.get(1)
+                ?: Regex("「([^」]{2,20})」").find(clean)?.groupValues?.get(1)
+                ?: Regex("\\*\\*([^*]{2,20})\\*\\*").find(clean)?.groupValues?.get(1)?.trim()
+                ?: Regex("(?:识别为|这是|看起来是|图中是)([^\\s，。；;]{2,20})")
+                    .find(clean)?.groupValues?.get(1)
+            if (single != null && isPlausibleFoodName(single)) names = listOf(single)
+        }
+        if (names.isEmpty()) return emptyList()
+        val meal = mealForQuestion(question) ?: mealForQuestion(clean) ?: "lunch"
+        return names.map { name ->
+            buildFoodCard(
+                question, name, meal,
+                nutritionFromAnswer(clean, name, names),
+                sourceLabel = "图片识别估算",
+                reason = "用户发图片记录餐食；菜名份量取自识别回答，营养为估算，写入前需用户确认。"
+            )
+        }
+    }
+
+    /**
+     * 图片餐食单卡入口（兼容旧调用）：只从模型回答提取，
+     * 不再回退到用户原话猜菜名——原话片段当菜名就是假卡。
+     */
+    fun generateForImage(question: String, answer: String): Generated? =
+        generateForImageList(question, answer).firstOrNull()
 
     /**
      * P1-6 结构化提案意图门禁：只有记录意图 / 附餐食图 / 明确报菜名时才接受
