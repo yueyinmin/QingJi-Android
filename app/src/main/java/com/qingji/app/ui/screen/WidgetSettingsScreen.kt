@@ -193,13 +193,13 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
             ) {
                 // V2 阶段5：预览与真实 Glance 同款「图标+短标签」轻量入口
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickCell(WidgetSpec.LABEL_DIET, R.drawable.ic_widget_diet, WidgetSpec.QUICK_DIET_BG, settings.widgetAlpha / 100f)
-                    QuickCell(WidgetSpec.LABEL_WEIGHT, R.drawable.ic_widget_weight, WidgetSpec.QUICK_WEIGHT_BG, settings.widgetAlpha / 100f)
+                    QuickCell(s(WidgetSpec.LABEL_DIET), R.drawable.ic_widget_diet, WidgetSpec.QUICK_DIET_BG, settings.widgetAlpha / 100f)
+                    QuickCell(s(WidgetSpec.LABEL_WEIGHT), R.drawable.ic_widget_weight, WidgetSpec.QUICK_WEIGHT_BG, settings.widgetAlpha / 100f)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickCell(WidgetSpec.LABEL_WATER, R.drawable.ic_widget_water, WidgetSpec.QUICK_WATER_BG, settings.widgetAlpha / 100f)
-                    QuickCell(WidgetSpec.LABEL_PHOTO, R.drawable.ic_widget_camera, WidgetSpec.QUICK_PHOTO_BG, settings.widgetAlpha / 100f)
+                    QuickCell(s(WidgetSpec.LABEL_WATER), R.drawable.ic_widget_water, WidgetSpec.QUICK_WATER_BG, settings.widgetAlpha / 100f)
+                    QuickCell(s(WidgetSpec.LABEL_PHOTO), R.drawable.ic_widget_camera, WidgetSpec.QUICK_PHOTO_BG, settings.widgetAlpha / 100f)
                 }
             }
 
@@ -212,9 +212,9 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 onAdd = { requestPin(context, OverviewWidgetReceiver::class.java, WidgetTarget.OVERVIEW) },
                 previewAlpha = settings.widgetAlpha / 100f
             ) {
-                Text(text = WidgetSpec.LABEL_REMAINING, fontSize = 12.sp, color = TextSecondary)
+                Text(text = s(WidgetSpec.LABEL_REMAINING), fontSize = 12.sp, color = TextSecondary)
                 Text(
-                    text = "${WidgetSpec.SAMPLE_REMAINING} ${WidgetSpec.LABEL_KCAL_UNIT}",
+                    text = "${WidgetSpec.SAMPLE_REMAINING} ${s(WidgetSpec.LABEL_KCAL_UNIT)}",
                     fontSize = WidgetSpec.REMAINING_NUMBER_SP.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary
@@ -223,17 +223,17 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                 if (settings.widgetShowMacro) {
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniBar(WidgetSpec.LABEL_PROTEIN, WidgetSpec.SAMPLE_PROTEIN, WidgetSpec.SAMPLE_PROTEIN_GOAL,
+                        MiniBar(s(WidgetSpec.LABEL_PROTEIN), WidgetSpec.SAMPLE_PROTEIN, WidgetSpec.SAMPLE_PROTEIN_GOAL,
                             WidgetSpec.MACRO_PROTEIN, Modifier.weight(1f))
-                        MiniBar(WidgetSpec.LABEL_CARB, WidgetSpec.SAMPLE_CARB, WidgetSpec.SAMPLE_CARB_GOAL,
+                        MiniBar(s(WidgetSpec.LABEL_CARB), WidgetSpec.SAMPLE_CARB, WidgetSpec.SAMPLE_CARB_GOAL,
                             WidgetSpec.MACRO_CARB, Modifier.weight(1f))
-                        MiniBar(WidgetSpec.LABEL_FAT, WidgetSpec.SAMPLE_FAT, WidgetSpec.SAMPLE_FAT_GOAL,
+                        MiniBar(s(WidgetSpec.LABEL_FAT), WidgetSpec.SAMPLE_FAT, WidgetSpec.SAMPLE_FAT_GOAL,
                             WidgetSpec.MACRO_FAT, Modifier.weight(1f))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (settings.widgetShowWater) {
-                    Text(text = "${WidgetSpec.LABEL_WATER_SHORT} ${WidgetSpec.SAMPLE_WATER} / ${WidgetSpec.DEFAULT_WATER_GOAL} ml",
+                    Text(text = "${s(WidgetSpec.LABEL_WATER_SHORT)} ${WidgetSpec.SAMPLE_WATER} / ${WidgetSpec.DEFAULT_WATER_GOAL} ml",
                         fontSize = 11.sp, color = TextSecondary)
                 }
             }
@@ -252,13 +252,13 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(text = WidgetSpec.LABEL_CURRENT_WEIGHT, fontSize = 11.sp, color = TextSecondary)
+                        Text(text = s(WidgetSpec.LABEL_CURRENT_WEIGHT), fontSize = 11.sp, color = TextSecondary)
                         Text(
                             // 阶段 3：示例值与「已隐藏」文案与真实 Glance 共用 WidgetSpec
                             text = if (settings.widgetShowWeight)
                                 com.qingji.app.domain.WeightUnit.formatWithSymbol(
                                     WidgetSpec.SAMPLE_WEIGHT.toDouble(), "kg"
-                                ) else WidgetSpec.LABEL_WEIGHT_HIDDEN,
+                                ) else s(WidgetSpec.LABEL_WEIGHT_HIDDEN),
                             fontSize = WidgetSpec.WEIGHT_NUMBER_SP.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextPrimary
@@ -266,7 +266,7 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     }
                     Spacer(Modifier.width(WidgetSpec.WEIGHT_BUTTON_GAP_DP.dp))
                     Text(
-                        text = WidgetSpec.LABEL_RECORD,
+                        text = s(WidgetSpec.LABEL_RECORD),
                         fontSize = 12.sp,
                         color = WidgetSpec.GREEN,
                         modifier = Modifier

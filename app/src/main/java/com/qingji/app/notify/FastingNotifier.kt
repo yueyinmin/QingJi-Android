@@ -1,5 +1,7 @@
 package com.qingji.app.notify
 
+import com.qingji.app.ui.i18n.sNow
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,10 +38,10 @@ object FastingNotifier {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "断食计时",
+            sNow("断食计时"),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "断食进行中的常驻计时，不响铃、不震动"
+            description = sNow("断食进行中的常驻计时，不响铃、不震动")
             setShowBadge(false)
             enableVibration(false)
             setSound(null, null)
@@ -71,8 +73,8 @@ object FastingNotifier {
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(sNow(title))
+            .setContentText(sNow(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)

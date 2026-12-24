@@ -133,7 +133,7 @@ fun FoodPreferenceScreen(
                         row.forEach { item ->
                             val selected = item in allergens
                             Text(
-                                text = item,
+                                text = s(item),
                                 fontSize = 12.sp,
                                 color = if (selected) Color.White else TextSecondary,
                                 modifier = Modifier

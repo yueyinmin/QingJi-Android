@@ -1,5 +1,7 @@
 package com.qingji.app.notify
 
+import com.qingji.app.ui.i18n.sNow
+
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -57,10 +59,10 @@ object Reminders {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "轻记提醒",
+            sNow("轻记提醒"),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "称重、断食、记饮食、喝水的到点提醒"
+            description = sNow("称重、断食、记饮食、喝水的到点提醒")
         }
         manager.createNotificationChannel(channel)
     }
@@ -250,8 +252,8 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, "qingji_reminder")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(title)
-            .setContentText(body)
+            .setContentTitle(sNow(title))
+            .setContentText(sNow(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pi)
