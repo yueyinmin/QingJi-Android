@@ -81,6 +81,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 
 /**
  * 电子木鱼（v1.5.5，工具页入口）：黑底白剪影版，mulin 2026-12-20 定版。
@@ -136,11 +138,18 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
         val prevStatus = controller?.isAppearanceLightStatusBars
         val prevNav = controller?.isAppearanceLightNavigationBars
+        val prevStatusColor = window?.statusBarColor
+        val prevNavColor = window?.navigationBarColor
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
+        // 状态栏/导航栏背景一起黑，整页沉浸不露浅色条；离页恢复。
+        window?.statusBarColor = android.graphics.Color.BLACK
+        window?.navigationBarColor = android.graphics.Color.BLACK
         onDispose {
             if (prevStatus != null) controller?.isAppearanceLightStatusBars = prevStatus
             if (prevNav != null) controller?.isAppearanceLightNavigationBars = prevNav
+            if (prevStatusColor != null) window?.statusBarColor = prevStatusColor
+            if (prevNavColor != null) window?.navigationBarColor = prevNavColor
         }
     }
 
@@ -188,20 +197,20 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = s("返回"),
                     tint = Color.White
                 )
             }
         }
         Spacer(Modifier.height(48.dp))
         Text(
-            "今日功德：${state.today}",
+            s("今日功德：") + state.today,
             color = Color.White,
             fontSize = 38.sp,
             fontWeight = FontWeight.Normal
         )
         Spacer(Modifier.height(10.dp))
-        Text("总功德：${state.total}", color = Color(0xFFA8A8A8), fontSize = 19.sp)
+        Text(s("总功德：") + state.total, color = Color(0xFFA8A8A8), fontSize = 19.sp)
 
         Box(
             modifier = Modifier
@@ -219,7 +228,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     }
                     .semantics {
                         role = Role.Button
-                        contentDescription = "敲木鱼，功德加一"
+                        contentDescription = sNow("敲木鱼，功德加一")
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -261,7 +270,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         Text(
-            "敲电子木鱼，修赛博功德，拜机械佛祖",
+            s("敲电子木鱼，修赛博功德，拜机械佛祖"),
             color = Color.White,
             fontSize = 16.sp
         )
@@ -274,10 +283,10 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     context.woodenFishDataStore.edit { it[KEY_SOUND] = !state.sound }
                 }
             }) {
-                Text(if (state.sound) "声音：开" else "声音：关", color = Color(0xFF888888))
+                Text(if (state.sound) s("声音：开") else s("声音：关"), color = Color(0xFF888888))
             }
             TextButton(onClick = { showReset = true }) {
-                Text("清零", color = Color(0xFF888888))
+                Text(s("清零"), color = Color(0xFF888888))
             }
         }
     }
@@ -286,7 +295,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         AlertDialog(
             containerColor = com.qingji.app.ui.theme.SurfaceDialog,
             onDismissRequest = { showReset = false },
-            title = { Text("功德清零？") },
+            title = { Text(s("功德清零？")) },
             confirmButton = {
                 TextButton(onClick = {
                     showReset = false
@@ -297,10 +306,10 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             prefs[KEY_DATE] = todayStr
                         }
                     }
-                }) { Text("清零") }
+                }) { Text(s("清零")) }
             },
             dismissButton = {
-                TextButton(onClick = { showReset = false }) { Text("取消") }
+                TextButton(onClick = { showReset = false }) { Text(s("取消")) }
             }
         )
     }
@@ -322,7 +331,7 @@ private fun androidx.compose.foundation.layout.BoxScope.PlusOne(id: Long) {
         else -> 1f
     }
     Text(
-        "功德 +1",
+        s("功德 +1"),
         color = Color.White.copy(alpha = alpha),
         fontSize = 26.sp,
         fontWeight = FontWeight.Bold,

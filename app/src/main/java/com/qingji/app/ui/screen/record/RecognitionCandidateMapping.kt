@@ -9,6 +9,7 @@ import com.qingji.app.data.recognition.RecognitionCandidatePayload
  */
 fun RecognitionCandidatePayload.toEditableItem(): EditableItem = EditableItem(
     name = name,
+    nameEn = nameEn,
     grams = grams,
     kcal = kcal,
     proteinG = proteinG,
@@ -46,6 +47,7 @@ fun RecognitionCandidatePayload.toEditableItem(): EditableItem = EditableItem(
 fun EditableItem.toCandidatePayload(): RecognitionCandidatePayload = RecognitionCandidatePayload(
     clientId = clientId,
     name = name,
+    nameEn = nameEn,
     grams = grams,
     kcal = kcal,
     proteinG = proteinG,

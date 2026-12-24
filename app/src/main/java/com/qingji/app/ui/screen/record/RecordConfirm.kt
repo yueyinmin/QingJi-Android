@@ -92,6 +92,8 @@ import com.qingji.app.ui.i18n.sNow
 /** 界面里一行可编辑的食物条目。所有数字都用字符串存，方便直接绑定输入框。 */
 data class EditableItem(
     val name: String,
+    /** 英文名（AI 双名）；用户改中文名时保留，落库 foodNameEn。 */
+    val nameEn: String = "",
     val grams: String,
     val kcal: String,
     val proteinG: String,
@@ -152,6 +154,7 @@ fun oneDecimal(value: Double): String = (round(value * 10) / 10.0).toString()
 fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
     EditableItem(
         name = it.name,
+        nameEn = it.nameEn,
         grams = oneDecimal(it.grams),
         kcal = oneDecimal(it.kcal),
         proteinG = oneDecimal(it.proteinG),
@@ -206,6 +209,7 @@ fun List<EditableItem>.toFoodLogs(
         date = date,
         mealType = mealType,
         foodName = it.name.trim(),
+        foodNameEn = it.nameEn.trim(),
         grams = g,
         kcal = k,
         proteinG = p,

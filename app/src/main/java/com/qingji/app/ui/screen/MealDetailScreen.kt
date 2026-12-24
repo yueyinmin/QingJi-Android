@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.data.local.entity.displayName
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
@@ -606,7 +607,7 @@ private fun FoodLogRow(
         Column(modifier = Modifier.weight(1f)) {
             // 预览 B：名字独占一行，不再被「估算 + 待核对」两个标记挤截断。
             Text(
-                text = log.foodName,
+                text = log.displayName(com.qingji.app.ui.i18n.LocalUiLang.current),
                 fontSize = 14.sp,
                 color = TextPrimary,
                 maxLines = 1,

@@ -133,6 +133,9 @@ data class FoodLog(
     val date: LocalDate,
     val mealType: String,                // breakfast / lunch / dinner / snack
     val foodName: String,
+    /** 英文名（AI 识别双名/食物库英文名）；空 = 只有中文名，英文界面回退中文。旧记录不回补。 */
+    @ColumnInfo(defaultValue = "''")
+    val foodNameEn: String = "",
     val grams: Double,
     val kcal: Double,
     val proteinG: Double = 0.0,
@@ -150,6 +153,10 @@ data class FoodLog(
     val imagePath: String? = null,       // 照片存 App 私有目录，这里只记路径
     val createdAt: Long = System.currentTimeMillis()
 )
+
+/** 展示名按界面语言选：英文界面有英文名用英文名，没有回退原名；中文界面用原名。 */
+fun FoodLog.displayName(lang: String): String =
+    if (lang == "en" && foodNameEn.isNotBlank()) foodNameEn else foodName
 
 /** 表 5：饮水记录。每喝一次加一条。 */
 @Entity(tableName = "water_log", indices = [Index("date"), Index("foodLogId")])

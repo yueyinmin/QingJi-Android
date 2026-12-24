@@ -50,8 +50,10 @@ object WeeklySummaryCalculator {
         startWeight: Double?,
         endWeight: Double?,
         exerciseCompensationEnabled: Boolean = false,
-        exerciseCompensationPct: Int = 50
+        exerciseCompensationPct: Int = 50,
+        lang: String = "zh"
     ): Summary {
+        val en = lang == "en"
         val recorded = days.filter { it.hasLog }
         val n = recorded.size
         val waterDays = if (waterGoal > 0) days.count { it.waterMl >= waterGoal } else 0
@@ -66,7 +68,7 @@ object WeeklySummaryCalculator {
                 weightChangeKg = 0.0,
                 waterDays = 0,
                 exerciseDays = 0,
-                conclusion = "再记 ${MIN_DAYS - n} 天就能生成本周小结",
+                conclusion = if (en) "Log ${MIN_DAYS - n} more day(s) to generate this week's summary" else "再记 ${MIN_DAYS - n} 天就能生成本周小结",
                 advice = ""
             )
         }
@@ -84,15 +86,19 @@ object WeeklySummaryCalculator {
         ) endWeight - startWeight else 0.0
 
         val weightText = when {
-            abs(change) < 0.05 -> "体重基本持平"
-            change < 0 -> "体重降了 ${oneDecimal(-change)}kg"
-            else -> "体重涨了 ${oneDecimal(change)}kg"
+            abs(change) < 0.05 -> if (en) "weight is about flat" else "体重基本持平"
+            change < 0 -> if (en) "weight is down ${oneDecimal(-change)}kg" else "体重降了 ${oneDecimal(-change)}kg"
+            else -> if (en) "weight is up ${oneDecimal(change)}kg" else "体重涨了 ${oneDecimal(change)}kg"
         }
-        val gapText = if (avgGap >= 0) "平均每天少 $avgGap 千卡" else "平均每天多 ${-avgGap} 千卡"
+        val gapText = if (avgGap >= 0) {
+            if (en) "averaging $avgGap kcal under budget a day" else "平均每天少 $avgGap 千卡"
+        } else {
+            if (en) "averaging ${-avgGap} kcal over budget a day" else "平均每天多 ${-avgGap} 千卡"
+        }
         val advice = when {
-            avgGap >= 300 -> "节奏比较稳，保持现在的记录习惯就好。"
-            avgGap >= 0 -> "缺口不大，可以按自己的节奏慢慢来。"
-            else -> "这周摄入略高于预算，先把每餐记全更容易看出原因。"
+            avgGap >= 300 -> if (en) "Steady pace — keep up the current logging habit." else "节奏比较稳，保持现在的记录习惯就好。"
+            avgGap >= 0 -> if (en) "The gap is small; go at your own pace." else "缺口不大，可以按自己的节奏慢慢来。"
+            else -> if (en) "Intake ran a bit over budget this week; logging every meal makes the reason easier to see." else "这周摄入略高于预算，先把每餐记全更容易看出原因。"
         }
         return Summary(
             ready = true,
@@ -102,7 +108,7 @@ object WeeklySummaryCalculator {
             weightChangeKg = change,
             waterDays = waterDays,
             exerciseDays = exerciseDays,
-            conclusion = "这周记了 $n 天，$gapText，$weightText",
+            conclusion = if (en) "Logged $n day(s) this week, $gapText, $weightText" else "这周记了 $n 天，$gapText，$weightText",
             advice = advice
         )
     }

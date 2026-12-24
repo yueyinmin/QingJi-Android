@@ -14,6 +14,8 @@ import kotlin.coroutines.cancellation.CancellationException
 /** AI 返回的一个食物条目（保留旧包名，兼容现有界面与备份代码）。 */
 data class AiFoodItem(
     val name: String,
+    /** 英文名（模型双名输出）；缺失为空，展示回退中文名。 */
+    val nameEn: String = "",
     val amountText: String,
     val grams: Double,
     val kcal: Double,

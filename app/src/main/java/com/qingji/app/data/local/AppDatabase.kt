@@ -263,7 +263,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 33
+        const val SCHEMA_VERSION = 34
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -602,7 +602,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_29_30,
                 MIGRATION_30_31,
                 MIGRATION_31_32,
-                MIGRATION_32_33
+                MIGRATION_32_33,
+                MIGRATION_33_34
             )
         }
 
@@ -1361,6 +1362,15 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE `ai_config` ADD COLUMN `speechModel` TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        /** 33 → 34：food_log 增加 foodNameEn（食物英文名，空=只有中文名，旧记录不回补）。 */
+        internal val MIGRATION_33_34 = object : Migration(33, 34) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `food_log` ADD COLUMN `foodNameEn` TEXT NOT NULL DEFAULT ''"
                 )
             }
         }

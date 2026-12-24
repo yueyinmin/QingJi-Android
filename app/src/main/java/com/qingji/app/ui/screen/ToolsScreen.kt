@@ -65,10 +65,10 @@ fun ToolsScreen(
             )
             GroupDivider()
             SettingsRow(
-                title = "电子木鱼",
+                title = s("电子木鱼"),
                 icon = Icons.Outlined.FavoriteBorder,
                 tone = IconTones.Gray,
-                subtitle = "敲一下，功德加一",
+                subtitle = s("敲一下，功德加一"),
                 onClick = onOpenWoodenFish
             )
             GroupDivider()

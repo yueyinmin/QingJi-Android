@@ -134,6 +134,7 @@ object AiRecognitionParser {
             items.add(
                 AiFoodItem(
                     name = name,
+                    nameEn = item.optString("name_en", "").trim(),
                     amountText = item.optString("amount_text", ""),
                     grams = effectiveGrams,
                     kcal = AiResultRules.saneKcal(labelKcal ?: (rawKcal * nutritionScale), effectiveGrams),

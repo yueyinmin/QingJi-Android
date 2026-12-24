@@ -172,7 +172,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             startWeight = inWeek.minByOrNull { it.date }?.weightKg,
             endWeight = inWeek.maxByOrNull { it.date }?.weightKg,
             exerciseCompensationEnabled = settings?.exerciseCompensation ?: false,
-            exerciseCompensationPct = settings?.exerciseCompensationPct ?: 50
+            exerciseCompensationPct = settings?.exerciseCompensationPct ?: 50,
+            lang = settings?.uiLanguage ?: "zh"
         )
     }.stateIn(
         viewModelScope,

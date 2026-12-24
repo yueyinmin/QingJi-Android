@@ -15,6 +15,7 @@ import org.json.JSONObject
 data class RecognitionCandidatePayload(
     val clientId: String,
     val name: String,
+    val nameEn: String = "",
     val grams: String,
     val kcal: String,
     val proteinG: String,
@@ -54,6 +55,7 @@ data class RecognitionCandidatePayload(
     fun toJson(): String = JSONObject().apply {
         put("clientId", clientId)
         put("name", name)
+        put("nameEn", nameEn)
         put("grams", grams)
         put("kcal", kcal)
         put("proteinG", proteinG)
@@ -108,6 +110,7 @@ data class RecognitionCandidatePayload(
             date = date,
             mealType = mealType,
             foodName = name.trim(),
+            foodNameEn = nameEn.trim(),
             grams = g,
             kcal = k,
             proteinG = p,
@@ -151,6 +154,7 @@ data class RecognitionCandidatePayload(
             return RecognitionCandidatePayload(
                 clientId = str("clientId"),
                 name = name,
+                nameEn = str("nameEn"),
                 grams = grams,
                 kcal = kcal,
                 proteinG = protein,

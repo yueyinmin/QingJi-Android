@@ -485,6 +485,7 @@ class BackupManager(
                         put("date", l.date.toString())
                         put("mealType", l.mealType)
                         put("foodName", l.foodName)
+                        put("foodNameEn", l.foodNameEn)
                         put("grams", l.grams)
                         put("kcal", l.kcal)
                         put("proteinG", l.proteinG)

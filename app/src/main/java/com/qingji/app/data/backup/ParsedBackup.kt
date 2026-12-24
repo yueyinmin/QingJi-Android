@@ -480,6 +480,7 @@ private fun parseFoodLog(o: JSONObject): FoodLog? {
         date = date,
         mealType = o.optString("mealType", "snack"),
         foodName = name,
+        foodNameEn = o.optString("foodNameEn", "").trim(),
         grams = o.optDouble("grams", 0.0),
         kcal = o.optDouble("kcal", 0.0),
         proteinG = o.optDouble("proteinG", 0.0),

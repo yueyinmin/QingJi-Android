@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.data.local.entity.displayName
 import com.qingji.app.data.local.entity.RecognitionReviewStatus
 import com.qingji.app.data.local.entity.RecognitionTaskEntity
 import com.qingji.app.data.local.entity.RecognitionTaskStatus
@@ -767,7 +768,7 @@ internal fun MealCard(
                     ) {
                         Text(
                             text = buildString {
-                                append(log.foodName.ifBlank { s("未命名食物") })
+                                append(log.displayName(com.qingji.app.ui.i18n.LocalUiLang.current).ifBlank { s("未命名食物") })
                                 append(" ${log.kcal.toInt()}" + s(" 千卡"))
                             },
                             fontSize = 11.sp,
@@ -883,7 +884,7 @@ internal fun MealCard(
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = log.foodName.ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(text = log.displayName(com.qingji.app.ui.i18n.LocalUiLang.current).ifBlank { s("未命名食物") }, fontSize = 14.sp, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         // 三大营养一排完整显示、份量下方；整行进详情，无方向符号。
                         com.qingji.app.ui.components.FoodMacroLines(log.grams, log.proteinG, log.carbG, log.fatG)

@@ -5,7 +5,7 @@ object AiPrompts {
 
     /** 文字与图片共用规则层，避免两套提示词行为漂移（QJ-AI-PROMPT-V2 阶段 A）。 */
     private val FOOD_COMMON_RULES = """
-【语言（最高优先级）】所有输出（name、advice）必须使用简体中文，外国菜翻成常用中文名；除非用户消息本身是英文。
+【语言（最高优先级）】name 必须使用简体中文，外国菜翻成常用中文名；advice 使用简体中文，除非用户消息本身是英文。每条食物另外给 name_en：同一食物的常用英文名（如馒头=Steamed bun、西兰花=Broccoli），包装标签 name 照抄食品名称原文、name_en 给对应译名。
 
 【份量参考】用户明确给重量时优先用用户重量；给数量时用标准份量作初始锚点；画面/描述显示明显大小差异时允许修正，不要强制固定值：
 - 米饭一碗 150g（小碗 100g，大碗 200g）；馒头 100g，油条 70g，包子 80g
@@ -49,7 +49,7 @@ object AiPrompts {
 
 输出 JSON 结构：
 { "meal_type": "breakfast|lunch|dinner|snack",
-  "items": [{ "name": "", "amount_text": "", "grams": 0, "kcal": 0,
+  "items": [{ "name": "", "name_en": "", "amount_text": "", "grams": 0, "kcal": 0,
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
               "unit": "piece|bowl|cup|plate|pack|serving", "unit_count": 0, "grams_per_unit": 0,
               "nutrition_source": "estimate|label", "source_image_index": -1,
