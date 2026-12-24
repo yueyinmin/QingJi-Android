@@ -240,7 +240,7 @@ fun ProgressScreen(
                 modifier = Modifier.weight(1f)
             )
             TextButton(onClick = onOpenWeeklyReview) {
-                Text(s("复盘本周"), fontSize = 13.sp)
+                Text(s("复盘本周"), fontSize = 13.sp, maxLines = 1, softWrap = false)
             }
             // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）
             IconButton(onClick = { showCardManager = true }) {
@@ -519,7 +519,10 @@ private fun PlanProgressRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = com.qingji.app.ui.theme.TextSecondary)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+        Text(text = label, fontSize = 13.sp, color = com.qingji.app.ui.theme.TextSecondary,
+            modifier = Modifier.weight(1f))
+        Spacer(Modifier.size(8.dp))
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary,
+            maxLines = 1, softWrap = false)
     }
 }

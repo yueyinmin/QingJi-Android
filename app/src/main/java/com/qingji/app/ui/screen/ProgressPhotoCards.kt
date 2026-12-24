@@ -80,6 +80,7 @@ internal fun ProgressPhotoContent(
                 )
             }
         }
+        Spacer(Modifier.size(8.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -89,6 +90,7 @@ internal fun ProgressPhotoContent(
                     text = s("查看全部"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
+                    maxLines = 1, softWrap = false,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Dimens.TinyCorner))
                         .background(SurfacePrimary)
@@ -101,6 +103,7 @@ internal fun ProgressPhotoContent(
                 text = s("+ 添加"),
                 fontSize = 12.sp,
                 color = Color.White,
+                maxLines = 1, softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(Dimens.TinyCorner))
                     .background(QingJiGreenDark)

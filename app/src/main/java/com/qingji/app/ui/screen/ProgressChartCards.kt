@@ -148,8 +148,11 @@ internal fun WeightChart(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = s("体重走势"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text(text = "${s("共 ")}${logs.size}${s(" 条记录")}", fontSize = 12.sp, color = TextSecondary)
+            Text(text = s("体重走势"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(text = "${s("共 ")}${logs.size}${s(" 条记录")}", fontSize = 12.sp, color = TextSecondary,
+                maxLines = 1, softWrap = false)
         }
         if (onSelectRange != null) {
             Spacer(Modifier.height(10.dp))
@@ -443,11 +446,13 @@ fun DietHeatmapCard(
 
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // 标题可缩小换行（fill=false 不硬撑宽、徽标仍贴着标题），徽标固定一行
             Text(
                 text = s("饮食 · 近 30 天"),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = TextPrimary,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(6.dp))
             // v1.4（工单 8.2）：明确标识这是「连续 30 天滚动窗口」，不是自然月历——
@@ -456,6 +461,7 @@ fun DietHeatmapCard(
                 text = s("连续 30 天滚动视图"),
                 fontSize = 10.sp,
                 color = TextSecondary,
+                maxLines = 1, softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(DividerColor.copy(alpha = 0.5f))

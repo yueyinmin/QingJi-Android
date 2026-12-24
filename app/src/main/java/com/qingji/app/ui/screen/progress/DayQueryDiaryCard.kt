@@ -104,6 +104,7 @@ fun <T> DayQueryDiaryCard(
                 fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { showDatePicker = true }
                     .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -121,7 +122,7 @@ fun <T> DayQueryDiaryCard(
                 Text(
                     text = "$dayTotalKcal ${s("千卡")}",
                     fontSize = TextSizes.Body, fontWeight = FontWeight.SemiBold,
-                    color = QingJiGreen
+                    color = QingJiGreen, maxLines = 1, softWrap = false
                 )
             }
         }

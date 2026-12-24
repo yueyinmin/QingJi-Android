@@ -72,13 +72,17 @@ internal fun WaterWeekCard(week: List<Pair<LocalDate, Int>>, goalMl: Int) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 标题占剩余宽可换行，右侧汇总固定一行不被长标题挤变形（英文标题更长）
             Text(
                 text = s("近一周饮水"),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
             )
-            Text(text = "${s("共 ")}$total ml", fontSize = TextSizes.Caption, color = TextSecondary)
+            Spacer(Modifier.width(8.dp))
+            Text(text = "${s("共 ")}$total ml", fontSize = TextSizes.Caption, color = TextSecondary,
+                maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.height(12.dp))
 
@@ -162,12 +166,15 @@ internal fun NutritionWeekCard(foodWeek: List<com.qingji.app.data.local.entity.F
                 text = s("近一周营养摄入"),
                 fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
-                color = TextPrimary
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
             )
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = "${s("共 ")}${totalKcal.toInt()} ${s("千卡")}",
                 fontSize = TextSizes.Caption,
-                color = TextSecondary
+                color = TextSecondary,
+                maxLines = 1, softWrap = false
             )
         }
         }
@@ -442,7 +449,9 @@ fun ExerciseWeekContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            // 左侧标题列占剩余宽可换行，右侧按钮固定尺寸：
+            // 以前 Column 不带 weight，英文长标题把「+ Log」挤成窄高两行。
+            Column(modifier = Modifier.weight(1f)) {
                 if (!embedded) {
                     Text(
                         text = s(ledgerSummary.label) + " " + s("运动消耗"),
@@ -480,10 +489,12 @@ fun ExerciseWeekContent(
             // 首页单卡只保留卡头一个入口，嵌入态不再给第二个「+ 记一次」；
             // 进展页独立卡保留原入口。
             if (!embedded) {
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = s("+ 记一次"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
+                    maxLines = 1, softWrap = false,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Dimens.TinyCorner))
                         .background(QingJiGreenLight)
@@ -547,17 +558,7 @@ fun ExerciseWeekContent(
                         .padding(vertical = 5.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // 线稿别名：官方类型名（步行/游泳/骑行）与预设名（快走/自由泳）
-                    // 对不上时先按别名找图，再按预设名找；都没有才走矢量图标。
-                    val assetAlias = listOf(
-                        "步行" to "exercises/legs/walking/frame-1.svg",
-                        "游泳" to "exercises/back/swimming/frame-1.svg",
-                        "骑行" to "exercises/legs/cycling/frame-1.svg",
-                        "划船" to "exercises/back/rowing/frame-1.svg",
-                        "跑步" to "exercises/legs/running/frame-1.svg"
-                    ).firstOrNull { row.title.contains(it.first) }?.second
-                    val asset = assetAlias ?: com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
-                        .firstOrNull { row.title.contains(it.key.substringBefore(" (")) }?.value
+                    val asset = exerciseAssetForName(row.title)
                     // 动作线稿是白线透明底，不染色在白卡上看不见（深蹲行图标
                     // 「消失」就是这个原因）；与动作库同口径染主题色。
                     // 图标区固定 28dp，线稿与 emoji 兜底对齐不跳。
@@ -761,4 +762,31 @@ internal fun kmText(km: Double): String {
     val raw = String.format(java.util.Locale.US, "%.1f", km)
     val trimmed = if (raw.endsWith(".0")) raw.dropLast(2) else raw
     return "$trimmed ${sNow("公里")}"
+}
+
+/**
+ * 运动名 → 现有动作线稿 asset 路径（进展页运动明细与运动日记周历缩略图共用）。
+ * 线稿别名：官方类型名（步行/游泳/骑行）与预设名（快走/自由泳）对不上时
+ * 先按别名找图，再按有氧预设名找；英文项目名同样认（Running/Walking…）。
+ * 都没有返回 null，调用方走 ExerciseIcon 通用图标，不硬凑图。
+ */
+internal fun exerciseAssetForName(name: String): String? {
+    val lower = name.lowercase()
+    val alias = listOf(
+        "步行" to "exercises/legs/walking/frame-1.svg",
+        "游泳" to "exercises/back/swimming/frame-1.svg",
+        "骑行" to "exercises/legs/cycling/frame-1.svg",
+        "划船" to "exercises/back/rowing/frame-1.svg",
+        "跑步" to "exercises/legs/running/frame-1.svg"
+    ).firstOrNull { name.contains(it.first) }?.second
+        ?: listOf(
+            "walk" to "exercises/legs/walking/frame-1.svg",
+            "swim" to "exercises/back/swimming/frame-1.svg",
+            "cycl" to "exercises/legs/cycling/frame-1.svg",
+            "biking" to "exercises/legs/cycling/frame-1.svg",
+            "row" to "exercises/back/rowing/frame-1.svg",
+            "run" to "exercises/legs/running/frame-1.svg"
+        ).firstOrNull { lower.contains(it.first) }?.second
+    return alias ?: com.qingji.app.domain.AerobicLibrary.PRESET_IMAGE.entries
+        .firstOrNull { name.contains(it.key.substringBefore(" (")) }?.value
 }

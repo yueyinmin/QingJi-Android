@@ -84,9 +84,11 @@ fun <T> DiarySectionCard(
                 fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 modifier = Modifier.weight(1f))
             if (groups.size > collapsedDays) {
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (expanded) s("收起") else s("查看全部"),
                     fontSize = TextSizes.Caption, color = QingJiGreen,
+                    maxLines = 1, softWrap = false,
                     modifier = Modifier.clickable { expanded = !expanded }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 )

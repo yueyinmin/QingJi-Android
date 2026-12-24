@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -241,8 +242,11 @@ fun StrengthCurveCard(
 
     SectionCard(modifier = modifier) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(s("力量曲线"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text(s("估算 1RM"), fontSize = 12.sp, color = TextSecondary)
+            Text(s("力量曲线"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Text(s("估算 1RM"), fontSize = 12.sp, color = TextSecondary,
+                maxLines = 1, softWrap = false)
         }
         Spacer(Modifier.height(10.dp))
         if (selected == null) {

@@ -384,7 +384,10 @@ internal fun BodyMeasureContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        // 标题列占剩余宽可换行，右侧按钮固定尺寸：
+        // 以前 Column 不带 weight，英文长标题「Measurements · Progress photos」
+        // 把「+ Log」挤成窄高两行；现在长标题自己换行、按钮一行完整。
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title ?: s("身体维度"),
                 fontSize = TextSizes.CardTitle,
@@ -398,10 +401,12 @@ internal fun BodyMeasureContent(
                 color = TextSecondary
             )
         }
+        Spacer(Modifier.width(8.dp))
         Text(
             text = s("+ 记录"),
             fontSize = 12.sp,
             color = QingJiGreenDark,
+            maxLines = 1, softWrap = false,
             modifier = Modifier
                 .clip(RoundedCornerShape(Dimens.TinyCorner))
                 .background(QingJiGreenLight)

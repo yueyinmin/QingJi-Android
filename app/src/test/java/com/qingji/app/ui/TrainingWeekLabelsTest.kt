@@ -1,7 +1,7 @@
 package com.qingji.app.ui
 
 import com.qingji.app.ui.screen.training.trainingCategoryLabels
-import com.qingji.app.ui.screen.progress.exerciseWeekLabelRows
+import com.qingji.app.ui.screen.progress.exerciseWeekOverflowCount
 import com.qingji.app.ui.screen.training.weekTrainingLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,12 +84,15 @@ class TrainingWeekLabelsTest {
     }
 
     @Test
-    fun `周历两行标签收纳`() {
-        assertEquals(listOf("", ""), exerciseWeekLabelRows(emptyList()))
-        assertEquals(listOf("步行", ""), exerciseWeekLabelRows(listOf("步行")))
-        assertEquals(listOf("腿部训练", "步行"), exerciseWeekLabelRows(listOf("腿部训练", "步行")))
-        assertEquals(listOf("背部训练", "+2"),
-            exerciseWeekLabelRows(listOf("背部训练", "胸部训练", "+1")))
+    fun `周历缩略图超过两张折叠加N`() {
+        // 每格最多两张缩略图：0/1/2 项不折叠，超过的进第二张右上角 +N 角标
+        assertEquals(0, exerciseWeekOverflowCount(0))
+        assertEquals(0, exerciseWeekOverflowCount(1))
+        assertEquals(0, exerciseWeekOverflowCount(2))
+        assertEquals(1, exerciseWeekOverflowCount(3))
+        // 分类收纳自带的折起数要一起算：2 个分类 + 折起 1 个分类 + 1 项有氧
+        // 共 4 个项目，显 2 张、角标 +2
+        assertEquals(2, exerciseWeekOverflowCount(itemCount = 3, foldedCount = 1))
     }
 
     @Test
@@ -134,16 +137,21 @@ class TrainingWeekLabelsTest {
             "周历应通过 exerciseUuid 查分类",
             weekHeader.contains("categoryByExerciseUuid[it.exerciseUuid]")
         )
-        assertTrue("周历不显示时间和千卡、只留标签",
+        assertTrue("周历不显示时间和千卡、只留动作缩略图",
             !weekHeader.contains("dayMinutes") && !weekHeader.contains("dayKcal") &&
                 !weekHeader.contains("weekMinutes") && !weekHeader.contains("weekKcal") &&
-                weekHeader.contains("height(42.dp)"))
+                weekHeader.contains("height(80.dp)"))
         assertTrue("健康同步有氧不兜底力量、按项目名打标签",
             weekHeader.contains("hasTraining = strengthExercises.isNotEmpty()") &&
                 weekHeader.contains("HealthExerciseNames.shortLabel"))
-        assertTrue("运动日记周历绿块标签应整列宽居中、正对日期中心",
-            weekHeader.contains("Modifier.fillMaxWidth().height(42.dp)") &&
-                weekHeader.contains("Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center)"))
+        assertTrue("运动日记周历缩略图应整列宽居中、正对日期中心，每格放得下两张",
+            weekHeader.contains("Modifier.fillMaxWidth().height(80.dp)") &&
+                weekHeader.contains("Modifier.fillMaxWidth().height(38.dp)") &&
+                weekHeader.contains("ExerciseWeekThumbnail(") &&
+                weekHeader.contains("exerciseWeekOverflowCount("))
+        assertTrue("周历不再画会被英文截断的文字绿块",
+            !weekHeader.contains("labelRows") &&
+                !weekHeader.contains("removeSuffix(\"训练\")"))
         val sessionRow = training.substringAfter("private fun SessionRow(")
         assertTrue("历史/当天列表应显示同一分类标签", sessionRow.contains("trainingCategoryLabels("))
     }

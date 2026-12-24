@@ -48,6 +48,7 @@ import com.qingji.app.domain.progress.ProgressCardCatalog
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.softRowClickable
@@ -62,6 +63,7 @@ import com.qingji.app.ui.screen.StrengthCurveCard
 import com.qingji.app.ui.screen.sessionDisplayTitle
 import com.qingji.app.ui.screen.sessionExerciseNames
 import com.qingji.app.ui.screen.WaterWeekCard
+import com.qingji.app.ui.screen.exerciseAssetForName
 import com.qingji.app.ui.screen.WeightChart
 import java.time.LocalDate
 
@@ -469,11 +471,14 @@ private fun ExerciseDiaryCard(
 
 /**
  * 运动日记周历卡头（2026-12-17 mulin：训练日记周视图太丑取消，周历并入运动日记）。
- * 只显示日期 + 标签，不显示时间和千卡（同日 mulin 明确）：汇总只留训练天数，
- * 每格只有星期、日期、一个标签胶囊。标签按真实项目打：力量动作按分类
- * （背部/腿部…），健康同步等有氧场次按项目名（有氧/跑步/步行…），
- * 绝不把没有力量动作的场次兜底成「力量」——旧版 hasTraining 按「当天有场次」
- * 传，健康同步有氧就被误标力量。选中日实心圆，点日期联动下方记录。
+ * 只显示日期 + 动作缩略图，不显示时间和千卡（同日 mulin 明确）：汇总只留训练天数，
+ * 每格只有星期、日期和最多两张上下排的缩略图。项目按真实记录分：力量动作按分类
+ * （背部/腿部…，取该分类当天第一个动作的线稿），健康同步等有氧场次按项目名
+ * （跑步/步行…，取有氧线稿），都没有插图时用通用运动图标，不再用会被英文
+ * 长词截断的文字绿块（Run…/Stre…）。超过两个项目只显前两张，第二张右上角
+ * 角标 +N 表示折起的项目数。绝不把没有力量动作的场次兜底成「力量」——
+ * 旧版 hasTraining 按「当天有场次」传，健康同步有氧就被误标力量。
+ * 选中日实心圆，点日期联动下方记录，点按行为不变。
  */
 @Composable
 private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActions) {
@@ -499,7 +504,7 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
             Text(
                 "${weekSessions.map { it.date }.distinct().size}" + s("天"),
                 fontSize = TextSizes.Caption, color = QingJiGreen,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false
             )
             val canNextWeek = weekDates.last() < today
             Text("›", fontSize = TextSizes.CardTitle,
@@ -524,19 +529,49 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                     // 健康同步有氧场次没有力量动作，不能变力量。
                     hasTraining = strengthExercises.isNotEmpty()
                 )
-                // 力量分类与有氧项目同一天都要露出来（两行标签，2026-12-19 mulin）：
+                // 力量分类与有氧项目同一天都要露出来（两张缩略图，2026-12-19 mulin）：
                 // 以前有力量分类就把同日步行/跑步吞掉，界面又只画第一个。
-                val cardioLabels = daySessions.flatMap { session ->
+                // 分类标签尾巴的 +N 是被分类收纳折起的分类数，单独记账，
+                // 最后和超出两张的项目数一起进第二张缩略图的 +N 角标。
+                val foldedCategoryCount = categoryLabels.lastOrNull()
+                    ?.takeIf { it.startsWith("+") }?.drop(1)?.toIntOrNull() ?: 0
+                val categoryLabelByKey =
+                    com.qingji.app.data.local.TrainingSeed.CATEGORY_LABELS.toMap()
+                val strengthThumbs = categoryLabels
+                    .filterNot { it.startsWith("+") }
+                    .map { label ->
+                        // 该分类当天第一个动作当代表图；分类查不到（兜底「力量训练」）
+                        // 就拿当天第一个力量动作，图还是真实动作线稿。
+                        val representative = strengthExercises.firstOrNull { exercise ->
+                            val category =
+                                data.categoryByExerciseUuid[exercise.exerciseUuid].orEmpty()
+                            categoryLabelByKey[category]?.plus("训练") == label
+                        } ?: strengthExercises.firstOrNull()
+                        ExerciseWeekThumb(
+                            name = representative?.exerciseNameSnapshot
+                                ?.takeIf { it.isNotBlank() } ?: label,
+                            exerciseUuid = representative?.exerciseUuid
+                        )
+                    }
+                val cardioThumbs = daySessions.flatMap { session ->
                     cardioBySession[session.uuid].orEmpty()
                 }.map { it.exerciseNameSnapshot }
                     .filter { it.isNotBlank() }
-                    .map { com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(it) }
-                val labels = (categoryLabels + cardioLabels).distinct().ifEmpty {
+                    // 同一项目一天记两次只出一张图，与旧标签 distinct 口径一致
+                    .distinctBy {
+                        com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(it)
+                    }
+                    .map { ExerciseWeekThumb(name = it) }
+                val thumbs = (strengthThumbs + cardioThumbs).ifEmpty {
                     val note = daySessions.firstOrNull { it.note.isNotBlank() }?.note
                     if (note == null) emptyList()
-                    else listOf(com.qingji.app.healthconnect.HealthExerciseNames.shortLabel(note))
+                    else listOf(ExerciseWeekThumb(name = note))
                 }
-                val labelRows = exerciseWeekLabelRows(labels)
+                val shownThumbs = thumbs.take(2)
+                val overflowCount = exerciseWeekOverflowCount(
+                    itemCount = thumbs.size,
+                    foldedCount = foldedCategoryCount
+                )
                 val selected = date == data.diaryDate
                 Column(
                     modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
@@ -562,29 +597,25 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                                 else -> TextPrimary
                             }, maxLines = 1)
                     }
-                    // 固定预留两行标签：只有一项第二行留空，超过两项第二行收纳 +N；
-                    // 两行总高固定，七列对齐、卡片不跳，大字版也不截断。
-                    // 绿块居中（2026-12-23 mulin）：标签列占满整列宽、每行居中，
-                    // 绿块正对上方日期中心，不随最长标签的宽度偏移。
+                    // 固定预留两张缩略图的位置：38dp 一张、上下排、间隔 4dp，
+                    // 总高 80dp 固定，卡片因此拉长，每格都放得下两张；
+                    // 只有一项第二张留空、没有项目两张都留空，七列对齐不跳高。
+                    // 缩略图居中正对上方日期中心，中英文都不再有文字截断。
                     Column(
-                        modifier = Modifier.fillMaxWidth().height(42.dp),
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxWidth().height(80.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        labelRows.forEach { label ->
-                            Box(Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.Center) {
-                                if (label.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier.clip(RoundedCornerShape(6.dp))
-                                            .background(QingJiGreenLight)
-                                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(s(label.removeSuffix("训练")),
-                                            fontSize = TextSizes.Tiny, color = QingJiGreen,
-                                            maxLines = 1,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    }
+                        repeat(2) { slot ->
+                            Box(
+                                Modifier.fillMaxWidth().height(38.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                shownThumbs.getOrNull(slot)?.let { thumb ->
+                                    ExerciseWeekThumbnail(
+                                        thumb = thumb,
+                                        overflowCount = if (slot == 1) overflowCount else 0
+                                    )
                                 }
                             }
                         }
@@ -596,13 +627,65 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
     }
 }
 
+/** 周历一格里的一张动作缩略图：力量动作带 exerciseUuid 查线稿，有氧按项目名查。 */
+internal data class ExerciseWeekThumb(
+    val name: String,
+    val exerciseUuid: String? = null
+)
+
 /**
- * 周历两行标签收纳：0 项两行空、1 项第二行空、2 项上下排、
- * 超过 2 项第二行显示 +N（N 为被收起的项目数，含分类标签自带的 +N）。
+ * 周历缩略图折叠数：每格最多显两张，超出的项目数加上分类收纳自带的
+ * 折起分类数，就是第二张缩略图右上角 +N 角标的 N；不超则为 0、不画角标。
  */
-internal fun exerciseWeekLabelRows(labels: List<String>): List<String> = when {
-    labels.isEmpty() -> listOf("", "")
-    labels.size == 1 -> listOf(labels[0], "")
-    labels.size == 2 -> labels
-    else -> listOf(labels[0], "+${labels.size - 1}")
+internal fun exerciseWeekOverflowCount(itemCount: Int, foldedCount: Int = 0): Int =
+    foldedCount + (itemCount - 2).coerceAtLeast(0)
+
+/**
+ * 周历动作缩略图：复用动作库线稿（[com.qingji.app.ui.screen.training.ExerciseMediaImage]
+ * 统一染色，白线稿在浅绿底上看得见）与有氧预设图；查不到插图（自建动作、
+ * 没对应素材的项目）用 [com.qingji.app.ui.components.ExerciseIcon] 通用运动图标，
+ * 不拿举重冒充、也不退回文字。overflowCount > 0 时右上角挂 +N 角标。
+ */
+@Composable
+private fun ExerciseWeekThumbnail(thumb: ExerciseWeekThumb, overflowCount: Int) {
+    val media = thumb.exerciseUuid
+        ?.let { com.qingji.app.data.training.media.ExerciseMediaMapping.forUuid(it) }
+        ?: exerciseAssetForName(thumb.name)?.let { asset ->
+            com.qingji.app.data.training.media.ExerciseMediaMapping.forEntity("", asset)
+        }
+    Box(
+        modifier = Modifier.size(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(QingJiGreenLight),
+        contentAlignment = Alignment.Center
+    ) {
+        com.qingji.app.ui.screen.training.ExerciseMediaImage(
+            media = media,
+            modifier = Modifier.size(34.dp)
+        ) {
+            Icon(
+                imageVector = com.qingji.app.ui.components.ExerciseIcon.of(thumb.name),
+                contentDescription = thumb.name,
+                tint = QingJiGreenDark,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (overflowCount > 0) {
+            Box(
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(bottomStart = 8.dp))
+                    .background(QingJiGreen)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = "+$overflowCount",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
 }
