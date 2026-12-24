@@ -151,7 +151,7 @@ fun TrainingActiveScreen(
     }
     // 草稿里的备注同步到输入框（编辑旧会话时要用）
     LaunchedEffect(draft?.sessionUuid) {
-        noteText = draft?.note.orEmpty()
+        noteText = com.qingji.app.ui.i18n.sNow(draft?.note.orEmpty())
     }
 
     // Factory 缺省不带肌群/器械/素材，这里用训练页已收集的动作库实体补全；
@@ -410,7 +410,7 @@ fun TrainingActiveScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = (if (chip.added) "✓ " else "+ ") + chip.option.name,
+                                    text = (if (chip.added) "✓ " else "+ ") + com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(chip.option.name),
                                     fontSize = TextSizes.Body,
                                     color = if (chip.added) TextSecondary else QingJiGreen,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
