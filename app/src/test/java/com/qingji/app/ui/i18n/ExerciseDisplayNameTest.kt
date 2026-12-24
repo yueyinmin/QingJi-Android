@@ -19,8 +19,8 @@ class ExerciseDisplayNameTest {
 
     @Test
     fun englishModeFallsBackToChineseWhenEnglishBlank() {
-        // 有氧预设 / 自定义动作无英文名：兜底中文，不显示空白
-        assertEquals("快走 (5 km/h)", exerciseDisplayName("快走 (5 km/h)", "", "en"))
+        // 有氧预设无英文名时查 L10n 译名；自定义动作无译名兜底中文，不显示空白
+        assertEquals("Brisk walk (5 km/h)", exerciseDisplayName("快走 (5 km/h)", "", "en"))
         assertEquals("八部金刚功", exerciseDisplayName("八部金刚功", null, "en"))
         assertEquals("自定义动作", exerciseDisplayName("自定义动作", "   ", "en"))
     }
