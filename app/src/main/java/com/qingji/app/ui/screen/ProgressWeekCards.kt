@@ -380,7 +380,7 @@ fun ExerciseWeekContent(
                 // 独立运动记录（或孤儿投影）：按原记录展示、可改可删
                 log != null && session == null -> ExerciseLedgerDetailRow(
                     date = entry.date,
-                    title = log.type,
+                    title = com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(log.type, uiLang),
                     detail = exerciseDetail(log),
                     kcal = entry.kcal,
                     log = log
@@ -663,8 +663,11 @@ internal fun sessionDisplayTitle(
         names.size <= 3 -> names.joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) }
         else -> names.take(3).joinToString(if (com.qingji.app.ui.i18n.UiLang.current == "en") ", " else "、") { exerciseSnapshotDisplayName(it, com.qingji.app.ui.i18n.UiLang.current) } + sNow(" 等") + " " + names.size + sNow(" 个动作")
     }
+    // 系统生成的场次备注（如 AI 管家预填说明）展示时按界面语言本地化；
+    // 用户自己写的备注不在译文表里，sNow 原样返回，不翻译、不改库里的数据。
     val cleanNote = com.qingji.app.healthconnect.HealthExerciseNames.displayName(note.trim())
         .takeIf { it.isNotEmpty() && it != "轻记训练" }
+        ?.let { sNow(it) }
     return when {
         cleanNote != null && namesTitle != null && cleanNote !in names ->
             "$cleanNote · $namesTitle"

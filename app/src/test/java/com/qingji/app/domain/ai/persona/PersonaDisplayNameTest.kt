@@ -16,7 +16,7 @@ class PersonaDisplayNameTest {
             "humorous" to "deepseek",
             "literary" to "kimi",
             "coach" to "Bigmodel",
-            "clingy" to "Gmini"
+            "clingy" to "gemini"
         )
         PersonaRegistry.presets.forEach { preset ->
             assertEquals(expected[preset.id], preset.displayName("en"))
@@ -33,7 +33,7 @@ class PersonaDisplayNameTest {
     @Test
     fun `snapshot and custom persona names follow language`() {
         val snapshot = PersonaSnapshot.of(PersonaRegistry.byId("clingy")!!)
-        assertEquals("Gmini", snapshot.displayName("en"))
+        assertEquals("gemini", snapshot.displayName("en"))
         assertEquals("哈基米", snapshot.displayName("zh"))
         val custom = PersonaDefinition(
             id = "custom-1", name = "小明", label = "自定义",
