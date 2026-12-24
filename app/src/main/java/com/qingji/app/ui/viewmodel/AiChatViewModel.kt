@@ -861,15 +861,32 @@ class AiChatViewModel private constructor(
         }
         val structured = structuredRaw.distinctBy { it.proposalType + "|" + it.afterJson }
         val generatedList = structured.ifEmpty {
-            listOfNotNull(
-                com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
-                    question, result.answer, lastAssistantAnswer(), exercises, currentMet
-                ) ?: if (pendingImageBase64 != null) {
-                    com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
-                } else null
-            )
+            // 裸食物清单（「半盒西兰花加一个卤鸡腿和一个鸡爪」）一菜一卡本地兜底，
+            // 模型只在正文声称生成了卡、没给结构化 proposals 时也不能无卡。
+            com.qingji.app.domain.ai.AiActionCardGenerator.generateFoodList(
+                question, result.answer, lastAssistantAnswer()
+            ).ifEmpty {
+                listOfNotNull(
+                    com.qingji.app.domain.ai.AiActionCardGenerator.generateWithExercises(
+                        question, result.answer, lastAssistantAnswer(), exercises, currentMet
+                    ) ?: if (pendingImageBase64 != null || pendingImagePath.isNotBlank()) {
+                        com.qingji.app.domain.ai.AiActionCardGenerator.generateForImage(question, result.answer)
+                    } else null
+                )
+            }
         }
-        if (generatedList.isEmpty()) return
+        if (generatedList.isEmpty()) {
+            // 正文声称已生成候选卡却一张都没落：记可导出日志，下次能定位是哪条链断的。
+            if (Regex("候选卡|确认.*写入|确认就.*记").containsMatchIn(result.answer)) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "AI管家/候选卡缺失",
+                    "answer claims cards but none generated: intent=${healthIntent.kind} " +
+                        "actions=${healthIntent.proposedActions} proposals=${result.proposals.size} " +
+                        "hasImage=${pendingImageBase64 != null || pendingImagePath.isNotBlank()}"
+                )
+            }
+            return
+        }
         // 同一场运动重复补充（如先说跑步一小时、再补配速）更新待确认的训练卡，不叠第二张重复卡。
         val singleTraining = generatedList.singleOrNull()
             ?.takeIf { it.proposalType == "TRAINING_RECORD_CREATE" }
@@ -1664,8 +1681,14 @@ class AiChatViewModel private constructor(
                 val generatedCard = com.qingji.app.domain.ai.AiActionCardGenerator.generate(
                     question, result.answer, lastAssistantAnswer()
                 )
-                val clarification = if (generatedCard == null) {
-                    com.qingji.app.domain.ai.AiActionCardGenerator.clarification(question)
+                // 带图或模型已给结构化候选时绝不本地追问覆盖回答：
+                // 图里就是食物，名称由识别给出（真机：发图+「记一下今天的饮食」
+                // 被追问「告诉我食物名称」，图等于白发）。
+                val clarification = if (generatedCard == null && result.proposals.isEmpty()) {
+                    com.qingji.app.domain.ai.AiActionCardGenerator.clarification(
+                        question,
+                        hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank()
+                    )
                 } else null
                 val finalResult = if (clarification != null) {
                     result.copy(

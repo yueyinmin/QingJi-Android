@@ -298,6 +298,52 @@ class AiActionCardGeneratorTest {
     }
 
     @Test
+    fun imageRecordIntentDoesNotAskForFoodName() {
+        // 真机：发食物照片+「记一下今天的饮食」，旧实现追问食物名称，图等于白发。
+        assertNull(
+            AiActionCardGenerator.clarification("记一下今天的饮食", hasImage = true)
+        )
+        // 无图纯文字缺名称仍追问。
+        val text = AiActionCardGenerator.clarification("记一下今天的饮食", hasImage = false)
+        assertNotNull(text)
+        assertTrue(text!!.contains("什么食物"))
+    }
+
+    @Test
+    fun bareFoodListGeneratesOneCardPerDish() {
+        // 真机：追问后用户报「半盒西兰花加一个卤鸡腿和一个鸡爪」，
+        // 模型声称三张候选卡，界面却无卡。裸清单本地兜底一菜一卡。
+        val q = "半盒西兰花加一个卤鸡腿和一个鸡爪"
+        assertEquals(listOf("西兰花", "卤鸡腿", "鸡爪"), AiActionCardGenerator.foodListFromQuestion(q))
+        val cards = AiActionCardGenerator.generateFoodList(
+            q,
+            "三样都识别好了，一共三张候选卡，确认就写入午餐。",
+            "你想记录什么食物？告诉我食物名称，我再帮你生成记录卡。"
+        )
+        assertEquals(3, cards.size)
+        assertTrue(cards.all { it.proposalType == "FOOD_LOG_ADD" })
+        assertTrue(cards[0].afterJson.contains("西兰花"))
+        assertTrue(cards[1].afterJson.contains("卤鸡腿"))
+        assertTrue(cards[2].afterJson.contains("鸡爪"))
+        assertTrue(cards.all { JSONObject(it.afterJson).getBoolean("needsReview") })
+    }
+
+    @Test
+    fun foodListQuestionOrShoppingDoesNotGenerateCards() {
+        assertTrue(AiActionCardGenerator.foodListFromQuestion("西兰花和鸡腿哪个热量高？").isEmpty())
+        assertTrue(AiActionCardGenerator.foodListFromQuestion("我买了一盒西兰花和一个鸡腿").isEmpty())
+        assertTrue(AiActionCardGenerator.generateFoodList("今天天气怎么样", "晴天").isEmpty())
+    }
+
+    @Test
+    fun imageAnswerNameExtractionVariants() {
+        val a = AiActionCardGenerator.generateForImage("记一下今天的饮食", "菜名：卤鸡腿西兰花 约 650 kcal")!!
+        assertTrue(a.afterJson.contains("卤鸡腿西兰花"))
+        val b = AiActionCardGenerator.generateForImage("记一下今天的饮食", "识别为牛肉面，约 500 kcal")!!
+        assertTrue(b.afterJson.contains("牛肉面"))
+    }
+
+    @Test
     fun mealKeywordsCoverColloquial() {
         assertEquals("breakfast", AiActionCardGenerator.mealForQuestion("早上吃了鸡蛋"))
         assertEquals("lunch", AiActionCardGenerator.mealForQuestion("中午吃了米饭"))

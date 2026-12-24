@@ -113,6 +113,22 @@ class HealthIntentResolverTest {
     }
 
     @Test
+    fun `裸食物清单认成饮食记录动作`() {
+        // 真机：管家追问名称后用户报菜名清单，旧实现判闲聊、无候选卡。
+        val intent = HealthIntentResolver.resolve("半盒西兰花加一个卤鸡腿和一个鸡爪")
+        assertEquals(IntentKind.ACTION, intent.kind)
+        assertTrue(intent.domains.contains(HealthDomain.FOOD_LOG))
+        assertTrue(intent.proposedActions.contains(ProposedAction.FOOD_LOG_ADD))
+        assertTrue(intent.requiresProposal)
+    }
+
+    @Test
+    fun `食物疑问句不认成记录`() {
+        val intent = HealthIntentResolver.resolve("西兰花和鸡腿哪个热量高？")
+        assertFalse(intent.proposedActions.contains(ProposedAction.FOOD_LOG_ADD))
+    }
+
+    @Test
     fun `证据词可追溯`() {
         val intent = HealthIntentResolver.resolve("今天蛋白吃够了吗")
         assertTrue(intent.evidence.isNotEmpty())

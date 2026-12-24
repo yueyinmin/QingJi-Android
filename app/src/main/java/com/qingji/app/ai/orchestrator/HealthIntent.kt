@@ -299,6 +299,22 @@ object HealthIntentResolver {
         }
 
         if (matched.isEmpty()) {
+            // 裸食物清单：「半盒西兰花加一个卤鸡腿和一个鸡爪」只报菜名+份量、
+            // 不带记录动词，多半是回答上一轮追问或直接报餐。旧实现判成闲聊，
+            // 模型正文声称已生成候选卡、本地却不落卡。认成饮食记录动作，
+            // 候选卡仍须用户确认才写入；疑问句和购物/做法类不算。
+            if (isBareFoodList(q)) {
+                return HealthIntent(
+                    domains = setOf(HealthDomain.FOOD_LOG),
+                    kind = IntentKind.ACTION,
+                    tools = setOf(Tools.TODAY_SUMMARY, Tools.DAILY_NUTRITION),
+                    requiresProposal = true,
+                    evidence = listOf("裸食物清单"),
+                    kinds = setOf(IntentKind.ACTION),
+                    proposedActions = setOf(ProposedAction.FOOD_LOG_ADD),
+                    needsDailyFacts = true
+                )
+            }
             // 有写意图但一个业务域都没命中：「帮我记一下」这种，先追问记什么。
             val actionHit = ACTION_HINTS.firstOrNull { q.contains(it) }
             // 「海陆空三鲜包给我记一下」：有明确记录对象只是没命中域关键词，
@@ -402,6 +418,33 @@ object HealthIntentResolver {
                 it == HealthDomain.FOOD_LOG || it == HealthDomain.NUTRITION_TARGET
             }
         )
+    }
+
+    /**
+     * 裸食物清单：至少两段、每段都以份量开头（半盒/一个/一份…），
+     * 且不是疑问、购物或问做法。与 AiActionCardGenerator.foodListFromQuestion 同口径。
+     */
+    private fun isBareFoodList(q: String): Boolean {
+        if (q.contains("?") || q.contains("？")) return false
+        if (listOf("买了", "想吃", "推荐", "怎么做", "做法", "能不能", "可以吃吗", "多少", "哪个")
+            .any { q.contains(it) }
+        ) return false
+        val segments = q.trimEnd('。', '！', '!')
+            .split(Regex("加|和|、|，|,|\\+|还有|以及"))
+            .map { it.trim() }.filter { it.isNotBlank() }
+        if (segments.size < 2) return false
+        val quantity = Regex(
+            "^(半|一|二|两|三|四|五|六|七|八|九|十|\\d+(?:\\.\\d+)?)\\s*" +
+                "(盒|个|份|碗|杯|盘|包|根|块|片|只|条|瓶|罐|袋|克|g|斤|两)"
+        )
+        return segments.all { segment ->
+            val s = segment.replace(
+                Regex("^(今天|中午|午餐|晚餐|早餐|加餐|夜宵|我|吃了|吃|喝了|喝)"), ""
+            ).trim()
+            val m = quantity.find(s) ?: return@all false
+            val name = s.removePrefix(m.value).trim()
+            name.length in 2..12
+        }
     }
 
     /**
