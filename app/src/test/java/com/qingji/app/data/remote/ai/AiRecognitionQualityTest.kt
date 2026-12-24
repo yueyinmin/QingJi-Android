@@ -22,7 +22,7 @@ class AiRecognitionQualityTest {
     }
 
     private fun item(name: String, grams: Double, kcal: Double = 100.0, confidence: Double = 0.9) =
-        AiFoodItem(name, "", grams, kcal, 5.0, 10.0, 3.0, confidence)
+        AiFoodItem(name, "", "", grams, kcal, 5.0, 10.0, 3.0, confidence)
 
     @Test
     fun `parser读取营养来源并压低估算置信度`() {
