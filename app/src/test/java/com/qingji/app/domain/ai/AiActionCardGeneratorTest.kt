@@ -248,8 +248,10 @@ class AiActionCardGeneratorTest {
         val generated = AiActionCardGenerator.fromStructured(
             "牛肉面", structured(grams = 0.0, kcal = 0.0, protein = 0.0, carb = 0.0, fat = 0.0))!!
         val after = JSONObject(generated.afterJson)
-        assertEquals(250.0, after.getDouble("grams"), 0.001)
-        assertEquals(400.0, after.getDouble("kcal"), 0.001)
+        // 牛肉面按一碗面整份估，不再一律 250g/400 千卡
+        assertEquals(450.0, after.getDouble("grams"), 0.001)
+        assertEquals(550.0, after.getDouble("kcal"), 0.001)
+        assertTrue(after.getDouble("proteinG") > 0)
         assertTrue(after.getBoolean("needsReview"))
         val fields = after.getJSONArray("defaultedFields").toString()
         listOf("grams", "kcal", "proteinG", "carbG", "fatG").forEach {
@@ -265,11 +267,25 @@ class AiActionCardGeneratorTest {
         val generated = AiActionCardGenerator.fromStructured(
             "牛肉面", structured(grams = 9999.0, kcal = 99999.0, protein = 999.0))!!
         val after = JSONObject(generated.afterJson)
-        assertEquals(250.0, after.getDouble("grams"), 0.001)
-        assertEquals(400.0, after.getDouble("kcal"), 0.001)
+        assertEquals(450.0, after.getDouble("grams"), 0.001)
+        assertEquals(550.0, after.getDouble("kcal"), 0.001)
         val fields = after.getJSONArray("defaultedFields").toString()
         assertTrue(fields.contains("grams") && fields.contains("kcal") && fields.contains("proteinG"))
         assertTrue(!fields.contains("carbG"))
+    }
+
+    @Test
+    fun claypotRiceImageDefaultsToWholeServingNot250g() {
+        // 真机：腊味滑鸡煲仔饭识别出菜名但正文没给克数营养，旧默认 250g/400 千卡太少。
+        val cards = AiActionCardGenerator.generateForImageList(
+            "今日吃了这些，帮我记一下",
+            "识别为一碗腊味滑鸡煲仔饭，里面有腊肠、鸡肉和青菜，营养为估算"
+        )
+        assertEquals(1, cards.size)
+        val after = JSONObject(cards[0].afterJson)
+        assertEquals(450.0, after.getDouble("grams"), 0.001)
+        assertEquals(760.0, after.getDouble("kcal"), 0.001)
+        assertTrue(after.getBoolean("needsReview"))
     }
 
     @Test
@@ -287,7 +303,7 @@ class AiActionCardGeneratorTest {
         val foodAfter = JSONObject(food.afterJson)
         assertTrue(foodAfter.getBoolean("needsReview"))
         assertTrue(foodAfter.getJSONArray("defaultedFields").toString().contains("proteinG"))
-        assertTrue(food.payload.summary.contains("默认估算（20/50/12g）"))
+        assertTrue(food.payload.summary.contains("按菜品类别估算"))
 
         val image = AiActionCardGenerator.generateForImage("午餐", "内容：牛肉面")!!
         val imageAfter = JSONObject(image.afterJson)

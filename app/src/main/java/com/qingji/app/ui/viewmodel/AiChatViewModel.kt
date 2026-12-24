@@ -394,6 +394,20 @@ class AiChatViewModel private constructor(
         }
         // 阶段 D：会话恢复时也把提案展示状态读回来，PENDING 卡片不会因页面重建消失。
         refreshProposals()
+        // 提案表变化即推送到 UI：旧链路只靠落卡后手动 refreshProposals 一次性重读，
+        // 重读失败还静默清空列表，卡要退出重进才出现、有时干脆不出。改订阅状态流，
+        // 落卡/确认/忽略立刻反映到当前会话。
+        proposalManager?.let { manager ->
+            viewModelScope.launch {
+                manager.observeProposals().collect { list ->
+                    _uiState.update { it.copy(proposals = list) }
+                    list.filter { it.proposalType == "FOOD_LOG_ADD" && it.status == ProposalStatus.EXECUTED }
+                        .mapNotNull { runCatching { org.json.JSONObject(it.afterJson).optString("date") }.getOrNull() }
+                        .filter { it.isNotBlank() }.distinct()
+                        .forEach { loadFoodProgress(it) }
+                }
+            }
+        }
         if (usesRealStore) {
             viewModelScope.launch {
                 PersonaPrefs.observe(getApplication()).collect { prefs ->
@@ -531,7 +545,11 @@ class AiChatViewModel private constructor(
     private fun refreshProposals() {
         val manager = proposalManager ?: return
         viewModelScope.launch {
-            val list = runCatching { manager.allProposals() }.getOrDefault(emptyList())
+            val list = runCatching { manager.allProposals() }
+                .onFailure {
+                    com.qingji.app.util.AppErrorLog.record("AI管家/候选卡刷新", it.message, it)
+                }
+                .getOrNull() ?: return@launch
             _uiState.update { it.copy(proposals = list) }
             // 已保存的饮食卡同卡展开进度：按卡上日期各算一份（与首页剩余同一口径）。
             list.filter { it.proposalType == "FOOD_LOG_ADD" && it.status == ProposalStatus.EXECUTED }
@@ -939,7 +957,9 @@ class AiChatViewModel private constructor(
         }
         // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入；多菜同图共用，引用保护删图）
         val taskImagePath = pendingImagePath
-        generatedList.forEachIndexed { index, generated ->
+        var createdCount = 0
+        generatedList.forEachIndexed { index, rawGenerated ->
+            val generated = enrichFromFoodLibrary(rawGenerated)
             val boundAfterJson = if (generated.proposalType == "FOOD_LOG_ADD" && taskImagePath.isNotBlank()) {
                 runCatching {
                     org.json.JSONObject(generated.afterJson).put("imagePath", taskImagePath).toString()
@@ -977,9 +997,70 @@ class AiChatViewModel private constructor(
                     generated.payload.copy(proposalId = proposalId)
                 )
                 linkProposalToTask(proposalId, conversationId)
+                createdCount++
+            }.onFailure {
+                // 落卡失败不能静默：记可导出日志，下面统一明说。
+                com.qingji.app.util.AppErrorLog.record(
+                    "AI管家/候选卡落卡", "create failed type=${generated.proposalType}: ${it.message}", it
+                )
             }
         }
+        if (createdCount == 0) {
+            store.appendAssistantMessage(
+                UUID.randomUUID().toString(),
+                conversationId,
+                result.copy(
+                    answer = sNow("候选卡生成了但没能保存下来，我就不装作记好了。你可以再发一次，或在首页记一笔里手动记录。"),
+                    conclusions = emptyList(),
+                    warnings = emptyList(),
+                    toolExecutions = emptyList()
+                )
+            )
+        }
         refreshProposals()
+    }
+
+    /**
+     * 食物库同名匹配补营养：模型没给数值、卡上标了待核对的字段，
+     * 库里有同名食物就按每 100g 营养折算带出来，不再全靠类别默认估。
+     * 只补标了默认的字段，模型/正文给的值不动；份量默认时优先库里一份克数。
+     */
+    private suspend fun enrichFromFoodLibrary(
+        generated: com.qingji.app.domain.ai.AiActionCardGenerator.Generated
+    ): com.qingji.app.domain.ai.AiActionCardGenerator.Generated {
+        if (generated.proposalType != "FOOD_LOG_ADD" || !usesRealStore) return generated
+        val after = runCatching { org.json.JSONObject(generated.afterJson) }.getOrNull() ?: return generated
+        val defaulted = after.optJSONArray("defaultedFields") ?: return generated
+        if (defaulted.length() == 0) return generated
+        val name = after.optString("foodName").trim()
+        if (name.isBlank()) return generated
+        val match = runCatching { repo.searchFood(name) }.getOrDefault(emptyList())
+            .firstOrNull { it.name == name || name.contains(it.name) || it.name.contains(name) }
+            ?: return generated
+        val fields = (0 until defaulted.length()).map { defaulted.optString(it) }.toMutableSet()
+        var grams = after.optDouble("grams", 0.0)
+        if ("grams" in fields && match.defaultGrams in 50.0..1000.0) {
+            grams = match.defaultGrams
+            after.put("grams", grams)
+            fields.remove("grams")
+        }
+        if (grams <= 0) return generated
+        val ratio = grams / 100.0
+        if ("kcal" in fields && match.kcalPer100g > 0) {
+            after.put("kcal", round1(match.kcalPer100g * ratio)); fields.remove("kcal")
+        }
+        if ("proteinG" in fields && match.proteinPer100g > 0) {
+            after.put("proteinG", round1(match.proteinPer100g * ratio)); fields.remove("proteinG")
+        }
+        if ("carbG" in fields && match.carbPer100g > 0) {
+            after.put("carbG", round1(match.carbPer100g * ratio)); fields.remove("carbG")
+        }
+        if ("fatG" in fields && match.fatPer100g > 0) {
+            after.put("fatG", round1(match.fatPer100g * ratio)); fields.remove("fatG")
+        }
+        after.put("defaultedFields", org.json.JSONArray(fields.toList()))
+        after.put("needsReview", fields.isNotEmpty())
+        return generated.copy(afterJson = after.toString())
     }
 
     /** V3.2：编辑 PENDING 提案数据；真实状态仍由 ProposalManager 决定。 */

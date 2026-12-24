@@ -8,6 +8,7 @@ import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.local.entity.AiOperationLogEntity
 import com.qingji.app.data.local.entity.AiProposalExecutionEntity
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.Flow
 
 object ProposalStatus {
     const val PENDING = "PENDING_CONFIRMATION"
@@ -161,6 +162,9 @@ class ProposalManager(
 
     /** 会话页恢复时加载展示状态；主库权威状态仍由 reconcile/confirm 维护。 */
     suspend fun allProposals(): List<AiProposalEntity> = displayDao.allProposals()
+
+    /** 提案状态流：落卡即时出现在当前会话，退出重进才刷新是旧手动重读的毛病。 */
+    fun observeProposals(): Flow<List<AiProposalEntity>> = displayDao.observeProposals()
 
     /** 用户确认入口。成功/失败/STALE 都由主库记录决定。 */
     suspend fun confirm(proposalId: String): ProposalResult {

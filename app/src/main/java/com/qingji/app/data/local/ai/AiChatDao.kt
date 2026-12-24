@@ -157,6 +157,10 @@ interface AiChatDao {
     @Query("SELECT * FROM ai_proposal")
     suspend fun allProposals(): List<AiProposalEntity>
 
+    /** 提案表变化即推送：候选卡落卡/确认/忽略后 UI 立刻刷新，不靠手动重读。 */
+    @Query("SELECT * FROM ai_proposal")
+    fun observeProposals(): Flow<List<AiProposalEntity>>
+
     @Query("UPDATE ai_proposal SET status = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateProposalStatus(id: String, status: String, updatedAt: Long)
 

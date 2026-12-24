@@ -712,7 +712,8 @@ object AiActionCardGenerator {
         val name = foodName
         val kcalFromAnswer = Regex("(\\d+(?:\\.\\d+)?)\\s*(?:kcal|千卡)", RegexOption.IGNORE_CASE)
             .find(answer)?.groupValues?.get(1)?.toDoubleOrNull()
-        val kcalPerServing = kcalFromAnswer ?: 400.0
+        val dishDefault = dishDefaultFor(name)
+        val kcalPerServing = kcalFromAnswer ?: dishDefault.kcal
         val gramsExplicit = Regex("\\d+(?:\\.\\d+)?\\s*(?:克|g)", RegexOption.IGNORE_CASE)
             .containsMatchIn(question)
         // P1-6：默认值/硬编码宏量必须明示，卡面据 defaultedFields 显示「待核对」。
@@ -724,11 +725,11 @@ object AiActionCardGenerator {
             .put("date", dateForQuestion(question).toString())
             .put("mealType", meal)
             .put("foodName", name)
-            .put("grams", gramsFromQuestion(question))
+            .put("grams", if (gramsExplicit) gramsFromQuestion(question) else dishDefault.grams)
             .put("kcal", round1(kcalPerServing))
-            .put("proteinG", 20.0)
-            .put("carbG", 50.0)
-            .put("fatG", 12.0)
+            .put("proteinG", dishDefault.proteinG)
+            .put("carbG", dishDefault.carbG)
+            .put("fatG", dishDefault.fatG)
             .put("nutritionSource", "ESTIMATED")
             .put("defaultedFields", JSONArray(defaulted))
             .put("needsReview", defaulted.isNotEmpty())
@@ -744,8 +745,8 @@ object AiActionCardGenerator {
                     append("估算 ${round1(kcalPerServing)} kcal")
                     if (kcalFromAnswer == null) append("（默认估算，可改）")
                     append("。")
-                    if (!gramsExplicit) append("没说份量，按默认 250g，可改。")
-                    append("蛋白/碳水/脂肪为默认估算（20/50/12g），待核对。")
+                    if (!gramsExplicit) append("没说份量，按一份约 ${dishDefault.grams.toInt()}g 估，可改。")
+                    append("蛋白/碳水/脂肪为按菜品类别估算，待核对。")
                     if (mealForQuestion(question) == null) append("没说哪一餐，先按午餐，可改。")
                 },
                 status = "PENDING",
@@ -812,6 +813,53 @@ object AiActionCardGenerator {
         val proteinG: Double? = null, val carbG: Double? = null, val fatG: Double? = null
     )
 
+    /** 菜品类别默认一份：模型没给克数/营养时按整份常见量估，不再一律 250g/400 千卡。 */
+    internal data class DishDefault(
+        val grams: Double, val kcal: Double,
+        val proteinG: Double, val carbG: Double, val fatG: Double
+    )
+
+    internal fun dishDefaultFor(name: String): DishDefault = when {
+        // 整碗主食类：一碗煲仔饭/盖饭整份约 450g，250g 明显偏少（真机反馈）。
+        Regex("煲仔饭|盖饭|盖浇饭|炒饭|拌饭|卤肉饭|咖喱饭|石锅饭|焖饭|烩饭|饭$").containsMatchIn(name) ->
+            DishDefault(450.0, 760.0, 28.0, 92.0, 28.0)
+        Regex("拉面|牛肉面|汤面|拌面|炒面|米线|米粉|河粉|螺蛳粉|酸辣粉|乌冬|荞麦面|面$|粉$").containsMatchIn(name) ->
+            DishDefault(450.0, 550.0, 24.0, 72.0, 16.0)
+        Regex("麻辣烫|冒菜|火锅|串串|麻辣拌").containsMatchIn(name) ->
+            DishDefault(600.0, 700.0, 32.0, 55.0, 36.0)
+        Regex("饺子|水饺|蒸饺|煎饺|馄饨|云吞|抄手").containsMatchIn(name) ->
+            DishDefault(300.0, 560.0, 22.0, 62.0, 24.0)
+        Regex("包子|馒头|花卷|烧饼|煎饼|手抓饼|肉夹馍|三明治|汉堡").containsMatchIn(name) ->
+            DishDefault(220.0, 520.0, 20.0, 58.0, 22.0)
+        Regex("披萨|pizza", RegexOption.IGNORE_CASE).containsMatchIn(name) ->
+            DishDefault(300.0, 750.0, 30.0, 84.0, 32.0)
+        Regex("粥|羹").containsMatchIn(name) ->
+            DishDefault(350.0, 200.0, 7.0, 34.0, 4.0)
+        Regex("沙拉|凉拌|蔬菜|西兰花|青菜|生菜").containsMatchIn(name) ->
+            DishDefault(250.0, 180.0, 8.0, 18.0, 8.0)
+        Regex("蛋糕|甜品|冰淇淋|奶茶|果茶|咖啡|可乐|汽水|果汁").containsMatchIn(name) ->
+            DishDefault(300.0, 380.0, 5.0, 62.0, 13.0)
+        Regex("鸡腿|鸡翅|排骨|牛排|猪蹄|烤肉|烧烤|炸鸡|鸡排").containsMatchIn(name) ->
+            DishDefault(250.0, 560.0, 38.0, 12.0, 40.0)
+        Regex("汤|炖|煲").containsMatchIn(name) ->
+            DishDefault(400.0, 380.0, 26.0, 24.0, 18.0)
+        else -> DishDefault(350.0, 550.0, 26.0, 58.0, 20.0)
+    }
+
+    /** 缺项按类别默认一份的密度折算到实际克数；已有值不动。 */
+    private fun fillDishDefaults(name: String, n: AnswerNutrition): AnswerNutrition {
+        val d = dishDefaultFor(name)
+        val grams = n.grams ?: d.grams
+        val ratio = grams / d.grams
+        return AnswerNutrition(
+            grams = grams,
+            kcal = n.kcal ?: round1(d.kcal * ratio),
+            proteinG = n.proteinG ?: round1(d.proteinG * ratio),
+            carbG = n.carbG ?: round1(d.carbG * ratio),
+            fatG = n.fatG ?: round1(d.fatG * ratio)
+        )
+    }
+
     /**
      * 从模型回答里按菜名定位逐项营养。正文已结构化逐项（「蘑菇炖豆花约200g、
      * 180千卡、蛋白12g、碳水…」）时本地解析落卡，不再全填默认 250g/400千卡/20/50/12。
@@ -863,15 +911,16 @@ object AiActionCardGenerator {
         if (nutrition.proteinG == null) defaulted += "proteinG"
         if (nutrition.carbG == null) defaulted += "carbG"
         if (nutrition.fatG == null) defaulted += "fatG"
-        val grams = nutrition.grams ?: 250.0
-        val kcal = nutrition.kcal ?: 400.0
+        val filled = fillDishDefaults(name, nutrition)
+        val grams = filled.grams!!
+        val kcal = filled.kcal!!
         val after = JSONObject()
             .put("date", dateForQuestion(question).toString())
             .put("mealType", meal).put("foodName", name)
             .put("grams", grams).put("kcal", round1(kcal))
-            .put("proteinG", nutrition.proteinG ?: 20.0)
-            .put("carbG", nutrition.carbG ?: 50.0)
-            .put("fatG", nutrition.fatG ?: 12.0)
+            .put("proteinG", filled.proteinG!!)
+            .put("carbG", filled.carbG!!)
+            .put("fatG", filled.fatG!!)
             .put("nutritionSource", "ESTIMATED")
             .put("defaultedFields", JSONArray(defaulted))
             .put("needsReview", defaulted.isNotEmpty())
@@ -1047,18 +1096,24 @@ object AiActionCardGenerator {
         // P1-6：缺失/越界/非有限值回退默认时逐字段标记，卡面明示「待核对」，
         // 不再静默把 250g/400kcal 或缺失宏量当成模型给出的真实估算。
         val defaulted = mutableListOf<String>()
+        val dishDefault = dishDefaultFor(name)
         val grams = proposal.grams.takeIf { it.isFinite() && it in 10.0..2000.0 }
-            ?: 250.0.also { defaulted += "grams" }
+            ?: dishDefault.grams.also { defaulted += "grams" }
+        val ratio = grams / dishDefault.grams
         val kcal = proposal.kcal.takeIf { it.isFinite() && it in 10.0..3000.0 }
-            ?: 400.0.also { defaulted += "kcal" }
-        fun macro(value: Double, max: Double, field: String): Double {
-            // 解析层缺失宏量默认 0，与合法 0 无法区分；一律标待核对，值不臆造。
-            if (!value.isFinite() || value <= 0.0 || value > max) defaulted += field
-            return if (value.isFinite()) value.coerceIn(0.0, max) else 0.0
+            ?: round1(dishDefault.kcal * ratio).also { defaulted += "kcal" }
+        fun macro(value: Double, max: Double, field: String, fallback: Double): Double {
+            // 解析层缺失宏量默认 0，与合法 0 无法区分；标待核对并按类别密度估，
+            // 不再留 0 让卡面营养全空。
+            if (!value.isFinite() || value <= 0.0 || value > max) {
+                defaulted += field
+                return round1(fallback * ratio)
+            }
+            return value.coerceIn(0.0, max)
         }
-        var protein = macro(proposal.proteinG, 300.0, "proteinG")
-        var carb = macro(proposal.carbG, 500.0, "carbG")
-        var fat = macro(proposal.fatG, 300.0, "fatG")
+        var protein = macro(proposal.proteinG, 300.0, "proteinG", dishDefault.proteinG)
+        var carb = macro(proposal.carbG, 500.0, "carbG", dishDefault.carbG)
+        var fat = macro(proposal.fatG, 300.0, "fatG", dishDefault.fatG)
         // 营养合理性兜底：含肉菜蛋白脂肪为 0、汤面按干重算等明显错误本地纠正并标待核对。
         // 已有默认/越界字段时整卡已标待核对，不再叠加纠正改掉默认值口径。
         val sane = if (defaulted.isEmpty())
