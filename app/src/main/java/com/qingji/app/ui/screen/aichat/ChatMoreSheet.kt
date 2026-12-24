@@ -102,7 +102,7 @@ fun ChatMoreSheet(
             )
             MoreRow(
                 icon = Icons.Outlined.EditNote,
-                title = "去记一笔",
+                title = s("去记一笔"),
                 subtitle = s("把描述带去文字记录页，确认后才正式保存"),
                 enabled = true,
                 onClick = onOpenRecord

@@ -78,6 +78,7 @@ import com.qingji.app.ui.screen.aichat.ConversationListSheet
 import com.qingji.app.ui.screen.aichat.CustomPersonaEditorDialog
 import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.personaHeaderSharedElement
+import com.qingji.app.domain.ai.persona.displayName
 import com.qingji.app.ui.screen.aichat.PersonaPickerSheet
 import com.qingji.app.ui.screen.aichat.PersonaImageCropDialog
 import com.qingji.app.ui.screen.aichat.deletePersonaTempFile
@@ -416,8 +417,8 @@ fun AiChatScreen(
 
     if (showMicRationale) {
         PermissionRationaleDialog(
-            title = "用麦克风说一句",
-            body = if (pendingAiTranscribe) "这台手机没有系统语音，录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。" else "只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。",
+            title = s("用麦克风说一句"),
+            body = if (pendingAiTranscribe) s("这台手机没有系统语音，录音会发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度，轻记不保存录音。") else s("只在你点录音按钮说话时用麦克风，由手机系统转成文字，通常不消耗 AI 额度，轻记不保存录音。"),
             onDismiss = { showMicRationale = false },
             onConfirm = {
                 showMicRationale = false
@@ -539,7 +540,7 @@ fun AiChatScreen(
             // 输入栏上方，不被输入栏和键盘盖住。
             bottomPadding = bottomBarHeight + imeExtra + 12.dp,
             topPadding = ChatDimens.listTopPad(density.fontScale),
-            quickPrompts = if (showQuickPrompts) QUICK_PROMPTS else emptyList(),
+            quickPrompts = if (showQuickPrompts) QUICK_PROMPTS.map { s(it) } else emptyList(),
             onQuickPrompt = { question -> sendNow(question) },
             proposalBusyId = state.proposalBusyId,
             onConfirmProposal = { id -> vm.confirmProposal(id) },
@@ -829,7 +830,7 @@ fun AiChatScreen(
 
             state.queuedQuestions.forEachIndexed { index, queued ->
                 Text(
-                    text = "排队中：" + queued,
+                    text = s("排队中：") + queued,
                     fontSize = 12.sp,
                     color = TextSecondary,
                     modifier = Modifier
@@ -877,7 +878,7 @@ fun AiChatScreen(
     if (showPersonaPicker) {
         PersonaPickerSheet(
             currentId = state.persona.personaId,
-            currentName = state.persona.name,
+            currentName = state.persona.displayName(com.qingji.app.ui.i18n.LocalUiLang.current),
             customs = state.customPersonas,
             style = state.personaStyles[state.persona.personaId]
                 ?: com.qingji.app.domain.ai.persona.PersonaRegistry

@@ -70,7 +70,7 @@ fun HealthGoalUpdateCard(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
             Spacer(Modifier.weight(1f))
-            Text(text = ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+            Text(text = s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -182,7 +182,7 @@ private fun goalDiffRows(before: JSONObject?, after: JSONObject?): List<Triple<S
         val newValue = after.optDouble(key, Double.NaN)
         if (newValue.isNaN()) return@mapNotNull null
         val oldValue = before?.takeIf { it.has(key) && !it.isNull(key) }?.optDouble(key, Double.NaN)
-        Triple(label, fmt(oldValue) + unit, fmt(newValue) + unit)
+        Triple(label, fmt(oldValue) + com.qingji.app.ui.i18n.sNow(unit), fmt(newValue) + com.qingji.app.ui.i18n.sNow(unit))
     }
 }
 

@@ -110,7 +110,7 @@ fun FoodLogActionCard(
                 Text(if (executed) s("已入账") else s("待入账凭证"), fontSize = 11.sp, color = QingJiGreenDark,
                     modifier = Modifier.clip(RoundedCornerShape(999.dp)).background(QingJiGreenLight).padding(horizontal = 8.dp, vertical = 2.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+                Text(s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

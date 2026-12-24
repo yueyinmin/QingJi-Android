@@ -69,7 +69,7 @@ fun TrainingPlanUpdateCard(
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             )
             Spacer(Modifier.weight(1f))
-            Text(text = ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+            Text(text = s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
         }
 
         Spacer(Modifier.height(8.dp))

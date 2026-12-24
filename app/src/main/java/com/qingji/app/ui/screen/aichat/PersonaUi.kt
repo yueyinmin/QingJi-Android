@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.qingji.app.R
 import com.qingji.app.domain.ai.persona.PersonaDefinition
+import com.qingji.app.domain.ai.persona.displayName
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.ui.LocalAppSettings
@@ -348,7 +349,7 @@ fun PersonaHeader(
                     // 显徽章同口径文案；其余显姓名。胶囊文字口径照旧。
                     text = statusLabel
                         ?: badgeStatus?.let { personaBadgeVisual(it).capsuleLabelKey }?.let { s(it) }
-                        ?: persona.name,
+                        ?: persona.displayName(com.qingji.app.ui.i18n.LocalUiLang.current),
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -723,7 +724,7 @@ private fun PersonaCard(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            definition.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            definition.displayName(com.qingji.app.ui.i18n.LocalUiLang.current), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
         Text(

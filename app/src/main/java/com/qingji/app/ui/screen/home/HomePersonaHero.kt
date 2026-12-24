@@ -32,7 +32,10 @@ import androidx.compose.ui.unit.sp
 import com.qingji.app.data.prefs.PersonaPrefs
 import com.qingji.app.domain.ai.persona.PersonaRegistry
 import com.qingji.app.domain.ai.persona.PersonaSnapshot
+import com.qingji.app.domain.ai.persona.displayName
+import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
@@ -150,7 +153,7 @@ fun HomePersonaPullHandle(
             }
             .pressable(enabled = f < 0.5f, cornerRadius = 999.dp) { onToggle() }
             .semantics {
-                contentDescription = if (f >= 0.5f) "" else "下拉找管家"
+                contentDescription = if (f >= 0.5f) "" else sNow("下拉找管家")
             }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -162,7 +165,7 @@ fun HomePersonaPullHandle(
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = persona.name,
+            text = persona.displayName(LocalUiLang.current),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = OnBackgroundTextPrimary,
@@ -197,7 +200,7 @@ fun HomePersonaHero(
         PersonaHeader(
             persona = PersonaSnapshot(
                 personaId = persona.id,
-                name = persona.name,
+                name = persona.displayName(LocalUiLang.current),
                 label = persona.label,
                 imageKey = persona.imageKey,
                 imagePath = persona.imagePath
@@ -227,13 +230,14 @@ fun HomePersonaHero(
 
 /** 管家一句话：只报真实记录，没记就直说没记，不编。 */
 fun homePersonaLine(state: HomeUiState, isToday: Boolean): String {
-    val day = if (isToday) "今天" else "这天"
+    val day = if (isToday) sNow("今天") else sNow("这天")
     return when {
         state.logs.isEmpty() && state.waterMl <= 0 ->
-            if (isToday) "还没吃呢，今天想吃点啥？" else "这天还没有记录"
+            if (isToday) sNow("还没吃呢，今天想吃点啥？") else sNow("这天还没有记录")
         state.logs.isEmpty() ->
-            "$day 还没记吃的，水喝了 ${state.waterMl}ml"
+            day + sNow(" 还没记吃的，水喝了 ") + "${state.waterMl}ml"
         else ->
-            "$day 已记 ${state.logs.size} 条 · 吃了 ${state.totalKcal.roundToInt()} 千卡 · 水 ${state.waterMl}ml"
+            day + sNow(" 已记 ") + state.logs.size + sNow(" 条 · 吃了 ") +
+                state.totalKcal.roundToInt() + sNow(" 千卡 · 水 ") + "${state.waterMl}ml"
     }
 }

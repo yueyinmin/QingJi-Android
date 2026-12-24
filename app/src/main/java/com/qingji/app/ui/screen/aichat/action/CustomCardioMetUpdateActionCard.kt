@@ -63,7 +63,7 @@ fun CustomCardioMetUpdateActionCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(payload.title, fontSize = 15.sp, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
-            Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+            Text(s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Text(s("目标动作：") + initial.optString("name"), fontSize = 12.sp, color = TextPrimary)
             Text("UUID：${proposal.targetRecordId}", fontSize = 10.sp, color = TextSecondary)

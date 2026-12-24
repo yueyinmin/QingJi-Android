@@ -89,7 +89,7 @@ fun CustomExerciseActionCard(
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(if (isStrength) sNow("新增自定义力量动作") else sNow("新增自定义有氧运动"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
-            Text(ProposalUiRules.label(proposal.status), fontSize = 11.sp, color = TextSecondary)
+            Text(s(ProposalUiRules.label(proposal.status)), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
             Text(sNow("添加目标：我的自定义动作库"), fontSize = 11.sp, color = TextSecondary)
             Spacer(Modifier.height(8.dp))
