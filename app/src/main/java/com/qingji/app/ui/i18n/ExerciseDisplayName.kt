@@ -14,7 +14,7 @@ import androidx.compose.runtime.Composable
  * 动作库 / 选择器 / 详情统一走这组函数，避免各页面各写一套判断后漏改。
  */
 fun exerciseDisplayName(name: String, englishName: String?, lang: String): String =
-    if (lang == "en") englishName?.trim().orEmpty().ifBlank { name } else name
+    if (lang == "en") englishName?.trim().orEmpty().ifBlank { sStatic(name, lang) } else name
 
 /** Composable 版：读 [LocalUiLang]，语言切换后自动重组。 */
 @Composable

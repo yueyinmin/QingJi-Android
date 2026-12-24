@@ -331,7 +331,7 @@ fun TrainingPlanScreen(
                     SectionCard(contentPadding = Dimens.CardPaddingCompact) {
                       if (com.qingji.app.ui.components.isHugeFont()) {
                         Column {
-                            Text(p.name, fontSize = TextSizes.Body, color = TextPrimary)
+                            Text(if (p.source.startsWith("template:")) s(p.name) else p.name, fontSize = TextSizes.Body, color = TextPrimary)
                             Text(
                                 when {
                                     p.source.startsWith("template:") -> s("来自模板")
@@ -356,7 +356,7 @@ fun TrainingPlanScreen(
                       } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(p.name, fontSize = TextSizes.Body, color = TextPrimary)
+                                Text(if (p.source.startsWith("template:")) s(p.name) else p.name, fontSize = TextSizes.Body, color = TextPrimary)
                                 Text(
                                     when {
                                         p.source.startsWith("template:") -> s("来自模板")
