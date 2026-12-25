@@ -133,6 +133,8 @@ object QingJiRoutes {
     /** v1.5.7 今日饮食「全部」小票页。 */
     const val FoodReceipt = "food_receipt/{date}"
     fun foodReceipt(date: java.time.LocalDate) = "food_receipt/$date"
+    /** v1.5.7 饮食月历独立页（首页点日期，与日记第三 Tab 同组件）。 */
+    const val FoodCalendar = "food_calendar"
 
     /** v3.3.0 运动模块：二级「记录运动」 → 三级「确认记录」。 */
     const val ExercisePicker = "exercise_picker"
@@ -191,7 +193,7 @@ object QingJiRoutes {
     /** 这些是全屏子页面：打开时不显示底部导航栏。 */
     val fullScreenRoutes = setOf(
         Settings, HealthDataCenter, DeviceBinding, SearchFood, TextAi, TextAiWithPrefill, TextAiWithContext, Weight, AiConfig, Profile, GoalCalorie,
-        ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail, FoodReceipt,
+        ImageRecord, RecognitionTask, VoiceRecord, Barcode, BarcodeWithCode, AiAnalysis, AiAnalysisWithDate, AiChat, AiMemory, AiNudge, Backup, DiaryEdit, MealDetail, FoodDayDetail, FoodReceipt, FoodCalendar,
         Fasting, FoodPreference, FoodLibrary, CustomFoodEdit, UserBrandManage, FoodLibrarySearch,
         Tools, CalorieConverter, OneRepMax, PlateCalculator, NavyBodyFat, WoodenFish, Cycle,
         WidgetSettings, ExercisePicker, ExerciseConfirm, StrengthQuickRecord, // 补记页也是全屏页：隐藏底栏避免遮挡保存按钮

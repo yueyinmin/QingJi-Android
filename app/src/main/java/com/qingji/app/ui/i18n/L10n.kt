@@ -24,6 +24,12 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
+    "早上好" to "good morning",
+    "中午好" to "good noon",
+    "下午好" to "good afternoon",
+    "晚上好" to "good evening",
+    "当日饮食" to "Food that day",
+    "记一餐，贴纸会出现在这里" to "Log a meal and its sticker will show here",
     "今日饮食" to "Today's food",
     "还剩" to "Remaining",
     "蛋奶" to "Eggs & dairy",

@@ -645,6 +645,12 @@ fun QingJiAppRoot(
                             onOpenFasting = { navController.navigate(QingJiRoutes.Fasting) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
+                            onOpenReceipt = { date ->
+                                navController.navigate(QingJiRoutes.foodReceipt(date))
+                            },
+                            onOpenFoodCalendar = {
+                                navController.navigate(QingJiRoutes.FoodCalendar)
+                            },
                             onOpenTraining = { navController.navigate(QingJiRoutes.TrainingHistory) },
                             onOpenSleep = { navController.navigate(QingJiRoutes.Sleep) },
                             onOpenVoice = { navController.navigate(QingJiRoutes.VoiceRecord) },
@@ -1063,6 +1069,14 @@ fun QingJiAppRoot(
                     ) { entry ->
                         com.qingji.app.ui.screen.food.FoodReceiptScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onOpenMealDetail = { date, meal ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            }
+                        )
+                    }
+                    composable(QingJiRoutes.FoodCalendar) {
+                        com.qingji.app.ui.screen.FoodCalendarScreen(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))

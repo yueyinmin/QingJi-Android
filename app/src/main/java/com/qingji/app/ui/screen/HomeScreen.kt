@@ -7,6 +7,7 @@ import com.qingji.app.ui.theme.QingJiChevronDown
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,6 +115,9 @@ fun HomeScreen(
     onOpenFoodLibrary: () -> Unit = {},
     /** 2026-11-24：今日记录右侧工具图标 → 进工具页 */
     onOpenTools: () -> Unit = {},
+    /** v1.5.7 今日饮食「全部」→ 小票页；点日期 → 饮食月历照片墙。 */
+    onOpenReceipt: (java.time.LocalDate) -> Unit = {},
+    onOpenFoodCalendar: () -> Unit = {},
     /** 点合并卡「今日训练」+ → 进训练日记 */
     onOpenTraining: () -> Unit = {},
     /** 点「自律管理」卡 → 进自律管理首页 */
@@ -330,6 +334,19 @@ fun HomeScreen(
                 .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
+        // ---------- 问候（v1.5.7 示意图）：Hi,早上好~ ----------
+        Text(
+            text = "Hi," + s(
+                com.qingji.app.ui.screen.home.homeGreetingKey(
+                    com.qingji.app.domain.AppClock.now().hour
+                )
+            ) + "~",
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            color = OnBackgroundTextPrimary,
+            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+        )
+
         // ---------- 顶部区：平时数据版，日期左上 + 人格手柄居中 ----------
         // 2026-12-21 mulin 定 A 版：大头像平时藏进下拉层，首屏先看数据；
         // 手柄带小头像+名字做发现性，点按或下拉拉出人格主角层（截图形态），
@@ -344,7 +361,7 @@ fun HomeScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .pressable { showDatePicker = true }
+                        .pressable { onOpenFoodCalendar() }
                         .padding(end = 6.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     Text(
@@ -460,9 +477,7 @@ fun HomeScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // ---------- 今日记录 ----------
-        // v3.2.4：AI 分析从右侧按钮组挪到「今日记录」文字旁边；
-        // 右侧第一颗由「食物库」换成「记体重」（与悬浮栏第二颗互换位置）。
+        // ---------- 今日饮食（v1.5.7 时间轴骨架，不分早午餐） ----------
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -470,12 +485,11 @@ fun HomeScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = if (state.date == today) s("今日记录") else s("当日记录"),
+                    text = if (state.date == today) s("今日饮食") else s("当日饮食"),
                     fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                // 复盘今日放首页今日记录旁（AI 管家入口在记一笔/底栏）。
                 if (settings.showAiAnalysis) {
                     Spacer(Modifier.width(8.dp))
                     com.qingji.app.ui.components.QingJiCapsuleButton(
@@ -485,46 +499,40 @@ fun HomeScreen(
                     )
                 }
             }
-            // 2026-11-24：右侧工具图标 → 工具页（卡路里换算等）
-            androidx.compose.material3.IconButton(onClick = onOpenTools) {
-                androidx.compose.material3.Icon(
-                    imageVector = Icons.Outlined.Build,
-                    contentDescription = s("工具"),
-                    tint = QingJiGreenDark,
-                    modifier = Modifier.size(22.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = s("全部") + " ›",
+                    fontSize = 14.sp,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable { onOpenReceipt(state.date) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
+                androidx.compose.material3.IconButton(onClick = onOpenTools) {
+                    androidx.compose.material3.Icon(
+                        imageVector = Icons.Outlined.Build,
+                        contentDescription = s("工具"),
+                        tint = QingJiGreenDark,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(10.dp))
 
-        // 四餐固定顺序：早 / 午 / 晚 / 加餐
-        MealRules.ALL.forEachIndexed { index, type ->
-            val items = state.logs.filter { it.mealType == type }
-            val tasks = state.recognitionTasks.filter { it.mealType == type }
-            val expandKey = "${state.date}|$type"
-            val expanded = mealExpanded[expandKey] ?: (items.isNotEmpty() || tasks.isNotEmpty())
-            androidx.compose.runtime.key(expandKey) {
-                AppearItem(index = index + 2) {
-                    MealCard(
-                        type = type,
-                        items = items,
-                        recognitionTasks = tasks,
-                        onOpenRecognitionTask = onOpenRecognitionTask,
-                        onDelete = vm::deleteLog,
-                        onOpenDetail = { onOpenMealDetail(state.date, type) },
-                        onAdd = { onAddToMeal(state.date, type) },
-                        showMacro = settings.showMealMacro,
-                        expanded = expanded,
-                        onToggleExpand = { mealExpanded[expandKey] = !expanded },
-                        expandedFoodLogId = expandedFoodLogId,
-                        onExpandedFoodLogIdChange = { expandedFoodLogId = it },
-                        dateKey = state.date.toString()
-                    )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
+        AppearItem(index = 2) {
+            com.qingji.app.ui.screen.home.HomeFoodTimeline(
+                date = state.date,
+                logs = state.logs,
+                recognitionTasks = state.recognitionTasks,
+                onOpenMealDetail = onOpenMealDetail,
+                onOpenRecognitionTask = onOpenRecognitionTask,
+                onAddToMeal = onAddToMeal
+            )
         }
+        Spacer(Modifier.height(10.dp))
 
         // ---------- QJ-HOME-UX-V2：双模式内容分发 ----------
         // FULL 保留近7天运动消耗卡、睡眠、自律卡；
