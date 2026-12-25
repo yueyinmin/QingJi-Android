@@ -55,7 +55,7 @@ internal class GravityPileWorld(
     count: Int
 ) {
     private val scale = 100f
-    private val world = org.dyn4j.dynamics.World<org.dyn4j.dynamics.Body>()
+    private val world = org.dyn4j.world.World<org.dyn4j.dynamics.Body>()
     val bodies: List<org.dyn4j.dynamics.Body>
 
     init {
@@ -69,7 +69,7 @@ internal class GravityPileWorld(
             val b = org.dyn4j.dynamics.Body()
             b.addFixture(org.dyn4j.geometry.Geometry.createRectangle(ww, hh))
             b.translate(cx, cy)
-            b.setMass(org.dyn4j.dynamics.MassType.INFINITE)
+            b.setMass(org.dyn4j.geometry.MassType.INFINITE)
             world.addBody(b)
         }
         wall(w / 2, -0.05, w + 0.2, 0.1)
@@ -88,7 +88,7 @@ internal class GravityPileWorld(
                 w - r - col * r * 2.05 - if (row % 2 == 0) 0.0 else r * 0.8,
                 r + row * r * 1.8
             )
-            body.setMass(org.dyn4j.dynamics.MassType.NORMAL)
+            body.setMass(org.dyn4j.geometry.MassType.NORMAL)
             body.linearDamping = 0.05
             body.angularDamping = 0.4
             body.isAtRestDetectionEnabled = false
