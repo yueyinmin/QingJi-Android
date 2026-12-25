@@ -865,7 +865,7 @@ private fun FoodLogRow(
                 .background(PageBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = FoodIcon.emoji(log.foodName), fontSize = 18.sp)
+            com.qingji.app.ui.components.FoodStandardStickerImage(name = log.foodName, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.size(10.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -339,7 +339,7 @@ private fun CustomFoodRow(
             Box(
                 Modifier.size(40.dp).clip(RoundedCornerShape(Dimens.TinyCorner)).background(PageBackground),
                 contentAlignment = Alignment.Center
-            ) { Text(FoodIcon.emoji(food.name), fontSize = 19.sp) }
+            ) { com.qingji.app.ui.components.FoodStandardStickerImage(name = food.name, modifier = Modifier.size(26.dp)) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -460,7 +460,7 @@ private fun GroupDetailView(
                             .clickable { onPick(food) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(FoodIcon.emoji(food.name), fontSize = 19.sp)
+                        com.qingji.app.ui.components.FoodStandardStickerImage(name = food.name, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(food.name, fontSize = 14.sp, color = TextPrimary)
@@ -594,7 +594,7 @@ private fun AddMembersSheet(
                     ) {
                         Checkbox(checked = food.id in current, onCheckedChange = null)
                         Spacer(Modifier.width(8.dp))
-                        Text(FoodIcon.emoji(food.name), fontSize = 18.sp)
+                        com.qingji.app.ui.components.FoodStandardStickerImage(name = food.name, modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(food.name, fontSize = 14.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                     }

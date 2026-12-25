@@ -209,7 +209,7 @@ private fun BrandDishRow(
                 .background(PageBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = FoodIcon.emoji(food.name), fontSize = 19.sp)
+            com.qingji.app.ui.components.FoodStandardStickerImage(name = food.name, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {

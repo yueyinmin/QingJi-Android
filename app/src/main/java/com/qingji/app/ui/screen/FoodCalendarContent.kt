@@ -562,43 +562,13 @@ fun FoodStickerThumb(
                         )
                 )
             }
-            // emoji 只保留 emoji 本身形状，不套规整圆底/方底
-            // （2026-12-25 mulin 定）；字号按 dp 换算成 sp，
-            // 不随应用字号档位（最高 1.3 倍）涨——emoji 是图形不是文字，
-            // 旧版 0.88sp 在特大档能涨到槽位的 1.14 倍溢出。
-            // 行高=字号 + 去字体内边距 + 上下裁齐，字形光学中心
-            // 与贴纸中心对齐，不再靠默认行高偏上/偏下。
-            else -> {
-                val density = LocalDensity.current
-                val emojiSize = with(density) { foodEmojiFontDp(sizeDp).dp.toSp() }
-                Text(
-                    text = FoodIcon.emoji(log.foodName),
-                    fontSize = emojiSize,
-                    lineHeight = emojiSize,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(
-                        // 阴影档 emoji 同步加投影，其余档无描边可加、保持原样
-                        shadow = if (outlineStyle ==
-                            com.qingji.app.ui.components.StickerOutlineStyle.SHADOW
-                        ) {
-                            androidx.compose.ui.graphics.Shadow(
-                                color = Color.Black.copy(alpha = 0.35f),
-                                offset = androidx.compose.ui.geometry.Offset(
-                                    0f, contentDp * 0.03f
-                                ),
-                                blurRadius = contentDp * 0.06f
-                            )
-                        } else {
-                            null
-                        },
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        lineHeightStyle = LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both
-                        )
-                    )
-                )
-            }
+            // 无实拍贴纸：标准化类别贴纸图集（2026-12-26 mulin 批准），
+            // 不再系统 emoji 混排；映射缺失才回 emoji（正常不触发）。
+            else -> com.qingji.app.ui.components.FoodStandardStickerImage(
+                name = log.foodName,
+                modifier = Modifier.size(contentDp.dp),
+                contentDescription = log.displayName(lang)
+            )
         }
     }
 }

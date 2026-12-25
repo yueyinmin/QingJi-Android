@@ -654,7 +654,7 @@ private fun LibraryFoodRow(
                 .background(PageBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = FoodIcon.emoji(iconName), fontSize = 19.sp)
+            com.qingji.app.ui.components.FoodStandardStickerImage(name = iconName, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -725,7 +725,7 @@ private fun EatenRow(item: EatenFood, onClick: () -> Unit) {
                 .background(PageBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = FoodIcon.emoji(item.name), fontSize = 19.sp)
+            com.qingji.app.ui.components.FoodStandardStickerImage(name = item.name, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
