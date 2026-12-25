@@ -502,6 +502,7 @@ internal fun mealRemainingBeforeAfter(
  * 点哪张上方就换哪张并显示对应菜名克数千卡；本餐总千卡在大图下方独立一行，
  * 不再胶囊压图。堆内尺寸按数量自适应：少大、多小。
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MealStickerHero(
     state: com.qingji.app.ui.viewmodel.MealDetailState,
