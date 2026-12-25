@@ -157,6 +157,7 @@ data class FoodLog(
     /** v1.5.7 一图多道菜分件：这道菜在 imagePath 中的区域 "l,t,r,b"（归一化 0..1），
      *  识别 bbox 落库；null = 无 bbox（旧记录/手动记录），贴纸走连通域分件。 */
     val stickerRegion: String? = null,
+    val state: String = "UNKNOWN"
     val createdAt: Long = System.currentTimeMillis()
 )
 

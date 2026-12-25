@@ -247,6 +247,10 @@ object SettingsKeys {
      * 其余档渲染时变换，切换后旧贴纸同样生效。本机显示偏好，不进备份。
      */
     val STICKER_OUTLINE_STYLE = stringPreferencesKey("sticker_outline_style")
+    val FLOATING_QUICK_SIDE = stringPreferencesKey("floating_quick_side")
+    val FLOATING_QUICK_Y_PERCENT = intPreferencesKey("floating_quick_y_percent")
+    val FLOATING_QUICK_EXPANDED = booleanPreferencesKey("floating_quick_expanded")
+    val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -390,7 +394,11 @@ data class QingJiSettings(
     val voiceAutoSend: Boolean = false,
     /** 贴纸描边样式 key，默认细白（烘焙原样）；非法值读取时回落细白。 */
     val stickerOutlineStyle: String =
-        com.qingji.app.ui.components.StickerOutlineStyle.THIN_WHITE.key
+        com.qingji.app.ui.components.StickerOutlineStyle.THIN_WHITE.key,
+    val floatingQuickSide: String = "right",
+    val floatingQuickYPercent: Int = 22,
+    val floatingQuickExpanded: Boolean = true,
+    val weeklyAutoBackup: Boolean = true
 ) {
     /**
      * 悬浮快捷列实际显示的 id 集合；没选过默认三颗，未知 id 直接忽略。
@@ -563,7 +571,13 @@ object SettingsStore {
                     voiceEngine = p[SettingsKeys.VOICE_ENGINE]?.takeIf { it == "cloud" } ?: "native",
                     voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false,
                     stickerOutlineStyle = com.qingji.app.ui.components
-                        .StickerOutlineStyle.fromKey(p[SettingsKeys.STICKER_OUTLINE_STYLE]).key
+                        .StickerOutlineStyle.fromKey(p[SettingsKeys.STICKER_OUTLINE_STYLE]).key,
+                    floatingQuickSide = p[SettingsKeys.FLOATING_QUICK_SIDE]
+                        ?.takeIf { it == "left" || it == "right" } ?: "right",
+                    floatingQuickYPercent = (p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] ?: 22)
+                        .coerceIn(8, 78),
+                    floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
+                    weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true
                 )
             }
 
@@ -651,6 +665,18 @@ object SettingsStore {
     }
 
     /** 导出备份时不含任何设置里的敏感内容；Key 本来也不在这里。 */
+    suspend fun setFloatingQuickWindow(context: Context, side: String, yPercent: Int, expanded: Boolean) {
+        context.settingsDataStore.edit { p ->
+            p[SettingsKeys.FLOATING_QUICK_SIDE] = if (side == "left") "left" else "right"
+            p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(8, 78)
+            p[SettingsKeys.FLOATING_QUICK_EXPANDED] = expanded
+        }
+    }
+
+    suspend fun setWeeklyAutoBackup(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { p -> p[SettingsKeys.WEEKLY_AUTO_BACKUP] = enabled }
+    }
+
     suspend fun clear(context: Context) {
         context.settingsDataStore.edit { it.clear() }
     }
