@@ -131,13 +131,25 @@ fun ChoiceRow(
     corner: Dp = 10.dp,
     verticalPadding: Dp = 10.dp
 ) {
-    // 大字版：等分行放不下就减少列数分多行，文字单行省略不逐字断行
-    val columns = adaptiveColumns(
-        normal = options.size.coerceAtLeast(1),
-        large = minOf(options.size, 3).coerceAtLeast(1),
-        huge = minOf(options.size, 2).coerceAtLeast(1)
+    // 列数同时看字号档、最长标签与容器宽（2026-12-26 mulin 截图：
+    // 算法四胶囊「固定缺口/盈余」等正常字号就被省略号截断，
+    // 英文 By timeframe / 0.25 kg/week 更长）。放不下换行成
+    // 均衡多行（4 个长标签 2x2），短标签仍一行不变。
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier.fillMaxWidth()
+    ) {
+    val fontScale = rememberFontScale()
+    val longestCell = options.maxOfOrNull { (label, _) ->
+        estimateChoiceCellWidthDp(s(label), fontScale = fontScale)
+    } ?: 0f
+    val columns = choiceRowColumns(
+        optionCount = options.size,
+        containerWidthDp = maxWidth.value,
+        longestCellWidthDp = longestCell,
+        spacingDp = spacing.value,
+        fontScale = fontScale
     )
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing)) {
     options.chunked(columns).forEach { rowOptions ->
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -158,12 +170,14 @@ fun ChoiceRow(
                     text = s(label),
                     fontSize = 13.sp,
                     color = if (isSelected) TextOnPrimary else TextSecondary,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    // 估宽仍差一点时折两行全显，不再省略号截断
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
         }
         repeat(columns - rowOptions.size) { Spacer(Modifier.weight(1f)) }
+    }
     }
     }
     }

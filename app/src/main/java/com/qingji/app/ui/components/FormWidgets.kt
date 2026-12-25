@@ -301,9 +301,22 @@ fun MealSelector(
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 大字版：四餐次一行挤不下就 2x2，正常字号仍一行
-    val columns = adaptiveColumns(normal = 4, large = 4, huge = 2)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 列数看最长标签与容器宽（同 ChoiceRow）：中文早餐/午餐一行，
+    // 英文 Breakfast 在窄屏一行放不下就 2x2 全显，不省略号截断
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier.fillMaxWidth()
+    ) {
+    val fontScale = rememberFontScale()
+    val longestCell = MealRules.ALL.maxOfOrNull { type ->
+        estimateChoiceCellWidthDp(s(MealRules.label(type)), fontScale = fontScale)
+    } ?: 0f
+    val columns = choiceRowColumns(
+        optionCount = MealRules.ALL.size,
+        containerWidthDp = maxWidth.value,
+        longestCellWidthDp = longestCell,
+        fontScale = fontScale
+    )
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     MealRules.ALL.chunked(columns).forEach { rowTypes ->
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -325,11 +338,13 @@ fun MealSelector(
                     fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     color = if (isSelected) Color.White else TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
         }
+        repeat(columns - rowTypes.size) { Spacer(Modifier.weight(1f)) }
+    }
     }
     }
     }
