@@ -52,17 +52,23 @@ class HomeMealCardUiTest {
     // ---------- QJ-FOOD-LOG-SWIPE-DELETE-UX-V2 新增 ----------
 
     @Test
-    fun `V2 首页父级持有唯一展开状态并跨餐次下发`() {
+    fun `V2 唯一展开状态由餐详情父级持有 首页时间轴点行进详情`() {
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
+        val timeline = sourceOf("app/src/main/java/com/qingji/app/ui/screen/home/HomeFoodTimeline.kt")
+        val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        // 父级持有全局唯一 id
-        assertTrue(home.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
-        // 下传给四餐 MealCard
-        assertTrue(home.contains("expandedFoodLogId = expandedFoodLogId"))
-        assertTrue(home.contains("onExpandedFoodLogIdChange = { expandedFoodLogId = it }"))
-        // 日期切换清空
-        assertTrue(home.contains("LaunchedEffect(state.date)"))
-        // MealCard 接收并下传给每条食物（受控模式）
+        // v1.5.7 首页改时间轴、不分餐次，行上无左滑删：点行进餐详情删单条，
+        // 不再由首页父级持有展开 id 并跨餐次下发给四餐 MealCard
+        assertTrue(home.contains("com.qingji.app.ui.screen.home.HomeFoodTimeline("))
+        assertFalse(home.contains("expandedFoodLogId = expandedFoodLogId"))
+        assertFalse(home.contains("onExpandedFoodLogIdChange = { expandedFoodLogId = it }"))
+        assertTrue(timeline.contains(".clickable { onOpenMealDetail(log.date, log.mealType, log.id) }"))
+        assertFalse(timeline.contains("SwipeToRevealDelete("))
+        // 左滑删除的唯一展开态改由餐详情父级持有，逐条受控下发
+        assertTrue(detail.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
+        assertTrue(detail.contains("isRevealed = expandedFoodLogId == log.id"))
+        assertTrue(detail.contains("expandedFoodLogId = if (reveal) log.id else null"))
+        // MealCard 组件仍保留受控接口，接收并下传给每条食物
         assertTrue(cards.contains("expandedFoodLogId: Long? = null"))
         assertTrue(cards.contains("isRevealed = expandedFoodLogId == log.id"))
         assertTrue(cards.contains("onExpandedFoodLogIdChange(if (reveal) log.id else null)"))

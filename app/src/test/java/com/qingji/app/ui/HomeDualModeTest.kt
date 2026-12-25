@@ -60,7 +60,9 @@ class HomeDualModeTest {
     @Test
     fun `日历与日期状态管理原样保留`() {
         assertTrue(home.contains("DateStrip(state = state, onSelect = vm::selectDate)"))
-        assertTrue(home.contains("showDatePicker = true"))
+        // v1.5.7 日期入口改点日期进月历照片墙页，不再开旧下拉选日面板
+        assertTrue(home.contains(".pressable { onOpenFoodCalendar() }"))
+        assertFalse(home.contains("showDatePicker = true"))
         assertTrue(home.contains("vm.backToToday()"))
         // 日历不在任何模式分支里
         val dateIndex = home.indexOf("DateStrip(state = state")
