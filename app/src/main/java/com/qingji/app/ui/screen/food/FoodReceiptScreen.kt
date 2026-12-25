@@ -22,8 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,15 +47,23 @@ import com.qingji.app.data.local.entity.displayName
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
+import com.qingji.app.ui.components.AppDialog
+import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.screen.FoodStickerThumb
 import com.qingji.app.ui.theme.ScreenBackground
+import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.util.AppErrorLog
+import com.qingji.app.util.CrashLogStore
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -132,6 +142,101 @@ fun FoodReceiptScreen(
 
     val paperLayer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
+
+    // 小票导出状态：确认弹窗 / 进行中 / 成功（含部分成功）提示 / 失败提示。
+    // 以前点导出直接跑、失败只记日志不提示，用户看不到任何反应（见下方根因注释）。
+    var showExportConfirm by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportResult by remember { mutableStateOf<String?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
+
+    fun startReceiptExport() {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            // 失败阶段只进日志定位用，界面文案走 sNow 双语，不把内部阶段名甩给用户。
+            var stage = "录制小票图片"
+            try {
+                val bitmap = paperLayer.toImageBitmap().asAndroidBitmap()
+                check(bitmap.width > 0 && bitmap.height > 0) {
+                    "bitmap size ${bitmap.width}x${bitmap.height}"
+                }
+                stage = "写入缓存图片"
+                // 文件名带时分秒：多次导出不互相覆盖，MediaStore 也不会自动改名
+                // 导致成功提示里的路径对不上实际文件。
+                val timeSuffix = LocalTime.now().format(DateTimeFormatter.ofPattern("HHmmss"))
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "receipt").apply { mkdirs() }
+                    val f = File(dir, "qingji-receipt-$date-$timeSuffix.png")
+                    val written = FileOutputStream(f).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    check(written && f.length() > 0) {
+                        "compress=$written length=${f.length()}"
+                    }
+                    f
+                }
+                stage = "存到 Download/QingJi"
+                // 复用日志/备份同一套存 Download 逻辑：安卓 10+ MediaStore 免存储
+                // 权限、IS_PENDING 防半成品、写一半失败删占位条目；更老系统返回
+                // false 走分享兜底，不静默假装存好了。
+                val savedToDownloads = withContext(Dispatchers.IO) {
+                    CrashLogStore.saveFileToDownloads(context, file, "image/png")
+                }
+                if (!savedToDownloads) {
+                    AppErrorLog.record(
+                        "小票导出",
+                        "存 Download/QingJi 失败（MediaStore 返回失败或系统低于安卓 10），文件 ${file.name}"
+                    )
+                }
+                stage = "打开系统分享"
+                var shareError: Throwable? = null
+                runCatching {
+                    // 根因修复：cache/receipt 已补进 res/xml/file_paths.xml 白名单。
+                    // 以前没配，getUriForFile 必抛 IllegalArgumentException
+                    // (Failed to find configured root)，又被 runCatching 吞掉只记
+                    // 日志，所以点导出没弹窗、没分享、看上去毫无用处。
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        context, "${context.packageName}.fileprovider", file
+                    )
+                    val intent = android.content.Intent(
+                        android.content.Intent.ACTION_SEND
+                    ).apply {
+                        type = "image/png"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, file.name)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(
+                        android.content.Intent.createChooser(intent, sNow("分享小票图片"))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.onFailure { e ->
+                    shareError = e
+                    AppErrorLog.record("小票导出", "打开系统分享失败：${e.message}", e)
+                }
+                exportResult = when {
+                    savedToDownloads && shareError == null ->
+                        sNow("小票已导出到 Download/QingJi/") + file.name
+                    savedToDownloads ->
+                        sNow("小票已导出到 Download/QingJi/") + file.name + "\n" +
+                            sNow("分享没打开，可以到下载目录里找这张图")
+                    shareError == null ->
+                        sNow("小票没能存到 Download/QingJi，已打开系统分享，可以从分享里保存到别处")
+                    // 存下载和分享都失败 = 真导出失败，进下面的失败弹窗，不报成功。
+                    else -> throw shareError!!
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppErrorLog.record("小票导出", "$stage 失败：${e.message}", e)
+                exportError = sNow("小票导出失败，请重试。失败原因已记入日志，可以导出日志发给开发者排查。") +
+                    (e.message?.takeIf { it.isNotBlank() }?.let { "\n($it)" } ?: "")
+            } finally {
+                exporting = false
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -147,65 +252,10 @@ fun FoodReceiptScreen(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(PaperColor)
-                        .clickable {
-                            scope.launch {
-                                runCatching {
-                                    val bitmap = paperLayer.toImageBitmap().asAndroidBitmap()
-                                    val file = withContext(Dispatchers.IO) {
-                                        val dir = File(context.cacheDir, "receipt").apply { mkdirs() }
-                                        val f = File(dir, "qingji-receipt-$date.png")
-                                        FileOutputStream(f).use { out ->
-                                            bitmap.compress(
-                                                android.graphics.Bitmap.CompressFormat.PNG, 100, out
-                                            )
-                                        }
-                                        // 同时存 Download/QingJi，文件管理器找得到
-                                        runCatching {
-                                            val values = android.content.ContentValues().apply {
-                                                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.name)
-                                                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                                                put(
-                                                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
-                                                    android.os.Environment.DIRECTORY_DOWNLOADS + "/QingJi"
-                                                )
-                                            }
-                                            val uri = context.contentResolver.insert(
-                                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                                values
-                                            )
-                                            uri?.let {
-                                                context.contentResolver.openOutputStream(it)?.use { out ->
-                                                    bitmap.compress(
-                                                        android.graphics.Bitmap.CompressFormat.PNG, 100, out
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        f
-                                    }
-                                    val uri = androidx.core.content.FileProvider.getUriForFile(
-                                        context, "${context.packageName}.fileprovider", file
-                                    )
-                                    val intent = android.content.Intent(
-                                        android.content.Intent.ACTION_SEND
-                                    ).apply {
-                                        type = "image/png"
-                                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(
-                                        android.content.Intent.createChooser(intent, com.qingji.app.ui.i18n.sNow("导出"))
-                                    )
-                                }.onFailure { e ->
-                                    com.qingji.app.util.AppErrorLog.record(
-                                        "小票导出", "导出小票图片失败：${e.message}", e
-                                    )
-                                }
-                            }
-                        },
+                        .clickable(enabled = !exporting) { showExportConfirm = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("⇪", fontSize = 19.sp, color = PaperInk)
+                    Text(if (exporting) "…" else "⇪", fontSize = 19.sp, color = PaperInk)
                 }
             }
         )
@@ -333,6 +383,51 @@ fun FoodReceiptScreen(
                 }
             }
             Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    // 导出确认：先说清存到哪、还会打开分享，点了确认才真导出。
+    // AppDialog 内部对标题/按钮走 s()，这里传中文原文即可，正文自己走 s()。
+    if (showExportConfirm) {
+        AppDialog(
+            title = "导出小票图片",
+            confirmText = "导出并分享",
+            dismissText = "取消",
+            onConfirm = { startReceiptExport() },
+            onDismiss = { showExportConfirm = false }
+        ) {
+            Text(
+                text = s("把这张小票存成图片到 Download/QingJi，并打开系统分享？"),
+                fontSize = 13.sp,
+                color = TextSecondary
+            )
+        }
+    }
+    // 成功（含部分成功）提示：写明实际路径；分享面板盖在上面时，
+    // 从分享回来就能看到，不靠 Toast 一闪而过。
+    exportResult?.let { message ->
+        AppDialog(
+            title = "导出完成",
+            confirmText = "知道了",
+            dismissText = "关闭",
+            onConfirm = { exportResult = null },
+            onDismiss = { exportResult = null }
+        ) {
+            Text(text = message, fontSize = 13.sp, color = TextSecondary)
+        }
+    }
+    // 失败提示：说明原因已进日志，并直接给「导出日志」入口，不静默。
+    exportError?.let { message ->
+        AppDialog(
+            title = "导出失败",
+            confirmText = "知道了",
+            dismissText = "关闭",
+            onConfirm = { exportError = null },
+            onDismiss = { exportError = null }
+        ) {
+            Text(text = message, fontSize = 13.sp, color = TextSecondary)
+            Spacer(Modifier.height(8.dp))
+            ExportLogButton()
         }
     }
 }

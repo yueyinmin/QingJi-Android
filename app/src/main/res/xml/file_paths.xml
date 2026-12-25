@@ -5,12 +5,15 @@
   2. cache/images  ：拍照时的临时文件（交给系统相机写）
   3. external-files/backup ：旧版本残留的备份/日志，列出来供分享/另存/删除
   4. cache/backup_export   ：新导出的暂存源文件，只供分享/另存，完事清理
+  5. cache/receipt         ：今日饮食小票导出的图片，只供系统分享读这一个文件
+                             （漏配时 getUriForFile 直接抛异常，导出点了没反应）
 -->
 <paths>
     <files-path name="app_images" path="images/" />
     <cache-path name="camera_cache" path="images/" />
     <external-files-path name="backup" path="backup/" />
     <cache-path name="backup_export" path="backup_export/" />
+    <cache-path name="receipt_export" path="receipt/" />
     <!-- cache/updates：应用内更新下载的 APK，只授权系统安装器读这一个文件 -->
     <cache-path name="app_updates" path="updates/" />
 </paths>

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,13 +75,13 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.components.WaterCup
 import com.qingji.app.ui.i18n.s
-import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
 import com.qingji.app.ui.theme.MultiColor
+import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.SurfaceElevated
@@ -215,7 +216,14 @@ internal fun TodaySummaryCard(
                 softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MultiColor.StreakBackground)
+                    // 卡内胶囊不用近实心容器色：半透明语义色调 + 同色淡描边，
+                    // 卡面透出来，不再像一块奶油色贴纸（与轻断食胶囊同口径）
+                    .background(MultiColor.StreakText.copy(alpha = 0.12f))
+                    .border(
+                        1.dp,
+                        MultiColor.StreakText.copy(alpha = 0.22f),
+                        RoundedCornerShape(999.dp)
+                    )
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             )
         }
@@ -291,9 +299,10 @@ internal fun TodaySummaryCard(
         }
 
         // ---------- 轻断食状态条（2026-11-12 三态，对标竞品） ----------
-        // 进食中 = 浅绿底绿字、断食中 = 浅橙底橙字、未开始 = 灰底灰字；
-        // 自由断食优先于方案显示（它有自己的秒表）。浅色底不抢卡片主信息，
-        // 点一下进断食页。倒计时保留：方案显示「剩 xx:xx」，自由断食直接走秒表。
+        // 进食中 = 主题色半透明调、断食中 = 橙色半透明调、未开始 = 全透明
+        // 只留淡描边（不再用分隔线灰当底色）。自由断食优先于方案显示
+        // （它有自己的秒表）。点一下进断食页。倒计时保留：方案显示
+        // 「剩 xx:xx」，自由断食直接走秒表。
 
         // 自由断食进行中每秒走表；其余状态每分钟刷一次就够
         var statusNow by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -320,34 +329,34 @@ internal fun TodaySummaryCard(
         val freeClock = TimeFormat.clock((statusNow - freeStart) / 1000L)
         val streakState = when {
             freeRunning -> Triple(
-                MultiColor.FastingBackground,
+                WarnOrange.copy(alpha = 0.12f),
                 WarnOrange,
                 s("自由断食 · 断食中 · ") + freeClock
             )
             freeScheduled -> Triple(
-                MultiColor.FastingBackground,
+                WarnOrange.copy(alpha = 0.12f),
                 WarnOrange,
                 s("自由断食 · ") + com.qingji.app.domain.FastingRules.freeScheduleLabel(freeStart, statusNow)
             )
             fastingEnabled && isFastingDay && fasting.active -> Triple(
-                MultiColor.FastingBackground,
+                WarnOrange.copy(alpha = 0.12f),
                 WarnOrange,
                 com.qingji.app.domain.FastingRules.planLabel(fastingPlanHours) +
                     s(" 轻断食 · 断食中 · 剩 ") +
                     com.qingji.app.domain.FastingRules.durationLabel(fasting.remainMinutes)
             )
             fastingEnabled && isFastingDay -> Triple(
-                QingJiGreenLight,
+                QingJiGreen.copy(alpha = 0.12f),
                 QingJiGreenDark,
                 com.qingji.app.domain.FastingRules.planLabel(fastingPlanHours) + s(" 轻断食 · 进食中")
             )
             fastingEnabled && !isFastingDay -> Triple(
-                QingJiGreenLight,
+                QingJiGreen.copy(alpha = 0.12f),
                 QingJiGreenDark,
                 s("轻断食 · 今日休息")
             )
             else -> Triple(
-                DividerColor.copy(alpha = 0.35f),
+                Color.Transparent,
                 TextSecondary,
                 s("轻断食 · 未开始")
             )
@@ -358,15 +367,17 @@ internal fun TodaySummaryCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center
         ) {
-            // 与回到今天/复盘同款胶囊组件，三态语义色保留、只统一形态；
-            // 透明度与卡片一致（2026-12-22 mulin）：三态底色原本走容器折算
-            // alpha、比卡面更透/更实一档，压在卡里像另一块材质，现直接取
-            // CardWhite.alpha，调卡片透明度时胶囊跟着同档透。
+            // 与回到今天/复盘同款胶囊组件，但这是卡内胶囊：走 flatInCard
+            // 去投影、描边同色系。旧版把三态底色 alpha 强改成卡片同档
+            // （约 92% 近实心），未开始的分隔线灰、断食中的奶油容器色
+            // 因此变成一块灰/奶油遮罩贴在卡里；现底色是半透明语义色调
+            // （未开始全透明），卡面与壁纸透出来，与卡片同一材质。
             com.qingji.app.ui.components.QingJiCapsuleButton(
                 text = "⏱ " + streakText,
                 fontSize = 10.sp,
-                backgroundColor = streakBg.copy(alpha = CardWhite.alpha),
+                backgroundColor = streakBg,
                 contentColor = streakFg,
+                flatInCard = true,
                 onClick = onOpenFasting
             )
         }
@@ -762,7 +773,17 @@ internal fun MealCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) QingJiGreenLight else SurfaceVariant)
+                            // 未选中不再铺灰底：全透明 + 弱描边，选中才上主题色调
+                            .background(
+                                if (selected) QingJiGreen.copy(alpha = 0.12f)
+                                else Color.Transparent
+                            )
+                            .border(
+                                1.dp,
+                                if (selected) QingJiGreen.copy(alpha = 0.22f)
+                                else OutlineVariantColor,
+                                RoundedCornerShape(999.dp)
+                            )
                             .pressable { onOpenDetail() }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
@@ -785,7 +806,12 @@ internal fun MealCard(
                         color = QingJiGreen,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
+                            .background(QingJiGreen.copy(alpha = 0.12f))
+                            .border(
+                                1.dp,
+                                QingJiGreen.copy(alpha = 0.22f),
+                                RoundedCornerShape(999.dp)
+                            )
                             .pressable {
                                 expandedFoods = !expandedFoods
                                 if (!expanded) onToggleExpand()
@@ -995,25 +1021,9 @@ internal fun RecognitionPlaceholderRow(
     task: RecognitionTaskEntity,
     onClick: () -> Unit
 ) {
-    // v1.5.7：占位行补阶段文案 + 已等待时长（与等待页同一口径），
-    // 退出等待页回首页也看得出识别推进到哪、等了多久。
-    val waiting = task.executionStatus == RecognitionTaskStatus.QUEUED ||
-        task.executionStatus == RecognitionTaskStatus.RUNNING
-    var nowMs by remember(task.id) {
-        androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis())
-    }
-    LaunchedEffect(task.id, waiting) {
-        while (waiting) {
-            kotlinx.coroutines.delay(1000)
-            nowMs = System.currentTimeMillis()
-        }
-    }
-    val elapsed = com.qingji.app.ui.screen.record.recognitionElapsedSeconds(task, nowMs)
     val statusText = when (task.executionStatus) {
-        RecognitionTaskStatus.QUEUED, RecognitionTaskStatus.RUNNING ->
-            s(com.qingji.app.ui.screen.record.recognitionWaitingStageKey(
-                task.executionStatus, elapsed
-            )) + " ${elapsed}s"
+        RecognitionTaskStatus.QUEUED -> s("排队中")
+        RecognitionTaskStatus.RUNNING -> s("识别中…")
         RecognitionTaskStatus.FAILED -> s("识别失败")
         else -> when (task.reviewStatus) {
             RecognitionReviewStatus.PARTIAL -> s("部分待确认")

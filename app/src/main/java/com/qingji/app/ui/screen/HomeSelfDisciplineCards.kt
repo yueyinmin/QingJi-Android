@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.screen.selfdiscipline.statusLabelOf
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -85,7 +84,8 @@ private fun GoalCheckinRow(
             s("打卡"), fontSize = TextSizes.Caption, fontWeight = FontWeight.Medium,
             color = QingJiGreen,
             modifier = Modifier.clip(RoundedCornerShape(999.dp))
-                .background(QingJiGreenLight)
+                // 卡内胶囊同口径：主题色半透明调，不用近实心浅色容器底
+                .background(QingJiGreen.copy(alpha = 0.12f))
                 .pressable(cornerRadius = 999.dp) { onCheckin() }
                 .padding(horizontal = 14.dp, vertical = 7.dp)
         )

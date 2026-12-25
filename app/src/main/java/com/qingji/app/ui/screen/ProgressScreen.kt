@@ -457,6 +457,7 @@ fun ProgressScreen(
         onStartTraining = onStartTraining,
         onMood = onOpenMood,
         scrolling = scrollState.isScrollInProgress,
+        // 与首页/日记一致：整屏悬浮层，默认右下、可拖动，下滑收起成加号小球
         scrollOffsetPx = { scrollState.value },
         modifier = Modifier.fillMaxSize()
     )

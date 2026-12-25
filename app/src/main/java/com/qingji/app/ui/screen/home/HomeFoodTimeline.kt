@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import com.qingji.app.ui.screen.FoodStickerThumb
 import com.qingji.app.ui.screen.RecognitionPlaceholderRow
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import java.time.LocalDate
@@ -203,7 +205,14 @@ fun HomeFoodTimeline(
                         .weight(1f)
                         .padding(horizontal = 3.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(DividerColor.copy(alpha = 0.35f))
+                        // 不用分隔线灰当胶囊底（灰遮罩感）：主题色半透明调
+                        // + 同色淡描边，与卡面同一材质（同轻断食胶囊口径）
+                        .background(QingJiGreen.copy(alpha = 0.10f))
+                        .border(
+                            1.dp,
+                            QingJiGreen.copy(alpha = 0.18f),
+                            RoundedCornerShape(50)
+                        )
                         .clickable { onAddToMeal(date, type) }
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
@@ -211,7 +220,8 @@ fun HomeFoodTimeline(
                     Text(
                         text = "+ " + s(MealRules.label(type)),
                         fontSize = 12.sp,
-                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = QingJiGreenDark,
                         maxLines = 1
                     )
                 }

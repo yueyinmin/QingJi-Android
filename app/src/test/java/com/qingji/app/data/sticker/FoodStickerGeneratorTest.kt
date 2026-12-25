@@ -61,6 +61,66 @@ class FoodStickerGeneratorTest {
     }
 
     @Test
+    fun `离线抠图去掉边框连通背景保留主体`() {
+        // 200x160 白桌面，中间红色圆形主体（模拟苹果）
+        val w = 200
+        val h = 160
+        val pixels = IntArray(w * h) { Color.WHITE }
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 80
+            if (dx * dx + dy * dy < 45 * 45) pixels[y * w + x] = Color.rgb(210, 40, 40)
+        }
+        val mask = FoodStickerGenerator.offlineForegroundMask(pixels, w, h)
+        assertNull("不应拒绝：${mask.rejectReason}", mask.rejectReason)
+        assertEquals(255, mask.alpha[80 * w + 100])
+        assertEquals(0, mask.alpha[0])
+        assertEquals(0, mask.alpha[(h - 1) * w + w - 1])
+        assertTrue(mask.foregroundRatio in 0.1f..0.4f)
+    }
+
+    @Test
+    fun `离线抠图渐变桌面也能去背景`() {
+        // 桌面从左白渐变到右浅灰，中间深绿主体
+        val w = 200
+        val h = 160
+        val pixels = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val v = 255 - x * 60 / w
+            pixels[y * w + x] = Color.rgb(v, v, v)
+        }
+        for (y in 40 until 120) for (x in 60 until 140) {
+            pixels[y * w + x] = Color.rgb(30, 110, 50)
+        }
+        val mask = FoodStickerGenerator.offlineForegroundMask(pixels, w, h)
+        assertNull("不应拒绝：${mask.rejectReason}", mask.rejectReason)
+        assertEquals(255, mask.alpha[80 * w + 100])
+        assertEquals(0, mask.alpha[0])
+    }
+
+    @Test
+    fun `离线抠图纯色图判不出主体拒绝`() {
+        val pixels = IntArray(100 * 100) { Color.WHITE }
+        val mask = FoodStickerGenerator.offlineForegroundMask(pixels, 100, 100)
+        assertNotNull(mask.rejectReason)
+    }
+
+    @Test
+    fun `方图靠文件名标记识别真抠图不误判`() {
+        assertTrue(
+            FoodStickerGenerator.isFallbackSquareFile("/data/stickers/sticker_sq_abc.png")
+        )
+        assertTrue(
+            !FoodStickerGenerator.isFallbackSquareFile("/data/stickers/sticker_ml_abc.png")
+        )
+        assertTrue(
+            !FoodStickerGenerator.isFallbackSquareFile("/data/stickers/sticker_off_abc.png")
+        )
+        assertTrue(!FoodStickerGenerator.isFallbackSquareFile(null))
+        assertTrue(!FoodStickerGenerator.isFallbackSquareFile(""))
+    }
+
+    @Test
     fun `降级方图是512方图`() {
         val src = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         src.eraseColor(Color.rgb(200, 120, 40))

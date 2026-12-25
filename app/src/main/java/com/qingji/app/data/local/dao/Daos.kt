@@ -214,12 +214,29 @@ interface FoodLogDao {
     @Query("SELECT COUNT(*) FROM food_log WHERE stickerPath = :path")
     suspend fun countByStickerPath(path: String): Int
 
-    /** 同一张原图已有贴纸就复用，不重复抠图、不重复占空间。 */
+    /**
+     * 同一张原图已有贴纸就复用，不重复抠图、不重复占空间。
+     * 优先真抠图（sticker_ml_/sticker_off_），降级方图（sticker_sq_）
+     * 排最后——旧代码无序取一条，方图会被当正式贴纸永久复用。
+     */
     @Query(
         "SELECT stickerPath FROM food_log WHERE imagePath = :imagePath " +
-            "AND stickerPath IS NOT NULL AND stickerPath != '' LIMIT 1"
+            "AND stickerPath IS NOT NULL AND stickerPath != '' " +
+            "ORDER BY CASE WHEN instr(stickerPath, 'sticker_sq_') > 0 THEN 1 ELSE 0 END, " +
+            "id DESC LIMIT 1"
     )
     suspend fun findStickerPathByImagePath(imagePath: String): String?
+
+    /** 同一张原图的全部记录：抠图完成时把同图兄弟记录的方图/空贴纸一并换掉。 */
+    @Query("SELECT * FROM food_log WHERE imagePath = :imagePath")
+    suspend fun findByImagePath(imagePath: String): List<FoodLog>
+
+    /** 最近带贴纸的记录：抠图成功后顺带扫旧方图重抠（有界，不全表扫）。 */
+    @Query(
+        "SELECT * FROM food_log WHERE stickerPath IS NOT NULL AND stickerPath != '' " +
+            "AND imagePath IS NOT NULL AND imagePath != '' ORDER BY id DESC LIMIT :limit"
+    )
+    suspend fun recentWithSticker(limit: Int): List<FoodLog>
 
     /** 后台抠图完成回写；记录已被删时返回 0，调用方删掉刚生成的贴纸文件。 */
     @Query("UPDATE food_log SET stickerPath = :stickerPath WHERE id = :id")

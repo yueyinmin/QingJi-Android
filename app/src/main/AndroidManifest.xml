@@ -77,8 +77,10 @@
         android:theme="@style/Theme.QingJi">
 
         <!-- v1.5.7 饮食贴纸抠图：ML Kit 主体分割模型经 Google Play services
-             动态下载（不进 APK）。装包后自动下载；无 GMS 的手机拿不到模型，
-             贴纸生成自动降级圆角方图白描边，不影响记录本身。 -->
+             动态下载（不进 APK）。此声明只对 Play 商店渠道触发装包后下载；
+             轻记侧载渠道靠 FoodStickerGenerator 显式请求 ModuleInstall，
+             国内网络/GMS 不可用时模型下不下来，自动转离线抠图，
+             再不行才降级方图（可重抠），不影响记录本身。 -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
             android:value="subject_segment" />

@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +48,8 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenDark
+import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -418,22 +419,29 @@ private fun FoodCalendarCell(
             }
         }
         if (mealCount > 0) {
-            // 餐数小绿圆角标在右上，压椭圆边不压贴纸主体
+            // 餐数角标（2026-12-25 mulin 真机重做）：旧版 16dp 实心绿圆
+            // 向外 offset 探出格子、压椭圆右上且数字偏下。改小巧浅底
+            // 描边圆，完全收在格内右上空角（椭圆曲面外、贴纸主体外），
+            // 不探出不压贴纸/emoji；lineHeight=字号让数字真居中，
+            // 两位数自动撑成小胶囊不挤字。
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 2.dp, y = (-2).dp)
-                    .size(16.dp)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
                     .clip(CircleShape)
-                    .background(QingJiGreen)
-                    .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                    .background(SurfaceElevated)
+                    .border(1.dp, QingJiGreen.copy(alpha = 0.55f), CircleShape)
+                    .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = mealCount.toString(),
                     fontSize = 9.sp,
+                    lineHeight = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = QingJiGreenDark,
+                    textAlign = TextAlign.Center
                 )
             }
         }

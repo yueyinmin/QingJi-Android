@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -551,24 +550,23 @@ private fun MealStickerHero(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 参考图主形态：贴纸大图居中，千卡大字压下沿
-            Box(contentAlignment = Alignment.BottomCenter) {
-                FoodStickerThumb(log = selected, sizeDp = 220, emojiIfNoSticker = true)
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier.offset(y = 14.dp)
-                ) {
-                    Text(
-                        text = selected.kcal.toInt().toString(),
-                        fontSize = 44.sp, fontWeight = FontWeight.Bold, color = QingJiGreen
-                    )
-                    Text(
-                        text = "kcal", fontSize = 16.sp, color = QingJiGreen,
-                        modifier = Modifier.padding(bottom = 8.dp, start = 2.dp)
-                    )
-                }
+            // 贴纸大图居中单独成行；千卡放图下方，不再绿字压图
+            // （2026-12-25 mulin 真机：44sp 绿字压贴纸下沿、单位被图挡住）。
+            // 数字深色 SemiBold 小一号，单位次级小字，与下方菜名/营养素同层级。
+            FoodStickerThumb(log = selected, sizeDp = 220, emojiIfNoSticker = true)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = selected.kcal.toInt().toString(),
+                    fontSize = 30.sp, lineHeight = 30.sp,
+                    fontWeight = FontWeight.SemiBold, color = TextPrimary
+                )
+                Text(
+                    text = s("千卡"), fontSize = 13.sp, color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 3.dp, start = 4.dp)
+                )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = selected.displayName(lang),
                 fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,

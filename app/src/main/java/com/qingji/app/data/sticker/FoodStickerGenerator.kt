@@ -13,6 +13,7 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.media.ExifInterface
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -22,6 +23,7 @@ import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.domain.ImageSizeCalculator
@@ -29,28 +31,42 @@ import com.qingji.app.util.AppErrorLog
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * v1.5.7 饮食贴纸抠图地基。
+ * v1.5.7 饮食贴纸抠图。
  *
  * 主路：ML Kit Subject Segmentation（unbundled，模型经 Google Play services
  * 动态下载，APK 只多约 200KB 客户端）。前景 Bitmap 裁掉透明边、缩到长边
  * [OUTPUT_MAX_EDGE]、加一圈白描边，存 filesDir/stickers 透明 PNG。
  *
- * 降级：无 GMS / 模型还没下载完 / 分割失败 / 前景为空时，不报错阻断保存，
- * 改生成圆角方图 + 白描边的模拟贴纸。降级原因进可导出日志，方便真机排查
- * 「为什么这台手机贴纸是方图」。
+ * 2026-12-25 mulin 真机新拍苹果仍方图白边的根因链：
+ * 1. 主体分割只有 unbundled 版，没有 bundled 依赖可选；模型必须经 GMS
+ *    从 Google 服务器下载。轻记走 GitHub/酷安侧载，manifest 的
+ *    DEPENDENCIES 声明只对 Play 商店渠道生效；国内网络下 GMS 模块下载
+ *    本身也经常失败/超时（Google 服务不可达），显式请求也下不下来。
+ * 2. 旧降级把圆角方图直接落库成正式贴纸，之后同图复用、记录已有
+ *    stickerPath 就永不重试——模型后来就算下好了，方图也永久留着。
+ *
+ * 现在的降级链：ML Kit（模型不在就显式请求下载并等 STATE_COMPLETED）
+ * → 离线抠图（边框背景色建模 + 洪泛去背景，纯本地不联网）
+ * → 圆角方图（离线也判不出主体时才用，且文件名带 sticker_sq_ 标记，
+ * 调用方据此允许日后重抠，不再永久复用）。
+ * 每一步失败都进可导出日志，带 installState / errorCode / statusCode，
+ * 真机导出日志就能定位卡在哪一步。
  *
  * 原图只读不动；贴纸是衍生文件，生命周期由调用方管（删餐连带删、进备份、
  * 设置清缓存）。本类只负责「一张原图 → 一个贴纸文件」。
@@ -66,10 +82,25 @@ object FoodStickerGenerator {
     /** ML Kit 单次分割超时：模型下载中/服务卡住不能让后台任务无限挂着。 */
     private const val SEGMENT_TIMEOUT_MS = 20_000L
 
-    /** 模型首次下载等待上限：等待页并行抠图，识别本身也要几十秒，不无限挂。 */
+    /** 模型首次下载等待上限：后台生成不阻塞保存，但也不能无限挂。 */
     private const val MODULE_INSTALL_TIMEOUT_MS = 60_000L
 
-    enum class Kind { ML_KIT, FALLBACK_SQUARE }
+    /** areModulesAvailable 探活超时：GMS 卡住时快速转离线抠图。 */
+    private const val MODULE_CHECK_TIMEOUT_MS = 5_000L
+
+    /**
+     * 模型下载失败后的冷却期：国内网络下每张新图都等满 60 秒下载超时
+     * 再降级，贴纸会晚一分钟才出现。失败后 1 小时内直接走离线抠图，
+     * 冷却过后下一张图再重试 ML Kit（换了网络/开了代理就能恢复）。
+     */
+    private const val INSTALL_FAILURE_COOLDOWN_MS = 60 * 60 * 1000L
+
+    private const val PREFS_NAME = "food_sticker"
+    private const val PREF_INSTALL_FAIL_AT = "mlkit_install_fail_at"
+    private const val PREF_INSTALL_FAIL_STATE = "mlkit_install_fail_state"
+    private const val PREF_INSTALL_FAIL_CODE = "mlkit_install_fail_code"
+
+    enum class Kind { ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
     data class Result(val file: File, val kind: Kind)
 
@@ -89,7 +120,7 @@ object FoodStickerGenerator {
                     ?: throw IllegalStateException("原图打不开，无法生成贴纸")
                 try {
                     val foreground = segmentForeground(context, source)
-                    val sticker = if (foreground != null) {
+                    val mlSticker = if (foreground != null) {
                         try {
                             buildCutoutSticker(foreground)
                         } finally {
@@ -98,10 +129,32 @@ object FoodStickerGenerator {
                     } else {
                         null
                     }
-                    if (sticker != null) {
-                        Result(savePng(context, sticker, outputDir), Kind.ML_KIT)
-                    } else {
-                        Result(savePng(context, buildFallbackSquare(source), outputDir), Kind.FALLBACK_SQUARE)
+                    when {
+                        mlSticker != null ->
+                            Result(savePng(context, mlSticker, outputDir, Kind.ML_KIT), Kind.ML_KIT)
+                        else -> {
+                            val offline = buildOfflineCutout(source)
+                            if (offline != null) {
+                                Result(
+                                    savePng(context, offline, outputDir, Kind.OFFLINE_CUTOUT),
+                                    Kind.OFFLINE_CUTOUT
+                                )
+                            } else {
+                                AppErrorLog.record(
+                                    "饮食贴纸",
+                                    "ML Kit 与离线抠图都判不出主体，本次降级方图" +
+                                        "（文件名带 sticker_sq_ 标记，日后可重抠）",
+                                    null
+                                )
+                                Result(
+                                    savePng(
+                                        context, buildFallbackSquare(source),
+                                        outputDir, Kind.FALLBACK_SQUARE
+                                    ),
+                                    Kind.FALLBACK_SQUARE
+                                )
+                            }
+                        }
                     }
                 } finally {
                     source.recycle()
@@ -113,175 +166,343 @@ object FoodStickerGenerator {
         }
 
     /**
-     * ML Kit 前景分割。任何失败（无 GMS、模型未下载、服务异常、超时、
-     * 前景全透明）都返回 null 走降级，并把原因记进可导出日志。
+     * 判断一个已落库的贴纸文件是不是降级方图（可重抠）。
+     * 新文件看文件名标记；旧版文件无标记，靠「恰好 512×512 且不透明
+     * 覆盖率 ≥90%」识别（真抠图加白描边后长边是 528 或不规则尺寸，
+     * 恰好 512 方且几乎全不透明的只可能是旧方图）。
      */
-    private suspend fun segmentForeground(context: Context, source: Bitmap): Bitmap? {
-        val options = SubjectSegmenterOptions.Builder()
-            .enableForegroundBitmap()
-            .build()
-        val segmenter = try {
-            SubjectSegmentation.getClient(options)
-        } catch (e: Exception) {
-            AppErrorLog.record("饮食贴纸", "ML Kit 抠图不可用，降级方图贴纸：${e.message}", e)
-            return null
+    fun isFallbackSquareFile(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val name = File(path).name
+        if (name.startsWith("sticker_sq_")) return true
+        if (name.startsWith("sticker_ml_") || name.startsWith("sticker_off_")) return false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth != OUTPUT_MAX_EDGE || bounds.outHeight != OUTPUT_MAX_EDGE) {
+            return false
         }
-        // 模型不在本机就显式请求 GMS 下载并等装完再分割。官方口径：装包自动
-        // 下载只对 Play 商店渠道生效，轻记走 GitHub/酷安侧载，manifest 的
-        // DEPENDENCIES 声明不会触发下载；不显式请求，首次 process 只会失败/
-        // 无结果，永远降级方图（2026-12-25 mulin 真机方图白边就是这个）。
-        if (!ensureModuleInstalled(context, segmenter)) {
-            runCatching { segmenter.close() }
-            return null
-        }
-        return try {
-            val result = withTimeoutOrNull(SEGMENT_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    segmenter.process(InputImage.fromBitmap(source, 0))
-                        .addOnSuccessListener { r ->
-                            if (cont.isActive) cont.resume(r)
-                        }
-                        .addOnFailureListener { e ->
-                            if (cont.isActive) cont.resumeWithException(e)
-                        }
-                        .addOnCanceledListener {
-                            if (cont.isActive) cont.cancel()
-                        }
+        val bitmap = BitmapFactory.decodeFile(path) ?: return false
+        try {
+            var opaque = 0
+            var total = 0
+            var y = 0
+            while (y < bitmap.height) {
+                var x = 0
+                while (x < bitmap.width) {
+                    if (Color.alpha(bitmap.getPixel(x, y)) > 16) opaque++
+                    total++
+                    x += 2
                 }
+                y += 2
             }
-            if (result == null) {
-                AppErrorLog.record(
-                    "饮食贴纸",
-                    "ML Kit 抠图超时（模型可能还在下载），降级方图贴纸",
-                    null
-                )
-                return null
-            }
-            val foreground = result.foregroundBitmap
-            if (foreground == null || alphaBounds(foreground) == null) {
-                AppErrorLog.record("饮食贴纸", "ML Kit 没分出前景，降级方图贴纸", null)
-                foreground?.recycle()
-                null
-            } else {
-                foreground
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val code = (e as? MlKitException)?.errorCode
-            AppErrorLog.record(
-                "饮食贴纸",
-                "ML Kit 抠图失败，降级方图贴纸：code=$code ${e.message}",
-                e
-            )
-            null
+            return total > 0 && opaque.toFloat() / total >= 0.90f
         } finally {
-            runCatching { segmenter.close() }
+            bitmap.recycle()
         }
     }
 
+    private fun createSegmenter(): SubjectSegmenter? {
+        val options = SubjectSegmenterOptions.Builder()
+            .enableForegroundBitmap()
+            .build()
+        return try {
+            SubjectSegmentation.getClient(options)
+        } catch (e: Exception) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 抠图客户端创建失败，转离线抠图：" +
+                    "code=${(e as? MlKitException)?.errorCode} ${e.message}",
+                e
+            )
+            null
+        }
+    }
+
+    /**
+     * ML Kit 前景分割。任何失败（无 GMS、模型下不下来、服务异常、超时、
+     * 前景全透明）都返回 null 转离线抠图，并把原因记进可导出日志。
+     */
+    private suspend fun segmentForeground(context: Context, source: Bitmap): Bitmap? {
+        // 先用一个探活客户端查/装模型，装完关掉它、换全新客户端再分割：
+        // 模型不在时创建的客户端内部可能绑着未就绪的动态模块，
+        // 下载完成后复用旧客户端 process 仍可能失败。
+        val probe = createSegmenter() ?: return null
+        val ready = try {
+            ensureModuleInstalled(context, probe)
+        } finally {
+            runCatching { probe.close() }
+        }
+        if (!ready) return null
+
+        for (attempt in 0..1) {
+            val segmenter = createSegmenter() ?: return null
+            try {
+                val result = withTimeoutOrNull(SEGMENT_TIMEOUT_MS) {
+                    suspendCancellableCoroutine { cont ->
+                        segmenter.process(InputImage.fromBitmap(source, 0))
+                            .addOnSuccessListener { r ->
+                                if (cont.isActive) cont.resume(r)
+                            }
+                            .addOnFailureListener { e ->
+                                if (cont.isActive) cont.resumeWithException(e)
+                            }
+                            .addOnCanceledListener {
+                                if (cont.isActive) cont.cancel()
+                            }
+                    }
+                }
+                if (result == null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 抠图超时 ${SEGMENT_TIMEOUT_MS}ms（attempt=$attempt），转离线抠图",
+                        null
+                    )
+                    return null
+                }
+                val foreground = result.foregroundBitmap
+                if (foreground == null || alphaBounds(foreground) == null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 没分出前景（foregroundBitmap=" +
+                            "${if (foreground == null) "null" else "全透明"}），转离线抠图",
+                        null
+                    )
+                    foreground?.recycle()
+                    return null
+                }
+                return foreground
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val code = (e as? MlKitException)?.errorCode
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 抠图失败 attempt=$attempt code=$code ${e.message}" +
+                        if (attempt == 0) "，1.5 秒后用新客户端重试一次" else "，转离线抠图",
+                    e
+                )
+                if (attempt == 1) return null
+                delay(1_500L)
+            } finally {
+                runCatching { segmenter.close() }
+            }
+        }
+        return null
+    }
 
     /**
      * 确认分割模型已在本机：不在就经 ModuleInstallClient 显式请求下载，
-     * 最多等 [MODULE_INSTALL_TIMEOUT_MS]。无 GMS/下载失败记日志返回 false，
-     * 调用方降级方图；下次生成会再试（下载可能已在后台完成）。
+     * 等 InstallStatusListener 报 STATE_COMPLETED（installModules 的 Task
+     * 成功只代表请求被受理，不代表装完）。每步状态/错误码都进日志。
+     * 下载失败/超时记冷却，冷却期内直接返回 false 走离线抠图，
+     * 不让每张新图都等满下载超时。
      */
     private suspend fun ensureModuleInstalled(
         context: Context,
-        segmenter: com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
+        segmenter: SubjectSegmenter
     ): Boolean {
         val client = try {
             ModuleInstall.getClient(context)
         } catch (e: Exception) {
-            AppErrorLog.record("饮食贴纸", "GMS 模块服务不可用，降级方图贴纸：${e.message}", e)
-            return false
-        }
-        return try {
-            val available = withTimeoutOrNull(10_000L) {
-                client.areModulesAvailable(segmenter).awaitTask()
-            }?.areModulesAvailable() == true
-            if (available) return true
             AppErrorLog.record(
                 "饮食贴纸",
-                "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下）",
-                null
+                "GMS 模块服务不可用，转离线抠图：" +
+                    "statusCode=${(e as? ApiException)?.statusCode} ${e.message}",
+                e
             )
-            // installModules 的 Task 成功只代表请求被受理，不代表模型装完
-            // （2026-12-25 mulin 真机新拍仍方图：旧代码把受理当下载完成，
-            // 紧接着 process 因模型不在而失败降级）。必须挂 InstallStatusListener
-            // 等 STATE_COMPLETED，失败带 errorCode 进日志。
-            val done = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    val listener = object : InstallStatusListener {
-                        override fun onInstallStatusUpdated(
-                            update: ModuleInstallStatusUpdate
-                        ) {
-                            when (update.installState) {
-                                InstallState.STATE_COMPLETED -> {
-                                    client.unregisterListener(this)
-                                    if (cont.isActive) cont.resume(true)
-                                }
-                                InstallState.STATE_FAILED,
-                                InstallState.STATE_CANCELED -> {
-                                    client.unregisterListener(this)
-                                    AppErrorLog.record(
-                                        "饮食贴纸",
-                                        "ML Kit 模型下载失败 state=${update.installState}" +
-                                            " errorCode=${update.errorCode}，降级方图",
-                                        null
-                                    )
-                                    if (cont.isActive) cont.resume(false)
-                                }
-                                else -> Unit
-                            }
-                        }
-                    }
-                    val request = ModuleInstallRequest.newBuilder()
-                        .addApi(segmenter)
-                        .setListener(listener)
-                        .build()
-                    client.installModules(request)
-                        .addOnSuccessListener { response ->
-                            if (response.areModulesAlreadyInstalled()) {
-                                client.unregisterListener(listener)
-                                if (cont.isActive) cont.resume(true)
-                            }
-                        }
-                        .addOnFailureListener { e ->
-                            client.unregisterListener(listener)
-                            AppErrorLog.record(
-                                "饮食贴纸",
-                                "ML Kit 模型下载请求失败，降级方图：${e.message}",
-                                e
-                            )
-                            if (cont.isActive) cont.resume(false)
-                        }
-                    cont.invokeOnCancellation { client.unregisterListener(listener) }
-                }
-            }
-            if (done == null) {
+            recordInstallFailure(context, state = -1, errorCode = -1)
+            return false
+        }
+
+        // areModulesAvailable 失败（GMS 异常/超时）不等于模型装不了：
+        // 记日志后继续走 installModules，由它的结果定性。
+        var available: Boolean? = null
+        try {
+            available = withTimeoutOrNull(MODULE_CHECK_TIMEOUT_MS) {
+                client.areModulesAvailable(segmenter).awaitTask()
+            }?.areModulesAvailable()
+            if (available == null) {
                 AppErrorLog.record(
                     "饮食贴纸",
-                    "ML Kit 模型下载超时未完成，本次降级方图，下次生成再试",
+                    "areModulesAvailable 超时 ${MODULE_CHECK_TIMEOUT_MS}ms，继续显式请求下载",
                     null
                 )
-                false
-            } else {
-                if (done) {
-                    AppErrorLog.record("饮食贴纸", "ML Kit 分割模型下载完成，开始抠图", null)
-                }
-                done
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             AppErrorLog.record(
                 "饮食贴纸",
-                "ML Kit 模型下载失败，降级方图贴纸：${e.message}",
+                "areModulesAvailable 失败，继续显式请求下载：" +
+                    "statusCode=${(e as? ApiException)?.statusCode} ${e.message}",
                 e
             )
-            false
         }
+        if (available == true) {
+            clearInstallFailure(context)
+            return true
+        }
+
+        val cooldownLeft = installCooldownRemainingMs(context)
+        if (cooldownLeft > 0) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 模型未就绪且下载冷却中（上次 state=" +
+                    "${prefs.getInt(PREF_INSTALL_FAIL_STATE, -1)} errorCode=" +
+                    "${prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)}，冷却还剩 " +
+                    "${cooldownLeft / 1000} 秒），本次直接离线抠图",
+                null
+            )
+            return false
+        }
+
+        AppErrorLog.record(
+            "饮食贴纸",
+            "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下，" +
+                "国内网络可能下不下来）",
+            null
+        )
+        val lastState = AtomicInteger(InstallState.STATE_UNKNOWN)
+        val lastErrorCode = AtomicInteger(0)
+        val lastProgressPct = AtomicInteger(-1)
+        val done = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
+            suspendCancellableCoroutine<Boolean> { cont ->
+                val listener = object : InstallStatusListener {
+                    override fun onInstallStatusUpdated(
+                        update: ModuleInstallStatusUpdate
+                    ) {
+                        val state = update.installState
+                        val prevState = lastState.getAndSet(state)
+                        lastErrorCode.set(update.errorCode)
+                        val progress = update.progressInfo?.let { info ->
+                            if (info.totalBytesToDownload > 0) {
+                                (info.bytesDownloaded * 100 / info.totalBytesToDownload).toInt()
+                            } else {
+                                -1
+                            }
+                        } ?: -1
+                        val prevPct = lastProgressPct.getAndSet(progress)
+                        if (state != prevState ||
+                            (progress >= 0 && progress / 25 != prevPct / 25)
+                        ) {
+                            AppErrorLog.record(
+                                "饮食贴纸",
+                                "ML Kit 模型下载状态 state=$state" +
+                                    " errorCode=${update.errorCode} progress=$progress%",
+                                null
+                            )
+                        }
+                        when (state) {
+                            InstallState.STATE_COMPLETED -> {
+                                client.unregisterListener(this)
+                                clearInstallFailure(context)
+                                AppErrorLog.record(
+                                    "饮食贴纸",
+                                    "ML Kit 分割模型下载完成，开始抠图",
+                                    null
+                                )
+                                if (cont.isActive) cont.resume(true)
+                            }
+                            InstallState.STATE_FAILED,
+                            InstallState.STATE_CANCELED -> {
+                                client.unregisterListener(this)
+                                recordInstallFailure(context, state, update.errorCode)
+                                AppErrorLog.record(
+                                    "饮食贴纸",
+                                    "ML Kit 模型下载失败 state=$state" +
+                                        " errorCode=${update.errorCode}，转离线抠图",
+                                    null
+                                )
+                                if (cont.isActive) cont.resume(false)
+                            }
+                            else -> Unit
+                        }
+                    }
+                }
+                val request = ModuleInstallRequest.newBuilder()
+                    .addApi(segmenter)
+                    .setListener(listener)
+                    .build()
+                client.installModules(request)
+                    .addOnSuccessListener { response ->
+                        if (response.areModulesAlreadyInstalled()) {
+                            client.unregisterListener(listener)
+                            clearInstallFailure(context)
+                            AppErrorLog.record(
+                                "饮食贴纸",
+                                "installModules 回报模型已安装，开始抠图",
+                                null
+                            )
+                            if (cont.isActive) cont.resume(true)
+                        } else {
+                            AppErrorLog.record(
+                                "饮食贴纸",
+                                "installModules 请求已受理，等 STATE_COMPLETED",
+                                null
+                            )
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        client.unregisterListener(listener)
+                        val statusCode = (e as? ApiException)?.statusCode ?: -1
+                        recordInstallFailure(context, state = -2, errorCode = statusCode)
+                        AppErrorLog.record(
+                            "饮食贴纸",
+                            "ML Kit 模型下载请求失败 statusCode=$statusCode" +
+                                " ${e.message}，转离线抠图",
+                            e
+                        )
+                        if (cont.isActive) cont.resume(false)
+                    }
+                // 不在协程取消/超时时 unregister：监听留着，下载在后台
+                // 继续，迟到的 STATE_COMPLETED 会清冷却，下一张图就能
+                // 走 ML Kit；终态时监听自己注销，不泄漏。
+            }
+        }
+        if (done == null) {
+            recordInstallFailure(context, lastState.get(), lastErrorCode.get())
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 模型下载超时 ${MODULE_INSTALL_TIMEOUT_MS}ms 未完成" +
+                    " lastState=${lastState.get()} errorCode=${lastErrorCode.get()}" +
+                    " progress=${lastProgressPct.get()}%，本次转离线抠图" +
+                    "（下载监听保留，后台下完会清冷却）",
+                null
+            )
+            return false
+        }
+        return done
+    }
+
+    private fun recordInstallFailure(context: Context, state: Int, errorCode: Int) {
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putLong(PREF_INSTALL_FAIL_AT, System.currentTimeMillis())
+                .putInt(PREF_INSTALL_FAIL_STATE, state)
+                .putInt(PREF_INSTALL_FAIL_CODE, errorCode)
+                .apply()
+        }
+    }
+
+    private fun clearInstallFailure(context: Context) {
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(PREF_INSTALL_FAIL_AT)
+                .remove(PREF_INSTALL_FAIL_STATE)
+                .remove(PREF_INSTALL_FAIL_CODE)
+                .apply()
+        }
+    }
+
+    private fun installCooldownRemainingMs(context: Context): Long {
+        val failAt = runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getLong(PREF_INSTALL_FAIL_AT, 0L)
+        }.getOrDefault(0L)
+        if (failAt <= 0L) return 0L
+        return (failAt + INSTALL_FAILURE_COOLDOWN_MS - System.currentTimeMillis())
+            .coerceAtLeast(0L)
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T =
@@ -290,6 +511,274 @@ object FoodStickerGenerator {
             addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
             addOnCanceledListener { if (cont.isActive) cont.cancel() }
         }
+
+    // ---------- 离线抠图（ML Kit 模型下不来时的本地兜底） ----------
+
+    /**
+     * 离线前景掩码结果：[alpha] 每像素 0..255，[rejectReason] 非空表示
+     * 判不出可靠主体（调用方降级方图），原因进日志。
+     */
+    internal class OfflineMask(
+        val alpha: IntArray,
+        val foregroundRatio: Float,
+        val rejectReason: String?
+    )
+
+    /**
+     * 边框背景建模去背景：食物照片的背景（桌面/餐布）与边框连通，
+     * 主体不与边框大面积相连。取边框主色簇作背景色板，从边框洪泛
+     * 标记与色板接近且颜色渐变平缓的像素为背景，其余为前景。
+     * 白主体白背景这类分不开的图会被校验拒绝，不硬抠。
+     */
+    internal fun offlineForegroundMask(
+        pixels: IntArray,
+        width: Int,
+        height: Int
+    ): OfflineMask {
+        val total = width * height
+        if (width < 16 || height < 16 || pixels.size < total) {
+            return OfflineMask(IntArray(0), 0f, "图片太小 ${width}x$height")
+        }
+        // 边框主色簇：4bit/通道量化计数，取覆盖 70% 边框的主簇（最多 6 个）
+        val binCount = HashMap<Int, Int>()
+        val binSum = HashMap<Int, LongArray>()
+        var borderCount = 0
+        fun sampleBorder(pixel: Int) {
+            val key = ((Color.red(pixel) shr 4) shl 8) or
+                ((Color.green(pixel) shr 4) shl 4) or (Color.blue(pixel) shr 4)
+            binCount[key] = (binCount[key] ?: 0) + 1
+            val sum = binSum.getOrPut(key) { LongArray(3) }
+            sum[0] += Color.red(pixel)
+            sum[1] += Color.green(pixel)
+            sum[2] += Color.blue(pixel)
+            borderCount++
+        }
+        for (x in 0 until width) {
+            sampleBorder(pixels[x])
+            sampleBorder(pixels[(height - 1) * width + x])
+        }
+        for (y in 1 until height - 1) {
+            sampleBorder(pixels[y * width])
+            sampleBorder(pixels[y * width + width - 1])
+        }
+        val palette = ArrayList<Int>()
+        var covered = 0
+        for ((key, count) in binCount.entries.sortedByDescending { it.value }) {
+            if (palette.size >= 6 || covered >= borderCount * 0.7) break
+            val sum = binSum.getValue(key)
+            palette += Color.rgb(
+                (sum[0] / count).toInt(),
+                (sum[1] / count).toInt(),
+                (sum[2] / count).toInt()
+            )
+            covered += count
+        }
+        if (palette.isEmpty()) return OfflineMask(IntArray(0), 0f, "边框无背景色")
+
+        // 每像素到背景色板的最近距离
+        val distPalette = FloatArray(total)
+        for (i in 0 until total) {
+            var best = Double.MAX_VALUE
+            for (bg in palette) {
+                val d = colorDistance(pixels[i], bg)
+                if (d < best) best = d
+            }
+            distPalette[i] = best.toFloat()
+        }
+
+        // 从边框洪泛：弱背景（离色板 ≤58）且与来路像素色差平缓（≤18），
+        // 或强背景（离色板 ≤30）直接通过。双门槛防渐变阴影链式漏进主体：
+        // 主体颜色离背景色板远，洪泛在主体边缘的过渡带就会停住。
+        val background = BooleanArray(total)
+        val stack = IntArray(total)
+        var sp = 0
+        fun seed(index: Int) {
+            if (!background[index] && distPalette[index] <= 58f) {
+                background[index] = true
+                stack[sp++] = index
+            }
+        }
+        for (x in 0 until width) {
+            seed(x)
+            seed((height - 1) * width + x)
+        }
+        for (y in 1 until height - 1) {
+            seed(y * width)
+            seed(y * width + width - 1)
+        }
+        while (sp > 0) {
+            val index = stack[--sp]
+            val x = index % width
+            val y = index / width
+            fun visit(neighbor: Int) {
+                if (background[neighbor] || distPalette[neighbor] > 58f) return
+                if (distPalette[neighbor] > 30f &&
+                    colorDistance(pixels[neighbor], pixels[index]) > 18.0
+                ) {
+                    return
+                }
+                background[neighbor] = true
+                stack[sp++] = neighbor
+            }
+            if (x > 0) visit(index - 1)
+            if (x < width - 1) visit(index + 1)
+            if (y > 0) visit(index - width)
+            if (y < height - 1) visit(index + width)
+        }
+
+        // 前景连通域清理：去掉小噪点块（桌面纹理/反光），保留主体块
+        val label = IntArray(total) { -1 }
+        val componentSize = ArrayList<Int>()
+        var largestComponent = -1
+        var largestSize = 0
+        for (start in 0 until total) {
+            if (background[start] || label[start] >= 0) continue
+            val id = componentSize.size
+            var size = 0
+            sp = 0
+            label[start] = id
+            stack[sp++] = start
+            while (sp > 0) {
+                val index = stack[--sp]
+                size++
+                val x = index % width
+                val y = index / width
+                fun visit(neighbor: Int) {
+                    if (!background[neighbor] && label[neighbor] < 0) {
+                        label[neighbor] = id
+                        stack[sp++] = neighbor
+                    }
+                }
+                if (x > 0) visit(index - 1)
+                if (x < width - 1) visit(index + 1)
+                if (y > 0) visit(index - width)
+                if (y < height - 1) visit(index + width)
+            }
+            componentSize += size
+            if (size > largestSize) {
+                largestSize = size
+                largestComponent = id
+            }
+        }
+        val minKeep = max(150, total / 300)
+        val foreground = BooleanArray(total)
+        var fgCount = 0
+        var left = width
+        var top = height
+        var right = -1
+        var bottom = -1
+        for (i in 0 until total) {
+            val id = label[i]
+            if (id < 0) continue
+            if (id != largestComponent && componentSize[id] < minKeep) continue
+            foreground[i] = true
+            fgCount++
+            val x = i % width
+            val y = i / width
+            if (x < left) left = x
+            if (x > right) right = x
+            if (y < top) top = y
+            if (y > bottom) bottom = y
+        }
+        val fgRatio = fgCount.toFloat() / total
+        if (fgCount == 0 || fgRatio < 0.03f) {
+            return OfflineMask(IntArray(0), fgRatio, "前景占比过低 ${percent(fgRatio)}")
+        }
+        if (fgRatio > 0.92f) {
+            return OfflineMask(IntArray(0), fgRatio, "前景占比过高 ${percent(fgRatio)}（背景没去掉）")
+        }
+        var borderFg = 0
+        for (x in 0 until width) {
+            if (foreground[x]) borderFg++
+            if (foreground[(height - 1) * width + x]) borderFg++
+        }
+        for (y in 1 until height - 1) {
+            if (foreground[y * width]) borderFg++
+            if (foreground[y * width + width - 1]) borderFg++
+        }
+        val borderFgRatio = borderFg.toFloat() / borderCount
+        if (borderFgRatio > 0.45f) {
+            return OfflineMask(
+                IntArray(0), fgRatio,
+                "边框前景占比过高 ${percent(borderFgRatio)}（主体贴满边框或背景判错）"
+            )
+        }
+        if (right - left + 1 < width / 12 || bottom - top + 1 < height / 12) {
+            return OfflineMask(IntArray(0), fgRatio, "主体包围盒过小")
+        }
+
+        // 3×3 均值羽化边缘，避免锯齿硬边
+        val alpha = IntArray(total)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var sum = 0
+                var count = 0
+                for (dy in -1..1) {
+                    val ny = y + dy
+                    if (ny < 0 || ny >= height) continue
+                    for (dx in -1..1) {
+                        val nx = x + dx
+                        if (nx < 0 || nx >= width) continue
+                        if (foreground[ny * width + nx]) sum += 255
+                        count++
+                    }
+                }
+                alpha[y * width + x] = if (count == 0) 0 else sum / count
+            }
+        }
+        return OfflineMask(alpha, fgRatio, null)
+    }
+
+    private fun percent(ratio: Float): String = "${(ratio * 100).toInt()}%"
+
+    /** 加权 RGB 色距（人眼对绿最敏感），量级约 0..255。 */
+    private fun colorDistance(a: Int, b: Int): Double {
+        val dr = (Color.red(a) - Color.red(b)).toDouble()
+        val dg = (Color.green(a) - Color.green(b)).toDouble()
+        val db = (Color.blue(a) - Color.blue(b)).toDouble()
+        return sqrt(0.299 * dr * dr + 0.587 * dg * dg + 0.114 * db * db)
+    }
+
+    /** 离线抠图：缩到 512 → 背景掩码 → 透明前景 → 裁边加白描边。判不出返回 null。 */
+    private fun buildOfflineCutout(source: Bitmap): Bitmap? {
+        val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
+        try {
+            val width = scaled.width
+            val height = scaled.height
+            val pixels = IntArray(width * height)
+            scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+            val mask = offlineForegroundMask(pixels, width, height)
+            if (mask.rejectReason != null) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "离线抠图判不出主体：${mask.rejectReason}",
+                    null
+                )
+                return null
+            }
+            val outPixels = IntArray(width * height)
+            for (i in pixels.indices) {
+                outPixels[i] = (mask.alpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)
+            }
+            val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
+            try {
+                val sticker = buildCutoutSticker(foreground)
+                if (sticker != null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "离线抠图完成，前景占比 ${percent(mask.foregroundRatio)}",
+                        null
+                    )
+                }
+                return sticker
+            } finally {
+                foreground.recycle()
+            }
+        } finally {
+            if (scaled !== source) scaled.recycle()
+        }
+    }
 
     /** 前景图 → 裁透明边 → 缩长边 512 → 白描边。裁不出内容返回 null 走降级。 */
     internal fun buildCutoutSticker(foreground: Bitmap): Bitmap? {
@@ -304,7 +793,7 @@ object FoodStickerGenerator {
         return outlined
     }
 
-    /** 无 GMS 降级：中心裁方 → 圆角 → 白描边，512×512。 */
+    /** 最后降级：中心裁方 → 圆角 → 白描边，512×512。 */
     internal fun buildFallbackSquare(source: Bitmap): Bitmap {
         val side = min(source.width, source.height)
         val left = (source.width - side) / 2
@@ -439,9 +928,23 @@ object FoodStickerGenerator {
         return rotated
     }
 
-    private fun savePng(context: Context, bitmap: Bitmap, outputDir: File? = null): File {
+    /**
+     * 存贴纸 PNG。文件名带生成方式标记（ml/off/sq），调用方靠它判断
+     * 方图降级是否可重抠，不用加数据库列。
+     */
+    private fun savePng(
+        context: Context,
+        bitmap: Bitmap,
+        outputDir: File?,
+        kind: Kind
+    ): File {
         val dir = (outputDir ?: File(context.filesDir, PhotoDirs.STICKERS_DIR)).apply { mkdirs() }
-        val file = File(dir, "sticker_${UUID.randomUUID()}.png")
+        val prefix = when (kind) {
+            Kind.ML_KIT -> "sticker_ml_"
+            Kind.OFFLINE_CUTOUT -> "sticker_off_"
+            Kind.FALLBACK_SQUARE -> "sticker_sq_"
+        }
+        val file = File(dir, "$prefix${UUID.randomUUID()}.png")
         try {
             FileOutputStream(file).use { out ->
                 check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {

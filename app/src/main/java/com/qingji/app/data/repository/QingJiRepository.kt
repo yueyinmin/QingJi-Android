@@ -68,6 +68,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -137,6 +139,13 @@ class QingJiRepository(
 
         /** 正在生成贴纸的记录 id，防同一条记录重复调度（确认全部+单条确认竞态）。 */
         private val stickerInFlight = mutableSetOf<Long>()
+
+        /**
+         * 贴纸生成串行锁：一图多道菜确认全部时多条记录同时调度，
+         * 旧代码各跑各的——并发请求 GMS 下载模型、并发分割、生成多份
+         * 重复贴纸。串行后后到的任务能复用先完成的那份真抠图。
+         */
+        private val stickerMutex = Mutex()
         /** 搜索 / 默认列表一次最多返回多少条（界面一屏也就用得掉这些） */
         const val SEARCH_LIMIT = 50
         /** 默认列表里给「自己录的食物」预留的条数，剩下的位置交给标准库补 */
@@ -1455,38 +1464,25 @@ class QingJiRepository(
 
     /**
      * 后台生成饮食贴纸并回写 stickerPath。
-     * - 已有贴纸 / 没图 / 原图文件不在了：直接跳过（不算故障，不记日志刷屏）；
-     * - 同一张原图已有贴纸（多道菜共用一图）：复用同一文件，不重复抠图；
+     * - 没图：直接跳过；已有真抠图贴纸：跳过；
+     * - 已有的是降级方图（sticker_sq_ 或旧版无标记方图）：允许重抠，
+     *   旧代码见 stickerPath 非空就永不重试，方图永久留着
+     *   （2026-12-25 mulin 新拍苹果仍方图白边）；
+     * - 同一张原图已有真抠图（多道菜共用一图）：复用同一文件；
+     *   已有的只是方图不复用，重新抠，抠好后同图兄弟记录一并换掉；
+     * - 生成串行执行（stickerMutex），一图多道菜不并发请求 GMS 下载；
      * - 生成期间记录被删：回写 0 行，删掉刚生成的贴纸文件不留孤儿；
-     * - 生成失败：stickerPath 保持 null，原因已由生成器记可导出日志。
+     * - 生成失败：stickerPath 保持原样，原因已由生成器记可导出日志。
      */
     private fun scheduleStickerGeneration(log: FoodLog) {
-        val imagePath = log.imagePath?.takeIf { it.isNotBlank() } ?: return
-        if (!log.stickerPath.isNullOrBlank()) return
+        if (log.imagePath.isNullOrBlank()) return
         if (log.id <= 0L) return
         synchronized(stickerInFlight) {
             if (!stickerInFlight.add(log.id)) return
         }
         stickerScope.launch {
             try {
-                if (!java.io.File(imagePath).isFile) return@launch
-                val existing = runCatching {
-                    db.foodLogDao().findStickerPathByImagePath(imagePath)
-                }.getOrNull()
-                if (!existing.isNullOrBlank() && java.io.File(existing).isFile) {
-                    db.foodLogDao().updateStickerPath(log.id, existing)
-                    return@launch
-                }
-                val generated = com.qingji.app.data.sticker.FoodStickerGenerator
-                    .generate(context, imagePath)
-                val result = generated.getOrNull() ?: return@launch
-                val updated = runCatching {
-                    db.foodLogDao().updateStickerPath(log.id, result.file.absolutePath)
-                }.getOrDefault(0)
-                if (updated == 0) {
-                    // 记录已删/清缓存已跑：贴纸没人引用，删掉不留孤儿
-                    runCatching { result.file.delete() }
-                }
+                stickerMutex.withLock { generateStickerFor(log.id) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1496,6 +1492,107 @@ class QingJiRepository(
             } finally {
                 synchronized(stickerInFlight) { stickerInFlight.remove(log.id) }
             }
+        }
+    }
+
+    /** 串行锁内执行：重读记录拿最新 stickerPath，再决定复用/重抠/跳过。 */
+    private suspend fun generateStickerFor(logId: Long) {
+        val generator = com.qingji.app.data.sticker.FoodStickerGenerator
+        val fresh = runCatching { db.foodLogDao().findById(logId) }.getOrNull() ?: return
+        val imagePath = fresh.imagePath?.takeIf { it.isNotBlank() } ?: return
+        val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
+        if (current != null && java.io.File(current).isFile &&
+            !generator.isFallbackSquareFile(current)
+        ) {
+            return
+        }
+        if (!java.io.File(imagePath).isFile) {
+            com.qingji.app.util.AppErrorLog.record(
+                "饮食贴纸", "贴纸生成跳过 logId=$logId：原图文件不在了", null
+            )
+            return
+        }
+        // 同图已有真抠图才复用；只有方图时不复用，往下重抠
+        val existing = runCatching {
+            db.foodLogDao().findStickerPathByImagePath(imagePath)
+        }.getOrNull()
+        if (!existing.isNullOrBlank() && java.io.File(existing).isFile &&
+            !generator.isFallbackSquareFile(existing)
+        ) {
+            db.foodLogDao().updateStickerPath(logId, existing)
+            if (current != null && current != existing) {
+                deleteStickerIfUnreferenced(current)
+            }
+            com.qingji.app.util.AppErrorLog.record(
+                "饮食贴纸", "贴纸复用同图真抠图 logId=$logId", null
+            )
+            return
+        }
+        val result = generator.generate(context, imagePath).getOrNull() ?: return
+        val isSquare =
+            result.kind == com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
+        if (isSquare && current != null) {
+            // 本来就有方图，这次还是方图：不换文件、不 churn，下次再试
+            runCatching { result.file.delete() }
+            com.qingji.app.util.AppErrorLog.record(
+                "饮食贴纸", "贴纸重抠仍降级方图 logId=$logId，保留旧方图待下次重试", null
+            )
+            return
+        }
+        val updated = runCatching {
+            db.foodLogDao().updateStickerPath(logId, result.file.absolutePath)
+        }.getOrDefault(0)
+        if (updated == 0) {
+            // 记录已删/清缓存已跑：贴纸没人引用，删掉不留孤儿
+            runCatching { result.file.delete() }
+            return
+        }
+        // 同图兄弟记录：空贴纸补上，方图换成这次的真抠图
+        val replacedOld = mutableListOf<String>()
+        if (current != null && current != result.file.absolutePath) replacedOld += current
+        val siblings = runCatching { db.foodLogDao().findByImagePath(imagePath) }
+            .getOrDefault(emptyList())
+        for (sibling in siblings) {
+            if (sibling.id == logId) continue
+            val siblingSticker = sibling.stickerPath?.takeIf { it.isNotBlank() }
+            val needsReplace = siblingSticker == null ||
+                (!isSquare && generator.isFallbackSquareFile(siblingSticker))
+            if (!needsReplace) continue
+            val rows = runCatching {
+                db.foodLogDao().updateStickerPath(sibling.id, result.file.absolutePath)
+            }.getOrDefault(0)
+            if (rows > 0 && siblingSticker != null &&
+                siblingSticker != result.file.absolutePath
+            ) {
+                replacedOld += siblingSticker
+            }
+        }
+        replacedOld.distinct().forEach { deleteStickerIfUnreferenced(it) }
+        com.qingji.app.util.AppErrorLog.record(
+            "饮食贴纸", "贴纸生成完成 logId=$logId kind=${result.kind}", null
+        )
+        if (!isSquare) sweepSquareStickers(excludeLogId = logId)
+    }
+
+    /**
+     * 抠图成功后顺带扫最近记录里的旧方图重抠（每次最多 3 条，
+     * 串行队列里逐个跑；重抠成功会再触发下一轮扫，逐步清完）。
+     * 这样模型/离线抠图可用后，旧方图不用等用户逐条重记就自动变真抠图。
+     */
+    private suspend fun sweepSquareStickers(excludeLogId: Long) {
+        val generator = com.qingji.app.data.sticker.FoodStickerGenerator
+        val recent = runCatching { db.foodLogDao().recentWithSticker(20) }
+            .getOrDefault(emptyList())
+        val squares = recent.filter {
+            it.id != excludeLogId && generator.isFallbackSquareFile(it.stickerPath)
+        }.take(3)
+        if (squares.isNotEmpty()) {
+            com.qingji.app.util.AppErrorLog.record(
+                "饮食贴纸",
+                "扫到 ${squares.size} 条旧方图贴纸，排队重抠 logIds=${squares.map { it.id }}",
+                null
+            )
+            squares.forEach { scheduleStickerGeneration(it) }
         }
     }
 
@@ -2029,15 +2126,11 @@ class QingJiRepository(
                     carb = it.carbPer100g,
                     fat = it.fatPer100g
                 )
-                // v1.5.7：候选带生/熟/干状态，匹配消歧用（干面条不赢熟面条）
-                val state = com.qingji.app.domain.FoodState.fromKey(it.state)
-                    .takeIf { s -> s != com.qingji.app.domain.FoodState.UNKNOWN }
-                    ?: com.qingji.app.domain.FoodState.of(it.name)
-                val primary = Triple(it.name, per, state)
+                val primary = it.name to per
                 val aliasList = it.aliases.split("|")
                     .map { a -> a.trim() }
                     .filter { a -> a.isNotEmpty() && a != it.name }
-                    .map { a -> Triple(a, per, state) }
+                    .map { a -> a to per }
                 listOf(primary) + aliasList
             }
             // F 阶段：版本化只读别名补丁只追加召回候选，不写回公共食物库。
@@ -2048,15 +2141,11 @@ class QingJiRepository(
                 patch.aliases.flatMap { entry ->
                     entry.candidateFoodIds.mapNotNull { id ->
                         byId[id]?.let { food ->
-                            Triple(
-                                entry.alias,
-                                Per100g(
-                                    kcal = food.kcalPer100g,
-                                    protein = food.proteinPer100g,
-                                    carb = food.carbPer100g,
-                                    fat = food.fatPer100g
-                                ),
-                                com.qingji.app.domain.FoodState.of(food.name)
+                            entry.alias to Per100g(
+                                kcal = food.kcalPer100g,
+                                protein = food.proteinPer100g,
+                                carb = food.carbPer100g,
+                                fat = food.fatPer100g
                             )
                         }
                     }
@@ -2072,7 +2161,7 @@ class QingJiRepository(
             val grams = NutritionMatch.saneGrams(item.grams)
             // 包装标签数值是照抄+本地折算的确定值，不许被食物库同名条目覆盖。
             val hit = if (item.nutritionSource.equals("label", true)) null
-                else NutritionMatch.pickStateAware(item.name, candidates)
+                else NutritionMatch.pick(item.name, candidates)
             if (hit != null) {
                 val per = NutritionMatch.compute(hit.per100g, grams)
                 item.copy(
@@ -2102,9 +2191,9 @@ class QingJiRepository(
             val key = NutritionMatch.normalizeName(item.name)
             val hasMacro: (Per100g) -> Boolean =
                 { per -> per.protein > 0 || per.carb > 0 || per.fat > 0 }
-            val exact = candidates.firstOrNull { (name, per, _) ->
+            val exact = candidates.firstOrNull { (name, per) ->
                 NutritionMatch.normalizeName(name) == key && hasMacro(per)
-            } ?: candidates.firstOrNull { (name, per, _) ->
+            } ?: candidates.firstOrNull { (name, per) ->
                 val n = NutritionMatch.normalizeName(name)
                 (n.contains(key) || key.contains(n)) && hasMacro(per)
             }
