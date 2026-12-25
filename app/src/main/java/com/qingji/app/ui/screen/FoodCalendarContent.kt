@@ -72,6 +72,16 @@ internal fun foodDayRepresentative(logs: List<FoodLog>): FoodLog? =
         ?: logs.firstOrNull()
 
 /**
+ * 自适应贴纸尺寸（2026-12-25 mulin 定）：记录天数少就大图大表情，
+ * 多了缩小只显代表图+角标，满月不挤。按本月有记录天数分三档。
+ */
+internal fun foodCalendarStickerSize(recordedDays: Int): Int = when {
+    recordedDays <= 7 -> 40
+    recordedDays <= 14 -> 34
+    else -> 28
+}
+
+/**
  * 本月统计：本月餐数 / 日均餐数 / 日均千卡。
  * 日均分母是本月已过的天数（当月到今天、整月取整月天数），
  * 和参考形态「本月 2 餐 · 日均 0.1 餐」同口径，不只算有记录的天。
@@ -142,8 +152,8 @@ fun FoodCalendarContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "‹",
-                    fontSize = 22.sp,
+                    text = "◀",
+                    fontSize = 14.sp,
                     color = TextSecondary,
                     modifier = Modifier
                         .clip(CircleShape)
@@ -151,18 +161,18 @@ fun FoodCalendarContent(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 )
                 Text(
-                    text = s("饮食日历") + " · " + month.year + s("年") +
-                        month.monthValue + s("月"),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    text = month.year.toString() + "/" +
+                        month.monthValue.toString().padStart(2, '0'),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Center
                 )
                 val canNext = month.isBefore(YearMonth.from(today))
                 Text(
-                    text = "›",
-                    fontSize = 22.sp,
+                    text = "▶",
+                    fontSize = 14.sp,
                     color = if (canNext) TextSecondary else TextSecondary.copy(alpha = 0.35f),
                     modifier = Modifier
                         .clip(CircleShape)
@@ -173,7 +183,7 @@ fun FoodCalendarContent(
             Spacer(Modifier.height(10.dp))
 
             Row(modifier = Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日").forEach { label ->
                     Text(
                         text = s(label),
                         fontSize = 12.sp,
@@ -206,6 +216,7 @@ fun FoodCalendarContent(
                                     isSelected = date == selected,
                                     isFuture = date.isAfter(today),
                                     cycleMark = cycleMarks?.markOn(date),
+                                    stickerSizeDp = foodCalendarStickerSize(byDate.size),
                                     onClick = { selected = date }
                                 )
                             }
@@ -215,14 +226,64 @@ fun FoodCalendarContent(
                 Spacer(Modifier.height(4.dp))
             }
 
-            Spacer(Modifier.height(6.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s("本月"), fontSize = 13.sp, color = TextSecondary)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = stats.meals.toString(),
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            s("餐"),
+                            fontSize = 13.sp,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(48.dp)
+                        .background(SurfaceVariant)
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(s("日均"), fontSize = 13.sp, color = TextSecondary)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = String.format(
+                                java.util.Locale.US, "%.1f", stats.mealsPerDay
+                            ),
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            s("餐"),
+                            fontSize = 13.sp,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = s("本月") + " ${stats.meals} " + s("餐") +
-                    " · " + s("日均") + " " +
-                    String.format(java.util.Locale.US, "%.1f", stats.mealsPerDay) +
-                    " " + s("餐") +
-                    " · " + s("日均") + " ${stats.kcalPerDay} " + s("千卡"),
-                fontSize = 13.sp,
+                text = s("日均") + " ${stats.kcalPerDay} " + s("千卡"),
+                fontSize = 12.sp,
                 color = TextSecondary
             )
         }
@@ -302,80 +363,79 @@ private fun FoodCalendarCell(
     isSelected: Boolean,
     isFuture: Boolean,
     cycleMark: com.qingji.app.ui.components.CyclePeriodMark?,
+    stickerSizeDp: Int,
     onClick: () -> Unit
 ) {
     val representative = remember(logs) { foodDayRepresentative(logs) }
     val mealCount = remember(logs) { foodMealCount(logs) }
-    Box(
-        modifier = Modifier
-            .aspectRatio(0.82f)
-            .clip(RoundedCornerShape(14.dp))
-            .then(
-                if (isSelected) Modifier.border(2.dp, QingJiGreen, RoundedCornerShape(14.dp))
-                else Modifier
-            )
-            .clickable(enabled = !isFuture) { onClick() }
-            .padding(2.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = date.dayOfMonth.toString(),
-                fontSize = 11.sp,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                color = when {
-                    isFuture -> TextSecondary.copy(alpha = 0.4f)
-                    isToday -> QingJiGreen
-                    else -> TextSecondary
-                }
-            )
-            Spacer(Modifier.height(2.dp))
-            // 圆格固定 36dp 正圆；餐数角标挂圆格右下沿，不再压日期数字
-            Box(contentAlignment = Alignment.Center) {
+    val oval = RoundedCornerShape(percent = 50)
+    Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.78f)
+                .clip(oval)
+                .background(SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f))
+                .then(
+                    when {
+                        isSelected -> Modifier.border(2.dp, QingJiGreen, oval)
+                        isToday -> Modifier.border(
+                            1.5.dp, QingJiGreen.copy(alpha = 0.65f), oval
+                        )
+                        else -> Modifier
+                    }
+                )
+                .clickable(enabled = !isFuture) { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (logs.isNotEmpty() && representative != null) {
+                // 有餐：贴纸/emoji 居中替代日期，尺寸按本月记录天数自适应
+                FoodStickerThumb(
+                    log = representative,
+                    sizeDp = stickerSizeDp,
+                    circular = true,
+                    emojiIfNoSticker = true
+                )
+            } else {
+                Text(
+                    text = date.dayOfMonth.toString(),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when {
+                        isFuture -> TextSecondary.copy(alpha = 0.45f)
+                        isToday -> QingJiGreen
+                        else -> TextPrimary
+                    }
+                )
+            }
+            if (cycleMark != null) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (logs.isEmpty()) SurfaceVariant.copy(alpha = 0.55f)
-                            else QingJiGreenLight
-                        ),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 5.dp)
                 ) {
-                    if (representative != null) {
-                        FoodStickerThumb(
-                            log = representative,
-                            sizeDp = 36,
-                            circular = true,
-                            emojiIfNoSticker = true
-                        )
-                    }
-                }
-                if (mealCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .offset(x = 3.dp, y = 3.dp)
-                            .size(15.dp)
-                            .clip(CircleShape)
-                            .background(QingJiGreen)
-                            .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mealCount.toString(),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
+                    CyclePeriodDot(mark = cycleMark)
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            if (cycleMark != null) {
-                CyclePeriodDot(mark = cycleMark)
-            } else {
-                Spacer(Modifier.height(6.dp))
+        }
+        if (mealCount > 0) {
+            // 餐数小绿圆角标在右上，压椭圆边不压贴纸主体
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 2.dp, y = (-2).dp)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(QingJiGreen)
+                    .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = mealCount.toString(),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
             }
         }
     }

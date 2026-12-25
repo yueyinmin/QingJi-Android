@@ -177,6 +177,16 @@ internal fun gravityPileLogs(
 }
 
 /**
+ * 贴纸堆自适应（2026-12-25 mulin 定）：数量少大图大表情、靠右下小堆；
+ * 数量多缩小限量不溢出。返回 单张尺寸dp to 堆高dp。
+ */
+internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
+    count <= 6 -> 64 to 140
+    count <= 12 -> 52 to 170
+    else -> 42 to 190
+}
+
+/**
  * v1.5.7 底部重力贴纸堆：倾斜手机贴纸左右滑动弹跳。
  * 只在饮食日历 Tab 可见时跑传感器+帧循环（切 Tab/退后台暂停，
  * 同水杯离屏口径）；关动效或无加速度计走静态堆叠兜底。
@@ -239,25 +249,26 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         onDispose { manager.unregisterListener(listener) }
     }
 
+    val (itemSizeDp, pileHeightDp) = gravityPileLayout(items.size)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(pileHeightDp.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceVariant.copy(alpha = 0.45f))
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
-        val heightPx = with(density) { 200.dp.toPx() }
-        val radiusPx = with(density) { 24.dp.toPx() }
+        val heightPx = with(density) { pileHeightDp.dp.toPx() }
+        val radiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
         val bodies = remember(items.map { it.id }, widthPx) {
-            // 确定性初始排布：从底部逐行堆起，不随机，重启不跳样
+            // 确定性初始排布：靠右下逐行堆起（参考图小堆），不随机，重启不跳样
             val perRow = maxOf(1, (widthPx / (radiusPx * 1.7f)).toInt())
             items.mapIndexed { index, log ->
                 val row = index / perRow
                 val col = index % perRow
                 GravityBody(
                     logId = log.id,
-                    x = radiusPx + col * radiusPx * 1.7f +
+                    x = widthPx - radiusPx - col * radiusPx * 1.7f -
                         if (row % 2 == 0) 0f else radiusPx * 0.8f,
                     y = heightPx - radiusPx - row * radiusPx * 1.55f,
                     radius = radiusPx
@@ -284,10 +295,10 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         }
         // frame 读取触发重组，贴纸位置跟物理走
         val currentFrame = frame
-        Box(modifier = Modifier.size(maxWidth, 200.dp)) {
+        Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp)) {
             items.forEachIndexed { index, log ->
                 val body = bodies.getOrNull(index) ?: return@forEachIndexed
-                val sizeDp = 48
+                val sizeDp = itemSizeDp
                 Box(
                     modifier = Modifier
                         .offset {

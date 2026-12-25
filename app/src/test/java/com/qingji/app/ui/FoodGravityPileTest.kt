@@ -2,6 +2,8 @@ package com.qingji.app.ui
 
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.screen.GravityBody
+import com.qingji.app.ui.screen.foodCalendarStickerSize
+import com.qingji.app.ui.screen.gravityPileLayout
 import com.qingji.app.ui.screen.gravityPileLogs
 import java.time.LocalDate
 import com.qingji.app.ui.screen.stepGravityBodies
@@ -88,5 +90,16 @@ class FoodGravityPileTest {
         val picked = gravityPileLogs(stickers + emojiOnly, fileExists = { true })
         assertEquals(18, picked.size)
         assertEquals(10, picked.count { it.stickerPath != null })
+    }
+
+    @Test
+    fun adaptiveSizesShrinkAsCountGrows() {
+        // 少时大图大表情，多时缩小：月历贴纸与贴纸堆同口径
+        assertEquals(40, foodCalendarStickerSize(3))
+        assertEquals(34, foodCalendarStickerSize(10))
+        assertEquals(28, foodCalendarStickerSize(25))
+        assertEquals(64 to 140, gravityPileLayout(4))
+        assertEquals(52 to 170, gravityPileLayout(9))
+        assertEquals(42 to 190, gravityPileLayout(18))
     }
 }
