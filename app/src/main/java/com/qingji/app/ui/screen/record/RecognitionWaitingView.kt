@@ -56,12 +56,6 @@ import com.qingji.app.data.recognition.RecognitionImagePaths
 import com.qingji.app.data.sticker.FoodStickerGenerator
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
-
-/**
- * 等待页胶囊/按钮压在强模糊原图上，深浅主题都用固定浅色保证可读
- * （与相机页同类覆盖层口径），不是页面容器白底。
- */
-private val OverlayChipWhite = Color(0xFFFFFFFF)
 import com.qingji.app.ui.theme.ScreenBackground
 import java.io.File
 import kotlinx.coroutines.delay
