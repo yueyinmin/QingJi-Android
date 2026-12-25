@@ -93,8 +93,9 @@ import java.time.YearMonth
 /** 日记页顶部「训练日记 / 心情日记」切换：训练日记在左、心情日记在右（主人 2026-11-13 指定）。两个视图都放一份，切到哪边都能切回来。 */
 @Composable
 fun DiaryModeSwitch(
-    training: Boolean,
-    onChange: (Boolean) -> Unit,
+    /** 0=训练日记 1=心情日记 2=饮食日历（v1.5.7 第三 Tab） */
+    selectedIndex: Int,
+    onChange: (Int) -> Unit,
     /** 专项工单 2026-11-16：由 DiaryScreen 传入的**共享进度**（0=训练日记，1=心情日记）。
      *  胶囊不再自己跑一个动画实例 —— 旧版胶囊 200ms、内容 250ms 各跑各的，
      *  两边节奏对不齐，就是工单里「选中胶囊与页面内容不同步」的来源之一。
@@ -120,7 +121,7 @@ fun DiaryModeSwitch(
             .padding(3.dp)
     ) {
         // padding 已经从 constraints 里扣掉，这里的 maxWidth 就是两个 Tab 的真实可用宽度
-        val cellWidth = maxWidth / 2
+        val cellWidth = maxWidth / 3
         val cellWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
         Box(
             modifier = Modifier
@@ -132,8 +133,8 @@ fun DiaryModeSwitch(
                 .background(QingJiGreenLight)
         )
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf(true to s("训练日记"), false to s("心情日记")).forEach { (isTraining, label) ->
-                val selected = training == isTraining
+            listOf(0 to s("训练日记"), 1 to s("心情日记"), 2 to s("饮食日历")).forEach { (index, label) ->
+                val selected = selectedIndex == index
                 // 灰色选中条的来源：clickable 默认带 Material 涟漪，按下那一瞬
                 // 整个半格会先铺一层灰色按压底（还带一个灰圈），绿指示条滑过来时
                 // 叠在上面就成了「灰色选中条 + 第二个绿色标签」。
@@ -145,12 +146,12 @@ fun DiaryModeSwitch(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onChange(isTraining) },
+                        ) { onChange(index) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
-                        fontSize = TextSizes.Body,
+                        fontSize = 13.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (selected) QingJiGreen else TextPrimary,
                         textAlign = TextAlign.Center,

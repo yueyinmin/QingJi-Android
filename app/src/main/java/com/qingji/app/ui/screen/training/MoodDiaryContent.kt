@@ -392,17 +392,8 @@ fun MoodDiaryContent(
             }   // DateFadeBox 结束
             }   // animateContentSize 包裹结束
             Spacer(Modifier.height(12.dp))
-            // 饮食/睡眠日记：原进展页两卡搬到这里（进展页只留运动日记），
-            // 排在心情记录之后，不抢心情月历与点选的重点位置。
-            com.qingji.app.ui.screen.progress.FoodDiaryCard(
-                selectedDate = foodDiaryDate,
-                foodLogs = foodLogs,
-                onOpenFoodLibrary = onOpenFoodLibrary,
-                onOpenMealDetail = onOpenMealDetail,
-                onSelectDate = onSelectFoodDate,
-                onShiftDate = onShiftFoodDate,
-                onBackToToday = onFoodBackToToday
-            )
+            // v1.5.7：饮食日记已挪到日记第三 Tab「饮食日历」照片墙，
+            // 心情页只留睡眠日记，不再重复一份饮食列表。
             Spacer(Modifier.height(12.dp))
             com.qingji.app.ui.screen.progress.SleepDiaryCard(
                 sleepRecords = sleepRecords,

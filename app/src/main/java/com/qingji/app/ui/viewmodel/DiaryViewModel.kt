@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -59,6 +60,20 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    }
+
+    /** v1.5.7 饮食日历（第三 Tab）：当前查看月份与该月全部饮食记录。 */
+    private val _foodMonth = MutableStateFlow(java.time.YearMonth.from(AppClock.today()))
+    val foodMonth: StateFlow<java.time.YearMonth> = _foodMonth.asStateFlow()
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val foodMonthLogs: StateFlow<List<com.qingji.app.data.local.entity.FoodLog>> =
+        _foodMonth.flatMapLatest { month ->
+            repo.observeFoodRange(month.atDay(1), month.atEndOfMonth())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setFoodMonth(month: java.time.YearMonth) {
+        _foodMonth.value = month
     }
 
     /** 点选即存：选一种 emoji 心情即存今天（标签+映射评分），不强迫写正文。 */

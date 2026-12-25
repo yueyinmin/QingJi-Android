@@ -1,0 +1,409 @@
+package com.qingji.app.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.qingji.app.data.local.entity.FoodLog
+import com.qingji.app.data.local.entity.displayName
+import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.MealRules
+import com.qingji.app.ui.components.CyclePeriodDot
+import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.rememberCyclePeriodMarks
+import com.qingji.app.ui.i18n.LocalUiLang
+import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.theme.Dimens
+import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfaceVariant
+import com.qingji.app.ui.theme.TextPrimary
+import com.qingji.app.ui.theme.TextSecondary
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+
+/** 一天记了几餐：按餐次去重（同一餐多道菜算一餐），角标与本月统计共用。 */
+internal fun foodMealCount(logs: List<FoodLog>): Int =
+    logs.map { it.date to it.mealType }.distinct().size
+
+/** 代表贴纸：优先有贴纸的，其次有原图的，都没有返回 null 走文字贴纸占位。 */
+internal fun foodDayRepresentative(logs: List<FoodLog>): FoodLog? =
+    logs.firstOrNull { !it.stickerPath.isNullOrBlank() && File(it.stickerPath).exists() }
+        ?: logs.firstOrNull { !it.imagePath.isNullOrBlank() && File(it.imagePath).exists() }
+        ?: logs.firstOrNull()
+
+/**
+ * 本月统计：本月餐数 / 日均餐数 / 日均千卡。
+ * 日均分母是本月已过的天数（当月到今天、整月取整月天数），
+ * 和参考形态「本月 2 餐 · 日均 0.1 餐」同口径，不只算有记录的天。
+ */
+internal data class FoodMonthStats(
+    val meals: Int,
+    val mealsPerDay: Double,
+    val kcalPerDay: Int
+)
+
+internal fun foodMonthStats(
+    logs: List<FoodLog>,
+    month: YearMonth,
+    today: LocalDate
+): FoodMonthStats {
+    val elapsedDays = when {
+        month == YearMonth.from(today) -> today.dayOfMonth
+        month.isBefore(YearMonth.from(today)) -> month.lengthOfMonth()
+        else -> month.lengthOfMonth()
+    }.coerceAtLeast(1)
+    val meals = foodMealCount(logs)
+    return FoodMonthStats(
+        meals = meals,
+        mealsPerDay = meals.toDouble() / elapsedDays,
+        kcalPerDay = (logs.sumOf { it.kcal } / elapsedDays).roundToInt()
+    )
+}
+
+/**
+ * v1.5.7 饮食日历（日记第三 Tab，照片墙 A 版定版）。
+ *
+ * 月历圆格：有记录的日子格内放代表贴纸（无贴纸/无照片用文字贴纸占位，
+ * 墙和数据对得上），右上绿色角标是当天餐数；生理期小点沿用共用组件，
+ * 未来日期不可点（不可记口径保留）。玻璃卡材质跟轻记调性，
+ * 不照搬参考的米白实心。点日期下方出当天明细，点条目进餐详情。
+ * 底部重力贴纸堆是下一批（第四批），本批先落月历与明细。
+ */
+@Composable
+fun FoodCalendarContent(
+    month: YearMonth,
+    monthLogs: List<FoodLog>,
+    onMonthChange: (YearMonth) -> Unit,
+    onOpenMealDetail: (LocalDate, String) -> Unit,
+    /** 重力贴纸堆（第四批）挂这里；null 时不显示。 */
+    gravityPile: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val today = AppClock.today()
+    var selected by remember(month) {
+        mutableStateOf(
+            if (month == YearMonth.from(today)) today else month.atDay(1)
+        )
+    }
+    val byDate = remember(monthLogs) { monthLogs.groupBy { it.date } }
+    val stats = remember(monthLogs, month, today) { foodMonthStats(monthLogs, month, today) }
+    val cycleMarks = rememberCyclePeriodMarks()
+    val lang = LocalUiLang.current
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .qingJiVerticalScrollWithEdgeFade(rememberScrollState())
+            .padding(horizontal = Dimens.ScreenPadding)
+    ) {
+        SectionCard {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "‹",
+                    fontSize = 22.sp,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onMonthChange(month.minusMonths(1)) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = s("饮食日历") + " · " + month.year + s("年") +
+                        month.monthValue + s("月"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center
+                )
+                val canNext = month.isBefore(YearMonth.from(today))
+                Text(
+                    text = "›",
+                    fontSize = 22.sp,
+                    color = if (canNext) TextSecondary else TextSecondary.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = canNext) { onMonthChange(month.plusMonths(1)) }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                    Text(
+                        text = s(label),
+                        fontSize = 12.sp,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+
+            val firstDay = month.atDay(1)
+            val leadingBlanks = firstDay.dayOfWeek.value - 1 // 周一为一周之首
+            val cells = leadingBlanks + month.lengthOfMonth()
+            val rows = (cells + 6) / 7
+            for (row in 0 until rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (col in 0 until 7) {
+                        val dayNumber = row * 7 + col - leadingBlanks + 1
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (dayNumber in 1..month.lengthOfMonth()) {
+                                val date = month.atDay(dayNumber)
+                                FoodCalendarCell(
+                                    date = date,
+                                    logs = byDate[date].orEmpty(),
+                                    isToday = date == today,
+                                    isSelected = date == selected,
+                                    isFuture = date.isAfter(today),
+                                    cycleMark = cycleMarks?.markOn(date),
+                                    onClick = { selected = date }
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = s("本月") + " ${stats.meals} " + s("餐") +
+                    " · " + s("日均") + " " +
+                    String.format(java.util.Locale.US, "%.1f", stats.mealsPerDay) +
+                    " " + s("餐") +
+                    " · " + s("日均") + " ${stats.kcalPerDay} " + s("千卡"),
+                fontSize = 13.sp,
+                color = TextSecondary
+            )
+        }
+
+        if (gravityPile != null) {
+            Spacer(Modifier.height(12.dp))
+            gravityPile()
+        }
+
+        Spacer(Modifier.height(12.dp))
+        SectionCard {
+            Text(
+                text = selected.toString() + " · " + s("当天饮食"),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            Spacer(Modifier.height(8.dp))
+            val dayLogs = byDate[selected].orEmpty()
+                .sortedBy { it.createdAt }
+            if (dayLogs.isEmpty()) {
+                Text(
+                    text = s("这天还没有饮食记录"),
+                    fontSize = 13.sp,
+                    color = TextSecondary
+                )
+            } else {
+                dayLogs.forEach { log ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onOpenMealDetail(log.date, log.mealType) }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                    ) {
+                        FoodStickerThumb(log = log, sizeDp = 44)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = log.displayName(lang),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = s(MealRules.label(log.mealType)) + " · " +
+                                    DateTimeFormatter.ofPattern("HH:mm")
+                                        .format(
+                                            java.time.Instant.ofEpochMilli(log.createdAt)
+                                                .atZone(java.time.ZoneId.systemDefault())
+                                        ),
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
+                        }
+                        Text(
+                            text = "${log.kcal.roundToInt()} " + s("千卡"),
+                            fontSize = 13.sp,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(116.dp))
+    }
+}
+
+@Composable
+private fun FoodCalendarCell(
+    date: LocalDate,
+    logs: List<FoodLog>,
+    isToday: Boolean,
+    isSelected: Boolean,
+    isFuture: Boolean,
+    cycleMark: com.qingji.app.ui.components.CyclePeriodMark?,
+    onClick: () -> Unit
+) {
+    val representative = remember(logs) { foodDayRepresentative(logs) }
+    val mealCount = remember(logs) { foodMealCount(logs) }
+    Box(
+        modifier = Modifier
+            .aspectRatio(0.82f)
+            .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (isSelected) Modifier.border(2.dp, QingJiGreen, RoundedCornerShape(14.dp))
+                else Modifier
+            )
+            .clickable(enabled = !isFuture) { onClick() }
+            .padding(2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = date.dayOfMonth.toString(),
+                fontSize = 11.sp,
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                color = when {
+                    isFuture -> TextSecondary.copy(alpha = 0.4f)
+                    isToday -> QingJiGreen
+                    else -> TextSecondary
+                }
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (logs.isEmpty()) SurfaceVariant.copy(alpha = 0.55f)
+                        else QingJiGreenLight
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (representative != null) {
+                    FoodStickerThumb(log = representative, sizeDp = 34, circular = true)
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            if (cycleMark != null) {
+                CyclePeriodDot(mark = cycleMark)
+            } else {
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        if (mealCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(QingJiGreen),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = mealCount.toString(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 贴纸小图共用件：有贴纸显贴纸、没贴纸有原图显原图圆角方图、
+ * 都没有显文字贴纸占位（菜名首字+浅底），三处（月历/明细/首页时间轴）同形态。
+ */
+@Composable
+fun FoodStickerThumb(log: FoodLog, sizeDp: Int, circular: Boolean = false) {
+    val lang = LocalUiLang.current
+    val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
+    val image = log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
+    val shape = if (circular) CircleShape else RoundedCornerShape((sizeDp / 4).dp)
+    when {
+        sticker != null -> AsyncImage(
+            model = File(sticker),
+            contentDescription = log.displayName(lang),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(sizeDp.dp).clip(shape)
+        )
+        image != null -> AsyncImage(
+            model = File(image),
+            contentDescription = log.displayName(lang),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(sizeDp.dp).clip(shape)
+        )
+        else -> Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(shape)
+                .background(QingJiGreenLight)
+                .border(1.5.dp, Color.White.copy(alpha = 0.9f), shape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = log.displayName(lang).take(1).ifBlank { s("餐") },
+                fontSize = (sizeDp / 2.6f).sp,
+                fontWeight = FontWeight.SemiBold,
+                color = QingJiGreen
+            )
+        }
+    }
+}

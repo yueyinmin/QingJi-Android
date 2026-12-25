@@ -36,11 +36,11 @@ class DiaryTabGhostRegressionTest {
         // 隐私锁 / 无隐私锁两条分支各一份，少一份就是漏修
         assertTrue(
             "训练层：选中时不透明入层、未选中时上层淡出（两条分支）",
-            src.split("alpha = if (trainingTab) 1f else 1f - progress.value").size - 1 >= 2
+            src.split("alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)").size - 1 >= 2
         )
         assertTrue(
             "心情层：选中时不透明入层、未选中时上层淡出（两条分支）",
-            src.split("alpha = if (trainingTab) progress.value else 1f").size - 1 >= 2
+            src.split("alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)").size - 1 >= 2
         )
         assertTrue(
             "z 序由 diaryTrainingLayerOnTop 决定（两条分支各两层）",
@@ -53,8 +53,19 @@ class DiaryTabGhostRegressionTest {
         )
         assertTrue(
             "静止时非选中层语义必须清掉，读屏不读另一 Tab",
-            src.split("clearAndSetSemantics").size - 1 >= 4
+            src.split("clearAndSetSemantics").size - 1 >= 6
         )
+    }
+
+    @Test
+    fun foodCalendarLayerCoversDualLayersInBothBranches() {
+        val src = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"
+        )
+        // v1.5.7 第三 Tab：饮食层两条分支都在，zIndex 1.5 压双层、快捷列 2 最上
+        assertTrue(src.split(".zIndex(1.5f)").size - 1 >= 2)
+        assertTrue(src.split("FoodCalendarContent(").size - 1 >= 2)
+        assertTrue(src.contains("val foodAlpha = (progress.value - 1f).coerceIn(0f, 1f)"))
     }
 
     @Test
