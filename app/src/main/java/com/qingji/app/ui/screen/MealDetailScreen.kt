@@ -243,7 +243,13 @@ fun MealDetailScreen(
                     .filter { it.isNotBlank() && java.io.File(it).exists() }
                     .distinct()
             }
-            if (heroPaths.size == 1) {
+            val stickerLogs = state.logs.filter {
+                !it.stickerPath.isNullOrBlank() && java.io.File(it.stickerPath).exists()
+            }.distinctBy { it.stickerPath }
+            if (stickerLogs.isNotEmpty()) {
+                MealStickerHero(state = state, stickerLogs = stickerLogs, profile = profile)
+                Spacer(Modifier.height(Dimens.Gap))
+            } else if (heroPaths.size == 1) {
                 coil.compose.AsyncImage(
                     model = java.io.File(heroPaths.first()),
                     contentDescription = s("本餐照片"),
@@ -288,7 +294,7 @@ fun MealDetailScreen(
             }
 
             // ---------- 汇总 ----------
-            MealSummaryCard(state, profile)
+            MealSummaryCard(state, profile, showTotal = stickerLogs.isEmpty())
 
             Spacer(Modifier.height(Dimens.Gap))
 
@@ -526,13 +532,144 @@ fun MealDetailScreen(
     }
 }
 
+
+/** 食用前/后剩余：目标 −（当天总摄入 − 本餐）/ 目标 − 当天总摄入。 */
+internal fun mealRemainingBeforeAfter(
+    goalKcal: Int,
+    dayKcal: Double,
+    mealKcal: Double
+): Pair<Int, Int> {
+    val before = goalKcal - (dayKcal - mealKcal).toInt()
+    val after = goalKcal - dayKcal.toInt()
+    return before to after
+}
+
+/**
+ * v1.5.7 餐详情贴纸主角（A 版）：贴纸大图居中、千卡大字压贴纸下沿、
+ * 菜名与时间餐次小行、食用前/后剩余两格对比。无贴纸时不出现，
+ * 原照片轮播与汇总卡原样保留（历史餐不补生成贴纸）。
+ */
+@Composable
+private fun MealStickerHero(
+    state: com.qingji.app.ui.viewmodel.MealDetailState,
+    stickerLogs: List<FoodLog>,
+    profile: com.qingji.app.data.local.entity.UserProfile?
+) {
+    val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
+    val (before, after) = mealRemainingBeforeAfter(goalKcal, state.dayKcal, state.kcal)
+    val lang = com.qingji.app.ui.i18n.LocalUiLang.current
+    SectionCard {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(contentAlignment = Alignment.BottomCenter) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    stickerLogs.take(3).forEach { log ->
+                        FoodStickerThumb(
+                            log = log,
+                            sizeDp = if (stickerLogs.size == 1) 210 else 118
+                        )
+                    }
+                }
+                // 千卡大字压在贴纸下沿，数字和食物绑在一起一眼读完
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(CardWhite.copy(alpha = 0.92f))
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = state.kcal.toInt().toString(),
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = QingJiGreen
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = s("千卡"),
+                        fontSize = 14.sp,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = state.logs.joinToString(" · ") { it.displayName(lang) },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val firstTime = state.logs.minOfOrNull { it.createdAt }
+            if (firstTime != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
+                        java.time.Instant.ofEpochMilli(firstTime)
+                            .atZone(java.time.ZoneId.systemDefault())
+                    ) + " · " + s(MealRules.label(state.mealType)),
+                    fontSize = 12.sp,
+                    color = TextSecondary
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PageBackground)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(s("食用前剩余"), fontSize = 12.sp, color = TextSecondary)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "$before " + s("千卡"),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(QingJiGreenLight)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Text(s("食用后剩余"), fontSize = 12.sp, color = TextSecondary)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "$after " + s("千卡"),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = QingJiGreen
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** 顶部汇总：总热量 + 三大营养素（AI 专项后统一为这四项）。 */
 @Composable
 private fun MealSummaryCard(
     state: com.qingji.app.ui.viewmodel.MealDetailState,
-    profile: com.qingji.app.data.local.entity.UserProfile?
+    profile: com.qingji.app.data.local.entity.UserProfile?,
+    showTotal: Boolean = true
 ) {
     SectionCard {
+        if (showTotal) {
         Text(
             text = s("总热量"),
             fontSize = TextSizes.Caption,
@@ -563,6 +700,7 @@ private fun MealSummaryCard(
         }
 
         Spacer(Modifier.height(14.dp))
+        }
 
         // V4.0：统一为三列「本餐摄入」，不显示每日目标，语义与首页区分。
         com.qingji.app.ui.components.MealMacroSummary(state.protein, state.carb, state.fat)

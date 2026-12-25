@@ -30,7 +30,9 @@ data class MealDetailState(
     val mealType: String = MealRules.BREAKFAST,
     val logs: List<FoodLog> = emptyList(),
     /** 已确认识别任务的全部留档图（多角度/多菜特写保全，详情轮播合并）。 */
-    val taskImagePaths: List<String> = emptyList()
+    val taskImagePaths: List<String> = emptyList(),
+    /** 当天全部餐次总千卡：详情「食用前/后剩余」对比用。 */
+    val dayKcal: Double = 0.0
 ) {
     val kcal: Double get() = logs.sumOf { it.kcal }
     val protein: Double get() = logs.sumOf { it.proteinG }
@@ -74,7 +76,8 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 }.flatMap { task ->
                     com.qingji.app.data.recognition.RecognitionImagePaths
                         .decode(task.imagePathsJson).map { it.archivePath }
-                }.filter { it.isNotBlank() }.distinct()
+                }.filter { it.isNotBlank() }.distinct(),
+                dayKcal = list.sumOf { it.kcal }
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MealDetailState())

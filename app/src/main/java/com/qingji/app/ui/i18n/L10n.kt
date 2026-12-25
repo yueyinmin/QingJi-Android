@@ -24,6 +24,8 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
+    "食用前剩余" to "Remaining before",
+    "食用后剩余" to "Remaining after",
     "贴纸堆" to "Sticker pile",
     "近30天" to "Last 30 days",
     "记一餐带照片的饮食，这里会堆起贴纸" to "Log a meal with a photo and stickers will pile up here",
