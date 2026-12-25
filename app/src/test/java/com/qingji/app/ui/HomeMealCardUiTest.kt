@@ -147,7 +147,7 @@ class HomeMealCardUiTest {
         assertTrue(thumb.contains("modifier = Modifier.size(sizeDp.dp)"))
         assertTrue(thumb.contains("modifier = Modifier.size(contentDp.dp)"))
         assertTrue(thumb.contains("StickerOutlineImage") || thumb.contains(".border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)"))
-        assertTrue(thumb.contains("text = FoodIcon.emoji(log.foodName)"))
+        assertTrue(thumb.contains("FoodStandardStickerImage"))
     }
 
     @Test
