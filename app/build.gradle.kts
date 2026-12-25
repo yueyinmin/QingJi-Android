@@ -285,6 +285,7 @@ dependencies {
     // v1.5.7 饮食贴纸抠图：unbundled 客户端约 +200KB，模型经 GMS 动态下载不进包；
     // 无 GMS / 模型未就绪时降级圆角方图白描边，不阻断记录保存。
     implementation(libs.play.services.mlkit.subject.segmentation)
+    implementation(libs.play.services.base)
 
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)

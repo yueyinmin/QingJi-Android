@@ -13,6 +13,10 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
 import android.media.ExifInterface
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.tasks.Task
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
@@ -59,6 +63,9 @@ object FoodStickerGenerator {
     /** ML Kit 单次分割超时：模型下载中/服务卡住不能让后台任务无限挂着。 */
     private const val SEGMENT_TIMEOUT_MS = 20_000L
 
+    /** 模型首次下载等待上限：等待页并行抠图，识别本身也要几十秒，不无限挂。 */
+    private const val MODULE_INSTALL_TIMEOUT_MS = 60_000L
+
     enum class Kind { ML_KIT, FALLBACK_SQUARE }
 
     data class Result(val file: File, val kind: Kind)
@@ -78,7 +85,7 @@ object FoodStickerGenerator {
                 val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
                     ?: throw IllegalStateException("原图打不开，无法生成贴纸")
                 try {
-                    val foreground = segmentForeground(source)
+                    val foreground = segmentForeground(context, source)
                     val sticker = if (foreground != null) {
                         try {
                             buildCutoutSticker(foreground)
@@ -106,7 +113,7 @@ object FoodStickerGenerator {
      * ML Kit 前景分割。任何失败（无 GMS、模型未下载、服务异常、超时、
      * 前景全透明）都返回 null 走降级，并把原因记进可导出日志。
      */
-    private suspend fun segmentForeground(source: Bitmap): Bitmap? {
+    private suspend fun segmentForeground(context: Context, source: Bitmap): Bitmap? {
         val options = SubjectSegmenterOptions.Builder()
             .enableForegroundBitmap()
             .build()
@@ -114,6 +121,14 @@ object FoodStickerGenerator {
             SubjectSegmentation.getClient(options)
         } catch (e: Exception) {
             AppErrorLog.record("饮食贴纸", "ML Kit 抠图不可用，降级方图贴纸：${e.message}", e)
+            return null
+        }
+        // 模型不在本机就显式请求 GMS 下载并等装完再分割。官方口径：装包自动
+        // 下载只对 Play 商店渠道生效，轻记走 GitHub/酷安侧载，manifest 的
+        // DEPENDENCIES 声明不会触发下载；不显式请求，首次 process 只会失败/
+        // 无结果，永远降级方图（2026-12-25 mulin 真机方图白边就是这个）。
+        if (!ensureModuleInstalled(context, segmenter)) {
+            runCatching { segmenter.close() }
             return null
         }
         return try {
@@ -150,12 +165,79 @@ object FoodStickerGenerator {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AppErrorLog.record("饮食贴纸", "ML Kit 抠图失败，降级方图贴纸：${e.message}", e)
+            val code = (e as? MlKitException)?.errorCode
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 抠图失败，降级方图贴纸：code=$code ${e.message}",
+                e
+            )
             null
         } finally {
             runCatching { segmenter.close() }
         }
     }
+
+
+    /**
+     * 确认分割模型已在本机：不在就经 ModuleInstallClient 显式请求下载，
+     * 最多等 [MODULE_INSTALL_TIMEOUT_MS]。无 GMS/下载失败记日志返回 false，
+     * 调用方降级方图；下次生成会再试（下载可能已在后台完成）。
+     */
+    private suspend fun ensureModuleInstalled(
+        context: Context,
+        segmenter: com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
+    ): Boolean {
+        val client = try {
+            ModuleInstall.getClient(context)
+        } catch (e: Exception) {
+            AppErrorLog.record("饮食贴纸", "GMS 模块服务不可用，降级方图贴纸：${e.message}", e)
+            return false
+        }
+        return try {
+            val available = withTimeoutOrNull(10_000L) {
+                client.areModulesAvailable(segmenter).awaitTask()
+            }?.areModulesAvailable() == true
+            if (available) return true
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下）",
+                null
+            )
+            val request = ModuleInstallRequest.newBuilder()
+                .addApi(segmenter)
+                .build()
+            val installed = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
+                client.installModules(request).awaitTask()
+            }
+            if (installed == null) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 模型下载超时未完成，本次降级方图，下次生成再试",
+                    null
+                )
+                false
+            } else {
+                AppErrorLog.record("饮食贴纸", "ML Kit 分割模型下载完成，开始抠图", null)
+                true
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 模型下载失败，降级方图贴纸：${e.message}",
+                e
+            )
+            false
+        }
+    }
+
+    private suspend fun <T> Task<T>.awaitTask(): T =
+        suspendCancellableCoroutine { cont ->
+            addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
+            addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
+            addOnCanceledListener { if (cont.isActive) cont.cancel() }
+        }
 
     /** 前景图 → 裁透明边 → 缩长边 512 → 白描边。裁不出内容返回 null 走降级。 */
     internal fun buildCutoutSticker(foreground: Bitmap): Bitmap? {
