@@ -210,8 +210,8 @@ fun FoodLogGroupCard(
                                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
                             )
                             Text(
-                                s("蛋白") + " ${current.proteinG.toInt()}g · " + s("碳水") +
-                                    " ${current.carbG.toInt()}g · " + s("脂肪") + " ${current.fatG.toInt()}g",
+                                s("蛋白") + " ${com.qingji.app.ui.components.formatMacroGrams(current.proteinG)}g · " + s("碳水") +
+                                    " ${com.qingji.app.ui.components.formatMacroGrams(current.carbG)}g · " + s("脂肪") + " ${com.qingji.app.ui.components.formatMacroGrams(current.fatG)}g",
                                 fontSize = 11.sp, color = TextSecondary
                             )
                             if (!item.decidable) {

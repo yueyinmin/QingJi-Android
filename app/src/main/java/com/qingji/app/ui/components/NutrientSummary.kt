@@ -19,6 +19,14 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.i18n.s
 
+/** 营养素克数：保留一位小数（13.5 不截成 13，0.4 不截成 0），整数去尾零，极小非零显 <0.1。 */
+fun formatMacroGrams(value: Double): String {
+    if (value <= 0.0) return "0"
+    if (value < 0.05) return "<0.1"
+    val s = String.format(java.util.Locale.US, "%.1f", value)
+    return if (s.endsWith(".0")) s.dropLast(2) else s
+}
+
 /**
  * V4.0：单餐摄入营养素三列展示。
  * 与首页视觉一致，但语义是「本餐摄入」，不显示每日目标或完成百分比。
@@ -48,7 +56,7 @@ private fun MacroColumn(
         Text(label, fontSize = 11.sp, color = TextSecondary)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
-            Text(grams.toInt().toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+            Text(formatMacroGrams(grams), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
             Spacer(Modifier.height(2.dp))
             Text("g", fontSize = 11.sp, color = TextSecondary)
         }
@@ -74,9 +82,9 @@ fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
     val macros = if (protein == 0.0 && carb == 0.0 && fat == 0.0) {
         s("营养未填")
     } else {
-        s("蛋白 ") + "${protein.toInt()}g" +
-            s(" · 碳水 ") + "${carb.toInt()}g" +
-            s(" · 脂肪 ") + "${fat.toInt()}g"
+        s("蛋白 ") + "${formatMacroGrams(protein)}g" +
+            s(" · 碳水 ") + "${formatMacroGrams(carb)}g" +
+            s(" · 脂肪 ") + "${formatMacroGrams(fat)}g"
     }
     Column {
         Text(text = macros, fontSize = 11.sp, color = TextSecondary, maxLines = 1)

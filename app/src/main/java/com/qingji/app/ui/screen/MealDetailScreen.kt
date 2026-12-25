@@ -610,7 +610,7 @@ private fun MealStickerHero(
                     ) {
                         Text(label, fontSize = 12.sp, color = TextSecondary)
                         Text(
-                            text = "${value.toInt()}$unit",
+                            text = "${com.qingji.app.ui.components.formatMacroGrams(value)}$unit",
                             fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
                         )

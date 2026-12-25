@@ -201,7 +201,7 @@ fun SearchFoodScreen(
         com.qingji.app.ui.components.AppBottomSheet(
             // 标题按语言展示；落库仍用 food.name 中文快照，不受影响
             title = foodDisplayName(food.name, food.nameEn),
-            subtitle = s("每 100 克约 ") + (food.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + (food.proteinPer100g.toInt()).toString() + "g",
+            subtitle = s("每 100 克约 ") + (food.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + com.qingji.app.ui.components.formatMacroGrams(food.proteinPer100g) + "g",
             confirmText = s("保存"),
             closeOnConfirm = false,
             onConfirm = {
@@ -394,7 +394,7 @@ private fun SearchResultRow(food: Food, onClick: () -> Unit) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {
-                    append(s("每 100g · 蛋白 ") + (food.proteinPer100g.toInt()).toString() + "g")
+                    append(s("每 100g · 蛋白 ") + com.qingji.app.ui.components.formatMacroGrams(food.proteinPer100g) + "g")
                     append(s(" · 碳水 ") + (food.carbPer100g.toInt()).toString() + "g")
                     append(s(" · 脂肪 ") + (food.fatPer100g.toInt()).toString() + "g")
                 },

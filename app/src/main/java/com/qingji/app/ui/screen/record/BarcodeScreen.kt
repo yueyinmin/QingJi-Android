@@ -243,7 +243,7 @@ fun BarcodeScreen(
                     Text(text = item.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = s("每 100g：") + (item.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + (item.proteinPer100g.toInt()).toString() + "g" +
+                        text = s("每 100g：") + (item.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + com.qingji.app.ui.components.formatMacroGrams(item.proteinPer100g) + "g" +
                             s(" · 碳水 ") + (item.carbPer100g.toInt()).toString() + s("g · 脂肪 ") + (item.fatPer100g.toInt()).toString() + "g",
                         fontSize = 12.sp,
                         color = TextSecondary

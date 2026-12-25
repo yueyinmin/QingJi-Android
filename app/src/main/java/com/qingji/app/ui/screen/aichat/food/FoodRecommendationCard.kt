@@ -58,7 +58,7 @@ fun FoodRecommendationCard(
                     Text(item.name, fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
                     Text("" + (item.kcal.toInt()) + s(" 千卡"), fontSize = 12.sp, color = TextSecondary)
                 }
-                Text("" + (item.grams.toInt()) + s("g · 蛋白 ") + (item.proteinG.toInt()) + s("g · 碳水 ") + (item.carbG.toInt()) + s("g · 脂肪 ") + (item.fatG.toInt()) + "g",
+                Text("" + (item.grams.toInt()) + s("g · 蛋白 ") + (com.qingji.app.ui.components.formatMacroGrams(item.proteinG)) + s("g · 碳水 ") + (com.qingji.app.ui.components.formatMacroGrams(item.carbG)) + s("g · 脂肪 ") + (com.qingji.app.ui.components.formatMacroGrams(item.fatG)) + "g",
                     fontSize = 11.sp, color = TextSecondary)
                 if (item.reason.isNotBlank()) Text(item.reason, fontSize = 11.sp, color = TextSecondary)
                 if (item.estimated) Text(s("估算值，请在确认页核对"), fontSize = 10.sp, color = TextSecondary)

@@ -495,7 +495,7 @@ private fun NutrientSection(
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
         NutrientColumn(
             name = s("蛋白质"),
-            current = state.totalProtein.toInt(),
+            current = state.totalProtein,
             goal = proteinGoal,
             dotColor = MacroProtein,
             progressBarStyle = progressBarStyle,
@@ -504,7 +504,7 @@ private fun NutrientSection(
         )
         NutrientColumn(
             name = s("碳水"),
-            current = state.totalCarb.toInt(),
+            current = state.totalCarb,
             goal = carbGoal,
             dotColor = MacroCarb,
             progressBarStyle = progressBarStyle,
@@ -513,7 +513,7 @@ private fun NutrientSection(
         )
         NutrientColumn(
             name = s("脂肪"),
-            current = state.totalFat.toInt(),
+            current = state.totalFat,
             goal = fatGoal,
             dotColor = MacroFat,
             progressBarStyle = progressBarStyle,
@@ -533,7 +533,7 @@ private fun NutrientSection(
 @Composable
 internal fun NutrientColumn(
     name: String,
-    current: Int,
+    current: Double,
     goal: Int,
     /** 进度条用跟主题走的三大营养素色 */
     dotColor: Color,
@@ -549,7 +549,7 @@ internal fun NutrientColumn(
         Text(text = name, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         Text(
-            text = current.toString(),
+            text = com.qingji.app.ui.components.formatMacroGrams(current),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = if (overGoal) DangerRed else TextPrimary,
@@ -568,7 +568,7 @@ internal fun NutrientColumn(
         // 已吃/目标小字：原式 163/132，吃超标红（大数字同口径）
         Spacer(Modifier.height(5.dp))
         Text(
-            text = if (goal <= 0) s("暂无目标") else "$current/$goal",
+            text = if (goal <= 0) s("暂无目标") else "${com.qingji.app.ui.components.formatMacroGrams(current)}/$goal",
             fontSize = 11.sp,
             color = if (overGoal) DangerRed else TextSecondary,
             maxLines = 1,
