@@ -194,7 +194,7 @@ fun FoodReceiptScreen(
                                         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(
-                                        android.content.Intent.createChooser(intent, s("导出"))
+                                        android.content.Intent.createChooser(intent, com.qingji.app.ui.i18n.sNow("导出"))
                                     )
                                 }.onFailure { e ->
                                     com.qingji.app.util.AppErrorLog.record(
