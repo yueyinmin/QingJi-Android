@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +31,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,7 +51,12 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.screen.FoodStickerThumb
 import com.qingji.app.ui.theme.ScreenBackground
+import java.io.File
+import java.io.FileOutputStream
 import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
@@ -120,12 +130,85 @@ fun FoodReceiptScreen(
     val sorted = logs.sortedBy { it.createdAt }
     val lang = LocalUiLang.current
 
+    val paperLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
-        PageTopBar(title = s("今日饮食"), onBack = onBack)
+        PageTopBar(
+            title = s("今日饮食"),
+            onBack = onBack,
+            actionContent = {
+                // 右上角导出：整张小票存成图片并分享
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(PaperColor)
+                        .clickable {
+                            scope.launch {
+                                runCatching {
+                                    val bitmap = paperLayer.toImageBitmap().asAndroidBitmap()
+                                    val file = withContext(Dispatchers.IO) {
+                                        val dir = File(context.cacheDir, "receipt").apply { mkdirs() }
+                                        val f = File(dir, "qingji-receipt-$date.png")
+                                        FileOutputStream(f).use { out ->
+                                            bitmap.compress(
+                                                android.graphics.Bitmap.CompressFormat.PNG, 100, out
+                                            )
+                                        }
+                                        // 同时存 Download/QingJi，文件管理器找得到
+                                        runCatching {
+                                            val values = android.content.ContentValues().apply {
+                                                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f.name)
+                                                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                                                put(
+                                                    android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                                                    android.os.Environment.DIRECTORY_DOWNLOADS + "/QingJi"
+                                                )
+                                            }
+                                            val uri = context.contentResolver.insert(
+                                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                                                values
+                                            )
+                                            uri?.let {
+                                                context.contentResolver.openOutputStream(it)?.use { out ->
+                                                    bitmap.compress(
+                                                        android.graphics.Bitmap.CompressFormat.PNG, 100, out
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        f
+                                    }
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                                        context, "${context.packageName}.fileprovider", file
+                                    )
+                                    val intent = android.content.Intent(
+                                        android.content.Intent.ACTION_SEND
+                                    ).apply {
+                                        type = "image/png"
+                                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        android.content.Intent.createChooser(intent, s("导出"))
+                                    )
+                                }.onFailure { e ->
+                                    com.qingji.app.util.AppErrorLog.record(
+                                        "小票导出", "导出小票图片失败：${e.message}", e
+                                    )
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⇪", fontSize = 19.sp, color = PaperInk)
+                }
+            }
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -136,6 +219,10 @@ fun FoodReceiptScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .drawWithContent {
+                        paperLayer.record { this@drawWithContent.drawContent() }
+                        drawLayer(paperLayer)
+                    }
                     .clip(RoundedCornerShape(20.dp))
                     .background(PaperColor)
             ) {
@@ -167,10 +254,9 @@ fun FoodReceiptScreen(
                         repeat(14) {
                             Box(
                                 modifier = Modifier
-                                    .size(13.dp)
+                                    .size(9.dp)
                                     .clip(CircleShape)
-                                    .background(ScreenBackground)
-                                    .border(1.dp, PaperMuted.copy(alpha = 0.45f), CircleShape)
+                                    .background(PaperMuted.copy(alpha = 0.35f))
                             )
                             Spacer(Modifier.height(34.dp))
                         }
@@ -225,9 +311,10 @@ fun FoodReceiptScreen(
                             )
                             Spacer(Modifier.height(18.dp))
                         } else {
-                            sorted.forEach { log ->
+                            sorted.forEachIndexed { index, log ->
                                 ReceiptItem(
                                     log = log,
+                                    index = index,
                                     lang = lang,
                                     onClick = { onOpenMealDetail(log.date, log.mealType) }
                                 )
@@ -267,71 +354,153 @@ private fun DashedDivider() {
     }
 }
 
+/**
+ * 小票餐卡多形态轮换（2026-12-25 mulin 定：不要全同形横条）：
+ * 有图大贴纸卡 / 小贴纸横排卡 / emoji 大表情卡 / 纯文字横幅卡，
+ * 按有无图与序号轮换。副标题只留餐次一句少数据，
+ * 不塞属性克数时间（定版：结合两图少带数据）。
+ */
 @Composable
-private fun ReceiptItem(log: FoodLog, lang: String, onClick: () -> Unit) {
+private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> Unit) {
     val attribute = foodAttributeOf(log.foodName)
     val (bg, ink) = foodAttributeColors(attribute)
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Column(
+    val hasImage = !log.stickerPath.isNullOrBlank() || !log.imagePath.isNullOrBlank()
+    val variant = when {
+        !hasImage && index % 2 == 0 -> 2 // emoji 大表情卡
+        !hasImage -> 3 // 纯文字横幅卡
+        index % 3 == 1 -> 1 // 小贴纸横排卡
+        else -> 0 // 大贴纸卡
+    }
+    val kcalLabel: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(PaperLabelWhite.copy(alpha = 0.94f))
+                .padding(horizontal = 9.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = "${log.kcal.roundToInt()} " + s("千卡"),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = PaperInk
+            )
+        }
+    }
+    when (variant) {
+        1 -> Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 30.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(bg)
                 .clickable { onClick() }
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = log.displayName(lang),
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 84.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = s(attribute.labelKey) + " · " + s(MealRules.label(log.mealType)) +
-                    " · ${log.grams.roundToInt()}" + s("克") + " · " +
-                    DateTimeFormatter.ofPattern("HH:mm").format(
-                        java.time.Instant.ofEpochMilli(log.createdAt)
-                            .atZone(java.time.ZoneId.systemDefault())
-                    ),
-                fontSize = 13.sp,
-                color = ink.copy(alpha = 0.75f)
-            )
+            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true)
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = log.displayName(lang),
+                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = s(MealRules.label(log.mealType)),
+                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
+                )
+            }
+            kcalLabel()
         }
-        // 折角：右下小三角（纸面色盖出折痕）
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = (-2).dp, y = (-2).dp)
-                .size(18.dp)
-                .rotate(45f)
-                .background(PaperColor)
-        )
-        // 贴纸挂卡片右上，千卡标签挂贴纸右上
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 10.dp)
-        ) {
-            FoodStickerThumb(log = log, sizeDp = 76)
+        2 -> Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 26.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bg)
+                    .clickable { onClick() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
+                Text(
+                    text = log.displayName(lang),
+                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = ink,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 76.dp)
+                )
+                Text(
+                    text = s(MealRules.label(log.mealType)),
+                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
+                )
+            }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 14.dp, y = 6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(PaperLabelWhite.copy(alpha = 0.94f))
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                    .padding(end = 12.dp)
+                    .rotate(-6f)
+            ) {
+                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true)
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 10.dp)
+            ) { kcalLabel() }
+        }
+        3 -> Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(bg)
+                .clickable { onClick() }
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = com.qingji.app.domain.FoodIcon.emoji(log.foodName),
+                fontSize = 24.sp
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = log.displayName(lang),
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            kcalLabel()
+        }
+        else -> Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 30.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bg)
+                    .clickable { onClick() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
                 Text(
-                    text = "${log.kcal.roundToInt()} " + s("千卡"),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PaperInk
+                    text = log.displayName(lang),
+                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = ink,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 84.dp)
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = s(MealRules.label(log.mealType)),
+                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 10.dp)
+            ) {
+                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 14.dp, y = 6.dp)
+                ) { kcalLabel() }
             }
         }
     }
