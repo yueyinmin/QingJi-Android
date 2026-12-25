@@ -56,6 +56,12 @@ import com.qingji.app.data.recognition.RecognitionImagePaths
 import com.qingji.app.data.sticker.FoodStickerGenerator
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.QingJiGreen
+
+/**
+ * 等待页胶囊/按钮压在强模糊原图上，深浅主题都用固定浅色保证可读
+ * （与相机页同类覆盖层口径），不是页面容器白底。
+ */
+private val OverlayChipWhite = Color(0xFFFFFFFF)
 import com.qingji.app.ui.theme.ScreenBackground
 import java.io.File
 import kotlinx.coroutines.delay
@@ -188,7 +194,7 @@ fun RecognitionWaitingView(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.88f))
+                        .background(OverlayChipWhite.copy(alpha = 0.88f))
                         .clickable { onLeave() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -269,7 +275,7 @@ fun RecognitionWaitingView(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.92f))
+                    .background(OverlayChipWhite.copy(alpha = 0.92f))
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
                 Box(
@@ -308,7 +314,7 @@ fun RecognitionWaitingView(
                     .fillMaxWidth()
                     .height(52.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White)
+                    .background(OverlayChipWhite)
                     .clickable { onLeave() },
                 contentAlignment = Alignment.Center
             ) {

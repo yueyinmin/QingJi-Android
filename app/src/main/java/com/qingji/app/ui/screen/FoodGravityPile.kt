@@ -80,22 +80,24 @@ internal fun stepGravityBodies(
         body.vy *= 0.995f
         body.x += body.vx * dt
         body.y += body.vy * dt
+        // 低速撞击不反弹（静止接触）：贴底的球每帧被重力压进地板，
+        // 若照样反弹就永远微抖、进不了休眠。30px/s 以下直接贴住。
         if (body.x < body.radius) {
             body.x = body.radius
-            body.vx = -body.vx * restitution
+            body.vx = if (abs(body.vx) < 30f) 0f else -body.vx * restitution
             body.vy *= wallFriction
         } else if (body.x > width - body.radius) {
             body.x = width - body.radius
-            body.vx = -body.vx * restitution
+            body.vx = if (abs(body.vx) < 30f) 0f else -body.vx * restitution
             body.vy *= wallFriction
         }
         if (body.y < body.radius) {
             body.y = body.radius
-            body.vy = -body.vy * restitution
+            body.vy = if (abs(body.vy) < 30f) 0f else -body.vy * restitution
             body.vx *= wallFriction
         } else if (body.y > height - body.radius) {
             body.y = height - body.radius
-            body.vy = -body.vy * restitution
+            body.vy = if (abs(body.vy) < 30f) 0f else -body.vy * restitution
             body.vx *= wallFriction
         }
         // 静止休眠：贴底且慢就停死，等倾斜把重力带起来再动

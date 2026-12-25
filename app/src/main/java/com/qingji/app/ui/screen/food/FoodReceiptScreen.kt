@@ -88,6 +88,8 @@ internal fun foodAttributeColors(attribute: FoodAttribute): Pair<Color, Color> =
 }
 
 private val PaperColor = Color(0xFFFBF6EC)
+/** 小票纸面固定色：夜间也保持纸面，千卡标签白底不随主题。 */
+private val PaperLabelWhite = Color(0xFFFFFFFF)
 private val PaperInk = Color(0xFF4A3F30)
 private val PaperMuted = Color(0xFF9A8B76)
 
@@ -321,7 +323,7 @@ private fun ReceiptItem(log: FoodLog, lang: String, onClick: () -> Unit) {
                     .align(Alignment.TopEnd)
                     .offset(x = 14.dp, y = 6.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.94f))
+                    .background(PaperLabelWhite.copy(alpha = 0.94f))
                     .padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
                 Text(
