@@ -66,7 +66,8 @@ class FoodGravityPileTest {
         val stickers = (1L..10L).map {
             log(it, "菜$it", sticker = "/sticker/$it.png", image = "/img/$it.jpg")
         }
-        val emojiOnly = (11L..40L).map { log(it, "无图菜$it") }
+        val emojiFoods = listOf("水煮蛋","玉米","苹果","香蕉","饺子","面包","咖啡","牛奶","西兰花","鸡腿","米饭","面条","蛋糕","酸奶","黄瓜","番茄","橙子","葡萄","饼干","豆浆","包子","馒头","鱼","虾","牛肉","猪肉","鸭肉","羊肉","排骨","蟹")
+        val emojiOnly = (11L..40L).map { log(it, emojiFoods[(it - 11).toInt()]) }
         val picked = gravityPileLogs(stickers + emojiOnly, fileExists = { true })
         assertEquals(18, picked.size)
         assertEquals(10, picked.count { it.stickerPath != null })
