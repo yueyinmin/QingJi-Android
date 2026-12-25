@@ -32,7 +32,7 @@ class TodayRemainingCardTest {
         assertTrue(column.contains("text = com.qingji.app.ui.components.formatMacroGrams(current)"))
         assertFalse(column.contains("if (goal > 0) goal else current"))
         // 小字原式 163/132，吃超标红；不再写「目标 · 超」窄列截断
-        assertTrue(column.contains("formatMacroGrams(current)}/$goal"))
+        assertTrue(column.contains("formatMacroGrams(current)}/\$goal"))
         assertFalse(column.contains("· 超"))
         assertTrue(column.contains("s(\"暂无目标\")"))
     }
