@@ -237,64 +237,16 @@ fun MealDetailScreen(
         ) {
             Spacer(Modifier.height(Dimens.Gap))
 
-            // 顶部大图：本餐所有存在的识别照片去重；单图保持原样，多图横向滑动轮播
-            val heroPaths = remember(state.logs.map { it.imagePath }, state.taskImagePaths) {
-                (state.logs.mapNotNull { it.imagePath } + state.taskImagePaths)
-                    .filter { it.isNotBlank() && java.io.File(it).exists() }
-                    .distinct()
-            }
-            val stickerLogs = state.logs.filter {
-                !it.stickerPath.isNullOrBlank() && java.io.File(it.stickerPath).exists()
-            }.distinctBy { it.stickerPath }
-            if (stickerLogs.isNotEmpty()) {
-                MealStickerHero(state = state, stickerLogs = stickerLogs, profile = profile)
-                Spacer(Modifier.height(Dimens.Gap))
-            } else if (heroPaths.size == 1) {
-                coil.compose.AsyncImage(
-                    model = java.io.File(heroPaths.first()),
-                    contentDescription = s("本餐照片"),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp)
-                        .clip(RoundedCornerShape(Dimens.ItemCorner))
-                )
-                Spacer(Modifier.height(Dimens.Gap))
-            } else if (heroPaths.size > 1) {
-                val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { heroPaths.size })
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    androidx.compose.foundation.pager.HorizontalPager(
-                        state = pagerState,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 36.dp),
-                        pageSpacing = 8.dp,
-                        modifier = Modifier.fillMaxWidth().height(200.dp)
-                    ) { page ->
-                        coil.compose.AsyncImage(
-                            model = java.io.File(heroPaths[page]),
-                            contentDescription = s("本餐照片"),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(Dimens.ItemCorner))
-                        )
-                    }
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${heroPaths.size}",
-                        fontSize = 11.sp,
-                        color = Color.White,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 10.dp, end = 46.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+            // 顶部贴纸堆：复用饮食日历贴纸堆选材（同图只一张、无贴纸 emoji），
+            // 点堆里某张切换上方大图展示对应菜；所有照片都能点到，不再两大一小重复。
+            val pileLogs = remember(state.logs) { gravityPileLogs(state.logs, cap = 12) }
+            if (pileLogs.isNotEmpty()) {
+                MealStickerHero(state = state, pileLogs = pileLogs, profile = profile)
                 Spacer(Modifier.height(Dimens.Gap))
             }
 
             // ---------- 汇总 ----------
-            MealSummaryCard(state, profile, showTotal = stickerLogs.isEmpty())
+            MealSummaryCard(state, profile, showTotal = pileLogs.isEmpty())
 
             Spacer(Modifier.height(Dimens.Gap))
 
@@ -545,71 +497,103 @@ internal fun mealRemainingBeforeAfter(
 }
 
 /**
- * v1.5.7 餐详情贴纸主角（A 版）：贴纸大图居中、千卡大字压贴纸下沿、
- * 菜名与时间餐次小行、食用前/后剩余两格对比。无贴纸时不出现，
- * 原照片轮播与汇总卡原样保留（历史餐不补生成贴纸）。
+ * v1.5.7 餐详情贴纸堆（2026-12-25 mulin 定版）：上方大图展示当前选中那张，
+ * 下面一堆去重贴纸（同图只一张、无贴纸 emoji，复用 gravityPileLogs 选材），
+ * 点哪张上方就换哪张并显示对应菜名克数千卡；本餐总千卡在大图下方独立一行，
+ * 不再胶囊压图。堆内尺寸按数量自适应：少大、多小。
  */
 @Composable
 private fun MealStickerHero(
     state: com.qingji.app.ui.viewmodel.MealDetailState,
-    stickerLogs: List<FoodLog>,
+    pileLogs: List<FoodLog>,
     profile: com.qingji.app.data.local.entity.UserProfile?
 ) {
     val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
     val (before, after) = mealRemainingBeforeAfter(goalKcal, state.dayKcal, state.kcal)
     val lang = com.qingji.app.ui.i18n.LocalUiLang.current
+    var selectedId by remember(pileLogs.map { it.id }) {
+        mutableStateOf(pileLogs.firstOrNull()?.id)
+    }
+    val selected = pileLogs.firstOrNull { it.id == selectedId } ?: pileLogs.first()
+    val pileItemSize = when {
+        pileLogs.size <= 4 -> 56
+        pileLogs.size <= 8 -> 48
+        else -> 40
+    }
     SectionCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(contentAlignment = Alignment.BottomCenter) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
+            // 当前选中大图：有贴纸显贴纸，没贴纸显原图，都没有 emoji
+            FoodStickerThumb(
+                log = selected,
+                sizeDp = if (pileLogs.size == 1) 210 else 180
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = selected.displayName(lang) +
+                    " · ${selected.grams.toInt()}" + s("克") +
+                    " · ${selected.kcal.toInt()}" + s("千卡"),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (pileLogs.size > 1) {
+                Spacer(Modifier.height(12.dp))
+                // 贴纸堆：点选切换，选中绿圈
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp, Alignment.CenterHorizontally
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    stickerLogs.take(3).forEach { log ->
-                        FoodStickerThumb(
-                            log = log,
-                            sizeDp = if (stickerLogs.size == 1) 210 else 118
-                        )
+                    pileLogs.forEach { log ->
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape((pileItemSize / 4).dp))
+                                .then(
+                                    if (log.id == selected.id) {
+                                        Modifier.background(QingJiGreenLight)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable { selectedId = log.id }
+                                .padding(3.dp)
+                        ) {
+                            FoodStickerThumb(
+                                log = log,
+                                sizeDp = pileItemSize,
+                                emojiIfNoSticker = true
+                            )
+                        }
                     }
-                }
-                // 千卡大字压在贴纸下沿，数字和食物绑在一起一眼读完
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(CardWhite.copy(alpha = 0.92f))
-                        .padding(horizontal = 16.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = state.kcal.toInt().toString(),
-                        fontSize = 40.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = QingJiGreen
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Text(
-                        text = s("千卡"),
-                        fontSize = 14.sp,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = state.logs.joinToString(" · ") { it.displayName(lang) },
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            // 本餐总千卡独立一行，不压图
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = state.kcal.toInt().toString(),
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = QingJiGreen
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = s("千卡"),
+                    fontSize = 14.sp,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+            }
             val firstTime = state.logs.minOfOrNull { it.createdAt }
             if (firstTime != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
                         java.time.Instant.ofEpochMilli(firstTime)

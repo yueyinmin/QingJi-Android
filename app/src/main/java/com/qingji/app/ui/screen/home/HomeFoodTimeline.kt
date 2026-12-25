@@ -49,6 +49,35 @@ internal fun homeGreetingKey(hour: Int): String = when (hour) {
     else -> "晚上好"
 }
 
+/** 首页时间轴一行：同图多道菜合并展示，贴纸只出现一次，千卡克数求和。 */
+internal data class HomeTimelineGroup(
+    val logs: List<FoodLog>,
+    val representative: FoodLog,
+    val totalKcal: Double,
+    val totalGrams: Double,
+    val latestAt: Long
+)
+
+/**
+ * 同图合并（2026-12-25 mulin 真机：白灼鸡腿/西兰花同图在时间轴重复两行）。
+ * 按 imagePath 分组（无图各自一行），组内代表优先有贴纸的，组按最新时间倒序。
+ * 数据仍分条存，这里只合并展示，点行进同一餐详情。
+ */
+internal fun homeTimelineGroups(logs: List<FoodLog>): List<HomeTimelineGroup> =
+    logs.groupBy { log ->
+        log.imagePath?.takeIf { it.isNotBlank() }?.let { "image:$it" } ?: "log:${log.id}"
+    }.values.map { group ->
+        HomeTimelineGroup(
+            logs = group,
+            representative = group.firstOrNull {
+                !it.stickerPath.isNullOrBlank()
+            } ?: group.first(),
+            totalKcal = group.sumOf { it.kcal },
+            totalGrams = group.sumOf { it.grams },
+            latestAt = group.maxOf { it.createdAt }
+        )
+    }.sortedByDescending { it.latestAt }
+
 /**
  * v1.5.7 首页今日饮食时间轴（示意图定版）：不分早午餐分段，
  * 按记录时间倒序一条流水；左侧时间轴（圆点+竖线）、时间菜名餐次小字，
@@ -66,7 +95,7 @@ fun HomeFoodTimeline(
     modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
-    val sorted = logs.sortedByDescending { it.createdAt }
+    val groups = homeTimelineGroups(logs)
     SectionCard(modifier = modifier) {
         recognitionTasks.forEach { task ->
             RecognitionPlaceholderRow(
@@ -75,7 +104,7 @@ fun HomeFoodTimeline(
             )
             Spacer(Modifier.height(10.dp))
         }
-        if (sorted.isEmpty() && recognitionTasks.isEmpty()) {
+        if (groups.isEmpty() && recognitionTasks.isEmpty()) {
             Text(
                 text = s("这天还没有饮食记录"),
                 fontSize = 14.sp,
@@ -88,7 +117,8 @@ fun HomeFoodTimeline(
                 color = TextSecondary
             )
         }
-        sorted.forEachIndexed { index, log ->
+        groups.forEachIndexed { index, group ->
+            val log = group.representative
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,7 +142,7 @@ fun HomeFoodTimeline(
                             .clip(CircleShape)
                             .background(QingJiGreen)
                     )
-                    if (index < sorted.lastIndex) {
+                    if (index < groups.lastIndex) {
                         Box(
                             Modifier
                                 .width(1.5.dp)
@@ -125,7 +155,7 @@ fun HomeFoodTimeline(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = DateTimeFormatter.ofPattern("HH:mm").format(
-                            java.time.Instant.ofEpochMilli(log.createdAt)
+                            java.time.Instant.ofEpochMilli(group.latestAt)
                                 .atZone(java.time.ZoneId.systemDefault())
                         ),
                         fontSize = 15.sp,
@@ -134,7 +164,7 @@ fun HomeFoodTimeline(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = log.displayName(lang),
+                        text = group.logs.joinToString(" · ") { it.displayName(lang) },
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
@@ -144,7 +174,7 @@ fun HomeFoodTimeline(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = s(MealRules.label(log.mealType)) +
-                            " · ${log.grams.roundToInt()}" + s("克"),
+                            " · ${group.totalGrams.roundToInt()}" + s("克"),
                         fontSize = 13.sp,
                         color = TextSecondary
                     )
@@ -153,7 +183,7 @@ fun HomeFoodTimeline(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     FoodStickerThumb(log = log, sizeDp = 84)
                     Text(
-                        text = "${log.kcal.roundToInt()}" + s("千卡"),
+                        text = "${group.totalKcal.roundToInt()}" + s("千卡"),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = QingJiGreen,
@@ -161,7 +191,7 @@ fun HomeFoodTimeline(
                     )
                 }
             }
-            if (index < sorted.lastIndex) Spacer(Modifier.height(8.dp))
+            if (index < groups.lastIndex) Spacer(Modifier.height(8.dp))
         }
 
         // 记录仍记餐次：四餐添加入口收成一行小胶囊，不再分段占屏
