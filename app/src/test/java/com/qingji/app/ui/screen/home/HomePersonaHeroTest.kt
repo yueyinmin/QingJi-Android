@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen.home
 
+import com.qingji.app.data.prefs.PersonaPrefs
+import com.qingji.app.data.prefs.PersonaPrefsState
 import com.qingji.app.ui.viewmodel.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,24 @@ class HomePersonaHeroTest {
 
     @Test fun historyEmptyDoesNotPretendToday() {
         assertEquals("这天还没有记录", homePersonaLine(HomeUiState(), isToday = false))
+    }
+
+    /**
+     * 2026-12-25 返回首页头像抽动回归：prefs 流未落定（null）时
+     * 首页首帧用缓存种子，哈基米不能闪成默认大肥鱼；流落定后以流为准。
+     */
+    @Test fun homePersonaFirstFrameUsesCachedPersonaNotDefault() {
+        try {
+            PersonaPrefs.remember(PersonaPrefsState(defaultPersonaId = "clingy"))
+            assertEquals("clingy", homePersonaFrom(null).id)
+            assertEquals(
+                "gentle",
+                homePersonaFrom(PersonaPrefsState(defaultPersonaId = "gentle")).id
+            )
+        } finally {
+            PersonaPrefs.clearLastKnownForTest()
+        }
+        assertEquals("humorous", homePersonaFrom(null).id)
     }
 
     @Test fun pullFractionClamps() {

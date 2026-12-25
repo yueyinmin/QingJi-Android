@@ -58,16 +58,25 @@ import kotlin.math.roundToInt
  * 一句话只用本地真实记录拼，不调 AI、不编数据；首页不挂口号行。
  */
 
-/** 当前默认人格（含自定义人物），手柄与主角层共用一份解析。 */
+/**
+ * 当前默认人格（含自定义人物），手柄与主角层共用一份解析。
+ * 首页人格首帧解析：prefs 未落定（null）时用进程内缓存种子，
+ * 缓存也没有才回退默认大肥鱼。纯函数便于回归测试钉住
+ * 「转场首帧不换人」。
+ */
+fun homePersonaFrom(prefs: com.qingji.app.data.prefs.PersonaPrefsState?): PersonaDefinition =
+    (prefs ?: PersonaPrefs.lastKnown())?.resolveDefaultPersona()
+        ?: PersonaRegistry.default
+
 @Composable
 fun rememberHomePersona(): PersonaDefinition {
     val context = LocalContext.current
+    // 初值给缓存种子而不是 null：返回首页时本组件重新组合，
+    // 若首帧回退默认大肥鱼，共享 morph 中途 DataStore 落定再
+    // 跳回所选人格，头像抽动换人（2026-12-25 mulin 录屏）。
     val prefs by remember(context) { PersonaPrefs.observe(context) }
-        .collectAsState(initial = null)
-    return prefs?.let { p ->
-        p.customs.firstOrNull { it.id == p.defaultPersonaId }
-            ?: PersonaRegistry.byId(p.defaultPersonaId)
-    } ?: PersonaRegistry.default
+        .collectAsState(initial = PersonaPrefs.lastKnown())
+    return homePersonaFrom(prefs)
 }
 
 /** 人格层展开高度（dp）：PersonaHeader + 一句话，HomeScreen 跟手换算共用。 */

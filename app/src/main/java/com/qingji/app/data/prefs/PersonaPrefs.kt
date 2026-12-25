@@ -8,10 +8,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaRegistry
+import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -32,9 +34,45 @@ data class PersonaPrefsState(
 ) {
     fun styleFor(personaId: String): PersonaStyleSettings =
         styleByPersona[personaId] ?: PersonaRegistry.defaultStyleFor(personaId)
+
+    /** 默认人格解析：自定义优先，其次预设，指向不存在的人物才回退大肥鱼。 */
+    fun resolveDefaultPersona(): PersonaDefinition =
+        customs.firstOrNull { it.id == defaultPersonaId }
+            ?: PersonaRegistry.byId(defaultPersonaId)
+            ?: PersonaRegistry.default
 }
 
+/**
+ * 共享转场两端的首帧人格：有进程内缓存就用缓存里用户选的那位，
+ * 没有才回退默认大肥鱼。首页 collectAsState 初值与 AI 页 UiState
+ * 初值共用这一份，避免一端先画默认人格、DataStore/Room 落定后
+ * 再跳成所选人格（2026-12-25 mulin 录屏：返回首页 morph 中途
+ * 哈基米闪成大肥鱼一帧，呼吸收幅修的不是这个）。
+ */
+fun PersonaPrefsState?.personaSnapshotOrDefault(): PersonaSnapshot =
+    this?.let { PersonaSnapshot.of(it.resolveDefaultPersona()) } ?: PersonaSnapshot()
+
 object PersonaPrefs {
+    /**
+     * 进程内最近一次落定的人格偏好。DataStore 是异步流，页面每次
+     * 重新组合 collectAsState 初值都是 null，旧实现直接回退默认
+     * 大肥鱼，共享元素 morph 正画着首页那份时 DataStore 才发出
+     * 所选人格，头像就在转场中途换人闪一帧。缓存只作首帧种子，
+     * 真值仍以 DataStore 流为准，流一到就覆盖。
+     */
+    @Volatile
+    private var lastKnownState: PersonaPrefsState? = null
+
+    fun lastKnown(): PersonaPrefsState? = lastKnownState
+
+    internal fun remember(state: PersonaPrefsState) {
+        lastKnownState = state
+    }
+
+    internal fun clearLastKnownForTest() {
+        lastKnownState = null
+    }
+
     private val KEY_DEFAULT = stringPreferencesKey("default_persona_id")
     private val KEY_CUSTOMS = stringPreferencesKey("custom_personas_json")
     private val KEY_STYLES = stringPreferencesKey("style_settings_json")
@@ -50,8 +88,13 @@ object PersonaPrefs {
                     styleByPersona = parseStyles(prefs[KEY_STYLES])
                 )
             }
+            .onEach { remember(it) }
 
     suspend fun setDefault(context: Context, personaId: String) {
+        // 先更新首帧种子：换完人物立刻返回首页，转场首帧就是新人物，
+        // 不等 DataStore 回流再换一次。缓存为空时不凭空造状态
+        // （自定义列表未知），等 observe 落定。
+        lastKnownState?.let { remember(it.copy(defaultPersonaId = personaId)) }
         context.personaDataStore.edit { it[KEY_DEFAULT] = personaId }
     }
 

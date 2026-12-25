@@ -34,6 +34,7 @@ import com.qingji.app.data.local.ai.AiProposalEntity
 import com.qingji.app.data.prefs.AiMemoryPrefs
 import com.qingji.app.data.prefs.NudgePrefs
 import com.qingji.app.data.prefs.PersonaPrefs
+import com.qingji.app.data.prefs.personaSnapshotOrDefault
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.domain.ai.persona.PersonaPromptComposer
 import com.qingji.app.domain.ai.persona.PersonaRegistry
@@ -361,7 +362,13 @@ class AiChatViewModel private constructor(
     /** 连续输出截断次数；成功一轮清零，达到 2 次提醒开新对话。 */
     private var consecutiveTruncations = 0
 
-    private val _uiState = MutableStateFlow(AiChatUiState())
+    // 首帧人格用 PersonaPrefs 缓存种子：ViewModel 重建时不先画默认
+    // 大肥鱼再跳所选人格，与首页同一口径，共享 morph 两端同一个人。
+    private val _uiState = MutableStateFlow(
+        AiChatUiState(
+            persona = PersonaPrefs.lastKnown().personaSnapshotOrDefault()
+        )
+    )
     val uiState: StateFlow<AiChatUiState> = _uiState
 
     constructor(app: Application) : this(app, null, null, null, null, Unit)
