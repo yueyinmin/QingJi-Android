@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,6 +82,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     // TASK-06：任务状态与结果都交给 BackupViewModel，UI 只负责显示与转发操作。
     val vm: BackupViewModel = viewModel()
     val busy by vm.busy.collectAsState()
+    val weeklyAutoBackup by vm.weeklyAutoBackup.collectAsState()
     val lastFile by vm.lastFile.collectAsState()
     val importResult by vm.importResult.collectAsState()
     val message by vm.message.collectAsState()
@@ -233,6 +235,31 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     color = QingJiGreenDark,
                     lineHeight = 16.sp
                 )
+
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = s("每周自动备份"),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = s("每周自动存一份到 Download/QingJi，只留最近 4 份，手动导出的不会被删"),
+                            fontSize = 12.sp,
+                            color = TextSecondary,
+                            lineHeight = 16.sp
+                        )
+                    }
+                    Switch(
+                        checked = weeklyAutoBackup,
+                        onCheckedChange = { vm.setWeeklyAutoBackup(it) }
+                    )
+                }
 
                 Spacer(Modifier.height(16.dp))
 

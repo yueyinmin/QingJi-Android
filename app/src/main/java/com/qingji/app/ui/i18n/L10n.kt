@@ -24,6 +24,8 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
+    "每周自动存一份到 Download/QingJi，只留最近 4 份，手动导出的不会被删" to "Saves a copy to Download/QingJi every week, keeps the latest 4; manual exports are never deleted",
+    "每周自动备份" to "Weekly auto backup",
     "干" to "dried",
     "熟" to "cooked",
     "生" to "raw",

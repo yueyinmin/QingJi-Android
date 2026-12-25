@@ -93,6 +93,26 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val _restoreReport = MutableStateFlow<RestoreReport?>(null)
     val restoreReport: StateFlow<RestoreReport?> = _restoreReport.asStateFlow()
 
+    /** v1.5.7 每周自动备份开关（默认开）。 */
+    val weeklyAutoBackup: StateFlow<Boolean> =
+        com.qingji.app.data.prefs.SettingsStore(context).settings
+            .let { flow ->
+                val state = MutableStateFlow(true)
+                viewModelScope.launch {
+                    flow.collect { state.value = it.weeklyAutoBackup }
+                }
+                state.asStateFlow()
+            }
+
+    fun setWeeklyAutoBackup(enabled: Boolean) {
+        viewModelScope.launch {
+            com.qingji.app.data.prefs.SettingsStore(context)
+                .setWeeklyAutoBackup(context, enabled)
+            com.qingji.app.data.backup.WeeklyBackupScheduler
+                .ensureScheduled(context, enabled)
+        }
+    }
+
     fun consumeMessage() {
         _message.value = null
     }

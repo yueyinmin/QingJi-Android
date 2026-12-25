@@ -110,6 +110,7 @@ object SettingsKeys {
     val FLOATING_QUICK_SIDE = stringPreferencesKey("floating_quick_side")
     val FLOATING_QUICK_Y_PERCENT = intPreferencesKey("floating_quick_y_percent")
     val FLOATING_QUICK_EXPANDED = booleanPreferencesKey("floating_quick_expanded")
+    val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
@@ -306,6 +307,8 @@ data class QingJiSettings(
     val floatingQuickSide: String = "right",
     val floatingQuickYPercent: Int = 22,
     val floatingQuickExpanded: Boolean = true,
+    /** v1.5.7 每周自动备份到 Download/QingJi（默认开，备份页可关，只留最近 4 份自动包）。 */
+    val weeklyAutoBackup: Boolean = true,
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
@@ -488,6 +491,7 @@ object SettingsStore {
                     floatingQuickYPercent = (p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] ?: 22)
                         .coerceIn(8, 78),
                     floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
+                    weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true,
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
@@ -663,6 +667,13 @@ object SettingsStore {
             p[SettingsKeys.FLOATING_QUICK_SIDE] = if (side == "left") "left" else "right"
             p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(8, 78)
             p[SettingsKeys.FLOATING_QUICK_EXPANDED] = expanded
+        }
+    }
+
+    /** v1.5.7 每周自动备份开关落盘。 */
+    suspend fun setWeeklyAutoBackup(context: Context, enabled: Boolean) {
+        context.settingsDataStore.edit { p ->
+            p[SettingsKeys.WEEKLY_AUTO_BACKUP] = enabled
         }
     }
 

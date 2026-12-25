@@ -5,6 +5,7 @@ import com.qingji.app.data.repository.QingJiRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +55,14 @@ class QingJiApp : Application() {
                 // P1-05：在任何业务读取日期之前恢复记录时区。
                 // 放后台协程 + 挂起读 DataStore，不在 onCreate 主线程同步读。
                 com.qingji.app.domain.BusinessClock.restore(this@QingJiApp)
+
+                // v1.5.7 每周自动备份：启动时按开关确保周期任务在（KEEP 不重置计时）。
+                runCatching {
+                    val enabled = com.qingji.app.data.prefs.SettingsStore(this@QingJiApp)
+                        .settings.first().weeklyAutoBackup
+                    com.qingji.app.data.backup.WeeklyBackupScheduler
+                        .ensureScheduled(this@QingJiApp, enabled)
+                }
 
                 // 小组件快照 SP 首次读取会同步加载 XML；在 IO 线程预热，
                 // 避免用户添加小组件时在主线程碰到这段首次 I/O 而卡顿。
