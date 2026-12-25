@@ -286,6 +286,8 @@ dependencies {
     // 无 GMS / 模型未就绪时降级圆角方图白描边，不阻断记录保存。
     implementation(libs.play.services.mlkit.subject.segmentation)
     implementation(libs.play.services.base)
+    // 重力贴纸堆物理引擎 dyn4j（纯 Java BSD-3 无依赖），不手搓碰撞
+    implementation(libs.dyn4j)
 
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)

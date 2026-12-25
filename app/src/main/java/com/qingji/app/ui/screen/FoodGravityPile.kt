@@ -40,109 +40,80 @@ import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import java.io.File
-import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
-
-/** 重力堆里的一张贴纸：圆形碰撞体，坐标为容器内像素（中心点）。 */
-internal data class GravityBody(
-    val logId: Long,
-    var x: Float,
-    var y: Float,
-    var vx: Float = 0f,
-    var vy: Float = 0f,
-    val radius: Float
-)
 
 /**
- * 重力堆物理步进（纯函数可测）：重力加速 → 移动 → 撞墙反弹摩擦 →
- * 圆-圆碰撞分离+速度交换。静止休眠：速度与重力都很小时直接停，
- * 免得贴纸在底部永远微抖耗电。不引 Box2D，18 张圆碰撞足够。
+ * 重力堆物理：用成熟引擎 dyn4j（纯 Java、BSD-3、无依赖，约 1MB；
+ * JBox2D 多年未维护不选）。旧手搓圆碰撞贴底摩擦每帧衰减 18%，
+ * 贴纸贴底就被钉死，倾斜也不动（2026-12-25 mulin 真机左摇右晃没用）。
+ * 坐标换算：100px = 1m。关静止休眠检测，倾斜立刻响应。
  */
-internal fun stepGravityBodies(
-    bodies: List<GravityBody>,
-    width: Float,
-    height: Float,
-    gravityX: Float,
-    gravityY: Float,
-    dtSeconds: Float
+internal class GravityPileWorld(
+    widthPx: Float,
+    heightPx: Float,
+    radiusPx: Float,
+    count: Int
 ) {
-    if (width <= 0f || height <= 0f || dtSeconds <= 0f) return
-    val dt = dtSeconds.coerceAtMost(0.033f)
-    val restitution = 0.42f
-    val wallFriction = 0.82f
-    for (body in bodies) {
-        body.vx += gravityX * dt
-        body.vy += gravityY * dt
-        // 空气阻力：倾斜滑动不无限加速
-        body.vx *= 0.995f
-        body.vy *= 0.995f
-        body.x += body.vx * dt
-        body.y += body.vy * dt
-        // 低速撞击不反弹（静止接触）：贴底的球每帧被重力压进地板，
-        // 若照样反弹就永远微抖、进不了休眠。30px/s 以下直接贴住。
-        if (body.x < body.radius) {
-            body.x = body.radius
-            body.vx = if (abs(body.vx) < 30f) 0f else -body.vx * restitution
-            body.vy *= wallFriction
-        } else if (body.x > width - body.radius) {
-            body.x = width - body.radius
-            body.vx = if (abs(body.vx) < 30f) 0f else -body.vx * restitution
-            body.vy *= wallFriction
+    private val scale = 100f
+    private val world = org.dyn4j.dynamics.World<org.dyn4j.dynamics.Body>()
+    val bodies: List<org.dyn4j.dynamics.Body>
+
+    init {
+        world.gravity = org.dyn4j.geometry.Vector2(0.0, -9.8)
+        world.settings.isAtRestDetectionEnabled = false
+        val w = (widthPx / scale).toDouble()
+        val h = (heightPx / scale).toDouble()
+        val r = (radiusPx / scale).toDouble()
+        // 四面墙（无限质量），dyn4j y 轴向上，渲染时翻转
+        fun wall(cx: Double, cy: Double, ww: Double, hh: Double) {
+            val b = org.dyn4j.dynamics.Body()
+            b.addFixture(org.dyn4j.geometry.Geometry.createRectangle(ww, hh))
+            b.translate(cx, cy)
+            b.setMass(org.dyn4j.dynamics.MassType.INFINITE)
+            world.addBody(b)
         }
-        if (body.y < body.radius) {
-            body.y = body.radius
-            body.vy = if (abs(body.vy) < 30f) 0f else -body.vy * restitution
-            body.vx *= wallFriction
-        } else if (body.y > height - body.radius) {
-            body.y = height - body.radius
-            body.vy = if (abs(body.vy) < 30f) 0f else -body.vy * restitution
-            body.vx *= wallFriction
-        }
-        // 静止休眠：贴底且慢就停死，等倾斜把重力带起来再动
-        if (abs(body.vx) < 4f && abs(body.vy) < 4f &&
-            abs(gravityX) < 60f && body.y >= height - body.radius - 1f
-        ) {
-            body.vx = 0f
-            body.vy = 0f
-        }
-    }
-    // 圆-圆碰撞：重叠就沿连心线各推一半，相对速度沿法线交换（等质量）
-    for (i in bodies.indices) {
-        for (j in i + 1 until bodies.size) {
-            val a = bodies[i]
-            val b = bodies[j]
-            var dx = b.x - a.x
-            var dy = b.y - a.y
-            var dist = hypot(dx, dy)
-            val minDist = a.radius + b.radius
-            if (dist >= minDist) continue
-            if (dist < 0.01f) {
-                dx = 1f; dy = 0f; dist = 1f
-            }
-            val nx = dx / dist
-            val ny = dy / dist
-            val overlap = (minDist - dist) / 2f
-            a.x -= nx * overlap
-            a.y -= ny * overlap
-            b.x += nx * overlap
-            b.y += ny * overlap
-            val relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
-            if (relative < 0f) {
-                val impulse = -relative * 0.7f
-                a.vx -= impulse * nx
-                a.vy -= impulse * ny
-                b.vx += impulse * nx
-                b.vy += impulse * ny
-            }
+        wall(w / 2, -0.05, w + 0.2, 0.1)
+        wall(w / 2, h + 0.05, w + 0.2, 0.1)
+        wall(-0.05, h / 2, 0.1, h + 0.2)
+        wall(w + 0.05, h / 2, 0.1, h + 0.2)
+        val perRow = maxOf(1, (widthPx / (radiusPx * 2.05f)).toInt())
+        bodies = (0 until count).map { index ->
+            val row = index / perRow
+            val col = index % perRow
+            val body = org.dyn4j.dynamics.Body()
+            val fixture = body.addFixture(org.dyn4j.geometry.Geometry.createCircle(r))
+            fixture.friction = 0.35
+            fixture.restitution = 0.35
+            body.translate(
+                w - r - col * r * 2.05 - if (row % 2 == 0) 0.0 else r * 0.8,
+                r + row * r * 1.8
+            )
+            body.setMass(org.dyn4j.dynamics.MassType.NORMAL)
+            body.linearDamping = 0.05
+            body.angularDamping = 0.4
+            body.isAtRestDetectionEnabled = false
+            world.addBody(body)
+            body
         }
     }
-    // 碰撞分离后可能被推出墙外，夹回容器
-    for (body in bodies) {
-        body.x = body.x.coerceIn(body.radius, (width - body.radius).coerceAtLeast(body.radius))
-        body.y = body.y.coerceIn(body.radius, (height - body.radius).coerceAtLeast(body.radius))
+
+    /** gravityX/Y 为屏幕坐标 px/s²（y 向下为正），内部翻转 dyn4j y 轴。 */
+    fun step(gravityX: Float, gravityY: Float, dtSeconds: Float) {
+        world.gravity = org.dyn4j.geometry.Vector2(
+            (gravityX / scale).toDouble(),
+            (-gravityY / scale).toDouble()
+        )
+        world.step(1, dtSeconds.toDouble().coerceIn(0.001, 0.033))
     }
+
+    fun centerPx(index: Int, heightPx: Float): Pair<Float, Float> {
+        val tr = bodies[index].transform
+        return (tr.translationX * scale).toFloat() to
+            (heightPx - tr.translationY * scale).toFloat()
+    }
+
+    fun rotationDeg(index: Int): Float =
+        (-Math.toDegrees(bodies[index].transform.rotationAngle)).toFloat()
 }
 
 /**
@@ -165,10 +136,13 @@ internal fun gravityPileLogs(
         for (log in recentFirst) {
             val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
             if ((sticker != null) != stickerPass) continue
+            // 去重键原图优先：同一张照片多道菜，每道各生成一个贴纸文件，
+            // 按贴纸路径去重必然漏（2026-12-25 mulin 真机同图在堆里出现 3 次）。
+            // 无原图无贴纸的按 emoji 去重，堆里不重复同一个表情。
             val key = when {
-                sticker != null -> "sticker:$sticker"
                 !log.imagePath.isNullOrBlank() -> "image:${log.imagePath}"
-                else -> "dish:${log.foodName.trim()}"
+                sticker != null -> "sticker:$sticker"
+                else -> "emoji:${com.qingji.app.domain.FoodIcon.emoji(log.foodName)}"
             }
             if (seen.add(key)) picked += log
         }
@@ -240,7 +214,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
                 // 低通滤波防抖；加速度计 x 向右为正、贴纸往左滑，取反
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
-                gravity = (-smoothX * 160f) to (smoothY * 160f).coerceAtLeast(120f)
+                gravity = (-smoothX * 220f) to (smoothY * 220f)
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -260,36 +234,18 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { pileHeightDp.dp.toPx() }
         val radiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
-        val bodies = remember(items.map { it.id }, widthPx) {
-            // 确定性初始排布：靠右下逐行堆起（参考图小堆），不随机，重启不跳样
-            val perRow = maxOf(1, (widthPx / (radiusPx * 1.7f)).toInt())
-            items.mapIndexed { index, log ->
-                val row = index / perRow
-                val col = index % perRow
-                GravityBody(
-                    logId = log.id,
-                    x = widthPx - radiusPx - col * radiusPx * 1.7f -
-                        if (row % 2 == 0) 0f else radiusPx * 0.8f,
-                    y = heightPx - radiusPx - row * radiusPx * 1.55f,
-                    radius = radiusPx
-                ).also {
-                    it.x = it.x.coerceIn(radiusPx, (widthPx - radiusPx).coerceAtLeast(radiusPx))
-                    it.y = it.y.coerceIn(radiusPx, (heightPx - radiusPx).coerceAtLeast(radiusPx))
-                }
-            }
+        val pileWorld = remember(items.map { it.id }, widthPx) {
+            GravityPileWorld(widthPx, heightPx, radiusPx, items.size)
         }
         var frame by remember { mutableStateOf(0L) }
-        LaunchedEffect(active, hasSensor, bodies) {
+        LaunchedEffect(active, hasSensor, pileWorld) {
             if (!active || !hasSensor) return@LaunchedEffect
             var last = withFrameMillis { it }
             while (true) {
                 val now = withFrameMillis { it }
                 val dt = (now - last) / 1000f
                 last = now
-                stepGravityBodies(
-                    bodies, widthPx, heightPx,
-                    gravity.first, gravity.second, dt
-                )
+                pileWorld.step(gravity.first, gravity.second, dt)
                 frame = now
             }
         }
@@ -297,19 +253,20 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         val currentFrame = frame
         Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp)) {
             items.forEachIndexed { index, log ->
-                val body = bodies.getOrNull(index) ?: return@forEachIndexed
+                if (index >= pileWorld.bodies.size) return@forEachIndexed
                 val sizeDp = itemSizeDp
+                val (cx, cy) = pileWorld.centerPx(index, heightPx)
                 Box(
                     modifier = Modifier
                         .offset {
                             IntOffset(
-                                (body.x - radiusPx).roundToInt(),
-                                (body.y - radiusPx).roundToInt()
+                                (cx - radiusPx).roundToInt(),
+                                (cy - radiusPx).roundToInt()
                             )
                         }
                         .size(sizeDp.dp)
                         .graphicsLayer {
-                            rotationZ = ((log.id % 5) - 2) * 1.5f
+                            rotationZ = pileWorld.rotationDeg(index)
                             // 读 frame 让位置更新被组合感知（静止时不重组）
                             if (currentFrame == Long.MIN_VALUE) alpha = 1f
                         }

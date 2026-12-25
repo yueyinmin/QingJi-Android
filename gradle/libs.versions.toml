@@ -76,6 +76,7 @@ mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", versio
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 play-services-mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
 play-services-base = { group = "com.google.android.gms", name = "play-services-base", version.ref = "playServicesBase" }
+dyn4j = { group = "org.dyn4j", name = "dyn4j", version = "5.0.2" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 # Baseline Profile：app 内安装器（非 Play 渠道靠它在首次启动把 profile 交给 ART）

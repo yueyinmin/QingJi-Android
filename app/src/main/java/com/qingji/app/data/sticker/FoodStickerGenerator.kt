@@ -14,7 +14,10 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.media.ExifInterface
 import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate.InstallState
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
@@ -203,13 +206,60 @@ object FoodStickerGenerator {
                 "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下）",
                 null
             )
-            val request = ModuleInstallRequest.newBuilder()
-                .addApi(segmenter)
-                .build()
-            val installed = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
-                client.installModules(request).awaitTask()
+            // installModules 的 Task 成功只代表请求被受理，不代表模型装完
+            // （2026-12-25 mulin 真机新拍仍方图：旧代码把受理当下载完成，
+            // 紧接着 process 因模型不在而失败降级）。必须挂 InstallStatusListener
+            // 等 STATE_COMPLETED，失败带 errorCode 进日志。
+            val done = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    val listener = object : InstallStatusListener {
+                        override fun onInstallStatusUpdated(
+                            update: ModuleInstallStatusUpdate
+                        ) {
+                            when (update.installState) {
+                                InstallState.STATE_COMPLETED -> {
+                                    client.unregisterListener(this)
+                                    if (cont.isActive) cont.resume(true)
+                                }
+                                InstallState.STATE_FAILED,
+                                InstallState.STATE_CANCELED -> {
+                                    client.unregisterListener(this)
+                                    AppErrorLog.record(
+                                        "饮食贴纸",
+                                        "ML Kit 模型下载失败 state=${update.installState}" +
+                                            " errorCode=${update.errorCode}，降级方图",
+                                        null
+                                    )
+                                    if (cont.isActive) cont.resume(false)
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                    val request = ModuleInstallRequest.newBuilder()
+                        .addApi(segmenter)
+                        .setListener(listener)
+                        .build()
+                    client.installModules(request)
+                        .addOnSuccessListener { response ->
+                            if (response.areModulesAlreadyInstalled()) {
+                                client.unregisterListener(listener)
+                                if (cont.isActive) cont.resume(true)
+                            }
+                        }
+                        .addOnFailureListener { e ->
+                            client.unregisterListener(listener)
+                            AppErrorLog.record(
+                                "饮食贴纸",
+                                "ML Kit 模型下载请求失败，降级方图：${e.message}",
+                                e
+                            )
+                            if (cont.isActive) cont.resume(false)
+                        }
+                    cont.invokeOnCancellation { client.unregisterListener(listener) }
+                }
             }
-            if (installed == null) {
+            if (done == null) {
                 AppErrorLog.record(
                     "饮食贴纸",
                     "ML Kit 模型下载超时未完成，本次降级方图，下次生成再试",
@@ -217,8 +267,10 @@ object FoodStickerGenerator {
                 )
                 false
             } else {
-                AppErrorLog.record("饮食贴纸", "ML Kit 分割模型下载完成，开始抠图", null)
-                true
+                if (done) {
+                    AppErrorLog.record("饮食贴纸", "ML Kit 分割模型下载完成，开始抠图", null)
+                }
+                done
             }
         } catch (e: CancellationException) {
             throw e

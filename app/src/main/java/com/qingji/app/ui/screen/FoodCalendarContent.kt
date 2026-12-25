@@ -49,7 +49,6 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
@@ -472,17 +471,14 @@ fun FoodStickerThumb(
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(sizeDp.dp).clip(shape)
         )
+        // emoji 只保留 emoji 本身形状，不套规整圆底/方底（2026-12-25 mulin 定）
         else -> Box(
-            modifier = Modifier
-                .size(sizeDp.dp)
-                .clip(shape)
-                .background(QingJiGreenLight)
-                .border(1.5.dp, Color.White.copy(alpha = 0.9f), shape),
+            modifier = Modifier.size(sizeDp.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = FoodIcon.emoji(log.foodName),
-                fontSize = (sizeDp * 0.52f).sp
+                fontSize = (sizeDp * 0.88f).sp
             )
         }
     }
