@@ -77,6 +77,7 @@ import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.MacroCarb
 import com.qingji.app.ui.theme.MacroFat
 import com.qingji.app.ui.theme.MacroProtein
+import com.qingji.app.ui.theme.foodStickerSharedElement
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
@@ -261,6 +262,30 @@ fun MealDetailScreen(
             if (pileLogs.isNotEmpty()) {
                 MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
                 Spacer(Modifier.height(Dimens.Gap))
+            } else if (initialLogId > 0L) {
+                // 数据还没 bind 完的第一帧先放同 key、同尺寸的贴纸占位承接
+                // 共享元素 morph，否则大图晚一帧出现、放大动画直接落空；
+                // 数据到了大图同位替换（同 key 不重播），餐已删则占位超时消失。
+                var placeholderExpired by remember(initialLogId) { mutableStateOf(false) }
+                LaunchedEffect(initialLogId) {
+                    kotlinx.coroutines.delay(700L)
+                    placeholderExpired = true
+                }
+                if (!placeholderExpired) {
+                    SectionCard {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(220.dp)
+                                    .foodStickerSharedElement(initialLogId)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(Dimens.Gap))
+                }
             }
 
             // ---------- 汇总 ----------
@@ -570,7 +595,12 @@ private fun MealStickerHero(
             // 贴纸大图居中单独成行；千卡放图下方，不再绿字压图
             // （2026-12-25 mulin 真机：44sp 绿字压贴纸下沿、单位被图挡住）。
             // 数字深色 SemiBold 小一号，单位次级小字，与下方菜名/营养素同层级。
-            FoodStickerThumb(log = selected, sizeDp = 220, emojiIfNoSticker = true)
+            // 与来源面（首页时间轴/小票/日历明细）同 key：点贴纸放大 morph 进来，
+            // 返回缩回原位；切缩略条换菜时 key 随选中走，返回 morph 到那道菜的来源行。
+            FoodStickerThumb(
+                log = selected, sizeDp = 220, emojiIfNoSticker = true,
+                modifier = Modifier.foodStickerSharedElement(selected.id)
+            )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(

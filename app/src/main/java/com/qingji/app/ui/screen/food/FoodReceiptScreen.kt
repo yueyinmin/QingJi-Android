@@ -55,6 +55,7 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.screen.FoodStickerThumb
+import com.qingji.app.ui.theme.foodStickerSharedElement
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.util.AppErrorLog
@@ -491,7 +492,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                 .clickable { onClick() }
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true)
+            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -533,7 +534,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     .padding(end = 12.dp)
                     .rotate(-6f)
             ) {
-                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true)
+                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
             }
             Box(
                 modifier = Modifier
@@ -553,7 +554,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
             // 横幅卡 emoji 也走贴纸共用件（34dp 槽 → 23.8dp 字号，
             // 与旧 24sp 同量级），比例/对齐与贴纸卡一致，不再裸 Text
             // 按默认行高偏位、随字号档位涨。
-            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true)
+            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = log.displayName(lang),
@@ -590,7 +591,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp)
             ) {
-                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true)
+                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)

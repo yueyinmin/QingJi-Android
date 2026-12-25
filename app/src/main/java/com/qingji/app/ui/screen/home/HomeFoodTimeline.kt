@@ -39,6 +39,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.theme.foodStickerSharedElement
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -183,7 +184,11 @@ fun HomeFoodTimeline(
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    FoodStickerThumb(log = log, sizeDp = 84)
+                    // 点行进详情：贴纸共享元素放大 morph 到详情大图，返回缩回
+                    FoodStickerThumb(
+                        log = log, sizeDp = 84,
+                        modifier = Modifier.foodStickerSharedElement(log.id)
+                    )
                     Text(
                         text = "${group.totalKcal.roundToInt()}" + s("千卡"),
                         fontSize = 15.sp,

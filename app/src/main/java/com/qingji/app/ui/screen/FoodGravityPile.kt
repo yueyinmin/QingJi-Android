@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,11 +53,18 @@ internal class GravityPileWorld(
     widthPx: Float,
     heightPx: Float,
     radiusPx: Float,
-    count: Int
+    count: Int,
+    /** true=贴纸从堆顶掉入带重力弹跳（竞品链路）；false=静态落位（关动效兜底）。 */
+    dropIn: Boolean = true
 ) {
     private val scale = 100f
     private val world = org.dyn4j.world.World<org.dyn4j.dynamics.Body>()
     val bodies: List<org.dyn4j.dynamics.Body>
+    /** 掉入分批释放：未释放的贴纸还没进物理世界、也不渲染，
+     *  避免十几张同帧生成在堆顶互相重叠弹飞。 */
+    private val released: BooleanArray
+    private var releaseElapsed = 0.0
+    private var nextRelease = 0
 
     init {
         world.gravity = org.dyn4j.geometry.Vector2(0.0, -9.8)
@@ -83,22 +91,46 @@ internal class GravityPileWorld(
             val body = org.dyn4j.dynamics.Body()
             val fixture = body.addFixture(org.dyn4j.geometry.Geometry.createCircle(r))
             fixture.friction = 0.35
-            fixture.restitution = 0.35
-            body.translate(
-                w - r - col * r * 2.05 - if (row % 2 == 0) 0.0 else r * 0.8,
-                r + row * r * 1.8
-            )
+            // 掉落弹跳：恢复系数略高于静态堆叠，落底弹一下再堆稳
+            fixture.restitution = if (dropIn) 0.45 else 0.35
+            if (dropIn) {
+                // 从堆顶掉入：x 按黄金角散开整宽（相邻序号不挨着），
+                // 生成点贴顶墙内侧；分批释放见 step()，同帧不重叠生成。
+                val spreadX = r + (w - 2 * r) * ((index * 0.618) % 1.0)
+                body.translate(spreadX, h - r * 0.9)
+            } else {
+                body.translate(
+                    w - r - col * r * 2.05 - if (row % 2 == 0) 0.0 else r * 0.8,
+                    r + row * r * 1.8
+                )
+            }
             body.setMass(org.dyn4j.geometry.MassType.NORMAL)
             body.linearDamping = 0.05
             body.angularDamping = 0.4
             body.isAtRestDetectionEnabled = false
-            world.addBody(body)
+            // 静态落位全量进世界；掉入模式先只放前三张，其余 step 里分批放
+            if (!dropIn || index < 3) world.addBody(body)
             body
         }
+        released = BooleanArray(count) { !dropIn || it < 3 }
+        nextRelease = if (dropIn) minOf(3, count) else count
     }
+
+    fun isReleased(index: Int): Boolean = released.getOrElse(index) { true }
 
     /** gravityX/Y 为屏幕坐标 px/s²（y 向下为正），内部翻转 dyn4j y 轴。 */
     fun step(gravityX: Float, gravityY: Float, dtSeconds: Float) {
+        // 每 70ms 放一张进世界从堆顶掉下，18 张约 1 秒落完，
+        // 与月历贴纸错峰掉落同节奏。
+        if (nextRelease < bodies.size) {
+            releaseElapsed += dtSeconds
+            while (nextRelease < bodies.size && releaseElapsed >= 0.07) {
+                releaseElapsed -= 0.07
+                world.addBody(bodies[nextRelease])
+                released[nextRelease] = true
+                nextRelease++
+            }
+        }
         world.gravity = org.dyn4j.geometry.Vector2(
             (gravityX / scale).toDouble(),
             (-gravityY / scale).toDouble()
@@ -190,12 +222,16 @@ fun FoodGravityPile(
             )
             return@SectionCard
         }
-        GravityPileBox(items = items, active = visible && animationOn)
+        GravityPileBox(
+            items = items,
+            active = visible && animationOn,
+            dropIn = animationOn
+        )
     }
 }
 
 @Composable
-private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
+private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolean = true) {
     val context = LocalContext.current
     val density = LocalDensity.current
     var gravity by remember { mutableStateOf(0f to 900f) }
@@ -234,12 +270,22 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { pileHeightDp.dp.toPx() }
         val radiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
-        val pileWorld = remember(items.map { it.id }, widthPx) {
-            GravityPileWorld(widthPx, heightPx, radiusPx, items.size)
+        // 每次重新可见都重建物理世界：贴纸重新从堆顶掉入弹跳，
+        // 不停在上次堆稳的位置（层常驻、只靠 visible 信号重播）。
+        var dropEpoch by remember { mutableIntStateOf(0) }
+        var wasActive by remember { mutableStateOf(active) }
+        LaunchedEffect(active) {
+            if (active && !wasActive) dropEpoch++
+            wasActive = active
+        }
+        val pileWorld = remember(items.map { it.id }, widthPx, dropEpoch, dropIn) {
+            GravityPileWorld(widthPx, heightPx, radiusPx, items.size, dropIn = dropIn)
         }
         var frame by remember { mutableStateOf(0L) }
-        LaunchedEffect(active, hasSensor, pileWorld) {
-            if (!active || !hasSensor) return@LaunchedEffect
+        LaunchedEffect(active, pileWorld) {
+            // 无加速度计时也跑帧循环（默认向下重力）：掉入动画照常播，
+            // 只是不能倾斜滑动；旧版无传感器直接静态，掉入版会卡在堆顶。
+            if (!active) return@LaunchedEffect
             var last = withFrameMillis { it }
             while (true) {
                 val now = withFrameMillis { it }
@@ -254,6 +300,8 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp)) {
             items.forEachIndexed { index, log ->
                 if (index >= pileWorld.bodies.size) return@forEachIndexed
+                // 还没轮到掉入的贴纸先不渲染，释放那帧从堆顶出现
+                if (!pileWorld.isReleased(index)) return@forEachIndexed
                 val sizeDp = itemSizeDp
                 val (cx, cy) = pileWorld.centerPx(index, heightPx)
                 Box(

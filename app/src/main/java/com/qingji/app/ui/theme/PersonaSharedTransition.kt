@@ -59,3 +59,37 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
         )
     }
 }
+
+/**
+ * 食物贴纸 → 餐详情大图的共享元素转场（2026-12-26 mulin 批准竞品动画链路：
+ * 点贴纸放大进详情、返回缩回原位）。
+ *
+ * key 按 logId 区分：同一屏每条记录只在一处挂（首页时间轴 / 小票 /
+ * 日历当天明细三选一的来源面 + 详情大图），同 logId 绝不在同屏出现两次，
+ * 否则 SharedTransitionLayout 同 key 双注册会串图。详情缩略条、月历圆格、
+ * 餐卡行不挂，避免与大图/明细行同 key 冲突。
+ * 降级口径与人格头像一致：关页面切换动画或系统关动效时不挂，
+ * 只留页面横滑/淡变，不硬切也不强行动。
+ */
+fun foodStickerSharedKey(logId: Long): String = "food-sticker-$logId"
+
+/** 贴纸 morph 时长：420ms 减速档，与详情页内容延迟淡入同节奏（见 Root）。 */
+const val FOOD_STICKER_SHARED_DURATION_MS = 420
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
+    val sharedScope = LocalSharedTransitionScope.current
+    val visibilityScope = LocalNavAnimatedVisibilityScope.current
+    val enabled = LocalPersonaSharedEnabled.current
+    if (!enabled || sharedScope == null || visibilityScope == null || logId <= 0L) return this
+    return with(sharedScope) {
+        this@foodStickerSharedElement.sharedElement(
+            state = rememberSharedContentState(foodStickerSharedKey(logId)),
+            animatedVisibilityScope = visibilityScope,
+            boundsTransform = { _, _ ->
+                tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
+            }
+        )
+    }
+}

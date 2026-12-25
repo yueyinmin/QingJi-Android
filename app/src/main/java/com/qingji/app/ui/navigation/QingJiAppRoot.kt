@@ -7,6 +7,8 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -124,8 +126,13 @@ import com.qingji.app.ui.theme.ScreenBackground
  * 3. 全屏子页面统一隐藏底部导航栏，返回键和左上角箭头都能回退。
  * ============================================================
  */
-/** 一级 Tab 转场总长：出层淡出 60ms，入层延迟 60ms 后淡入 150ms。连点锁与它同长。 */
-internal const val TAB_TRANSITION_MS = 210L
+/**
+ * 一级 Tab 转场总长：横滑入层 260ms（2026-12-26 竞品动画链路，方向感知
+ * shared-axis）；关页面切换动画时降级 fade-through（出 60 + 延迟 60 淡入 150）。
+ * 连点锁与横滑总长同长，防转场没播完就再 navigate 三页叠影。
+ */
+internal const val TAB_TRANSITION_MS = 260L
+internal const val TAB_SLIDE_MS = 260
 internal const val TAB_EXIT_MS = 60
 internal const val TAB_ENTER_DELAY_MS = 60
 internal const val TAB_ENTER_MS = 150
@@ -300,7 +307,7 @@ fun QingJiAppRoot(
             launchSingleTop = true
         }
         scope.launch {
-            // 锁与 Tab 转场同长（出层 60ms + 入层延迟 60ms 淡入 150ms = 210ms）：
+            // 锁与 Tab 横滑转场同长（260ms；降级淡变 210ms 亦在锁内）：
             // 转场没播完不接受下一次 navigate，防三页同屏叠影整页重绘。
             kotlinx.coroutines.delay(TAB_TRANSITION_MS)
             tabSwitching = false
@@ -552,6 +559,14 @@ fun QingJiAppRoot(
                 val personaSharedEnabled = com.qingji.app.ui.theme.personaSharedTransitionEnabled(
                     settings.pageTransition, animatorScale
                 )
+                // 横滑位移（shared-axis 口径）：页面底透明、卡片半透明，
+                // 整页全宽滑动会同屏透叠撕裂（2026-12-23 连点卡顿教训）；
+                // 入层滑 72/96dp + 淡入、出层反向滑 40dp + 快淡出，
+                // 方向感明确又不双影。关页面切换动画/系统关动效降级纯淡变。
+                val density = LocalDensity.current
+                val tabSlideEnterPx = with(density) { 72.dp.roundToPx() }
+                val pageSlideEnterPx = with(density) { 96.dp.roundToPx() }
+                val slideExitPx = with(density) { 40.dp.roundToPx() }
                 SharedTransitionLayout {
                 CompositionLocalProvider(
                     com.qingji.app.ui.theme.LocalSharedTransitionScope provides this,
@@ -560,58 +575,108 @@ fun QingJiAppRoot(
                 NavHost(
                     navController = navController,
                     startDestination = QingJiTab.Home.route,
-                    // tabfix：所有路由共用 Motion 的 150ms 原地淡入淡出，
-                    // 进出同节奏、零位移，转场期间两页始终占同一块区域。
-                    // 一级 Tab 之间：轻微横移 10% + 淡入淡出，方向跟着手势/点击走；
-                    // 其他路由（详情、弹层页）保持原来的纯淡入，不动。
-                    // Tab 转场用 Material fade-through（一级目的地标准模式）：
-                    // 旧页 60ms 先淡出，新页延迟 60ms 淡入 150ms，总长 210ms。
-                    // 不横移、不整页缩放——页面背景透明、卡片半透明，横移会
-                    // 同屏重叠撕裂，整页 scale 每帧都要重绘整层半透明卡片，
-                    // 是连点卡顿的一份成本（2026-12-23 录屏）；时序错开后
-                    // 两页几乎不同时可见，既有动画又不双影。
+                    // 页面转场（2026-12-26 mulin 批准竞品动画链路）：
+                    // 1) 一级 Tab：方向感知横滑（shared-axis），去右 Tab 新页从右滑入、
+                    //    旧页向左滑出，方向跟手势/点击走；连点锁与总长同长防叠影。
+                    // 2) 二级页：右进左出横滑，返回镜像左进右出。
+                    // 3) 贴纸进餐详情 / 头像进 AI 页：共享元素 morph 为主角，
+                    //    页面内容延迟淡入、旧页先淡出，两页不同时半透明叠加防双影。
+                    // 位移只取 72/96dp 入、40dp 出（非整页全宽）：页面底透明、
+                    // 卡片半透明，全宽滑动同屏透叠撕裂（2026-12-23 教训），
+                    // 且不整页缩放（半透明卡片整层重绘是连点卡顿成本）。
+                    // 关页面切换动画或系统关动效：全部降级原 fade-through/淡变。
                     enterTransition = {
-                        // 头像 morph 450ms 减速；内容分层淡入：旧页先淡出，
-                        // 新页延迟 120ms 再淡入，两页不同时半透明叠加，防双影撕裂。
-                        if (personaSharedEnabled &&
-                            initialState.destination.route == QingJiTab.Home.route &&
-                            targetState.destination.route == QingJiRoutes.AiChat
-                        ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
-                        else if (initialState.destination.route in tabRoutes &&
-                            targetState.destination.route in tabRoutes
-                        ) fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
-                        else com.qingji.app.ui.theme.Motion.pageEnter
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            personaSharedEnabled &&
+                                from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
+                                fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                            personaSharedEnabled && to == QingJiRoutes.MealDetail ->
+                                // 贴纸 morph 420ms 飞入大图位，详情内容延迟淡入不抢戏
+                                fadeIn(tween(320, delayMillis = 100, easing = LinearOutSlowInEasing))
+                            from in tabRoutes && to in tabRoutes ->
+                                if (personaSharedEnabled && navDirection != 0) {
+                                    slideInHorizontally(
+                                        tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing)
+                                    ) { navDirection * tabSlideEnterPx } +
+                                        fadeIn(tween(200, easing = LinearOutSlowInEasing))
+                                } else {
+                                    fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
+                                }
+                            personaSharedEnabled ->
+                                slideInHorizontally(
+                                    tween(260, easing = FastOutSlowInEasing)
+                                ) { pageSlideEnterPx } +
+                                    fadeIn(tween(210, easing = LinearOutSlowInEasing))
+                            else -> com.qingji.app.ui.theme.Motion.pageEnter
+                        }
                     },
                     exitTransition = {
-                        if (personaSharedEnabled &&
-                            initialState.destination.route == QingJiTab.Home.route &&
-                            targetState.destination.route == QingJiRoutes.AiChat
-                        ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
-                        else if (initialState.destination.route in tabRoutes &&
-                            targetState.destination.route in tabRoutes
-                        ) fadeOut(tween(TAB_EXIT_MS))
-                        else com.qingji.app.ui.theme.Motion.pageExit
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            personaSharedEnabled &&
+                                from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
+                                fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                            personaSharedEnabled && to == QingJiRoutes.MealDetail ->
+                                fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                            from in tabRoutes && to in tabRoutes ->
+                                if (personaSharedEnabled && navDirection != 0) {
+                                    slideOutHorizontally(
+                                        tween(220, easing = FastOutSlowInEasing)
+                                    ) { -navDirection * slideExitPx } +
+                                        fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                } else {
+                                    fadeOut(tween(TAB_EXIT_MS))
+                                }
+                            personaSharedEnabled ->
+                                slideOutHorizontally(
+                                    tween(220, easing = FastOutSlowInEasing)
+                                ) { -slideExitPx } +
+                                    fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                            else -> com.qingji.app.ui.theme.Motion.pageExit
+                        }
                     },
                     popEnterTransition = {
-                        // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
-                        if (personaSharedEnabled &&
-                            initialState.destination.route == QingJiRoutes.AiChat &&
-                            targetState.destination.route == QingJiTab.Home.route
-                        ) fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
-                        else if (initialState.destination.route in tabRoutes &&
-                            targetState.destination.route in tabRoutes
-                        ) fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
-                        else com.qingji.app.ui.theme.Motion.popEnter
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
+                            personaSharedEnabled &&
+                                from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
+                                fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                            personaSharedEnabled && from == QingJiRoutes.MealDetail ->
+                                // 贴纸缩回来源行，来源页内容延迟淡入
+                                fadeIn(tween(320, delayMillis = 100, easing = LinearOutSlowInEasing))
+                            from in tabRoutes && to in tabRoutes ->
+                                fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
+                            personaSharedEnabled ->
+                                slideInHorizontally(
+                                    tween(260, easing = FastOutSlowInEasing)
+                                ) { -pageSlideEnterPx } +
+                                    fadeIn(tween(210, easing = LinearOutSlowInEasing))
+                            else -> com.qingji.app.ui.theme.Motion.popEnter
+                        }
                     },
                     popExitTransition = {
-                        if (personaSharedEnabled &&
-                            initialState.destination.route == QingJiRoutes.AiChat &&
-                            targetState.destination.route == QingJiTab.Home.route
-                        ) fadeOut(tween(180, easing = LinearOutSlowInEasing))
-                        else if (initialState.destination.route in tabRoutes &&
-                            targetState.destination.route in tabRoutes
-                        ) fadeOut(tween(TAB_EXIT_MS))
-                        else com.qingji.app.ui.theme.Motion.popExit
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            personaSharedEnabled &&
+                                from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
+                                fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                            personaSharedEnabled && from == QingJiRoutes.MealDetail ->
+                                fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                            from in tabRoutes && to in tabRoutes ->
+                                fadeOut(tween(TAB_EXIT_MS))
+                            personaSharedEnabled ->
+                                slideOutHorizontally(
+                                    tween(220, easing = FastOutSlowInEasing)
+                                ) { slideExitPx } +
+                                    fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                            else -> com.qingji.app.ui.theme.Motion.popExit
+                        }
                     }
                 ) {
                     composable(QingJiTab.Home.route) {
@@ -758,6 +823,9 @@ fun QingJiAppRoot(
                         )
                     }
                     composable(QingJiTab.Diary.route) {
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         DiaryScreen(
                             onOpenEdit = { id -> navController.navigate(QingJiRoutes.diaryEdit(id)) },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
@@ -791,6 +859,7 @@ fun QingJiAppRoot(
                             vm = diaryVm,
                             privacyVm = diaryPrivacyVm
                         )
+                      }
                     }
                     composable(QingJiTab.Mine.route) {
                         MineScreen(
@@ -1070,6 +1139,9 @@ fun QingJiAppRoot(
                         route = QingJiRoutes.FoodReceipt,
                         arguments = listOf(navArgument("date") { type = NavType.StringType })
                     ) { entry ->
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         com.qingji.app.ui.screen.food.FoodReceiptScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
@@ -1077,14 +1149,19 @@ fun QingJiAppRoot(
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             }
                         )
+                      }
                     }
                     composable(QingJiRoutes.FoodCalendar) {
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         com.qingji.app.ui.screen.FoodCalendarScreen(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             }
                         )
+                      }
                     }
                     composable(QingJiRoutes.UserBrandManage) {
                         UserBrandManageScreen(onBack = { navController.popBackStack() })
@@ -1180,6 +1257,9 @@ fun QingJiAppRoot(
                             }
                         )
                     ) { entry ->
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         MealDetailScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             mealType = entry.arguments?.getString("mealType").orEmpty(),
@@ -1194,6 +1274,7 @@ fun QingJiAppRoot(
                                 )
                             }
                         )
+                      }
                     }
                     // v3.3.0 运动模块：二级选运动 → 三级确认记录
                     composable(QingJiRoutes.ExercisePicker) {

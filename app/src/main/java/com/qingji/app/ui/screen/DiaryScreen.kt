@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -158,6 +159,10 @@ fun DiaryScreen(
     // 双层原有防闪/防点不动逻辑不动；切回训练/心情时饮食层淡出。
     var foodTab by remember { mutableStateOf(false) }
     var foodVisited by remember { mutableStateOf(false) }
+    // 饮食日历贴纸掉落重播：每次切进饮食 Tab +1，月历贴纸重新从上方掉进格子
+    // （2026-12-26 竞品动画链路）；层常驻不 dispose，靠信号触发而非重组合。
+    var foodDropReplay by remember { mutableIntStateOf(0) }
+    LaunchedEffect(foodTab) { if (foodTab) foodDropReplay++ }
     val diarySelectedIndex = if (foodTab) 2 else if (trainingTab) 0 else 1
     val progress = animateFloatAsState(
         targetValue = diarySelectedIndex.toFloat(),
@@ -361,7 +366,12 @@ fun DiaryScreen(
                     .fillMaxSize()
                     .zIndex(1.5f)
                     .background(ScreenBackground)
-                    .graphicsLayer { alpha = foodAlpha }
+                    .graphicsLayer {
+                        // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
+                        // 不再纯淡入；出层反向滑回，方向与胶囊移动一致。
+                        alpha = foodAlpha
+                        translationX = (1f - foodAlpha) * size.width * 0.06f
+                    }
                     .then(if (!foodTab && progress.value <= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (foodTab) Modifier else blockGestures)
             ) {
@@ -370,6 +380,7 @@ fun DiaryScreen(
                     monthLogs = foodMonthLogs,
                     onMonthChange = { vm.setFoodMonth(it) },
                     onOpenMealDetail = onOpenMealDetail,
+                    dropReplayKey = foodDropReplay,
                     gravityPile = {
                         FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
                     }
@@ -476,7 +487,12 @@ fun DiaryScreen(
                     .fillMaxSize()
                     .zIndex(1.5f)
                     .background(ScreenBackground)
-                    .graphicsLayer { alpha = foodAlpha }
+                    .graphicsLayer {
+                        // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
+                        // 不再纯淡入；出层反向滑回，方向与胶囊移动一致。
+                        alpha = foodAlpha
+                        translationX = (1f - foodAlpha) * size.width * 0.06f
+                    }
                     .then(if (!foodTab && progress.value <= 1f) Modifier.clearAndSetSemantics {} else Modifier)
                     .then(if (foodTab) Modifier else blockGestures)
             ) {
@@ -485,6 +501,7 @@ fun DiaryScreen(
                     monthLogs = foodMonthLogs,
                     onMonthChange = { vm.setFoodMonth(it) },
                     onOpenMealDetail = onOpenMealDetail,
+                    dropReplayKey = foodDropReplay,
                     gravityPile = {
                         FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
                     }

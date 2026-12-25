@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,10 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import com.qingji.app.ui.LocalAppSettings
+import com.qingji.app.ui.theme.foodStickerSharedElement
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -133,6 +140,8 @@ fun FoodCalendarContent(
     onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     /** 重力贴纸堆（第四批）挂这里；null 时不显示。 */
     gravityPile: (@Composable () -> Unit)? = null,
+    /** 掉落重播信号：每次进饮食日历 Tab +1，贴纸从上方重新掉进格子。 */
+    dropReplayKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val today = AppClock.today()
@@ -223,6 +232,9 @@ fun FoodCalendarContent(
                                     isFuture = date.isAfter(today),
                                     cycleMark = cycleMarks?.markOn(date),
                                     stickerSizeDp = foodCalendarStickerSize(byDate.size),
+                                    dropRow = row,
+                                    dropCol = col,
+                                    dropReplayKey = dropReplayKey,
                                     onClick = { selected = date }
                                 )
                             }
@@ -326,7 +338,10 @@ fun FoodCalendarContent(
                             .clickable { onOpenMealDetail(log.date, log.mealType, log.id) }
                             .padding(vertical = 6.dp, horizontal = 4.dp)
                     ) {
-                        FoodStickerThumb(log = log, sizeDp = 44)
+                        FoodStickerThumb(
+                            log = log, sizeDp = 44,
+                            modifier = Modifier.foodStickerSharedElement(log.id)
+                        )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -370,11 +385,35 @@ private fun FoodCalendarCell(
     isFuture: Boolean,
     cycleMark: com.qingji.app.ui.components.CyclePeriodMark?,
     stickerSizeDp: Int,
+    dropRow: Int = 0,
+    dropCol: Int = 0,
+    dropReplayKey: Int = 0,
     onClick: () -> Unit
 ) {
     val representative = remember(logs) { foodDayRepresentative(logs) }
     val mealCount = remember(logs) { foodMealCount(logs) }
     val oval = RoundedCornerShape(percent = 50)
+    // 贴纸从最上方掉进格子（2026-12-26 mulin 批准竞品链路）：官方 spring
+    // 低阻尼带回弹，落格时弹一下；按行列错峰、越靠下掉得越远，
+    // 像从日历顶部逐个落下。关页面切换动画时直接落位不掉。
+    // 重播信号：进饮食日历 Tab / 翻月 / 代表贴纸变化都重新掉一次。
+    val dropEnabled = LocalAppSettings.current.pageTransition
+    val dropProgress = remember(representative?.id, dropReplayKey, date.year, date.monthValue) {
+        Animatable(if (dropEnabled) 0f else 1f)
+    }
+    LaunchedEffect(dropProgress) {
+        if (dropEnabled && dropProgress.value < 1f) {
+            kotlinx.coroutines.delay(
+                ((dropRow * 7 + dropCol) * 28L).coerceAtMost(420L)
+            )
+            dropProgress.animateTo(
+                1f,
+                spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessLow)
+            )
+        }
+    }
+    val density = LocalDensity.current
+    val dropDistancePx = with(density) { (150 + dropRow * 58).dp.toPx() }
     Box(contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -394,14 +433,7 @@ private fun FoodCalendarCell(
                 .clickable(enabled = !isFuture) { onClick() },
             contentAlignment = Alignment.Center
         ) {
-            if (logs.isNotEmpty() && representative != null) {
-                // 有餐：贴纸/emoji 居中替代日期，尺寸按本月记录天数自适应
-                FoodStickerThumb(
-                    log = representative,
-                    sizeDp = stickerSizeDp,
-                    emojiIfNoSticker = true
-                )
-            } else {
+            if (logs.isEmpty() || representative == null) {
                 Text(
                     text = date.dayOfMonth.toString(),
                     fontSize = 15.sp,
@@ -421,6 +453,25 @@ private fun FoodCalendarCell(
                 ) {
                     CyclePeriodDot(mark = cycleMark)
                 }
+            }
+        }
+        if (logs.isNotEmpty() && representative != null) {
+            // 贴纸层在椭圆裁剪之外：掉落途中压过上方格子与卡片顶部，
+            // 不被椭圆 clip 切掉（卡片圆角仍裁，贴纸从卡顶边缘落入）。
+            // 有餐贴纸居中替代日期，尺寸按本月记录天数自适应。
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = dropProgress.value
+                    translationY = (1f - p) * -dropDistancePx
+                    alpha = (p * 2.2f).coerceIn(0f, 1f)
+                    rotationZ = (1f - p) * if (dropCol % 2 == 0) -7f else 7f
+                }
+            ) {
+                FoodStickerThumb(
+                    log = representative,
+                    sizeDp = stickerSizeDp,
+                    emojiIfNoSticker = true
+                )
             }
         }
         if (mealCount > 0) {
@@ -501,7 +552,8 @@ internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
 fun FoodStickerThumb(
     log: FoodLog,
     sizeDp: Int,
-    emojiIfNoSticker: Boolean = false
+    emojiIfNoSticker: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
     // 描边档位全局一处读：贴纸/方图/emoji 三形态同档，设置里切换全处生效
@@ -513,7 +565,7 @@ fun FoodStickerThumb(
         else log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
     val contentDp = foodStickerContentDp(sizeDp)
     Box(
-        modifier = Modifier.size(sizeDp.dp),
+        modifier = modifier.size(sizeDp.dp),
         contentAlignment = Alignment.Center
     ) {
         when {

@@ -12,8 +12,10 @@ import org.junit.Test
  * 而连点锁只有 200ms，入层没淡完就再 navigate，三页同屏半透明
  * 整页重绘；进展页减重进度与体重曲线每次进页从 0 重播 900ms；
  * 日记页训练/心情两层每次进页全量组合。
- * 修复口径：转场 210ms 无整页缩放、锁与转场同长、连点只记最后
+ * 修复口径：转场无整页缩放、锁与转场同长、连点只记最后
  * 一击排队；进展入场动画进程内只播一次；日记未打开过的层不组合。
+ * 2026-12-26 竞品动画链路：Tab 改方向感知横滑 260ms（入 72dp/出 40dp
+ * shared-axis，非整页全宽），锁同步 260ms；关动效降级 fade-through。
  */
 class TabSwitchLagRegressionTest {
 
@@ -32,7 +34,15 @@ class TabSwitchLagRegressionTest {
         val src = sourceOf(
             "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
         )
-        assertTrue("转场总长常量 210ms", src.contains("TAB_TRANSITION_MS = 210L"))
+        assertTrue("转场总长常量 260ms（横滑）", src.contains("TAB_TRANSITION_MS = 260L"))
+        assertTrue(
+            "Tab 横滑入层方向感知（navDirection 定向）",
+            src.contains("navDirection * tabSlideEnterPx")
+        )
+        assertTrue(
+            "二级页横滑右进左出、返回镜像",
+            src.contains("pageSlideEnterPx") && src.contains("slideOutHorizontally")
+        )
         assertTrue(
             "连点锁与转场同长，不再 200ms 提前解锁",
             src.contains("kotlinx.coroutines.delay(TAB_TRANSITION_MS)")
