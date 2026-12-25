@@ -1,0 +1,44 @@
+package com.qingji.app.ui.screen.record
+
+import com.qingji.app.data.local.entity.RecognitionTaskEntity
+import com.qingji.app.data.local.entity.RecognitionTaskStatus
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** v1.5.7 等待页阶段映射：排队看真实状态，运行中按已等待时长，不编假百分比。 */
+class RecognitionWaitingStageTest {
+
+    @Test
+    fun queuedAlwaysShowsQueued() {
+        assertEquals(
+            "排队中…",
+            recognitionWaitingStageKey(RecognitionTaskStatus.QUEUED, 999)
+        )
+    }
+
+    @Test
+    fun runningStagesAdvanceByElapsed() {
+        assertEquals("食物识别中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 0))
+        assertEquals("食物识别中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 5))
+        assertEquals("营养分析中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 6))
+        assertEquals("营养分析中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 13))
+        assertEquals("热量计算中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 14))
+        assertEquals("热量计算中…", recognitionWaitingStageKey(RecognitionTaskStatus.RUNNING, 120))
+    }
+
+    @Test
+    fun elapsedNeverNegativeAndPrefersStartedAt() {
+        val task = RecognitionTaskEntity(
+            id = "t1", requestId = "r1", kind = "IMAGE",
+            executionStatus = RecognitionTaskStatus.RUNNING,
+            reviewStatus = "NOT_READY", mealType = "lunch",
+            mealDate = LocalDate.of(2026, 12, 25),
+            createdAt = 1_000, updatedAt = 1_000, startedAt = 5_000,
+            source = "image"
+        )
+        assertEquals(7, recognitionElapsedSeconds(task, 12_000))
+        assertEquals(0, recognitionElapsedSeconds(task, 4_000))
+        assertEquals(11, recognitionElapsedSeconds(task.copy(startedAt = null), 12_000))
+    }
+}

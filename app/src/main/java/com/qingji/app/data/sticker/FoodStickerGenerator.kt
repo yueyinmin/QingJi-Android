@@ -67,7 +67,12 @@ object FoodStickerGenerator {
      * 从 [imagePath] 生成贴纸文件。成功返回文件与生成方式；
      * 原图打不开/写盘失败返回 failure 并记可导出日志（调用方保持 stickerPath 为空）。
      */
-    suspend fun generate(context: Context, imagePath: String): kotlin.Result<Result> =
+    suspend fun generate(
+        context: Context,
+        imagePath: String,
+        /** 输出目录；null = 正式贴纸目录。等待页传 cacheDir 临时目录，离开即删。 */
+        outputDir: File? = null
+    ): kotlin.Result<Result> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
@@ -84,9 +89,9 @@ object FoodStickerGenerator {
                         null
                     }
                     if (sticker != null) {
-                        Result(savePng(context, sticker), Kind.ML_KIT)
+                        Result(savePng(context, sticker, outputDir), Kind.ML_KIT)
                     } else {
-                        Result(savePng(context, buildFallbackSquare(source)), Kind.FALLBACK_SQUARE)
+                        Result(savePng(context, buildFallbackSquare(source), outputDir), Kind.FALLBACK_SQUARE)
                     }
                 } finally {
                     source.recycle()
@@ -300,8 +305,8 @@ object FoodStickerGenerator {
         return rotated
     }
 
-    private fun savePng(context: Context, bitmap: Bitmap): File {
-        val dir = File(context.filesDir, PhotoDirs.STICKERS_DIR).apply { mkdirs() }
+    private fun savePng(context: Context, bitmap: Bitmap, outputDir: File? = null): File {
+        val dir = (outputDir ?: File(context.filesDir, PhotoDirs.STICKERS_DIR)).apply { mkdirs() }
         val file = File(dir, "sticker_${UUID.randomUUID()}.png")
         try {
             FileOutputStream(file).use { out ->

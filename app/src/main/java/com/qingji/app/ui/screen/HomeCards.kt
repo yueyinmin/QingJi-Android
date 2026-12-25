@@ -995,9 +995,25 @@ internal fun RecognitionPlaceholderRow(
     task: RecognitionTaskEntity,
     onClick: () -> Unit
 ) {
+    // v1.5.7：占位行补阶段文案 + 已等待时长（与等待页同一口径），
+    // 退出等待页回首页也看得出识别推进到哪、等了多久。
+    val waiting = task.executionStatus == RecognitionTaskStatus.QUEUED ||
+        task.executionStatus == RecognitionTaskStatus.RUNNING
+    var nowMs by remember(task.id) {
+        androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis())
+    }
+    LaunchedEffect(task.id, waiting) {
+        while (waiting) {
+            kotlinx.coroutines.delay(1000)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val elapsed = com.qingji.app.ui.screen.record.recognitionElapsedSeconds(task, nowMs)
     val statusText = when (task.executionStatus) {
-        RecognitionTaskStatus.QUEUED -> s("排队中")
-        RecognitionTaskStatus.RUNNING -> s("识别中…")
+        RecognitionTaskStatus.QUEUED, RecognitionTaskStatus.RUNNING ->
+            s(com.qingji.app.ui.screen.record.recognitionWaitingStageKey(
+                task.executionStatus, elapsed
+            )) + " ${elapsed}s"
         RecognitionTaskStatus.FAILED -> s("识别失败")
         else -> when (task.reviewStatus) {
             RecognitionReviewStatus.PARTIAL -> s("部分待确认")

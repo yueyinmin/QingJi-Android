@@ -23,6 +23,15 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- v1.5.7 识别等待页 ----------
+    "食物识别中…" to "Recognizing food…",
+    "营养分析中…" to "Analyzing nutrition…",
+    "热量计算中…" to "Calculating calories…",
+    "排队中…" to "Queued…",
+    "已等待" to "Waited",
+    "可以先去忙，好了通知你" to "Feel free to leave, we will notify you",
+    "先离开，后台继续识别" to "Leave, keep recognizing in background",
+    "食物贴纸" to "Food sticker",
     // ---------- 自定义人物裁切/备份（v1.5.6 B3） ----------
     "裁切人物图片" to "Crop character image",
     "拖动调整位置，双指缩放；圆里看到的就是头像样子" to "Drag to reposition, pinch to zoom. What you see in the circle is the avatar",

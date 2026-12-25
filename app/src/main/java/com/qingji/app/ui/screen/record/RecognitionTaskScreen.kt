@@ -140,6 +140,17 @@ fun RecognitionTaskScreen(
     val running = current?.executionStatus == RecognitionTaskStatus.RUNNING ||
         current?.executionStatus == RecognitionTaskStatus.QUEUED
 
+    // v1.5.7 可退出等待页：首轮识别中（还没有候选）整页等待形态；
+    // 重新识别且上一轮候选还在时不进等待页，旧结果灰着可看（原口径）。
+    if (current != null && running && items.isEmpty() && handled.isEmpty()) {
+        RecognitionWaitingView(
+            task = current,
+            onLeave = onBack,
+            onCancel = { vm.cancelTask() }
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
