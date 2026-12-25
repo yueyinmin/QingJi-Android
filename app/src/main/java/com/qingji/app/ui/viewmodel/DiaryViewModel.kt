@@ -72,6 +72,11 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             repo.observeFoodRange(month.atDay(1), month.atEndOfMonth())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** v1.5.7 重力贴纸堆：近 30 天饮食记录（选材封顶在界面层纯函数）。 */
+    val recentFoodLogs: StateFlow<List<com.qingji.app.data.local.entity.FoodLog>> =
+        repo.observeFoodRange(AppClock.today().minusDays(29), AppClock.today())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun setFoodMonth(month: java.time.YearMonth) {
         _foodMonth.value = month
     }

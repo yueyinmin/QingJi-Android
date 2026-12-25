@@ -135,6 +135,7 @@ fun DiaryScreen(
     val diaryFoods by progressVm.diaryFoods.collectAsState()
     val foodMonth by vm.foodMonth.collectAsState()
     val foodMonthLogs by vm.foodMonthLogs.collectAsState()
+    val recentFoodLogs by vm.recentFoodLogs.collectAsState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
@@ -368,7 +369,10 @@ fun DiaryScreen(
                     month = foodMonth,
                     monthLogs = foodMonthLogs,
                     onMonthChange = { vm.setFoodMonth(it) },
-                    onOpenMealDetail = onOpenMealDetail
+                    onOpenMealDetail = onOpenMealDetail,
+                    gravityPile = {
+                        FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
+                    }
                 )
             }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致
@@ -480,7 +484,10 @@ fun DiaryScreen(
                     month = foodMonth,
                     monthLogs = foodMonthLogs,
                     onMonthChange = { vm.setFoodMonth(it) },
-                    onOpenMealDetail = onOpenMealDetail
+                    onOpenMealDetail = onOpenMealDetail,
+                    gravityPile = {
+                        FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
+                    }
                 )
             }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致
