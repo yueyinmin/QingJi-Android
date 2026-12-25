@@ -24,6 +24,9 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
+    "干" to "dried",
+    "熟" to "cooked",
+    "生" to "raw",
     "快捷记录" to "Quick log",
     "早上好" to "good morning",
     "中午好" to "good noon",

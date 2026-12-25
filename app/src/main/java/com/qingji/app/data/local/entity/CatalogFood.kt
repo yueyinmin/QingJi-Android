@@ -134,5 +134,6 @@ fun CatalogFood.toFood(favorite: Boolean = false): com.qingji.app.data.local.ent
         auditStatus = auditStatus,
         catalogVersion = catalogVersion,
         favorite = favorite,
-        createdAt = 0L
+        createdAt = 0L,
+        state = com.qingji.app.domain.FoodState.of(name).name
     )

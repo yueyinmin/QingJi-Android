@@ -134,6 +134,48 @@ object NutritionMatch {
         return bestHit
     }
 
+    /**
+     * v1.5.7 生熟消歧版 pick：候选带 FoodState。
+     * AI 报的克数是熟重/可食重，干/生条目密度差几倍，查询没明说
+     * 干/生时干/生候选降权 30 分（干面条不再赢过熟面条）；
+     * 查询明说干/生则同状态加权。Top2 分差 ≤4 且状态不同 =
+     * 真歧义，不自动选（返回 null 保留 AI 估算待用户核对），
+     * 名称完全命中者除外。
+     */
+    fun pickStateAware(
+        aiName: String,
+        candidates: List<Triple<String, Per100g, FoodState>>,
+        threshold: Int = DEFAULT_MIN_SCORE
+    ): NutritionHit? {
+        val queryState = FoodState.of(aiName)
+        val scored = candidates.map { (name, per, state) ->
+            var adjusted = score(aiName, name)
+            when {
+                queryState == FoodState.DRY || queryState == FoodState.RAW -> {
+                    if (state == queryState) adjusted += 8
+                    else if (state == FoodState.COOKED) adjusted -= 30
+                }
+                state == FoodState.DRY || state == FoodState.RAW -> adjusted -= 30
+                state == FoodState.COOKED && queryState == FoodState.COOKED ->
+                    adjusted += 5
+            }
+            Triple(name, per, state) to adjusted
+        }.filter { it.second >= threshold }
+            .sortedByDescending { it.second }
+        val best = scored.firstOrNull() ?: return null
+        val second = scored.getOrNull(1)
+        if (second != null &&
+            best.second - second.second <= 4 &&
+            best.first.third != second.first.third &&
+            best.first.third != FoodState.UNKNOWN &&
+            second.first.third != FoodState.UNKNOWN &&
+            score(aiName, best.first.first) < 100
+        ) {
+            return null
+        }
+        return NutritionHit(best.first.first, best.first.second, best.second)
+    }
+
     /** 按克数把「每 100 克」换算成这一份的实际营养，保留 1 位小数。 */
     fun compute(per100g: Per100g, grams: Double): Per100g {
         if (grams <= 0) return Per100g(0.0, 0.0, 0.0, 0.0)

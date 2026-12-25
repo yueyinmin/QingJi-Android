@@ -2029,11 +2029,15 @@ class QingJiRepository(
                     carb = it.carbPer100g,
                     fat = it.fatPer100g
                 )
-                val primary = it.name to per
+                // v1.5.7：候选带生/熟/干状态，匹配消歧用（干面条不赢熟面条）
+                val state = com.qingji.app.domain.FoodState.fromKey(it.state)
+                    .takeIf { s -> s != com.qingji.app.domain.FoodState.UNKNOWN }
+                    ?: com.qingji.app.domain.FoodState.of(it.name)
+                val primary = Triple(it.name, per, state)
                 val aliasList = it.aliases.split("|")
                     .map { a -> a.trim() }
                     .filter { a -> a.isNotEmpty() && a != it.name }
-                    .map { a -> a to per }
+                    .map { a -> Triple(a, per, state) }
                 listOf(primary) + aliasList
             }
             // F 阶段：版本化只读别名补丁只追加召回候选，不写回公共食物库。
@@ -2044,11 +2048,15 @@ class QingJiRepository(
                 patch.aliases.flatMap { entry ->
                     entry.candidateFoodIds.mapNotNull { id ->
                         byId[id]?.let { food ->
-                            entry.alias to Per100g(
-                                kcal = food.kcalPer100g,
-                                protein = food.proteinPer100g,
-                                carb = food.carbPer100g,
-                                fat = food.fatPer100g
+                            Triple(
+                                entry.alias,
+                                Per100g(
+                                    kcal = food.kcalPer100g,
+                                    protein = food.proteinPer100g,
+                                    carb = food.carbPer100g,
+                                    fat = food.fatPer100g
+                                ),
+                                com.qingji.app.domain.FoodState.of(food.name)
                             )
                         }
                     }
@@ -2064,7 +2072,7 @@ class QingJiRepository(
             val grams = NutritionMatch.saneGrams(item.grams)
             // 包装标签数值是照抄+本地折算的确定值，不许被食物库同名条目覆盖。
             val hit = if (item.nutritionSource.equals("label", true)) null
-                else NutritionMatch.pick(item.name, candidates)
+                else NutritionMatch.pickStateAware(item.name, candidates)
             if (hit != null) {
                 val per = NutritionMatch.compute(hit.per100g, grams)
                 item.copy(
@@ -2094,9 +2102,9 @@ class QingJiRepository(
             val key = NutritionMatch.normalizeName(item.name)
             val hasMacro: (Per100g) -> Boolean =
                 { per -> per.protein > 0 || per.carb > 0 || per.fat > 0 }
-            val exact = candidates.firstOrNull { (name, per) ->
+            val exact = candidates.firstOrNull { (name, per, _) ->
                 NutritionMatch.normalizeName(name) == key && hasMacro(per)
-            } ?: candidates.firstOrNull { (name, per) ->
+            } ?: candidates.firstOrNull { (name, per, _) ->
                 val n = NutritionMatch.normalizeName(name)
                 (n.contains(key) || key.contains(n)) && hasMacro(per)
             }

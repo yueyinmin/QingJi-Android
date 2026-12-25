@@ -391,6 +391,7 @@ fun FoodLibraryScreen(
                                         name = if (searching) foodDisplayName(food.name, food.nameEn) + " (" + s(food.category) + ")" else foodDisplayName(food.name, food.nameEn),
                                         iconName = food.name,
                                         kcalPer100g = food.kcalPer100g,
+                                        state = food.state,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
                                         onFavorite = { vm.toggleFavorite(food) },
@@ -418,6 +419,7 @@ fun FoodLibraryScreen(
                                         name = foodDisplayName(food.name, food.nameEn) + " (" + s(food.category) + ")",
                                         iconName = food.name,
                                         kcalPer100g = food.kcalPer100g,
+                                        state = food.state,
                                         favorite = food.favorite,
                                         risky = AllergenRules.isRisky(food.name, allergens),
                                         onFavorite = { vm.toggleFavorite(food) },
@@ -472,6 +474,7 @@ fun FoodLibraryScreen(
                             pick = Food(
                                 name = item.name,
                                 kcalPer100g = item.kcalPer100g,
+                                state = com.qingji.app.domain.FoodState.of(item.name).name,
                                 defaultGrams = 100.0
                             )
                         })
@@ -499,6 +502,7 @@ fun FoodLibraryScreen(
                             name = foodDisplayName(food.name, food.nameEn),
                             iconName = food.name,
                             kcalPer100g = food.kcalPer100g,
+                                        state = food.state,
                             favorite = true,
                             risky = AllergenRules.isRisky(food.name, allergens),
                             onFavorite = { vm.toggleFavorite(food) },
@@ -625,6 +629,8 @@ private fun LibraryFoodRow(
     // 图标按中文名匹配，英文展示名不能拿去查图标；不传时与展示名一致（中文模式/自定义）
     iconName: String = name,
     kcalPer100g: Double,
+    /** v1.5.7 生/熟/干标记（FoodState.name），UNKNOWN 不显示。 */
+    state: String = "UNKNOWN",
     favorite: Boolean,
     risky: Boolean,
     onFavorite: () -> Unit,
@@ -669,7 +675,10 @@ private fun LibraryFoodRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = (kcalPer100g.toInt()).toString() + s(" 千卡/100g"),
+                text = (kcalPer100g.toInt()).toString() + s(" 千卡/100g") +
+                    com.qingji.app.domain.FoodState.fromKey(state)
+                        .takeIf { it != com.qingji.app.domain.FoodState.UNKNOWN }
+                        ?.let { " · " + s(it.labelKey) }.orEmpty(),
                 fontSize = 11.sp,
                 color = TextSecondary
             )
