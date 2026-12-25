@@ -106,6 +106,10 @@ object SettingsKeys {
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
     /** 悬浮快捷列显示的按钮 id（逗号分隔；没存过 = 默认三颗，空串 = 一颗都不显示） */
     val QUICK_ACTION_VISIBLE = stringPreferencesKey("quick_action_visible")
+    /** v1.5.7 悬浮小窗：贴边侧 left/right、纵向位置百分比、展开态（本机偏好不进备份） */
+    val FLOATING_QUICK_SIDE = stringPreferencesKey("floating_quick_side")
+    val FLOATING_QUICK_Y_PERCENT = intPreferencesKey("floating_quick_y_percent")
+    val FLOATING_QUICK_EXPANDED = booleanPreferencesKey("floating_quick_expanded")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
@@ -298,6 +302,10 @@ data class QingJiSettings(
     val showQuickButtons: Boolean = true,
     /** 悬浮快捷列显示的按钮 id 串；null = 没选过，走默认三颗（饮水/食物库/拍照） */
     val quickActionVisible: String? = null,
+    /** v1.5.7 悬浮小窗位置记忆：默认右侧、上部约 1/5、首次展开让人知道它在。 */
+    val floatingQuickSide: String = "right",
+    val floatingQuickYPercent: Int = 22,
+    val floatingQuickExpanded: Boolean = true,
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
@@ -475,6 +483,11 @@ object SettingsStore {
                     showWeeklySummary = p[SettingsKeys.SHOW_WEEKLY_SUMMARY] ?: true,
                     showQuickButtons = p[SettingsKeys.SHOW_QUICK_BUTTONS] ?: true,
                     quickActionVisible = p[SettingsKeys.QUICK_ACTION_VISIBLE],
+                    floatingQuickSide = p[SettingsKeys.FLOATING_QUICK_SIDE]
+                        ?.takeIf { it == "left" || it == "right" } ?: "right",
+                    floatingQuickYPercent = (p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] ?: 22)
+                        .coerceIn(8, 78),
+                    floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
@@ -636,6 +649,20 @@ object SettingsStore {
             // 按固定顺序存，串内容稳定、好排查；全关存空串（与没存过严格区分）
             p[SettingsKeys.QUICK_ACTION_VISIBLE] =
                 QuickActionIds.ALL.filter { it in shown }.joinToString(",")
+        }
+    }
+
+    /** v1.5.7 悬浮小窗位置/展开态落盘（拖动吸边、开合时调用）。 */
+    suspend fun setFloatingQuickWindow(
+        context: Context,
+        side: String,
+        yPercent: Int,
+        expanded: Boolean
+    ) {
+        context.settingsDataStore.edit { p ->
+            p[SettingsKeys.FLOATING_QUICK_SIDE] = if (side == "left") "left" else "right"
+            p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(8, 78)
+            p[SettingsKeys.FLOATING_QUICK_EXPANDED] = expanded
         }
     }
 

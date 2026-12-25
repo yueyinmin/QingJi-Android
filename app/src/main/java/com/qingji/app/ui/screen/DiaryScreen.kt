@@ -392,13 +392,10 @@ fun DiaryScreen(
                 onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
+                // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    // 悬浮列必须压在两个 Tab 层（zIndex 0/1）之上：
-                    // 没写 zIndex 时默认 0，选中 Tab 层 1 会盖住它，
-                    // 日记页按钮被内容层压住看不见/点不到。
+                    .fillMaxSize()
                     .zIndex(2f)
-                    .padding(end = 16.dp, bottom = 20.dp)
             )
         }
             }
@@ -507,13 +504,10 @@ fun DiaryScreen(
                 onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
+                // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    // 悬浮列必须压在两个 Tab 层（zIndex 0/1）之上：
-                    // 没写 zIndex 时默认 0，选中 Tab 层 1 会盖住它，
-                    // 日记页按钮被内容层压住看不见/点不到。
+                    .fillMaxSize()
                     .zIndex(2f)
-                    .padding(end = 16.dp, bottom = 20.dp)
             )
         }
         }

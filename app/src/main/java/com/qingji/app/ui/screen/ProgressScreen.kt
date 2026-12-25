@@ -457,9 +457,7 @@ fun ProgressScreen(
         onStartTraining = onStartTraining,
         onMood = onOpenMood,
         scrolling = scrollState.isScrollInProgress,
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = 20.dp)
+        modifier = Modifier.fillMaxSize()
     )
     }
 

@@ -612,9 +612,7 @@ fun HomeScreen(
                 scrolling = scrollState.isScrollInProgress,
                 // 与进展/日记页完全一致：右下原位、原尺寸（2026-12-21 mulin 截图修正，
                 // 不再移到主角区右侧紧凑排）。悬浮底栏避让由组件内部 bottomGap 处理。
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 20.dp)
+                modifier = Modifier.fillMaxSize()
             )
         }
     }
