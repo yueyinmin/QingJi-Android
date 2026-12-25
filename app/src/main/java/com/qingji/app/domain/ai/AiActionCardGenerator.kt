@@ -1120,6 +1120,8 @@ object AiActionCardGenerator {
             com.qingji.app.domain.NutritionSanity.sanitize(name, grams, kcal, protein, carb, fat)
         else com.qingji.app.domain.NutritionSanity.Result(kcal, protein, carb, fat, corrected = false)
         val saneKcal = sane.kcal
+        // 物理异常（密度不可能）不改数但必须标待核对，不能装作正常卡。
+        if (sane.suspect && "kcal" !in defaulted) defaulted += "kcal"
         if (sane.corrected) {
             protein = sane.proteinG; carb = sane.carbG; fat = sane.fatG
             listOf("kcal", "proteinG", "carbG", "fatG").forEach {

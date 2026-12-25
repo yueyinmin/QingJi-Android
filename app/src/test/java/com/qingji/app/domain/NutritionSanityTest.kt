@@ -57,4 +57,26 @@ class NutritionSanityTest {
         val r = NutritionSanity.sanitize("凉拌黄瓜", 150.0, 24.0, 1.0, 4.0, 0.2)
         assertFalse(r.corrected)
     }
+
+    @Test
+    fun `截图三道离谱密度被压回`() {
+        // mulin 2026-12-25 截图：清炒包菜213g脂肪73g、魔芋炒鸭肉304g脂肪59g。
+        val cabbage = NutritionSanity.sanitize("清炒包菜", 213.0, 693.0, 1.0, 8.0, 73.0)
+        assertTrue(cabbage.corrected)
+        assertTrue("fat=${cabbage.fatG}", cabbage.fatG <= 13.0)
+        assertTrue("kcal=${cabbage.kcal}", cabbage.kcal <= 220.0)
+        val konjac = NutritionSanity.sanitize("魔芋炒鸭肉", 304.0, 729.0, 47.0, 0.0, 59.0)
+        assertTrue(konjac.corrected)
+        assertTrue("fat=${konjac.fatG}", konjac.fatG <= 37.0)
+        assertTrue("kcal=${konjac.kcal}", konjac.kcal <= 560.0)
+        // 紫米饭333g/394千卡约118千卡每100g，熟饭密度合理，不动。
+        val rice = NutritionSanity.sanitize("紫米饭（糙米）", 333.0, 394.0, 8.0, 86.0, 1.0)
+        assertFalse(rice.corrected)
+    }
+
+    @Test
+    fun `炒茄子吸油不误压到清炒蔬菜档`() {
+        val r = NutritionSanity.sanitize("炒茄子", 200.0, 260.0, 2.0, 10.0, 22.0)
+        assertFalse(r.corrected)
+    }
 }

@@ -35,6 +35,14 @@ object NutritionSanity {
     private val FRIED = listOf("油炸", "炸", "干锅", "红烧", "煎")
     private val NOODLE_SOUP = listOf("拉面", "汤面", "牛肉面", "米线", "米粉", "河粉", "馄饨", "面条")
     private val COOKED = listOf("炒", "炖", "烧", "焖", "煮", "蒸", "卤")
+    // 纯蔬菜：本身几乎不含脂肪，炒菜的油摊到整盘也有限。清炒包菜报脂肪
+    // 34g/100g（213g 里 73g 油）是把烹调油按纯油密度算了，物理上挂不住。
+    private val VEG = listOf(
+        "包菜", "白菜", "青菜", "菠菜", "生菜", "黄瓜", "冬瓜", "豆角", "西兰花",
+        "花菜", "芹菜", "韭菜", "油麦菜", "空心菜", "莴笋", "萝卜", "丝瓜", "苦瓜",
+        "秋葵", "芦笋", "茼蒿", "娃娃菜", "小白菜", "油菜", "芥蓝", "菜心", "荷兰豆"
+    )
+    private val LIGHT_COOK = listOf("清炒", "凉拌", "白灼", "水煮", "清蒸", "蒜蓉")
 
     /**
      * @param labelMode 包装标签数值：照抄的数不做密度下限等「纠正」（纯油、蛋白粉
@@ -73,6 +81,25 @@ object NutritionSanity {
         // 汤面类密度上限：熟面+配菜约 110~160 千卡/100g，超过多半按干重算的。
         if (NOODLE_SOUP.any { name.contains(it) } && k > 230.0 * per100) {
             k = 175.0 * per100; corrected = true
+        }
+        // 类别密度上限（估算才纠，标签照抄只标异常）：宏量与千卡同步虚高时
+        // 4/4/9 自洽查不出，只能按这类菜的常识密度压。压完标待核对可改，
+        // 不动已存记录。茄子吸油单独放宽；油炸/干锅/红烧与真高脂食材不压。
+        val highFatOkEarly = HIGH_FAT_OK.any { name.contains(it) }
+        val fatCapPer100 = when {
+            highFatOkEarly || fried -> null
+            name.contains("魔芋") -> 12.0
+            !hasMeat && VEG.any { name.contains(it) } ->
+                if (LIGHT_COOK.any { name.contains(it) }) 6.0 else 8.0
+            !hasMeat && name.contains("茄子") -> 12.0
+            hasMeat && COOKED.any { name.contains(it) } -> 18.0
+            COOKED.any { name.contains(it) } -> 15.0
+            else -> null
+        }
+        if (fatCapPer100 != null && f > fatCapPer100 * per100) {
+            f = fatCapPer100 * per100; corrected = true
+            // 千卡跟着宏量一起虚高，按压完的宏量重算，不留自洽的假总数。
+            k = 4 * p + 4 * c + 9 * f
         }
         // kcal 与宏量互相校验：宏量热量明显高于标称 kcal 时以宏量为准抬升；
         // 标称远高于宏量（>1.6 倍且差 >80）时压回宏量附近，防干重密度类高估。
