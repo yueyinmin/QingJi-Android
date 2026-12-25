@@ -60,9 +60,7 @@ class HomeDualModeTest {
     @Test
     fun `日历与日期状态管理原样保留`() {
         assertTrue(home.contains("DateStrip(state = state, onSelect = vm::selectDate)"))
-        // v1.5.7：点日期进饮食月历照片墙，不再开下拉月历弹窗
-        assertTrue(home.contains(".pressable { onOpenFoodCalendar() }"))
-        assertFalse(home.contains("showDatePicker = true"))
+        assertTrue(home.contains("showDatePicker = true"))
         assertTrue(home.contains("vm.backToToday()"))
         // 日历不在任何模式分支里
         val dateIndex = home.indexOf("DateStrip(state = state")
@@ -82,8 +80,15 @@ class HomeDualModeTest {
         // 轻断食条 2026-12-22 改走共用胶囊组件，入口仍是 onOpenFasting
         assertTrue(cards.contains("QingJiCapsuleButton("))
         assertTrue(cards.contains("onClick = onOpenFasting"))
-        // 轻断食胶囊透明度与卡片一致，不走容器折算 alpha
-        assertTrue(cards.contains("streakBg.copy(alpha = CardWhite.alpha)"))
+        // 轻断食胶囊走共用件的卡内形态：底色直接用三态半透明语义色调
+        // （断食中橙/进食中绿 alpha 0.12、未开始全透明），flatInCard 去投影、
+        // 描边同色系，让卡面透出来；不再把底色 alpha 强改成卡片同档的
+        // 近实心遮罩（旧 streakBg.copy(alpha = CardWhite.alpha) 已下线）
+        assertTrue(cards.contains("backgroundColor = streakBg"))
+        assertTrue(cards.contains("flatInCard = true"))
+        assertTrue(cards.contains("WarnOrange.copy(alpha = 0.12f)"))
+        assertTrue(cards.contains("QingJiGreen.copy(alpha = 0.12f)"))
+        assertFalse(cards.contains("streakBg.copy(alpha = CardWhite.alpha)"))
         // 卡片原有的热量计算没有换实现
         assertTrue(cards.contains("ExerciseCompensation.remainingWithBonus("))
         assertTrue(cards.contains("ExerciseCompensation.bonusKcal("))
@@ -105,9 +110,9 @@ class HomeDualModeTest {
     @Test
     fun `模式只控制次要组件显示 核心记录入口不受影响`() {
         assertTrue(home.contains("if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL)"))
-        // v1.5.7 时间轴流水、AI 管家、悬浮按钮都在模式分支之外
+        // 四餐、AI 管家、悬浮按钮都在模式分支之外
         val modeIndex = home.indexOf("if (displayMode ==")
-        assertTrue(home.indexOf("HomeFoodTimeline(") in 1 until modeIndex)
+        assertTrue(home.indexOf("MealRules.ALL.forEachIndexed") < modeIndex)
         assertTrue(home.indexOf("settings.showAiAnalysis") < modeIndex)
         assertTrue(home.indexOf("QuickActionColumn(") > modeIndex) // 悬浮按钮在分支之后，仍无条件渲染
         // 收纳的组件只在 FULL 分支内

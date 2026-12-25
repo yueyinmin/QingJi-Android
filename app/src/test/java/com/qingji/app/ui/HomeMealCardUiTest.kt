@@ -53,19 +53,16 @@ class HomeMealCardUiTest {
 
     @Test
     fun `V2 首页父级持有唯一展开状态并跨餐次下发`() {
-        // v1.5.7 首页改时间轴流水：四餐 MealCard 不再在首页渲染，
-        // 左滑删除的唯一展开状态随之退役；点行进餐详情编辑/删除。
-        // MealCard 组件本身保留（日详情等处仍用），受控展开接线不变。
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        val timeline = sourceOf(
-            "app/src/main/java/com/qingji/app/ui/screen/home/HomeFoodTimeline.kt"
-        )
-        assertTrue(home.contains("HomeFoodTimeline("))
-        assertTrue(timeline.contains("onOpenMealDetail"))
-        // 记录仍记餐次：空态四餐添加胶囊走 MealRules.ALL
-        assertTrue(timeline.contains("MealRules.ALL.forEach"))
-        // MealCard 受控展开接线保留
+        // 父级持有全局唯一 id
+        assertTrue(home.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
+        // 下传给四餐 MealCard
+        assertTrue(home.contains("expandedFoodLogId = expandedFoodLogId"))
+        assertTrue(home.contains("onExpandedFoodLogIdChange = { expandedFoodLogId = it }"))
+        // 日期切换清空
+        assertTrue(home.contains("LaunchedEffect(state.date)"))
+        // MealCard 接收并下传给每条食物（受控模式）
         assertTrue(cards.contains("expandedFoodLogId: Long? = null"))
         assertTrue(cards.contains("isRevealed = expandedFoodLogId == log.id"))
         assertTrue(cards.contains("onExpandedFoodLogIdChange(if (reveal) log.id else null)"))
@@ -134,9 +131,17 @@ class HomeMealCardUiTest {
         assertTrue(swipe.contains("val progress = (-state.requireOffset() / maxSwipePx).coerceIn(0f, 1f)"))
         val color = sourceOf("app/src/main/java/com/qingji/app/ui/theme/Color.kt")
         assertTrue(color.contains("DeleteActionBg: Color get() = if (isDark) Color(0xFFC93A34) else Color(0xFFD64545)"))
-        // 照片缩略图与 emoji 图标同尺寸同圆角
-        assertTrue(source.contains("Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))"))
-        assertTrue(source.contains(".size(44.dp)") && source.contains(".clip(RoundedCornerShape(12.dp))"))
+        // 食物行缩略图走贴纸共用件（与首页时间轴/日历同一件），槽位 44dp；
+        // 不再在餐卡里裸写 44dp 方图 clip 12dp 圆角的旧内联实现
+        assertTrue(source.contains("FoodStickerThumb(log = log, sizeDp = 44)"))
+        assertFalse(source.contains("Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))"))
+        // 共用件内三形态同槽同中心：外槽 sizeDp，贴纸/方图同为 contentDp
+        // 边长（方图白描边圆角贴纸化），无图 emoji 同槽占位
+        val thumb = sourceOf("app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt")
+        assertTrue(thumb.contains("modifier = Modifier.size(sizeDp.dp)"))
+        assertTrue(thumb.contains("modifier = Modifier.size(contentDp.dp)"))
+        assertTrue(thumb.contains(".border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)"))
+        assertTrue(thumb.contains("text = FoodIcon.emoji(log.foodName)"))
     }
 
     @Test
