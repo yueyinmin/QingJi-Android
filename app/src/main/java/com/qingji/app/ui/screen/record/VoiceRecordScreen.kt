@@ -89,8 +89,8 @@ fun VoiceRecordScreen(
     onBack: () -> Unit,
     onFallback: () -> Unit,
     onOpenAiConfig: () -> Unit,
-    /** 阶段 3：提交建任务后回首页（带任务日期），占位行显示识别中。 */
-    onSubmitted: (java.time.LocalDate) -> Unit = { _ -> },
+    /** 阶段 3：提交建任务后进识别等待页停留（带任务日期+id），想退出再点离开后台继续。 */
+    onSubmitted: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     vm: TextAiViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -437,10 +437,10 @@ fun VoiceRecordScreen(
                                 mealType = meal,
                                 requestId = requestId
                             ).fold(
-                                onSuccess = {
+                                onSuccess = { task ->
                                     isLoading = false
                                     vm.endRecognition()
-                                    onSubmitted(date)
+                                    onSubmitted(date, task.id)
                                 },
                                 onFailure = { e ->
                                     isLoading = false
@@ -452,7 +452,7 @@ fun VoiceRecordScreen(
                     }
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(s("提交后回首页，识别中可点占位行查看，完成后确认再保存"), fontSize = 11.sp, color = TextSecondary)
+                Text(s("开始识别后先在本页等待，可先离开后台继续，完成后确认再保存"), fontSize = 11.sp, color = TextSecondary)
             }
 
             Spacer(Modifier.height(12.dp))

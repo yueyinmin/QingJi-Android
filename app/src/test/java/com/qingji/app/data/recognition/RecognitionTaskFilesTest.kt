@@ -58,7 +58,7 @@ class RecognitionTaskFilesTest {
     fun imageSubmitCreatesTaskAndPlaceholderWiringExists() {
         val imageScreen = source("ui/screen/record/ImageRecordScreen.kt")
         assertTrue(imageScreen.contains("submitImageTask"))
-        assertTrue(imageScreen.contains("onSubmitted(date)"))
+        assertTrue(imageScreen.contains("onSubmitted(date, task.id)"))
         assertFalse(
             "图片页不应再消费内存 BackgroundRecognition 结果",
             imageScreen.contains("BackgroundRecognition.consume")
@@ -85,7 +85,7 @@ class RecognitionTaskFilesTest {
         val textScreen = source("ui/screen/record/TextAiScreen.kt")
         val voiceScreen = source("ui/screen/record/VoiceRecordScreen.kt")
         assertTrue(textScreen.contains("submitTextTask"))
-        assertTrue(textScreen.contains("onSubmitted(date)"))
+        assertTrue(textScreen.contains("onSubmitted(date, task.id)"))
         assertFalse(textScreen.contains("BackgroundRecognition.consume"))
         assertTrue(voiceScreen.contains("submitTextTask"))
         assertTrue(voiceScreen.contains("\"VOICE\""))

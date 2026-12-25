@@ -104,8 +104,8 @@ fun ImageRecordScreen(
     onFallback: () -> Unit,
     onOpenAiConfig: () -> Unit,
     onBarcode: (String, String, java.time.LocalDate) -> Unit = { _, _, _ -> },
-    /** 阶段 1：提交建任务后回首页（带任务日期），占位行在首页显示识别中。 */
-    onSubmitted: (java.time.LocalDate) -> Unit = { _ -> },
+    /** 阶段 1：提交建任务后进识别等待页停留（带任务日期+id），想退出再点离开后台继续。 */
+    onSubmitted: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     vm: ImageRecordViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -243,10 +243,10 @@ fun ImageRecordScreen(
                 reSplit = reSplit,
                 requestId = requestId
             ).fold(
-                onSuccess = {
+                onSuccess = { task ->
                     isLoading = false
                     vm.endRecognition()
-                    onSubmitted(date)
+                    onSubmitted(date, task.id)
                 },
                 onFailure = { e ->
                     isLoading = false
@@ -407,7 +407,7 @@ fun ImageRecordScreen(
                 )
 
                 Spacer(Modifier.height(6.dp))
-                Text(s("提交后回首页，识别中占位会显示在对应餐次"), fontSize = 11.sp, color = TextSecondary)
+                Text(s("开始识别后先在本页等待，可先离开后台继续，完成后确认再保存"), fontSize = 11.sp, color = TextSecondary)
             }
 
             if (errorText.isNotBlank()) {

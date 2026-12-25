@@ -144,7 +144,7 @@ class HomeMealCardUiTest {
         // 共用件内三形态同槽同中心：外槽 sizeDp，贴纸/方图同为 contentDp
         // 边长（方图白描边圆角贴纸化），无图 emoji 同槽占位
         val thumb = sourceOf("app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt")
-        assertTrue(thumb.contains("modifier = Modifier.size(sizeDp.dp)"))
+        assertTrue(thumb.contains("modifier = modifier.size(sizeDp.dp)"))
         assertTrue(thumb.contains("modifier = Modifier.size(contentDp.dp)"))
         assertTrue(thumb.contains("StickerOutlineImage") || thumb.contains(".border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)"))
         assertTrue(thumb.contains("FoodStandardStickerImage"))

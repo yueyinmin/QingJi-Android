@@ -96,7 +96,7 @@ internal class GravityPileWorld(
             if (dropIn) {
                 // 从堆顶掉入：x 按黄金角散开整宽（相邻序号不挨着），
                 // 生成点贴顶墙内侧；分批释放见 step()，同帧不重叠生成。
-                val spreadX = r + (w - 2 * r) * ((index * 0.618) % 1.0)
+                val spreadX = r + (w - 2 * r) * ((index * 0.618 + 0.5) % 1.0)
                 body.translate(spreadX, h - r * 0.9)
             } else {
                 body.translate(

@@ -358,10 +358,13 @@ fun QingJiAppRoot(
     // 这里创建后传给页面，StateFlow 保留最后一次的值，切回来第一帧就是真数据。
     // VM 全是 WhileSubscribed(5_000) 且没有 init 副作用，常驻是安全的。
     val homeVm: HomeViewModel = viewModel()
-    // 识别任务提交后回首页并切到任务日期（图片/文字/语音同一口径）
-    val onRecognitionSubmitted: (java.time.LocalDate) -> Unit = { date ->
+    // 开始识别先在识别页等待（2026-12-26 mulin 定）：提交后直接进识别任务页
+    // 等待形态停留，不直接退出回首页；想退出时点「先离开」/返回回首页，
+    // 任务后台继续、完成通知、首页占位行待确认。记录页从栈里清掉，
+    // 等待页返回直达首页不回记录页。图片/文字/语音同一口径。
+    val onRecognitionSubmitted: (java.time.LocalDate, String) -> Unit = { date, taskId ->
         homeVm.selectDate(date)
-        navController.navigate(QingJiTab.Home.route) {
+        navController.navigate(QingJiRoutes.recognitionTask(taskId)) {
             popUpTo(QingJiTab.Home.route) { inclusive = false }
             launchSingleTop = true
         }

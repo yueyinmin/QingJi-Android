@@ -5,6 +5,9 @@ import com.qingji.app.util.logFailure
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.AiItemSnapshot
 import com.qingji.app.domain.AiSaveGate
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +27,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,6 +54,7 @@ import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.domain.PortionRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.FoodStandardStickerImage
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceInput
@@ -723,6 +735,34 @@ fun EditableFoodList(
     val verdict = items.verdict()
 
     items.forEachIndexed { index, item ->
+        // 识别完贴纸落位（2026-12-26 mulin 定）：候选卡按条错峰从上方
+        // 落下、spring 弹一下落稳；key 绑 clientId，编辑/重组不重播，
+        // 重新识别换新候选才再落一次。关页面切换动画直接落位。
+        key(item.clientId) {
+        val landingEnabled =
+            com.qingji.app.ui.LocalAppSettings.current.pageTransition
+        val landing = remember(item.clientId) {
+            Animatable(if (landingEnabled) 0f else 1f)
+        }
+        LaunchedEffect(item.clientId) {
+            if (landingEnabled && landing.value < 1f) {
+                kotlinx.coroutines.delay((index * 90L).coerceAtMost(450L))
+                landing.animateTo(
+                    1f,
+                    spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessLow)
+                )
+            }
+        }
+        val landingDensity = LocalDensity.current
+        val landingDropPx = with(landingDensity) { 44.dp.toPx() }
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val p = landing.value
+                translationY = (1f - p) * -landingDropPx
+                rotationZ = (1f - p) * if (index % 2 == 0) -1.6f else 1.6f
+                alpha = (p * 2.4f).coerceIn(0f, 1f)
+            }
+        ) {
         EditableFoodRow(
             item = item,
             issue = verdict.issues.firstOrNull { it.index == index }?.reason,
@@ -738,6 +778,8 @@ fun EditableFoodList(
             onRestoreAiPortion = { onUpdate(index, item.restoreAiPortion().markFieldEdited("grams")) },
             onDelete = { onDelete(index) }
         )
+        }
+        }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -787,6 +829,24 @@ private fun EditableFoodRow(
             modifier = if (enabled) Modifier else Modifier.alpha(0.45f)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // 纸面感贴纸：标准化类别贴纸贴在白纸背卡上、微倾带投影，
+                // 与等待页/详情贴纸同一语言；候选还没生成实拍抠图，
+                // 先用类别贴纸，确认保存后详情换实拍贴纸。
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .rotate(if (item.name.hashCode() % 2 == 0) -3f else 3f)
+                        .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
+                        .background(Color.White, RoundedCornerShape(12.dp))
+                        .padding(5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FoodStandardStickerImage(
+                        name = item.name,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = item.name.ifBlank { s("未命名食物") },
                     fontSize = 17.sp,

@@ -1,6 +1,9 @@
 package com.qingji.app.ui.screen.record
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -45,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -158,6 +162,20 @@ fun RecognitionWaitingView(
         label = "waitingBreatheScale"
     )
 
+    // 贴纸落位（2026-12-26 mulin 定）：抠图好了不是直接浮现，
+    // 从上方带着纸面感落下来、spring 弹一下落稳，像贴到纸上。
+    val landing = remember(task.id) { Animatable(0f) }
+    LaunchedEffect(stickerFile?.absolutePath) {
+        if (stickerFile != null && landing.value < 1f) {
+            landing.animateTo(
+                1f,
+                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)
+            )
+        }
+    }
+    val density = LocalDensity.current
+    val landingDropPx = with(density) { 130.dp.toPx() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -216,26 +234,37 @@ fun RecognitionWaitingView(
             ) {
                 val sticker = stickerFile
                 if (sticker != null) {
+                    // 纸面感：白纸背卡 + 投影 + 微倾，贴纸贴在纸上；
+                    // 落位动画驱动整张纸（位移/倾角/缩放/淡入），落稳后只剩呼吸。
                     Box(
                         modifier = Modifier
                             .size(248.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .graphicsLayer {
+                                val p = landing.value
+                                translationY = (1f - p) * -landingDropPx
+                                rotationZ = -2f + (1f - p) * -6f
+                                val landScale = 1.12f - 0.12f * p
+                                scaleX = landScale * breatheScale
+                                scaleY = landScale * breatheScale
+                                alpha = (p * 2.4f).coerceIn(0f, 1f)
+                                shadowElevation = 18.dp.toPx()
+                                shape = RoundedCornerShape(28.dp)
+                                clip = false
+                            }
+                            .background(OverlayChipWhite, RoundedCornerShape(28.dp))
+                            .padding(14.dp)
                     ) {
                         AsyncImage(
                             model = sticker,
                             contentDescription = s("食物贴纸"),
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = breatheScale
-                                    scaleY = breatheScale
-                                }
+                            modifier = Modifier.fillMaxSize()
                         )
                         // 一道光扫过贴纸（只动绘制层，不重组整页）。
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .clip(RoundedCornerShape(20.dp))
                                 .graphicsLayer {
                                     translationX = (sweepProgress - 0.5f) * size.width
                                 }

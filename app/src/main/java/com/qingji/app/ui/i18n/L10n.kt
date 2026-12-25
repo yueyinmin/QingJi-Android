@@ -77,6 +77,7 @@ private val EN: Map<String, String> = mapOf(
     "已等待" to "Waited",
     "可以先去忙，好了通知你" to "Feel free to leave, we will notify you",
     "先离开，后台继续识别" to "Leave, keep recognizing in background",
+    "开始识别后先在本页等待，可先离开后台继续，完成后确认再保存" to "Wait here while recognizing; leave anytime to continue in background, confirm before saving",
     "食物贴纸" to "Food sticker",
     // ---------- 自定义人物裁切/备份（v1.5.6 B3） ----------
     "裁切人物图片" to "Crop character image",
