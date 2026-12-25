@@ -44,7 +44,11 @@ class QuickActionColumnTest {
     fun `不再折叠 记一笔全部可选含AI管家`() {
         assertFalse(fab.contains("MoreHoriz"))
         assertFalse(fab.contains("ExpandLess"))
-        assertFalse(fab.contains("var expanded"))
+        // v1.5.7 B 版侧边小窗：expanded 是小窗开合态（贴边把手），
+        // 不是旧「⋯」折叠列；开合走官方 anchoredDraggable 吸附
+        assertTrue(fab.contains("AnchoredDraggableState<QuickWindowState>"))
+        assertTrue(fab.contains(".anchoredDraggable(windowState, Orientation.Horizontal)"))
+        assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         // 候选 13 项 = 记一笔全部记录，列表驱动逐颗画
         assertEquals(13, fab.split("QuickActionItem(QuickActionIds.").size - 1)
         assertTrue(fab.contains("Icons.Outlined.SmartToy"))
@@ -55,15 +59,13 @@ class QuickActionColumnTest {
 
     @Test
     fun `滚动变淡不消失 图标放大`() {
-        assertTrue(fab.contains("targetValue = if (scrolling) 0.35f else 1f"))
-        assertTrue(fab.contains("graphicsLayer { alpha = columnAlpha }"))
-        // 常规 56/28、小屏 50/24、首页主角区紧凑 44/22（热区下限）
-        assertTrue(fab.contains("compact -> 44.dp"))
-        assertTrue(fab.contains("narrow -> 50.dp"))
-        assertTrue(fab.contains("else -> 56.dp"))
-        assertTrue(fab.contains("compact -> 22.dp"))
-        assertTrue(fab.contains("narrow -> 24.dp"))
-        assertTrue(fab.contains("else -> 28.dp"))
+        // v1.5.7 B 版：收起态把手滚动淡到 35%，展开态不淡；
+        // 面板 2 列网格，宽约屏宽 42% 夹 150–184dp，高封顶屏高 62%
+        assertTrue(fab.contains("targetValue = if (scrolling && !expanded) 0.35f else 1f"))
+        assertTrue(fab.contains("(maxWidth.value * 0.42f).coerceIn(150f, 184f)"))
+        assertTrue(fab.contains("(maxHeight.value * 0.62f)"))
+        // 位置/展开态记忆落 DataStore
+        assertTrue(fab.contains("SettingsStore.setFloatingQuickWindow"))
     }
 
     @Test

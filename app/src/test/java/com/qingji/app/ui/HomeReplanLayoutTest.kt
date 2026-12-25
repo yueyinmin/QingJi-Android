@@ -60,10 +60,12 @@ class HomeReplanLayoutTest {
 
     @Test
     fun `悬浮列右下原位与其它页一致`() {
+        // v1.5.7 B 版：快捷列改侧边小窗（默认右侧贴边、可长按拖动换边），
+        // 不再是右下固定列；三页共用同一组件、底栏不动
         assertFalse(home.contains("compact = true"))
         assertFalse(home.contains("maxColumnHeightDp = 176"))
-        assertTrue(home.contains(".align(Alignment.BottomEnd)"))
-        assertTrue(home.contains(".padding(end = 16.dp, bottom = 20.dp)"))
+        assertTrue(home.contains("QuickActionColumn("))
+        assertTrue(home.contains("Modifier.fillMaxSize()"))
     }
 
     @Test

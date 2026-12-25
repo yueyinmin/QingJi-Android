@@ -53,16 +53,19 @@ class HomeMealCardUiTest {
 
     @Test
     fun `V2 首页父级持有唯一展开状态并跨餐次下发`() {
+        // v1.5.7 首页改时间轴流水：四餐 MealCard 不再在首页渲染，
+        // 左滑删除的唯一展开状态随之退役；点行进餐详情编辑/删除。
+        // MealCard 组件本身保留（日详情等处仍用），受控展开接线不变。
         val home = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt")
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        // 父级持有全局唯一 id
-        assertTrue(home.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
-        // 下传给四餐 MealCard
-        assertTrue(home.contains("expandedFoodLogId = expandedFoodLogId"))
-        assertTrue(home.contains("onExpandedFoodLogIdChange = { expandedFoodLogId = it }"))
-        // 日期切换清空
-        assertTrue(home.contains("LaunchedEffect(state.date)"))
-        // MealCard 接收并下传给每条食物（受控模式）
+        val timeline = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/home/HomeFoodTimeline.kt"
+        )
+        assertTrue(home.contains("HomeFoodTimeline("))
+        assertTrue(timeline.contains("onOpenMealDetail"))
+        // 记录仍记餐次：空态四餐添加胶囊走 MealRules.ALL
+        assertTrue(timeline.contains("MealRules.ALL.forEach"))
+        // MealCard 受控展开接线保留
         assertTrue(cards.contains("expandedFoodLogId: Long? = null"))
         assertTrue(cards.contains("isRevealed = expandedFoodLogId == log.id"))
         assertTrue(cards.contains("onExpandedFoodLogIdChange(if (reveal) log.id else null)"))

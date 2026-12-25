@@ -62,7 +62,7 @@ class WeeklyBackupWorker(
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         val enabled = runCatching {
-            SettingsStore(ctx).settings.first().weeklyAutoBackup
+            SettingsStore.observe(ctx).first().weeklyAutoBackup
         }.getOrDefault(true)
         if (!enabled) return Result.success()
         return try {

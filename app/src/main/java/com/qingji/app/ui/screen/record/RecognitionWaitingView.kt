@@ -67,6 +67,12 @@ import java.io.File
 import kotlinx.coroutines.delay
 
 /**
+ * 等待页胶囊/按钮压在强模糊原图上，深浅主题都用固定浅色保证可读
+ * （与相机页同类覆盖层口径），不是页面容器白底。
+ */
+private val OverlayChipWhite = Color(0xFFFFFFFF)
+
+/**
  * 等待阶段文案（中文原文为键，展示时走 s()）。
  * 排队是真实状态；运行中按已等待时长映射阶段，不编假进度百分比：
  * 模型一次请求返回前没有中间事件，阶段只是让用户知道还在推进。

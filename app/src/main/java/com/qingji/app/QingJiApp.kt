@@ -58,8 +58,8 @@ class QingJiApp : Application() {
 
                 // v1.5.7 每周自动备份：启动时按开关确保周期任务在（KEEP 不重置计时）。
                 runCatching {
-                    val enabled = com.qingji.app.data.prefs.SettingsStore(this@QingJiApp)
-                        .settings.first().weeklyAutoBackup
+                    val enabled = com.qingji.app.data.prefs.SettingsStore
+                        .observe(this@QingJiApp).first().weeklyAutoBackup
                     com.qingji.app.data.backup.WeeklyBackupScheduler
                         .ensureScheduled(this@QingJiApp, enabled)
                 }

@@ -95,7 +95,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     /** v1.5.7 每周自动备份开关（默认开）。 */
     val weeklyAutoBackup: StateFlow<Boolean> =
-        com.qingji.app.data.prefs.SettingsStore(context).settings
+        com.qingji.app.data.prefs.SettingsStore.observe(context)
             .let { flow ->
                 val state = MutableStateFlow(true)
                 viewModelScope.launch {
@@ -106,7 +106,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setWeeklyAutoBackup(enabled: Boolean) {
         viewModelScope.launch {
-            com.qingji.app.data.prefs.SettingsStore(context)
+            com.qingji.app.data.prefs.SettingsStore
                 .setWeeklyAutoBackup(context, enabled)
             com.qingji.app.data.backup.WeeklyBackupScheduler
                 .ensureScheduled(context, enabled)

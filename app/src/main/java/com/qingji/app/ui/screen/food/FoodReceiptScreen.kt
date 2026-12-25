@@ -62,9 +62,9 @@ internal fun foodAttributeOf(name: String): FoodAttribute {
     return when {
         has("奶茶", "咖啡", "可乐", "果汁", "豆浆", "汽水", "拿铁", "茶", "饮", "cola", "coffee", "juice", "latte", "tea") &&
             !has("茶叶蛋") -> FoodAttribute.DRINK
-        has("蛋糕", "巧克力", "冰淇淋", "饼干", "糖", "甜", "布丁", "cake", "chocolate", "cookie", "candy") ->
+        has("蛋糕", "蛋挞", "巧克力", "冰淇淋", "饼干", "糖", "甜", "布丁", "cake", "chocolate", "cookie", "candy") ->
             FoodAttribute.DESSERT
-        has("鸡蛋", "鸭蛋", "牛奶", "酸奶", "芝士", "奶酪", "egg", "milk", "yogurt", "cheese") ->
+        has("蛋", "牛奶", "酸奶", "芝士", "奶酪", "egg", "milk", "yogurt", "cheese") ->
             FoodAttribute.EGG_DAIRY
         has("鸡", "鸭", "鱼", "虾", "牛肉", "羊肉", "猪肉", "排骨", "肉", "蟹", "chicken", "beef", "pork", "fish", "shrimp") ->
             FoodAttribute.MEAT

@@ -60,7 +60,9 @@ class HomeDualModeTest {
     @Test
     fun `日历与日期状态管理原样保留`() {
         assertTrue(home.contains("DateStrip(state = state, onSelect = vm::selectDate)"))
-        assertTrue(home.contains("showDatePicker = true"))
+        // v1.5.7：点日期进饮食月历照片墙，不再开下拉月历弹窗
+        assertTrue(home.contains(".pressable { onOpenFoodCalendar() }"))
+        assertFalse(home.contains("showDatePicker = true"))
         assertTrue(home.contains("vm.backToToday()"))
         // 日历不在任何模式分支里
         val dateIndex = home.indexOf("DateStrip(state = state")
@@ -103,9 +105,9 @@ class HomeDualModeTest {
     @Test
     fun `模式只控制次要组件显示 核心记录入口不受影响`() {
         assertTrue(home.contains("if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL)"))
-        // 四餐、AI 管家、悬浮按钮都在模式分支之外
+        // v1.5.7 时间轴流水、AI 管家、悬浮按钮都在模式分支之外
         val modeIndex = home.indexOf("if (displayMode ==")
-        assertTrue(home.indexOf("MealRules.ALL.forEachIndexed") < modeIndex)
+        assertTrue(home.indexOf("HomeFoodTimeline(") in 1 until modeIndex)
         assertTrue(home.indexOf("settings.showAiAnalysis") < modeIndex)
         assertTrue(home.indexOf("QuickActionColumn(") > modeIndex) // 悬浮按钮在分支之后，仍无条件渲染
         // 收纳的组件只在 FULL 分支内
