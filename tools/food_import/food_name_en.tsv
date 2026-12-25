@@ -1,5 +1,5 @@
 # food_id	name	name_en	source_id
-# 轻记标准食物库英文名（Room v6 name_en）：1281 条全量。OmniFood8K 166 条沿用数据集已有英文名，
+# 轻记标准食物库英文名（Room v6 name_en）：1249 条全量（2026-12-26 去重后）。OmniFood8K 166 条沿用数据集已有英文名，
 # 其余逐条翻译；品牌/地方菜用通行英文名或音译（Zinger burger、Big Mac、Mapo tofu、Roujiamo 等）。
 # 重建资产库：python3 tools/food_import/apply_food_name_en.py --db <food_catalog.db> --schema <6.json>
 100001	米饭（熟）	Cooked rice	CNFCT-APPROX
@@ -674,7 +674,6 @@
 100670	清炒空心菜	Stir-fried water spinach	OmniFood8K
 100671	荷包蛋	Fried egg	OmniFood8K
 100672	蛋炒饭	Egg fried rice	OmniFood8K
-100673	凉拌黄瓜	Cold cucumber salad	OmniFood8K
 100674	紫菜蛋花汤	Laver and egg drop soup	OmniFood8K
 100675	豌豆炒玉米	Stir-fried peas with corn	OmniFood8K
 100676	清炒玉米粒	Stir-fried corn kernels	OmniFood8K
@@ -745,7 +744,6 @@
 100741	清炒菠菜	Stir-fried spinach	OmniFood8K
 100742	折耳根炒肉	Stir-fried fish mint with meat	OmniFood8K
 100743	红椒炒鸡胸肉	Stir-fried red pepper with chicken breast	OmniFood8K
-100744	皮蛋	Century egg	OmniFood8K
 100745	清炒平菇	Stir-fried oyster mushroom	OmniFood8K
 100746	清炒白萝卜	Stir-fried white radish	OmniFood8K
 100747	西兰花炒火腿肠	Stir-fried broccoli with sausage	OmniFood8K
@@ -797,30 +795,16 @@
 100793	炒酥肉	Stir-fried crispy pork	OmniFood8K
 100794	香煎鸡翅尖	Pan-fried chicken wing tips	OmniFood8K
 100795	红烧鱼	Braised fish	OmniFood8K
-100796	李子	Plum	OmniFood8K
 100797	毛桃	Peach	OmniFood8K
 100798	红李子	Red plum	OmniFood8K
-100799	苹果	Apple	OmniFood8K
 100800	梨子	Pear	OmniFood8K
-100801	香蕉	Banana	OmniFood8K
-100802	火龙果	Dragon fruit	OmniFood8K
 100803	贵妃芒	Mango	OmniFood8K
-100804	无花果	Fig	OmniFood8K
-100805	西瓜	Watermelon	OmniFood8K
-100806	猕猴桃	Kiwifruit	OmniFood8K
 100807	百香果	Passion fruit	OmniFood8K
 100808	枣	Jujube	OmniFood8K
 100809	小芒果	Small mango	OmniFood8K
-100810	油桃	Nectarine	OmniFood8K
-100811	葡萄	Grape	OmniFood8K
-100812	橘子	Mandarin	OmniFood8K
-100813	橙子	Orange	OmniFood8K
-100814	蓝莓	Blueberry	OmniFood8K
 100815	小番茄	Cherry tomato	OmniFood8K
-100816	山竹	Mangosteen	OmniFood8K
 100817	桂圆	Longan	OmniFood8K
 100818	紫提	Purple grape	OmniFood8K
-100819	荔枝	Lychee	OmniFood8K
 100820	米饭	Cooked rice	OmniFood8K
 200001	Q 弹虾滑馄饨	Springy shrimp paste wontons	laoxiangji
 200002	五彩鸡丝拌面	Colorful shredded chicken noodles	laoxiangji
@@ -828,16 +812,14 @@
 200004	大排面	Pork chop noodles	laoxiangji
 200005	大盘肥肠鸡手工面	Big plate pork intestine and chicken hand-made noodles	laoxiangji
 200006	姬松茸菌子鸡汤面	Matsutake mushroom chicken soup noodles	laoxiangji
-200007	杂粮饭	Mixed grain rice	laoxiangji
 200008	泡椒鸡杂面	Chicken giblet noodles with pickled chili	laoxiangji
 200009	浓香整块鸡汤面	Rich whole chicken soup noodles	laoxiangji
 200010	炸鸡腿时蔬面	Fried chicken drumstick and seasonal vegetable noodles	laoxiangji
 200011	特色鸡汤馄饨	Signature chicken soup wontons	laoxiangji
-200012	番茄鸡蛋面	Tomato and egg noodles	laoxiangji
 200013	砂锅荠菜鲜肉馄饨	Clay pot shepherd's purse and pork wontons	laoxiangji
 200014	笋子鸡丁盖饭（包菜版）	Bamboo shoot and diced chicken rice (cabbage)	laoxiangji
 200015	笋子鸡丁盖饭（菜苔版）	Bamboo shoot and diced chicken rice (caitai)	laoxiangji
-200016	米饭	Rice	laoxiangji
+200016	老乡鸡·米饭	Laoxiangji · Rice	laoxiangji
 200017	素面	Plain noodles	laoxiangji
 200018	紫薯杂粮饭	Purple sweet potato mixed grain rice	laoxiangji
 200019	红米糙米红薯饭	Red rice, brown rice and sweet potato rice	laoxiangji
@@ -845,7 +827,7 @@
 200021	老鸡扬米面	Old chicken rice noodles	laoxiangji
 200022	肥西老母鸡汤面	Feixi old hen soup noodles	laoxiangji
 200023	西红柿炒鸡蛋盖饭	Scrambled eggs with tomato rice	laoxiangji
-200024	阳春面	Yangchun noodles	laoxiangji
+200024	老乡鸡·阳春面	Laoxiangji · Yangchun noodles	laoxiangji
 200025	雪菜肉丝面	Pickled greens and shredded pork noodles	laoxiangji
 200026	香菇鸡汤面	Shiitake chicken soup noodles	laoxiangji
 200027	香辣牛肉面	Spicy beef noodles	laoxiangji
@@ -855,15 +837,14 @@
 200031	鱼香肉丝盖饭（菜苔版）	Yuxiang shredded pork rice (caitai)	laoxiangji
 200032	鸡杂手擀面	Chicken giblet hand-rolled noodles	laoxiangji
 200033	凉拌莴笋丝	Cold shredded lettuce stem salad	laoxiangji
-200034	口水鸡	Mouth-watering chicken	laoxiangji
 200035	柠檬凤爪	Lemon chicken feet	laoxiangji
 200036	西芹花生米	Celery with peanuts	laoxiangji
 200037	卤大排	Braised pork chop	laoxiangji
 200038	卤方干	Braised dried tofu	laoxiangji
 200039	卤翅根	Braised chicken drumettes	laoxiangji
 200040	卤肉肠	Braised meat sausage	laoxiangji
-200041	卤鸡爪	Braised chicken feet	laoxiangji
-200042	卤鸡腿	Braised chicken drumstick	laoxiangji
+200041	老乡鸡·卤鸡爪	Laoxiangji · Braised chicken feet	laoxiangji
+200042	老乡鸡·卤鸡腿	Laoxiangji · Braised chicken drumstick	laoxiangji
 200043	咸蛋黄狮子头（卤制版）	Salted egg yolk lion's head meatball (braised)	laoxiangji
 200044	嗨嗨桶（红油串串）	Hi bucket skewers in chili oil	laoxiangji
 200045	把子肉	Bazi pork	laoxiangji
@@ -874,27 +855,25 @@
 200050	小米南瓜粥	Millet pumpkin congee	laoxiangji
 200051	手工春卷	Handmade spring rolls	laoxiangji
 200052	手工烧麦	Handmade shaomai	laoxiangji
-200053	水煮蛋	Boiled egg	laoxiangji
+200053	老乡鸡·水煮蛋	Laoxiangji · Boiled egg	laoxiangji
 200054	牛肉盒	Beef pocket	laoxiangji
 200055	现炸大油条	Freshly fried youtiao	laoxiangji
 200056	现熬豆粥	Freshly cooked bean congee	laoxiangji
 200057	白米粥	White rice congee	laoxiangji
-200058	皮蛋瘦肉粥	Century egg and lean pork congee	laoxiangji
+200058	老乡鸡·皮蛋瘦肉粥	Laoxiangji · Century egg and lean pork congee	laoxiangji
 200059	粢饭糕	Cifangao rice cake	laoxiangji
 200060	糍糕	Cigao rice cake	laoxiangji
 200061	糯米杂谷饭团（奥尔良鸡肉馅）	Sticky mixed grain rice ball (New Orleans chicken)	laoxiangji
 200062	老面小笼包	Old-dough xiaolongbao	laoxiangji
 200063	老面馒头	Old-dough steamed bun	laoxiangji
-200064	花卷	Steamed twisted roll	laoxiangji
-200065	茶叶蛋	Tea egg	laoxiangji
+200064	老乡鸡·花卷	Laoxiangji · Steamed twisted roll	laoxiangji
+200065	老乡鸡·茶叶蛋	Laoxiangji · Tea egg	laoxiangji
 200066	荠菜鲜肉蒸饺	Steamed shepherd's purse and pork dumplings	laoxiangji
 200067	葱香酱肉包	Scallion soy pork bun	laoxiangji
 200068	蔬菜鸡蛋卷饼	Vegetable egg wrap	laoxiangji
 200069	蛋饼	Egg pancake	laoxiangji
 200070	赤豆糊元宵	Red bean paste yuanxiao	laoxiangji
 200071	酥皮萝卜丝馅饼	Crispy shredded radish pie	laoxiangji
-200072	饭团	Rice ball	laoxiangji
-200073	馒头	Steamed bun	laoxiangji
 200074	香脆土豆丝饼	Crispy shredded potato pancake	laoxiangji
 200075	香脆春卷	Crispy spring rolls	laoxiangji
 200076	香菇猪肉烧麦	Shiitake pork shaomai	laoxiangji
@@ -912,13 +891,11 @@
 200088	金牌老母鸡汤	Gold medal old hen soup	laoxiangji
 200089	什锦蛋炒饭	Mixed egg fried rice	laoxiangji
 200090	农家小炒肉（玉耳版本）	Farmhouse stir-fried pork (jade ear mushroom)	laoxiangji
-200091	农家小炒肉（玉耳版本）	Farmhouse stir-fried pork (jade ear mushroom)	laoxiangji
 200092	农家小炒肉（鸡蛋干版本）	Farmhouse stir-fried pork (egg tofu)	laoxiangji
-200093	农家小炒肉（鸡蛋干版本）	Farmhouse stir-fried pork (egg tofu)	laoxiangji
 200094	剁椒木耳炒鸡蛋	Scrambled eggs with chopped chili and wood ear mushrooms	laoxiangji
 200095	包菜炒鸡蛋	Cabbage scrambled eggs	laoxiangji
 200096	外婆菜炒鸡蛋	Preserved vegetables scrambled eggs	laoxiangji
-200097	宫保鸡丁	Kung pao chicken	laoxiangji
+200097	老乡鸡·宫保鸡丁	Laoxiangji · Kung pao chicken	laoxiangji
 200098	家常土豆片	Home-style potato slices	laoxiangji
 200099	家常小炒	Home-style stir-fry	laoxiangji
 200100	小炒河虾	Stir-fried river shrimp	laoxiangji
@@ -933,25 +910,22 @@
 200109	油渣大白菜	Napa cabbage with pork cracklings	laoxiangji
 200110	清炒春菜	Stir-fried spring greens	laoxiangji
 200111	清炒毛白菜	Stir-fried baby bok choy	laoxiangji
-200112	清炒油麦菜	Stir-fried Indian lettuce	laoxiangji
 200113	清炒莴笋片	Stir-fried lettuce stem slices	laoxiangji
 200114	清炒菜心	Stir-fried choy sum	laoxiangji
-200115	清炒西兰花	Stir-fried broccoli	laoxiangji
 200116	清炒青菜	Stir-fried greens	laoxiangji
 200117	爆炒牛肉	Stir-fried beef	laoxiangji
 200118	生炒上海青	Stir-fried Shanghai bok choy	laoxiangji
 200119	笋子烧肉	Bamboo shoots braised with pork	laoxiangji
 200120	笋子鸡丁盖饭	Bamboo shoot and diced chicken rice	laoxiangji
-200121	糖醋排骨	Sweet and sour pork ribs	laoxiangji
-200122	红烧茄子	Braised eggplant	laoxiangji
+200121	老乡鸡·糖醋排骨	Laoxiangji · Sweet and sour pork ribs	laoxiangji
+200122	老乡鸡·红烧茄子	Laoxiangji · Braised eggplant	laoxiangji
 200123	经典毛豆烧鸡	Classic edamame braised chicken	laoxiangji
 200124	肥肠鸡	Pork intestine chicken	laoxiangji
 200125	胡萝卜炒木耳	Carrot with wood ear mushrooms	laoxiangji
-200126	胡萝卜炒肉丝	Carrot with shredded pork	laoxiangji
 200127	胡萝卜炒肉片	Carrot with pork slices	laoxiangji
 200128	胡萝卜炒鸡蛋	Carrot scrambled eggs	laoxiangji
 200129	芋儿鸡	Taro chicken	laoxiangji
-200130	芹菜炒香干	Celery with dried tofu	laoxiangji
+200130	老乡鸡·芹菜炒香干	Laoxiangji · Celery with dried tofu	laoxiangji
 200131	芹菜香干炒肉丝	Celery and dried tofu with shredded pork	laoxiangji
 200132	莴笋丝炒鸡蛋	Shredded lettuce stem scrambled eggs	laoxiangji
 200133	菠萝咕咾肉	Sweet and sour pork with pineapple	laoxiangji
@@ -964,37 +938,33 @@
 200140	蚕豆炒虾仁	Broad beans with shrimp	laoxiangji
 200141	蚕豆炒鸡蛋	Broad beans scrambled eggs	laoxiangji
 200142	西兰花炒鸡胸肉	Broccoli with chicken breast	laoxiangji
-200143	西红柿炒鸡蛋	Scrambled eggs with tomato	laoxiangji
+200143	老乡鸡·西红柿炒鸡蛋	Laoxiangji · Scrambled eggs with tomato	laoxiangji
 200144	西芹炒虾仁	Celery with shrimp	laoxiangji
 200145	豆皮毛白菜	Tofu skin with baby bok choy	laoxiangji
 200146	贵州风味辣子鸡	Guizhou-style spicy chicken	laoxiangji
 200147	酸辣包菜	Hot and sour cabbage	laoxiangji
-200148	酸辣土豆丝	Hot and sour shredded potato	laoxiangji
+200148	老乡鸡·酸辣土豆丝	Laoxiangji · Hot and sour shredded potato	laoxiangji
 200149	酸辣大白菜	Hot and sour napa cabbage	laoxiangji
 200150	酸辣海带丝	Hot and sour kelp	laoxiangji
 200151	青椒毛豆米	Green pepper with shelled edamame	laoxiangji
 200152	青椒炒豆芽	Green pepper with bean sprouts	laoxiangji
-200153	青椒炒鸡蛋	Scrambled eggs with green pepper	laoxiangji
+200153	老乡鸡·青椒炒鸡蛋	Laoxiangji · Scrambled eggs with green pepper	laoxiangji
 200154	香椿炒鸡蛋	Toon sprouts scrambled eggs	laoxiangji
-200155	香菇青菜	Shiitake mushrooms with greens	laoxiangji
-200156	鱼香肉丝	Yuxiang shredded pork	laoxiangji
-200157	鱼香肉丝盖饭	Yuxiang shredded pork rice	laoxiangji
+200156	老乡鸡·鱼香肉丝	Laoxiangji · Yuxiang shredded pork	laoxiangji
 200158	鹌鹑蛋红烧肉	Braised pork with quail eggs	laoxiangji
 200159	黄瓜炒红肠	Cucumber with red sausage	laoxiangji
 200160	土豆牛腩	Potato beef brisket	laoxiangji
-200161	小鸡炖蘑菇	Chicken stewed with mushrooms	laoxiangji
+200161	老乡鸡·小鸡炖蘑菇	Laoxiangji · Chicken stewed with mushrooms	laoxiangji
 200162	金秋板栗烧鸡	Autumn chestnut braised chicken	laoxiangji
 200163	梅干菜凤爪翅	Chicken feet and wings with preserved mustard greens	laoxiangji
 200164	甜辣辣年糕烧鸡	Sweet spicy rice cake braised chicken	laoxiangji
 200165	白菜炖豆腐	Cabbage stewed with tofu	laoxiangji
-200166	红烧冬瓜	Braised winter melon	laoxiangji
-200167	红烧鱼块	Braised fish chunks	laoxiangji
 200168	肉汁素鸡	Vegetarian chicken in meat sauce	laoxiangji
 200169	酸菜血旺豆腐	Pickled cabbage, blood curd and tofu	laoxiangji
 200170	银鱼浦鸡蛋	Silver fish steamed egg	laoxiangji
 200171	香辣鸡杂	Spicy chicken giblets	laoxiangji
 200172	鸡血汤	Chicken blood soup	laoxiangji
-200173	麻婆豆腐	Mapo tofu	laoxiangji
+200173	老乡鸡·麻婆豆腐	Laoxiangji · Mapo tofu	laoxiangji
 200174	傲椒风味翅尖	Spicy chicken wing tips	laoxiangji
 200175	嗨嗨桶（炸物桶）	Hi bucket fried snacks	laoxiangji
 200176	心形鸡排	Heart-shaped chicken cutlet	laoxiangji
@@ -1008,7 +978,7 @@
 200184	生炸大鸡腿	Fresh-fried large chicken drumstick	laoxiangji
 200185	糖糕（红糖馅）	Sugar cake (brown sugar filling)	laoxiangji
 200186	脆皮鸡翅	Crispy chicken wings	laoxiangji
-200187	薯条	French fries	laoxiangji
+200187	老乡鸡·薯条	Laoxiangji · French fries	laoxiangji
 200188	香脆薯饼	Crispy potato cake	laoxiangji
 200189	香芋地瓜丸	Taro sweet potato balls	laoxiangji
 200190	香酥鸡米花	Crispy popcorn chicken	laoxiangji
@@ -1056,21 +1026,19 @@
 200232	三色虾仁	Three-color shrimp	laoxiangji
 200233	农家蒸蛋	Farmhouse steamed egg	laoxiangji
 200234	凤爪蒸豆米	Steamed chicken feet with beans	laoxiangji
-200235	剁椒鱼头	Fish head with chopped chili	laoxiangji
+200235	老乡鸡·剁椒鱼头	Laoxiangji · Fish head with chopped chili	laoxiangji
 200236	剁椒鱼头（白鲢鱼头版）	Fish head with chopped chili (silver carp)	laoxiangji
 200237	剁椒鱼头（草鱼头版）	Fish head with chopped chili (grass carp)	laoxiangji
 200238	咸蛋黄狮子头（蒸制版）	Salted egg yolk lion's head meatball (steamed)	laoxiangji
 200239	奥尔良鸡翅	New Orleans chicken wings	laoxiangji
 200240	松糕	Steamed rice cake	laoxiangji
-200241	梅菜扣肉	Pork belly with preserved mustard greens	laoxiangji
+200241	老乡鸡·梅菜扣肉	Laoxiangji · Pork belly with preserved mustard greens	laoxiangji
 200242	活珠子/凤凰蛋	Balut	laoxiangji
 200243	珍珠糯米肉丸	Pearl sticky rice meatballs	laoxiangji
 200244	番茄菌菇肉丸	Tomato mushroom meatballs	laoxiangji
-200245	白切鸡	White cut chicken	laoxiangji
 200246	百叶包肉	Tofu skin wrapped pork	laoxiangji
 200247	秘汁卤肉饭	Secret sauce braised pork rice	laoxiangji
 200248	竹笋蒸鸡翅	Steamed chicken wings with bamboo shoots	laoxiangji
-200249	粉蒸肉	Steamed pork with rice flour	laoxiangji
 200250	粗粮盒	Coarse grain box	laoxiangji
 200251	肉饼蒸蛋	Steamed egg with minced pork	laoxiangji
 200252	肉饼蒸蛋（常规版）	Steamed egg with minced pork (regular)	laoxiangji
@@ -1081,8 +1049,8 @@
 200257	葱油鸡（白切鸡版）	Scallion oil chicken (white cut)	laoxiangji
 200258	葱油鸡（鸡排腿版）	Scallion oil chicken (chicken leg)	laoxiangji
 200259	蒜蓉娃娃菜	Garlic baby cabbage	laoxiangji
-200260	蒜蓉粉丝虾	Steamed shrimp with garlic vermicelli	laoxiangji
-200261	蒸南瓜	Steamed pumpkin	laoxiangji
+200260	老乡鸡·蒜蓉粉丝虾	Laoxiangji · Steamed shrimp with garlic vermicelli	laoxiangji
+200261	老乡鸡·蒸南瓜	Laoxiangji · Steamed pumpkin	laoxiangji
 200262	蒸嫩豆腐	Steamed tender tofu	laoxiangji
 200263	虾仁蒸鸡蛋	Steamed egg with shrimp	laoxiangji
 200264	蜜汁南瓜	Honey pumpkin	laoxiangji
@@ -1123,22 +1091,22 @@
 200299	银耳莲子炖梨	Tremella lotus seed stewed pear	laoxiangji
 200300	雪花纯生啤酒（罐装）	Snow Beer draft (canned)	laoxiangji
 200301	鸡笼香柠檬茶	Jilongxiang lemon tea	laoxiangji
-210001	香辣鸡腿堡	Zinger burger	kfc
+210001	肯德基·香辣鸡腿堡	KFC · Zinger burger	kfc
 210002	劲脆鸡腿堡	Crispy chicken burger	kfc
 210003	新奥尔良烤鸡腿堡	Orleans roasted chicken burger	kfc
-210004	田园脆鸡堡	Garden crispy chicken burger	kfc
+210004	肯德基·田园脆鸡堡	KFC · Garden crispy chicken burger	kfc
 210005	汁汁双层嫩牛堡	Juicy double beef burger	kfc
 210006	老北京鸡肉卷	Old Beijing chicken wrap	kfc
 210007	吮指原味鸡	Original recipe chicken	kfc
-210008	香辣鸡翅	Spicy chicken wings	kfc
+210008	肯德基·香辣鸡翅	KFC · Spicy chicken wings	kfc
 210009	新奥尔良烤翅	New Orleans roasted wings	kfc
 210010	上校鸡块	Colonel's chicken nuggets	kfc
 210011	劲爆鸡米花	Popcorn chicken	kfc
-210012	薯条	French fries	kfc
-210013	土豆泥	Mashed potato	kfc
-210014	蛋挞	Egg tart	kfc
+210012	肯德基·薯条	KFC · French fries	kfc
+210013	肯德基·土豆泥	KFC · Mashed potato	kfc
+210014	肯德基·蛋挞	KFC · Egg tart	kfc
 210015	葡式蛋挞	Portuguese egg tart	kfc
-210016	甜筒	Ice cream cone	kfc
+210016	肯德基·甜筒	KFC · Ice cream cone	kfc
 210017	巧克力圣代	Chocolate sundae	kfc
 210018	草莓圣代	Strawberry sundae	kfc
 210019	九珍果汁	Nine-treasure juice	kfc
@@ -1148,7 +1116,7 @@
 210023	培根蔬萃双层牛堡	Bacon double beef burger with vegetables	mcdonalds
 210024	不素之霸双层牛堡	Double beef burger	mcdonalds
 210025	那么大鸡排（椒盐风味）	Large chicken cutlet (salt and pepper)	mcdonalds
-210026	巨无霸	Big Mac	mcdonalds
+210026	麦当劳·巨无霸	McDonald's · Big Mac	mcdonalds
 210027	吉士汉堡包	Cheeseburger	mcdonalds
 210028	麦乐鸡 (5块)	McNuggets (5 pieces)	mcdonalds
 210029	朱古力新地	Chocolate sundae	mcdonalds
@@ -1165,7 +1133,7 @@
 210040	麦香鱼	Filet-O-Fish	mcdonalds
 210041	薯条（迷你份）	French fries (mini)	mcdonalds
 210042	薯条（小份）	French fries (small)	mcdonalds
-210043	薯条（中份）	French fries (medium)	mcdonalds
+210043	麦当劳·薯条（中份）	McDonald's · French fries (medium)	mcdonalds
 210044	薯条（大份）	French fries (large)	mcdonalds
 210045	板烧鸡腿堡	Grilled chicken burger	mcdonalds
 210046	汉堡包	Hamburger	mcdonalds
@@ -1177,28 +1145,28 @@
 210052	草莓麦旋风	Strawberry McFlurry	mcdonalds
 210053	草莓新地	Strawberry sundae	mcdonalds
 210054	香芋派	Taro pie	mcdonalds
-210055	香辣鸡腿堡	Zinger burger	hls
+210055	华莱士·香辣鸡腿堡	Wallace · Zinger burger	hls
 210056	双层香辣鸡腿堡	Double Zinger burger	hls
 210057	牛气冲天堡	Beef burger	hls
 210058	鳕鱼堡	Cod burger	hls
 210059	劲脆鲜虾堡	Crispy shrimp burger	hls
 210060	香辣鸡排堡	Spicy chicken cutlet burger	hls
 210061	辣味鸡肉卷	Spicy chicken wrap	hls
-210062	田园脆鸡堡	Garden crispy chicken burger	hls
+210062	华莱士·田园脆鸡堡	Wallace · Garden crispy chicken burger	hls
 210063	田园香蔬堡	Garden vegetable burger	hls
 210064	原味香酥鸡	Original crispy chicken	hls
 210065	蜜汁手扒鸡	Honey hand-torn chicken	hls
 210066	脆皮全鸡	Crispy whole chicken	hls
 210067	香酥鸡腿	Crispy chicken drumstick	hls
-210068	香辣鸡翅	Spicy chicken wings	hls
+210068	华莱士·香辣鸡翅	Wallace · Spicy chicken wings	hls
 210069	脆皮全翅	Crispy whole wings	hls
 210070	黑椒鸡块	Black pepper chicken nuggets	hls
-210071	鸡米花	Popcorn chicken	hls
-210072	薯条	French fries	hls
-210073	洋葱圈	Onion rings	hls
-210074	可乐	Cola	hls
+210071	华莱士·鸡米花	Wallace · Popcorn chicken	hls
+210072	华莱士·薯条	Wallace · French fries	hls
+210073	华莱士·洋葱圈	Wallace · Onion rings	hls
+210074	华莱士·可乐	Wallace · Cola	hls
 210075	咖啡	Coffee	hls
-210076	柠檬水	Lemon water	hls
+210076	华莱士·柠檬水	Wallace · Lemon water	hls
 210077	香辣鸡腿中国汉堡	Spicy chicken Chinese burger	tastien
 210078	藤椒鸡腿中国汉堡	Rattan pepper chicken Chinese burger	tastien
 210079	板烧凤梨中国汉堡	Grilled pineapple Chinese burger	tastien
@@ -1214,7 +1182,7 @@
 210089	奥尔良烤翅	Orleans roasted wings	tastien
 210090	粗薯	Thick-cut fries	tastien
 210091	双享翅根	Chicken drumettes for two	tastien
-210092	香辣鸡翅	Spicy chicken wings	tastien
+210092	塔斯汀·香辣鸡翅	Tastien · Spicy chicken wings	tastien
 210093	塔塔鸡块	Tata chicken nuggets	tastien
 210094	盐酥鸡米花	Salt and pepper popcorn chicken	tastien
 210095	秘汁手扒鸡	Secret sauce hand-torn chicken	tastien
@@ -1242,11 +1210,11 @@
 210117	芝士牛肉卷	Cheese beef roll	pizzahut
 210118	老坛酸菜鱼	Aged pickled cabbage fish	pizzahut
 210119	咖喱牛肉饭	Curry beef rice	pizzahut
-210120	鸡米花	Popcorn chicken	pizzahut
-210121	洋葱圈	Onion rings	pizzahut
-210122	提拉米苏	Tiramisu	pizzahut
+210120	必胜客·鸡米花	Pizza Hut · Popcorn chicken	pizzahut
+210121	必胜客·洋葱圈	Pizza Hut · Onion rings	pizzahut
+210122	必胜客·提拉米苏	Pizza Hut · Tiramisu	pizzahut
 210123	冰淇淋	Ice cream	pizzahut
-210124	可乐	Cola	pizzahut
+210124	必胜客·可乐	Pizza Hut · Cola	pizzahut
 210125	超级美国披萨	Super American pizza	dominos
 210126	BBQ鸡肉披萨	BBQ chicken pizza	dominos
 210127	经典四喜披萨	Classic four-delight pizza	dominos

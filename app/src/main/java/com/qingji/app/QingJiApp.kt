@@ -101,6 +101,14 @@ class QingJiApp : Application() {
                 val repo = QingJiRepository(this@QingJiApp)
                 // 只是确认标准库能打开、顺便把实例预热好，不再写任何标准食物
                 repo.ensurePresetFoods()
+                // 食物库去重（2026-12-26）一次性收藏迁移：品牌改名后
+                // 旧名收藏展开到新名，只跑一次；失败进可导出日志、下次重试。
+                runCatching { repo.migrateCatalogDedupFavorites() }
+                    .onFailure { e ->
+                        com.qingji.app.util.AppErrorLog.record(
+                            this@QingJiApp, "启动/食物库去重收藏迁移", e.message, e
+                        )
+                    }
                 repo.ensurePresetExercises()
 
                 // 自适应 TDEE 每日刷新（v1.5.6）：预算只在进设置保存时

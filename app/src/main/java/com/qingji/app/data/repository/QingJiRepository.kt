@@ -1426,6 +1426,27 @@ class QingJiRepository(
         0
     }
 
+    /**
+     * 食物库去重（2026-12-26，标准库 1281 → 1249）的一次性收藏迁移。
+     * 收藏按名字记：品牌改名后把旧名展开到全部新名，保持去重前
+     * 「同名一起点亮」的可见行为（见 FoodCatalogDedup）。
+     * 闸门在 qingji_catalog_meta，只跑一次；失败记可导出日志、下次启动重试，
+     * 不拦启动。闸门在迁移成功后才写，避免失败被当成已完成。
+     */
+    suspend fun migrateCatalogDedupFavorites() {
+        val prefs = context.getSharedPreferences("qingji_catalog_meta", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("catalog_dedup_20261226_favorites_done", false)) return
+        val favorites = favoriteDao.allNames().toSet()
+        if (favorites.isNotEmpty()) {
+            val catalogNames = catalogDao.findAll().map { it.name }.toSet()
+            val migrated = com.qingji.app.domain.FoodCatalogDedup
+                .migrateFavoriteNames(favorites, catalogNames)
+            (migrated - favorites).forEach { favoriteDao.add(FoodFavorite(it)) }
+            (favorites - migrated).forEach { favoriteDao.remove(it) }
+        }
+        prefs.edit().putBoolean("catalog_dedup_20261226_favorites_done", true).commit()
+    }
+
     /** 搜索历史：搜过一次记一笔，重复搜同一个词只刷新时间（keyword 上有唯一索引）。 */
     suspend fun rememberSearch(keyword: String) {
         val key = keyword.trim()

@@ -9,7 +9,7 @@
 做四件事，缺一不可：
   1. food_catalog 没有 name_en 列就 ALTER TABLE 加列（TEXT NOT NULL DEFAULT ''），
      与 Room MIGRATION_5_6 的 SQL 完全一致；
-  2. 按 food_id 逐条写 name_en，写完校验 1281 条全覆盖、无空值、无多余 id；
+  2. 按 food_id 逐条写 name_en，写完校验全量覆盖（2026-12-26 去重后 1249 条）、无空值、无多余 id；
   3. room_master_table 的 identity_hash 换成 6.json 的（KSP 编译生成，不要手算）；
   4. PRAGMA user_version 设为 6。
 同时必须把 FoodCatalogDatabase.CATALOG_VERSION 改掉，手机才会删旧库拷新库。

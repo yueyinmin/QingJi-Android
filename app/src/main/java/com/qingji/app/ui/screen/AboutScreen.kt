@@ -588,11 +588,11 @@ private fun CapabilityContent() {
 private fun CaliberContent() {
     // 食物库条数动态取本机标准库（food_catalog 主表），换预置库自动跟上，
     // 不再写死条数。初值/读取失败时用随包核对值：2026-12-18 核对
-    // assets/database/food_catalog.db 主表 1281 条，其中 audit_status=0
-    // （估算未核对）1115 条、已核对 166 条。
+    // assets/database/food_catalog.db 主表 1249 条（2026-12-26 去重后），
+    // 其中 audit_status=0（估算未核对）1099 条、已核对 150 条。
     val context = LocalContext.current
-    var foodTotal by remember { mutableStateOf(1281) }
-    var foodUnchecked by remember { mutableStateOf(1115) }
+    var foodTotal by remember { mutableStateOf(1249) }
+    var foodUnchecked by remember { mutableStateOf(1099) }
     LaunchedEffect(Unit) {
         runCatching {
             val dao = com.qingji.app.data.local.FoodCatalogDatabase.get(context).catalogDao()

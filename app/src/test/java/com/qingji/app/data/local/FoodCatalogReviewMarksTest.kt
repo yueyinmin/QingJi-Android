@@ -54,9 +54,10 @@ class FoodCatalogReviewMarksTest {
             assertEquals(158, db.queryCount("SELECT COUNT(*) FROM food_nutrition WHERE audit_status='approved'"))
             assertEquals(0, db.queryCount("SELECT COUNT(*) FROM food_nutrition WHERE audit_status='needs_verification'"))
 
-            // food_catalog 主表：166 条 OmniFood8K = audit_status 1（已核对），旧 654 条仍是 0
+            // food_catalog 主表：2026-12-26 去重合并 16 条后，150 条 OmniFood8K
+            // = audit_status 1（已核对），旧 654 条仍是 0；food_entity 细账仍 166
             assertEquals(
-                166,
+                150,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='OmniFood8K' AND audit_status=1")
             )
             assertEquals(

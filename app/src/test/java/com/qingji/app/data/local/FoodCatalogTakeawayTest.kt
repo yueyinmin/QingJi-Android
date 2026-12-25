@@ -56,10 +56,10 @@ class FoodCatalogTakeawayTest {
     @Test
     fun `Room版本6身份正确 旧数据一行不丢`() = runBlocking<Unit> {
         openDb("tw_migration.db").use { db ->
-            assertEquals(1281, db.queryCount("SELECT COUNT(*) FROM food_catalog"))
-            assertEquals(301, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji'"))
+            assertEquals(1249, db.queryCount("SELECT COUNT(*) FROM food_catalog"))
+            assertEquals(285, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji'"))
             assertEquals(654, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='CNFCT-APPROX'"))
-            assertEquals(166, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='OmniFood8K'"))
+            assertEquals(150, db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='OmniFood8K'"))
             assertEquals(8033, db.queryCount("SELECT COUNT(*) FROM nutrition_sample"))
             assertEquals(27457, db.queryCount("SELECT COUNT(*) FROM food_composition"))
             assertEquals(176, db.queryCount("SELECT COUNT(*) FROM brand_dish_trace"))
@@ -73,7 +73,7 @@ class FoodCatalogTakeawayTest {
             val dao = db.catalogDao()
             // 只出老乡鸡，不混入普通食物
             val brandFoods = dao.byBrandAndCategory("laoxiangji", "")
-            assertEquals(301, brandFoods.size)
+            assertEquals(285, brandFoods.size)
             assertTrue(brandFoods.all { it.sourceId == "laoxiangji" })
             // 分类非空且动态生成
             val cats = dao.categoriesForBrand("laoxiangji")

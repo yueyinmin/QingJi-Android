@@ -12,7 +12,8 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * 老乡鸡堂食入库回归测试（标准库 v0.6 / Room v4）。
- * 直接打开 assets 里的 food_catalog.db，验证：品牌动态数据、堂食 301 条、
+ * 直接打开 assets 里的 food_catalog.db，验证：品牌动态数据、堂食 285 条
+ * （2026-12-26 去重删 16 条真重复后）、
  * 溯源关联、旧数据（654 + OmniFood8K）一个不丢。
  */
 @RunWith(RobolectricTestRunner::class)
@@ -36,16 +37,16 @@ class FoodCatalogLaoxiangjiTest {
         }
 
     @Test
-    fun `主表1281条 老乡鸡301条进主表且全部未审核`() = runBlocking<Unit> {
+    fun `主表1249条 老乡鸡285条进主表且全部未审核`() = runBlocking<Unit> {
         openDb("lxj_main.db").use { db ->
-            assertEquals(1281, db.queryCount("SELECT COUNT(*) FROM food_catalog"))
+            assertEquals(1249, db.queryCount("SELECT COUNT(*) FROM food_catalog"))
             assertEquals(
-                301,
+                285,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji'")
             )
             // 无 LICENSE → 不标已核对（红线：机器结构化 ≠ 人工核对）
             assertEquals(
-                301,
+                285,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji' AND audit_status=0")
             )
             // 旧数据不丢
@@ -53,36 +54,53 @@ class FoodCatalogLaoxiangjiTest {
                 654,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='CNFCT-APPROX'")
             )
+            // 2026-12-26 去重：16 条数值接近的 OmniFood 同名条合并进通用主条，
+            // 主表已核对 166 → 150（food_entity 细账仍 166，见 ReviewMarksTest）
             assertEquals(
-                166,
+                150,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='OmniFood8K' AND audit_status=1")
             )
         }
     }
 
     @Test
-    fun `0千卡整理 两轮共136道有出处回填 仅2道包装标示保持零`() = runBlocking<Unit> {
+    fun `0千卡整理 两轮回填去重后122道有出处 仅2道包装标示保持零`() = runBlocking<Unit> {
         openDb("lxj_zero_kcal.db").use { db ->
-            // 第一轮 40 道 + 第二轮 94 道 = 136 道有出处（source_note 留痕）。
+            // 第一轮 40 道 + 第二轮 94 道 = 136 道有出处（source_note 留痕）；
+            // 2026-12-26 去重删掉其中 14 道真重复，剩 122 道。
             assertEquals(
-                136,
+                122,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji' AND source_note LIKE '%热量估算%'")
             )
-            // 299/301 有热量；剩 2 道是矿泉水/无糖可乐这类包装标示 0，保守留空。
+            // 283/285 有热量（去重删的 16 条都有热量）；剩 2 道是矿泉水/无糖可乐这类包装标示 0，保守留空。
             assertEquals(
                 2,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji' AND energy_kcal<=0")
             )
             assertEquals(
-                299,
+                283,
                 db.queryCount("SELECT COUNT(*) FROM food_catalog WHERE source_id='laoxiangji' AND energy_kcal>0")
             )
             fun kcalOf(name: String): Double = db.openHelper.readableDatabase.query(
                 "SELECT energy_kcal FROM food_catalog WHERE name=? AND source_id='laoxiangji'",
                 arrayOf(name)
             ).use { c -> assertTrue(c.moveToFirst()); c.getDouble(0) }
-            // 同名匹配：番茄鸡蛋面 = v0.2 标准库 135 kcal/100g
-            assertEquals(135.0, kcalOf("番茄鸡蛋面"), 0.0)
+            // 番茄鸡蛋面老乡鸡条与通用条同名同值，2026-12-26 去重已删，
+            // 只剩通用条 135 kcal/100g（kcalOf 查老乡鸡应查不到，用计数断言）
+            assertEquals(
+                0,
+                db.queryCount(
+                    "SELECT COUNT(*) FROM food_catalog " +
+                        "WHERE name='番茄鸡蛋面' AND source_id='laoxiangji'"
+                )
+            )
+            assertEquals(
+                135.0,
+                db.openHelper.readableDatabase.query(
+                    "SELECT energy_kcal FROM food_catalog WHERE food_id=100071"
+                ).use { c -> assertTrue(c.moveToFirst()); c.getDouble(0) },
+                0.0
+            )
             // 第二轮同类近似：大排面 = 排骨面锚点 160 kcal/100g（非官方值，note 有出处）
             assertEquals(160.0, kcalOf("大排面"), 0.0)
         }

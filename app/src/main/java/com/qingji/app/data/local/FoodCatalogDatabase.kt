@@ -128,8 +128,14 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
          *   1281 条全量英文翻译（tools/food_import/food_name_en.tsv 为对照源，
          *   apply_food_name_en.py 灌库）。老手机靠版本号删旧库、拷带翻译的新库；
          *   中文名与全部营养数据原样保留，只多一列。
+         * 1.0 -> 1.1（2026-12-26 食物库去重 · 纯数据）：1281 → 1249 条——删 16 条
+         *   真重复、16 条数值接近的 OmniFood8K 同名条合并进主条（溯源追加
+         *   source_note，food_entity 166 条细账保留）、45 条品牌条加品牌前缀
+         *   （中英文同步）、删 18 处撞正名别名。整份口径疑似 18 组待校每 100g
+         *   未动。脚本 tools/food_import/dedup_food_catalog_2026_12_26.py；
+         *   收藏按名字迁移见 domain/FoodCatalogDedup。
          */
-        const val CATALOG_VERSION = "1.0-name-en"
+        const val CATALOG_VERSION = "1.1-dedup"
         private const val DB_NAME = "food_catalog.db"
         private const val ASSET_PATH = "database/food_catalog.db"
         private const val PREFS_NAME = "qingji_catalog_meta"

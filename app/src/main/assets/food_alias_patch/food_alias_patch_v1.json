@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "appliesToCatalogVersion": "1.0-name-en",
+  "appliesToCatalogVersion": "1.1-dedup",
   "aliases": [
     {
       "alias": "西红柿炒鸡蛋",

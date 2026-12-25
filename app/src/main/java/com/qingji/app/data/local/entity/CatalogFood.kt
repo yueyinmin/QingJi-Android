@@ -78,7 +78,7 @@ data class CatalogFood(
     @ColumnInfo(name = "audit_status") val auditStatus: Int = AuditStatus.UNCHECKED,
     @ColumnInfo(name = "catalog_version") val catalogVersion: String = "0.3",
     /**
-     * 英文名（Room v6 新增）：1281 条全量翻译，英文模式展示用、搜索可命中。
+     * 英文名（Room v6 新增）：1249 条全量翻译（2026-12-26 去重后），英文模式展示用、搜索可命中。
      * 中文 [name] 仍是存储/匹配键，历史记录名称快照不受影响；
      * 为空时英文模式兜底展示中文名。
      */
@@ -134,6 +134,5 @@ fun CatalogFood.toFood(favorite: Boolean = false): com.qingji.app.data.local.ent
         auditStatus = auditStatus,
         catalogVersion = catalogVersion,
         favorite = favorite,
-        createdAt = 0L,
-        state = com.qingji.app.domain.FoodState.of(name).name
+        createdAt = 0L
     )
