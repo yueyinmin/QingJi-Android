@@ -83,6 +83,7 @@ fun FoodDayDetailScreen(
     onBack: () -> Unit,
     onOpenMealDetail: (LocalDate, String) -> Unit,
     onOpenAiAdvice: (String) -> Unit = {},
+    onOpenReceipt: (LocalDate) -> Unit = {},
     vm: FoodDayDetailViewModel = viewModel()
 ) {
     // 导航参数 → ViewModel（非法日期回退今天，绝不因此空白或崩溃）
@@ -119,6 +120,14 @@ fun FoodDayDetailScreen(
             onBack = onBack,
             actionText = s("换日期"),
             onAction = { showDateWheel = true }
+        )
+        Text(
+            text = s("看小票") + " ›",
+            fontSize = 13.sp,
+            color = QingJiGreenDark,
+            modifier = Modifier
+                .padding(horizontal = Dimens.ScreenPadding, vertical = 6.dp)
+                .clickable { onOpenReceipt(date) }
         )
 
         Column(

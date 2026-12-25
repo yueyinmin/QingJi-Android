@@ -1042,6 +1042,9 @@ fun QingJiAppRoot(
                             onOpenMealDetail = { date, meal ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             },
+                            onOpenReceipt = { date ->
+                                navController.navigate(QingJiRoutes.foodReceipt(date))
+                            },
                             onOpenAiAdvice = { dateIso ->
                                 val target = runCatching { java.time.LocalDate.parse(dateIso) }
                                     .getOrDefault(com.qingji.app.domain.AppClock.today())
@@ -1050,6 +1053,19 @@ fun QingJiAppRoot(
                                         com.qingji.app.domain.ai.AiAnalysisLauncher.contextFor(target)
                                     )
                                 )
+                            }
+                        )
+                    }
+                    // v1.5.7 今日饮食「全部」小票页
+                    composable(
+                        route = QingJiRoutes.FoodReceipt,
+                        arguments = listOf(navArgument("date") { type = NavType.StringType })
+                    ) { entry ->
+                        com.qingji.app.ui.screen.food.FoodReceiptScreen(
+                            dateIso = entry.arguments?.getString("date").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onOpenMealDetail = { date, meal ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
                             }
                         )
                     }
