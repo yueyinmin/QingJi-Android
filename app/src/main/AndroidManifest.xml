@@ -76,6 +76,13 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.QingJi">
 
+        <!-- v1.5.7 饮食贴纸抠图：ML Kit 主体分割模型经 Google Play services
+             动态下载（不进 APK）。装包后自动下载；无 GMS 的手机拿不到模型，
+             贴纸生成自动降级圆角方图白描边，不影响记录本身。 -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="subject_segment" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

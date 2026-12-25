@@ -31,5 +31,6 @@
         <include domain="file" path="images/" />
         <include domain="file" path="progress/" />
         <include domain="file" path="food_group_covers/" />
+        <include domain="file" path="stickers/" />
     </device-transfer>
 </data-extraction-rules>

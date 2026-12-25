@@ -13,4 +13,5 @@
     <include domain="file" path="images/" requireFlags="deviceToDeviceTransfer" />
     <include domain="file" path="progress/" requireFlags="deviceToDeviceTransfer" />
     <include domain="file" path="food_group_covers/" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="stickers/" requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

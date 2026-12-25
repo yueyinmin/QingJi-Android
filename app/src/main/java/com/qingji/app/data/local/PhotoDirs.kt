@@ -28,6 +28,8 @@ object PhotoDirs {
     const val RECOGNITION_DIR = "recognition"
     /** v1.5.4 自定义人格人物图。 */
     const val PERSONA_DIR = "persona_images"
+    /** v1.5.7 饮食贴纸抠图（透明 PNG，长边 512）。进备份、删餐连带删、设置可清。 */
+    const val STICKERS_DIR = "stickers"
 
     /**
      * 恢复出厂要整目录重建的图片目录清单，沿用 deleteRecursively() + mkdirs() 写法。
@@ -42,7 +44,8 @@ object PhotoDirs {
             // A2：聊天附件图也是用户数据，恢复出厂必须一起清
             File(context.filesDir, CHAT_IMAGES_DIR),
             File(context.filesDir, RECOGNITION_DIR),
-            File(context.filesDir, PERSONA_DIR)
+            File(context.filesDir, PERSONA_DIR),
+            File(context.filesDir, STICKERS_DIR)
         )
         if (includeProgress) dirs.add(File(context.filesDir, PROGRESS_DIR))
         dirs.forEach { dir ->
@@ -64,6 +67,7 @@ object PhotoDirs {
         File(context.filesDir, CHAT_IMAGES_DIR),
         File(context.filesDir, RECOGNITION_DIR),
         File(context.filesDir, PERSONA_DIR),
+        File(context.filesDir, STICKERS_DIR),
         File(context.cacheDir, IMAGES_DIR)
     )
 

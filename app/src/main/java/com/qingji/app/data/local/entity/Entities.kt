@@ -151,6 +151,9 @@ data class FoodLog(
     val source: String = "manual",       // text / image / voice / barcode / manual
     val aiConfidence: Double? = null,    // AI 给的置信度，低于 0.6 界面要提示核对
     val imagePath: String? = null,       // 照片存 App 私有目录，这里只记路径
+    /** v1.5.7 饮食贴纸：抠图生成的透明 PNG 路径（filesDir/stickers），null = 没生成/已清理。
+     *  历史餐不补生成；新带图记录保存后后台生成。贴纸进备份、删餐连带删。 */
+    val stickerPath: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

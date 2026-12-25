@@ -18,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +86,47 @@ class BackupArchiveTest {
         assertEquals("photo-bytes", File(restored.path).readText())
         // 旧文件已不再被任何记录引用，恢复成功后安全清理
         assertFalse(image.exists())
+    }
+
+    @Test
+    fun `v1_5_7饮食贴纸进备份恢复后重映射到贴纸目录`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val imageDir = File(context.filesDir, PhotoDirs.IMAGES_DIR).apply { mkdirs() }
+        val stickerDir = File(context.filesDir, PhotoDirs.STICKERS_DIR).apply { mkdirs() }
+        val image = File(imageDir, "meal-${UUID.randomUUID()}.jpg").apply { writeText("meal-bytes") }
+        val sticker = File(stickerDir, "sticker-${UUID.randomUUID()}.png")
+            .apply { writeText("sticker-bytes") }
+        db.foodLogDao().insert(
+            com.qingji.app.data.local.entity.FoodLog(
+                date = LocalDate.of(2026, 12, 25),
+                mealType = "lunch",
+                foodName = "牛肉面",
+                grams = 450.0,
+                kcal = 600.0,
+                source = "image",
+                imagePath = image.absolutePath,
+                stickerPath = sticker.absolutePath
+            )
+        )
+
+        val exported = archive.exportV2().getOrThrow().file
+        val preview = archive.inspectFile(exported).getOrThrow()
+        assertEquals(2, preview.attachmentCount)
+
+        archive.importFile(exported, RestoreMode.REPLACE).getOrThrow()
+        val restored = db.foodLogDao().findAll().single()
+        assertNotEquals(image.absolutePath, restored.imagePath)
+        assertEquals("meal-bytes", File(restored.imagePath!!).readText())
+        assertNotNull(restored.stickerPath)
+        assertNotEquals(sticker.absolutePath, restored.stickerPath)
+        assertTrue(
+            "贴纸应恢复到 stickers 目录：${restored.stickerPath}",
+            restored.stickerPath!!.contains("/${PhotoDirs.STICKERS_DIR}/")
+        )
+        assertEquals("sticker-bytes", File(restored.stickerPath!!).readText())
+        // 旧原图与旧贴纸已无引用，恢复后安全清理
+        assertFalse(image.exists())
+        assertFalse(sticker.exists())
     }
 
     @Test
@@ -215,7 +257,7 @@ class BackupArchiveTest {
         assertEquals(AppDatabase.SCHEMA_VERSION, manifest.dbSchemas["main"])
         assertEquals(AiDatabase.SCHEMA_VERSION, manifest.dbSchemas["ai"])
         assertEquals(FoodCatalogDatabase.SCHEMA_VERSION, manifest.dbSchemas["catalog"])
-        assertEquals(34, manifest.dbSchemas["main"]) // Room 34：food_log 英文名列
+        assertEquals(35, manifest.dbSchemas["main"]) // Room 35：food_log 饮食贴纸列
     }
 
     @Test

@@ -146,8 +146,11 @@ android {
         // v1.5.6 = 156（2026-12-21 晚）：90 项验收全过后进入 1.5.6——顶部淡出
         //   柔和去底、轨道/容器半透明、日间设置透明、夜间 tonal 压暗、饮水
         //   夜间回调、周期粉压暗、木鱼功德/声音/状态栏、周条月历生理期红圈。
-        versionCode = 156
-        versionName = "1.5.6"
+        // v1.5.7 = 157（2026-12-25）：饮食贴纸线第一批——升版 + 抠图地基
+        //   （ML Kit 主体分割主路、无 GMS 降级圆角方图白描边、Room 34→35
+        //   food_log.stickerPath、贴纸进备份、删餐连带删、设置清缓存）。
+        versionCode = 157
+        versionName = "1.5.7"
     }
 
     signingConfigs {
@@ -279,6 +282,9 @@ dependencies {
     // 条码：ZXing 纯 Java 解码「拍好的照片」，不用 CameraX 预览。
     // 试过 ML Kit，会把 APK 从 18MB 撑到 40MB（超 PRD 的 25MB 红线），已换成 core 精简版。
     implementation(libs.zxing.core)
+    // v1.5.7 饮食贴纸抠图：unbundled 客户端约 +200KB，模型经 GMS 动态下载不进包；
+    // 无 GMS / 模型未就绪时降级圆角方图白描边，不阻断记录保存。
+    implementation(libs.play.services.mlkit.subject.segmentation)
 
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)

@@ -498,6 +498,9 @@ class BackupManager(
                         put("source", l.source)
                         put("aiConfidence", l.aiConfidence ?: JSONObject.NULL)
                         put("imagePath", l.imagePath ?: JSONObject.NULL)
+                        // v1.5.7：饮食贴纸进备份（附件本体由 BackupArchive 打包，
+                        // 这里只带路径引用，恢复时重映射到新文件）
+                        put("stickerPath", l.stickerPath ?: JSONObject.NULL)
                         put("createdAt", l.createdAt)
                     })
                 }
@@ -1215,6 +1218,40 @@ class BackupManager(
         val dir = File(context.cacheDir, "images")
         if (dir.exists()) dir.deleteRecursively()
         return freed
+    }
+
+    /** v1.5.7 饮食贴纸占用（filesDir/stickers 全部 PNG）。 */
+    fun stickerSize(): Long {
+        val dir = File(context.filesDir, com.qingji.app.data.local.PhotoDirs.STICKERS_DIR)
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    /**
+     * v1.5.7 设置清缓存连带清贴纸：先清库里 stickerPath 再删文件，
+     * 任一步失败都记可导出日志；记录与原图不动。
+     * 清掉后旧餐不自动补生成（历史餐不补口径），新记带图餐会重新生成。
+     * 返回释放字节数。
+     */
+    suspend fun clearStickers(): Long = withContext(Dispatchers.IO) {
+        val freed = stickerSize()
+        runCatching { db.foodLogDao().clearAllStickerPaths() }
+            .onFailure { e ->
+                com.qingji.app.util.AppErrorLog.record(
+                    "饮食贴纸", "清缓存时清空贴纸路径失败：${e.message}", e
+                )
+            }
+        val dir = File(context.filesDir, com.qingji.app.data.local.PhotoDirs.STICKERS_DIR)
+        if (dir.exists()) {
+            runCatching { dir.deleteRecursively() }
+                .onFailure { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        "饮食贴纸", "清缓存时删除贴纸文件失败：${e.message}", e
+                    )
+                }
+            runCatching { dir.mkdirs() }
+        }
+        freed
     }
 
     /** 人类看得懂的大小文案。 */

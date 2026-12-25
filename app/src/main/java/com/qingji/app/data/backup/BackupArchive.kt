@@ -121,7 +121,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                 }
 
                 db.progressPhotoDao().findAll().forEach { add(it.path, "progress") }
-                db.foodLogDao().findAll().forEach { add(it.imagePath, "food_log") }
+                db.foodLogDao().findAll().forEach {
+                    add(it.imagePath, "food_log")
+                    // v1.5.7：饮食贴纸随包走（mulin 定贴纸进备份）
+                    add(it.stickerPath, "food_sticker")
+                }
                 db.diaryDao().findAll().forEach { d ->
                     d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                         .forEach { add(it, "diary") }
@@ -566,7 +570,10 @@ internal class BackupArchive(private val manager: BackupManager) {
     private suspend fun deleteUnreferencedOldAttachments(manifest: BackupManifest): Int {
         val referenced = mutableSetOf<String>()
         db.progressPhotoDao().findAll().forEach { referenced += it.path }
-        db.foodLogDao().findAll().forEach { it.imagePath?.let { p -> referenced += p } }
+        db.foodLogDao().findAll().forEach {
+            it.imagePath?.let { p -> referenced += p }
+            it.stickerPath?.let { p -> referenced += p }
+        }
         db.diaryDao().findAll().forEach { d ->
             d.imagePaths.split(",").map { it.trim() }.filter { it.isNotEmpty() }
                 .forEach { referenced += it }
@@ -689,6 +696,7 @@ internal class BackupArchive(private val manager: BackupManager) {
         "progress" -> PhotoDirs.PROGRESS_DIR
         "food_group" -> PhotoDirs.FOOD_GROUP_DIR
         "food_log", "diary", "ai_message" -> PhotoDirs.IMAGES_DIR
+        "food_sticker" -> PhotoDirs.STICKERS_DIR
         "recognition_task" -> PhotoDirs.RECOGNITION_DIR
         else -> PhotoDirs.IMAGES_DIR
     }

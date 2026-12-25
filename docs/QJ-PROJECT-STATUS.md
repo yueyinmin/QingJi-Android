@@ -1,12 +1,12 @@
 # 轻记项目状态（唯一可信基准）
 
-更新：2026-12-21。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
+更新：2026-12-25。历史审计/实施报告只作历史记录，基线与数字以本文件和远程 main 代码为准；每次正式发版更新本文件。
 
 | 项目 | 当前值 | 核对来源 |
 |---|---|---|
-| 版本 | v1.5.6 / versionCode 156（main 开发状态，不等于已正式发版；v1.5.5 的 90 项已真机验收全过，90 项后进入 v1.5.6，第 91 项属 v1.5.6 待验收；update.json 仍指已发版 v1.5.4，发 1.5.6 时再同步） | app/build.gradle.kts |
+| 版本 | v1.5.7 / versionCode 157（main 开发状态，不等于已正式发版；最新正式版 v1.5.6 已于 2026-12-24 发布，118 项真机验收完成；v1.5.7 饮食贴纸线第一批为升版+抠图地基，待真机验收；update.json 指已发版 v1.5.6，发 1.5.7 时再同步） | app/build.gradle.kts |
 | compileSdk / targetSdk / minSdk | 36 / 35 / 26（Android 8.0+） | app/build.gradle.kts |
-| 主数据库 / 食物库 / AI 数据库 | Room 33 / 6 / 7（v1.5.4 人格快照迁移 6→7） | app/schemas/ 最新 schema |
+| 主数据库 / 食物库 / AI 数据库 | Room 35 / 6 / 7（34→35 food_log.stickerPath 饮食贴纸；v1.5.4 人格快照迁移 6→7） | app/schemas/ 最新 schema |
 | 备份 | ZIP V2，payload v12（含识别任务段与生理周期段），兼容旧 JSON 导入 | BackupArchive |
 | 系统备份 | 云备份全关；换机直传带主库+照片，AI 对话与 Key 不直传 | data_extraction_rules / backup_rules |
 | 相机 | CameraX 应用内相机，CAMERA 按需申请 | AndroidManifest / InAppCamera |
@@ -25,4 +25,4 @@
 - 发版分发：酷安回复、Topics、F-Droid；GitHub Release 仅到 v1.5.1 首版，v1.5.2 尚未发布。
 
 ## CI Schema 上传（已收敛）
-`.github/workflows/build-apk.yml` 现上传 `AppDatabase/33.json`、`FoodCatalogDatabase/6.json`、`AiDatabase/7.json`（2026-12-19 核对），与 main 数据库版本一致；旧文档「12/3、31/6/6」的说法已失效。
+`.github/workflows/build-apk.yml` 现上传 `AppDatabase/35.json`、`FoodCatalogDatabase/6.json`、`AiDatabase/7.json`（2026-12-25 核对），与 main 数据库版本一致。

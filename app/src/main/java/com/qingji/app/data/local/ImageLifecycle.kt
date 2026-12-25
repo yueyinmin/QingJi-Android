@@ -33,6 +33,7 @@ object ImageLifecycle {
         if (!PhotoDirs.isAllowedImagePath(path, allowedRoots)) return
         val referenced = runCatching {
             db.foodLogDao().countByImagePath(path) > 0 ||
+                db.foodLogDao().countByStickerPath(path) > 0 ||
                 db.recognitionDao().countTasksByImagePath(path) > 0 ||
                 aiDb.aiChatDao().countMessagesByImagePath(path) > 0 ||
                 aiDb.aiChatDao().countPendingProposalsByImagePath(path) > 0
@@ -129,7 +130,7 @@ object ImageLifecycle {
                     runCatching { File(path).canonicalPath }.getOrNull()?.let { set += it }
                 }
             }
-            db.foodLogDao().findAll().forEach { add(it.imagePath) }
+            db.foodLogDao().findAll().forEach { add(it.imagePath); add(it.stickerPath) }
             db.recognitionDao().allTasks().forEach { task ->
                 com.qingji.app.data.recognition.RecognitionImagePaths
                     .decode(task.imagePathsJson)

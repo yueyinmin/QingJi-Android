@@ -210,6 +210,25 @@ interface FoodLogDao {
     @Query("SELECT COUNT(*) FROM food_log WHERE imagePath = :path")
     suspend fun countByImagePath(path: String): Int
 
+    /** v1.5.7 贴纸引用检查：多道菜共用一张原图时共用同一贴纸文件，删餐前先数引用。 */
+    @Query("SELECT COUNT(*) FROM food_log WHERE stickerPath = :path")
+    suspend fun countByStickerPath(path: String): Int
+
+    /** 同一张原图已有贴纸就复用，不重复抠图、不重复占空间。 */
+    @Query(
+        "SELECT stickerPath FROM food_log WHERE imagePath = :imagePath " +
+            "AND stickerPath IS NOT NULL AND stickerPath != '' LIMIT 1"
+    )
+    suspend fun findStickerPathByImagePath(imagePath: String): String?
+
+    /** 后台抠图完成回写；记录已被删时返回 0，调用方删掉刚生成的贴纸文件。 */
+    @Query("UPDATE food_log SET stickerPath = :stickerPath WHERE id = :id")
+    suspend fun updateStickerPath(id: Long, stickerPath: String?): Int
+
+    /** 设置清缓存：贴纸文件删掉后路径一并清空，不留死路径。 */
+    @Query("UPDATE food_log SET stickerPath = NULL WHERE stickerPath IS NOT NULL")
+    suspend fun clearAllStickerPaths(): Int
+
     @Query("DELETE FROM food_log WHERE id = :id")
     suspend fun deleteById(id: Long)
 

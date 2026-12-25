@@ -128,7 +128,12 @@ data class ParsedBackup(
     internal fun withRemappedAttachments(remap: Map<String, String>): ParsedBackup = copy(
         foodLogs = foodLogs.map { log ->
             val old = log.imagePath
-            if (old.isNullOrEmpty()) log else log.copy(imagePath = remap[old] ?: old)
+            val oldSticker = log.stickerPath
+            log.copy(
+                imagePath = if (old.isNullOrEmpty()) old else remap[old] ?: old,
+                stickerPath = if (oldSticker.isNullOrEmpty()) oldSticker
+                    else remap[oldSticker] ?: oldSticker
+            )
         },
         diaries = diaries.map { diary ->
             if (diary.imagePaths.isEmpty()) diary else diary.copy(
@@ -164,7 +169,7 @@ data class ParsedBackup(
                 java.io.File(path).exists()
             ) existing[path] = path
         }
-        foodLogs.forEach { keep(it.imagePath) }
+        foodLogs.forEach { keep(it.imagePath); keep(it.stickerPath) }
         diaries.forEach { d -> d.imagePaths.split(",").forEach { keep(it.trim()) } }
         photos.forEach { keep(it.path) }
         userFoodGroups.forEach { keep(it.coverUri) }
@@ -179,7 +184,12 @@ data class ParsedBackup(
     internal fun withRestoredImages(remap: Map<String, String>): ParsedBackup = copy(
         foodLogs = foodLogs.map { log ->
             val old = log.imagePath
-            if (old.isNullOrEmpty()) log else log.copy(imagePath = remap[old])
+            val oldSticker = log.stickerPath
+            log.copy(
+                imagePath = if (old.isNullOrEmpty()) old else remap[old],
+                // 贴纸附件缺失/损坏降级为无贴纸，不留死路径（原图还在，后续批次可回退原图）
+                stickerPath = if (oldSticker.isNullOrEmpty()) oldSticker else remap[oldSticker]
+            )
         },
         diaries = diaries.map { diary ->
             if (diary.imagePaths.isEmpty()) diary else diary.copy(
@@ -493,6 +503,8 @@ private fun parseFoodLog(o: JSONObject): FoodLog? {
         source = o.optString("source", "manual"),
         aiConfidence = nullableDouble(o, "aiConfidence"),
         imagePath = cleanText(o.optString("imagePath", "")).takeIf { it.isNotEmpty() },
+        // v1.5.7：旧备份没有这一项，optString 默认空 → null，兼容老包
+        stickerPath = cleanText(o.optString("stickerPath", "")).takeIf { it.isNotEmpty() },
         createdAt = o.optLong("createdAt", System.currentTimeMillis())
     )
 }

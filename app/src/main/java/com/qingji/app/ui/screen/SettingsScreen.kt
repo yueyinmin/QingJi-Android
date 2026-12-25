@@ -207,6 +207,7 @@ fun SettingsScreen(
     // 用户反馈：点开一个分类后点别的，原来那个会自动收起不合理——改为多个可同时展开。
     var expandedCategories by remember { mutableStateOf(setOf<DialogKind>()) }
     var cacheSize by remember { mutableStateOf(0L) }
+    var stickerSize by remember { mutableStateOf(0L) }
     val backup = remember { BackupManager(context) }
 
     LaunchedEffect(message) {
@@ -216,7 +217,10 @@ fun SettingsScreen(
         }
     }
     LaunchedEffect(dialog) {
-        if (dialog == DialogKind.CACHE) cacheSize = backup.cacheSize()
+        if (dialog == DialogKind.CACHE) {
+            cacheSize = backup.cacheSize()
+            stickerSize = backup.stickerSize()
+        }
     }
 
     // 安卓 13+ 开提醒先要通知权限，授权成功才执行开启动作
@@ -358,7 +362,7 @@ fun SettingsScreen(
                 EntryDest.Page(PageRoute.AI_CONFIG)),
             EntryRow(s("数据导入与导出"), s("备份 / 恢复 / 换机迁移 / 缓存"), Icons.Filled.ImportExport, SettingsIconBlue,
                 EntryDest.Page(PageRoute.BACKUP)),
-            EntryRow(s("缓存管理"), s("清理临时图片，不影响记录照片"), Icons.Filled.CleaningServices, SettingsIconRed,
+            EntryRow(s("缓存管理"), s("清理临时图片和饮食贴纸"), Icons.Filled.CleaningServices, SettingsIconRed,
                 EntryDest.Dlg(DialogKind.CACHE)),
             EntryRow(s("份量校准"), s("按你修正过的份量校准"), Icons.Filled.MonitorWeight, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.PORTION_CALIBRATION)),
@@ -1094,11 +1098,19 @@ fun SettingsScreen(
 
             DialogKind.CACHE -> InfoDetailPage(
                 title = s("清空缓存"),
-                body = s("当前占用 ") + backup.sizeText(cacheSize) +
-                    s("，只删临时图片，记录照片不受影响"),
+                body = s("临时图片 ") + backup.sizeText(cacheSize) +
+                    s("，饮食贴纸 ") + backup.sizeText(stickerSize) +
+                    s("。只删临时图片和贴纸，记录与原图不受影响；清掉的贴纸旧餐不会自动补生成，新记的带图餐会重新生成。"),
                 actionText = s("清理缓存"),
-                onAction = { backup.clearCache(); cacheSize = backup.cacheSize()
-                    Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show() },
+                onAction = {
+                    backup.clearCache()
+                    scope.launch {
+                        backup.clearStickers()
+                        cacheSize = backup.cacheSize()
+                        stickerSize = backup.stickerSize()
+                        Toast.makeText(context, com.qingji.app.ui.i18n.sNow("已清理"), Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onBack = { dialog = null }, useSheet = false // 改为页面内全屏，不再底部弹窗
             )
 

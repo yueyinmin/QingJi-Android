@@ -55,7 +55,11 @@ import com.qingji.app.domain.NutritionMatch
 import com.qingji.app.domain.OmniFoodDetail
 import com.qingji.app.domain.Per100g
 import androidx.room.withTransaction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -124,6 +128,15 @@ class QingJiRepository(
     /** 标准库 id 从 100001 起，用户库 id 从 1 起，用这个数字区分来源，永不撞号。 */
     companion object {
         const val CATALOG_ID_START = 100001L
+
+        /**
+         * v1.5.7 贴纸后台生成作用域：进程级共享，Repository 实例随界面创建销毁，
+         * 抠图不能跟着实例一起被取消。SupervisorJob 保证单张失败不拖垮其他贴纸。
+         */
+        private val stickerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /** 正在生成贴纸的记录 id，防同一条记录重复调度（确认全部+单条确认竞态）。 */
+        private val stickerInFlight = mutableSetOf<Long>()
         /** 搜索 / 默认列表一次最多返回多少条（界面一屏也就用得掉这些） */
         const val SEARCH_LIMIT = 50
         /** 默认列表里给「自己录的食物」预留的条数，剩下的位置交给标准库补 */
@@ -1434,6 +1447,73 @@ class QingJiRepository(
         db.usageStatDao().increment(log.date, log.source)
         // 首页数字变了，桌面小组件也要跟着变（不等系统 30 分钟周期刷新）
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        // v1.5.7：带图记录保存后后台生成饮食贴纸，不拖慢保存本身。
+        // 候选确认（单条/全部）、手动带图、AI 提案确认都汇聚到这里，一处触发全覆盖。
+        // 历史餐不补生成：只有新落库的记录走这里，老记录 stickerPath 保持 null。
+        scheduleStickerGeneration(log)
+    }
+
+    /**
+     * 后台生成饮食贴纸并回写 stickerPath。
+     * - 已有贴纸 / 没图 / 原图文件不在了：直接跳过（不算故障，不记日志刷屏）；
+     * - 同一张原图已有贴纸（多道菜共用一图）：复用同一文件，不重复抠图；
+     * - 生成期间记录被删：回写 0 行，删掉刚生成的贴纸文件不留孤儿；
+     * - 生成失败：stickerPath 保持 null，原因已由生成器记可导出日志。
+     */
+    private fun scheduleStickerGeneration(log: FoodLog) {
+        val imagePath = log.imagePath?.takeIf { it.isNotBlank() } ?: return
+        if (!log.stickerPath.isNullOrBlank()) return
+        if (log.id <= 0L) return
+        synchronized(stickerInFlight) {
+            if (!stickerInFlight.add(log.id)) return
+        }
+        stickerScope.launch {
+            try {
+                if (!java.io.File(imagePath).isFile) return@launch
+                val existing = runCatching {
+                    db.foodLogDao().findStickerPathByImagePath(imagePath)
+                }.getOrNull()
+                if (!existing.isNullOrBlank() && java.io.File(existing).isFile) {
+                    db.foodLogDao().updateStickerPath(log.id, existing)
+                    return@launch
+                }
+                val generated = com.qingji.app.data.sticker.FoodStickerGenerator
+                    .generate(context, imagePath)
+                val result = generated.getOrNull() ?: return@launch
+                val updated = runCatching {
+                    db.foodLogDao().updateStickerPath(log.id, result.file.absolutePath)
+                }.getOrDefault(0)
+                if (updated == 0) {
+                    // 记录已删/清缓存已跑：贴纸没人引用，删掉不留孤儿
+                    runCatching { result.file.delete() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "饮食贴纸", "贴纸回写失败 logId=${log.id}：${e.message}", e
+                )
+            } finally {
+                synchronized(stickerInFlight) { stickerInFlight.remove(log.id) }
+            }
+        }
+    }
+
+    /** 删贴纸文件（引用数为 0 才删；白名单外路径绝不删，防备份污染路径）。 */
+    private suspend fun deleteStickerIfUnreferenced(stickerPath: String?) {
+        if (stickerPath.isNullOrBlank()) return
+        if (!PhotoDirs.isAllowedImagePath(context, stickerPath)) return
+        val referenced = runCatching {
+            db.foodLogDao().countByStickerPath(stickerPath) > 0
+        }.getOrDefault(true)
+        if (!referenced) {
+            runCatching { java.io.File(stickerPath).takeIf { it.exists() }?.delete() }
+                .onFailure { e ->
+                    com.qingji.app.util.AppErrorLog.record(
+                        "饮食贴纸", "贴纸文件删除失败：${e.message}", e
+                    )
+                }
+        }
     }
 
     /** 识别占位链路阶段 0：持久化任务层（阶段 1 接首页占位与任务页）。 */
@@ -1523,7 +1603,15 @@ class QingJiRepository(
     /** 用户手动修正已识别饮食记录：保留原 id/日期/餐次，只更新可编辑字段。 */
     suspend fun updateFoodLog(log: FoodLog) {
         val before = runCatching { db.foodLogDao().findById(log.id) }.getOrNull()
-        db.foodLogDao().update(log)
+        // v1.5.7：换了原图旧贴纸就失效（抠的是旧图），清掉并按新图重新生成；
+        // 没换图时 stickerPath 原样保留，编辑克数/名称不动贴纸。
+        val imageChanged = before != null && before.imagePath != log.imagePath
+        val toSave = if (imageChanged) log.copy(stickerPath = null) else log
+        db.foodLogDao().update(toSave)
+        if (imageChanged) {
+            deleteStickerIfUnreferenced(before?.stickerPath)
+            scheduleStickerGeneration(toSave)
+        }
         // 已记录后改克数也记校准样本（真机反馈改过多次没记：此前只有候选确认触发）。
         if (before != null && before.grams != log.grams &&
             (before.aiConfidence != null || before.source in setOf("image", "text", "voice", "ai"))) {
@@ -1590,7 +1678,8 @@ class QingJiRepository(
      * 依赖 Room Flow 自动刷新列表，不另建第二套刷新机制。
      */
     suspend fun deleteFoodLog(id: Long): Boolean {
-        val imagePath = runCatching { db.foodLogDao().findById(id)?.imagePath }.getOrNull()
+        val before = runCatching { db.foodLogDao().findById(id) }.getOrNull()
+        val imagePath = before?.imagePath
         val deleted = db.foodLogDao().deleteByIdCount(id)
         if (deleted > 0) {
             // 自动计入的饮水跟着餐食一起删，不留无主饮水
@@ -1599,6 +1688,8 @@ class QingJiRepository(
             ImageLifecycle.deleteIfUnreferenced(
                 context, imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
             )
+            // v1.5.7：删餐连带删贴纸（多道菜共用同一贴纸时引用清零才真删）
+            deleteStickerIfUnreferenced(before?.stickerPath)
             refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
         return deleted > 0
@@ -1619,9 +1710,11 @@ class QingJiRepository(
      * 用事务保证「先删后插」不会中途失败留下半餐数据。
      */
     suspend fun replaceMeal(date: LocalDate, mealType: String, logs: List<FoodLog>) {
-        val oldPaths = runCatching {
-            db.foodLogDao().findByMeal(date, mealType).mapNotNull { it.imagePath }
+        val oldLogs = runCatching {
+            db.foodLogDao().findByMeal(date, mealType)
         }.getOrDefault(emptyList())
+        val oldPaths = oldLogs.mapNotNull { it.imagePath }
+        val oldStickerPaths = oldLogs.mapNotNull { it.stickerPath }
         val oldIds = runCatching {
             db.foodLogDao().findByMeal(date, mealType).map { it.id }
         }.getOrDefault(emptyList())
@@ -1632,9 +1725,12 @@ class QingJiRepository(
         }
         // 重新识别替换出的新餐食同样走自动饮水（开关关着时内部直接返回）
         logs.zip(newIds).forEach { (log, id) -> maybeAutoWaterForFood(log.copy(id = id)) }
+        // v1.5.7：替换出的新餐食同样后台生成贴纸（旧贴纸随旧记录清理）
+        logs.zip(newIds).forEach { (log, id) -> scheduleStickerGeneration(log.copy(id = id)) }
         // A2：重新识别替换后清理旧图（新记录仍引用或消息/提案引用则保留）
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
         oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
+        oldStickerPaths.distinct().forEach { deleteStickerIfUnreferenced(it) }
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
@@ -2713,9 +2809,10 @@ class QingJiRepository(
         // 照片文件要先从库里取路径，清表之后就查不到了
         val photoPaths = runCatching { db.progressPhotoDao().findAll().map { it.path } }
             .getOrDefault(emptyList())
-        val foodImagePaths = runCatching {
-            db.foodLogDao().findAll().mapNotNull { it.imagePath }
-        }.getOrDefault(emptyList())
+        val foodLogsBeforeClear = runCatching { db.foodLogDao().findAll() }
+            .getOrDefault(emptyList())
+        val foodImagePaths = foodLogsBeforeClear.mapNotNull { it.imagePath }
+        val stickerPaths = foodLogsBeforeClear.mapNotNull { it.stickerPath }
         // 头像不算记录，必须留着（它就在同一个目录里）
         val avatar = runCatching { SettingsStore.observe(context).first().avatarPath }
             .getOrDefault("")
@@ -2730,6 +2827,8 @@ class QingJiRepository(
         // A2：清记录后清理饮食图（聊天消息仍引用的保留）
         val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
         foodImagePaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
+        // v1.5.7：记录全清，贴纸文件一并删（此时已无任何引用）
+        stickerPaths.distinct().forEach { deleteStickerIfUnreferenced(it) }
 
         // 还没保存的「进行中训练」也算记录，一并作废
         com.qingji.app.data.prefs.WorkoutDraftStore(context).clear()
