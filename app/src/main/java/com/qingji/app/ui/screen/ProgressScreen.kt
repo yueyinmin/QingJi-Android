@@ -457,6 +457,7 @@ fun ProgressScreen(
         onStartTraining = onStartTraining,
         onMood = onOpenMood,
         scrolling = scrollState.isScrollInProgress,
+        scrollOffsetPx = { scrollState.value },
         modifier = Modifier.fillMaxSize()
     )
     }

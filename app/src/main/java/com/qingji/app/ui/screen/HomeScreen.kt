@@ -610,6 +610,7 @@ fun HomeScreen(
                 onStartTraining = onStartTraining,
                 onMood = onOpenMood,
                 scrolling = scrollState.isScrollInProgress,
+                scrollOffsetPx = { scrollState.value },
                 // 与进展/日记页完全一致：右下原位、原尺寸（2026-12-21 mulin 截图修正，
                 // 不再移到主角区右侧紧凑排）。悬浮底栏避让由组件内部 bottomGap 处理。
                 modifier = Modifier.fillMaxSize()

@@ -392,6 +392,9 @@ fun DiaryScreen(
                 onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
+                scrollOffsetPx = {
+                    if (trainingTab) trainingScrollState.value else scrollState.value
+                },
                 // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
                 modifier = Modifier
                     .fillMaxSize()
@@ -504,6 +507,9 @@ fun DiaryScreen(
                 onMood = onOpenMood,
                 scrolling = if (trainingTab) trainingScrollState.isScrollInProgress
                     else scrollState.isScrollInProgress,
+                scrollOffsetPx = {
+                    if (trainingTab) trainingScrollState.value else scrollState.value
+                },
                 // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
                 modifier = Modifier
                     .fillMaxSize()

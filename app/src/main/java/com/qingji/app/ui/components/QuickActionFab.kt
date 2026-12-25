@@ -1,5 +1,10 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
@@ -56,6 +61,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +126,17 @@ private enum class QuickWindowState { Collapsed, Expanded }
 internal fun quickWindowSnapSide(centerX: Float, containerWidth: Float): String =
     if (centerX < containerWidth / 2f) "left" else "right"
 
+/**
+ * 下滑浏览收起、上滑唤出（mulin 2026-12-25）：累计同向滚动超过阈值才切换，
+ * 防手指抖动反复闪。delta>0 内容上滚（往下滑看下面）收起，delta<0 唤出。
+ * 动画走官方 AnimatedVisibility + spring 位移淡入淡出，不手搓曲线。
+ */
+internal fun quickWindowNextHidden(hidden: Boolean, accumulatedDeltaPx: Float): Boolean = when {
+    accumulatedDeltaPx > 48f -> true
+    accumulatedDeltaPx < -48f -> false
+    else -> hidden
+}
+
 /** 纵向位置百分比夹取：避开状态栏与底栏 Dock。 */
 internal fun quickWindowClampYPercent(percent: Int): Int = percent.coerceIn(8, 78)
 
@@ -140,6 +158,8 @@ fun QuickActionColumn(
     onMood: () -> Unit = {},
     /** 页面滚动中：把手淡到 35% 让出内容，展开态不淡。 */
     scrolling: Boolean = false,
+    /** 页面滚动偏移（像素）：下滑收起小窗、上滑唤出；null 不启用。 */
+    scrollOffsetPx: (() -> Int)? = null,
     /** 旧紧凑排参数保留兼容调用方，小窗形态不再区分。 */
     compact: Boolean = false,
     maxColumnHeightDp: Int? = null,
@@ -187,6 +207,25 @@ fun QuickActionColumn(
     var expanded by remember { mutableStateOf(settings.floatingQuickExpanded) }
     // 长按拖窗中的自由位移（像素）；null = 没在拖
     var dragOffset by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    var scrollHidden by remember { mutableStateOf(false) }
+    val scrollOffsetState = rememberUpdatedState(scrollOffsetPx)
+    LaunchedEffect(Unit) {
+        var last: Int? = null
+        var accumulated = 0f
+        snapshotFlow { scrollOffsetState.value?.invoke() }.collect { offset ->
+            if (offset == null) { last = null; accumulated = 0f; return@collect }
+            val prev = last
+            last = offset
+            if (prev == null) return@collect
+            val delta = (offset - prev).toFloat()
+            // 换向清零累计，只认持续同向滚动
+            if ((delta > 0 && accumulated < 0) || (delta < 0 && accumulated > 0)) accumulated = 0f
+            accumulated += delta
+            val next = quickWindowNextHidden(scrollHidden, accumulated)
+            if (next != scrollHidden) { scrollHidden = next; accumulated = 0f }
+            if (offset <= 0) scrollHidden = false
+        }
+    }
 
     fun persist() {
         scope.launch {
@@ -275,6 +314,15 @@ fun QuickActionColumn(
         val baseY = containerHeightPx * yPercent / 100f
         val drag = dragOffset
 
+        AnimatedVisibility(
+            visible = !scrollHidden || expanded || dragOffset != null,
+            enter = slideInHorizontally(
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+            ) { if (side == "right") it else -it } + fadeIn(),
+            exit = slideOutHorizontally(
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+            ) { if (side == "right") it else -it } + fadeOut()
+        ) {
         Box(
             modifier = Modifier
                 .offset {
@@ -479,6 +527,7 @@ fun QuickActionColumn(
                     )
                 }
             }
+        }
         }
     }
 }
