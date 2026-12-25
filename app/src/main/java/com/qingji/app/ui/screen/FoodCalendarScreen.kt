@@ -24,7 +24,7 @@ import java.time.LocalDate
 @Composable
 fun FoodCalendarScreen(
     onBack: () -> Unit,
-    onOpenMealDetail: (LocalDate, String) -> Unit,
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     vm: DiaryViewModel = viewModel()
 ) {
     val month by vm.foodMonth.collectAsState()

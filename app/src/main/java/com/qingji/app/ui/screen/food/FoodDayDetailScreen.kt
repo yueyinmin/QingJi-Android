@@ -81,7 +81,7 @@ import com.qingji.app.ui.i18n.sNow
 fun FoodDayDetailScreen(
     dateIso: String,
     onBack: () -> Unit,
-    onOpenMealDetail: (LocalDate, String) -> Unit,
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     onOpenAiAdvice: (String) -> Unit = {},
     onOpenReceipt: (LocalDate) -> Unit = {},
     vm: FoodDayDetailViewModel = viewModel()
@@ -179,7 +179,7 @@ fun FoodDayDetailScreen(
                         type = type,
                         items = items,
                         onDelete = { id -> vm.deleteLog(id) },
-                        onOpenDetail = { onOpenMealDetail(date, type) },
+                        onOpenDetail = { onOpenMealDetail(date, type, -1L) },
                         expanded = expanded,
                         onToggleExpand = { mealExpanded = mealExpanded + (key to !expanded) }
                     )

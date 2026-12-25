@@ -330,7 +330,7 @@ fun FoodDiaryCard(
     foodLogs: List<FoodLog>,
     onOpenFoodLibrary: () -> Unit = {},
     /** 点某条饮食记录：进那天那一餐的详情页改这一条（2026-12-19 mulin）。 */
-    onOpenMealDetail: (LocalDate, String) -> Unit = { _, _ -> },
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit = { _, _, _ -> },
     onSelectDate: (LocalDate) -> Unit,
     onShiftDate: (Long) -> Unit,
     onBackToToday: () -> Unit
@@ -353,7 +353,7 @@ fun FoodDiaryCard(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             modifier = Modifier.weight(1f)
                 .softRowClickable(RoundedCornerShape(8.dp)) {
-                    onOpenMealDetail(log.date, log.mealType)
+                    onOpenMealDetail(log.date, log.mealType, log.id)
                 }
                 .padding(horizontal = 4.dp, vertical = 2.dp)
         ) {

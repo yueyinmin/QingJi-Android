@@ -123,7 +123,7 @@ fun FoodCalendarContent(
     month: YearMonth,
     monthLogs: List<FoodLog>,
     onMonthChange: (YearMonth) -> Unit,
-    onOpenMealDetail: (LocalDate, String) -> Unit,
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     /** 重力贴纸堆（第四批）挂这里；null 时不显示。 */
     gravityPile: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -316,7 +316,7 @@ fun FoodCalendarContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onOpenMealDetail(log.date, log.mealType) }
+                            .clickable { onOpenMealDetail(log.date, log.mealType, log.id) }
                             .padding(vertical = 6.dp, horizontal = 4.dp)
                     ) {
                         FoodStickerThumb(log = log, sizeDp = 44)

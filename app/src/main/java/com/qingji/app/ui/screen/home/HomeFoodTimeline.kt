@@ -89,7 +89,7 @@ fun HomeFoodTimeline(
     date: LocalDate,
     logs: List<FoodLog>,
     recognitionTasks: List<RecognitionTaskEntity>,
-    onOpenMealDetail: (LocalDate, String) -> Unit,
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     onOpenRecognitionTask: (String) -> Unit,
     onAddToMeal: (LocalDate, String) -> Unit,
     modifier: Modifier = Modifier
@@ -124,7 +124,7 @@ fun HomeFoodTimeline(
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { onOpenMealDetail(log.date, log.mealType) }
+                    .clickable { onOpenMealDetail(log.date, log.mealType, log.id) }
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.Top
             ) {

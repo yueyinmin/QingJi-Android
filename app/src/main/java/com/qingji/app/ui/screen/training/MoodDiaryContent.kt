@@ -119,7 +119,7 @@ fun MoodDiaryContent(
     foodLogs: List<com.qingji.app.data.local.entity.FoodLog> = emptyList(),
     onOpenSleep: () -> Unit = {},
     onOpenSleepDate: (LocalDate) -> Unit = {},
-    onOpenMealDetail: (LocalDate, String) -> Unit = { _, _ -> },
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit = { _, _, _ -> },
     onOpenFoodLibrary: () -> Unit = {},
     onSelectFoodDate: (LocalDate) -> Unit = {},
     onShiftFoodDate: (Long) -> Unit = {},

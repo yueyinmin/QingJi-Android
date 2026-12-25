@@ -120,8 +120,9 @@ object QingJiRoutes {
     const val Cycle = "cycle"
 
     /** 用餐详情：某一天某一餐。日期用 2026-11-08 这种格式传。 */
-    const val MealDetail = "meal_detail/{date}/{mealType}"
-    fun mealDetail(date: java.time.LocalDate, mealType: String) = "meal_detail/$date/$mealType"
+    const val MealDetail = "meal_detail/{date}/{mealType}?logId={logId}"
+    fun mealDetail(date: java.time.LocalDate, mealType: String, logId: Long = -1L) =
+        "meal_detail/$date/$mealType?logId=$logId"
 
     /**
      * QJ-RECORD-INPUT-UNIFIED-V3（B5）：日级饮食详情。

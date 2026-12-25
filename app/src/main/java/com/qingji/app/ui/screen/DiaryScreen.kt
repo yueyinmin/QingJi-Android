@@ -100,7 +100,7 @@ fun DiaryScreen(
     onOpenSleep: () -> Unit = {},
     /** 点睡眠日记某条：带日期进睡眠页改那条；点饮食日记某条：进餐详情改那条。 */
     onOpenSleepDate: (java.time.LocalDate) -> Unit = {},
-    onOpenMealDetail: (java.time.LocalDate, String) -> Unit = { _, _ -> },
+    onOpenMealDetail: (java.time.LocalDate, String, Long) -> Unit = { _, _, _ -> },
     /** 快捷列最下面一颗进 AI 管家，与首页/进展一致。 */
     onOpenAiChat: () -> Unit = {},
     /** 默认进训练日记（主人 2026-11-13 指定） */

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -104,6 +105,7 @@ import com.qingji.app.ui.i18n.sNow
 fun MealDetailScreen(
     dateIso: String,
     mealType: String,
+    initialLogId: Long = -1L,
     onBack: () -> Unit,
     onOpenDiary: (Long) -> Unit,
     onOpenAiChat: (java.time.LocalDate, String) -> Unit = { _, _ -> },
@@ -123,6 +125,7 @@ fun MealDetailScreen(
     var showMenu by remember { mutableStateOf(false) }
     var showRefine by remember { mutableStateOf(false) }
     var showMove by remember { mutableStateOf(false) }
+    var showRemaining by remember { mutableStateOf(false) }
     // 重新识别参数与识别任务页共用同一套弹窗；本页内保留上次选择，语音转写填进补充说明。
     var refineSettings by remember { mutableStateOf(RecognitionSettings()) }
     var refineNote by remember { mutableStateOf("") }
@@ -186,12 +189,19 @@ fun MealDetailScreen(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false }
                     ) {
+                        MealMenuItem(Icons.Outlined.CalendarMonth, s("食用前后剩余")) {
+                            showMenu = false; showRemaining = true
+                        }
                         MealMenuItem(Icons.Outlined.CalendarMonth, s("改餐次和日期")) {
                             showMenu = false; showMove = true
                         }
                         MealMenuItem(Icons.Outlined.EditNote, s("写日记")) {
                             showMenu = false
                             onOpenDiary(0L)
+                        }
+                        MealMenuItem(Icons.Outlined.Refresh, s("问 AI 管家这一餐")) {
+                            showMenu = false
+                            onOpenAiChat(state.date, state.mealType)
                         }
                         MealMenuItem(Icons.Outlined.Refresh, s("重新识别这一餐")) {
                             showMenu = false
@@ -220,14 +230,6 @@ fun MealDetailScreen(
             }
         )
 
-        Text(
-            text = s("问 AI 管家这一餐"),
-            fontSize = 12.sp,
-            color = QingJiGreenDark,
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .clickable { onOpenAiChat(state.date, state.mealType) }
-        )
 
         Column(
             modifier = Modifier
@@ -239,9 +241,9 @@ fun MealDetailScreen(
 
             // 顶部贴纸堆：复用饮食日历贴纸堆选材（同图只一张、无贴纸 emoji），
             // 点堆里某张切换上方大图展示对应菜；所有照片都能点到，不再两大一小重复。
-            val pileLogs = remember(state.logs) { gravityPileLogs(state.logs, cap = 12) }
+            val pileLogs = remember(state.logs) { state.logs.sortedBy { it.createdAt } }
             if (pileLogs.isNotEmpty()) {
-                MealStickerHero(state = state, pileLogs = pileLogs, profile = profile)
+                MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
                 Spacer(Modifier.height(Dimens.Gap))
             }
 
@@ -417,6 +419,26 @@ fun MealDetailScreen(
         }
     }
 
+    if (showRemaining) {
+        val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
+        val (before, after) = mealRemainingBeforeAfter(goalKcal, state.dayKcal, state.kcal)
+        AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+            onDismissRequest = { showRemaining = false },
+            shape = RoundedCornerShape(18.dp),
+            title = { Text(s("食用前后剩余")) },
+            text = {
+                Text(
+                    s("食用前剩余") + " $before " + s("千卡") + "\n" +
+                        s("食用后剩余") + " $after " + s("千卡")
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showRemaining = false }) { Text(s("关闭")) }
+            }
+        )
+    }
+
     // ---------- 修改 / 核对单条 ----------
     editingLog?.let { target ->
         FoodLogEditDialog(
@@ -507,44 +529,86 @@ internal fun mealRemainingBeforeAfter(
 private fun MealStickerHero(
     state: com.qingji.app.ui.viewmodel.MealDetailState,
     pileLogs: List<FoodLog>,
-    profile: com.qingji.app.data.local.entity.UserProfile?
+    profile: com.qingji.app.data.local.entity.UserProfile?,
+    initialLogId: Long = -1L,
+    onEditLog: (FoodLog) -> Unit = {},
+    onDeleteLog: (FoodLog) -> Unit = {},
+    onClose: () -> Unit = {}
 ) {
-    val goalKcal = profile?.dailyKcalGoal?.takeIf { it > 0 } ?: 2000
-    val (before, after) = mealRemainingBeforeAfter(goalKcal, state.dayKcal, state.kcal)
     val lang = com.qingji.app.ui.i18n.LocalUiLang.current
-    var selectedId by remember(pileLogs.map { it.id }) {
-        mutableStateOf(pileLogs.firstOrNull()?.id)
+    // 选中就是点进来的那条（logId 传参），不再默认最新一条导致
+    // 点馒头进来却是卤鸡腿图（2026-12-25 mulin 真机映射错位）。
+    var selectedId by remember(pileLogs.map { it.id }, initialLogId) {
+        mutableStateOf(
+            pileLogs.firstOrNull { it.id == initialLogId }?.id
+                ?: pileLogs.firstOrNull()?.id
+        )
     }
     val selected = pileLogs.firstOrNull { it.id == selectedId } ?: pileLogs.first()
-    val pileItemSize = when {
-        pileLogs.size <= 4 -> 56
-        pileLogs.size <= 8 -> 48
-        else -> 40
-    }
     SectionCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // 当前选中大图：有贴纸显贴纸，没贴纸显原图，都没有 emoji
-            FoodStickerThumb(
-                log = selected,
-                sizeDp = if (pileLogs.size == 1) 210 else 180
-            )
-            Spacer(Modifier.height(6.dp))
+            // 参考图主形态：贴纸大图居中，千卡大字压下沿
+            Box(contentAlignment = Alignment.BottomCenter) {
+                FoodStickerThumb(log = selected, sizeDp = 220, emojiIfNoSticker = true)
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.offset(y = 14.dp)
+                ) {
+                    Text(
+                        text = selected.kcal.toInt().toString(),
+                        fontSize = 44.sp, fontWeight = FontWeight.Bold, color = QingJiGreen
+                    )
+                    Text(
+                        text = "kcal", fontSize = 16.sp, color = QingJiGreen,
+                        modifier = Modifier.padding(bottom = 8.dp, start = 2.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
             Text(
-                text = selected.displayName(lang) +
-                    " · ${selected.grams.toInt()}" + s("克") +
-                    " · ${selected.kcal.toInt()}" + s("千卡"),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = selected.displayName(lang),
+                fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(12.dp))
+            // 三营养素卡（选中这道）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf(
+                    Triple(s("蛋白质"), selected.proteinG, "g"),
+                    Triple(s("碳水"), selected.carbG, "g"),
+                    Triple(s("脂肪"), selected.fatG, "g")
+                ).forEach { (label, value, unit) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(PageBackground)
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(label, fontSize = 12.sp, color = TextSecondary)
+                        Text(
+                            text = "${value.toInt()}$unit",
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = state.date.toString() + " · " + s(MealRules.label(state.mealType)),
+                fontSize = 12.sp, color = TextSecondary
             )
             if (pileLogs.size > 1) {
                 Spacer(Modifier.height(12.dp))
-                // 贴纸堆：点选切换，选中绿圈
+                // 缩略图条：每条一张，点哪张大图换哪张（图菜一一对应）
                 androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(
                         8.dp, Alignment.CenterHorizontally
@@ -555,7 +619,7 @@ private fun MealStickerHero(
                     pileLogs.forEach { log ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape((pileItemSize / 4).dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .then(
                                     if (log.id == selected.id) {
                                         Modifier.background(QingJiGreenLight)
@@ -567,80 +631,40 @@ private fun MealStickerHero(
                                 .padding(3.dp)
                         ) {
                             FoodStickerThumb(
-                                log = log,
-                                sizeDp = pileItemSize,
-                                emojiIfNoSticker = true
+                                log = log, sizeDp = 48, emojiIfNoSticker = true
                             )
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // 本餐总千卡独立一行，不压图
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = state.kcal.toInt().toString(),
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = QingJiGreen
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    text = s("千卡"),
-                    fontSize = 14.sp,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-            val firstTime = state.logs.minOfOrNull { it.createdAt }
-            if (firstTime != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(
-                        java.time.Instant.ofEpochMilli(firstTime)
-                            .atZone(java.time.ZoneId.systemDefault())
-                    ) + " · " + s(MealRules.label(state.mealType)),
-                    fontSize = 12.sp,
-                    color = TextSecondary
-                )
-            }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
+            // 底部删 / 关 / 编辑（参考图）
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
+                Text(
+                    text = "🗑", fontSize = 22.sp,
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(PageBackground)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(s("食用前剩余"), fontSize = 12.sp, color = TextSecondary)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "$before " + s("千卡"),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
-                    )
-                }
-                Column(
+                        .clip(CircleShape)
+                        .clickable { onDeleteLog(selected) }
+                        .padding(10.dp)
+                )
+                Text(
+                    text = "✕", fontSize = 20.sp, color = TextSecondary,
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(QingJiGreenLight)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(s("食用后剩余"), fontSize = 12.sp, color = TextSecondary)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "$after " + s("千卡"),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = QingJiGreen
-                    )
-                }
+                        .clip(CircleShape)
+                        .clickable { onClose() }
+                        .padding(10.dp)
+                )
+                Text(
+                    text = "✏️", fontSize = 20.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onEditLog(selected) }
+                        .padding(10.dp)
+                )
             }
         }
     }

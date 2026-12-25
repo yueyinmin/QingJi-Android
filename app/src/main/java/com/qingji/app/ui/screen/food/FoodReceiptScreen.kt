@@ -115,7 +115,7 @@ private val PaperMuted = Color(0xFF9A8B76)
 fun FoodReceiptScreen(
     dateIso: String,
     onBack: () -> Unit,
-    onOpenMealDetail: (LocalDate, String) -> Unit = { _, _ -> }
+    onOpenMealDetail: (LocalDate, String, Long) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     val date = remember(dateIso) {
@@ -316,7 +316,7 @@ fun FoodReceiptScreen(
                                     log = log,
                                     index = index,
                                     lang = lang,
-                                    onClick = { onOpenMealDetail(log.date, log.mealType) }
+                                    onClick = { onOpenMealDetail(log.date, log.mealType, log.id) }
                                 )
                                 Spacer(Modifier.height(22.dp))
                             }

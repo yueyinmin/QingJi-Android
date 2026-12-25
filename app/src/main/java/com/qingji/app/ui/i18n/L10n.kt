@@ -338,6 +338,7 @@ private val EN: Map<String, String> = mapOf(
     "搜索" to "Search",
     "完成" to "Done",
     "关闭" to "Close",
+    "食用前后剩余" to "Remaining before / after",
     "去设置" to "Set up",
     "设置" to "Settings",
     "加入" to "Add",

@@ -633,8 +633,8 @@ fun QingJiAppRoot(
                             },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
-                            onOpenMealDetail = { date, meal ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            onOpenMealDetail = { date, meal, logId ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             },
                             onOpenRecognitionTask = { taskId ->
                                 navController.navigate(QingJiRoutes.recognitionTask(taskId))
@@ -770,8 +770,8 @@ fun QingJiAppRoot(
                             onOpenSleepDate = { date ->
                                 navController.navigate(QingJiRoutes.sleep(date))
                             },
-                            onOpenMealDetail = { date, meal ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            onOpenMealDetail = { date, meal, logId ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             trainingTab = diaryTrainingTab,
@@ -874,7 +874,10 @@ fun QingJiAppRoot(
                         route = QingJiRoutes.TextAiWithContext,
                         arguments = listOf(
                             navArgument("date") { type = NavType.StringType },
-                            navArgument("mealType") { type = NavType.StringType }
+                            navArgument("mealType") { type = NavType.StringType },
+                            navArgument("logId") {
+                                type = NavType.LongType; defaultValue = -1L
+                            }
                         )
                     ) { entry ->
                         TextAiScreen(
@@ -1045,8 +1048,8 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.screen.food.FoodDayDetailScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
-                            onOpenMealDetail = { date, meal ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            onOpenMealDetail = { date, meal, logId ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             },
                             onOpenReceipt = { date ->
                                 navController.navigate(QingJiRoutes.foodReceipt(date))
@@ -1070,16 +1073,16 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.screen.food.FoodReceiptScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
-                            onOpenMealDetail = { date, meal ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            onOpenMealDetail = { date, meal, logId ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             }
                         )
                     }
                     composable(QingJiRoutes.FoodCalendar) {
                         com.qingji.app.ui.screen.FoodCalendarScreen(
                             onBack = { navController.popBackStack() },
-                            onOpenMealDetail = { date, meal ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal))
+                            onOpenMealDetail = { date, meal, logId ->
+                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId))
                             }
                         )
                     }
@@ -1171,12 +1174,16 @@ fun QingJiAppRoot(
                         route = QingJiRoutes.MealDetail,
                         arguments = listOf(
                             navArgument("date") { type = NavType.StringType },
-                            navArgument("mealType") { type = NavType.StringType }
+                            navArgument("mealType") { type = NavType.StringType },
+                            navArgument("logId") {
+                                type = NavType.LongType; defaultValue = -1L
+                            }
                         )
                     ) { entry ->
                         MealDetailScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             mealType = entry.arguments?.getString("mealType").orEmpty(),
+                            initialLogId = entry.arguments?.getLong("logId") ?: -1L,
                             onBack = { navController.popBackStack() },
                             onOpenDiary = { id -> navController.navigate(QingJiRoutes.diaryEdit(id)) },
                             onOpenAiChat = { date, meal ->

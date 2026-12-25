@@ -106,7 +106,7 @@ fun HomeScreen(
     onOpenWeight: () -> Unit = {},
     onOpenImage: () -> Unit = {},
     /** 点某一餐卡片 → 进用餐详情（带那一天 + 餐次）。 */
-    onOpenMealDetail: (java.time.LocalDate, String) -> Unit = { _, _ -> },
+    onOpenMealDetail: (java.time.LocalDate, String, Long) -> Unit = { _, _, _ -> },
     /** 点识别占位行 → 进识别任务页。 */
     onOpenRecognitionTask: (String) -> Unit = {},
     /** 点断食条 → 进轻断食页 */
