@@ -49,7 +49,7 @@ class FoodCatalogNameEnTest {
             assertEquals("Jianbing", dao.findById(100047)?.nameEn)
             assertEquals("Roujiamo", dao.findById(100629)?.nameEn)
             assertEquals("Feixi old hen soup", dao.findById(200086)?.nameEn)
-            assertEquals("Zinger burger", dao.findById(210001)?.nameEn)
+            assertEquals("KFC · Zinger burger", dao.findById(210001)?.nameEn)
             // 2026-12-26 去重品牌前缀：麦当劳·巨无霸，中英文同步
             assertEquals("McDonald's · Big Mac", dao.findById(210026)?.nameEn)
             assertEquals("Häagen-Dazs vanilla ice cream", dao.findById(210160)?.nameEn)
