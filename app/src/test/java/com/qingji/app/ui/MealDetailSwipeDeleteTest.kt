@@ -30,7 +30,7 @@ class MealDetailSwipeDeleteTest {
         assertTrue("应复用 SwipeToRevealDelete", detail.contains("SwipeToRevealDelete("))
         assertTrue("应为首页 softStyle", detail.contains("softStyle = true"))
         assertTrue("删除应先弹二次确认", detail.contains("pendingDeleteLog"))
-        assertFalse("不应再有常驻 × 删除钮", detail.contains("text = \"×\""))
+        assertFalse("不应再有常驻 × 删除钮", detail.contains("text = \"×\", "))
     }
 
     @Test

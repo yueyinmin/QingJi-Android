@@ -234,6 +234,11 @@ fun FoodCalendarContent(
 
         }
 
+        if (gravityPile != null) {
+            Spacer(Modifier.height(12.dp))
+            gravityPile()
+        }
+
         Spacer(Modifier.height(12.dp))
         SectionCard {
             Row(
@@ -292,11 +297,6 @@ fun FoodCalendarContent(
                 fontSize = 12.sp,
                 color = TextSecondary
             )
-        }
-
-        if (gravityPile != null) {
-            Spacer(Modifier.height(12.dp))
-            gravityPile()
         }
 
         Spacer(Modifier.height(12.dp))
