@@ -383,7 +383,7 @@ class SwipeToRevealDeleteUiTest {
         )
         val source = candidates.first { it.exists() }.readText()
         val layerIndex = source.indexOf(".graphicsLayer { translationX = state.requireOffset() }")
-        val bgIndex = source.indexOf(".background(CardWhite)")
+        val bgIndex = source.indexOf(".background(backgroundColor)")
         assertTrue("找不到前景 graphicsLayer", layerIndex >= 0)
         assertTrue("前景白底必须写在 graphicsLayer 之后（层内）", bgIndex > layerIndex)
     }
@@ -395,8 +395,10 @@ class SwipeToRevealDeleteUiTest {
             File("app/src/main/java/com/qingji/app/ui/components/SwipeToRevealDelete.kt")
         )
         val source = candidates.first { it.exists() }.readText()
-        assertTrue(source.contains(".padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)"))
-        assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
+        assertTrue(source.contains("actionVerticalInset: Dp = 4.dp"))
+        assertTrue(source.contains("start = 6.dp, top = actionVerticalInset"))
+        assertTrue(source.contains("actionCornerRadius: Dp = 16.dp"))
+        assertTrue(source.contains(".clip(RoundedCornerShape(actionCornerRadius))"))
         // 所有页面渐变去掉：删除胶囊纯色，不再纵向渐变。
         assertTrue(source.contains(".background(DeleteActionBg)"))
         assertFalse(source.contains("Brush.verticalGradient"))

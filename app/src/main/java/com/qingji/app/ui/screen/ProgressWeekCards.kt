@@ -358,6 +358,10 @@ fun ExerciseWeekContent(
     }
     var expandedAll by remember { mutableStateOf(false) }
     var expandedSession by remember { mutableStateOf<String?>(null) }
+    // 运动消耗明细删除改回首页左滑删除（复用 SwipeToRevealDelete）：
+    // 全局唯一展开行 + 点删除先二次确认，不再常驻 × 钮；「改」入口保留。
+    var expandedSwipeKey by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteRow by remember { mutableStateOf<ExerciseLedgerDetailRow?>(null) }
     val today = AppClock.today()
     // 统一口径：账本 ∪ 训练场次 ∪ 独立运动记录去重，与首页「今日训练」卡同源。
     // 消耗算不出的场次没有账本行，也必须计次数/时长并出现在明细里，
@@ -543,82 +547,96 @@ fun ExerciseWeekContent(
                 }
                 val rowExpanded = row.sessionUuid != null &&
                     expandedSession == row.sessionUuid
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = fabSafeEnd)
-                        .background(
-                            if (rowExpanded) QingJiGreenLight else Color.Transparent,
-                            RoundedCornerShape(12.dp)
-                        )
-                        .softRowClickable(enabled = row.sessionUuid != null) {
-                            expandedSession =
-                                if (expandedSession == row.sessionUuid) null else row.sessionUuid
-                        }
-                        .padding(vertical = 5.dp, horizontal = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // 左滑删除与首页餐食行同组件同手势：行本身是卡内扁平行
+                // （无行间 Spacer、行高由 36dp「改」钮 + 上下 5dp 内边距定），
+                // 故不加任何行间距、底色透明不叠 CardWhite，删除胶囊高度
+                // 按实测行高、圆角与行背景同为 12dp，与当前列表间隔一致。
+                val rowKey = row.log?.let { "log:${it.id}" }
+                    ?: row.sessionUuid?.let { "session:$it" }
+                    ?: "row:${row.date}:${row.title}:${row.kcal}"
+                androidx.compose.runtime.key(rowKey) {
+                com.qingji.app.ui.components.SwipeToRevealDelete(
+                    onDelete = { pendingDeleteRow = row },
+                    isRevealed = expandedSwipeKey == rowKey,
+                    onRevealChanged = { reveal ->
+                        expandedSwipeKey = if (reveal) rowKey else null
+                    },
+                    softStyle = true,
+                    cornerRadius = 12.dp,
+                    backgroundColor = Color.Transparent,
+                    actionCornerRadius = 12.dp,
+                    actionVerticalInset = 0.dp
                 ) {
-                    val asset = exerciseAssetForName(row.title)
-                    // 动作线稿是白线透明底，不染色在白卡上看不见（深蹲行图标
-                    // 「消失」就是这个原因）；与动作库同口径染主题色。
-                    // 图标区固定 28dp，线稿与 emoji 兜底对齐不跳。
-                    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                        if (asset != null) {
-                            coil.compose.AsyncImage(
-                                model = coil.request.ImageRequest.Builder(
-                                    androidx.compose.ui.platform.LocalContext.current
-                                ).data("file:///android_asset/$asset")
-                                    .apply {
-                                        if (asset.endsWith(".svg")) {
-                                            decoderFactory(coil.decode.SvgDecoder.Factory())
-                                        }
-                                    }.build(),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(QingJiGreenDark, BlendMode.SrcIn),
-                                modifier = Modifier.size(28.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = fabSafeEnd)
+                            .background(
+                                if (rowExpanded) QingJiGreenLight else Color.Transparent,
+                                RoundedCornerShape(12.dp)
                             )
-                        } else {
-                            // 按运动名配图标（2026-12-19）：以前只按是不是训练场次
-                            // 给 🏋️/🏃，同步的步行就配了举重；现在步行是步行、
-                            // 游泳是游泳，没对应的用通用运动图标。
-                            androidx.compose.material3.Icon(
-                                imageVector = ExerciseIcon.of(row.title),
-                                contentDescription = null,
-                                tint = QingJiGreenDark,
-                                modifier = Modifier.size(20.dp)
+                            .softRowClickable(enabled = row.sessionUuid != null) {
+                                expandedSession =
+                                    if (expandedSession == row.sessionUuid) null else row.sessionUuid
+                            }
+                            .padding(vertical = 5.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val asset = exerciseAssetForName(row.title)
+                        // 动作线稿是白线透明底，不染色在白卡上看不见（深蹲行图标
+                        // 「消失」就是这个原因）；与动作库同口径染主题色。
+                        // 图标区固定 28dp，线稿与 emoji 兜底对齐不跳。
+                        Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                            if (asset != null) {
+                                coil.compose.AsyncImage(
+                                    model = coil.request.ImageRequest.Builder(
+                                        androidx.compose.ui.platform.LocalContext.current
+                                    ).data("file:///android_asset/$asset")
+                                        .apply {
+                                            if (asset.endsWith(".svg")) {
+                                                decoderFactory(coil.decode.SvgDecoder.Factory())
+                                            }
+                                        }.build(),
+                                    contentDescription = null,
+                                    colorFilter = ColorFilter.tint(QingJiGreenDark, BlendMode.SrcIn),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            } else {
+                                // 按运动名配图标（2026-12-19）：以前只按是不是训练场次
+                                // 给 🏋️/🏃，同步的步行就配了举重；现在步行是步行、
+                                // 游泳是游泳，没对应的用通用运动图标。
+                                androidx.compose.material3.Icon(
+                                    imageVector = ExerciseIcon.of(row.title),
+                                    contentDescription = null,
+                                    tint = QingJiGreenDark,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${row.date.monthValue}/${row.date.dayOfMonth} ${row.title}",
+                                fontSize = 12.sp, color = TextPrimary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = row.detail, fontSize = 11.sp, color = TextSecondary,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Text(text = "${row.kcal.toInt()} ${s("千卡")}", fontSize = 12.sp, color = QingJiGreenDark)
+                        Spacer(Modifier.size(6.dp))
+                        Box(
+                            modifier = Modifier.size(36.dp)
+                                .softRowClickable(androidx.compose.foundation.shape.CircleShape) {
+                                    row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) { Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark) }
                     }
-                    Spacer(Modifier.size(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${row.date.monthValue}/${row.date.dayOfMonth} ${row.title}",
-                            fontSize = 12.sp, color = TextPrimary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = row.detail, fontSize = 11.sp, color = TextSecondary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Text(text = "${row.kcal.toInt()} ${s("千卡")}", fontSize = 12.sp, color = QingJiGreenDark)
-                    Spacer(Modifier.size(6.dp))
-                    Box(
-                        modifier = Modifier.size(36.dp)
-                            .softRowClickable(androidx.compose.foundation.shape.CircleShape) {
-                                row.log?.let(onEdit) ?: row.sessionUuid?.let(onEditSession)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) { Text(text = s("改"), fontSize = 12.sp, color = QingJiGreenDark) }
-                    Box(
-                        modifier = Modifier.size(36.dp)
-                            .softRowClickable(androidx.compose.foundation.shape.CircleShape) {
-                                row.log?.let { onDelete(it.id) }
-                                    ?: row.sessionUuid?.let(onDeleteSession)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) { Text(text = "×", fontSize = 14.sp, color = TextSecondary) }
-                }
+                }   // SwipeToRevealDelete content 结束
+                }   // key(rowKey) 结束
                 if (row.sessionUuid != null && expandedSession == row.sessionUuid) {
                     SessionExerciseDetail(
                         sessionUuid = row.sessionUuid,
@@ -637,6 +655,30 @@ fun ExerciseWeekContent(
                         .padding(vertical = 6.dp)
                 )
             }
+        }
+
+        // 左滑点删除后二次确认（与首页餐食行一致），确认才真删。
+        pendingDeleteRow?.let { target ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pendingDeleteRow = null },
+                containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+                shape = RoundedCornerShape(18.dp),
+                title = { Text(s("删除这条运动记录？")) },
+                text = { Text(s("「") + target.title + s("」删除后不可恢复。")) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        target.log?.let { onDelete(it.id) }
+                            ?: target.sessionUuid?.let(onDeleteSession)
+                        pendingDeleteRow = null
+                        expandedSwipeKey = null
+                    }) { Text(s("删除"), color = Color(0xFFD64545)) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { pendingDeleteRow = null }
+                    ) { Text(s("取消")) }
+                }
+            )
         }
     }
 }

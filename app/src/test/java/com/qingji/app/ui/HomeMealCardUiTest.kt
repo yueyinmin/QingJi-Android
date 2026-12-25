@@ -95,7 +95,7 @@ class HomeMealCardUiTest {
         assertTrue(source.contains("if (softStyle) 84.dp else 112.dp"))
         // 删除按钮是内嵌圆角胶囊，不再整块实红贴边
         assertTrue(source.contains("删除按钮是内嵌圆角胶囊"))
-        assertTrue(source.contains(".clip(RoundedCornerShape(16.dp))"))
+        assertTrue(source.contains("actionCornerRadius: Dp = 16.dp"))
         // 图标与文字横排居中：44dp 行高下竖排会溢出胶囊裁切文字
         assertTrue(source.contains("horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
         assertTrue(source.contains("verticalAlignment = Alignment.CenterVertically"))

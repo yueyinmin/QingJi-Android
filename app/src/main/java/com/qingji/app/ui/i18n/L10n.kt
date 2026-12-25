@@ -732,6 +732,7 @@ private val EN: Map<String, String> = mapOf(
     "这一份共 " to "This portion: ",
     " 克" to " g",
     "删除这条食物记录？" to "Delete this food record?",
+    "删除这条运动记录？" to "Delete this exercise record?",
     "食物名称不能为空" to "Food name can't be empty",
     "营养数据必须是数字" to "Nutrition values must be numbers",
     "不能填负数" to "Values can't be negative",

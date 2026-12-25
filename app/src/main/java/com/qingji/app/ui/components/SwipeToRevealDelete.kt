@@ -93,6 +93,16 @@ fun SwipeToRevealDelete(
     softStyle: Boolean = false,
     /** 删除区域圆角；soft 模式建议传 Dimens.ItemCorner */
     cornerRadius: Dp = Dimens.CardCorner,
+    /**
+     * 容器与内容底色。默认 CardWhite（首页/餐详情的内层行卡）；
+     * 嵌在 SectionCard 里的扁平行（如运动消耗明细）传 Transparent，
+     * 否则半透明 CardWhite 叠在卡面上会成一条更实的行带、破坏原行距观感。
+     */
+    backgroundColor: Color = CardWhite,
+    /** 删除胶囊圆角；默认 16dp，行卡圆角不同时传行卡圆角对齐 */
+    actionCornerRadius: Dp = 16.dp,
+    /** 删除胶囊上下内缩；默认 4dp，传 0dp 时胶囊高度与行高完全一致 */
+    actionVerticalInset: Dp = 4.dp,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -162,7 +172,7 @@ fun SwipeToRevealDelete(
             .onSizeChanged { rowHeightPx = it.height }
             // 容器只铺卡片底色：删除按钮是内嵌圆角胶囊（参考 iOS 邮件/微信
             // 左滑操作），不再整块实红贴边，胶囊与内容、卡片边缘都留呼吸感。
-            .background(CardWhite, RoundedCornerShape(cornerRadius))
+            .background(backgroundColor, RoundedCornerShape(cornerRadius))
             .clip(RoundedCornerShape(cornerRadius))
     ) {
         // ---------- 内容卡片，随锚点平移，测量宽度不变 ----------
@@ -177,7 +187,7 @@ fun SwipeToRevealDelete(
                 // background 若写在 graphicsLayer 之前则不随平移，整行白底会
                 // 遮罩住右侧露出的红色删除区（真机反馈左滑无删除按钮根因）。
                 .clip(RoundedCornerShape(cornerRadius))
-                .background(CardWhite)
+                .background(backgroundColor)
         ) {
             content()
         }
@@ -206,8 +216,11 @@ fun SwipeToRevealDelete(
                     scaleY = scale
                 }
                 // 内嵌胶囊：四周留白，圆角与卡片呼应，不再贴边整块红。
-                .padding(start = 6.dp, top = 4.dp, end = 5.dp, bottom = 4.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .padding(
+                    start = 6.dp, top = actionVerticalInset,
+                    end = 5.dp, bottom = actionVerticalInset
+                )
+                .clip(RoundedCornerShape(actionCornerRadius))
                 .background(DeleteActionBg)
                 .then(
                     if (revealed) Modifier.clickable { onDelete() }
@@ -221,7 +234,7 @@ fun SwipeToRevealDelete(
         ) {
             Icon(
                 imageVector = Icons.Filled.Delete,
-                contentDescription = "删除",
+                contentDescription = s("删除"),
                 tint = DeleteActionIcon,
                 modifier = Modifier.size(18.dp)
             )
