@@ -44,10 +44,11 @@ class QuickActionColumnTest {
     fun `不再折叠 记一笔全部可选含AI管家`() {
         assertFalse(fab.contains("MoreHoriz"))
         assertFalse(fab.contains("ExpandLess"))
-        // v1.5.7 B 版侧边小窗：expanded 是小窗开合态（贴边把手），
-        // 不是旧「⋯」折叠列；开合走官方 anchoredDraggable 吸附
-        assertTrue(fab.contains("AnchoredDraggableState<QuickWindowState>"))
-        assertTrue(fab.contains(".anchoredDraggable(windowState, Orientation.Horizontal)"))
+        // 2026-12-25 mulin 撤侧边栏小窗，恢复之前悬浮按键列；
+        // 收起真正缩小成 46dp 小球，左右滑唤出/收起走官方 draggable
+        assertTrue(fab.contains(".size(46.dp)"))
+        assertTrue(fab.contains("AnimatedContent("))
+        assertTrue(fab.contains("orientation = Orientation.Horizontal"))
         assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         // 候选 13 项 = 记一笔全部记录，列表驱动逐颗画
         assertEquals(13, fab.split("QuickActionItem(QuickActionIds.").size - 1)
@@ -59,11 +60,10 @@ class QuickActionColumnTest {
 
     @Test
     fun `滚动变淡不消失 图标放大`() {
-        // v1.5.7 B 版：收起态把手滚动淡到 35%，展开态不淡；
-        // 面板 2 列网格，宽约屏宽 42% 夹 150–184dp，高封顶屏高 62%
-        assertTrue(fab.contains("targetValue = if (scrolling && !expanded) 0.35f else 1f"))
-        assertTrue(fab.contains("(maxWidth.value * 0.42f).coerceIn(150f, 184f)"))
-        assertTrue(fab.contains("(maxHeight.value * 0.62f)"))
+        // 滚动时整列/小球淡到 35% 停稳恢复；下滑收起上滑唤出
+        assertTrue(fab.contains(
+            "targetValue = if (scrolling && dragOffset == null) 0.35f else 1f"))
+        assertTrue(fab.contains("quickWindowNextHidden"))
         // 位置/展开态记忆落 DataStore
         assertTrue(fab.contains("SettingsStore.setFloatingQuickWindow"))
     }
