@@ -1,5 +1,6 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -9,7 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -32,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.EditNote
@@ -49,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,6 +83,7 @@ import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
@@ -88,8 +95,8 @@ import kotlinx.coroutines.launch
  * 侧边栏小窗太丑且只能点把手唤出不方便，撤掉。
  *
  * 保留：长按顶部小把手拖动换位、松手吸最近边；下滑浏览收起、上滑唤出。
- * 新增：左右滑唤出/收起——展开时往边缘外滑收起只留一截，收起时在露出的
- * 一截上往屏内滑唤出（点一截也能唤出兜底）。手势与动画全用官方件：
+ * 新增：左右滑唤出/收起——展开时往边缘外滑收起只留一截，收起真正缩小成一颗 46dp 小球不占大面积，
+ * 在小球上往屏内滑唤出（点小球也能唤出兜底）。手势与动画全用官方件：
  * draggable 横向拖拽 + Animatable spring 落位、AnimatedVisibility
  * 滑入淡出，不手搓曲线。收起露出的一截距屏幕边缘留 12dp 边距，
  * 滑动起点不在系统侧边返回手势的极边区，减少冲突；真机若仍冲突，
@@ -222,6 +229,7 @@ fun QuickActionColumn(
     var yPercent by remember { mutableStateOf(settings.floatingQuickYPercent) }
     var expanded by remember { mutableStateOf(settings.floatingQuickExpanded) }
     var dragOffset by remember { mutableStateOf<Offset?>(null) }
+    var ballDragX by remember { mutableFloatStateOf(0f) }
     var scrollHidden by remember { mutableStateOf(false) }
     val scrollOffsetState = rememberUpdatedState(scrollOffsetPx)
     LaunchedEffect(Unit) {
@@ -281,6 +289,10 @@ fun QuickActionColumn(
             }
         }
 
+        val ballDragState = rememberDraggableState { delta ->
+            ballDragX += delta
+        }
+
         val estimatedColumnHeightPx = with(density) {
             (items.size * (buttonSize.value + 8f) + 28f).dp.toPx()
         }
@@ -314,6 +326,28 @@ fun QuickActionColumn(
                 )
             ) { if (side == "right") it else -it } + fadeOut()
         ) {
+            // 收起真正缩小：只剩一颗小球；展开才恢复按键列。官方 AnimatedContent 缩放淡入淡出
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    (scaleIn(
+                        initialScale = 0.7f,
+                        animationSpec = spring(
+                            dampingRatio = 0.9f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ) + fadeIn()) togetherWith
+                        (scaleOut(
+                            targetScale = 0.7f,
+                            animationSpec = spring(
+                                dampingRatio = 0.9f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        ) + fadeOut())
+                },
+                label = "quickColumnExpandCollapse"
+            ) { showColumn ->
+            if (showColumn) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -429,6 +463,87 @@ fun QuickActionColumn(
                         )
                     }
                 }
+            }
+            } else {
+                // 收起态小球：46dp 只占一颗钮大小，左右滑/点按唤出，长按拖动换位
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (baseX + (buttonPx - with(density) { 46.dp.toPx() }) / 2f +
+                                    ballDragX + (drag?.x ?: 0f)).roundToInt(),
+                                (baseY + (drag?.y ?: 0f))
+                                    .coerceIn(
+                                        0f,
+                                        (containerHeightPx - 120f).coerceAtLeast(0f)
+                                    )
+                                    .roundToInt()
+                            )
+                        }
+                        .size(46.dp)
+                        .draggable(
+                            state = ballDragState,
+                            orientation = Orientation.Horizontal,
+                            onDragStopped = { velocity ->
+                                val inward = if (side == "right") {
+                                    ballDragX < -with(density) { 24.dp.toPx() } ||
+                                        velocity < -400f
+                                } else {
+                                    ballDragX > with(density) { 24.dp.toPx() } ||
+                                        velocity > 400f
+                                }
+                                ballDragX = 0f
+                                if (inward) {
+                                    expanded = true
+                                    persist()
+                                }
+                            }
+                        )
+                        .shadow(6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(SurfaceFloating)
+                        .border(1.dp, OutlineVariantColor, CircleShape)
+                        .pointerInput(side, yPercent) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    haptics.performHapticFeedback(
+                                        HapticFeedbackType.LongPress
+                                    )
+                                    dragOffset = Offset.Zero
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragOffset = (dragOffset ?: Offset.Zero) + amount
+                                },
+                                onDragEnd = {
+                                    val current = dragOffset ?: Offset.Zero
+                                    val centerX = baseX + current.x + buttonPx / 2f
+                                    side = quickWindowSnapSide(centerX, containerWidthPx)
+                                    yPercent = quickWindowClampYPercent(
+                                        ((baseY + current.y) / containerHeightPx * 100f)
+                                            .roundToInt()
+                                    )
+                                    dragOffset = null
+                                    persist()
+                                },
+                                onDragCancel = { dragOffset = null }
+                            )
+                        }
+                        .pressable(cornerRadius = 23.dp) {
+                            expanded = true
+                            persist()
+                        }
+                        .graphicsLayer { alpha = columnAlpha },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = s("快捷记录"),
+                        tint = QingJiGreen,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
             }
         }
     }
