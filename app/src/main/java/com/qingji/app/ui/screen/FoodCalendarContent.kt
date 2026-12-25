@@ -233,6 +233,12 @@ fun FoodCalendarContent(
 
         }
 
+        // 顺序（2026-12-25 mulin 定）：月历卡 → 贴纸堆 → 本月/日均统计卡
+        if (gravityPile != null) {
+            Spacer(Modifier.height(12.dp))
+            gravityPile()
+        }
+
         Spacer(Modifier.height(12.dp))
         SectionCard {
             Row(
@@ -291,11 +297,6 @@ fun FoodCalendarContent(
                 fontSize = 12.sp,
                 color = TextSecondary
             )
-        }
-
-        if (gravityPile != null) {
-            Spacer(Modifier.height(12.dp))
-            gravityPile()
         }
 
         Spacer(Modifier.height(12.dp))

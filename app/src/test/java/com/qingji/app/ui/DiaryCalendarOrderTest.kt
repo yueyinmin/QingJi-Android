@@ -36,6 +36,9 @@ class DiaryCalendarOrderTest {
     private val mood by lazy {
         sourceOf("app/src/main/java/com/qingji/app/ui/screen/training/MoodDiaryContent.kt")
     }
+    private val foodCalendar by lazy {
+        sourceOf("app/src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt")
+    }
 
     @Test
     fun `训练日记月历在每日汇总与本月总结之前`() {
@@ -88,5 +91,17 @@ class DiaryCalendarOrderTest {
                 components.contains("21.dp.toSp()") &&
                 components.contains("24.dp.toSp()") &&
                 !components.contains("Text(emoji, fontSize = 22.sp)"))
+    }
+
+    @Test
+    fun `饮食日历月历卡贴纸堆统计卡顺序`() {
+        // 2026-12-25 mulin 定：月历卡 → 贴纸堆 → 本月/日均统计卡，
+        // 统计卡不再夹在月历与贴纸堆之间。
+        val calendar = foodCalendar.indexOf("FoodCalendarCell(")
+        val pile = foodCalendar.indexOf("gravityPile()")
+        val stats = foodCalendar.indexOf("s(\"本月\")")
+        assertTrue("饮食日历应有月历格", calendar >= 0)
+        assertTrue("贴纸堆应在月历卡之后", pile > calendar)
+        assertTrue("本月/日均统计卡应在贴纸堆之后", stats > pile)
     }
 }
