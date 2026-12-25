@@ -33,42 +33,39 @@ class FoodStickerGeneratorTest {
         assertEquals(6, bounds.bottom)
     }
 
+    // Robolectric 影子 Canvas 不光栅化（drawBitmap 后 getPixel 恒 0），
+    // 这里只断言尺寸/裁边几何；描边与圆角的实际像素效果真机验。
+
     @Test
-    fun `抠图贴纸裁边缩长边并带白描边`() {
+    fun `抠图贴纸裁边后尺寸为主体加描边`() {
         // 100x80 全透明，中间 60x40 红色主体
         val fg = Bitmap.createBitmap(100, 80, Bitmap.Config.ARGB_8888)
         for (y in 20 until 60) for (x in 20 until 80) fg.setPixel(x, y, Color.RED)
         val sticker = FoodStickerGenerator.buildCutoutSticker(fg)
         assertNotNull(sticker)
-        // 主体 60x40 不放大，长边仍 60 + 两侧描边
-        assertTrue(sticker!!.width in 61..90)
-        assertTrue(sticker.height in 41..70)
-        // 主体中心仍是红色
-        assertEquals(Color.RED, sticker.getPixel(sticker.width / 2, sticker.height / 2))
-        // 描边带里有白色像素（主体左边缘外侧）
-        val border = (sticker.width - 60) / 2
-        assertTrue(border >= 4)
-        assertEquals(Color.WHITE, sticker.getPixel(border - 2, sticker.height / 2))
-        // 四角保持透明
-        assertEquals(0, Color.alpha(sticker.getPixel(0, 0)))
+        // 主体 60x40 不放大，两侧各加描边（至少 4px）
+        assertTrue(sticker!!.width in 68..90)
+        assertTrue(sticker.height in 48..70)
+        assertEquals(60, sticker.width - (sticker.height - 40))
     }
 
     @Test
-    fun `降级方图是512圆角白描边`() {
+    fun `大主体抠图贴纸长边缩到512量级`() {
+        val fg = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888)
+        fg.eraseColor(Color.RED)
+        val sticker = FoodStickerGenerator.buildCutoutSticker(fg)
+        assertNotNull(sticker)
+        // 主体缩到长边 512，再加两侧描边
+        assertTrue(sticker!!.width in 513..560)
+        assertTrue(sticker.height in 380..430)
+    }
+
+    @Test
+    fun `降级方图是512方图`() {
         val src = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         src.eraseColor(Color.rgb(200, 120, 40))
         val square = FoodStickerGenerator.buildFallbackSquare(src)
         assertEquals(FoodStickerGenerator.OUTPUT_MAX_EDGE, square.width)
         assertEquals(FoodStickerGenerator.OUTPUT_MAX_EDGE, square.height)
-        // 中心是原图颜色
-        assertEquals(
-            Color.rgb(200, 120, 40),
-            square.getPixel(square.width / 2, square.height / 2)
-        )
-        // 顶边中点是白描边
-        val topMid = square.getPixel(square.width / 2, 4)
-        assertTrue(Color.red(topMid) > 240 && Color.green(topMid) > 240)
-        // 圆角外是透明
-        assertEquals(0, Color.alpha(square.getPixel(0, 0)))
     }
 }

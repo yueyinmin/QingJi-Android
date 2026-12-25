@@ -138,7 +138,8 @@ class EntryOrganizationBatch3Test {
         assertTrue(goal.contains("if (option == 50) s(\"默认\")"))
         assertTrue(goal.contains("低于安全下限"))
         assertTrue(goal.contains("长期吃这么少容易饿、掉肌肉，也难坚持"))
-        assertTrue(settings.contains("只删临时图片，记录照片不受影响"))
+        // v1.5.7 清缓存范围扩大到饮食贴纸，清除范围说明仍保留（例外只压缩不删）
+        assertTrue(settings.contains("只删临时图片和贴纸，记录与原图不受影响"))
         assertTrue(settings.contains("数据只存本机，不上传、不进备份包"))
     }
 
