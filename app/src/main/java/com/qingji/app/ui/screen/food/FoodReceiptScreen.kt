@@ -550,10 +550,10 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                 .clickable { onClick() }
                 .padding(horizontal = 18.dp, vertical = 12.dp)
         ) {
-            Text(
-                text = com.qingji.app.domain.FoodIcon.emoji(log.foodName),
-                fontSize = 24.sp
-            )
+            // 横幅卡 emoji 也走贴纸共用件（34dp 槽 → 23.8dp 字号，
+            // 与旧 24sp 同量级），比例/对齐与贴纸卡一致，不再裸 Text
+            // 按默认行高偏位、随字号档位涨。
+            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true)
             Spacer(Modifier.width(10.dp))
             Text(
                 text = log.displayName(lang),

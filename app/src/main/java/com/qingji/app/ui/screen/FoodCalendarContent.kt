@@ -28,7 +28,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -393,7 +398,6 @@ private fun FoodCalendarCell(
                 FoodStickerThumb(
                     log = representative,
                     sizeDp = stickerSizeDp,
-                    circular = true,
                     emojiIfNoSticker = true
                 )
             } else {
@@ -449,45 +453,108 @@ private fun FoodCalendarCell(
 }
 
 /**
- * 贴纸小图共用件：有贴纸显贴纸；没贴纸时默认显原图（首页/详情/小票），
- * [emojiIfNoSticker] 为 true 时（月历圆格/贴纸堆）不显原图、直接食物 emoji；
- * 都没有一律食物 emoji 占位（复用 FoodIcon 全仓同款映射），不再菜名首字。
- * 圆格时贴纸也 Crop 填满正圆，不留横 pill 空边。
+ * 贴纸/emoji/方图混排统一规格（2026-12-25 mulin 真机：首页时间轴
+ * 大 emoji 与方实拍图混排违和）。三形态共用同一正方形槽位、同一中心：
+ * - 抠图贴纸与 emoji 都是无底贴纸形态，不套圆底/方底、不裁圆角；
+ * - 贴纸长边与方图边长同为槽位的 [FOOD_STICKER_CONTENT_FRACTION]，
+ *   四周留一圈呼吸边，白描边在卡面上看得见；
+ * - emoji 字形是实心满格的，字号只占槽位 [FOOD_EMOJI_FONT_FRACTION]
+ *   视觉量才与不规则抠图贴纸相当（旧 0.88 显得巨大）；
+ * - 方图降级（还没生成贴纸的实拍图）加白描边 + 圆角，与生成器
+ *   降级方图同口径（圆角 18%、白边约边长 4.5%），不再裸方图满槽。
+ * 首页时间轴/日历圆格与当天明细/详情大图与缩略图条/小票/贴纸堆/
+ * 日级详情餐卡全部走这一件，改比例只改这里。
+ */
+internal const val FOOD_STICKER_CONTENT_FRACTION = 0.90f
+internal const val FOOD_EMOJI_FONT_FRACTION = 0.70f
+internal const val FOOD_SQUARE_CORNER_FRACTION = 0.18f
+
+/** 贴纸长边 / 方图边长（dp）：槽位内居中。 */
+internal fun foodStickerContentDp(sizeDp: Int): Float =
+    sizeDp * FOOD_STICKER_CONTENT_FRACTION
+
+/** emoji 字号（按 dp 计，见下方换算：不随字号档位涨）。 */
+internal fun foodEmojiFontDp(sizeDp: Int): Float =
+    sizeDp * FOOD_EMOJI_FONT_FRACTION
+
+/** 方图白描边宽（dp）：与生成器降级方图的白边同量级，封顶防大图粗边。 */
+internal fun foodSquarePhotoBorderDp(sizeDp: Int): Float =
+    (foodStickerContentDp(sizeDp) * 0.045f).coerceIn(1.5f, 4f)
+
+/** 方图圆角（dp）：与生成器降级方图 radius=边长×0.18 一致。 */
+internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
+    foodStickerContentDp(sizeDp) * FOOD_SQUARE_CORNER_FRACTION
+
+/**
+ * 贴纸小图共用件：有贴纸显贴纸；没贴纸时默认显原图方图降级
+ * （首页时间轴/日历当天明细/日级详情餐卡），
+ * [emojiIfNoSticker] 为 true 时（月历圆格/贴纸堆/详情/小票）
+ * 不显原图、直接食物 emoji；都没有一律食物 emoji 占位
+ * （复用 FoodIcon 全仓同款映射），不再菜名首字。
+ * 三形态尺寸对齐口径见上方统一规格注释。
  */
 @Composable
 fun FoodStickerThumb(
     log: FoodLog,
     sizeDp: Int,
-    circular: Boolean = false,
     emojiIfNoSticker: Boolean = false
 ) {
     val lang = LocalUiLang.current
     val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
     val image = if (emojiIfNoSticker) null
         else log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
-    val shape = if (circular) CircleShape else RoundedCornerShape((sizeDp / 4).dp)
-    when {
-        sticker != null -> AsyncImage(
-            model = File(sticker),
-            contentDescription = log.displayName(lang),
-            contentScale = if (circular) ContentScale.Crop else ContentScale.Fit,
-            modifier = Modifier.size(sizeDp.dp).clip(shape)
-        )
-        image != null -> AsyncImage(
-            model = File(image),
-            contentDescription = log.displayName(lang),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(sizeDp.dp).clip(shape)
-        )
-        // emoji 只保留 emoji 本身形状，不套规整圆底/方底（2026-12-25 mulin 定）
-        else -> Box(
-            modifier = Modifier.size(sizeDp.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = FoodIcon.emoji(log.foodName),
-                fontSize = (sizeDp * 0.88f).sp
+    val contentDp = foodStickerContentDp(sizeDp)
+    Box(
+        modifier = Modifier.size(sizeDp.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            // 抠图贴纸无底呈现：Fit 进内容框，不 clip 圆角
+            // （旧版 clip 槽位 1/4 圆角会切掉近方形贴纸的白描边角，
+            // 日历圆格 Crop 成圆更把贴纸形态裁没了）。
+            sticker != null -> AsyncImage(
+                model = File(sticker),
+                contentDescription = log.displayName(lang),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(contentDp.dp)
             )
+            // 方图降级：与贴纸同边长同中心，白描边 + 圆角贴纸化，
+            // 不再满槽裸方图压过旁边的 emoji/贴纸。
+            image != null -> {
+                val shape = RoundedCornerShape(foodSquarePhotoCornerDp(sizeDp).dp)
+                AsyncImage(
+                    model = File(image),
+                    contentDescription = log.displayName(lang),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(contentDp.dp)
+                        .clip(shape)
+                        .border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)
+                )
+            }
+            // emoji 只保留 emoji 本身形状，不套规整圆底/方底
+            // （2026-12-25 mulin 定）；字号按 dp 换算成 sp，
+            // 不随应用字号档位（最高 1.3 倍）涨——emoji 是图形不是文字，
+            // 旧版 0.88sp 在特大档能涨到槽位的 1.14 倍溢出。
+            // 行高=字号 + 去字体内边距 + 上下裁齐，字形光学中心
+            // 与贴纸中心对齐，不再靠默认行高偏上/偏下。
+            else -> {
+                val density = LocalDensity.current
+                val emojiSize = with(density) { foodEmojiFontDp(sizeDp).dp.toSp() }
+                Text(
+                    text = FoodIcon.emoji(log.foodName),
+                    fontSize = emojiSize,
+                    lineHeight = emojiSize,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.Both
+                        )
+                    )
+                )
+            }
         }
     }
 }

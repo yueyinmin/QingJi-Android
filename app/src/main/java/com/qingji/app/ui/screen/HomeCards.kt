@@ -67,7 +67,6 @@ import com.qingji.app.data.local.entity.RecognitionReviewStatus
 import com.qingji.app.data.local.entity.RecognitionTaskEntity
 import com.qingji.app.data.local.entity.RecognitionTaskStatus
 import com.qingji.app.data.recognition.RecognitionImagePaths
-import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
 import com.qingji.app.domain.NutritionCalculator
 import com.qingji.app.domain.TimeFormat
@@ -887,26 +886,11 @@ internal fun MealCard(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // A1：有识别照片显示缩略图，无图/文件缺失保留食物图标；两者同为 44dp/12dp 圆角，行高与左边缘对齐
-                    val thumbPath = androidx.compose.runtime.remember(log.imagePath) { log.imagePath?.takeIf { it.isNotBlank() && java.io.File(it).exists() } }
-                    if (thumbPath != null) {
-                        coil.compose.AsyncImage(
-                            model = java.io.File(thumbPath),
-                            contentDescription = s("食物照片"),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SurfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(text = FoodIcon.emoji(log.foodName.ifBlank { s("未命名食物") }), fontSize = 22.sp)
-                        }
-                    }
+                    // 与首页时间轴/日历同一贴纸共用件：有贴纸显无底贴纸，
+                    // 没贴纸方图白描边圆角降级，无图 emoji 同槽同中心。
+                    // 旧版这里裸方图 44dp 满槽 vs emoji 22sp 灰底盒，
+                    // 且完全不认已生成的贴纸，与其他页混排口径不一致。
+                    FoodStickerThumb(log = log, sizeDp = 44)
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
