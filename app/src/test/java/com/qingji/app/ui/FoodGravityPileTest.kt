@@ -1,6 +1,9 @@
 package com.qingji.app.ui
 
+import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.screen.GravityBody
+import com.qingji.app.ui.screen.gravityPileLogs
+import java.time.LocalDate
 import com.qingji.app.ui.screen.stepGravityBodies
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,5 +49,44 @@ class FoodGravityPileTest {
         stepGravityBodies(listOf(body), 300f, 200f, 0f, 900f, 1f / 60f)
         // 重力仍在但贴底低速：水平速度被休眠清零，不微抖
         assertEquals(0f, body.vx, 0.1f)
+    }
+
+    private fun log(
+        id: Long,
+        name: String,
+        sticker: String? = null,
+        image: String? = null,
+        createdAt: Long = id
+    ) = FoodLog(
+        id = id, date = LocalDate.of(2026, 12, 25), mealType = "lunch",
+        foodName = name, grams = 100.0, kcal = 200.0,
+        imagePath = image, stickerPath = sticker, createdAt = createdAt
+    )
+
+    @Test
+    fun sameImageAppearsOnlyOnceInPile() {
+        // 一图三道菜（同 imagePath、无贴纸）只进一张；同贴纸两条只进一张；
+        // 无图同菜名只进一张。2026-12-25 mulin 真机：同图在堆里重复多次。
+        val logs = listOf(
+            log(1, "清炒包菜", image = "/img/a.jpg"),
+            log(2, "魔芋炒鸭肉", image = "/img/a.jpg"),
+            log(3, "紫米饭", image = "/img/a.jpg"),
+            log(4, "煲仔饭", sticker = "/sticker/b.png", image = "/img/b.jpg"),
+            log(5, "煲仔饭", sticker = "/sticker/b.png", image = "/img/b.jpg"),
+            log(6, "水煮蛋"),
+            log(7, "水煮蛋"),
+            log(8, "玉米", image = "/img/c.jpg")
+        )
+        val picked = gravityPileLogs(logs, fileExists = { true })
+        assertEquals(listOf(5L, 8L, 7L, 3L), picked.map { it.id })
+    }
+
+    @Test
+    fun pileCapsAt18AndStickersWinOverEmoji() {
+        val stickers = (1L..10L).map { log(it, "菜$it", sticker = "/sticker/$it.png") }
+        val emojiOnly = (11L..40L).map { log(it, "无图菜$it") }
+        val picked = gravityPileLogs(stickers + emojiOnly, fileExists = { true })
+        assertEquals(18, picked.size)
+        assertEquals(10, picked.count { it.stickerPath != null })
     }
 }

@@ -58,7 +58,7 @@ internal data class GravityBody(
 /**
  * 重力堆物理步进（纯函数可测）：重力加速 → 移动 → 撞墙反弹摩擦 →
  * 圆-圆碰撞分离+速度交换。静止休眠：速度与重力都很小时直接停，
- * 免得贴纸在底部永远微抖耗电。不引 Box2D，48 张圆碰撞足够。
+ * 免得贴纸在底部永远微抖耗电。不引 Box2D，18 张圆碰撞足够。
  */
 internal fun stepGravityBodies(
     bodies: List<GravityBody>,
@@ -145,15 +145,35 @@ internal fun stepGravityBodies(
     }
 }
 
-/** 近 30 天贴纸堆选材：有贴纸优先、同一贴纸只进一张、封顶 48。 */
-internal fun gravityPileLogs(logs: List<FoodLog>, cap: Int = 48): List<FoodLog> {
-    val seenStickers = mutableSetOf<String>()
-    val withSticker = logs.filter { log ->
-        val path = log.stickerPath
-        !path.isNullOrBlank() && File(path).exists() && seenStickers.add(path)
+/**
+ * 近 30 天贴纸堆选材（2026-12-25 mulin 真机定版）：
+ * 同一张图片只收一个、只出现一次——按贴纸路径去重，没有贴纸的按原图路径
+ * 去重（一图多道菜只进一张，走 emoji），连原图也没有的按菜名去重；
+ * 有贴纸优先、最近的优先；封顶 18 张，200dp 堆里 48dp 一张才堆得整齐不溢出。
+ * 旧版只去重贴纸路径、其余全量进堆封顶 48，同图重复+溢出就是这么来的。
+ */
+internal fun gravityPileLogs(
+    logs: List<FoodLog>,
+    cap: Int = 18,
+    fileExists: (String) -> Boolean = { File(it).exists() }
+): List<FoodLog> {
+    val recentFirst = logs.sortedByDescending { it.createdAt }
+    val seen = mutableSetOf<String>()
+    val picked = mutableListOf<FoodLog>()
+    // 两趟：先贴纸、再 emoji，保证封顶时贴纸不被 emoji 挤掉
+    for (stickerPass in listOf(true, false)) {
+        for (log in recentFirst) {
+            val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
+            if ((sticker != null) != stickerPass) continue
+            val key = when {
+                sticker != null -> "sticker:$sticker"
+                !log.imagePath.isNullOrBlank() -> "image:${log.imagePath}"
+                else -> "dish:${log.foodName.trim()}"
+            }
+            if (seen.add(key)) picked += log
+        }
     }
-    val rest = logs.filter { it !in withSticker }
-    return (withSticker + rest).take(cap)
+    return picked.take(cap)
 }
 
 /**
@@ -228,7 +248,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { 200.dp.toPx() }
-        val radiusPx = with(density) { 26.dp.toPx() }
+        val radiusPx = with(density) { 24.dp.toPx() }
         val bodies = remember(items.map { it.id }, widthPx) {
             // 确定性初始排布：从底部逐行堆起，不随机，重启不跳样
             val perRow = maxOf(1, (widthPx / (radiusPx * 1.7f)).toInt())
@@ -267,7 +287,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
         Box(modifier = Modifier.size(maxWidth, 200.dp)) {
             items.forEachIndexed { index, log ->
                 val body = bodies.getOrNull(index) ?: return@forEachIndexed
-                val sizeDp = 52
+                val sizeDp = 48
                 Box(
                     modifier = Modifier
                         .offset {
@@ -278,12 +298,12 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean) {
                         }
                         .size(sizeDp.dp)
                         .graphicsLayer {
-                            rotationZ = ((log.id % 9) - 4) * 2.2f
+                            rotationZ = ((log.id % 5) - 2) * 1.5f
                             // 读 frame 让位置更新被组合感知（静止时不重组）
                             if (currentFrame == Long.MIN_VALUE) alpha = 1f
                         }
                 ) {
-                    FoodStickerThumb(log = log, sizeDp = sizeDp)
+                    FoodStickerThumb(log = log, sizeDp = sizeDp, emojiIfNoSticker = true)
                 }
             }
         }

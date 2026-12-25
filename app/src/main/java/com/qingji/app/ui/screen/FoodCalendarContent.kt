@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import coil.compose.AsyncImage
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.displayName
 import com.qingji.app.domain.AppClock
+import com.qingji.app.domain.FoodIcon
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.CyclePeriodDot
 import com.qingji.app.ui.components.SectionCard
@@ -61,10 +63,12 @@ import kotlin.math.roundToInt
 internal fun foodMealCount(logs: List<FoodLog>): Int =
     logs.map { it.date to it.mealType }.distinct().size
 
-/** 代表贴纸：优先有贴纸的，其次有原图的，都没有返回 null 走文字贴纸占位。 */
+/**
+ * 代表贴纸：优先有贴纸的；没有贴纸就取第一条走食物 emoji 占位
+ * （2026-12-25 mulin 定：无贴纸图用 emoji，不再拿原图横 pill 和菜名首字凑墙）。
+ */
 internal fun foodDayRepresentative(logs: List<FoodLog>): FoodLog? =
     logs.firstOrNull { !it.stickerPath.isNullOrBlank() && File(it.stickerPath).exists() }
-        ?: logs.firstOrNull { !it.imagePath.isNullOrBlank() && File(it.imagePath).exists() }
         ?: logs.firstOrNull()
 
 /**
@@ -99,7 +103,7 @@ internal fun foodMonthStats(
 /**
  * v1.5.7 饮食日历（日记第三 Tab，照片墙 A 版定版）。
  *
- * 月历圆格：有记录的日子格内放代表贴纸（无贴纸/无照片用文字贴纸占位，
+ * 月历圆格：有记录的日子格内放代表贴纸（无贴纸用食物 emoji 占位，
  * 墙和数据对得上），右上绿色角标是当天餐数；生理期小点沿用共用组件，
  * 未来日期不可点（不可记口径保留）。玻璃卡材质跟轻记调性，
  * 不照搬参考的米白实心。点日期下方出当天明细，点条目进餐详情。
@@ -326,18 +330,45 @@ private fun FoodCalendarCell(
                 }
             )
             Spacer(Modifier.height(2.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (logs.isEmpty()) SurfaceVariant.copy(alpha = 0.55f)
-                        else QingJiGreenLight
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (representative != null) {
-                    FoodStickerThumb(log = representative, sizeDp = 34, circular = true)
+            // 圆格固定 36dp 正圆；餐数角标挂圆格右下沿，不再压日期数字
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (logs.isEmpty()) SurfaceVariant.copy(alpha = 0.55f)
+                            else QingJiGreenLight
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (representative != null) {
+                        FoodStickerThumb(
+                            log = representative,
+                            sizeDp = 36,
+                            circular = true,
+                            emojiIfNoSticker = true
+                        )
+                    }
+                }
+                if (mealCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 3.dp, y = 3.dp)
+                            .size(15.dp)
+                            .clip(CircleShape)
+                            .background(QingJiGreen)
+                            .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = mealCount.toString(),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(2.dp))
@@ -347,41 +378,32 @@ private fun FoodCalendarCell(
                 Spacer(Modifier.height(6.dp))
             }
         }
-        if (mealCount > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(QingJiGreen),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = mealCount.toString(),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-            }
-        }
     }
 }
 
 /**
- * 贴纸小图共用件：有贴纸显贴纸、没贴纸有原图显原图圆角方图、
- * 都没有显文字贴纸占位（菜名首字+浅底），三处（月历/明细/首页时间轴）同形态。
+ * 贴纸小图共用件：有贴纸显贴纸；没贴纸时默认显原图（首页/详情/小票），
+ * [emojiIfNoSticker] 为 true 时（月历圆格/贴纸堆）不显原图、直接食物 emoji；
+ * 都没有一律食物 emoji 占位（复用 FoodIcon 全仓同款映射），不再菜名首字。
+ * 圆格时贴纸也 Crop 填满正圆，不留横 pill 空边。
  */
 @Composable
-fun FoodStickerThumb(log: FoodLog, sizeDp: Int, circular: Boolean = false) {
+fun FoodStickerThumb(
+    log: FoodLog,
+    sizeDp: Int,
+    circular: Boolean = false,
+    emojiIfNoSticker: Boolean = false
+) {
     val lang = LocalUiLang.current
     val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
-    val image = log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
+    val image = if (emojiIfNoSticker) null
+        else log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
     val shape = if (circular) CircleShape else RoundedCornerShape((sizeDp / 4).dp)
     when {
         sticker != null -> AsyncImage(
             model = File(sticker),
             contentDescription = log.displayName(lang),
-            contentScale = ContentScale.Fit,
+            contentScale = if (circular) ContentScale.Crop else ContentScale.Fit,
             modifier = Modifier.size(sizeDp.dp).clip(shape)
         )
         image != null -> AsyncImage(
@@ -399,10 +421,8 @@ fun FoodStickerThumb(log: FoodLog, sizeDp: Int, circular: Boolean = false) {
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = log.displayName(lang).take(1).ifBlank { s("餐") },
-                fontSize = (sizeDp / 2.6f).sp,
-                fontWeight = FontWeight.SemiBold,
-                color = QingJiGreen
+                text = FoodIcon.emoji(log.foodName),
+                fontSize = (sizeDp * 0.52f).sp
             )
         }
     }
