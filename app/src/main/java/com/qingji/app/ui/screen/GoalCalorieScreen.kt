@@ -615,6 +615,13 @@ fun GoalCalorieScreen(
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = s("《中国居民膳食指南（2022）》一般成人：蛋白质 10–15% · 碳水 50–65% · 脂肪 20–30%。默认蛋白 25% 按减脂保肌（约 1.6–2.4 g/kg）定，可改"),
+                    fontSize = 12.sp,
+                    color = TextSecondary,
+                    lineHeight = 18.sp
+                )
                 Spacer(Modifier.height(10.dp))
                 MacroField(s("蛋白质"), proteinPct, "%") { proteinPct = it }
                 Spacer(Modifier.height(10.dp))

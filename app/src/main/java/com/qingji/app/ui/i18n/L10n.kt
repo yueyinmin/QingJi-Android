@@ -906,6 +906,7 @@ private val EN: Map<String, String> = mapOf(
     "协调世界时 UTC" to "UTC",
     "营养素分配" to "Macro split",
     "三项加起来要是 100%" to "The three must add up to 100%",
+    "《中国居民膳食指南（2022）》一般成人：蛋白质 10–15% · 碳水 50–65% · 脂肪 20–30%。默认蛋白 25% 按减脂保肌（约 1.6–2.4 g/kg）定，可改" to "Reference: Chinese Dietary Guidelines (2022) energy shares for general adults — protein 10–15% · carbs 50–65% · fat 20–30%. The default 25/50/25 is higher in protein for preserving muscle while cutting (about 1.6–2.4 g/kg body weight); adjust it to fit you",
     "（需要调整到 100）" to " (must total 100)",
     "日记隐私锁" to "Diary privacy lock",
     "数字密码" to "PIN",

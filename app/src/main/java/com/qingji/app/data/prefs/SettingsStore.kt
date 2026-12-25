@@ -262,6 +262,14 @@ data class QingJiSettings(
     /** 每周开始：1 周一 / 7 周日 */
     val weekStartDay: Int = 1,
     val waterGoalMl: Int = 3200,
+    /**
+     * 营养素分配默认 25/50/25（蛋白/碳水/脂肪）。
+     * 《中国居民膳食指南（2022）》一般成人平衡膳食供能比为蛋白 10–15%、碳水 50–65%、脂肪 20–30%，
+     * 默认蛋白高于指南上限、碳水在指南下限、脂肪在范围内；这是按减脂人群定的：
+     * 热量缺口期蛋白约 1.6–2.4 g/kg 体重有助于保肌（ISSN 立场声明），
+     * 例 70kg 吃 1800 千卡时 25% 正好约 1.6 g/kg，与 NutritionCalculator 的 1.6 g/kg 口径一致。
+     * 界面「目标与热量」页已标注指南范围，用户可自行改。
+     */
     val proteinPct: Int = 25,
     val carbPct: Int = 50,
     val fatPct: Int = 25,
