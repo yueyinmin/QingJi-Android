@@ -106,11 +106,6 @@ object SettingsKeys {
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
     /** 悬浮快捷列显示的按钮 id（逗号分隔；没存过 = 默认三颗，空串 = 一颗都不显示） */
     val QUICK_ACTION_VISIBLE = stringPreferencesKey("quick_action_visible")
-    /** v1.5.7 悬浮小窗：贴边侧 left/right、纵向位置百分比、展开态（本机偏好不进备份） */
-    val FLOATING_QUICK_SIDE = stringPreferencesKey("floating_quick_side")
-    val FLOATING_QUICK_Y_PERCENT = intPreferencesKey("floating_quick_y_percent")
-    val FLOATING_QUICK_EXPANDED = booleanPreferencesKey("floating_quick_expanded")
-    val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
     val SHOW_DIARY_TAB = booleanPreferencesKey("show_diary_tab")
     val SHOW_MINE_TAB = booleanPreferencesKey("show_mine_tab")
@@ -246,6 +241,12 @@ object SettingsKeys {
     val VOICE_ENGINE = stringPreferencesKey("voice_engine")
     /** 语音停顿自动发送（AI管家识别完直接发）。默认关。 */
     val VOICE_AUTO_SEND = booleanPreferencesKey("voice_auto_send")
+    /**
+     * 饮食贴纸描边样式（v1.5.7）：none/thin_white/thick_white/theme/shadow，
+     * 见 ui.components.StickerOutlineStyle。默认细白 = 贴纸 PNG 烘焙原样，
+     * 其余档渲染时变换，切换后旧贴纸同样生效。本机显示偏好，不进备份。
+     */
+    val STICKER_OUTLINE_STYLE = stringPreferencesKey("sticker_outline_style")
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -303,12 +304,6 @@ data class QingJiSettings(
     val showQuickButtons: Boolean = true,
     /** 悬浮快捷列显示的按钮 id 串；null = 没选过，走默认三颗（饮水/食物库/拍照） */
     val quickActionVisible: String? = null,
-    /** v1.5.7 悬浮小窗位置记忆：默认右侧、上部约 1/5、首次展开让人知道它在。 */
-    val floatingQuickSide: String = "right",
-    val floatingQuickYPercent: Int = 22,
-    val floatingQuickExpanded: Boolean = true,
-    /** v1.5.7 每周自动备份到 Download/QingJi（默认开，备份页可关，只留最近 4 份自动包）。 */
-    val weeklyAutoBackup: Boolean = true,
     val showProgressTab: Boolean = true,
     val showDiaryTab: Boolean = true,
     val showMineTab: Boolean = true,
@@ -392,7 +387,10 @@ data class QingJiSettings(
     /** 全局毛玻璃：开=卡片半透明透背景，关=卡片实心（弹窗始终不透）。 */
     val backgroundGlass: Boolean = true,
     val voiceEngine: String = "native",
-    val voiceAutoSend: Boolean = false
+    val voiceAutoSend: Boolean = false,
+    /** 贴纸描边样式 key，默认细白（烘焙原样）；非法值读取时回落细白。 */
+    val stickerOutlineStyle: String =
+        com.qingji.app.ui.components.StickerOutlineStyle.THIN_WHITE.key
 ) {
     /**
      * 悬浮快捷列实际显示的 id 集合；没选过默认三颗，未知 id 直接忽略。
@@ -486,12 +484,6 @@ object SettingsStore {
                     showWeeklySummary = p[SettingsKeys.SHOW_WEEKLY_SUMMARY] ?: true,
                     showQuickButtons = p[SettingsKeys.SHOW_QUICK_BUTTONS] ?: true,
                     quickActionVisible = p[SettingsKeys.QUICK_ACTION_VISIBLE],
-                    floatingQuickSide = p[SettingsKeys.FLOATING_QUICK_SIDE]
-                        ?.takeIf { it == "left" || it == "right" } ?: "right",
-                    floatingQuickYPercent = (p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] ?: 22)
-                        .coerceIn(8, 78),
-                    floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
-                    weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true,
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
                     showMineTab = p[SettingsKeys.SHOW_MINE_TAB] ?: true,
@@ -569,7 +561,9 @@ object SettingsStore {
                         .coerceIn(40, 100),
                     backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true,
                     voiceEngine = p[SettingsKeys.VOICE_ENGINE]?.takeIf { it == "cloud" } ?: "native",
-                    voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false
+                    voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false,
+                    stickerOutlineStyle = com.qingji.app.ui.components
+                        .StickerOutlineStyle.fromKey(p[SettingsKeys.STICKER_OUTLINE_STYLE]).key
                 )
             }
 
@@ -653,27 +647,6 @@ object SettingsStore {
             // 按固定顺序存，串内容稳定、好排查；全关存空串（与没存过严格区分）
             p[SettingsKeys.QUICK_ACTION_VISIBLE] =
                 QuickActionIds.ALL.filter { it in shown }.joinToString(",")
-        }
-    }
-
-    /** v1.5.7 悬浮小窗位置/展开态落盘（拖动吸边、开合时调用）。 */
-    suspend fun setFloatingQuickWindow(
-        context: Context,
-        side: String,
-        yPercent: Int,
-        expanded: Boolean
-    ) {
-        context.settingsDataStore.edit { p ->
-            p[SettingsKeys.FLOATING_QUICK_SIDE] = if (side == "left") "left" else "right"
-            p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(8, 78)
-            p[SettingsKeys.FLOATING_QUICK_EXPANDED] = expanded
-        }
-    }
-
-    /** v1.5.7 每周自动备份开关落盘。 */
-    suspend fun setWeeklyAutoBackup(context: Context, enabled: Boolean) {
-        context.settingsDataStore.edit { p ->
-            p[SettingsKeys.WEEKLY_AUTO_BACKUP] = enabled
         }
     }
 

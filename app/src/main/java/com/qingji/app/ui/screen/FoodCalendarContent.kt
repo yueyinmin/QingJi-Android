@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -233,12 +234,6 @@ fun FoodCalendarContent(
 
         }
 
-        // 顺序（2026-12-25 mulin 定）：月历卡 → 贴纸堆 → 本月/日均统计卡
-        if (gravityPile != null) {
-            Spacer(Modifier.height(12.dp))
-            gravityPile()
-        }
-
         Spacer(Modifier.height(12.dp))
         SectionCard {
             Row(
@@ -297,6 +292,11 @@ fun FoodCalendarContent(
                 fontSize = 12.sp,
                 color = TextSecondary
             )
+        }
+
+        if (gravityPile != null) {
+            Spacer(Modifier.height(12.dp))
+            gravityPile()
         }
 
         Spacer(Modifier.height(12.dp))
@@ -478,9 +478,12 @@ internal fun foodStickerContentDp(sizeDp: Int): Float =
 internal fun foodEmojiFontDp(sizeDp: Int): Float =
     sizeDp * FOOD_EMOJI_FONT_FRACTION
 
-/** 方图白描边宽（dp）：与生成器降级方图的白边同量级，封顶防大图粗边。 */
+/** 方图细白描边宽（dp）：与生成器降级方图的白边同量级，封顶防大图粗边。 */
 internal fun foodSquarePhotoBorderDp(sizeDp: Int): Float =
-    (foodStickerContentDp(sizeDp) * 0.045f).coerceIn(1.5f, 4f)
+    com.qingji.app.ui.components.stickerSquareBorderDp(
+        com.qingji.app.ui.components.StickerOutlineStyle.THIN_WHITE,
+        foodStickerContentDp(sizeDp)
+    )
 
 /** 方图圆角（dp）：与生成器降级方图 radius=边长×0.18 一致。 */
 internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
@@ -501,6 +504,10 @@ fun FoodStickerThumb(
     emojiIfNoSticker: Boolean = false
 ) {
     val lang = LocalUiLang.current
+    // 描边档位全局一处读：贴纸/方图/emoji 三形态同档，设置里切换全处生效
+    val outlineStyle = com.qingji.app.ui.components.StickerOutlineStyle.fromKey(
+        com.qingji.app.ui.LocalAppSettings.current.stickerOutlineStyle
+    )
     val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
     val image = if (emojiIfNoSticker) null
         else log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
@@ -513,24 +520,46 @@ fun FoodStickerThumb(
             // 抠图贴纸无底呈现：Fit 进内容框，不 clip 圆角
             // （旧版 clip 槽位 1/4 圆角会切掉近方形贴纸的白描边角，
             // 日历圆格 Crop 成圆更把贴纸形态裁没了）。
-            sticker != null -> AsyncImage(
-                model = File(sticker),
+            sticker != null -> com.qingji.app.ui.components.StickerOutlineImage(
+                file = File(sticker),
                 contentDescription = log.displayName(lang),
-                contentScale = ContentScale.Fit,
                 modifier = Modifier.size(contentDp.dp)
             )
-            // 方图降级：与贴纸同边长同中心，白描边 + 圆角贴纸化，
+            // 方图降级：与贴纸同边长同中心，描边跟全局档位
+            // （无描边/阴影不描边，阴影档加投影），圆角贴纸化，
             // 不再满槽裸方图压过旁边的 emoji/贴纸。
             image != null -> {
                 val shape = RoundedCornerShape(foodSquarePhotoCornerDp(sizeDp).dp)
+                val borderDp = com.qingji.app.ui.components.stickerSquareBorderDp(
+                    outlineStyle, contentDp
+                )
+                val borderColor = if (
+                    outlineStyle == com.qingji.app.ui.components.StickerOutlineStyle.THEME
+                ) QingJiGreen else Color.White
+                val imageModifier = if (outlineStyle ==
+                    com.qingji.app.ui.components.StickerOutlineStyle.SHADOW
+                ) {
+                    Modifier.size(contentDp.dp).shadow(
+                        elevation = (contentDp * 0.06f).dp,
+                        shape = shape,
+                        clip = false
+                    )
+                } else {
+                    Modifier.size(contentDp.dp)
+                }
                 AsyncImage(
                     model = File(image),
                     contentDescription = log.displayName(lang),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(contentDp.dp)
+                    modifier = imageModifier
                         .clip(shape)
-                        .border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)
+                        .then(
+                            if (borderDp > 0f) {
+                                Modifier.border(borderDp.dp, borderColor, shape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
             }
             // emoji 只保留 emoji 本身形状，不套规整圆底/方底
@@ -548,6 +577,20 @@ fun FoodStickerThumb(
                     lineHeight = emojiSize,
                     textAlign = TextAlign.Center,
                     style = TextStyle(
+                        // 阴影档 emoji 同步加投影，其余档无描边可加、保持原样
+                        shadow = if (outlineStyle ==
+                            com.qingji.app.ui.components.StickerOutlineStyle.SHADOW
+                        ) {
+                            androidx.compose.ui.graphics.Shadow(
+                                color = Color.Black.copy(alpha = 0.35f),
+                                offset = androidx.compose.ui.geometry.Offset(
+                                    0f, contentDp * 0.03f
+                                ),
+                                blurRadius = contentDp * 0.06f
+                            )
+                        } else {
+                            null
+                        },
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                         lineHeightStyle = LineHeightStyle(
                             alignment = LineHeightStyle.Alignment.Center,

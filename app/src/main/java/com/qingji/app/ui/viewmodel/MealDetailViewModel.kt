@@ -30,9 +30,7 @@ data class MealDetailState(
     val mealType: String = MealRules.BREAKFAST,
     val logs: List<FoodLog> = emptyList(),
     /** 已确认识别任务的全部留档图（多角度/多菜特写保全，详情轮播合并）。 */
-    val taskImagePaths: List<String> = emptyList(),
-    /** 当天全部餐次总千卡：详情「食用前/后剩余」对比用。 */
-    val dayKcal: Double = 0.0
+    val taskImagePaths: List<String> = emptyList()
 ) {
     val kcal: Double get() = logs.sumOf { it.kcal }
     val protein: Double get() = logs.sumOf { it.proteinG }
@@ -76,8 +74,7 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 }.flatMap { task ->
                     com.qingji.app.data.recognition.RecognitionImagePaths
                         .decode(task.imagePathsJson).map { it.archivePath }
-                }.filter { it.isNotBlank() }.distinct(),
-                dayKcal = list.sumOf { it.kcal }
+                }.filter { it.isNotBlank() }.distinct()
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MealDetailState())
@@ -89,6 +86,14 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
     fun bind(date: LocalDate, mealType: String) {
         _date.value = date
         _mealType.value = mealType
+    }
+
+    /**
+     * 详情打开时按需重抠：旧记录一图多道菜共用整图贴纸的整组分件。
+     * 仓库层自带去重/已试标记，界面重复调用无副作用。
+     */
+    fun ensureStickers(logs: List<FoodLog>) {
+        repo.ensureStickersForDetail(logs)
     }
 
     fun deleteLog(id: Long) {
@@ -173,6 +178,7 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 date = date,
                 mealType = mealType,
                 foodName = item.name,
+                foodNameEn = item.nameEn,
                 grams = item.grams,
                 kcal = item.kcal,
                 proteinG = item.proteinG,
@@ -181,6 +187,7 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 source = if (imagePaths.isNotEmpty()) "image" else "text",
                 aiConfidence = item.confidence,
                 imagePath = refinedImagePath(imagePaths, item.sourceImageIndex),
+                stickerRegion = item.stickerRegion.ifBlank { null },
                 createdAt = now
             )
         }

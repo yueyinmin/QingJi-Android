@@ -33,6 +33,9 @@ data class AiFoodItem(
     val gramsPerUnit: Double = 0.0,
     /** 多图来源下标（0 起），-1 = 模型未给/单图，确认时回退首图。 */
     val sourceImageIndex: Int = -1,
+    /** 这道菜在来源图中的区域 "l,t,r,b"（归一化 0..1），空 = 模型未给/不可用。
+     *  一图多道菜时贴纸按此区域裁切分件；没有就走连通域分件。 */
+    val stickerRegion: String = "",
     /** 饭前饭后差量（克），0 = 非饭前饭后或模型未给。 */
     val beforeGrams: Double = 0.0,
     val afterGrams: Double = 0.0,

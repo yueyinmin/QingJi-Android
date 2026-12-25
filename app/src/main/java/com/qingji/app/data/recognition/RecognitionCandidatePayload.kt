@@ -40,6 +40,8 @@ data class RecognitionCandidatePayload(
     val unit: String = "",
     val gramsPerUnit: Double = 0.0,
     val sourceImageIndex: Int = -1,
+    /** 这道菜在来源图中的区域 "l,t,r,b"（归一化），空 = 无 bbox。落库 food_log.stickerRegion。 */
+    val stickerRegion: String = "",
     val beforeGrams: Double = 0.0,
     val afterGrams: Double = 0.0,
     val eatenGrams: Double = 0.0,
@@ -80,6 +82,7 @@ data class RecognitionCandidatePayload(
         put("unit", unit)
         put("gramsPerUnit", gramsPerUnit)
         put("sourceImageIndex", sourceImageIndex)
+        put("stickerRegion", stickerRegion)
         put("beforeGrams", beforeGrams)
         put("afterGrams", afterGrams)
         put("eatenGrams", eatenGrams)
@@ -118,7 +121,8 @@ data class RecognitionCandidatePayload(
             fatG = f,
             source = source,
             aiConfidence = confidence,
-            imagePath = imagePath
+            imagePath = imagePath,
+            stickerRegion = stickerRegion.ifBlank { null }
         )
     }
 
@@ -179,6 +183,7 @@ data class RecognitionCandidatePayload(
                 unit = str("unit"),
                 gramsPerUnit = o.optDouble("gramsPerUnit", 0.0),
                 sourceImageIndex = o.optInt("sourceImageIndex", -1),
+                stickerRegion = str("stickerRegion"),
                 beforeGrams = o.optDouble("beforeGrams", 0.0),
                 afterGrams = o.optDouble("afterGrams", 0.0),
                 eatenGrams = o.optDouble("eatenGrams", 0.0),

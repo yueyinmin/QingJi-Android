@@ -121,6 +121,44 @@ class FoodStickerGeneratorTest {
     }
 
     @Test
+    fun `分件与共用回退靠文件名标记识别`() {
+        assertTrue(
+            FoodStickerGenerator.isSplitFile("/data/stickers/sticker_ml_part_abc.png")
+        )
+        assertTrue(
+            FoodStickerGenerator.isSplitFile("/data/stickers/sticker_sq_part_abc.png")
+        )
+        assertTrue(
+            FoodStickerGenerator.isSharedFallbackFile(
+                "/data/stickers/sticker_off_shared_abc.png"
+            )
+        )
+        // 分件方图仍是降级方图（可升级真抠图），共用方图同理
+        assertTrue(
+            FoodStickerGenerator.isFallbackSquareFile(
+                "/data/stickers/sticker_sq_part_abc.png"
+            )
+        )
+        assertTrue(
+            !FoodStickerGenerator.isSharedFallbackFile(
+                "/data/stickers/sticker_ml_part_abc.png"
+            )
+        )
+        assertTrue(!FoodStickerGenerator.isSplitFile(null))
+        assertTrue(!FoodStickerGenerator.isSharedFallbackFile(""))
+    }
+
+    @Test
+    fun `bbox区域降级图保留区域比例不裁方`() {
+        val src = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.rgb(200, 120, 40))
+        val crop = FoodStickerGenerator.buildFallbackCrop(src)
+        // 长边 512 + 两侧描边，宽高比仍约 2:1
+        assertTrue(crop.width in 513..560)
+        assertTrue(crop.height in 257..300)
+    }
+
+    @Test
     fun `降级方图是512方图`() {
         val src = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         src.eraseColor(Color.rgb(200, 120, 40))

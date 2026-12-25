@@ -429,6 +429,7 @@ fun SettingsScreen(
         val themeItems = listOf(s("主题色") to listOf("主色", "颜色", "配色"), s("深浅模式") to listOf("夜间", "深色", "浅色", "跟随系统"),
             s("应用图标") to listOf("桌面图标", "icon"), s("自定义字体") to listOf("字体", "ttf", "otf"),
             s("字体大小") to listOf("字号", "大字", "字体", "系统字体"), s("水杯气泡量") to listOf("气泡", "水杯"),
+            s("贴纸描边") to listOf("贴纸", "描边", "白边", "阴影", "sticker"),
             s("自定义背景") to listOf("背景", "壁纸", "蒙版", "夜间", "纯黑", "oled", "OLED", "卡片透明度"))
         themeItems.forEach { (t, kw) ->
             // 自定义背景是单独页，搜索直达该页，不落主题页再找入口。
@@ -604,6 +605,7 @@ fun SettingsScreen(
                 onSetBubbles = { vm.setWaterBubbles(it) },
                 onSetFont = { vm.setCustomFontPath(it) },
                 onSetFontScaleLevel = { vm.setFontScaleLevel(it) },
+                onSetStickerOutlineStyle = { vm.setStickerOutlineStyle(it) },
                 onOpenBackground = { dialog = DialogKind.CUSTOM_BACKGROUND },
                 onOpenIcon = { dialog = DialogKind.ICON },
                 onBack = { dialog = null },

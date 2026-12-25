@@ -505,6 +505,8 @@ private fun parseFoodLog(o: JSONObject): FoodLog? {
         imagePath = cleanText(o.optString("imagePath", "")).takeIf { it.isNotEmpty() },
         // v1.5.7：旧备份没有这一项，optString 默认空 → null，兼容老包
         stickerPath = cleanText(o.optString("stickerPath", "")).takeIf { it.isNotEmpty() },
+        // 一图多道菜分件区域；旧备份没有这一项 → null，贴纸走连通域分件
+        stickerRegion = cleanText(o.optString("stickerRegion", "")).takeIf { it.isNotEmpty() },
         createdAt = o.optLong("createdAt", System.currentTimeMillis())
     )
 }

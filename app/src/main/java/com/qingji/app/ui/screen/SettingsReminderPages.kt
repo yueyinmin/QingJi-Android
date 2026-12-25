@@ -76,6 +76,7 @@ internal fun ThemeSettingsPage(
     onSetBubbles: (Int) -> Unit,
     onSetFont: (String) -> Unit,
     onSetFontScaleLevel: (Int) -> Unit = {},
+    onSetStickerOutlineStyle: (com.qingji.app.ui.components.StickerOutlineStyle) -> Unit = {},
     onOpenBackground: () -> Unit = {},
     onOpenIcon: () -> Unit,
     onBack: () -> Unit,
@@ -150,6 +151,69 @@ internal fun ThemeSettingsPage(
             }
         }
 
+
+        Spacer(Modifier.height(Dimens.Gap))
+
+        // ---------- 贴纸描边：5 档，预览走真实渲染管线，切换旧贴纸同生效 ----------
+        DetailGroupTitle(s("贴纸描边"))
+        SectionCard {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                val currentOutline = com.qingji.app.ui.components.StickerOutlineStyle
+                    .fromKey(settings.stickerOutlineStyle)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.qingji.app.ui.components.StickerOutlineStyle.entries.forEach { style ->
+                        val selected = currentOutline == style
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selected) {
+                                        QingJiGreenDark.copy(alpha = 0.10f)
+                                    } else {
+                                        Color.Transparent
+                                    }
+                                )
+                                .clickable { onSetStickerOutlineStyle(style) }
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    // 灰底衬出白描边，深浅模式都看得见
+                                    .background(TextSecondary.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                com.qingji.app.ui.components.StickerOutlinePreview(
+                                    style = style,
+                                    modifier = Modifier.size(42.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = (if (selected) "✓ " else "") + s(style.label),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                color = if (selected) QingJiGreenDark else TextPrimary,
+                                fontWeight = if (selected) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                }
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = s("首页、日历、小票里的贴纸一起变，旧贴纸也生效"),
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+            }
+        }
 
         Spacer(Modifier.height(Dimens.Gap))
 

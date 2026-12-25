@@ -35,6 +35,23 @@ class AiRecognitionQualityTest {
     }
 
     @Test
+    fun `parser读取每道菜bbox供贴纸分件`() {
+        // 千分比数组、对象写法、整图假框、没给，四种都要处理
+        val json = """{"meal_type":"lunch","items":[
+          {"name":"番茄炒蛋","grams":200,"kcal":220,"protein_g":8,"carb_g":10,"fat_g":16,"confidence":0.9,"bbox":[50,100,450,900]},
+          {"name":"米饭","grams":150,"kcal":174,"protein_g":4,"carb_g":39,"fat_g":1,"confidence":0.9,"bbox":{"x_min":550,"y_min":100,"x_max":950,"y_max":900}},
+          {"name":"汤","grams":250,"kcal":60,"protein_g":3,"carb_g":5,"fat_g":3,"confidence":0.9,"bbox":[0,0,1000,1000]},
+          {"name":"咸菜","grams":30,"kcal":20,"protein_g":1,"carb_g":3,"fat_g":0,"confidence":0.9}
+        ],"advice":"","need_clarify":false}"""
+        val items = AiRecognitionParser.parse(json).items
+        assertEquals("0.0500,0.1000,0.4500,0.9000", items[0].stickerRegion)
+        assertEquals("0.5500,0.1000,0.9500,0.9000", items[1].stickerRegion)
+        // 整图框对分件没信息量，丢弃走连通域
+        assertEquals("", items[2].stickerRegion)
+        assertEquals("", items[3].stickerRegion)
+    }
+
+    @Test
     fun `包装标签每百克本地折算覆盖模型总量`() {
         // 汤老鸭爆鸭腿标签：1175千焦/蛋白34.5/脂肪12.6/碳水7.2 每100克。
         // 模型自己算的总量故意给错，本地折算必须覆盖：1175/4.184≈280.8千卡。

@@ -257,7 +257,7 @@ class BackupArchiveTest {
         assertEquals(AppDatabase.SCHEMA_VERSION, manifest.dbSchemas["main"])
         assertEquals(AiDatabase.SCHEMA_VERSION, manifest.dbSchemas["ai"])
         assertEquals(FoodCatalogDatabase.SCHEMA_VERSION, manifest.dbSchemas["catalog"])
-        assertEquals(35, manifest.dbSchemas["main"]) // Room 35：food_log 饮食贴纸列
+        assertEquals(36, manifest.dbSchemas["main"]) // Room 36：food_log 贴纸列 + 分件区域列
     }
 
     @Test

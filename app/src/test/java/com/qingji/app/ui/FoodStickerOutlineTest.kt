@@ -1,0 +1,127 @@
+package com.qingji.app.ui
+
+import com.qingji.app.ui.components.StickerOutlineStyle
+import com.qingji.app.ui.components.isNearWhitePixel
+import com.qingji.app.ui.components.stickerAlphaBounds
+import com.qingji.app.ui.components.stickerOutlineWidthPx
+import com.qingji.app.ui.components.stickerSquareBorderDp
+import com.qingji.app.ui.components.stripBakedWhiteOutline
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 贴纸描边 5 档：烘焙细白边渲染时剥除再重描的纯像素逻辑。
+ * 关键不变量：旧贴纸（烘焙白边）切任何档都生效；无烘焙图不误剥；
+ * 白色食物连着白边也只被啃掉深度封顶那一点。
+ */
+class FoodStickerOutlineTest {
+
+    private val transparent = 0
+    private val white = 0xFFFFFFFF.toInt()
+    private val orange = 0xFFF2994A.toInt()
+
+    /** 抠图贴纸同构：透明底 + 白环 + 主体。 */
+    private fun cutout(size: Int = 100, ring: Int = 3, subject: Int = orange): IntArray {
+        val px = IntArray(size * size) { transparent }
+        for (y in 10 until size - 10) for (x in 10 until size - 10) {
+            px[y * size + x] = white
+        }
+        for (y in 10 + ring until size - 10 - ring) {
+            for (x in 10 + ring until size - 10 - ring) {
+                px[y * size + x] = subject
+            }
+        }
+        return px
+    }
+
+    @Test
+    fun fromKeyFallsBackToThinWhite() {
+        assertEquals(StickerOutlineStyle.THIN_WHITE, StickerOutlineStyle.fromKey(null))
+        assertEquals(StickerOutlineStyle.THIN_WHITE, StickerOutlineStyle.fromKey("bogus"))
+        assertEquals(StickerOutlineStyle.NONE, StickerOutlineStyle.fromKey("none"))
+        assertEquals(StickerOutlineStyle.SHADOW, StickerOutlineStyle.fromKey("shadow"))
+        assertEquals(5, StickerOutlineStyle.entries.size)
+    }
+
+    @Test
+    fun outlineWidthsScaleWithStyle() {
+        assertEquals(0, stickerOutlineWidthPx(StickerOutlineStyle.NONE, 512))
+        assertEquals(0, stickerOutlineWidthPx(StickerOutlineStyle.SHADOW, 512))
+        assertEquals(8, stickerOutlineWidthPx(StickerOutlineStyle.THIN_WHITE, 512))
+        assertTrue(
+            stickerOutlineWidthPx(StickerOutlineStyle.THICK_WHITE, 512) >
+                stickerOutlineWidthPx(StickerOutlineStyle.THEME, 512)
+        )
+        assertTrue(
+            stickerOutlineWidthPx(StickerOutlineStyle.THEME, 512) >
+                stickerOutlineWidthPx(StickerOutlineStyle.THIN_WHITE, 512)
+        )
+    }
+
+    @Test
+    fun squareBorderDpPerStyle() {
+        assertEquals(0f, stickerSquareBorderDp(StickerOutlineStyle.NONE, 75.6f), 0.01f)
+        assertEquals(0f, stickerSquareBorderDp(StickerOutlineStyle.SHADOW, 75.6f), 0.01f)
+        // 细白与旧口径一致：84dp 槽内容 75.6dp → 3.40dp
+        assertEquals(3.40f, stickerSquareBorderDp(StickerOutlineStyle.THIN_WHITE, 75.6f), 0.01f)
+        assertTrue(
+            stickerSquareBorderDp(StickerOutlineStyle.THICK_WHITE, 75.6f) >
+                stickerSquareBorderDp(StickerOutlineStyle.THIN_WHITE, 75.6f)
+        )
+    }
+
+    @Test
+    fun stripsBakedWhiteRingFromCutout() {
+        val px = cutout()
+        val out = stripBakedWhiteOutline(px, 100, 100)
+        // 白环全剥、主体原样
+        assertEquals(transparent, out[10 * 100 + 50])
+        assertEquals(transparent, out[12 * 100 + 50])
+        assertEquals(orange, out[50 * 100 + 50])
+        val bounds = stickerAlphaBounds(out, 100, 100)!!
+        assertEquals(13, bounds[0])
+        assertEquals(87, bounds[2])
+    }
+
+    @Test
+    fun stripsWhiteRingFromFallbackSquare() {
+        // 降级方图同构：几乎全图不透明，白环贴满画布边，内是照片
+        val size = 200
+        val px = IntArray(size * size) { white }
+        for (y in 12 until size - 12) for (x in 12 until size - 12) {
+            px[y * size + x] = orange
+        }
+        val out = stripBakedWhiteOutline(px, size, size)
+        assertEquals(transparent, out[0])
+        assertEquals(transparent, out[6 * size + 100])
+        assertEquals(orange, out[100 * size + 100])
+    }
+
+    @Test
+    fun noBakedOutlineIsLeftUntouched() {
+        // 主体直接贴透明边（无烘焙）：边界非白，原样返回不误剥
+        val px = cutout(ring = 0)
+        assertSame(px, stripBakedWhiteOutline(px, 100, 100))
+    }
+
+    @Test
+    fun whiteFoodOnlyEatenUpToDepthCap() {
+        // 白色食物（米饭）连着白环：深度封顶 2.5% 长边，
+        // 100px 图最多剥 5px，白环 3px 之外只啃 2px，主体大部保留
+        val px = cutout(subject = 0xFFFDFDF8.toInt())
+        val out = stripBakedWhiteOutline(px, 100, 100)
+        assertEquals(transparent, out[14 * 100 + 50])
+        assertEquals(0xFFFDFDF8.toInt(), out[16 * 100 + 50])
+        assertEquals(0xFFFDFDF8.toInt(), out[50 * 100 + 50])
+    }
+
+    @Test
+    fun nearWhiteDetection() {
+        assertTrue(isNearWhitePixel(white))
+        assertTrue(isNearWhitePixel(0xFFF5F5F5.toInt()))
+        assertTrue(!isNearWhitePixel(orange))
+        assertTrue(!isNearWhitePixel(0xFFF2E3C6.toInt())) // 浅黄食物不算白边
+    }
+}

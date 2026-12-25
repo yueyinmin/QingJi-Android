@@ -146,6 +146,9 @@ class QingJiRepository(
          * 重复贴纸。串行后后到的任务能复用先完成的那份真抠图。
          */
         private val stickerMutex = Mutex()
+
+        /** 详情按需重抠已试过的同图组（imagePath|logIds），防反复打开详情循环重抠。 */
+        private val stickerResplitAttempted = mutableSetOf<String>()
         /** 搜索 / 默认列表一次最多返回多少条（界面一屏也就用得掉这些） */
         const val SEARCH_LIMIT = 50
         /** 默认列表里给「自己录的食物」预留的条数，剩下的位置交给标准库补 */
@@ -1468,13 +1471,15 @@ class QingJiRepository(
      * - 已有的是降级方图（sticker_sq_ 或旧版无标记方图）：允许重抠，
      *   旧代码见 stickerPath 非空就永不重试，方图永久留着
      *   （2026-12-25 mulin 新拍苹果仍方图白边）；
-     * - 同一张原图已有真抠图（多道菜共用一图）：复用同一文件；
-     *   已有的只是方图不复用，重新抠，抠好后同图兄弟记录一并换掉；
+     * - 同一张原图多道菜：整组分件（bbox 裁切 → 连通域 → 整图共用回退），
+     *   每道菜各自一张贴纸，不再复用兄弟记录的整图贴纸；
+     *   分不开回退的共用贴纸带 _shared_ 标记，不反复重抠；
      * - 生成串行执行（stickerMutex），一图多道菜不并发请求 GMS 下载；
      * - 生成期间记录被删：回写 0 行，删掉刚生成的贴纸文件不留孤儿；
      * - 生成失败：stickerPath 保持原样，原因已由生成器记可导出日志。
+     * [forceResplit] 详情页按需重抠旧共用贴纸时传 true。
      */
-    private fun scheduleStickerGeneration(log: FoodLog) {
+    private fun scheduleStickerGeneration(log: FoodLog, forceResplit: Boolean = false) {
         if (log.imagePath.isNullOrBlank()) return
         if (log.id <= 0L) return
         synchronized(stickerInFlight) {
@@ -1482,7 +1487,7 @@ class QingJiRepository(
         }
         stickerScope.launch {
             try {
-                stickerMutex.withLock { generateStickerFor(log.id) }
+                stickerMutex.withLock { generateStickerFor(log.id, forceResplit) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1495,83 +1500,191 @@ class QingJiRepository(
         }
     }
 
-    /** 串行锁内执行：重读记录拿最新 stickerPath，再决定复用/重抠/跳过。 */
-    private suspend fun generateStickerFor(logId: Long) {
+    /**
+     * 详情页打开时按需重抠：旧记录一图多道菜共用同一张整图贴纸的，
+     * 整组分件换成各自贴纸。不强制迁移、不扫全库，只处理正在看的这一餐；
+     * 全组无贴纸的历史餐仍不补生成（原口径不变）；已标记 _shared_
+     * （分不开回退过）的不再重试；同一组本进程只试一次，防打开详情循环重抠。
+     */
+    fun ensureStickersForDetail(logs: List<FoodLog>) {
+        val generator = com.qingji.app.data.sticker.FoodStickerGenerator
+        logs.filter { !it.imagePath.isNullOrBlank() }
+            .groupBy { it.imagePath!! }
+            .values
+            .filter { it.size > 1 }
+            .forEach { group ->
+                val paths = group.map { it.stickerPath?.takeIf { p -> p.isNotBlank() } }
+                if (paths.all { it == null }) return@forEach
+                val present = paths.filterNotNull()
+                val allDistinct = present.size == group.size &&
+                    present.distinct().size == group.size
+                val needsResplit = when {
+                    // 贴纸文件丢了（清缓存/备份恢复缺附件）
+                    present.any { !java.io.File(it).isFile } -> true
+                    // 多道菜共用同一文件（旧整图贴纸）或有人没贴纸
+                    present.distinct().size < present.size -> true
+                    present.size < group.size -> true
+                    // 已分件但有降级方图件，详情打开时给一次升级真抠图的机会
+                    allDistinct && present.any { generator.isFallbackSquareFile(it) } -> true
+                    else -> false
+                }
+                if (!needsResplit) return@forEach
+                if (present.isNotEmpty() && present.distinct().size == 1 &&
+                    generator.isSharedFallbackFile(present[0]) &&
+                    present.size == group.size
+                ) {
+                    return@forEach
+                }
+                val attemptKey = group.first().imagePath + "|" +
+                    group.map { it.id }.sorted().joinToString(",")
+                synchronized(stickerResplitAttempted) {
+                    if (!stickerResplitAttempted.add(attemptKey)) return@forEach
+                }
+                com.qingji.app.util.AppErrorLog.record(
+                    "饮食贴纸",
+                    "详情打开按需重抠同图 ${group.size} 道菜贴纸 logIds=${group.map { it.id }}",
+                    null
+                )
+                scheduleStickerGeneration(group.first(), forceResplit = true)
+            }
+    }
+
+    /** 串行锁内执行：重读同图全部记录，再决定单道生成/整组分件/跳过。 */
+    private suspend fun generateStickerFor(logId: Long, forceResplit: Boolean = false) {
         val generator = com.qingji.app.data.sticker.FoodStickerGenerator
         val fresh = runCatching { db.foodLogDao().findById(logId) }.getOrNull() ?: return
         val imagePath = fresh.imagePath?.takeIf { it.isNotBlank() } ?: return
-        val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
-        if (current != null && java.io.File(current).isFile &&
-            !generator.isFallbackSquareFile(current)
-        ) {
-            return
-        }
         if (!java.io.File(imagePath).isFile) {
             com.qingji.app.util.AppErrorLog.record(
                 "饮食贴纸", "贴纸生成跳过 logId=$logId：原图文件不在了", null
             )
             return
         }
-        // 同图已有真抠图才复用；只有方图时不复用，往下重抠
-        val existing = runCatching {
-            db.foodLogDao().findStickerPathByImagePath(imagePath)
-        }.getOrNull()
-        if (!existing.isNullOrBlank() && java.io.File(existing).isFile &&
-            !generator.isFallbackSquareFile(existing)
-        ) {
-            db.foodLogDao().updateStickerPath(logId, existing)
-            if (current != null && current != existing) {
+        val siblings = runCatching { db.foodLogDao().findByImagePath(imagePath) }
+            .getOrDefault(emptyList())
+            .ifEmpty { listOf(fresh) }
+            .sortedBy { it.id }
+
+        if (siblings.size == 1) {
+            val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
+            if (!forceResplit && current != null && java.io.File(current).isFile &&
+                !generator.isFallbackSquareFile(current)
+            ) {
+                return
+            }
+            val result = generator.generatePerDish(
+                context, imagePath,
+                listOf(
+                    com.qingji.app.data.sticker.FoodStickerGenerator.DishInput(
+                        key = logId,
+                        region = com.qingji.app.data.sticker.NormalizedRegion
+                            .decode(fresh.stickerRegion),
+                        grams = fresh.grams
+                    )
+                )
+            ).getOrNull()?.get(logId) ?: return
+            val isSquare = result.kind ==
+                com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
+            if (isSquare && !result.split && current != null) {
+                // 本来就有方图，这次还是整图方图：不换文件、不 churn，下次再试
+                runCatching { result.file.delete() }
+                com.qingji.app.util.AppErrorLog.record(
+                    "饮食贴纸", "贴纸重抠仍降级方图 logId=$logId，保留旧方图待下次重试", null
+                )
+                return
+            }
+            val updated = runCatching {
+                db.foodLogDao().updateStickerPath(logId, result.file.absolutePath)
+            }.getOrDefault(0)
+            if (updated == 0) {
+                runCatching { result.file.delete() }
+                return
+            }
+            if (current != null && current != result.file.absolutePath) {
                 deleteStickerIfUnreferenced(current)
             }
             com.qingji.app.util.AppErrorLog.record(
-                "饮食贴纸", "贴纸复用同图真抠图 logId=$logId", null
+                "饮食贴纸",
+                "贴纸生成完成 logId=$logId kind=${result.kind} split=${result.split}",
+                null
             )
+            if (!isSquare) sweepSquareStickers(excludeLogId = logId)
             return
         }
-        val result = generator.generate(context, imagePath).getOrNull() ?: return
-        val isSquare =
-            result.kind == com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
-        if (isSquare && current != null) {
-            // 本来就有方图，这次还是方图：不换文件、不 churn，下次再试
-            runCatching { result.file.delete() }
+
+        // 一图多道菜：整组分件
+        val paths = siblings.map { it.stickerPath?.takeIf { p -> p.isNotBlank() } }
+        val present = paths.filterNotNull()
+        val allDistinctExisting = present.size == siblings.size &&
+            present.distinct().size == siblings.size &&
+            present.all { java.io.File(it).isFile } &&
+            present.none { generator.isSharedFallbackFile(it) }
+        if (allDistinctExisting && !forceResplit) return
+        if (!forceResplit && present.size == siblings.size &&
+            present.distinct().size == 1 &&
+            generator.isSharedFallbackFile(present[0])
+        ) {
+            // 已试过分不开、整组共用回退贴纸，新记录调度不重复整组重抠
+            return
+        }
+
+        val results = generator.generatePerDish(
+            context, imagePath,
+            siblings.map { sibling ->
+                com.qingji.app.data.sticker.FoodStickerGenerator.DishInput(
+                    key = sibling.id,
+                    region = com.qingji.app.data.sticker.NormalizedRegion
+                        .decode(sibling.stickerRegion),
+                    grams = sibling.grams
+                )
+            }
+        ).getOrNull() ?: return
+
+        if (allDistinctExisting && results.values.all { it.shared }) {
+            // 本来已分件成功，这次重抠却分不开（如后来又加了一道同图记录）：
+            // 保留已有的各自贴纸，不退化成整图共用
+            results.values.map { it.file.absolutePath }.distinct()
+                .forEach { deleteStickerIfUnreferenced(it) }
             com.qingji.app.util.AppErrorLog.record(
-                "饮食贴纸", "贴纸重抠仍降级方图 logId=$logId，保留旧方图待下次重试", null
+                "饮食贴纸",
+                "同图 ${siblings.size} 道菜重抠分不开，保留已有分件贴纸 logIds=${siblings.map { it.id }}",
+                null
             )
             return
         }
-        val updated = runCatching {
-            db.foodLogDao().updateStickerPath(logId, result.file.absolutePath)
-        }.getOrDefault(0)
-        if (updated == 0) {
-            // 记录已删/清缓存已跑：贴纸没人引用，删掉不留孤儿
-            runCatching { result.file.delete() }
-            return
-        }
-        // 同图兄弟记录：空贴纸补上，方图换成这次的真抠图
+
         val replacedOld = mutableListOf<String>()
-        if (current != null && current != result.file.absolutePath) replacedOld += current
-        val siblings = runCatching { db.foodLogDao().findByImagePath(imagePath) }
-            .getOrDefault(emptyList())
+        var anyNonSquare = false
         for (sibling in siblings) {
-            if (sibling.id == logId) continue
-            val siblingSticker = sibling.stickerPath?.takeIf { it.isNotBlank() }
-            val needsReplace = siblingSticker == null ||
-                (!isSquare && generator.isFallbackSquareFile(siblingSticker))
-            if (!needsReplace) continue
+            val result = results[sibling.id] ?: continue
+            if (result.kind !=
+                com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
+            ) {
+                anyNonSquare = true
+            }
             val rows = runCatching {
                 db.foodLogDao().updateStickerPath(sibling.id, result.file.absolutePath)
             }.getOrDefault(0)
-            if (rows > 0 && siblingSticker != null &&
-                siblingSticker != result.file.absolutePath
-            ) {
-                replacedOld += siblingSticker
+            if (rows == 0) {
+                // 记录已删：这份分件没人引用（共用回退可能还被兄弟引用，
+                // deleteStickerIfUnreferenced 会数引用，不误删）
+                deleteStickerIfUnreferenced(result.file.absolutePath)
+                continue
             }
+            val old = sibling.stickerPath?.takeIf { it.isNotBlank() }
+            if (old != null && old != result.file.absolutePath) replacedOld += old
         }
         replacedOld.distinct().forEach { deleteStickerIfUnreferenced(it) }
+        val splitCount = results.values.count { it.split }
+        val sharedCount = results.values.count { it.shared }
         com.qingji.app.util.AppErrorLog.record(
-            "饮食贴纸", "贴纸生成完成 logId=$logId kind=${result.kind}", null
+            "饮食贴纸",
+            "同图 ${siblings.size} 道菜贴纸分件完成 logIds=${siblings.map { it.id }} " +
+                "split=$splitCount shared=$sharedCount " +
+                "kinds=${results.values.map { it.kind }.distinct()}",
+            null
         )
-        if (!isSquare) sweepSquareStickers(excludeLogId = logId)
+        if (anyNonSquare) sweepSquareStickers(excludeLogId = logId)
     }
 
     /**
@@ -1584,7 +1697,8 @@ class QingJiRepository(
         val recent = runCatching { db.foodLogDao().recentWithSticker(20) }
             .getOrDefault(emptyList())
         val squares = recent.filter {
-            it.id != excludeLogId && generator.isFallbackSquareFile(it.stickerPath)
+            it.id != excludeLogId && generator.isFallbackSquareFile(it.stickerPath) &&
+                !generator.isSplitFile(it.stickerPath)
         }.take(3)
         if (squares.isNotEmpty()) {
             com.qingji.app.util.AppErrorLog.record(
@@ -1703,7 +1817,12 @@ class QingJiRepository(
         // v1.5.7：换了原图旧贴纸就失效（抠的是旧图），清掉并按新图重新生成；
         // 没换图时 stickerPath 原样保留，编辑克数/名称不动贴纸。
         val imageChanged = before != null && before.imagePath != log.imagePath
-        val toSave = if (imageChanged) log.copy(stickerPath = null) else log
+        val toSave = if (imageChanged) {
+            // 区域指代的是旧图，一并清掉，新图贴纸重新分件
+            log.copy(stickerPath = null, stickerRegion = null)
+        } else {
+            log
+        }
         db.foodLogDao().update(toSave)
         if (imageChanged) {
             deleteStickerIfUnreferenced(before?.stickerPath)

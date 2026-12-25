@@ -55,6 +55,13 @@ private val EN: Map<String, String> = mapOf(
     "食用前剩余" to "Remaining before",
     "食用后剩余" to "Remaining after",
     "贴纸堆" to "Sticker pile",
+    // ---------- v1.5.7 贴纸描边样式 ----------
+    "贴纸描边" to "Sticker outline",
+    "无描边" to "None",
+    "细白" to "Thin white",
+    "粗白" to "Thick white",
+    "阴影" to "Shadow",
+    "首页、日历、小票里的贴纸一起变，旧贴纸也生效" to "Applies to stickers on Home, Calendar and receipts, including older ones",
     "近30天" to "Last 30 days",
     "记一餐带照片的饮食，这里会堆起贴纸" to "Log a meal with a photo and stickers will pile up here",
     "饮食日历" to "Food calendar",

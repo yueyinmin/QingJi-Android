@@ -117,9 +117,7 @@ data class Food(
     /** v1.5：营养数据的计量基准 PER_100G / PER_100ML / PER_SERVING（标准库恒为 PER_100G） */
     val nutritionBasis: String = "PER_100G",
     /** v1.5：用户备注（选填，标准库恒为空） */
-    val note: String = "",
-    /** v1.5.7 生/熟/干状态（FoodState.name）：由菜名标记派生，不落库加列。 */
-    val state: String = "UNKNOWN"
+    val note: String = ""
 )
 
 /**
@@ -156,6 +154,9 @@ data class FoodLog(
     /** v1.5.7 饮食贴纸：抠图生成的透明 PNG 路径（filesDir/stickers），null = 没生成/已清理。
      *  历史餐不补生成；新带图记录保存后后台生成。贴纸进备份、删餐连带删。 */
     val stickerPath: String? = null,
+    /** v1.5.7 一图多道菜分件：这道菜在 imagePath 中的区域 "l,t,r,b"（归一化 0..1），
+     *  识别 bbox 落库；null = 无 bbox（旧记录/手动记录），贴纸走连通域分件。 */
+    val stickerRegion: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

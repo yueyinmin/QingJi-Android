@@ -186,6 +186,7 @@ object RecognitionExecutor {
                         RecognitionCandidatePayload(
                             clientId = UUID.randomUUID().toString(),
                             name = item.name,
+                            nameEn = item.nameEn,
                             grams = oneDecimal(item.grams * ratio),
                             kcal = oneDecimal(item.kcal * ratio),
                             proteinG = oneDecimal(item.proteinG * ratio),
@@ -199,6 +200,7 @@ object RecognitionExecutor {
                             unit = item.unit,
                             gramsPerUnit = item.gramsPerUnit,
                             sourceImageIndex = item.sourceImageIndex.takeIf { it in 0 until imageCount } ?: -1,
+                            stickerRegion = item.stickerRegion,
                             beforeGrams = item.beforeGrams * ratio,
                             afterGrams = item.afterGrams * ratio,
                             eatenGrams = item.eatenGrams * ratio,

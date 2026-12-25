@@ -10,7 +10,9 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,12 +115,19 @@ fun MealDetailScreen(
     vm: MealDetailViewModel = viewModel()
 ) {
     // 导航参数喂给 ViewModel（AndroidViewModel 是系统创建的，拿不到参数）
-    LaunchedEffect(dateIso, mealType) {
-        val date = runCatching { LocalDate.parse(dateIso) }.getOrDefault(AppClock.today())
-        vm.bind(date, mealType)
+    val requestedDate = remember(dateIso) {
+        runCatching { LocalDate.parse(dateIso) }.getOrDefault(AppClock.today())
+    }
+    LaunchedEffect(requestedDate, mealType) {
+        vm.bind(requestedDate, mealType)
     }
 
     val state by vm.state.collectAsState()
+    // 详情打开按需重抠旧共用贴纸（一图多道菜分件）；贴纸回写后 logs 变化会
+    // 再触发一次，仓库层按已分件/_shared_ 标记/已试组去重，不会循环重抠。
+    LaunchedEffect(state.logs.map { it.id to it.stickerPath }) {
+        if (state.logs.isNotEmpty()) vm.ensureStickers(state.logs)
+    }
     val profile by vm.profile.collectAsState()
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -239,9 +249,15 @@ fun MealDetailScreen(
         ) {
             Spacer(Modifier.height(Dimens.Gap))
 
-            // 顶部贴纸堆：复用饮食日历贴纸堆选材（同图只一张、无贴纸 emoji），
-            // 点堆里某张切换上方大图展示对应菜；所有照片都能点到，不再两大一小重复。
-            val pileLogs = remember(state.logs) { state.logs.sortedBy { it.createdAt } }
+            // 顶部贴纸大图 + 本餐缩略条：只收导航参数所指同日期+同餐次的菜。
+            // 不能直接拿 state.logs 全量渲染：bind 前 state 还是默认
+            // 今天/早餐的旧查询结果，会闪出无关餐的 emoji/贴纸；
+            // 按每条记录自己的 date/mealType 再过滤一道，旧结果一条也进不来。
+            val pileLogs = remember(state.logs, requestedDate, mealType) {
+                state.logs
+                    .filter { it.date == requestedDate && it.mealType == mealType }
+                    .sortedWith(compareBy({ it.createdAt }, { it.id }))
+            }
             if (pileLogs.isNotEmpty()) {
                 MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
                 Spacer(Modifier.height(Dimens.Gap))
@@ -519,12 +535,13 @@ internal fun mealRemainingBeforeAfter(
 }
 
 /**
- * v1.5.7 餐详情贴纸堆（2026-12-25 mulin 定版）：上方大图展示当前选中那张，
- * 下面一堆去重贴纸（同图只一张、无贴纸 emoji，复用 gravityPileLogs 选材），
- * 点哪张上方就换哪张并显示对应菜名克数千卡；本餐总千卡在大图下方独立一行，
- * 不再胶囊压图。堆内尺寸按数量自适应：少大、多小。
+ * v1.5.7 餐详情贴纸大图（2026-12-25 mulin 定版）：上方大图展示当前选中那道，
+ * 下面一条横向滚动的本餐缩略条（只同日期+同餐次，见调用处过滤）。
+ * 同一张贴纸只出现一次：一图多道菜共用同一 stickerPath（仓库层同图兄弟
+ * 记录回写同一文件），旧版逐条渲染就把同一张图重复铺满整页；现在同贴纸
+ * 合成一组带 ×N 角标，点组内循环切换每一道，大图/菜名/千卡随之换。
+ * 无贴纸的菜各自一个 emoji 缩略图，不合并。数量多时横滑，不再 FlowRow 换行铺满。
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun MealStickerHero(
     state: com.qingji.app.ui.viewmodel.MealDetailState,
@@ -602,35 +619,110 @@ private fun MealStickerHero(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                text = state.date.toString() + " · " + s(MealRules.label(state.mealType)),
+                // 日期餐次以选中菜本身为准，不拿可能还没 bind 完的 state
+                text = selected.date.toString() + " · " +
+                    s(MealRules.label(selected.mealType)),
                 fontSize = 12.sp, color = TextSecondary
             )
-            if (pileLogs.size > 1) {
+            val thumbGroups = remember(pileLogs) { mealDetailThumbGroups(pileLogs) }
+            if (thumbGroups.size > 1 || pileLogs.size > 1) {
                 Spacer(Modifier.height(12.dp))
-                // 缩略图条：每条一张，点哪张大图换哪张（图菜一一对应）
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp, Alignment.CenterHorizontally
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                // 本餐缩略条：单行横滑，数量再多也不换行铺满整页。
+                val stripScroll = rememberScrollState()
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                // 首次进来把选中组滚进可视区（从首页点靠后的菜不用自己找）；
+                // 之后点选不再自动滚，免得缩略条在手底下跳。
+                var stripScrolled by remember { mutableStateOf(false) }
+                LaunchedEffect(thumbGroups) {
+                    if (!stripScrolled && thumbGroups.isNotEmpty()) {
+                        stripScrolled = true
+                        val idx = thumbGroups.indexOfFirst { g ->
+                            g.logs.any { it.id == selected.id }
+                        }
+                        if (idx > 0) {
+                            val target =
+                                with(density) { (idx * 64).dp.toPx() }.toInt()
+                            stripScroll.animateScrollTo(
+                                target.coerceAtMost(stripScroll.maxValue)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(stripScroll),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    pileLogs.forEach { log ->
-                        Box(
+                    thumbGroups.forEach { group ->
+                        val groupSelected =
+                            group.logs.firstOrNull { it.id == selected.id }
+                        val shown = groupSelected ?: group.logs.first()
+                        Column(
                             modifier = Modifier
+                                .width(56.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .then(
-                                    if (log.id == selected.id) {
-                                        Modifier.background(QingJiGreenLight)
+                                    if (groupSelected != null) {
+                                        Modifier
+                                            .background(QingJiGreenLight)
+                                            .border(
+                                                1.5.dp, QingJiGreen,
+                                                RoundedCornerShape(12.dp)
+                                            )
                                     } else {
                                         Modifier
                                     }
                                 )
-                                .clickable { selectedId = log.id }
-                                .padding(3.dp)
+                                .clickable {
+                                    // 同贴纸一组多道菜：点已选中组循环到下一道，
+                                    // 每道菜都点得到，大图/菜名/千卡跟着换；
+                                    // 点别的组先选组内第一道。
+                                    selectedId = if (groupSelected != null) {
+                                        val i = group.logs.indexOf(groupSelected)
+                                        group.logs[(i + 1) % group.logs.size].id
+                                    } else {
+                                        group.logs.first().id
+                                    }
+                                }
+                                .padding(vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            FoodStickerThumb(
-                                log = log, sizeDp = 48, emojiIfNoSticker = true
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                FoodStickerThumb(
+                                    log = shown, sizeDp = 48,
+                                    emojiIfNoSticker = true
+                                )
+                                if (group.logs.size > 1) {
+                                    Text(
+                                        text = "×" + group.logs.size,
+                                        fontSize = 10.sp,
+                                        color = Color.White,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(QingJiGreenDark)
+                                            .padding(
+                                                horizontal = 5.dp, vertical = 1.dp
+                                            )
+                                    )
+                                }
+                            }
+                            Text(
+                                text = shown.displayName(lang),
+                                fontSize = 11.sp,
+                                color = if (groupSelected != null) {
+                                    QingJiGreenDark
+                                } else {
+                                    TextSecondary
+                                },
+                                fontWeight = if (groupSelected != null) {
+                                    FontWeight.SemiBold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 2.dp)
                             )
                         }
                     }
@@ -667,6 +759,32 @@ private fun MealStickerHero(
             }
         }
     }
+}
+
+/** 本餐缩略条一组：共用同一张贴纸的几道菜合成一个缩略图，点选组内循环。 */
+internal data class MealThumbGroup(val key: String, val logs: List<FoodLog>)
+
+/**
+ * 本餐缩略条分组（纯函数，单测锁口径）：
+ * - 入参已是同日期+同餐次的本餐菜品（调用处按导航参数过滤），这里只分组；
+ * - 实际渲染同一张贴纸文件（stickerPath 相同且文件在）的合成一组——
+ *   一图多道菜在仓库层共用同一 stickerPath，逐条渲染必然同图重复；
+ * - 贴纸文件不同的各占一个（各自的抠图），无贴纸/贴纸文件已删的
+ *   每道菜一个 emoji 缩略图，不因 emoji 相同就把两道菜并掉；
+ * - 组序与组内顺序都按记录先后（createdAt、id），不重排。
+ */
+internal fun mealDetailThumbGroups(
+    logs: List<FoodLog>,
+    fileExists: (String) -> Boolean = { java.io.File(it).exists() }
+): List<MealThumbGroup> {
+    val ordered = logs.sortedWith(compareBy({ it.createdAt }, { it.id }))
+    val groups = LinkedHashMap<String, MutableList<FoodLog>>()
+    for (log in ordered) {
+        val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
+        val key = if (sticker != null) "sticker:$sticker" else "log:${log.id}"
+        groups.getOrPut(key) { mutableListOf() } += log
+    }
+    return groups.map { (key, groupLogs) -> MealThumbGroup(key, groupLogs) }
 }
 
 /** 顶部汇总：总热量 + 三大营养素（AI 专项后统一为这四项）。 */

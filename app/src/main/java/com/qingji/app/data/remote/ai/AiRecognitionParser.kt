@@ -5,6 +5,7 @@ import com.qingji.app.data.remote.AiFoodItem
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.domain.AiResultRules
 import com.qingji.app.domain.MealRules
+import com.qingji.app.data.sticker.NormalizedRegion
 import com.qingji.app.domain.PortionRules
 import org.json.JSONArray
 import org.json.JSONObject
@@ -147,6 +148,7 @@ object AiRecognitionParser {
                     unit = unit, unitCount = unitCount, gramsPerUnit = gramsPerUnit,
                     sourceImageIndex = item.optInt("source_image_index", item.optInt("sourceImageIndex", -1))
                         .takeIf { it >= 0 } ?: -1,
+                    stickerRegion = parseStickerRegion(item),
                     beforeGrams = beforeGrams, afterGrams = afterGrams, eatenGrams = eatenGrams
                 )
             )
@@ -215,6 +217,32 @@ object AiRecognitionParser {
             needClarify = false,
             failureReason = null
         )
+    }
+
+    /**
+     * 每道菜在图中的 bbox → 归一化区域串。兼容模型常见写法：
+     * "bbox":[l,t,r,b] / "bbox":{"x_min":..,"y_min":..,"x_max":..,"y_max":..}
+     * / "box" / "region"；坐标 0..1 或 0..1000 都收（清洗见 NormalizedRegion）。
+     * 给不出/不可用返回空串，贴纸走连通域分件，不拿假框裁图。
+     */
+    private fun parseStickerRegion(item: JSONObject): String {
+        val raw = item.opt("bbox") ?: item.opt("box") ?: item.opt("region") ?: return ""
+        val coords: List<Double>? = when (raw) {
+            is JSONArray -> if (raw.length() >= 4) {
+                (0..3).map { raw.optDouble(it, Double.NaN) }
+            } else {
+                null
+            }
+            is JSONObject -> listOf(
+                raw.optDouble("x_min", raw.optDouble("left", Double.NaN)),
+                raw.optDouble("y_min", raw.optDouble("top", Double.NaN)),
+                raw.optDouble("x_max", raw.optDouble("right", Double.NaN)),
+                raw.optDouble("y_max", raw.optDouble("bottom", Double.NaN))
+            )
+            else -> null
+        }
+        val c = coords ?: return ""
+        return NormalizedRegion.sanitize(c[0], c[1], c[2], c[3])?.encode() ?: ""
     }
 
     private fun extractJsonBlock(text: String): String {

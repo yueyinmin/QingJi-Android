@@ -125,6 +125,10 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                 setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
         }
     }
+    /** 贴纸描边样式：渲染时生效，切换后旧贴纸同样变，不用重抠。 */
+    fun setStickerOutlineStyle(style: com.qingji.app.ui.components.StickerOutlineStyle) =
+        put(SettingsKeys.STICKER_OUTLINE_STYLE, style.key)
+
     fun setSwipeNavigate(enabled: Boolean) = put(SettingsKeys.SWIPE_NAVIGATE, enabled)
     fun setPageTransition(enabled: Boolean) = put(SettingsKeys.PAGE_TRANSITION, enabled)
     fun setFloatingBottomBar(enabled: Boolean) = put(SettingsKeys.FLOATING_BOTTOM_BAR, enabled)

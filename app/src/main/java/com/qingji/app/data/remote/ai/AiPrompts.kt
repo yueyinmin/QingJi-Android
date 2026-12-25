@@ -53,6 +53,7 @@ object AiPrompts {
               "protein_g": 0, "carb_g": 0, "fat_g": 0, "confidence": 0,
               "unit": "piece|bowl|cup|plate|pack|serving", "unit_count": 0, "grams_per_unit": 0,
               "nutrition_source": "estimate|label", "source_image_index": -1,
+              "bbox": [0, 0, 0, 0],
               "label_per100": { "energy_kj": 0, "protein_g": 0, "carb_g": 0, "fat_g": 0 },
               "net_grams": 0,
               "before_grams": 0, "after_grams": 0, "eaten_grams": 0 }],
@@ -74,6 +75,7 @@ object AiPrompts {
 - 照片里没有食物时 items 空数组、need_clarify=true。
 - 多图时每条填 source_image_index（0 起）：多角度同一道菜只一条、填最清楚的一张；每道菜一张特写时逐道输出并填各自图号。
 - 饭前饭后两张图时每道菜只一条差量：before_grams/after_grams/eaten_grams 齐全且 grams=eaten_grams，禁止饭前饭后各一条。
+- 每条填 bbox：这道菜在 source_image_index 那张图里的位置 [x_min, y_min, x_max, y_max]，坐标归一化 0~1000（左上原点），框住这道菜的盘/碗主体即可，不要框整张图、不要多道菜填同一个框；实在定位不了填 [0,0,0,0]。App 用它给每道菜裁各自的贴纸。
 """.trimIndent()
 
     /**

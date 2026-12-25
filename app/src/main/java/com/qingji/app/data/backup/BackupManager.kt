@@ -501,6 +501,7 @@ class BackupManager(
                         // v1.5.7：饮食贴纸进备份（附件本体由 BackupArchive 打包，
                         // 这里只带路径引用，恢复时重映射到新文件）
                         put("stickerPath", l.stickerPath ?: JSONObject.NULL)
+                        put("stickerRegion", l.stickerRegion ?: JSONObject.NULL)
                         put("createdAt", l.createdAt)
                     })
                 }

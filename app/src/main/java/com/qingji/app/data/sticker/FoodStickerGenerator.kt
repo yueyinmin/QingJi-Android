@@ -69,7 +69,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 真机导出日志就能定位卡在哪一步。
  *
  * 原图只读不动；贴纸是衍生文件，生命周期由调用方管（删餐连带删、进备份、
- * 设置清缓存）。本类只负责「一张原图 → 一个贴纸文件」。
+ * 设置清缓存）。单道菜「一张原图 → 一个贴纸文件」；一图多道菜走
+ * [generatePerDish] 分件（bbox 裁切 → 连通域 → 整图共用回退），每道菜
+ * 各自指代，不再多道菜共用同一张整图贴纸。
  */
 object FoodStickerGenerator {
 
@@ -102,7 +104,24 @@ object FoodStickerGenerator {
 
     enum class Kind { ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
-    data class Result(val file: File, val kind: Kind)
+    /**
+     * [shared] = 一图多道菜实在分不开、回退整图共用一张（文件名带 _shared_ 标记，
+     * 调用方据此不在每次打开详情时反复重抠）；[split] = 按 bbox 裁切或连通域
+     * 分件得到的单道菜贴纸（文件名带 _part_ 标记）。
+     */
+    data class Result(
+        val file: File,
+        val kind: Kind,
+        val shared: Boolean = false,
+        val split: Boolean = false
+    )
+
+    /** 一图多道菜分件输入：[key] 一般传 food_log.id，[region] 为识别给的 bbox（可空）。 */
+    data class DishInput(
+        val key: Long,
+        val region: NormalizedRegion? = null,
+        val grams: Double = 0.0
+    )
 
     /**
      * 从 [imagePath] 生成贴纸文件。成功返回文件与生成方式；
@@ -119,43 +138,7 @@ object FoodStickerGenerator {
                 val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
                     ?: throw IllegalStateException("原图打不开，无法生成贴纸")
                 try {
-                    val foreground = segmentForeground(context, source)
-                    val mlSticker = if (foreground != null) {
-                        try {
-                            buildCutoutSticker(foreground)
-                        } finally {
-                            if (foreground !== source) foreground.recycle()
-                        }
-                    } else {
-                        null
-                    }
-                    when {
-                        mlSticker != null ->
-                            Result(savePng(context, mlSticker, outputDir, Kind.ML_KIT), Kind.ML_KIT)
-                        else -> {
-                            val offline = buildOfflineCutout(source)
-                            if (offline != null) {
-                                Result(
-                                    savePng(context, offline, outputDir, Kind.OFFLINE_CUTOUT),
-                                    Kind.OFFLINE_CUTOUT
-                                )
-                            } else {
-                                AppErrorLog.record(
-                                    "饮食贴纸",
-                                    "ML Kit 与离线抠图都判不出主体，本次降级方图" +
-                                        "（文件名带 sticker_sq_ 标记，日后可重抠）",
-                                    null
-                                )
-                                Result(
-                                    savePng(
-                                        context, buildFallbackSquare(source),
-                                        outputDir, Kind.FALLBACK_SQUARE
-                                    ),
-                                    Kind.FALLBACK_SQUARE
-                                )
-                            }
-                        }
-                    }
+                    generateFromSource(context, source, outputDir, marker = "")
                 } finally {
                     source.recycle()
                 }
@@ -164,6 +147,301 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "贴纸生成失败：${e.message}", e)
             }
         }
+
+    /**
+     * 一图多道菜：每道菜生成各自指代的贴纸，不再共用整图。
+     *
+     * 1. 每道菜都有可用 bbox（不高度重叠）→ 按区域外扩裁切后逐道抠图；
+     * 2. 没有 bbox → 整图主体分割（ML Kit / 离线掩码）后按连通域分件，
+     *    连通域按面积/位置分配给各道菜（见 [assignComponentsToDishes]）；
+     * 3. 连通域不够分（菜都连成一片）→ 有 bbox 的先按框裁、其余回退整图
+     *    共用一张（shared=true，文件名带 _shared_），并记可导出日志说明原因。
+     *
+     * 返回 key → 贴纸结果；共用回退时多道菜指向同一个 [Result] 文件。
+     */
+    suspend fun generatePerDish(
+        context: Context,
+        imagePath: String,
+        dishes: List<DishInput>,
+        outputDir: File? = null
+    ): kotlin.Result<Map<Long, Result>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(dishes.isNotEmpty()) { "分件贴纸至少要一道菜" }
+                val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
+                    ?: throw IllegalStateException("原图打不开，无法生成贴纸")
+                try {
+                    generatePerDishFromSource(context, source, dishes, outputDir)
+                } finally {
+                    source.recycle()
+                }
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "多道菜分件贴纸生成失败 dishes=${dishes.size}：${e.message}",
+                    e
+                )
+            }
+        }
+
+    private suspend fun generatePerDishFromSource(
+        context: Context,
+        source: Bitmap,
+        dishes: List<DishInput>,
+        outputDir: File?
+    ): Map<Long, Result> {
+        if (dishes.size == 1) {
+            val region = dishes[0].region
+            val result = if (region != null) {
+                generateFromRegion(context, source, region, outputDir)
+            } else {
+                generateFromSource(context, source, outputDir, marker = "")
+            }
+            return mapOf(dishes[0].key to result)
+        }
+
+        // 1) bbox 齐全且不重叠：逐道裁切抠图
+        if (NormalizedRegion.usableForSplit(dishes.map { it.region })) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "一图 ${dishes.size} 道菜按识别 bbox 分件裁切抠图",
+                null
+            )
+            return dishes.associate { dish ->
+                dish.key to generateFromRegion(context, source, dish.region!!, outputDir)
+            }
+        }
+
+        // 2) 无 bbox（或 bbox 不可用）：主体分割 + 连通域分件
+        val foreground = foregroundAlpha(context, source)
+        if (foreground != null) {
+            try {
+                val labeling = connectedComponents(
+                    foreground.alpha, foreground.base.width, foreground.base.height
+                )
+                val assignment = assignComponentsToDishes(
+                    labeling, dishes.map { it.grams }
+                )
+                if (assignment != null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "一图 ${dishes.size} 道菜无可用 bbox，按主体连通域分件" +
+                            "（连通域 ${labeling.components.size} 个，kind=${foreground.kind}）",
+                        null
+                    )
+                    val results = LinkedHashMap<Long, Result>()
+                    dishes.forEachIndexed { index, dish ->
+                        val sticker = buildMaskedSticker(
+                            foreground.base, foreground.alpha, labeling, assignment[index]
+                        )
+                        results[dish.key] = if (sticker != null) {
+                            Result(
+                                savePng(context, sticker, outputDir, foreground.kind, "part_"),
+                                foreground.kind, split = true
+                            )
+                        } else {
+                            // 分件掩码裁不出内容（极端情况）：该道回退整图共用
+                            AppErrorLog.record(
+                                "饮食贴纸",
+                                "连通域分件后第 ${index + 1} 道菜掩码为空，回退整图",
+                                null
+                            )
+                            generateFromSource(context, source, outputDir, marker = "shared_")
+                        }
+                    }
+                    return results
+                }
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "一图 ${dishes.size} 道菜连通域分不开" +
+                        "（有效连通域不足，主体多半连成一片），回退整图共用贴纸",
+                    null
+                )
+            } finally {
+                if (foreground.recycleBase) foreground.base.recycle()
+            }
+        } else {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "一图 ${dishes.size} 道菜主体分割无前景，无法连通域分件，回退整图共用贴纸",
+                null
+            )
+        }
+
+        // 3) 分不开：有 bbox 的按框裁（至少这几道指代正确），其余整图共用
+        val shared = generateFromSource(context, source, outputDir, marker = "shared_")
+        return dishes.associate { dish ->
+            val region = dish.region
+            dish.key to if (region != null) {
+                generateFromRegion(context, source, region, outputDir)
+            } else {
+                shared
+            }
+        }
+    }
+
+    /** 按 bbox 外扩 6% 裁切后抠图；抠不出主体时用区域圆角图（仍只指代这道菜）。 */
+    private suspend fun generateFromRegion(
+        context: Context,
+        source: Bitmap,
+        region: NormalizedRegion,
+        outputDir: File?
+    ): Result {
+        val padX = region.width * 0.06f
+        val padY = region.height * 0.06f
+        val left = ((region.left - padX) * source.width).toInt().coerceIn(0, source.width - 1)
+        val top = ((region.top - padY) * source.height).toInt().coerceIn(0, source.height - 1)
+        val right = ((region.right + padX) * source.width).toInt()
+            .coerceIn(left + 1, source.width)
+        val bottom = ((region.bottom + padY) * source.height).toInt()
+            .coerceIn(top + 1, source.height)
+        val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+        try {
+            return generateFromSource(
+                context, crop, outputDir, marker = "part_", regionCropFallback = true
+            )
+        } finally {
+            if (crop !== source) crop.recycle()
+        }
+    }
+
+    /** 主体前景 alpha（ML Kit 优先，离线掩码兜底）；判不出返回 null。 */
+    private class ForegroundAlpha(
+        val base: Bitmap,
+        val alpha: IntArray,
+        val kind: Kind,
+        val recycleBase: Boolean
+    )
+
+    private suspend fun foregroundAlpha(context: Context, source: Bitmap): ForegroundAlpha? {
+        val mlForeground = segmentForeground(context, source)
+        if (mlForeground != null) {
+            try {
+                val pixels = IntArray(mlForeground.width * mlForeground.height)
+                mlForeground.getPixels(
+                    pixels, 0, mlForeground.width, 0, 0,
+                    mlForeground.width, mlForeground.height
+                )
+                // ML 前景与原图同尺寸（InputImage.fromBitmap 不缩放），
+                // 尺寸对不上时不敢拿 alpha 套原图，转离线。
+                if (mlForeground.width == source.width &&
+                    mlForeground.height == source.height
+                ) {
+                    val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+                    return ForegroundAlpha(source, alpha, Kind.ML_KIT, recycleBase = false)
+                }
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 前景尺寸 ${mlForeground.width}x${mlForeground.height} " +
+                        "与原图 ${source.width}x${source.height} 不一致，分件转离线掩码",
+                    null
+                )
+            } finally {
+                if (mlForeground !== source) mlForeground.recycle()
+            }
+        }
+        val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
+        val pixels = IntArray(scaled.width * scaled.height)
+        scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+        val mask = offlineForegroundMask(pixels, scaled.width, scaled.height)
+        if (mask.rejectReason != null) {
+            AppErrorLog.record(
+                "饮食贴纸", "离线抠图判不出主体：${mask.rejectReason}", null
+            )
+            if (scaled !== source) scaled.recycle()
+            return null
+        }
+        return ForegroundAlpha(
+            scaled, mask.alpha, Kind.OFFLINE_CUTOUT, recycleBase = scaled !== source
+        )
+    }
+
+    /** 只保留分到这道菜的连通域像素，裁边加白描边成贴纸。 */
+    private fun buildMaskedSticker(
+        base: Bitmap,
+        alpha: IntArray,
+        labeling: ComponentLabeling,
+        componentIds: Set<Int>
+    ): Bitmap? {
+        val width = base.width
+        val height = base.height
+        val pixels = IntArray(width * height)
+        base.getPixels(pixels, 0, width, 0, 0, width, height)
+        val outPixels = IntArray(width * height)
+        for (i in pixels.indices) {
+            if (labeling.label[i] in componentIds) {
+                outPixels[i] = (alpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)
+            }
+        }
+        val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
+        try {
+            return buildCutoutSticker(foreground)
+        } finally {
+            foreground.recycle()
+        }
+    }
+
+    /**
+     * 一张图（整图或 bbox 裁切图）→ 一张贴纸：ML Kit → 离线抠图 → 降级图。
+     * [marker] 进文件名："" 整图、"part_" 分件、"shared_" 多道菜共用回退。
+     */
+    private suspend fun generateFromSource(
+        context: Context,
+        source: Bitmap,
+        outputDir: File?,
+        marker: String,
+        regionCropFallback: Boolean = false
+    ): Result {
+        val foreground = segmentForeground(context, source)
+        val mlSticker = if (foreground != null) {
+            try {
+                buildCutoutSticker(foreground)
+            } finally {
+                if (foreground !== source) foreground.recycle()
+            }
+        } else {
+            null
+        }
+        return when {
+            mlSticker != null -> Result(
+                savePng(context, mlSticker, outputDir, Kind.ML_KIT, marker),
+                Kind.ML_KIT, shared = marker == "shared_", split = marker == "part_"
+            )
+            else -> {
+                val offline = buildOfflineCutout(source)
+                if (offline != null) {
+                    Result(
+                        savePng(context, offline, outputDir, Kind.OFFLINE_CUTOUT, marker),
+                        Kind.OFFLINE_CUTOUT,
+                        shared = marker == "shared_", split = marker == "part_"
+                    )
+                } else {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 与离线抠图都判不出主体，本次降级" +
+                            if (regionCropFallback) {
+                                "区域圆角图（只含这道菜的 bbox 区域）"
+                            } else {
+                                "方图（文件名带 sticker_sq_ 标记，日后可重抠）"
+                            },
+                        null
+                    )
+                    val fallback = if (regionCropFallback) {
+                        buildFallbackCrop(source)
+                    } else {
+                        buildFallbackSquare(source)
+                    }
+                    Result(
+                        savePng(context, fallback, outputDir, Kind.FALLBACK_SQUARE, marker),
+                        Kind.FALLBACK_SQUARE,
+                        shared = marker == "shared_", split = marker == "part_"
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * 判断一个已落库的贴纸文件是不是降级方图（可重抠）。
@@ -200,6 +478,14 @@ object FoodStickerGenerator {
             bitmap.recycle()
         }
     }
+
+    /** 多道菜分不开回退整图共用的贴纸（文件名 _shared_ 标记），不再反复重抠。 */
+    fun isSharedFallbackFile(path: String?): Boolean =
+        !path.isNullOrBlank() && File(path).name.contains("_shared_")
+
+    /** 按 bbox/连通域分件得到的单道菜贴纸（文件名 _part_ 标记）。 */
+    fun isSplitFile(path: String?): Boolean =
+        !path.isNullOrBlank() && File(path).name.contains("_part_")
 
     private fun createSegmenter(): SubjectSegmenter? {
         val options = SubjectSegmenterOptions.Builder()
@@ -780,21 +1066,30 @@ object FoodStickerGenerator {
         }
     }
 
-    /** 前景图 → 裁透明边 → 缩长边 512 → 白描边。裁不出内容返回 null 走降级。 */
-    internal fun buildCutoutSticker(foreground: Bitmap): Bitmap? {
+    /**
+     * 前景图 → 裁透明边 → 缩长边 512 → 白描边。裁不出内容返回 null 走降级。
+     * [bakeOutline] 默认 true 且不要按描边设置传值：烘焙细白是规范输入，
+     * 5 档描边在渲染时统一变换（ui.components.StickerOutlineStyle），
+     * 切换设置旧贴纸也生效；此参数只为将来若改无烘焙生成留口。
+     */
+    internal fun buildCutoutSticker(
+        foreground: Bitmap,
+        bakeOutline: Boolean = true
+    ): Bitmap? {
         val bounds = alphaBounds(foreground) ?: return null
         val cropped = Bitmap.createBitmap(
             foreground, bounds.left, bounds.top, bounds.width(), bounds.height()
         )
         val scaled = scaleToMaxEdge(cropped, OUTPUT_MAX_EDGE)
         if (scaled !== cropped) cropped.recycle()
+        if (!bakeOutline) return scaled
         val outlined = addWhiteOutline(scaled)
         if (outlined !== scaled) scaled.recycle()
         return outlined
     }
 
     /** 最后降级：中心裁方 → 圆角 → 白描边，512×512。 */
-    internal fun buildFallbackSquare(source: Bitmap): Bitmap {
+    internal fun buildFallbackSquare(source: Bitmap, bakeOutline: Boolean = true): Bitmap {
         val side = min(source.width, source.height)
         val left = (source.width - side) / 2
         val top = (source.height - side) / 2
@@ -823,7 +1118,39 @@ object FoodStickerGenerator {
             strokeWidth = border * 2f
             color = Color.WHITE
         }
-        canvas.drawRoundRect(rect, radius, radius, stroke)
+        if (bakeOutline) canvas.drawRoundRect(rect, radius, radius, stroke)
+        return out
+    }
+
+    /**
+     * bbox 区域抠不出主体时的降级：保留区域原比例的圆角图 + 白描边，
+     * 不中心裁方（裁方会把这道菜切掉一半，又变成指代不清）。
+     */
+    internal fun buildFallbackCrop(source: Bitmap, bakeOutline: Boolean = true): Bitmap {
+        val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
+        val border = max(4, (max(scaled.width, scaled.height) * 0.03f).toInt())
+        val out = Bitmap.createBitmap(
+            scaled.width + border * 2, scaled.height + border * 2,
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(out)
+        val rect = RectF(
+            border.toFloat(), border.toFloat(),
+            (border + scaled.width).toFloat(), (border + scaled.height).toFloat()
+        )
+        val radius = min(scaled.width, scaled.height) * 0.14f
+        val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
+        canvas.save()
+        canvas.clipPath(clip)
+        canvas.drawBitmap(scaled, border.toFloat(), border.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+        if (scaled !== source) scaled.recycle()
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = border.toFloat()
+            color = Color.WHITE
+        }
+        if (bakeOutline) canvas.drawRoundRect(rect, radius, radius, stroke)
         return out
     }
 
@@ -936,14 +1263,16 @@ object FoodStickerGenerator {
         context: Context,
         bitmap: Bitmap,
         outputDir: File?,
-        kind: Kind
+        kind: Kind,
+        /** "" 整图 / "part_" 分件 / "shared_" 多道菜共用回退，进文件名供调用方判断。 */
+        marker: String = ""
     ): File {
         val dir = (outputDir ?: File(context.filesDir, PhotoDirs.STICKERS_DIR)).apply { mkdirs() }
         val prefix = when (kind) {
             Kind.ML_KIT -> "sticker_ml_"
             Kind.OFFLINE_CUTOUT -> "sticker_off_"
             Kind.FALLBACK_SQUARE -> "sticker_sq_"
-        }
+        } + marker
         val file = File(dir, "$prefix${UUID.randomUUID()}.png")
         try {
             FileOutputStream(file).use { out ->

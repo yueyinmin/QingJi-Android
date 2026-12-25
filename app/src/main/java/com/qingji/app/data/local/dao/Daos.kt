@@ -210,24 +210,11 @@ interface FoodLogDao {
     @Query("SELECT COUNT(*) FROM food_log WHERE imagePath = :path")
     suspend fun countByImagePath(path: String): Int
 
-    /** v1.5.7 贴纸引用检查：多道菜共用一张原图时共用同一贴纸文件，删餐前先数引用。 */
+    /** v1.5.7 贴纸引用检查：分不开回退共用时多道菜指同一文件，删餐前先数引用。 */
     @Query("SELECT COUNT(*) FROM food_log WHERE stickerPath = :path")
     suspend fun countByStickerPath(path: String): Int
 
-    /**
-     * 同一张原图已有贴纸就复用，不重复抠图、不重复占空间。
-     * 优先真抠图（sticker_ml_/sticker_off_），降级方图（sticker_sq_）
-     * 排最后——旧代码无序取一条，方图会被当正式贴纸永久复用。
-     */
-    @Query(
-        "SELECT stickerPath FROM food_log WHERE imagePath = :imagePath " +
-            "AND stickerPath IS NOT NULL AND stickerPath != '' " +
-            "ORDER BY CASE WHEN instr(stickerPath, 'sticker_sq_') > 0 THEN 1 ELSE 0 END, " +
-            "id DESC LIMIT 1"
-    )
-    suspend fun findStickerPathByImagePath(imagePath: String): String?
-
-    /** 同一张原图的全部记录：抠图完成时把同图兄弟记录的方图/空贴纸一并换掉。 */
+    /** 同一张原图的全部记录：一图多道菜整组分件贴纸（各自指代，不共用整图）。 */
     @Query("SELECT * FROM food_log WHERE imagePath = :imagePath")
     suspend fun findByImagePath(imagePath: String): List<FoodLog>
 

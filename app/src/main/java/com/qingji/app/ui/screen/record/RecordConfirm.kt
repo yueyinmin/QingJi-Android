@@ -135,6 +135,8 @@ data class EditableItem(
     val unit: String = "",
     val gramsPerUnit: Double = 0.0,
     val sourceImageIndex: Int = -1,
+    /** 这道菜在来源图中的区域 "l,t,r,b"（归一化），空 = 无 bbox，贴纸走连通域分件。 */
+    val stickerRegion: String = "",
     val beforeGrams: Double = 0.0,
     val afterGrams: Double = 0.0,
     val eatenGrams: Double = 0.0,
@@ -168,6 +170,7 @@ fun AiRecognitionResult.toEditableItems(): List<EditableItem> = items.map {
         unit = it.unit,
         gramsPerUnit = it.gramsPerUnit,
         sourceImageIndex = it.sourceImageIndex,
+        stickerRegion = it.stickerRegion,
         beforeGrams = it.beforeGrams,
         afterGrams = it.afterGrams,
         eatenGrams = it.eatenGrams,
@@ -217,7 +220,8 @@ fun List<EditableItem>.toFoodLogs(
         fatG = f,
         source = source,
         aiConfidence = it.confidence,
-        imagePath = imagePath
+        imagePath = imagePath,
+        stickerRegion = it.stickerRegion.ifBlank { null }
     )
 }
 
