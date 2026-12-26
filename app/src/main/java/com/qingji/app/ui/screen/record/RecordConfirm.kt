@@ -102,6 +102,9 @@ import com.qingji.app.ui.i18n.sNow
  */
 
 /** 界面里一行可编辑的食物条目。所有数字都用字符串存，方便直接绑定输入框。 */
+/** 贴纸纸背色：贴纸的纸面本身，深浅主题都保持纸白（不是页面容器白底）。 */
+private val StickerPaper = Color(0xFFFFFDF6)
+
 data class EditableItem(
     val name: String,
     /** 英文名（AI 双名）；用户改中文名时保留，落库 foodNameEn。 */
@@ -837,7 +840,7 @@ private fun EditableFoodRow(
                         .size(52.dp)
                         .rotate(if (item.name.hashCode() % 2 == 0) -3f else 3f)
                         .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
-                        .background(Color.White, RoundedCornerShape(12.dp))
+                        .background(StickerPaper, RoundedCornerShape(12.dp))
                         .padding(5.dp),
                     contentAlignment = Alignment.Center
                 ) {
