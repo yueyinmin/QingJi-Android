@@ -5,8 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.qingji.app.ui.components.quickActionClampAnchor
 import com.qingji.app.ui.components.quickActionDockSideOnRelease
-import com.qingji.app.ui.components.quickActionNearestEdgeSide
-import com.qingji.app.ui.components.quickActionShouldAutoDock
 import org.junit.Test
 import java.io.File
 
@@ -142,12 +140,10 @@ class QuickActionColumnTest {
 
     @Test
     fun `下滑自动贴边收竖条 停稳飞回 官方动画`() {
-        assertTrue(fab.contains("fun startAutoDock()"))
-        assertTrue(fab.contains("dockToEdge(pendingAutoSide, auto = true)"))
-        assertTrue(fab.contains("delay(700L)"))
-        assertTrue(fab.contains("fun restoreFromAuto()"))
-        // 手动收的竖条不自动展开：停稳恢复只认 autoDocked
-        assertTrue(fab.contains("if (!scrolling && autoDocked)"))
+        // 2026-12-26 mulin：下滑吸附不要，只长按拖贴边；切页不消失
+        assertFalse(fab.contains("fun startAutoDock()"))
+        assertFalse(fab.contains("quickActionShouldAutoDock"))
+        assertTrue(fab.contains("dockToEdge(side, auto = false)"))
         // 官方动画：位置 spring、形态 AnimatedContent 缩放淡入，不手搓
         assertTrue(fab.contains("animateFloatAsState("))
         // 位置走官方 Animatable：拖动 snapTo 只重排不重组整列
@@ -161,13 +157,6 @@ class QuickActionColumnTest {
 
     @Test
     fun `贴边判定与锚点夹取`() {
-        // 下滑累计超 48 才自动贴边
-        assertTrue(quickActionShouldAutoDock(49f))
-        assertFalse(quickActionShouldAutoDock(48f))
-        assertFalse(quickActionShouldAutoDock(-100f))
-        // 自动去最近一侧（容器宽 400、列宽 56）
-        assertEquals(1, quickActionNearestEdgeSide(384f, 56f, 400f))
-        assertEquals(-1, quickActionNearestEdgeSide(72f, 56f, 400f))
         // 手动拖：贴右缘松手收右、贴左缘收左
         assertEquals(1, quickActionDockSideOnRelease(300f, 392f, 56f, 400f, 12f, 32f, 24f))
         assertEquals(-1, quickActionDockSideOnRelease(200f, 64f, 56f, 400f, 12f, 32f, 24f))

@@ -591,6 +591,32 @@ fun HomeScreen(
             )
         }
 
+        // ---------- 手表同步显眼入口（设置→首页布局可关） ----------
+        if (settings.showWatchSyncButton) {
+            val watchSyncing by vm.watchSyncing.collectAsState()
+            val watchMsg by vm.watchSyncMessage.collectAsState()
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 16.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = if (watchSyncing) s("同步中…") else "⌚ " + s("同步手表数据"),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                        .background(QingJiGreen)
+                        .clickable { vm.syncWatchNow() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+                if (watchMsg.isNotBlank()) {
+                    Text(watchMsg, fontSize = 11.sp, color = TextSecondary,
+                        modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+
         // ---------- 右侧悬浮快捷按钮（M2 第 4 条，可在设置里关掉） ----------
         if (settings.showQuickButtons) {
             QuickActionColumn(

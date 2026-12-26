@@ -246,6 +246,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setShowWeeklySummary(show: Boolean) = put(SettingsKeys.SHOW_WEEKLY_SUMMARY, show)
 
     fun setShowQuickButtons(show: Boolean) = put(SettingsKeys.SHOW_QUICK_BUTTONS, show)
+    fun setShowWatchSyncButton(show: Boolean) = put(SettingsKeys.SHOW_WATCH_SYNC_BUTTON, show)
 
     /** 右下快捷列单颗显隐（设置 → 首页布局 → 快捷按钮显示单独页）。 */
     fun setQuickActionVisible(id: String, visible: Boolean) {

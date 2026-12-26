@@ -112,12 +112,12 @@ import kotlinx.coroutines.launch
  *   系统当返回；点按展开照常（点按本就保证送达）。
  * - 竖条点按或向内拖出恢复展开；沿边缘上下拖可换高度，拖动中
  *   接管后不再被自动逻辑收走。手动收起的竖条停稳不自动展开。
- * - 页面往下滑浏览时整列先飞向最近一侧边缘、再收成贴边竖条；
- *   滚动停稳约 0.7 秒后飞回浏览前的位置恢复展开（飞入飞出）。
+ * - 下滑吸附已取消（2026-12-26 mulin）：只有长按拖到边缘松手才吸附，
+ *   切页/滚动不收起不消失。
  * - 收起/展开/飞入飞出全走官方动画：位置 animateFloatAsState
  *   spring，形态 AnimatedContent 缩放+淡入淡出，不手搓物理。
  * 位置以右下角为锚点记，收起/展开时竖条与整列中心对齐，不跳位；
- * 位置只记在页面状态里（rememberSaveable），不落盘。
+ * 位置只记在页面状态里（remember），切页回默认展开，不落盘。
  */
 
 /** 一颗快捷按钮的定义：id 决定显隐，图标/颜色/文案/动作一套绑死。 */
@@ -129,12 +129,6 @@ private data class QuickActionItem(
     val onClick: () -> Unit
 )
 
-/**
- * 下滑浏览自动贴边：累计同向滚动超过阈值才触发，防手指抖动误收。
- * delta>0 内容上滚（往下滑看下面）；上滑不触发，停稳后恢复展开。
- */
-internal fun quickActionShouldAutoDock(accumulatedDeltaPx: Float): Boolean =
-    accumulatedDeltaPx > 48f
 
 /** 自动贴边去最近一侧：整列中心在容器左半去左边，否则去右边。 */
 internal fun quickActionNearestEdgeSide(
@@ -193,7 +187,7 @@ fun QuickActionColumn(
     onMood: () -> Unit = {},
     /** 页面内容滚动中：整列变淡让出内容，停稳后恢复（主人 2026-12-20 指定）。 */
     scrolling: Boolean = false,
-    /** 页面滚动偏移（像素）：下滑自动贴边收竖条、停稳飞回展开；null 不启用。 */
+    /** 页面滚动偏移（像素）：已不用于吸附（2026-12-26 取消下滑吸附），保留参数兼容调用处。 */
     scrollOffsetPx: (() -> Int)? = null,
     /** 首页主角区右侧紧凑排：按钮收到 44dp（热区下限），不压水杯卡。 */
     compact: Boolean = false,
@@ -272,15 +266,15 @@ fun QuickActionColumn(
     // dockedSide：竖条贴哪侧（-1 左 / 1 右，展开时记上次贴边侧给动画定向）；
     // autoDocked：下滑浏览自动收的（停稳飞回展开），手动收的不自动展开；
     // pendingAutoSide：已开始飞向边缘、还没收成竖条的自动贴边。
-    var collapsed by rememberSaveable { mutableStateOf(false) }
-    var dockedSide by rememberSaveable { mutableIntStateOf(1) }
-    var autoDocked by rememberSaveable { mutableStateOf(false) }
+    var collapsed by remember { mutableStateOf(false) }
+    var dockedSide by remember { mutableIntStateOf(1) }
+    var autoDocked by remember { mutableStateOf(false) }
     var pendingAutoSide by remember { mutableIntStateOf(0) }
-    var anchorRightPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
-    var anchorBottomPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    var anchorRightPx by remember { mutableFloatStateOf(Float.NaN) }
+    var anchorBottomPx by remember { mutableFloatStateOf(Float.NaN) }
     // 自动贴边前的位置，停稳后飞回这里恢复展开。
-    var preAutoRightPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
-    var preAutoBottomPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    var preAutoRightPx by remember { mutableFloatStateOf(Float.NaN) }
+    var preAutoBottomPx by remember { mutableFloatStateOf(Float.NaN) }
     var dragging by remember { mutableStateOf(false) }
     // 位置动画走官方 Animatable（2026-12-26 点击/拖动卡顿修复）：
     // 旧版锚点是 Compose state，拖动每个 move 事件写 state 触发
@@ -290,7 +284,7 @@ fun QuickActionColumn(
     // rememberSaveable 位置镜像，落点时写一次，拖动中不写。
     val animRight = remember { Animatable(0f) }
     val animBottom = remember { Animatable(0f) }
-    var anchorInit by rememberSaveable { mutableStateOf(false) }
+    var anchorInit by remember { mutableStateOf(false) }
     val flyScope = rememberCoroutineScope()
     var flyJob by remember { mutableStateOf<Job?>(null) }
     // 拖动目标累加器（非 state）：snapTo 协程落地前下一个 move
@@ -432,84 +426,6 @@ fun QuickActionColumn(
                 )
             )
         }
-        // 自动贴边停稳/回顶：飞回浏览前的位置恢复展开。
-        fun restoreFromAuto() {
-            collapsed = false
-            autoDocked = false
-            pendingAutoSide = 0
-            flyTo(
-                if (preAutoRightPx.isNaN()) defaultAnchorRightPx else preAutoRightPx,
-                if (preAutoBottomPx.isNaN()) defaultAnchorBottomPx else preAutoBottomPx
-            )
-            preAutoRightPx = Float.NaN
-            preAutoBottomPx = Float.NaN
-        }
-        // 下滑浏览：先飞向最近一侧边缘（整列形态），到位后再收竖条。
-        fun startAutoDock() {
-            if (collapsed || pendingAutoSide != 0 || dragging) return
-            val baseRightPx = currentAnchorRightPx()
-            val baseBottomPx = currentAnchorBottomPx()
-            preAutoRightPx = baseRightPx
-            preAutoBottomPx = baseBottomPx
-            val side = quickActionNearestEdgeSide(baseRightPx, buttonSizePx, containerWidthPx)
-            dockedSide = side
-            pendingAutoSide = side
-            flyTo(
-                if (side < 0) buttonSizePx + marginPx else containerWidthPx - marginPx,
-                baseBottomPx
-            )
-        }
-
-        val scrollingState = rememberUpdatedState(scrolling)
-        val draggingState = rememberUpdatedState(dragging)
-        val collapsedState = rememberUpdatedState(collapsed)
-        val pendingState = rememberUpdatedState(pendingAutoSide)
-        val autoDockedState = rememberUpdatedState(autoDocked)
-        // 下滑累计超阈值自动贴边；回顶立即恢复。手动收的竖条不受影响。
-        val scrollOffsetState = rememberUpdatedState(scrollOffsetPx)
-        LaunchedEffect(containerWidthPx, containerHeightPx) {
-            var last: Int? = null
-            var accumulated = 0f
-            snapshotFlow { scrollOffsetState.value?.invoke() }.collect { offset ->
-                if (offset == null) { last = null; accumulated = 0f; return@collect }
-                val prev = last
-                last = offset
-                if (prev == null || draggingState.value) return@collect
-                val delta = (offset - prev).toFloat()
-                // 换向清零累计，只认持续同向滚动
-                if ((delta > 0 && accumulated < 0) || (delta < 0 && accumulated > 0)) {
-                    accumulated = 0f
-                }
-                accumulated += delta
-                if (quickActionShouldAutoDock(accumulated)) {
-                    accumulated = 0f
-                    if (!collapsedState.value && pendingState.value == 0) startAutoDock()
-                }
-                if (offset <= 0 && (autoDockedState.value || pendingState.value != 0)) {
-                    accumulated = 0f
-                    restoreFromAuto()
-                }
-            }
-        }
-        // 飞向边缘约 340ms 后收成竖条；这期间已停稳就直接飞回，不白收一次。
-        LaunchedEffect(pendingAutoSide) {
-            if (pendingAutoSide != 0) {
-                delay(340L)
-                if (pendingAutoSide != 0) {
-                    if (scrollingState.value) dockToEdge(pendingAutoSide, auto = true)
-                    else restoreFromAuto()
-                }
-            }
-        }
-        // 自动收的竖条：滚动停稳约 0.7 秒后飞回原位展开；
-        // 停稳前又开始滚则取消这次恢复，继续贴边。
-        LaunchedEffect(scrolling, autoDocked) {
-            if (!scrolling && autoDocked) {
-                delay(700L)
-                if (autoDocked && !scrollingState.value) restoreFromAuto()
-            }
-        }
-
         // 上下左右自由拖：位移累加到拖动目标、snapTo 跟手，只在
         // 屏边夹取；不写 Compose state，拖动中整列不重组。
         fun moveBy(amount: androidx.compose.ui.geometry.Offset) {

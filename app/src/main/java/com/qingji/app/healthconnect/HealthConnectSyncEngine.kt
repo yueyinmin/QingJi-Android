@@ -232,6 +232,23 @@ class HealthConnectSyncEngine internal constructor(
                     // 否则没在起床当天同步的那一晚永远缺失。
                     // 日常同步也要对账昨天：手表常次日才补写/修正昨晚睡眠，
                     // 只导今天会让迟到数据永远进不了 sleep_record。
+                    // 睡眠一直同步不成功（2026-12-26 小米 15 Ultra）：增量游标
+                    // 可能漏掉手表迟写/修正的睡眠段，每轮强制重读近 7 天
+                    // 睡眠（指纹去重），不依赖 Changes token。
+                    if (HealthConnectDataTypes.SLEEP in granted) {
+                        runCatching {
+                            historyImporter.import(
+                                setOf(HealthConnectDataTypes.SLEEP), 7,
+                                forceFullWindow = true
+                            )
+                        }.onFailure { e ->
+                            if (e is CancellationException) throw e
+                            com.qingji.app.util.AppErrorLog.record(
+                                "健康同步/睡眠重读", e.message, e
+                            )
+                            errors += HealthSyncError.ReadFailed("睡眠重读: ${e.message}")
+                        }
+                    }
                     val sleepFrom = minOf(snapshotFrom, date.minusDays(1))
                     val sleep = hooks?.syncSleep?.invoke(date)
                         ?: sleepImporter.syncRange(sleepFrom, date)

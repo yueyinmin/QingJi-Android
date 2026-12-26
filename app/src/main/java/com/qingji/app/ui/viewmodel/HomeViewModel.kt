@@ -59,6 +59,42 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 手表同步按钮状态（首页显眼入口，设置可关）：同步中/结果一句话。 */
+    val watchSyncMessage = MutableStateFlow("")
+    val watchSyncing = MutableStateFlow(false)
+
+    /** 手动同步手表/健康数据：绕过自动节流，含睡眠近 7 天强制重读。 */
+    fun syncWatchNow() {
+        if (watchSyncing.value) return
+        watchSyncing.value = true
+        watchSyncMessage.value = ""
+        viewModelScope.launch {
+            try {
+                val hc = com.qingji.app.healthconnect.HealthConnectRepository(getApplication())
+                if (hc.availability() != com.qingji.app.healthconnect.HealthConnectAvailability.AVAILABLE) {
+                    watchSyncMessage.value = "Health Connect 不可用"
+                    return@launch
+                }
+                if (hc.grantedTypes().isEmpty()) {
+                    watchSyncMessage.value = "先去健康数据中心授权"
+                    return@launch
+                }
+                val summary = com.qingji.app.healthconnect.HealthConnectSyncEngine(getApplication())
+                    .syncAll(days = 7, includeHistory = true, today = AppClock.today())
+                watchSyncMessage.value = if (summary.success) {
+                    "同步完成，睡眠导入 ${summary.importedSleeps} 段"
+                } else {
+                    "同步未完全成功，去健康数据中心看原因"
+                }
+            } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record("首页/手表同步", e.message, e)
+                watchSyncMessage.value = "同步失败，已记日志"
+            } finally {
+                watchSyncing.value = false
+            }
+        }
+    }
+
     init {
         // 打开 App 进首页自动同步一次（节流与健康页共用）：全程静默，不露动画、不弹提示，不打断更新公告。
         syncHealthAuto()

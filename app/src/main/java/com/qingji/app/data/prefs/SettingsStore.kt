@@ -104,6 +104,7 @@ object SettingsKeys {
     /** 首页底部是否显示「本周小结」卡片（v3.4.0） */
     val SHOW_WEEKLY_SUMMARY = booleanPreferencesKey("show_weekly_summary")
     val SHOW_QUICK_BUTTONS = booleanPreferencesKey("show_quick_buttons")
+    val SHOW_WATCH_SYNC_BUTTON = booleanPreferencesKey("show_watch_sync_button")
     /** 悬浮快捷列显示的按钮 id（逗号分隔；没存过 = 默认三颗，空串 = 一颗都不显示） */
     val QUICK_ACTION_VISIBLE = stringPreferencesKey("quick_action_visible")
     val SHOW_PROGRESS_TAB = booleanPreferencesKey("show_progress_tab")
@@ -314,6 +315,7 @@ data class QingJiSettings(
     val showMealMacro: Boolean = true,
     val showWeeklySummary: Boolean = true,
     val showQuickButtons: Boolean = true,
+    val showWatchSyncButton: Boolean = true,
     /** 悬浮快捷列显示的按钮 id 串；null = 没选过，走默认三颗（饮水/食物库/拍照） */
     val quickActionVisible: String? = null,
     val showProgressTab: Boolean = true,
@@ -499,6 +501,7 @@ object SettingsStore {
                     showMealMacro = p[SettingsKeys.SHOW_MEAL_MACRO] ?: true,
                     showWeeklySummary = p[SettingsKeys.SHOW_WEEKLY_SUMMARY] ?: true,
                     showQuickButtons = p[SettingsKeys.SHOW_QUICK_BUTTONS] ?: true,
+                    showWatchSyncButton = p[SettingsKeys.SHOW_WATCH_SYNC_BUTTON] ?: true,
                     quickActionVisible = p[SettingsKeys.QUICK_ACTION_VISIBLE],
                     showProgressTab = p[SettingsKeys.SHOW_PROGRESS_TAB] ?: true,
                     showDiaryTab = p[SettingsKeys.SHOW_DIARY_TAB] ?: true,
