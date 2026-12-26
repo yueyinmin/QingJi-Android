@@ -358,19 +358,8 @@ fun HomeScreen(
                 .qingJiVerticalScrollWithEdgeFade(scrollState)
                 .padding(horizontal = 16.dp)
         ) {
-        // ---------- 问候（v1.5.7 示意图）：Hi,早上好~ ----------
-        Text(
-            text = "Hi," + s(
-                com.qingji.app.ui.screen.home.homeGreetingKey(
-                    com.qingji.app.domain.AppClock.now().hour
-                )
-            ) + "~",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            color = OnBackgroundTextPrimary,
-            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-        )
-
+        // 问候不再常驻首页顶部（2026-12-26 mulin：Hi,晚上好~ 很怪），
+        // 时段问候并入下拉人格层的一句话，见 homePersonaLine。
         // ---------- 顶部区：平时数据版，日期左上 + 人格手柄居中 ----------
         // 2026-12-21 mulin 定 A 版：大头像平时藏进下拉层，首屏先看数据；
         // 手柄带小头像+名字做发现性，点按或下拉拉出人格主角层（截图形态），

@@ -36,6 +36,8 @@ import com.qingji.app.domain.ai.persona.displayName
 import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
+import com.qingji.app.ui.i18n.UiLang
+import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ai.persona.PersonaDefinition
 import com.qingji.app.ui.screen.aichat.PersonaAvatar
 import com.qingji.app.ui.screen.aichat.PersonaHeader
@@ -237,10 +239,21 @@ fun HomePersonaHero(
     }
 }
 
-/** 管家一句话：只报真实记录，没记就直说没记，不编。 */
-fun homePersonaLine(state: HomeUiState, isToday: Boolean): String {
+/**
+ * 管家一句话：时段问候（仅今天）+ 只报真实记录，没记就直说没记，不编。
+ * 问候原在首页顶部「Hi,晚上好~」常驻，2026-12-26 mulin 嫌怪，
+ * 改由下拉人格层承接，平时首页保持干净数据页。
+ */
+fun homePersonaLine(
+    state: HomeUiState,
+    isToday: Boolean,
+    hour: Int = AppClock.now().hour
+): String {
     val day = if (isToday) sNow("今天") else sNow("这天")
-    return when {
+    val greeting = if (isToday) {
+        sNow(homeGreetingKey(hour)) + if (UiLang.current == "en") ", " else "，"
+    } else ""
+    return greeting + when {
         state.logs.isEmpty() && state.waterMl <= 0 ->
             if (isToday) sNow("还没吃呢，今天想吃点啥？") else sNow("这天还没有记录")
         state.logs.isEmpty() ->

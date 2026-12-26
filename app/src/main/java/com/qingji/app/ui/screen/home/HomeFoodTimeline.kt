@@ -44,7 +44,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
-/** 首页问候语按钟点：早上/中午/下午/晚上好（中文原文为键）。 */
+/** 人格层问候语按钟点：早上/中午/下午/晚上好（中文原文为键）。 */
 internal fun homeGreetingKey(hour: Int): String = when (hour) {
     in 5..10 -> "早上好"
     in 11..13 -> "中午好"
