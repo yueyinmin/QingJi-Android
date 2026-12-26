@@ -61,10 +61,8 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
             boundsTransform = { _, _ ->
                 tween(PERSONA_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
             },
-            // 共享元素在 overlay 渲染、逃逸父级裁剪（官方口径）：不设
-            // ParentClip 时点头像几帧实物图会突出来（2026-12-26 mulin 录屏）。
-            clipInOverlayDuringTransition =
-                SharedTransitionScope.OverlayClip.ParentClip,
+            // clipInOverlayDuringTransition 默认 ParentClip（本版本无公开
+            // 引用，显式传参编译不过）；形状裁剪靠下方 sharedElement 后 clip。
             zIndexInOverlay = 2f
         )
             // 形状裁剪必须放在 sharedElement 之后（官方口径），
@@ -105,7 +103,7 @@ fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
         // 放大过程抽搐发糊、与页面淡变串扰重影的来源（官方 resizeMode 口径）。
         // enter/exit 只淡内容不淡 bounds，放大本身由 boundsTransform 驱动。
         this@foodStickerSharedElement.sharedBounds(
-            state = rememberSharedContentState(foodStickerSharedKey(logId)),
+            sharedContentState = rememberSharedContentState(foodStickerSharedKey(logId)),
             animatedVisibilityScope = visibilityScope,
             enter = fadeIn(tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)),
             exit = fadeOut(tween(140, easing = LinearOutSlowInEasing)),
@@ -113,8 +111,6 @@ fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
                 tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
             },
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-            clipInOverlayDuringTransition =
-                SharedTransitionScope.OverlayClip.ParentClip,
             zIndexInOverlay = 1f
         ).clip(RoundedCornerShape(percent = 18))
     }
