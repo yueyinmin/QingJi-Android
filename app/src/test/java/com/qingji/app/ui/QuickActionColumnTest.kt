@@ -107,23 +107,25 @@ class QuickActionColumnTest {
         // 展开列长按拖、竖条直接拖，都是官方二维拖动手势；不带箭头
         assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         assertTrue(fab.contains("detectDragGestures("))
-        assertTrue(fab.contains("Icons.Outlined.Add"))
+        assertFalse(fab.contains("Icons.Outlined.Add"))
+        // 录屏侧边栏：深色半透明齐边条 + 白点把手 + 内拖跟手
+        assertTrue(fab.contains("Color(0xCC2B2B2B)"))
+        assertTrue(fab.contains("tabPullPx"))
         assertFalse(fab.contains("anchoredDraggable"))
         assertFalse(fab.contains("Orientation.Horizontal"))
         assertFalse(fab.contains("‹"))
         assertFalse(fab.contains("›"))
-        // 收起是贴边竖条：可见 12x64dp、触摸区 36dp，不是小球/方块；
-        // 2026-12-26 mulin 反馈太大太厚、侧滑触发系统返回：缩细缩短、
-        // 离边留 6dp 缝，触摸区登记官方 systemGestureExclusion
-        // 排除系统返回手势（竖向在系统 200dp 上限内）
-        assertTrue(fab.contains("val tabVisibleWidth = if (compact) 10.dp else 12.dp"))
+        // 收起是侧边栏竖条：可见 14x72dp 齐边、触摸区 36dp；
+        // 触摸区登记官方 systemGestureExclusion 排除系统返回
+        // （竖向在系统 200dp 上限内）
+        assertTrue(fab.contains("val tabVisibleWidth = if (compact) 12.dp else 14.dp"))
         assertTrue(fab.contains("val tabTouchWidth = if (compact) 32.dp else 36.dp"))
-        assertTrue(fab.contains("val tabHeight = if (compact) 56.dp else 64.dp"))
-        assertTrue(fab.contains("val tabEdgeGap = 6.dp"))
+        assertTrue(fab.contains("val tabHeight = if (compact) 64.dp else 72.dp"))
+        assertTrue(fab.contains("val tabEdgeGap = 0.dp"))
         assertTrue(fab.contains(".systemGestureExclusion()"))
         assertTrue(fab.contains("containerWidthPx - tabEdgeGapPx"))
         assertTrue(fab.contains("tabTouchWidthPx + tabEdgeGapPx"))
-        assertFalse(fab.contains("CircleShape"))
+        assertTrue(fab.contains("CircleShape")) // 白点把手
         // 松手判定贴边收竖条、点按/向内拖出展开、沿边上下拖
         assertTrue(fab.contains("quickActionDockSideOnRelease("))
         assertTrue(fab.contains("dockToEdge(side, auto = false)"))

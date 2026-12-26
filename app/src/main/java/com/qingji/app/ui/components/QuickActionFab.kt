@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.EditNote
@@ -103,8 +102,8 @@ import kotlinx.coroutines.launch
  * - 展开态长按任意一颗，整列可上下左右自由拖动（官方
  *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地；
  *   拖到左/右边缘松手，收成贴边竖条，不再是小球/小方块。
- *   竖条 2026-12-26 mulin 真机反馈太大了也太厚了、侧滑触发系统
- *   返回：可见条缩到 12x64dp 并离屏边留 6dp 缝（不齐边贴死），
+ *   竖条 2026-12-26 mulin 录屏定版仿系统侧边栏：齐屏边深色
+ *   半透明细条 14x72dp、内侧圆角加白点把手、内拖跟手；
  *   触摸区向内扩到 36dp 好点按，并给触摸区登记官方
  *   Modifier.systemGestureExclusion()——Android 官方给贴边元素
  *   的解法，把这块矩形从系统返回手势里排除（系统上限竖向
@@ -211,13 +210,14 @@ fun QuickActionColumn(
         narrow -> 24.dp
         else -> 28.dp
     }
-    // 收起的贴边竖条：可见宽 12dp、高 64dp（2026-12-26 缩小，
-    // 原 20x108 太大太厚）；触摸区向内扩到 36dp，贴边也好点按/
-    // 拖出；可见条离屏边留 6dp 缝，不齐边贴死。紧凑排同比例略小。
-    val tabVisibleWidth = if (compact) 10.dp else 12.dp
+    // 收起的侧边栏竖条（2026-12-26 mulin 录屏定版，仿系统侧边栏）：
+    // 齐屏边深色半透明细条 14x72dp、只内侧两角圆角、内侧白点把手，
+    // 不再是离边浅色条加加号。触摸区向内扩到 36dp 好点按/拖出，
+    // 并登记 systemGestureExclusion 避系统返回。紧凑排同比例略小。
+    val tabVisibleWidth = if (compact) 12.dp else 14.dp
     val tabTouchWidth = if (compact) 32.dp else 36.dp
-    val tabHeight = if (compact) 56.dp else 64.dp
-    val tabEdgeGap = 6.dp
+    val tabHeight = if (compact) 64.dp else 72.dp
+    val tabEdgeGap = 0.dp
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
     // 设置 → 首页布局 → 快捷按钮显示：逐颗勾选，只画选中的；
@@ -276,6 +276,9 @@ fun QuickActionColumn(
     var preAutoRightPx by remember { mutableFloatStateOf(Float.NaN) }
     var preAutoBottomPx by remember { mutableFloatStateOf(Float.NaN) }
     var dragging by remember { mutableStateOf(false) }
+    // 侧边栏内拖跟手位移（px，向内为正）：录屏里条随手指内移，
+    // 过阈值展开，未过松手回弹贴边。
+    var tabPullPx by remember { mutableFloatStateOf(0f) }
     // 位置动画走官方 Animatable（2026-12-26 点击/拖动卡顿修复）：
     // 旧版锚点是 Compose state，拖动每个 move 事件写 state 触发
     // 整列重组（items 列表、全部按钮一起重跑），跟手发涩。现在
@@ -521,7 +524,17 @@ fun QuickActionColumn(
                     // 贴边竖条：可见条离边 6dp、触摸区向内扩；点按
                     // 展开，向内拖出展开，沿边缘上下拖换高度。四角
                     // 全圆角细条，不再是齐边厚板。
-                    val tabShape = RoundedCornerShape(6.dp)
+                    // 仿系统侧边栏：齐边侧直角、内侧两角圆角
+                    val tabShape = if (dockedSide < 0) {
+                        RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
+                    } else {
+                        RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
+                    }
+                    val tabPullAnim by animateFloatAsState(
+                        targetValue = tabPullPx,
+                        animationSpec = spring(dampingRatio = 0.8f, stiffness = 900f),
+                        label = "quickActionTabPull"
+                    )
                     Box(
                         modifier = Modifier
                             .size(width = tabTouchWidth, height = tabHeight)
@@ -565,6 +578,7 @@ fun QuickActionColumn(
                                             flyScope.launch {
                                                 animBottom.snapTo(targetBottom)
                                             }
+                                            tabPullPx = inwardTotalPx.coerceIn(0f, 28.dp.toPx())
                                             if (inwardTotalPx > 16.dp.toPx()) {
                                                 expandedByDrag = true
                                                 suppressClickUntilMs =
@@ -575,12 +589,14 @@ fun QuickActionColumn(
                                     },
                                     onDragEnd = {
                                         dragging = false
+                                        tabPullPx = 0f
                                         anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
                                     },
                                     onDragCancel = {
                                         dragging = false
+                                        tabPullPx = 0f
                                         anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
@@ -601,19 +617,33 @@ fun QuickActionColumn(
                     ) {
                         Box(
                             modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (if (dockedSide < 0) tabPullAnim else -tabPullAnim)
+                                            .roundToInt(),
+                                        y = 0
+                                    )
+                                }
                                 .width(tabVisibleWidth)
                                 .height(tabHeight)
                                 .shadow(elevation = 3.dp, shape = tabShape)
                                 .clip(tabShape)
-                                .background(SurfaceFloating)
-                                .border(1.dp, OutlineVariantColor, tabShape),
-                            contentAlignment = Alignment.Center
+                                // 录屏同款深色半透明，不跟主题浅色底
+                                .background(Color(0xCC2B2B2B)),
+                            contentAlignment = if (dockedSide < 0) {
+                                Alignment.CenterEnd
+                            } else {
+                                Alignment.CenterStart
+                            }
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = com.qingji.app.ui.i18n.s("展开快捷按钮"),
-                                tint = MultiColor.QuickCamera,
-                                modifier = Modifier.size(12.dp)
+                            // 内侧白点把手（录屏标志），替代旧加号图标；
+                            // 半探出条外，示意可向内拖
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = if (dockedSide < 0) 4.dp else (-4).dp)
+                                    .size(8.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(Color.White.copy(alpha = 0.92f))
                             )
                         }
                     }
