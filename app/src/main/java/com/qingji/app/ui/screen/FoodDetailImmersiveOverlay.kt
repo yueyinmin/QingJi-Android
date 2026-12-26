@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.qingji.app.ui.theme.PageBackground
+import com.qingji.app.ui.theme.QingJiGreen
+import com.qingji.app.ui.theme.QingJiGreenLight
 import kotlinx.coroutines.delay
 
 /**
@@ -27,7 +29,7 @@ import kotlinx.coroutines.delay
  * 光晕中心即本 Canvas 中心，调用处把 Canvas 与大图同容器居中叠放，
  * 中心天然跟随 MealStickerHero 实际位置，不写死屏幕坐标。
  * 时序：背景 0-350ms 渐入，光晕 180-650ms 展开，之后仅透明度呼吸，
- * 页面退出组合销毁即释放无限动画。深色底单独配暗色光晕不反色。
+ * 页面退出组合销毁即释放无限动画。光晕跟随当前主题色（QingJiGreen 三档随主题切换），深色底只调透明度不反色。
  */
 @Composable
 fun FoodDetailImmersiveOverlay(modifier: Modifier = Modifier) {
@@ -47,13 +49,15 @@ fun FoodDetailImmersiveOverlay(modifier: Modifier = Modifier) {
         ),
         label = "foodGlowAlpha"
     )
-    val center = if (dark) Color(0xFFFFE9C4) else Color(0xFFFFFBF0)
-    val mid = if (dark) Color(0xFFE8C98A) else Color(0xFFF3DFB4)
-    val ambient = if (dark) Color(0xFF2A2418) else Color(0xFFF7EFDD)
+    // 光晕改主题色（mulin 2026-12-26）：中心主题浅底、中间主题主色、
+    // 背景氛围主题浅底，不再固定暖白米金；换主题光晕一起变。
+    val center = QingJiGreenLight
+    val mid = QingJiGreen
+    val ambient = QingJiGreenLight
     Canvas(modifier = modifier) {
         val c = Offset(size.width / 2f, size.height / 2f)
         val glowRadius = size.minDimension / 2f
-        // LAYER 01 背景氛围：大范围柔和米白径向，低透明不抢卡片底
+        // LAYER 01 背景氛围：大范围主题色径向，低透明不抢卡片底
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -67,8 +71,8 @@ fun FoodDetailImmersiveOverlay(modifier: Modifier = Modifier) {
             radius = glowRadius * 1.15f,
             center = c
         )
-        // LAYER 02 食物光晕：主体约 1.45 倍，暖白到浅米金到透明，垫图后
-        val alpha = (if (dark) 0.30f else 0.26f) * enter.value * breath
+        // LAYER 02 食物光晕：主体约 1.45 倍，主题浅底到主题主色到透明，垫图后
+        val alpha = (if (dark) 0.34f else 0.30f) * enter.value * breath
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
