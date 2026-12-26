@@ -800,6 +800,8 @@ class HealthConnectSyncEngineTest {
         var historyGranted: Set<String>? = null
         var historyDays: Int? = null
         var historyForce: Boolean? = null
+        var snapshotRange: Pair<LocalDate, LocalDate>? = null
+        var exerciseRange: Pair<LocalDate, LocalDate>? = null
         private var changesCalls = 0
 
         fun engine() = HealthConnectSyncEngine(
@@ -828,9 +830,13 @@ class HealthConnectSyncEngineTest {
                     historyForce = force
                     history
                 },
-                refreshSnapshots = { _, _ -> calls += "snapshots" },
-                importExercise = {
+                refreshSnapshots = { from, to ->
+                    calls += "snapshots"
+                    snapshotRange = from to to
+                },
+                importExercise = { from, to ->
                     calls += "exercise"
+                    exerciseRange = from to to
                     HealthConnectExerciseImporter.ImportResult(0, "")
                 },
                 syncSleep = {
@@ -908,6 +914,27 @@ class HealthConnectSyncEngineTest {
             listOf("cleanup", "changes", "history", "snapshots", "exercise", "sleep", "prune", "log"),
             harness.calls
         )
+    }
+
+    @Test
+    fun `调用方已回填365天快照与运动整合覆盖整窗不只今天`() = runTest {
+        // Issue #8：健康页先带进度回填、再 syncAll(includeHistory=false)，
+        // 引擎若不知道窗口，只刷今天快照、只导今天运动，体重与锻炼
+        // 看起来就只同步了一天。
+        val harness = Harness(granted = HealthConnectDataTypes.ALL.toSet())
+        val today = LocalDate.of(2026, 12, 26)
+
+        val summary = harness.engine().syncAll(
+            days = 365,
+            includeHistory = false,
+            today = today,
+            alreadyBackfilledDays = 365
+        )
+
+        assertTrue(summary.success)
+        assertFalse("history" in harness.calls)
+        assertEquals(today.minusDays(364) to today, harness.snapshotRange)
+        assertEquals(today.minusDays(364) to today, harness.exerciseRange)
     }
 
     @Test

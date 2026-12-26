@@ -40,7 +40,7 @@ class HealthConnectSyncEngine internal constructor(
         val syncChanges: (suspend (Set<String>, Boolean) -> HealthConnectChangesSyncer.Result)? = null,
         val importHistory: (suspend (Set<String>, Int, Boolean) -> HealthConnectHistoryImporter.Result)? = null,
         val refreshSnapshots: (suspend (LocalDate, LocalDate) -> Unit)? = null,
-        val importExercise: (suspend (LocalDate) -> HealthConnectExerciseImporter.ImportResult)? = null,
+        val importExercise: (suspend (LocalDate, LocalDate) -> HealthConnectExerciseImporter.ImportResult)? = null,
         val syncSleep: (suspend (LocalDate) -> HealthConnectSleepImporter.Result)? = null,
         val pruneOld: (suspend () -> Unit)? = null,
         val writeLog: (suspend (
@@ -78,18 +78,32 @@ class HealthConnectSyncEngine internal constructor(
     suspend fun syncDay(date: LocalDate = LocalDate.now()): HealthConnectSyncSummary =
         syncInternal(date, historyDays = 0, importExercise = true)
 
-    /** 完整同步：增量 + 可选历史回填。 */
+    /**
+     * 完整同步：增量 + 可选历史回填。
+     *
+     * [alreadyBackfilledDays]：调用方已自行跑完历史回填（如健康页带进度的
+     * 回填按钮先 import 再调本方法）时，把窗口天数传进来。否则引擎以为
+     * 本轮没回填，只刷新今天的快照、只导今天的运动，体重与锻炼看起来
+     * 就只同步了一天（Issue #8）。
+     */
     suspend fun syncAll(
         days: Int = HealthConnectHistoryImporter.DEFAULT_DAYS,
         includeHistory: Boolean = true,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        alreadyBackfilledDays: Int = 0
     ): HealthConnectSyncSummary =
-        syncInternal(today, historyDays = if (includeHistory) days else 0, importExercise = true)
+        syncInternal(
+            today,
+            historyDays = if (includeHistory) days else 0,
+            importExercise = true,
+            alreadyBackfilledDays = alreadyBackfilledDays
+        )
 
     private suspend fun syncInternal(
         date: LocalDate,
         historyDays: Int,
-        importExercise: Boolean
+        importExercise: Boolean,
+        alreadyBackfilledDays: Int = 0
     ): HealthConnectSyncSummary = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         val errors = mutableListOf<HealthSyncError>()
@@ -214,14 +228,18 @@ class HealthConnectSyncEngine internal constructor(
                         }
                     }
 
-                    // 5-6. 聚合与业务整合（补偿窗口内的快照也要重算）
-                    val snapshotDays = maxOf(historyDays, compensationDays)
+                    // 5-6. 聚合与业务整合（补偿窗口、调用方已回填窗口内的
+                    // 快照都要重算；体重等指标读的是日快照，只刷今天就只剩一天）
+                    val snapshotDays = maxOf(historyDays, compensationDays, alreadyBackfilledDays)
                     val snapshotFrom = date.minusDays((snapshotDays.coerceAtLeast(1) - 1).toLong())
                     hooks?.refreshSnapshots?.invoke(snapshotFrom, date)
                         ?: refreshSnapshots(from = snapshotFrom, to = date)
 
                     if (importExercise) {
-                        val ex = hooks?.importExercise?.invoke(date) ?: exerciseImporter.importDay(date)
+                        // 运动按整个同步窗口导入，不只今天：回填的历史锻炼
+                        // 也要进 workout_session，与睡眠同口径（Issue #8）。
+                        val ex = hooks?.importExercise?.invoke(snapshotFrom, date)
+                            ?: exerciseImporter.importRange(snapshotFrom, date)
                         importedSessions = ex.imported
                         if (ex.error.isNotBlank() && !ex.error.contains("未授予")) {
                             errors += HealthSyncError.ReadFailed("运动导入: ${ex.error}")

@@ -25,20 +25,45 @@ class HealthConnectExerciseImporter(context: Context) {
     private val trainingRepo by lazy { TrainingRepository(appContext) }
 
     suspend fun importDay(date: LocalDate, zone: ZoneId = ZoneId.systemDefault()): ImportResult =
+        importRange(date, date, zone)
+
+    /**
+     * 按窗口导入运动会话（回填 365 天时必须整窗导，不能只导今天：
+     * 历史回填把 ExerciseSession 写进了 external 表，但活动/训练页读的是
+     * workout_session，只导今天就会出现「回填了 365 天、锻炼只有一天」）。
+     * 分页读完 pageToken，幂等靠 recordId 派生的 uuid。
+     */
+    suspend fun importRange(
+        from: LocalDate,
+        to: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): ImportResult =
         withContext(Dispatchers.IO) {
             val client = repo.manager.clientOrNull() ?: return@withContext ImportResult(0, "Health Connect 不可用")
             if (HealthConnectDataTypes.EXERCISE !in repo.grantedTypes()) {
                 return@withContext ImportResult(0, "未授予运动读取权限")
             }
-            val start = date.atStartOfDay(zone).toInstant()
-            val end = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val start = from.atStartOfDay(zone).toInstant()
+            val end = to.plusDays(1).atStartOfDay(zone).toInstant()
             val sessions = try {
-                client.readRecords(
-                    ReadRecordsRequest(
-                        recordType = ExerciseSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(start, end)
+                val out = mutableListOf<ExerciseSessionRecord>()
+                var pageToken: String? = null
+                var pages = 0
+                do {
+                    pages++
+                    val response = client.readRecords(
+                        ReadRecordsRequest(
+                            recordType = ExerciseSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.between(start, end),
+                            ascendingOrder = true,
+                            pageSize = PAGE_SIZE,
+                            pageToken = pageToken
+                        )
                     )
-                ).records
+                    out += response.records
+                    pageToken = response.pageToken
+                } while (pageToken != null && pages < MAX_PAGES)
+                out
             } catch (e: SecurityException) {
                 // 权限在查询与读取之间被撤、或只授了写没授读：这是未授权，
                 // 不是故障。每轮自动同步都会走到这里，记错误日志只会刷屏；
@@ -100,4 +125,9 @@ class HealthConnectExerciseImporter(context: Context) {
         }
 
     data class ImportResult(val imported: Int, val error: String)
+
+    companion object {
+        private const val PAGE_SIZE = 1000
+        private const val MAX_PAGES = 200
+    }
 }

@@ -364,7 +364,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             val result = engine.syncAll(
                 days = _backfillDays.value,
                 includeHistory = false,
-                today = AppClock.today()
+                today = AppClock.today(),
+                // 历史已在上面带进度导完，把窗口告诉引擎：快照与运动
+                // 整合要覆盖整窗，否则体重/锻炼只剩今天（Issue #8）。
+                alreadyBackfilledDays = _backfillDays.value
             )
             applyResult(
                 result.copy(
