@@ -419,7 +419,7 @@ private fun FoodCalendarCell(
                 .fillMaxWidth()
                 .aspectRatio(0.78f)
                 .clip(oval)
-                .background(SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f))
+                .background(if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f) else SurfaceVariant)
                 .then(
                     when {
                         isSelected -> Modifier.border(2.dp, QingJiGreen, oval)

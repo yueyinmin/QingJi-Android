@@ -74,8 +74,8 @@ class CustomBackgroundTest {
         // 日间设了背景图做感知 gamma：0.6^1.6≈0.44，浅壁纸透得出来；
         // 夜间/没设图不校正（上行没设图仍 0.6，夜间见下）。
         assertEquals(0.44f, CardWhite.alpha, 0.01f)
-        // 灰块跟随卡片但只取一部分（0.35+0.45*0.6=0.62），略浓于卡片又不实心。
-        assertEquals(0.62f, SurfaceVariant.alpha, 0.01f)
+        // 灰块对齐饮食日历灰格（2026-12-27 全局化）：0.20+0.33*0.6≈0.40。
+        assertEquals(0.40f, SurfaceVariant.alpha, 0.01f)
         // 功能层不跟卡片透明度到底：浅色下限 88%，下层文字不透读。
         assertEquals(0.88f, SurfaceNavigation.alpha, 0.01f)
         assertEquals(0.88f, SurfaceFloating.alpha, 0.01f)
@@ -83,10 +83,10 @@ class CustomBackgroundTest {
         assertEquals(1f, SurfaceDialog.alpha, 0.001f)
         assertEquals(1f, SurfaceSheet.alpha, 0.001f)
         assertEquals(1f, SurfaceElevated.alpha, 0.001f)
-        // 轨道/容器/分隔线半透明跟卡片融合（2026-12-21 晚）：
-        // 卡 0.6 时轨道 0.54、浅容器 0.69、分隔线 0.76，都不实心。
-        assertEquals(0.54f, ProgressTrackColor.alpha, 0.01f)
-        assertEquals(0.69f, QingJiGreenLight.alpha, 0.01f)
+        // 轨道/容器对齐饮食日历透明度（2026-12-27）：卡 0.6 时轨道 0.40、
+        // 浅容器 0.45；分隔线仍 0.76 留得住。
+        assertEquals(0.40f, ProgressTrackColor.alpha, 0.01f)
+        assertEquals(0.45f, QingJiGreenLight.alpha, 0.01f)
         assertEquals(0.76f, DividerColor.alpha, 0.01f)
         assertTrue(SurfaceSelected.alpha < 1f)
         assertTrue(MultiColor.WaterContainer.alpha < 1f)

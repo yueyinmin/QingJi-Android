@@ -201,16 +201,20 @@ val ScreenBackground: Color
  * 卡片内轨道/容器半透明口径（2026-12-21 晚 mulin：很多地方没透明）。
  * 轨道、柱状图底、浅色容器以前是不透明灰/白，压在半透明卡片上像贴了
  * 一块实心贴纸，壁纸透不过来。统一按卡片不透明度折算 alpha：
- * - trackAlpha：进度条/柱状图轨道，透得最多（卡 40%→46%，92%→67%）；
- * - containerAlpha：浅色容器/选中底/状态容器（卡 40%→61%，92%→82%）；
+ * - grayBlockAlpha/trackAlpha：灰块与轨道（卡 40%→33%，92%→50%）；
+ * - containerAlpha：浅色容器/选中底/状态容器（卡 40%→38%，92%→55%）；
  * - dividerAlpha：分隔线要留得住，只轻透（卡 40%→69%，92%→87%）。
- * 数据色（填充、柱体、曲线）不吃这套，保持实色可读。关毛玻璃
- * cardAlpha=1 时三者也接近实心，与卡片同口径。
+ * 数据色（填充、柱体、曲线）不吃这套，保持实色可读。
  */
-internal fun trackAlpha(cardAlpha: Float): Float =
-    (0.30f + 0.40f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+// 2026-12-27 mulin：饮食日历的透明度应用全局。日历灰格是 50% 不透明，
+// 全局灰块/浅容器/轨道以前在默认卡 92% 时是 76%/82%/67%，明显更实。
+// 三者统一对齐日历口径：默认卡 92% 时约 50%，随卡片透明度滑杆同向变化，
+// 关毛玻璃（卡 100%）也只到约 53%，灰块仍透得出卡面、不贴实心贴纸。
+internal fun grayBlockAlpha(cardAlpha: Float): Float =
+    (0.20f + 0.33f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+internal fun trackAlpha(cardAlpha: Float): Float = grayBlockAlpha(cardAlpha)
 internal fun containerAlpha(cardAlpha: Float): Float =
-    (0.45f + 0.40f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
+    (0.25f + 0.33f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
 internal fun dividerAlpha(cardAlpha: Float): Float =
     (0.55f + 0.35f * cardAlpha.coerceIn(0.4f, 1f)).coerceIn(0f, 1f)
 
@@ -289,14 +293,13 @@ val PageBackgroundTop: Color get() = palette.pageBackgroundTop
 val SurfaceElevated: Color get() = palette.surfaceElevated.copy(alpha = 1f)
 /**
  * 次级容器/灰块：卡片内的分区、无效态底。
- * 灰块叠在卡片上再用卡片同透明度会双层叠加近乎实心（2026-12-21 验收 50 不通过：
- * 全局灰块仍实心）。改成跟随卡片透明度但只取一部分：比其他卡片略浓一点、
- * 又能透出下层，不要求保持实心。卡片 40%→灰块约 53%，92%→约 76%，关毛玻璃 100%→80%。
+ * 灰块叠在卡片上再用卡片同透明度会双层叠加近乎实心。2026-12-27 mulin
+ * 定以饮食日历灰格为准应用全局：默认卡 92% 时灰块约 50% 不透明（是透明的，
+ * 能透出卡面与壁纸），随卡片透明度滑杆同向变化。饮食/训练/心情日历格
+ * 直接用本 token，未来日期再乘 0.6 更淡，不再各写死 0.5/0.3。
  */
 val SurfaceVariant: Color
-    get() = palette.surfaceVariant.copy(
-        alpha = (0.35f + 0.45f * QingJiThemeState.cardAlpha).coerceAtMost(0.85f)
-    )
+    get() = palette.surfaceVariant.copy(alpha = grayBlockAlpha(QingJiThemeState.cardAlpha))
 /** 选中容器；半透明跟卡片融合。 */
 val SurfaceSelected: Color
     get() = palette.surfaceSelected.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))

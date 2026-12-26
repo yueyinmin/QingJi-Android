@@ -412,7 +412,7 @@ private fun CalendarDayCell(
     // 今天浅绿描边、内容居中；心情色块语义保留为椭圆底色。
     val oval = RoundedCornerShape(percent = 50)
     val bgColor by animateColorAsState(
-        targetValue = moodColor ?: SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f),
+        targetValue = moodColor ?: if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f) else SurfaceVariant,
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "dayCellBg"
     )

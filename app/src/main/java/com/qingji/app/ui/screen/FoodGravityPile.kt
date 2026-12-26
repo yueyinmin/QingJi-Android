@@ -277,7 +277,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
             .fillMaxWidth()
             .height(pileHeightDp.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceVariant.copy(alpha = 0.45f))
+            .background(SurfaceVariant)
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { pileHeightDp.dp.toPx() }

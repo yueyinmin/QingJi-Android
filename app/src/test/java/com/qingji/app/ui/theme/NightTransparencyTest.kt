@@ -30,10 +30,13 @@ class NightTransparencyTest {
 
     @Test
     fun `轨道容器分隔线 alpha 随卡片透明度且不实心`() {
-        assertEquals(0.46f, trackAlpha(0.4f), 0.001f)
-        assertEquals(0.668f, trackAlpha(0.92f), 0.001f)
-        assertEquals(0.61f, containerAlpha(0.4f), 0.001f)
-        assertEquals(0.818f, containerAlpha(0.92f), 0.001f)
+        // 2026-12-27 饮食日历透明度全局化：默认卡 92% 时灰块/轨道约 50%。
+        assertEquals(0.332f, grayBlockAlpha(0.4f), 0.001f)
+        assertEquals(0.504f, grayBlockAlpha(0.92f), 0.001f)
+        assertEquals(0.332f, trackAlpha(0.4f), 0.001f)
+        assertEquals(0.504f, trackAlpha(0.92f), 0.001f)
+        assertEquals(0.382f, containerAlpha(0.4f), 0.001f)
+        assertEquals(0.554f, containerAlpha(0.92f), 0.001f)
         assertEquals(0.69f, dividerAlpha(0.4f), 0.001f)
         assertTrue(trackAlpha(1f) < 1f && containerAlpha(1f) < 1f)
     }

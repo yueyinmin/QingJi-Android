@@ -90,7 +90,7 @@ class DiaryCalendarOrderTest {
         assertTrue("训练心情月历统一饮食日历风格",
             components.contains("weekdayLongLabels") &&
                 components.contains("RoundedCornerShape(percent = 50)") &&
-                components.contains("SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f)") &&
+                components.contains("SurfaceVariant.alpha * 0.6f") &&
                 components.contains("Modifier.border(2.dp, QingJiGreen, oval)") &&
                 components.contains("24.dp.toSp()") &&
                 !components.contains("s(\"上个月\")"))
