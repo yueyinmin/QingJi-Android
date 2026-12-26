@@ -254,18 +254,21 @@ fun MealDetailScreen(
             // 不能直接拿 state.logs 全量渲染：bind 前 state 还是默认
             // 今天/早餐的旧查询结果，会闪出无关餐的 emoji/贴纸；
             // 按每条记录自己的 date/mealType 再过滤一道，旧结果一条也进不来。
-            // 范围收窄：点选一项进来只看本餐这一批——同图多道菜同 imagePath
-            // 一组；无图只看点选那条。同日同餐次的其它批次（截图 35 道）
-            // 不再全串进来。无 logId（餐次入口）才看整餐次。
-            val pileLogs = remember(state.logs, requestedDate, mealType, initialLogId) {
-                val mealLogs = state.logs
+            // 范围口径（mulin 2026-12-26 纠正）：只有下方「这一餐吃了什么」
+            // 列表收窄到点选这一批——同图多道菜同 imagePath 一组，无图只
+            // 看点选那条；上方大图下选择食物的预览缩略条恢复整餐次，
+            // 同日同餐次其它食物仍可点选切换，不跟着收窄。
+            val pileLogs = remember(state.logs, requestedDate, mealType) {
+                state.logs
                     .filter { it.date == requestedDate && it.mealType == mealType }
                     .sortedWith(compareBy({ it.createdAt }, { it.id }))
-                val selected = mealLogs.firstOrNull { it.id == initialLogId }
+            }
+            val listLogs = remember(pileLogs, initialLogId) {
+                val selected = pileLogs.firstOrNull { it.id == initialLogId }
                 when {
-                    selected == null -> mealLogs
+                    selected == null -> pileLogs
                     !selected.imagePath.isNullOrBlank() ->
-                        mealLogs.filter { it.imagePath == selected.imagePath }
+                        pileLogs.filter { it.imagePath == selected.imagePath }
                     else -> listOf(selected)
                 }
             }
@@ -362,14 +365,14 @@ fun MealDetailScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = (pileLogs.size).toString() + s(" 道菜"),
+                        text = (listLogs.size).toString() + s(" 道菜"),
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
                 }
                 Spacer(Modifier.height(10.dp))
 
-                if (pileLogs.isEmpty()) {
+                if (listLogs.isEmpty()) {
                     Text(
                         text = s("这一餐还没有记录。回首页点「+ 记一笔」，或者用上方的重新识别。"),
                         fontSize = 13.sp,
@@ -377,8 +380,8 @@ fun MealDetailScreen(
                     )
                 } else {
                     // 同首页餐卡：逐条成卡（2026-12-22 改回原来），逐道修改/左滑删照常。
-                    val firstLogId = pileLogs.first().id
-                    pileLogs.forEach { log ->
+                    val firstLogId = listLogs.first().id
+                    listLogs.forEach { log ->
                         if (log.id != firstLogId) {
                             Spacer(Modifier.height(8.dp))
                         }
@@ -405,7 +408,7 @@ fun MealDetailScreen(
                             )
                         }
                         } // key(log.id)
-                        } // pileLogs.forEach
+                        } // listLogs.forEach
                 }
             }
 
