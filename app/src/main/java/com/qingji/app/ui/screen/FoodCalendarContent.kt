@@ -127,7 +127,7 @@ internal fun foodMonthStats(
  * v1.5.7 饮食日历（日记第三 Tab，照片墙 A 版定版）。
  *
  * 月历圆格：有记录的日子格内放代表贴纸（无贴纸用食物 emoji 占位，
- * 墙和数据对得上），右上绿色角标是当天餐数；生理期小点沿用共用组件，
+ * 墙和数据对得上），右上绿色角标是日期（几号）；生理期小点沿用共用组件，
  * 未来日期不可点（不可记口径保留）。玻璃卡材质跟轻记调性，
  * 不照搬参考的米白实心。点日期下方出当天明细，点条目进餐详情。
  * 底部重力贴纸堆是下一批（第四批），本批先落月历与明细。
@@ -391,7 +391,6 @@ private fun FoodCalendarCell(
     onClick: () -> Unit
 ) {
     val representative = remember(logs) { foodDayRepresentative(logs) }
-    val mealCount = remember(logs) { foodMealCount(logs) }
     val oval = RoundedCornerShape(percent = 50)
     // 贴纸从最上方掉进格子（2026-12-26 mulin 批准竞品链路）：官方 spring
     // 低阻尼带回弹，落格时弹一下；按行列错峰、越靠下掉得越远，
@@ -476,8 +475,9 @@ private fun FoodCalendarCell(
                 )
             }
         }
-        if (mealCount > 0) {
-            // 餐数角标（2026-12-25 mulin 真机重做）：旧版 16dp 实心绿圆
+        if (logs.isNotEmpty() && representative != null) {
+            // 日期角标（2026-12-27 mulin 定：角标改日期不是餐食数）：
+            // 有贴纸时日期被贴纸替代，右上小角标补回几号；旧版 16dp 实心绿圆
             // 向外 offset 探出格子、压椭圆右上且数字偏下。改小巧浅底
             // 描边圆，完全收在格内右上空角（椭圆曲面外、贴纸主体外），
             // 不探出不压贴纸/emoji；lineHeight=字号让数字真居中，
@@ -494,7 +494,7 @@ private fun FoodCalendarCell(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = mealCount.toString(),
+                    text = date.dayOfMonth.toString(),
                     fontSize = 9.sp,
                     lineHeight = 9.sp,
                     fontWeight = FontWeight.Bold,

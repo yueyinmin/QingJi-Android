@@ -84,13 +84,16 @@ class DiaryCalendarOrderTest {
             shared.contains("val DiaryCalendarCellHeight = 56.dp") &&
                 components.contains("cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight") &&
                 components.contains(".height(cellHeight)"))
-        // v1.5.3 修心情 emoji 裁切：32dp 定尺寸槽 + 表情按 dp 定尺寸不随
-        // 系统字体缩放变大，日期行高封顶缩放，总高小于 56dp 格高留呼吸余量
-        assertTrue("心情emoji定尺寸槽留余量不裁切",
-            components.contains("Box(Modifier.size(32.dp)") &&
-                components.contains("21.dp.toSp()") &&
+        // 三日记统一饮食日历风格（2026-12-27 mulin）：训练/心情共用月历
+        // 同饮食的 ◀ yyyy/MM ▶ 居中头、周一…周日表头、椭圆浅底格、
+        // 选中绿描边、内容居中；心情 emoji 按 dp 定尺寸不随字体缩放裁切。
+        assertTrue("训练心情月历统一饮食日历风格",
+            components.contains("weekdayLongLabels") &&
+                components.contains("RoundedCornerShape(percent = 50)") &&
+                components.contains("SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f)") &&
+                components.contains("Modifier.border(2.dp, QingJiGreen, oval)") &&
                 components.contains("24.dp.toSp()") &&
-                !components.contains("Text(emoji, fontSize = 22.sp)"))
+                !components.contains("s(\"上个月\")"))
     }
 
     @Test
@@ -103,5 +106,9 @@ class DiaryCalendarOrderTest {
         assertTrue("饮食日历应有月历格", calendar >= 0)
         assertTrue("贴纸堆应在月历卡之后", pile > calendar)
         assertTrue("本月/日均统计卡应在贴纸堆之后", stats > pile)
+        // 2026-12-27 mulin 定：角标改日期不是餐食数
+        assertTrue("饮食日历角标显日期不显餐数",
+            foodCalendar.contains("text = date.dayOfMonth.toString()") &&
+                !foodCalendar.contains("text = mealCount.toString()"))
     }
 }

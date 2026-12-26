@@ -78,6 +78,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceSheet
+import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.DialogScrim
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.DividerColor
@@ -297,39 +298,52 @@ fun TrainingCalendarCard(
     modifier: Modifier = Modifier
 ) {
     SectionCard(modifier = modifier) {
+        // 三日记统一饮食日历风格（2026-12-27 mulin）：◀ 2026/12 ▶ 居中大字，
+        // 不再左标题右「上个月/下个月」文字。
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = month.format(java.time.format.DateTimeFormatter.ofPattern(s("yyyy年M月"), if (com.qingji.app.ui.i18n.LocalUiLang.current == "en") java.util.Locale.ENGLISH else java.util.Locale.CHINESE)),
-                fontSize = TextSizes.CardTitle,
-                fontWeight = FontWeight.SemiBold,
-                color = TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            // 翻月文字与日期格同口径：去掉矩形 ripple，避免点出灰色方块
-            Text(s("上个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                text = "◀",
+                fontSize = 14.sp,
+                color = TextSecondary,
                 modifier = Modifier
+                    .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onPrevMonth() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp))
-            Text(s("下个月"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+            Text(
+                text = month.year.toString() + "/" +
+                    month.monthValue.toString().padStart(2, '0'),
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "▶",
+                fontSize = 14.sp,
+                color = TextSecondary,
                 modifier = Modifier
+                    .clip(CircleShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { onNextMonth() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
         }
         Spacer(Modifier.height(10.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd)) {
-            com.qingji.app.domain.WeekStart.weekdayLabels(
+            com.qingji.app.domain.WeekStart.weekdayLongLabels(
                 com.qingji.app.ui.LocalAppSettings.current.weekStartDay
             ).forEach { d ->
-                Text(s(d), fontSize = TextSizes.Tiny, color = TextSecondary,
+                Text(s(d), fontSize = 12.sp, color = TextSecondary,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             }
         }
@@ -342,10 +356,10 @@ fun TrainingCalendarCard(
         val totalCells = ((leading + days + 6) / 7) * 7
         Column(
             modifier = Modifier.padding(end = fabSafeEnd),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             for (row in 0 until totalCells / 7) {
-                Row(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (col in 0 until 7) {
                         val index = row * 7 + col
                         val dayNumber = index - leading + 1
@@ -389,104 +403,95 @@ private fun CalendarDayCell(
     modifier: Modifier = Modifier
 ) {
     val isTrainingMode = dateColors == null
-    val isSelected = isTrainingMode && selectedDate != null && date == selectedDate
+    val isSelected = selectedDate != null && date == selectedDate
     val moodColor = if (dateColors != null && date != null) dateColors[date] else null
-
-    // 训练日记选中日期不再铺背景色块：用户反馈浅灰/浅蓝方块像「灰色选中特效」。
-    // 选中态只靠日期数字变主题深绿 + 训练绿点表达；心情日记的月份色块语义保留不变。
+    val today = com.qingji.app.domain.AppClock.today()
+    val isToday = date == today
+    val isFuture = date != null && date.isAfter(today)
+    // 三日记统一饮食日历格子（2026-12-27 mulin）：椭圆浅底、选中绿描边、
+    // 今天浅绿描边、内容居中；心情色块语义保留为椭圆底色。
+    val oval = RoundedCornerShape(percent = 50)
     val bgColor by animateColorAsState(
-        targetValue = when {
-            isSelected -> Color.Transparent
-            moodColor != null -> moodColor
-            else -> Color.Transparent
-        },
+        targetValue = moodColor ?: SurfaceVariant.copy(alpha = if (isFuture) 0.3f else 0.5f),
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "dayCellBg"
     )
-    // 去掉选中放大动画：1.08 缩放让相邻格子一放大一缩小，快速切日期时
-    // 视觉上就是「闪一下」，用户反馈像 bug。选中反馈只靠背景/文字颜色平滑过渡。
     val numberColor by animateColorAsState(
         targetValue = when {
             isSelected -> QingJiGreenDark
+            isToday -> QingJiGreen
             isTrainingMode && date != null && date in trainingDates -> QingJiGreen
+            isFuture -> TextSecondary.copy(alpha = 0.45f)
             else -> TextPrimary
         },
         animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "dayCellText"
     )
 
-    Box(
-        modifier = modifier
-            .height(cellHeight)
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            // 去掉 Material 灰色 ripple：点击时出现灰色圆形涟漪压在选中格子上，
-            // 看起来像「灰色选中卡片」，很丑。选中态已由背景/文字色明确表达。
-            .clickable(
-                enabled = date != null,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { if (date != null) onSelectDate(date) },
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = modifier.height(cellHeight), contentAlignment = Alignment.Center) {
         if (date != null) {
-            if (dateEmojis != null) {
-                // A 版 emoji 原生：日期小字在上（今天写「今日」），emoji 直接露脸、无圆底；
-                // 没记录的日子空心圆圈占位，不铺色块。
-                // v1.5.3 修裁切：表情放进 32dp 定尺寸槽、字号按 dp 换算不随系统
-                // 字体缩放变大（21dp 表情在槽内四周各留约 5dp），日期行高封顶
-                // 缩放，总高始终小于 56dp 格高，任何机型/字体缩放都不裁表情。
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val isToday = date == com.qingji.app.domain.AppClock.today()
-                    val density = LocalDensity.current
-                    val dateScale = density.fontScale.coerceIn(1f, 1.15f) /
-                        density.fontScale.coerceAtLeast(1f)
-                    Text(
-                        text = if (isToday) s("今日") else dayNumber.toString(),
-                        fontSize = TextSizes.Tiny * dateScale,
-                        lineHeight = 15.sp * dateScale,
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isToday) TextPrimary else TextSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    val emoji = dateEmojis[date]
-                    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                        if (emoji != null) {
-                            Text(
-                                emoji,
-                                fontSize = with(density) { 21.dp.toSp() },
-                                lineHeight = with(density) { 24.dp.toSp() },
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        } else {
-                            Box(
-                                Modifier.size(26.dp)
-                                    .border(1.dp, DividerColor, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("·", fontSize = TextSizes.Tiny, color = TextSecondary)
-                            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cellHeight)
+                    .clip(oval)
+                    .background(bgColor)
+                    .then(
+                        when {
+                            isSelected -> Modifier.border(2.dp, QingJiGreen, oval)
+                            isToday -> Modifier.border(1.5.dp, QingJiGreen.copy(alpha = 0.65f), oval)
+                            else -> Modifier
                         }
-                    }
-                }
-            } else if (!isTrainingMode) {
-                // 心情 / 自律历史：颜色已铺在格子上，只留日期数字（原有行为不变）
-                Text(text = dayNumber.toString(), fontSize = TextSizes.Tiny, color = TextPrimary)
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = dayNumber.toString(), fontSize = TextSizes.Tiny, color = numberColor)
-                    // 有训练的日期保留绿点；选中态下照常显示，不被背景覆盖
-                    if (date in trainingDates) {
-                        Box(
-                            Modifier
-                                .padding(top = 2.dp)
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(QingJiGreen)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onSelectDate(date) },
+                contentAlignment = Alignment.Center
+            ) {
+                val emoji = dateEmojis?.get(date)
+                if (dateEmojis != null && emoji != null) {
+                    // 心情有记录：emoji 居中主角（同饮食贴纸），日期小字在上不丢信息。
+                    val density = LocalDensity.current
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (isToday) s("今日") else dayNumber.toString(),
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isToday) QingJiGreen else TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
+                        Text(
+                            emoji,
+                            fontSize = with(density) { 24.dp.toSp() },
+                            lineHeight = with(density) { 28.dp.toSp() },
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                } else {
+                    // 无记录 / 训练 / 自律：日期大字居中（同饮食空格），训练绿点在下。
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = dayNumber.toString(),
+                            fontSize = 15.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = numberColor,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        if (isTrainingMode && date in trainingDates) {
+                            Box(
+                                Modifier
+                                    .padding(top = 3.dp)
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(QingJiGreen)
+                            )
+                        }
                     }
                 }
             }
