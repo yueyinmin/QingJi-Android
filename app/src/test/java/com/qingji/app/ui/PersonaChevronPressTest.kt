@@ -32,7 +32,8 @@ class PersonaChevronPressTest {
 
     @Test fun `头像按压A版无灰方片`() {
         val ui = source("ui/screen/aichat/PersonaUi.kt")
-        assertTrue(ui.contains("modifier.pressable(cornerRadius = 24.dp, scaleOnPress = false) { onClick() }"))
+        assertTrue(ui.contains(".width(168.dp)"))
+        assertTrue(ui.contains(".pressable(cornerRadius = 24.dp, scaleOnPress = false) { onClick() }"))
         assertFalse(ui.contains("modifier.clickable { onClick() }"))
     }
 }
