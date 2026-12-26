@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +51,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import java.io.File
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,7 +111,8 @@ import com.qingji.app.ui.i18n.sNow
  * 3. 不满意可以「重新识别」——能写补充说明，还能选少油/多糖/清蒸/加酱料/生熟
  * 4. 底部两个入口：长按说话改、打字改；更多操作（改餐次/改日期/写日记）收进右上角菜单
  *
- * 照片不在这里展示：用户要的是「吃了什么」，原图放这儿只会挤占空间。
+ * 大图是贴纸形态；点大图看原图全屏（2026-12-26 mulin：详情看不了原图），
+ * 原图不常驻占版面，只在点开时全屏展示。
  * ============================================================
  */
 @Composable
@@ -611,6 +621,9 @@ private fun MealStickerHero(
         )
     }
     val selected = pileLogs.firstOrNull { it.id == selectedId } ?: pileLogs.first()
+    var showOriginal by remember(selected.id) { mutableStateOf(false) }
+    val originalFile = selected.imagePath?.takeIf { it.isNotBlank() }?.let { File(it) }
+        ?.takeIf { it.exists() }
     SectionCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -623,12 +636,29 @@ private fun MealStickerHero(
             // 返回缩回原位；切缩略条换菜时 key 随选中走，返回 morph 到那道菜的来源行。
             // 沉浸式装饰层 A+B：光晕 Canvas 垫大图后同容器居中，中心跟随大图；
             // Overlay 不复制图片、不参与共享元素，morph 仍走原 key。
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (originalFile != null) {
+                    Modifier.clickable { showOriginal = true }
+                } else Modifier
+            ) {
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
                 FoodStickerThumb(
                     log = selected, sizeDp = 220, emojiIfNoSticker = true,
                     modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id, source = sharedSource)
                 )
+            }
+            if (originalFile != null) {
+                Text(
+                    text = s("点大图看原图"), fontSize = 12.sp, color = QingJiGreen,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { showOriginal = true }
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
+            if (showOriginal && originalFile != null) {
+                OriginalPhotoDialog(file = originalFile, onDismiss = { showOriginal = false })
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
@@ -816,6 +846,47 @@ private fun MealStickerHero(
                         .padding(10.dp)
                 )
             }
+        }
+    }
+}
+
+
+/** 原图全屏查看：点详情大图进入，双指缩放拖动，点关闭/返回退出。 */
+@Composable
+private fun OriginalPhotoDialog(file: File, onDismiss: () -> Unit) {
+    var scale by remember(file.absolutePath) { mutableFloatStateOf(1f) }
+    var offset by remember(file.absolutePath) { mutableStateOf(Offset.Zero) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color(0xE6121212))
+                .pointerInput(file.absolutePath) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 5f)
+                        offset = if (scale > 1f) offset + pan else Offset.Zero
+                    }
+                }
+        ) {
+            AsyncImage(
+                model = file, contentDescription = s("原图"),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(16.dp)
+                    .graphicsLayer(
+                        scaleX = scale, scaleY = scale,
+                        translationX = offset.x, translationY = offset.y
+                    )
+            )
+            Text(
+                text = s("关闭"), fontSize = 13.sp, color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd)
+                    .padding(top = 36.dp, end = 16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x33FFFFFF))
+                    .clickable { onDismiss() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
         }
     }
 }
