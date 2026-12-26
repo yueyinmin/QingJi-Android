@@ -96,12 +96,13 @@ class NutritionMatchTest {
         val hit = NutritionMatch.pick("清炒菠菜", vegCandidates)
         assertNotNull(hit)
         assertEquals(55.0, hit!!.per100g.kcal, 0.01)
-        // 泛称菠菜经别名候选命中熟菜，不落生条目
-        val generic = NutritionMatch.pick(
+        // 泛称菠菜经别名候选命中熟菜，不落生条目（生产走 pickStateAware，
+        // 生条目降权 30；普通 pick 去括号后同分不区分生熟）
+        val generic = NutritionMatch.pickStateAware(
             "菠菜",
             listOf(
-                "菠菜（生）" to Per100g(28.0, 2.6, 4.5, 0.3),
-                "菠菜" to Per100g(55.0, 2.8, 4.0, 3.0)
+                Triple("菠菜（生）", Per100g(28.0, 2.6, 4.5, 0.3), FoodState.RAW),
+                Triple("菠菜", Per100g(55.0, 2.8, 4.0, 3.0), FoodState.UNKNOWN)
             )
         )
         assertEquals(55.0, generic!!.per100g.kcal, 0.01)
