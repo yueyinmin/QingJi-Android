@@ -131,11 +131,14 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
          * 1.0 -> 1.1（2026-12-26 食物库去重 · 纯数据）：1281 → 1249 条——删 16 条
          *   真重复、16 条数值接近的 OmniFood8K 同名条合并进主条（溯源追加
          *   source_note，food_entity 166 条细账保留）、45 条品牌条加品牌前缀
+         * 1.1 -> 1.2（2026-12-26 上海青校正 · 纯数据）：清炒上海青 Omni 条目
+         *   165 千卡/脂肪 13.0g 每100g 虚高，按同库生炒上海青锚点校为
+         *   58 千卡/蛋白2.2/脂肪3.5/碳水5.0。
          *   （中英文同步）、删 18 处撞正名别名。整份口径疑似 18 组待校每 100g
          *   未动。脚本 tools/food_import/dedup_food_catalog_2026_12_26.py；
          *   收藏按名字迁移见 domain/FoodCatalogDedup。
          */
-        const val CATALOG_VERSION = "1.1-dedup"
+        const val CATALOG_VERSION = "1.2-shanghaiqing"
         private const val DB_NAME = "food_catalog.db"
         private const val ASSET_PATH = "database/food_catalog.db"
         private const val PREFS_NAME = "qingji_catalog_meta"

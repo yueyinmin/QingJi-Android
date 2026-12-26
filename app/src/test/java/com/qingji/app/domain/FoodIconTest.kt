@@ -39,6 +39,9 @@ class FoodIconTest {
         assertEquals("🥬", FoodIcon.emoji("白菜炒肉"))
         assertEquals("🍆", FoodIcon.emoji("肉末茄子炒"))
         assertEquals("🍖", FoodIcon.emoji("红烧肉"))
+        assertEquals("🍄", FoodIcon.emoji("蘑菇炒肉"))
+        assertEquals("🍄", FoodIcon.emoji("香菇炒肉片"))
+        assertEquals("🥬", FoodIcon.emoji("清炒上海青"))
     }
     @Test fun categoryFallback() {
         assertEquals("🥬", FoodIcon.emoji("未知菜品", "蔬菜类"))

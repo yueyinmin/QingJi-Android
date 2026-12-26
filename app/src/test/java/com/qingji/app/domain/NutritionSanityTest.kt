@@ -53,6 +53,15 @@ class NutritionSanityTest {
     }
 
     @Test
+    fun `清炒上海青脂肪虚高被压回`() {
+        // 2026-12-26：上海青不在纯蔬菜名单，165千卡/脂肪13g每100g漏压。
+        val r = NutritionSanity.sanitize("清炒上海青", 200.0, 330.0, 7.0, 18.0, 26.0)
+        assertTrue(r.corrected)
+        assertTrue("fat=${r.fatG}", r.fatG <= 12.0)
+        assertTrue("kcal=${r.kcal}", r.kcal < 220.0)
+    }
+
+    @Test
     fun `纯蔬菜低热量不误纠`() {
         val r = NutritionSanity.sanitize("凉拌黄瓜", 150.0, 24.0, 1.0, 4.0, 0.2)
         assertFalse(r.corrected)
