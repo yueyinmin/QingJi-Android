@@ -108,9 +108,10 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         assertTrue(fab.contains("detectDragGestures("))
         assertFalse(fab.contains("Icons.Outlined.Add"))
-        // 录屏侧边栏：深色半透明齐边条 + 白点把手 + 内拖跟手
-        assertTrue(fab.contains("Color(0xCC2B2B2B)"))
-        assertTrue(fab.contains("tabPullPx"))
+        // 灰色半透明齐边竖条 + 深灰凹槽（2026-12-27 mulin：白点丑改灰条）
+        assertTrue(fab.contains("Color(0xB36E7681)"))
+        assertFalse(fab.contains("Color.White"))
+        assertTrue(fab.contains("tabPull.snapTo(pullTarget)"))
         assertFalse(fab.contains("anchoredDraggable"))
         assertFalse(fab.contains("Orientation.Horizontal"))
         assertFalse(fab.contains("‹"))
@@ -125,7 +126,7 @@ class QuickActionColumnTest {
         assertTrue(fab.contains(".systemGestureExclusion()"))
         assertTrue(fab.contains("containerWidthPx - tabEdgeGapPx"))
         assertTrue(fab.contains("tabTouchWidthPx + tabEdgeGapPx"))
-        assertTrue(fab.contains("CircleShape")) // 白点把手
+        assertFalse(fab.contains("CircleShape")) // 不再用白点把手
         // 松手判定贴边收竖条、点按/向内拖出展开、沿边上下拖
         assertTrue(fab.contains("quickActionDockSideOnRelease("))
         assertTrue(fab.contains("dockToEdge(side, auto = false)"))
@@ -155,6 +156,11 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("AnimatedContent("))
         assertTrue(fab.contains("scaleIn("))
         assertTrue(fab.contains("fadeIn("))
+        // 吸附不跳位：外层宽高与位置同 spring 动画、临界阻尼不冲过屏边
+        assertTrue(fab.contains("animatedWidthPx"))
+        assertTrue(fab.contains("animatedHeightPx"))
+        assertTrue(fab.contains("spring(dampingRatio = 1f, stiffness = 700f)"))
+        assertFalse(fab.contains("initialScale = 0.55f"))
     }
 
     @Test

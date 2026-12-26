@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
@@ -102,8 +103,8 @@ import kotlinx.coroutines.launch
  * - 展开态长按任意一颗，整列可上下左右自由拖动（官方
  *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地；
  *   拖到左/右边缘松手，收成贴边竖条，不再是小球/小方块。
- *   竖条 2026-12-26 mulin 录屏定版仿系统侧边栏：齐屏边深色
- *   半透明细条 14x72dp、内侧圆角加白点把手、内拖跟手；
+ *   竖条齐屏边灰色半透明细条 14x72dp、内侧圆角加深灰凹槽
+ *   （2026-12-27 mulin：白点丑，改灰色竖条）、内拖跟手；
  *   触摸区向内扩到 36dp 好点按，并给触摸区登记官方
  *   Modifier.systemGestureExclusion()——Android 官方给贴边元素
  *   的解法，把这块矩形从系统返回手势里排除（系统上限竖向
@@ -210,9 +211,9 @@ fun QuickActionColumn(
         narrow -> 24.dp
         else -> 28.dp
     }
-    // 收起的侧边栏竖条（2026-12-26 mulin 录屏定版，仿系统侧边栏）：
-    // 齐屏边深色半透明细条 14x72dp、只内侧两角圆角、内侧白点把手，
-    // 不再是离边浅色条加加号。触摸区向内扩到 36dp 好点按/拖出，
+    // 收起的侧边栏竖条：齐屏边灰色半透明细条 14x72dp、只内侧
+    // 两角圆角、中央深灰凹槽（2026-12-27 mulin：白点丑改灰条）。
+    // 触摸区向内扩到 36dp 好点按/拖出，
     // 并登记 systemGestureExclusion 避系统返回。紧凑排同比例略小。
     val tabVisibleWidth = if (compact) 12.dp else 14.dp
     val tabTouchWidth = if (compact) 32.dp else 36.dp
@@ -276,9 +277,10 @@ fun QuickActionColumn(
     var preAutoRightPx by remember { mutableFloatStateOf(Float.NaN) }
     var preAutoBottomPx by remember { mutableFloatStateOf(Float.NaN) }
     var dragging by remember { mutableStateOf(false) }
-    // 侧边栏内拖跟手位移（px，向内为正）：录屏里条随手指内移，
-    // 过阈值展开，未过松手回弹贴边。
-    var tabPullPx by remember { mutableFloatStateOf(0f) }
+    // 侧边栏内拖跟手位移（px，向内为正）：拖动中 snapTo 严格跟手
+    // （旧版 animateFloatAsState spring 跟随，手指停了条还在晃），
+    // 过阈值展开，未过松手才 animateTo 回弹贴边。
+    val tabPull = remember { Animatable(0f) }
     // 位置动画走官方 Animatable（2026-12-26 点击/拖动卡顿修复）：
     // 旧版锚点是 Compose state，拖动每个 move 事件写 state 触发
     // 整列重组（items 列表、全部按钮一起重跑），跟手发涩。现在
@@ -323,15 +325,35 @@ fun QuickActionColumn(
         )
         val currentWidthPx = if (collapsed) tabTouchWidthPx else buttonSizePx
         val currentHeightPx = if (collapsed) tabHeightPx else columnHeightPx
+        // 外层尺寸与位置同参数 spring 一起动画（2026-12-27 修吸附跳位）：
+        // 旧版 collapsed 一翻转，宽高瞬间从整列变竖条，offset=锚点-尺寸
+        // 当帧跳一百多 dp，再 spring 飞回，看着像抽搐。尺寸动画后
+        // 顶边/右缘全程连续移动，形态只靠淡入淡出+轻缩放过渡。
+        val animatedWidthPx by animateFloatAsState(
+            targetValue = currentWidthPx,
+            animationSpec = spring(dampingRatio = 1f, stiffness = 700f),
+            label = "quickActionWidth"
+        )
+        val animatedHeightPx by animateFloatAsState(
+            targetValue = currentHeightPx,
+            animationSpec = spring(dampingRatio = 1f, stiffness = 700f),
+            label = "quickActionHeight"
+        )
+        // 长按拖起的放大也动画，旧版 1.04 瞬间跳变同样抽。
+        val dragScale by animateFloatAsState(
+            targetValue = if (dragging) 1.04f else 1f,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 900f),
+            label = "quickActionDragScale"
+        )
         val defaultAnchorRightPx = containerWidthPx - insetPx
         val defaultAnchorBottomPx = containerHeightPx - with(density) { bottomGap.toPx() }
         fun currentAnchorRightPx(): Float =
             if (!dragTarget[0].isNaN()) dragTarget[0] else animRight.value
         fun currentAnchorBottomPx(): Float =
             if (!dragTarget[1].isNaN()) dragTarget[1] else animBottom.value
-        // 飞向目标锚点：官方 Animatable.animateTo spring（刚度 900，
-        // 旧 StiffnessMediumLow=400 飞得拖沓像卡）。竖条目标离边
-        // 留 6dp 缝，展开列目标由调用方夹在屏内。
+        // 飞向目标锚点：官方 Animatable.animateTo spring。临界阻尼
+        // （dampingRatio=1）不回弹过冲——旧版 0.85 阻尼会冲过屏边
+        // 再弹回来，吸附动画看着不对劲（2026-12-27 mulin 录屏）。
         fun flyTo(rightPx: Float, bottomPx: Float) {
             dragTarget[0] = rightPx
             dragTarget[1] = bottomPx
@@ -341,11 +363,11 @@ fun QuickActionColumn(
             flyJob = flyScope.launch {
                 launch {
                     animRight.animateTo(
-                        rightPx, spring(dampingRatio = 0.85f, stiffness = 900f)
+                        rightPx, spring(dampingRatio = 1f, stiffness = 700f)
                     )
                 }
                 animBottom.animateTo(
-                    bottomPx, spring(dampingRatio = 0.85f, stiffness = 900f)
+                    bottomPx, spring(dampingRatio = 1f, stiffness = 700f)
                 )
             }
         }
@@ -413,6 +435,9 @@ fun QuickActionColumn(
         // 竖条点按/向内拖出：在贴的那侧展开，整列中心对齐竖条中心，
         // spring 从边缘滑入。用户主动展开后自动逻辑不再接管。
         fun expandAtEdge() {
+            flyScope.launch {
+                tabPull.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 900f))
+            }
             val side = dockedSide
             val centerBottomPx = currentAnchorBottomPx() - tabHeightPx / 2f
             dragging = false
@@ -484,32 +509,51 @@ fun QuickActionColumn(
             modifier = Modifier
                 .offset {
                     IntOffset(
-                        (animRight.value - currentWidthPx).roundToInt(),
-                        (animBottom.value - currentHeightPx).roundToInt()
+                        (animRight.value - animatedWidthPx).roundToInt(),
+                        (animBottom.value - animatedHeightPx).roundToInt()
                     )
                 }
+                .size(
+                    width = with(density) { animatedWidthPx.toDp() },
+                    height = with(density) { animatedHeightPx.toDp() }
+                )
                 .graphicsLayer {
                     alpha = columnAlpha
-                    val scale = if (dragging) 1.04f else 1f
-                    scaleX = scale
-                    scaleY = scale
-                }
+                    scaleX = dragScale
+                    scaleY = dragScale
+                },
+            contentAlignment = if (dockedSide < 0) {
+                Alignment.CenterStart
+            } else {
+                Alignment.CenterEnd
+            }
         ) {
-            // 形态切换官方动画：朝贴边侧中心缩放+淡入淡出，
-            // 尺寸直接到位（位置由上面的 spring 负责飞入飞出）。
+            // 形态切换官方动画：朝贴边侧中心轻缩放+淡入淡出；内容
+            // 按自然尺寸无界测量（不被动画中的外层尺寸压扁），
+            // 外层尺寸与位置同 spring 动画，边缘全程连续。
             val origin = TransformOrigin(if (dockedSide < 0) 0f else 1f, 0.5f)
             AnimatedContent(
                 targetState = collapsed,
+                modifier = Modifier.wrapContentSize(
+                    align = if (dockedSide < 0) {
+                        Alignment.CenterStart
+                    } else {
+                        Alignment.CenterEnd
+                    },
+                    unbounded = true
+                ),
                 transitionSpec = {
-                    (fadeIn(tween(durationMillis = 140)) + scaleIn(
+                    // 缩放只轻收 0.85 且与飞行动画同刚度：旧版 0.55
+                    // 加 2500 刚度瞬间弹出、与位置 spring 错拍。
+                    (fadeIn(tween(durationMillis = 180)) + scaleIn(
                         animationSpec = spring(
-                            dampingRatio = 0.85f, stiffness = 2500f
+                            dampingRatio = 1f, stiffness = 700f
                         ),
-                        initialScale = 0.55f,
+                        initialScale = 0.85f,
                         transformOrigin = origin
-                    )) togetherWith (fadeOut(tween(durationMillis = 100)) + scaleOut(
-                        animationSpec = tween(durationMillis = 120),
-                        targetScale = 0.55f,
+                    )) togetherWith (fadeOut(tween(durationMillis = 140)) + scaleOut(
+                        animationSpec = tween(durationMillis = 160),
+                        targetScale = 0.85f,
                         transformOrigin = origin
                     )) using SizeTransform(clip = false) { _, _ -> snap() }
                 },
@@ -530,11 +574,6 @@ fun QuickActionColumn(
                     } else {
                         RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
                     }
-                    val tabPullAnim by animateFloatAsState(
-                        targetValue = tabPullPx,
-                        animationSpec = spring(dampingRatio = 0.8f, stiffness = 900f),
-                        label = "quickActionTabPull"
-                    )
                     Box(
                         modifier = Modifier
                             .size(width = tabTouchWidth, height = tabHeight)
@@ -578,7 +617,8 @@ fun QuickActionColumn(
                                             flyScope.launch {
                                                 animBottom.snapTo(targetBottom)
                                             }
-                                            tabPullPx = inwardTotalPx.coerceIn(0f, 28.dp.toPx())
+                                            val pullTarget = inwardTotalPx.coerceIn(0f, 28.dp.toPx())
+                                            flyScope.launch { tabPull.snapTo(pullTarget) }
                                             if (inwardTotalPx > 16.dp.toPx()) {
                                                 expandedByDrag = true
                                                 suppressClickUntilMs =
@@ -589,14 +629,24 @@ fun QuickActionColumn(
                                     },
                                     onDragEnd = {
                                         dragging = false
-                                        tabPullPx = 0f
+                                        flyScope.launch {
+                                            tabPull.animateTo(
+                                                0f,
+                                                spring(dampingRatio = 0.85f, stiffness = 900f)
+                                            )
+                                        }
                                         anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
                                     },
                                     onDragCancel = {
                                         dragging = false
-                                        tabPullPx = 0f
+                                        flyScope.launch {
+                                            tabPull.animateTo(
+                                                0f,
+                                                spring(dampingRatio = 0.85f, stiffness = 900f)
+                                            )
+                                        }
                                         anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
@@ -619,7 +669,7 @@ fun QuickActionColumn(
                             modifier = Modifier
                                 .offset {
                                     IntOffset(
-                                        x = (if (dockedSide < 0) tabPullAnim else -tabPullAnim)
+                                        x = (if (dockedSide < 0) tabPull.value else -tabPull.value)
                                             .roundToInt(),
                                         y = 0
                                     )
@@ -628,22 +678,18 @@ fun QuickActionColumn(
                                 .height(tabHeight)
                                 .shadow(elevation = 3.dp, shape = tabShape)
                                 .clip(tabShape)
-                                // 录屏同款深色半透明，不跟主题浅色底
-                                .background(Color(0xCC2B2B2B)),
-                            contentAlignment = if (dockedSide < 0) {
-                                Alignment.CenterEnd
-                            } else {
-                                Alignment.CenterStart
-                            }
+                                // 灰色半透明竖条（2026-12-27 mulin：
+                                // 白点丑、深黑条也重，改中灰）
+                                .background(Color(0xB36E7681)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            // 内侧白点把手（录屏标志），替代旧加号图标；
-                            // 半探出条外，示意可向内拖
+                            // 中央深灰凹槽示意可拖，不再用白点
                             Box(
                                 modifier = Modifier
-                                    .offset(x = if (dockedSide < 0) 4.dp else (-4).dp)
-                                    .size(8.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(Color.White.copy(alpha = 0.92f))
+                                    .width(3.dp)
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0x59000000))
                             )
                         }
                     }
