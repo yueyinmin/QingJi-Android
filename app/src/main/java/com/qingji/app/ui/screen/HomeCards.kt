@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -495,7 +496,7 @@ private fun NutrientSection(
         Text(text = "›", fontSize = 16.sp, color = TextSecondary)
     }
     Spacer(Modifier.height(titleSpacer))
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 6.dp else 12.dp)) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 4.dp else 8.dp)) {
         NutrientColumn(
             name = s("蛋白质"),
             current = state.totalProtein,
@@ -558,24 +559,38 @@ internal fun NutrientColumn(
     } else {
         com.qingji.app.ui.components.formatHomeMacroGrams(current)
     }
-    Column(modifier = modifier) {
+    // 标签与目标必须全显不省略：按列宽自适应字号（英文 Protein 更长同理），
+    // 色点缩小让宽，softWrap=false 禁省略号。
+    BoxWithConstraints(modifier = modifier) {
+        val labelFont = when {
+            maxWidth < 52.dp -> 10.sp
+            maxWidth < 62.dp -> 11.sp
+            else -> 12.sp
+        }
+        val goalFont = when {
+            maxWidth < 52.dp -> 10.sp
+            maxWidth < 62.dp -> 11.sp
+            else -> 12.sp
+        }
+        val bigFont = if (maxWidth < 52.dp) 20.sp else 24.sp
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(accent)
             )
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(3.dp))
             Text(
-                text = name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis
+                text = name, fontSize = labelFont, fontWeight = FontWeight.SemiBold,
+                color = accent, maxLines = 1, softWrap = false
             )
         }
         Spacer(Modifier.height(3.dp))
         Text(
             text = homeText,
-            fontSize = 24.sp,
+            fontSize = bigFont,
             fontWeight = FontWeight.Bold,
             color = accent,
             maxLines = 1,
@@ -595,11 +610,12 @@ internal fun NutrientColumn(
         Spacer(Modifier.height(5.dp))
         Text(
             text = if (goal <= 0) s("暂无目标") else "$homeText/$goal",
-            fontSize = 12.sp,
+            fontSize = goalFont,
             color = if (overGoal) DangerRed else TextSecondary,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            softWrap = false
         )
+    }
     }
 }
 
