@@ -62,8 +62,12 @@ class DiaryTabGhostRegressionTest {
         val src = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"
         )
-        // v1.5.7 第三 Tab：饮食层两条分支都在，zIndex 1.5 压双层、快捷列 2 最上
-        assertTrue(src.split(".zIndex(1.5f)").size - 1 >= 2)
+        // v1.5.7 第三 Tab：饮食层两条分支都在；选中/切换中 zIndex 1.5 压双层、
+        // 快捷列 2 最上，未选中停稳沉底 -1——恒 1.5+blockGestures 会让
+        // alpha=0 的饮食层全屏吃手势，训练/心情日记划不动（2026-12-26 mulin）
+        assertTrue(
+            src.split(".zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)").size - 1 >= 2
+        )
         assertTrue(src.split("FoodCalendarContent(").size - 1 >= 2)
         assertTrue(src.contains("val foodAlpha = (progress.value - 1f).coerceIn(0f, 1f)"))
     }

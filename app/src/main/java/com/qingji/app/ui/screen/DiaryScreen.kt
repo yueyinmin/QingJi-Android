@@ -310,7 +310,7 @@ fun DiaryScreen(
                         alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)
                     }
                     .then(if (dualProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab) Modifier else blockGestures)
+                    .then(if (trainingTab && !foodTab) Modifier else blockGestures)
             ) {
                 if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
@@ -336,7 +336,7 @@ fun DiaryScreen(
                         alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab) blockGestures else Modifier)
+                    .then(if (!trainingTab && !foodTab) Modifier else blockGestures)
             ) {
                 if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
@@ -359,12 +359,15 @@ fun DiaryScreen(
                     scrollState = scrollState
                 )
             }
-            // v1.5.7 饮食日历层：覆盖双层之上（zIndex 1.5，快捷列 2 仍在最上），
-            // 未选中时 alpha=0 且吞手势防误触、清语义防读屏读到。
+            // v1.5.7 饮食日历层：选中/切换中覆盖双层之上（zIndex 1.5，快捷列 2
+            // 仍在最上）；未选中停稳后必须沉到双层之下（zIndex -1）——上一版
+            // 恒 1.5 且挂 blockGestures，alpha=0 仍全屏吃手势，训练/心情
+            // 日记划不动点不动（2026-12-26 mulin 报）。沉底后只在双层空隙
+            // 吞手势防误触到不可见的饮食层，清语义防读屏读到。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(1.5f)
+                    .zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)
                     .background(ScreenBackground)
                     .graphicsLayer {
                         // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
@@ -431,7 +434,7 @@ fun DiaryScreen(
                         alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)
                     }
                     .then(if (dualProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab) Modifier else blockGestures)
+                    .then(if (trainingTab && !foodTab) Modifier else blockGestures)
             ) {
                 if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
@@ -457,7 +460,7 @@ fun DiaryScreen(
                         alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab) blockGestures else Modifier)
+                    .then(if (!trainingTab && !foodTab) Modifier else blockGestures)
             ) {
                 if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
@@ -480,12 +483,15 @@ fun DiaryScreen(
                     scrollState = scrollState
                 )
             }
-            // v1.5.7 饮食日历层：覆盖双层之上（zIndex 1.5，快捷列 2 仍在最上），
-            // 未选中时 alpha=0 且吞手势防误触、清语义防读屏读到。
+            // v1.5.7 饮食日历层：选中/切换中覆盖双层之上（zIndex 1.5，快捷列 2
+            // 仍在最上）；未选中停稳后必须沉到双层之下（zIndex -1）——上一版
+            // 恒 1.5 且挂 blockGestures，alpha=0 仍全屏吃手势，训练/心情
+            // 日记划不动点不动（2026-12-26 mulin 报）。沉底后只在双层空隙
+            // 吞手势防误触到不可见的饮食层，清语义防读屏读到。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .zIndex(1.5f)
+                    .zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)
                     .background(ScreenBackground)
                     .graphicsLayer {
                         // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
