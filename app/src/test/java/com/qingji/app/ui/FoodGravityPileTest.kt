@@ -4,6 +4,7 @@ import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.screen.GravityPileWorld
 import com.qingji.app.ui.screen.foodCalendarStickerSize
 import com.qingji.app.ui.screen.gravityPileLayout
+import com.qingji.app.ui.screen.GRAVITY_PILE_COLLISION_RADIUS_FRACTION
 import com.qingji.app.ui.screen.gravityPileLogs
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -71,6 +72,12 @@ class FoodGravityPileTest {
         val picked = gravityPileLogs(stickers + emojiOnly, fileExists = { true })
         assertEquals(18, picked.size)
         assertEquals(10, picked.count { it.stickerPath != null })
+    }
+
+    @Test
+    fun collisionBodyIsTighterThanVisualSlot() {
+        // 碰撞直径 80% 槽位：视觉内容 70–90%，圆贴圆时不再留大空缝
+        assertEquals(0.40f, GRAVITY_PILE_COLLISION_RADIUS_FRACTION, 0.001f)
     }
 
     @Test

@@ -599,8 +599,10 @@ fun QingJiAppRoot(
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
                                 fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                // 贴纸 morph 飞入大图位，详情内容短延迟淡入不抢戏不拖沓
-                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
+                                // 与头像链路同口径：morph 450ms 为主角，详情内容延迟
+                                // 120ms 后淡入、总长对齐 morph。旧版页面 200ms 先淡完、
+                                // morph 还剩 120ms，来源贴纸与飞行贴纸同屏重影抽搐。
+                                fadeIn(tween(330, delayMillis = 120, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideInHorizontally(
@@ -626,7 +628,9 @@ fun QingJiAppRoot(
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
                                 fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
+                                // 来源页快速淡出：飞行贴纸由共享层单独画，来源行
+                                // 留得越久越与飞行图重影（录屏双苹果/双芒果）。
+                                fadeOut(tween(140, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
@@ -653,8 +657,9 @@ fun QingJiAppRoot(
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
                                 fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                // 贴纸缩回来源行，来源页内容延迟淡入
-                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
+                                // 返回同理：来源页等 morph 接近落位（260ms）才淡入，
+                                // 总长对齐 450ms，落位瞬间来源贴纸与飞行图重合不双影。
+                                fadeIn(tween(190, delayMillis = 260, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                             personaSharedEnabled ->
@@ -673,7 +678,7 @@ fun QingJiAppRoot(
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
                                 fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
+                                fadeOut(tween(140, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeOut(tween(TAB_EXIT_MS))
                             personaSharedEnabled ->

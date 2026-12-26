@@ -287,11 +287,20 @@ fun MealDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            // 占位容器与大图容器同为 320dp（光晕层尺寸）、220dp
+                            // 共享盒居中：旧版占位只有 220dp，数据 bind 后大图
+                            // 中心下移 50dp，morph 目标中途跳位就是点击抽搐。
+                            // 头像两端同组件同尺寸没这问题，详情照此对齐。
                             Box(
-                                modifier = Modifier
-                                    .size(220.dp)
-                                    .foodStickerSharedElement(initialLogId)
-                            )
+                                modifier = Modifier.size(320.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(220.dp)
+                                        .foodStickerSharedElement(initialLogId)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(Dimens.Gap))

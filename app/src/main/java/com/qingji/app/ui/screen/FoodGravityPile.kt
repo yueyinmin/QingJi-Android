@@ -90,13 +90,15 @@ internal class GravityPileWorld(
             val col = index % perRow
             val body = org.dyn4j.dynamics.Body()
             val fixture = body.addFixture(org.dyn4j.geometry.Geometry.createCircle(r))
-            fixture.friction = 0.55
+            fixture.friction = 0.85
             // 掉落弹跳：恢复系数略高于静态堆叠，落底弹一下再堆稳
-            fixture.restitution = if (dropIn) 0.28 else 0.18
+            // 紧凑堆叠：回弹压低，落下贴住邻居不弹开留缝（竞品紧凑堆口径）
+            fixture.restitution = if (dropIn) 0.12 else 0.08
             if (dropIn) {
                 // 从堆顶掉入：x 按黄金角散开整宽（相邻序号不挨着），
                 // 生成点贴顶墙内侧；分批释放见 step()，同帧不重叠生成。
-                val spreadX = r + (w - 2 * r) * ((index * 0.618 + 0.5) % 1.0)
+                // 生成点收拢到中间 60% 宽：整宽散开落点太散、堆不满间隔大
+                val spreadX = w * 0.2 + w * 0.6 * ((index * 0.618 + 0.5) % 1.0)
                 body.translate(spreadX, h - r * 0.9)
             } else {
                 body.translate(
@@ -105,7 +107,7 @@ internal class GravityPileWorld(
                 )
             }
             body.setMass(org.dyn4j.geometry.MassType.NORMAL)
-            body.linearDamping = 0.12
+            body.linearDamping = 0.28
             body.angularDamping = 0.65
             body.isAtRestDetectionEnabled = false
             // 静态落位全量进世界；掉入模式先只放前三张，其余 step 里分批放
@@ -186,6 +188,15 @@ internal fun gravityPileLogs(
  * 贴纸堆自适应（2026-12-25 mulin 定）：数量少大图大表情、靠右下小堆；
  * 数量多缩小限量不溢出。返回 单张尺寸dp to 堆高dp。
  */
+/**
+ * 碰撞半径占单张槽位的比例（2026-12-26 mulin 真机：贴纸堆间隔大，
+ * 要竞品紧凑堆叠）。视觉内容只占槽位 90%（贴纸/方图）或 70%（emoji），
+ * 旧版碰撞半径取满槽一半，圆贴圆时视觉间还留 10–30% 空缝。
+ * 取 0.40（碰撞直径=槽位 80%）：贴纸不规则透明边可轻微交叠、
+ * emoji 字形正好贴住，堆出来紧凑不穿帮。
+ */
+internal const val GRAVITY_PILE_COLLISION_RADIUS_FRACTION = 0.40f
+
 internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
     count <= 3 -> 68 to 116
     count <= 6 -> 56 to 124
@@ -251,7 +262,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 // 低通滤波防抖；加速度计 x 向右为正、贴纸往左滑，取反
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
-                gravity = (-smoothX * 165f) to (smoothY * 165f)
+                gravity = (-smoothX * 210f) to (smoothY * 210f)
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -270,7 +281,8 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
     ) {
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { pileHeightDp.dp.toPx() }
-        val radiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
+        val radiusPx = with(density) { (itemSizeDp * GRAVITY_PILE_COLLISION_RADIUS_FRACTION).dp.toPx() }
+        val renderRadiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
         // 每次重新可见都重建物理世界：贴纸重新从堆顶掉入弹跳，
         // 不停在上次堆稳的位置（层常驻、只靠 visible 信号重播）。
         var dropEpoch by remember { mutableIntStateOf(0) }
@@ -309,8 +321,8 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                     modifier = Modifier
                         .offset {
                             IntOffset(
-                                (cx - radiusPx).roundToInt(),
-                                (cy - radiusPx).roundToInt()
+                                (cx - renderRadiusPx).roundToInt(),
+                                (cy - renderRadiusPx).roundToInt()
                             )
                         }
                         .size(sizeDp.dp)

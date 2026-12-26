@@ -73,8 +73,9 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
  */
 fun foodStickerSharedKey(logId: Long): String = "food-sticker-$logId"
 
-/** 贴纸 morph 时长：420ms 减速档，与详情页内容延迟淡入同节奏（见 Root）。 */
-const val FOOD_STICKER_SHARED_DURATION_MS = 320
+/** 贴纸 morph 时长：与头像进 AI 页同为 450ms 减速档（2026-12-26 mulin 真机：
+ *  详情点击抽搐、不如头像顺畅，两条链路本应一致）；页面淡变在 Root 对齐此总长。 */
+const val FOOD_STICKER_SHARED_DURATION_MS = 450
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
