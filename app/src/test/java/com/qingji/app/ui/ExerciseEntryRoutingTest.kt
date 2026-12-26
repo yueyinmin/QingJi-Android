@@ -115,7 +115,7 @@ class ExerciseEntryRoutingTest {
 
         val progress = sourceOf("app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt")
         assertFalse("进展页不应再有复盘今日入口", progress.contains("Text(\"复盘今日\""))
-        assertTrue("进展页应有复盘本周入口", progress.contains("Text(s(\"复盘本周\")"))
+        assertTrue("进展页应有复盘本周入口", progress.contains("text = s(\"✦ 复盘本周\")"))
         assertTrue("复盘今日应传所选日期", home.contains("onOpenDailyReview(state.date)"))
         // 右上胶囊（复盘今日/回到今天）与居中人格胶囊同高同中性
         // 半透明材质，不用主题浅色底（蓝底蓝字发糊，2026-12-27 mulin）。
