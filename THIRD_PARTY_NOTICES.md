@@ -142,3 +142,14 @@ seated-row, squat, standing-quad-stretch, tricep-pushdown
 - 未使用、未引入的库不列入清单；
 - 未做的版本检查、未提供的协议页面、未确认的联系方式不写入 App 菜单；
 - 未修改的素材不描述为重新创作，已修改的部分（运行时着色）如实注明。
+
+## 五、字体
+
+- **站酷快乐体 ZCOOL KuaiLe**（Copyright 2018 The ZCOOL KuaiLe Project
+  Authors，https://github.com/googlefonts/zcool-kuaile）：SIL Open Font
+  License 1.1。轻记只打包界面常用字子集
+  （`app/src/main/res/font/zcool_kuaile_ui.ttf`，约 2343 字）用于大标题与
+  大数字；版权声明与 OFL 全文随包保留在
+  `app/src/main/assets/licenses/OFL-zcool-kuaile.txt`，App 内「开源许可」
+  页同步列出。子集化为 Modified Version，字体部分仍以 OFL 1.1 分发，
+  与轻记 GPL-3.0 并存。

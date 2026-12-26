@@ -3461,6 +3461,8 @@ private val EN: Map<String, String> = mapOf(
     "更新记录" to "Changelog",
     "数据与算法口径" to "Data & algorithm notes",
     "开源许可" to "Open-source licenses",
+    "站酷快乐体 ZCOOL KuaiLe" to "ZCOOL KuaiLe",
+    "手写感标题字体，界面常用字子集随包分发；版权与许可全文见随包 assets/licenses/OFL-zcool-kuaile.txt。" to "Handwriting-style display font, subset of common UI glyphs bundled with the app; copyright and full license in bundled assets/licenses/OFL-zcool-kuaile.txt.",
     "当前版本" to "Current version",
     "版本与更新" to "Version & updates",
     "版本号、构建号、技术信息" to "Version, build and technical info",

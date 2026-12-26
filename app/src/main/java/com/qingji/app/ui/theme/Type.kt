@@ -2,7 +2,9 @@ package com.qingji.app.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.qingji.app.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -25,6 +27,16 @@ import androidx.compose.ui.unit.sp
  */
 val QingJiFontFamily: FontFamily = FontFamily.SansSerif
 
+/**
+ * 手写感标题字体（v1.5.7 161，2026-12-26 选定）：站酷快乐体 ZCOOL KuaiLe
+ * （OFL 1.1，版权与许可全文随包在 assets/licenses/OFL-zcool-kuaile.txt）。
+ * 只子集化界面常用字（约 2343 字，415KiB）进包，只用于 display/headline
+ * 大标题与大数字；正文与卡片标题保留系统字体保证可读与生僻字覆盖，
+ * 子集缺字由系统字体 fallback，不出豆腐块。用户自定义字体仍整体覆盖。
+ */
+val QingJiHandwritingFontFamily: FontFamily =
+    FontFamily(Font(R.font.zcool_kuaile_ui))
+
 /** 等宽数字：大数字与统计数字用，防数字变化时宽度跳动。 */
 const val QingJiTabularNumbers = "tnum"
 
@@ -33,9 +45,10 @@ private fun style(
     lineHeight: Int,
     weight: FontWeight,
     letterSpacing: Double = 0.0,
-    tabular: Boolean = false
+    tabular: Boolean = false,
+    handwriting: Boolean = false
 ) = TextStyle(
-    fontFamily = QingJiFontFamily,
+    fontFamily = if (handwriting) QingJiHandwritingFontFamily else QingJiFontFamily,
     fontSize = size.sp,
     lineHeight = lineHeight.sp,
     fontWeight = weight,
@@ -44,12 +57,12 @@ private fun style(
 )
 
 val QingJiTypography = Typography(
-    displayLarge = style(32, 40, FontWeight.Bold, tabular = true),
-    displayMedium = style(28, 36, FontWeight.Bold, tabular = true),
-    displaySmall = style(24, 32, FontWeight.Bold, tabular = true),
-    headlineLarge = style(22, 30, FontWeight.Bold),
-    headlineMedium = style(20, 28, FontWeight.Bold),
-    headlineSmall = style(18, 26, FontWeight.SemiBold),
+    displayLarge = style(32, 40, FontWeight.Bold, tabular = true, handwriting = true),
+    displayMedium = style(28, 36, FontWeight.Bold, tabular = true, handwriting = true),
+    displaySmall = style(24, 32, FontWeight.Bold, tabular = true, handwriting = true),
+    headlineLarge = style(22, 30, FontWeight.Bold, handwriting = true),
+    headlineMedium = style(20, 28, FontWeight.Bold, handwriting = true),
+    headlineSmall = style(18, 26, FontWeight.SemiBold, handwriting = true),
     titleLarge = style(17, 24, FontWeight.SemiBold),
     titleMedium = style(16, 23, FontWeight.SemiBold),
     titleSmall = style(14, 20, FontWeight.SemiBold),

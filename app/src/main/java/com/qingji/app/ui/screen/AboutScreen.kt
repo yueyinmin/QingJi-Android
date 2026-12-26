@@ -714,7 +714,10 @@ private val RUNTIME_LICENSES = listOf(
         "https://github.com/square/okhttp/blob/master/LICENSE.txt"),
     LicenseItem("zxing", "ZXing", "ZXing Authors", "Apache-2.0",
         "implementation(libs.zxing.core)，条形码识别。",
-        "https://github.com/zxing/zxing/blob/master/LICENSE")
+        "https://github.com/zxing/zxing/blob/master/LICENSE"),
+    LicenseItem("zcool-kuaile", "站酷快乐体 ZCOOL KuaiLe", "The ZCOOL KuaiLe Project Authors", "OFL-1.1",
+        "手写感标题字体，界面常用字子集随包分发；版权与许可全文见随包 assets/licenses/OFL-zcool-kuaile.txt。",
+        "https://github.com/googlefonts/zcool-kuaile")
 )
 
 private val MEDIA_LICENSE = LicenseItem(
