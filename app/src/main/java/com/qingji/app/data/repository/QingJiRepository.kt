@@ -2449,7 +2449,6 @@ class QingJiRepository(
         return audited
     }
 
-    private fun fmt1(v: Double): String = String.format(java.util.Locale.US, "%.1f", v)
 
     /**
      * 识别落卡四段日志（2026-12-26 上海青 145 vs 说明 75 查无原值后补）：
