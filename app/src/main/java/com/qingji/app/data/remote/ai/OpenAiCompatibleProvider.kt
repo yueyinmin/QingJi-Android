@@ -19,6 +19,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
@@ -162,7 +163,7 @@ class OpenAiCompatibleProvider(
         var activeCall: Call? = null
         // 取消即断 HTTP：execute() 在 IO 线程阻塞，awaitClose 要等它返回
         // 才跑，不先 cancel 就取消不掉真实请求（识别取消测试实证）。
-        val cancelHandle = currentCoroutineContext()[kotlinx.coroutines.Job]
+        val cancelHandle = currentCoroutineContext()[Job]
             ?.invokeOnCancellation { runCatching { activeCall?.cancel() } }
 
         try {
