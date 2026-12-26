@@ -13,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -561,19 +560,20 @@ internal fun NutrientColumn(
     }
     // 标签与目标必须全显不省略：按列宽自适应字号（英文 Protein 更长同理），
     // 色点缩小让宽，softWrap=false 禁省略号。
-    BoxWithConstraints(modifier = modifier) {
-        val labelFont = when {
-            maxWidth < 52.dp -> 10.sp
-            maxWidth < 62.dp -> 11.sp
-            else -> 12.sp
-        }
-        val goalFont = when {
-            maxWidth < 52.dp -> 10.sp
-            maxWidth < 62.dp -> 11.sp
-            else -> 12.sp
-        }
-        val bigFont = if (maxWidth < 52.dp) 20.sp else 24.sp
-    Column {
+    // 禁用 BoxWithConstraints：本列在 height(IntrinsicSize.Max) 的行内，
+    // BoxWithConstraints 是 SubcomposeLayout，内在测量直接抛
+    // IllegalStateException 打开即闪退（2026-12-26 崩溃日志实证）。
+    // 改按屏幕宽估算列宽定字号，不做子组合测量。
+    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    val estColWidthDp = ((screenWidthDp - 44) * 1.55f / 2.55f - 28f - 16f) / 3f
+    val labelFont = when {
+        estColWidthDp < 52f -> 10.sp
+        estColWidthDp < 62f -> 11.sp
+        else -> 12.sp
+    }
+    val goalFont = labelFont
+    val bigFont = if (estColWidthDp < 52f) 20.sp else 24.sp
+    Column(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -615,7 +615,6 @@ internal fun NutrientColumn(
             maxLines = 1,
             softWrap = false
         )
-    }
     }
 }
 
