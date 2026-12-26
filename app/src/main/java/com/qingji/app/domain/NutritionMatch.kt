@@ -113,6 +113,30 @@ object NutritionMatch {
     }
 
     /**
+     * 形态修正分：泛称查询时，候选多出的字若是做法修饰（水煮玉米）仍是同一种食物；
+     * 若是形态后缀（玉米杯/玉米笋/玉米粥）已经是另一种食物/品牌规格，不能靠
+     * 包含分更高抢走泛称。2026-12-26 玉米 236g 仅 93 千卡根因即「玉米」
+     * 被麦当劳「玉米杯（大份）」39.6 千卡/100g 抢走，而非水煮玉米 112。
+     */
+    private fun formAdjustedScore(aiName: String, dbName: String): Int {
+        val base = score(aiName, dbName)
+        if (base >= 100) return base
+        val a = coreName(aiName)
+        val b = coreName(dbName)
+        if (a.isEmpty() || !b.contains(a) || a == b) return base
+        val extra = b.replaceFirst(a, "")
+        val cookingPrefixes = listOf(
+            "水煮", "清蒸", "白灼", "凉拌", "清炒", "蒸", "煮", "烤", "卤", "炖"
+        )
+        if (cookingPrefixes.any { b.startsWith(it) }) return base + 4
+        val formSuffixes = listOf(
+            "杯", "笋", "粥", "汤", "面", "饼", "脆", "汁", "糊", "粉", "糕", "包", "卷"
+        )
+        if (formSuffixes.any { extra.endsWith(it) }) return base - 12
+        return base
+    }
+
+    /**
      * 从本地食物库里挑最像的一条。
      * @param threshold 低于这个分就当没匹配上，避免「西红柿」匹配到「西瓜」。
      */
@@ -123,7 +147,7 @@ object NutritionMatch {
     ): NutritionHit? {
         var bestHit: NutritionHit? = null
         for ((name, per) in candidates) {
-            val s = score(aiName, name)
+            val s = formAdjustedScore(aiName, name)
             if (s >= threshold) {
                 val current = bestHit
                 if (current == null || s > current.score) {
@@ -149,7 +173,7 @@ object NutritionMatch {
     ): NutritionHit? {
         val queryState = FoodState.of(aiName)
         val scored = candidates.map { (name, per, state) ->
-            var adjusted = score(aiName, name)
+            var adjusted = formAdjustedScore(aiName, name)
             when {
                 queryState == FoodState.DRY || queryState == FoodState.RAW -> {
                     if (state == queryState) adjusted += 8

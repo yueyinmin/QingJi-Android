@@ -68,6 +68,28 @@ class FoodCatalogReviewMarksTest {
     }
 
     @Test
+    fun `Omni主表数值是每100g不是整份`() = runBlocking {
+        // 2026-12-26：主表曾误抄 food_nutrition 的整份能量/宏量
+        //（麻婆豆腐 576.7 千卡当每100g），与 basis_grams=100 口径冲突；
+        // 现主表 150 条必须与细账 per_100g 列逐条一致。
+        openDb("review_marks_per100.db").use { db ->
+            assertEquals(
+                0,
+                db.queryCount(
+                    "SELECT COUNT(*) FROM food_catalog c " +
+                        "JOIN food_entity e ON e.name_cn = c.name " +
+                        "JOIN food_nutrition n ON n.food_id = e.food_id " +
+                        "WHERE c.source_id='OmniFood8K' AND (" +
+                        "ABS(c.energy_kcal - n.energy_kcal_per_100g) > 0.01 OR " +
+                        "ABS(c.protein - n.protein_per_100g) > 0.01 OR " +
+                        "ABS(c.fat - n.fat_per_100g) > 0.01 OR " +
+                        "ABS(c.carbs - n.carbohydrates_per_100g) > 0.01)"
+                )
+            )
+        }
+    }
+
+    @Test
     fun `4条严重异常样本连根删除`() = runBlocking {
         openDb("review_marks_severe.db").use { db ->
             // 样本 8037 - 4 = 8033，且不允许再有 quarantined_severe

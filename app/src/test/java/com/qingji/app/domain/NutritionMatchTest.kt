@@ -61,6 +61,29 @@ class NutritionMatchTest {
     }
 
     @Test
+    fun 泛称玉米不被玉米杯等形态条目抢走() {
+        // 2026-12-26 真机：玉米 236g 仅 93 千卡，根因「玉米」被
+        // 麦当劳玉米杯（大份）39.6 千卡/100g 以包含分 84 抢走，
+        // 水煮玉米 112 千卡/100g 只有 80 分。形态后缀应降权、做法前缀加权。
+        val cornCandidates = listOf(
+            "水煮玉米" to Per100g(112.0, 4.0, 22.8, 1.2),
+            "糯玉米" to Per100g(140.0, 4.0, 30.0, 1.5),
+            "玉米笋" to Per100g(30.0, 2.0, 5.5, 0.3),
+            "玉米粥" to Per100g(52.0, 1.5, 11.0, 0.3),
+            "玉米杯（大份）" to Per100g(39.6, 1.8, 5.5, 0.5)
+        )
+        val hit = NutritionMatch.pick("玉米", cornCandidates)
+        assertNotNull(hit)
+        assertEquals("水煮玉米", hit!!.dbName)
+        assertEquals(264.3, NutritionMatch.compute(hit.per100g, 236.0).kcal, 0.05)
+        // 明说形态时仍能命中对应条目
+        assertEquals(
+            "玉米粥",
+            NutritionMatch.pick("玉米粥", cornCandidates)!!.dbName
+        )
+    }
+
+    @Test
     fun 库里没有就返回空() {
         assertNull(NutritionMatch.pick("佛跳墙", candidates))
     }

@@ -2300,8 +2300,15 @@ class QingJiRepository(
         val items = renamed.items.map { item ->
             val grams = NutritionMatch.saneGrams(item.grams)
             // 包装标签数值是照抄+本地折算的确定值，不许被食物库同名条目覆盖。
+            // v1.5.7 生熟消歧：此前 pickStateAware 只写了纯函数与单测、仓储仍走
+            // 普通 pick，干/生条目仍可能抢走熟重查询；这里真正接上。
             val hit = if (item.nutritionSource.equals("label", true)) null
-                else NutritionMatch.pick(item.name, candidates)
+                else NutritionMatch.pickStateAware(
+                    item.name,
+                    candidates.map { (name, per) ->
+                        Triple(name, per, com.qingji.app.domain.FoodState.of(name))
+                    }
+                )
             if (hit != null) {
                 val per = NutritionMatch.compute(hit.per100g, grams)
                 item.copy(
