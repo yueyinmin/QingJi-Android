@@ -34,6 +34,24 @@ const val PERSONA_HEADER_SHARED_KEY = "persona-header"
 /** 共享 morph 时长：400–500ms 减速档（太短像硬切、太长拖沓），页面淡变在 Root 同步到这个总时长。 */
 const val PERSONA_SHARED_DURATION_MS = 450
 
+/**
+ * 共享元素转场时两页内容的淡变时序（头像进 AI 页、贴纸进餐详情共用）。
+ *
+ * 进场：旧页 140ms 先淡出，新页延迟 120ms 再淡入 330ms，总长与 morph
+ * 的 450ms 对齐。旧版头像链路两页同为 200ms 无延迟交叉淡变，AI 页聊天
+ * 卡里的实心食物图（煲仔饭缩略图）在首页还没退完时就透出来一闪而过，
+ * 且内容 200ms 已全显、头像 morph 还剩 250ms 在飞（2026-12-27 mulin
+ * 录屏）。餐详情同日已改延迟淡入，头像链路漏跟，现统一到同一组常量防漂移。
+ *
+ * 返回镜像：当前页 140ms 先淡出，来源页延迟 260ms、淡入 190ms，
+ * 等 morph 接近落位才显形，总长同样 450ms，落位瞬间不双影。
+ */
+const val SHARED_PAGE_EXIT_MS = 140
+const val SHARED_PAGE_ENTER_DELAY_MS = 120
+const val SHARED_PAGE_ENTER_MS = 330
+const val SHARED_PAGE_POP_ENTER_DELAY_MS = 260
+const val SHARED_PAGE_POP_ENTER_MS = 190
+
 /** 是否启用共享 morph：页面切换动画开着且系统没关动画才启用。 */
 fun personaSharedTransitionEnabled(pageTransition: Boolean, animatorDurationScale: Float): Boolean =
     pageTransition && animatorDurationScale != 0f

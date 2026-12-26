@@ -596,13 +596,16 @@ fun QingJiAppRoot(
                         val to = targetState.destination.route
                         when {
                             personaSharedEnabled &&
-                                from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
-                            personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                // 与头像链路同口径：morph 450ms 为主角，详情内容延迟
-                                // 120ms 后淡入、总长对齐 morph。旧版页面 200ms 先淡完、
-                                // morph 还剩 120ms，来源贴纸与飞行贴纸同屏重影抽搐。
-                                fadeIn(tween(330, delayMillis = 120, easing = androidx.compose.animation.core.LinearEasing))
+                                ((from == QingJiTab.Home.route && to == QingJiRoutes.AiChat) ||
+                                    to == QingJiRoutes.MealDetail) ->
+                                // 共享 morph 450ms 为主角：新页内容延迟 120ms 后
+                                // 淡入、总长对齐 morph，旧页先淡出（见 exit）。
+                                // 旧版头像链路两页 200ms 无延迟交叉淡变，AI 页
+                                // 聊天卡的实心食物图在首页未退完时透出来一闪而过
+                                // （2026-12-27 mulin 录屏煲仔饭图）；餐详情同理
+                                // 防来源贴纸与飞行贴纸同屏重影。时序常量见
+                                // PersonaSharedTransition.kt，两条链路共用防漂移。
+                                fadeIn(tween(com.qingji.app.ui.theme.SHARED_PAGE_ENTER_MS, delayMillis = com.qingji.app.ui.theme.SHARED_PAGE_ENTER_DELAY_MS, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideInHorizontally(
@@ -625,12 +628,11 @@ fun QingJiAppRoot(
                         val to = targetState.destination.route
                         when {
                             personaSharedEnabled &&
-                                from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
-                            personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                // 来源页快速淡出：飞行贴纸由共享层单独画，来源行
-                                // 留得越久越与飞行图重影（录屏双苹果/双芒果）。
-                                fadeOut(tween(140, easing = androidx.compose.animation.core.LinearEasing))
+                                ((from == QingJiTab.Home.route && to == QingJiRoutes.AiChat) ||
+                                    to == QingJiRoutes.MealDetail) ->
+                                // 来源页快速淡出：飞行元素由共享层单独画，来源页
+                                // 留得越久越与新页内容交叉透叠（煲仔饭图闪/双贴纸）。
+                                fadeOut(tween(com.qingji.app.ui.theme.SHARED_PAGE_EXIT_MS, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
@@ -652,14 +654,13 @@ fun QingJiAppRoot(
                         val from = initialState.destination.route
                         val to = targetState.destination.route
                         when {
-                            // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
+                            // 返回镜像：morph 回来源页，来源页等 morph 接近落位
+                            // （260ms）才淡入、总长对齐 450ms，当前页先淡出
+                            // （见 popExit），落位瞬间不双影、不透出食物图。
                             personaSharedEnabled &&
-                                from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
-                            personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                // 返回同理：来源页等 morph 接近落位（260ms）才淡入，
-                                // 总长对齐 450ms，落位瞬间来源贴纸与飞行图重合不双影。
-                                fadeIn(tween(190, delayMillis = 260, easing = androidx.compose.animation.core.LinearEasing))
+                                ((from == QingJiRoutes.AiChat && to == QingJiTab.Home.route) ||
+                                    from == QingJiRoutes.MealDetail) ->
+                                fadeIn(tween(com.qingji.app.ui.theme.SHARED_PAGE_POP_ENTER_MS, delayMillis = com.qingji.app.ui.theme.SHARED_PAGE_POP_ENTER_DELAY_MS, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                             personaSharedEnabled ->
@@ -675,10 +676,9 @@ fun QingJiAppRoot(
                         val to = targetState.destination.route
                         when {
                             personaSharedEnabled &&
-                                from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
-                            personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(140, easing = androidx.compose.animation.core.LinearEasing))
+                                ((from == QingJiRoutes.AiChat && to == QingJiTab.Home.route) ||
+                                    from == QingJiRoutes.MealDetail) ->
+                                fadeOut(tween(com.qingji.app.ui.theme.SHARED_PAGE_EXIT_MS, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeOut(tween(TAB_EXIT_MS))
                             personaSharedEnabled ->
