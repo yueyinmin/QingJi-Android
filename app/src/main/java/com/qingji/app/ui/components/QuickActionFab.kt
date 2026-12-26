@@ -1,20 +1,33 @@
 package com.qingji.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
@@ -36,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,6 +78,7 @@ import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.pressable
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * ============================================================
@@ -78,16 +94,19 @@ import kotlin.math.roundToInt
  * 选太多超过屏幕高度时整列可上下滚，最下面一颗始终够得着。
  * 页面滚动时整列变淡到 35% 不完全消失、仍可点，停稳恢复。
  *
- * 拖动与收起（2026-12-25 mulin 真机反馈后定）：
+ * 拖动与收起（2026-12-25/26 mulin 真机反馈后定）：
  * - 展开态长按任意一颗，整列可上下左右自由拖动（官方
- *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地，
- *   不再吸边、不再只能左右移。
- * - 页面往下滑浏览时整列收起成一颗加号小球，往上滑唤出展开；
- *   小球点按展开，直接拖动同样上下左右自由移动。
- * - 小球上只有加号，不带箭头（箭头会让人以为只能往一个方向滑）。
- * 位置以右下角为锚点记，收起/展开时右下角不动，不跳位；
+ *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地；
+ *   拖到左/右边缘松手，收成贴边竖条（可见宽 20dp、高 108dp，
+ *   触摸区向内扩到 36dp 好点按），不再是小球/小方块。
+ * - 竖条点按或向内拖出恢复展开；沿边缘上下拖可换高度，拖动中
+ *   接管后不再被自动逻辑收走。手动收起的竖条停稳不自动展开。
+ * - 页面往下滑浏览时整列先飞向最近一侧边缘、再收成贴边竖条；
+ *   滚动停稳约 0.7 秒后飞回浏览前的位置恢复展开（飞入飞出）。
+ * - 收起/展开/飞入飞出全走官方动画：位置 animateFloatAsState
+ *   spring，形态 AnimatedContent 缩放+淡入淡出，不手搓物理。
+ * 位置以右下角为锚点记，收起/展开时竖条与整列中心对齐，不跳位；
  * 位置只记在页面状态里（rememberSaveable），不落盘。
- * ============================================================
  */
 
 /** 一颗快捷按钮的定义：id 决定显隐，图标/颜色/文案/动作一套绑死。 */
@@ -100,15 +119,46 @@ private data class QuickActionItem(
 )
 
 /**
- * 下滑浏览收起成加号小球、上滑唤出展开：累计同向滚动超过阈值才切换，
- * 防手指抖动反复闪。delta>0 内容上滚（往下滑看下面）收起，delta<0 唤出。
+ * 下滑浏览自动贴边：累计同向滚动超过阈值才触发，防手指抖动误收。
+ * delta>0 内容上滚（往下滑看下面）；上滑不触发，停稳后恢复展开。
  */
-internal fun quickActionNextCollapsed(collapsed: Boolean, accumulatedDeltaPx: Float): Boolean =
-    when {
-        accumulatedDeltaPx > 48f -> true
-        accumulatedDeltaPx < -48f -> false
-        else -> collapsed
+internal fun quickActionShouldAutoDock(accumulatedDeltaPx: Float): Boolean =
+    accumulatedDeltaPx > 48f
+
+/** 自动贴边去最近一侧：整列中心在容器左半去左边，否则去右边。 */
+internal fun quickActionNearestEdgeSide(
+    anchorRightPx: Float,
+    widthPx: Float,
+    containerWidthPx: Float
+): Int = if (anchorRightPx - widthPx / 2f < containerWidthPx / 2f) -1 else 1
+
+/**
+ * 手动拖贴边判定（松手时）：贴到边缘（间隙≤flushGap）直接收；
+ * 或明显朝某侧拖（位移≥intent）且结束位置已靠边（间隙≤nearGap）也收。
+ * 默认位置本就离右缘 16dp，只上下拖换高度、没朝边缘使劲时不误收。
+ * 返回 -1 收左边、1 收右边、0 不收。
+ */
+internal fun quickActionDockSideOnRelease(
+    startRightPx: Float,
+    endRightPx: Float,
+    widthPx: Float,
+    containerWidthPx: Float,
+    flushGapPx: Float,
+    nearGapPx: Float,
+    intentPx: Float
+): Int {
+    val leftGap = endRightPx - widthPx
+    val rightGap = containerWidthPx - endRightPx
+    val dx = endRightPx - startRightPx
+    val dockLeft = leftGap <= flushGapPx || (leftGap <= nearGapPx && dx <= -intentPx)
+    val dockRight = rightGap <= flushGapPx || (rightGap <= nearGapPx && dx >= intentPx)
+    return when {
+        dockLeft && dockRight -> if (leftGap <= rightGap) -1 else 1
+        dockLeft -> -1
+        dockRight -> 1
+        else -> 0
     }
+}
 
 /** 锚点夹取：拖到任何方向都不出屏；容器比按钮还小时下限优先。 */
 internal fun quickActionClampAnchor(value: Float, min: Float, max: Float): Float =
@@ -131,7 +181,7 @@ fun QuickActionColumn(
     onMood: () -> Unit = {},
     /** 页面内容滚动中：整列变淡让出内容，停稳后恢复（主人 2026-12-20 指定）。 */
     scrolling: Boolean = false,
-    /** 页面滚动偏移（像素）：下滑收起成加号小球、上滑唤出；null 不启用。 */
+    /** 页面滚动偏移（像素）：下滑自动贴边收竖条、停稳飞回展开；null 不启用。 */
     scrollOffsetPx: (() -> Int)? = null,
     /** 首页主角区右侧紧凑排：按钮收到 44dp（热区下限），不压水杯卡。 */
     compact: Boolean = false,
@@ -155,14 +205,11 @@ fun QuickActionColumn(
         narrow -> 24.dp
         else -> 28.dp
     }
-    // 收起的小球比展开的按钮略小一圈，但热区仍 ≥44dp。
-    val ballSize = if (compact) 44.dp else 52.dp
-    // 滚动时淡到 35% 不完全消失、仍可点，停稳后平滑恢复不透明。
-    val columnAlpha by animateFloatAsState(
-        targetValue = if (scrolling) 0.35f else 1f,
-        animationSpec = tween(durationMillis = 220),
-        label = "quickActionAlpha"
-    )
+    // 收起的贴边竖条：可见宽 20dp、高 108dp；触摸区向内扩到 36dp，
+    // 贴边也好点按/拖出。紧凑排同比例略小。
+    val tabVisibleWidth = if (compact) 18.dp else 20.dp
+    val tabTouchWidth = if (compact) 32.dp else 36.dp
+    val tabHeight = if (compact) 88.dp else 108.dp
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
     // 设置 → 首页布局 → 快捷按钮显示：逐颗勾选，只画选中的；
@@ -208,77 +255,223 @@ fun QuickActionColumn(
         ?: (configuration.screenHeightDp - 220).coerceAtLeast(200)).dp
 
     // 收起态与位置锚点（右下角，像素）；NaN = 还没拖过，用默认右下位置。
+    // dockedSide：竖条贴哪侧（-1 左 / 1 右，展开时记上次贴边侧给动画定向）；
+    // autoDocked：下滑浏览自动收的（停稳飞回展开），手动收的不自动展开；
+    // pendingAutoSide：已开始飞向边缘、还没收成竖条的自动贴边。
     var collapsed by rememberSaveable { mutableStateOf(false) }
+    var dockedSide by rememberSaveable { mutableIntStateOf(1) }
+    var autoDocked by rememberSaveable { mutableStateOf(false) }
+    var pendingAutoSide by remember { mutableIntStateOf(0) }
     var anchorRightPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var anchorBottomPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    // 自动贴边前的位置，停稳后飞回这里恢复展开。
+    var preAutoRightPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
+    var preAutoBottomPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var dragging by remember { mutableStateOf(false) }
+    val tabInteractionSource = remember { MutableInteractionSource() }
+    var dragStartRightPx by remember { mutableFloatStateOf(Float.NaN) }
     // 拖动松手时指针还在按钮范围内，clickable 可能补发一次点击：
     // 松手后 400ms 内的点击一律吞掉，免得拖完误触发记录入口/误展开。
     var suppressClickUntilMs by remember { mutableLongStateOf(0L) }
     fun clickSuppressed(): Boolean = System.currentTimeMillis() < suppressClickUntilMs
-
-    // 下滑收起成加号小球、上滑唤出；拖动中不被页面滚动打断。
-    val scrollOffsetState = rememberUpdatedState(scrollOffsetPx)
-    val draggingState = rememberUpdatedState(dragging)
-    LaunchedEffect(Unit) {
-        var last: Int? = null
-        var accumulated = 0f
-        snapshotFlow { scrollOffsetState.value?.invoke() }.collect { offset ->
-            if (offset == null) { last = null; accumulated = 0f; return@collect }
-            val prev = last
-            last = offset
-            if (prev == null || draggingState.value) return@collect
-            val delta = (offset - prev).toFloat()
-            // 换向清零累计，只认持续同向滚动
-            if ((delta > 0 && accumulated < 0) || (delta < 0 && accumulated > 0)) {
-                accumulated = 0f
-            }
-            accumulated += delta
-            val next = quickActionNextCollapsed(collapsed, accumulated)
-            if (next != collapsed) { collapsed = next; accumulated = 0f }
-            if (offset <= 0) collapsed = false
-        }
-    }
+    // 滚动时整列淡到 35% 不完全消失、仍可点；开始飞向边缘收竖条后
+    // 恢复不透明，飞出过程看得清；竖条本身不淡，贴边也找得到。
+    val columnAlpha by animateFloatAsState(
+        targetValue = if (scrolling && !collapsed && pendingAutoSide == 0) 0.35f else 1f,
+        animationSpec = tween(durationMillis = 220),
+        label = "quickActionAlpha"
+    )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val containerWidthPx = with(density) { maxWidth.toPx() }
         val containerHeightPx = with(density) { maxHeight.toPx() }
         val marginPx = with(density) { 8.dp.toPx() }
+        val insetPx = with(density) { 16.dp.toPx() }
         val buttonSizePx = with(density) { buttonSize.toPx() }
-        val ballSizePx = with(density) { ballSize.toPx() }
+        val tabTouchWidthPx = with(density) { tabTouchWidth.toPx() }
+        val tabHeightPx = with(density) { tabHeight.toPx() }
         val spacingPx = with(density) { 8.dp.toPx() }
         val columnHeightPx = minOf(
             items.size * buttonSizePx + (items.size - 1).coerceAtLeast(0) * spacingPx,
             with(density) { maxColumnHeight.toPx() }
         )
-        val currentWidthPx = if (collapsed) ballSizePx else buttonSizePx
-        val currentHeightPx = if (collapsed) ballSizePx else columnHeightPx
-        val defaultAnchorRightPx = containerWidthPx - with(density) { 16.dp.toPx() }
+        val currentWidthPx = if (collapsed) tabTouchWidthPx else buttonSizePx
+        val currentHeightPx = if (collapsed) tabHeightPx else columnHeightPx
+        val defaultAnchorRightPx = containerWidthPx - insetPx
         val defaultAnchorBottomPx = containerHeightPx - with(density) { bottomGap.toPx() }
-        // 展示锚点夹在屏内：收起时拖到左上再展开，整列也不会出屏。
-        val shownAnchorRightPx = quickActionClampAnchor(
-            if (anchorRightPx.isNaN()) defaultAnchorRightPx else anchorRightPx,
-            currentWidthPx + marginPx, containerWidthPx - marginPx
-        )
-        val shownAnchorBottomPx = quickActionClampAnchor(
-            if (anchorBottomPx.isNaN()) defaultAnchorBottomPx else anchorBottomPx,
-            currentHeightPx + marginPx, containerHeightPx - marginPx
-        )
-
-        // 上下左右自由拖：位移原样累加到锚点，只在屏边夹取，不吸边。
-        fun moveBy(amount: androidx.compose.ui.geometry.Offset) {
-            val baseRight = if (anchorRightPx.isNaN()) defaultAnchorRightPx else anchorRightPx
-            val baseBottom = if (anchorBottomPx.isNaN()) defaultAnchorBottomPx else anchorBottomPx
-            anchorRightPx = quickActionClampAnchor(
-                baseRight + amount.x, currentWidthPx + marginPx, containerWidthPx - marginPx
-            )
-            anchorBottomPx = quickActionClampAnchor(
-                baseBottom + amount.y, currentHeightPx + marginPx, containerHeightPx - marginPx
+        fun currentAnchorRightPx(): Float =
+            if (anchorRightPx.isNaN()) defaultAnchorRightPx else anchorRightPx
+        fun currentAnchorBottomPx(): Float =
+            if (anchorBottomPx.isNaN()) defaultAnchorBottomPx else anchorBottomPx
+        // 目标锚点：竖条齐边贴死（左条右缘=触摸宽、右条右缘=容器宽），
+        // 展开列夹在屏内。展示位置用官方 spring 追目标：拖动中 snap
+        // 跟手，松手贴边/点按展开/自动飞入飞出都平滑滑动。
+        val targetAnchorRightPx = when {
+            collapsed && dockedSide < 0 -> tabTouchWidthPx
+            collapsed -> containerWidthPx
+            else -> quickActionClampAnchor(
+                currentAnchorRightPx(), currentWidthPx + marginPx, containerWidthPx - marginPx
             )
         }
-        fun onDragFinished() {
+        val targetAnchorBottomPx = quickActionClampAnchor(
+            currentAnchorBottomPx(), currentHeightPx + marginPx, containerHeightPx - marginPx
+        )
+        val flySpec = if (dragging) snap<Float>() else spring<Float>(
+            dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow
+        )
+        val shownAnchorRightPx by animateFloatAsState(
+            targetValue = targetAnchorRightPx, animationSpec = flySpec,
+            label = "quickActionAnchorRight"
+        )
+        val shownAnchorBottomPx by animateFloatAsState(
+            targetValue = targetAnchorBottomPx, animationSpec = flySpec,
+            label = "quickActionAnchorBottom"
+        )
+
+        // 收成贴边竖条：竖条中心对齐整列中心，收起不上下跳。
+        fun dockToEdge(side: Int, auto: Boolean) {
+            val centerBottomPx = currentAnchorBottomPx() - columnHeightPx / 2f
+            collapsed = true
+            dockedSide = side
+            autoDocked = auto
+            pendingAutoSide = 0
+            if (!auto) { preAutoRightPx = Float.NaN; preAutoBottomPx = Float.NaN }
+            anchorRightPx = if (side < 0) tabTouchWidthPx else containerWidthPx
+            anchorBottomPx = quickActionClampAnchor(
+                centerBottomPx + tabHeightPx / 2f,
+                tabHeightPx + marginPx, containerHeightPx - marginPx
+            )
+        }
+        // 竖条点按/向内拖出：在贴的那侧展开，整列中心对齐竖条中心，
+        // spring 从边缘滑入。用户主动展开后自动逻辑不再接管。
+        fun expandAtEdge() {
+            val side = dockedSide
+            val centerBottomPx = currentAnchorBottomPx() - tabHeightPx / 2f
+            dragging = false
+            collapsed = false
+            autoDocked = false
+            pendingAutoSide = 0
+            preAutoRightPx = Float.NaN
+            preAutoBottomPx = Float.NaN
+            anchorRightPx = if (side < 0) buttonSizePx + insetPx else containerWidthPx - insetPx
+            anchorBottomPx = quickActionClampAnchor(
+                centerBottomPx + columnHeightPx / 2f,
+                columnHeightPx + marginPx, containerHeightPx - marginPx
+            )
+        }
+        // 自动贴边停稳/回顶：飞回浏览前的位置恢复展开。
+        fun restoreFromAuto() {
+            collapsed = false
+            autoDocked = false
+            pendingAutoSide = 0
+            anchorRightPx = if (preAutoRightPx.isNaN()) defaultAnchorRightPx else preAutoRightPx
+            anchorBottomPx = if (preAutoBottomPx.isNaN()) defaultAnchorBottomPx else preAutoBottomPx
+            preAutoRightPx = Float.NaN
+            preAutoBottomPx = Float.NaN
+        }
+        // 下滑浏览：先飞向最近一侧边缘（整列形态），到位后再收竖条。
+        fun startAutoDock() {
+            if (collapsed || pendingAutoSide != 0 || dragging) return
+            val baseRightPx = currentAnchorRightPx()
+            val baseBottomPx = currentAnchorBottomPx()
+            preAutoRightPx = baseRightPx
+            preAutoBottomPx = baseBottomPx
+            val side = quickActionNearestEdgeSide(baseRightPx, buttonSizePx, containerWidthPx)
+            dockedSide = side
+            pendingAutoSide = side
+            anchorRightPx = if (side < 0) buttonSizePx + marginPx else containerWidthPx - marginPx
+            anchorBottomPx = baseBottomPx
+        }
+
+        val scrollingState = rememberUpdatedState(scrolling)
+        val draggingState = rememberUpdatedState(dragging)
+        val collapsedState = rememberUpdatedState(collapsed)
+        val pendingState = rememberUpdatedState(pendingAutoSide)
+        val autoDockedState = rememberUpdatedState(autoDocked)
+        // 下滑累计超阈值自动贴边；回顶立即恢复。手动收的竖条不受影响。
+        val scrollOffsetState = rememberUpdatedState(scrollOffsetPx)
+        LaunchedEffect(containerWidthPx, containerHeightPx) {
+            var last: Int? = null
+            var accumulated = 0f
+            snapshotFlow { scrollOffsetState.value?.invoke() }.collect { offset ->
+                if (offset == null) { last = null; accumulated = 0f; return@collect }
+                val prev = last
+                last = offset
+                if (prev == null || draggingState.value) return@collect
+                val delta = (offset - prev).toFloat()
+                // 换向清零累计，只认持续同向滚动
+                if ((delta > 0 && accumulated < 0) || (delta < 0 && accumulated > 0)) {
+                    accumulated = 0f
+                }
+                accumulated += delta
+                if (quickActionShouldAutoDock(accumulated)) {
+                    accumulated = 0f
+                    if (!collapsedState.value && pendingState.value == 0) startAutoDock()
+                }
+                if (offset <= 0 && (autoDockedState.value || pendingState.value != 0)) {
+                    accumulated = 0f
+                    restoreFromAuto()
+                }
+            }
+        }
+        // 飞向边缘约 340ms 后收成竖条；这期间已停稳就直接飞回，不白收一次。
+        LaunchedEffect(pendingAutoSide) {
+            if (pendingAutoSide != 0) {
+                delay(340L)
+                if (pendingAutoSide != 0) {
+                    if (scrollingState.value) dockToEdge(pendingAutoSide, auto = true)
+                    else restoreFromAuto()
+                }
+            }
+        }
+        // 自动收的竖条：滚动停稳约 0.7 秒后飞回原位展开；
+        // 停稳前又开始滚则取消这次恢复，继续贴边。
+        LaunchedEffect(scrolling, autoDocked) {
+            if (!scrolling && autoDocked) {
+                delay(700L)
+                if (autoDocked && !scrollingState.value) restoreFromAuto()
+            }
+        }
+
+        // 上下左右自由拖：位移原样累加到锚点，只在屏边夹取。
+        fun moveBy(amount: androidx.compose.ui.geometry.Offset) {
+            anchorRightPx = quickActionClampAnchor(
+                currentAnchorRightPx() + amount.x,
+                currentWidthPx + marginPx, containerWidthPx - marginPx
+            )
+            anchorBottomPx = quickActionClampAnchor(
+                currentAnchorBottomPx() + amount.y,
+                currentHeightPx + marginPx, containerHeightPx - marginPx
+            )
+        }
+        fun onExpandedDragStart() {
+            // 抓住正在飞出/待恢复的整列即接管：取消自动贴边，
+            // 锚点同步到当前展示位置，拖动不跳位。
+            if (pendingAutoSide != 0) {
+                pendingAutoSide = 0
+                autoDocked = false
+                preAutoRightPx = Float.NaN
+                preAutoBottomPx = Float.NaN
+            }
+            anchorRightPx = shownAnchorRightPx
+            anchorBottomPx = shownAnchorBottomPx
+            dragStartRightPx = shownAnchorRightPx
+            dragging = true
+        }
+        fun onExpandedDragFinished() {
             dragging = false
             suppressClickUntilMs = System.currentTimeMillis() + 400L
+            // 拖到左/右边缘松手收成贴边竖条；没贴边停原地。
+            val side = quickActionDockSideOnRelease(
+                startRightPx = dragStartRightPx,
+                endRightPx = currentAnchorRightPx(),
+                widthPx = buttonSizePx,
+                containerWidthPx = containerWidthPx,
+                flushGapPx = with(density) { 12.dp.toPx() },
+                nearGapPx = with(density) { 32.dp.toPx() },
+                intentPx = with(density) { 24.dp.toPx() }
+            )
+            if (side != 0) dockToEdge(side, auto = false)
         }
 
         Box(
@@ -296,92 +489,183 @@ fun QuickActionColumn(
                     scaleY = scale
                 }
         ) {
-            if (collapsed) {
-                // 加号小球：只有加号、无箭头；点按展开，直接拖上下左右移动。
-                Box(
-                    modifier = Modifier
-                        .size(ballSize)
-                        .shadow(elevation = 6.dp, shape = CircleShape)
-                        .clip(CircleShape)
-                        .background(SurfaceFloating)
-                        .border(1.dp, OutlineVariantColor, CircleShape)
-                        .pointerInput(containerWidthPx, containerHeightPx) {
-                            detectDragGestures(
-                                onDragStart = { dragging = true },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    moveBy(amount)
-                                },
-                                onDragEnd = { onDragFinished() },
-                                onDragCancel = { onDragFinished() }
-                            )
-                        }
-                        .pressable(cornerRadius = 26.dp) {
-                            if (!clickSuppressed()) collapsed = false
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = com.qingji.app.ui.i18n.s("展开快捷按钮"),
-                        tint = MultiColor.QuickCamera,
-                        modifier = Modifier.size(iconSize)
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = maxColumnHeight)
-                        // 只有选太多超高时才内滚；默认三颗不挂滚动，
-                        // 免得内滚和长按拖整列抢竖向手势。
-                        .then(
-                            if (items.size * buttonSizePx +
-                                (items.size - 1).coerceAtLeast(0) * spacingPx >
-                                with(density) { maxColumnHeight.toPx() }
-                            ) {
-                                Modifier.qingJiVerticalScrollWithEdgeFade()
-                            } else {
-                                Modifier
-                            }
+            // 形态切换官方动画：朝贴边侧中心缩放+淡入淡出，
+            // 尺寸直接到位（位置由上面的 spring 负责飞入飞出）。
+            val origin = TransformOrigin(if (dockedSide < 0) 0f else 1f, 0.5f)
+            AnimatedContent(
+                targetState = collapsed,
+                transitionSpec = {
+                    (fadeIn(tween(durationMillis = 220)) + scaleIn(
+                        animationSpec = spring(
+                            dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium
                         ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items.forEach { item ->
-                        QuickActionButton(
-                            icon = item.icon,
-                            color = item.color,
-                            buttonSize = buttonSize,
-                            iconSize = iconSize,
-                            label = item.label,
-                            // 长按任意一颗拖整列：上下左右自由移动，松手停原地。
-                            dragModifier = Modifier.pointerInput(
-                                containerWidthPx, containerHeightPx, items.size
-                            ) {
-                                detectDragGesturesAfterLongPress(
+                        initialScale = 0.55f,
+                        transformOrigin = origin
+                    )) togetherWith (fadeOut(tween(durationMillis = 160)) + scaleOut(
+                        animationSpec = tween(durationMillis = 180),
+                        targetScale = 0.55f,
+                        transformOrigin = origin
+                    )) using SizeTransform(clip = false) { _, _ -> snap() }
+                },
+                contentAlignment = if (dockedSide < 0) {
+                    Alignment.CenterStart
+                } else {
+                    Alignment.CenterEnd
+                },
+                label = "quickActionCollapse"
+            ) { isCollapsed ->
+                if (isCollapsed) {
+                    // 贴边竖条：可见条齐边，触摸区向内扩；点按展开，
+                    // 向内拖出展开，沿边缘上下拖换高度。
+                    val tabShape = if (dockedSide < 0) {
+                        RoundedCornerShape(
+                            topStart = 0.dp, bottomStart = 0.dp,
+                            topEnd = 12.dp, bottomEnd = 12.dp
+                        )
+                    } else {
+                        RoundedCornerShape(
+                            topStart = 12.dp, bottomStart = 12.dp,
+                            topEnd = 0.dp, bottomEnd = 0.dp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(width = tabTouchWidth, height = tabHeight)
+                            .pointerInput(containerWidthPx, containerHeightPx, dockedSide, items.size) {
+                                var inwardTotalPx = 0f
+                                var expandedByDrag = false
+                                detectDragGestures(
                                     onDragStart = {
-                                        haptics.performHapticFeedback(
-                                            HapticFeedbackType.LongPress
-                                        )
+                                        inwardTotalPx = 0f
+                                        expandedByDrag = false
+                                        // 用户碰了竖条即接管：自动收的也转手动，
+                                        // 停稳不再飞走。
+                                        if (autoDocked) {
+                                            autoDocked = false
+                                            preAutoRightPx = Float.NaN
+                                            preAutoBottomPx = Float.NaN
+                                        }
+                                        anchorBottomPx = shownAnchorBottomPx
                                         dragging = true
                                     },
                                     onDrag = { change, amount ->
                                         change.consume()
-                                        moveBy(amount)
+                                        if (!expandedByDrag) {
+                                            inwardTotalPx += if (dockedSide < 0) {
+                                                amount.x
+                                            } else {
+                                                -amount.x
+                                            }
+                                            anchorBottomPx = quickActionClampAnchor(
+                                                currentAnchorBottomPx() + amount.y,
+                                                tabHeightPx + marginPx,
+                                                containerHeightPx - marginPx
+                                            )
+                                            if (inwardTotalPx > 24.dp.toPx()) {
+                                                expandedByDrag = true
+                                                suppressClickUntilMs =
+                                                    System.currentTimeMillis() + 400L
+                                                expandAtEdge()
+                                            }
+                                        }
                                     },
-                                    onDragEnd = { onDragFinished() },
-                                    onDragCancel = { onDragFinished() }
+                                    onDragEnd = {
+                                        dragging = false
+                                        suppressClickUntilMs =
+                                            System.currentTimeMillis() + 400L
+                                    },
+                                    onDragCancel = {
+                                        dragging = false
+                                        suppressClickUntilMs =
+                                            System.currentTimeMillis() + 400L
+                                    }
                                 )
+                            }
+                            .clickable(
+                                interactionSource = tabInteractionSource,
+                                indication = null
+                            ) {
+                                if (!clickSuppressed()) expandAtEdge()
                             },
-                            onClick = { if (!clickSuppressed()) item.onClick() }
-                        )
+                        contentAlignment = if (dockedSide < 0) {
+                            Alignment.CenterStart
+                        } else {
+                            Alignment.CenterEnd
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(tabVisibleWidth)
+                                .height(tabHeight)
+                                .shadow(elevation = 6.dp, shape = tabShape)
+                                .clip(tabShape)
+                                .background(SurfaceFloating)
+                                .border(1.dp, OutlineVariantColor, tabShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = com.qingji.app.ui.i18n.s("展开快捷按钮"),
+                                tint = MultiColor.QuickCamera,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = maxColumnHeight)
+                            // 只有选太多超高时才内滚；默认三颗不挂滚动，
+                            // 免得内滚和长按拖整列抢竖向手势。
+                            .then(
+                                if (items.size * buttonSizePx +
+                                    (items.size - 1).coerceAtLeast(0) * spacingPx >
+                                    with(density) { maxColumnHeight.toPx() }
+                                ) {
+                                    Modifier.qingJiVerticalScrollWithEdgeFade()
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items.forEach { item ->
+                            QuickActionButton(
+                                icon = item.icon,
+                                color = item.color,
+                                buttonSize = buttonSize,
+                                iconSize = iconSize,
+                                label = item.label,
+                                // 长按任意一颗拖整列：上下左右自由移动，
+                                // 拖到边缘松手收竖条，没贴边停原地。
+                                dragModifier = Modifier.pointerInput(
+                                    containerWidthPx, containerHeightPx, items.size
+                                ) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            haptics.performHapticFeedback(
+                                                HapticFeedbackType.LongPress
+                                            )
+                                            onExpandedDragStart()
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            moveBy(amount)
+                                        },
+                                        onDragEnd = { onExpandedDragFinished() },
+                                        onDragCancel = { onExpandedDragFinished() }
+                                    )
+                                },
+                                onClick = { if (!clickSuppressed()) item.onClick() }
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
-
 /**
  * 一颗圆形快捷按钮。
  *

@@ -4,7 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.qingji.app.ui.components.quickActionClampAnchor
-import com.qingji.app.ui.components.quickActionNextCollapsed
+import com.qingji.app.ui.components.quickActionDockSideOnRelease
+import com.qingji.app.ui.components.quickActionNearestEdgeSide
+import com.qingji.app.ui.components.quickActionShouldAutoDock
 import org.junit.Test
 import java.io.File
 
@@ -13,8 +15,9 @@ import java.io.File
  * 逐颗可选、图标同风格；2026-12-21 首页重排第一版默认改三颗
  * （饮水/食物库/拍照，AI 管家是首页主角区入口不重复，设置可加回）、
  * 滚动时变淡停稳恢复、图标放大。
- * 2026-12-25 mulin 真机反馈：收起成加号小球后只能左右移不能上下移，
- * 改为展开列长按、小球直接拖都可上下左右自由移动，且小球不带箭头。
+ * 2026-12-25/26 mulin 真机反馈：手动拖到左/右边缘松手收成贴边竖条
+ * （不是小球/小方块），竖条点按/向内拖出展开、沿边上下拖换高度；
+ * 下滑浏览自动飞向最近边缘收竖条，停稳飞回原位展开，官方动画。
  * 沿用项目惯例做静态源码断言，真机观感由人工验收覆盖。
  */
 class QuickActionColumnTest {
@@ -58,7 +61,7 @@ class QuickActionColumnTest {
 
     @Test
     fun `滚动变淡不消失 图标放大`() {
-        assertTrue(fab.contains("targetValue = if (scrolling) 0.35f else 1f"))
+        assertTrue(fab.contains("if (scrolling && !collapsed && pendingAutoSide == 0) 0.35f else 1f"))
         assertTrue(fab.contains("alpha = columnAlpha"))
         // 常规 56/28、小屏 50/24、首页主角区紧凑 44/22（热区下限）
         assertTrue(fab.contains("compact -> 44.dp"))
@@ -102,9 +105,8 @@ class QuickActionColumnTest {
         assertTrue(diary.contains("trainingScrollState.isScrollInProgress"))
     }
     @Test
-    fun `加号小球与展开列上下左右自由拖动 无箭头`() {
-        // 展开列长按拖、小球直接拖，都是官方二维拖动手势；
-        // 不再用只能横向的 anchoredDraggable/吸边，小球上不画箭头
+    fun `手动拖贴边收竖条 点按拖出展开 上下左右自由拖`() {
+        // 展开列长按拖、竖条直接拖，都是官方二维拖动手势；不带箭头
         assertTrue(fab.contains("detectDragGesturesAfterLongPress"))
         assertTrue(fab.contains("detectDragGestures("))
         assertTrue(fab.contains("Icons.Outlined.Add"))
@@ -112,21 +114,59 @@ class QuickActionColumnTest {
         assertFalse(fab.contains("Orientation.Horizontal"))
         assertFalse(fab.contains("‹"))
         assertFalse(fab.contains("›"))
+        // 收起是贴边竖条：可见 20x108dp、触摸区 36dp，不是小球/方块
+        assertTrue(fab.contains("val tabVisibleWidth = if (compact) 18.dp else 20.dp"))
+        assertTrue(fab.contains("val tabTouchWidth = if (compact) 32.dp else 36.dp"))
+        assertTrue(fab.contains("val tabHeight = if (compact) 88.dp else 108.dp"))
+        assertFalse(fab.contains("CircleShape"))
+        // 松手判定贴边收竖条、点按/向内拖出展开、沿边上下拖
+        assertTrue(fab.contains("quickActionDockSideOnRelease("))
+        assertTrue(fab.contains("dockToEdge(side, auto = false)"))
+        assertTrue(fab.contains("if (!clickSuppressed()) expandAtEdge()"))
+        assertTrue(fab.contains("inwardTotalPx > 24.dp.toPx()"))
         // 位移 x/y 原样累加到右下角锚点，只在屏边夹取
-        assertTrue(fab.contains("baseRight + amount.x"))
-        assertTrue(fab.contains("baseBottom + amount.y"))
-        // 三页都传滚动偏移，下滑收起成小球、上滑唤出
+        assertTrue(fab.contains("currentAnchorRightPx() + amount.x"))
+        assertTrue(fab.contains("currentAnchorBottomPx() + amount.y"))
+        // 三页都传滚动偏移，下滑自动贴边收竖条、停稳飞回展开
         assertTrue(home.contains("scrollOffsetPx = { scrollState.value }"))
         assertTrue(progress.contains("scrollOffsetPx = { scrollState.value }"))
         assertEquals(2, diary.split("scrollOffsetPx = {").size - 1)
     }
 
     @Test
-    fun `收起唤出阈值与锚点夹取`() {
-        assertTrue(quickActionNextCollapsed(collapsed = false, accumulatedDeltaPx = 49f))
-        assertFalse(quickActionNextCollapsed(collapsed = true, accumulatedDeltaPx = -49f))
-        assertFalse(quickActionNextCollapsed(collapsed = false, accumulatedDeltaPx = 48f))
-        assertTrue(quickActionNextCollapsed(collapsed = true, accumulatedDeltaPx = -48f))
+    fun `下滑自动贴边收竖条 停稳飞回 官方动画`() {
+        assertTrue(fab.contains("fun startAutoDock()"))
+        assertTrue(fab.contains("dockToEdge(pendingAutoSide, auto = true)"))
+        assertTrue(fab.contains("delay(700L)"))
+        assertTrue(fab.contains("fun restoreFromAuto()"))
+        // 手动收的竖条不自动展开：停稳恢复只认 autoDocked
+        assertTrue(fab.contains("if (!scrolling && autoDocked)"))
+        // 官方动画：位置 spring、形态 AnimatedContent 缩放淡入，不手搓
+        assertTrue(fab.contains("animateFloatAsState("))
+        assertTrue(fab.contains("spring<Float>("))
+        assertTrue(fab.contains("AnimatedContent("))
+        assertTrue(fab.contains("scaleIn("))
+        assertTrue(fab.contains("fadeIn("))
+    }
+
+    @Test
+    fun `贴边判定与锚点夹取`() {
+        // 下滑累计超 48 才自动贴边
+        assertTrue(quickActionShouldAutoDock(49f))
+        assertFalse(quickActionShouldAutoDock(48f))
+        assertFalse(quickActionShouldAutoDock(-100f))
+        // 自动去最近一侧（容器宽 400、列宽 56）
+        assertEquals(1, quickActionNearestEdgeSide(384f, 56f, 400f))
+        assertEquals(-1, quickActionNearestEdgeSide(72f, 56f, 400f))
+        // 手动拖：贴右缘松手收右、贴左缘收左
+        assertEquals(1, quickActionDockSideOnRelease(300f, 392f, 56f, 400f, 12f, 32f, 24f))
+        assertEquals(-1, quickActionDockSideOnRelease(200f, 64f, 56f, 400f, 12f, 32f, 24f))
+        // 明显朝右拖且结束靠边（间隙 20）也收
+        assertEquals(1, quickActionDockSideOnRelease(200f, 380f, 56f, 400f, 12f, 32f, 24f))
+        // 默认右下位置只上下拖（间隙 16、横向没使劲）不误收
+        assertEquals(0, quickActionDockSideOnRelease(384f, 384f, 56f, 400f, 12f, 32f, 24f))
+        // 拖到中间松手不收
+        assertEquals(0, quickActionDockSideOnRelease(384f, 250f, 56f, 400f, 12f, 32f, 24f))
         assertEquals(60f, quickActionClampAnchor(10f, 60f, 400f), 0f)
         assertEquals(400f, quickActionClampAnchor(999f, 60f, 400f), 0f)
         assertEquals(200f, quickActionClampAnchor(200f, 60f, 400f), 0f)
