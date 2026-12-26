@@ -147,7 +147,10 @@ class HomeMealCardUiTest {
         assertTrue(thumb.contains("modifier = modifier.size(sizeDp.dp)"))
         assertTrue(thumb.contains("modifier = Modifier.size(contentDp.dp)"))
         assertTrue(thumb.contains("StickerOutlineImage") || thumb.contains(".border(foodSquarePhotoBorderDp(sizeDp).dp, Color.White, shape)"))
-        assertTrue(thumb.contains("FoodStandardStickerImage"))
+        // 无实拍走食物 emoji（自绘标准化贴纸 2026-12-26 定删，
+        // 还不如 emoji）；实拍抠图分支保留
+        assertTrue(thumb.contains("FoodIcon.emoji(log.foodName)"))
+        assertFalse(thumb.contains("FoodStandardStickerImage"))
     }
 
     @Test

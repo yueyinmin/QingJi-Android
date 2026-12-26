@@ -614,12 +614,13 @@ fun FoodStickerThumb(
                         )
                 )
             }
-            // 无实拍贴纸：标准化类别贴纸图集（2026-12-26 mulin 批准），
-            // 不再系统 emoji 混排；映射缺失才回 emoji（正常不触发）。
-            else -> com.qingji.app.ui.components.FoodStandardStickerImage(
-                name = log.foodName,
-                modifier = Modifier.size(contentDp.dp),
-                contentDescription = log.displayName(lang)
+            // 无实拍贴纸：食物 emoji 无底占位（自绘标准化贴纸
+            // 2026-12-26 mulin 真机看后定删，还不如 emoji；
+            // 实拍抠图保留为第一优先）。字号占槽位 0.70 与
+            // 贴纸/方图同槽同中心，见上方统一规格。
+            else -> Text(
+                text = FoodIcon.emoji(log.foodName),
+                fontSize = foodEmojiFontDp(sizeDp).sp
             )
         }
     }

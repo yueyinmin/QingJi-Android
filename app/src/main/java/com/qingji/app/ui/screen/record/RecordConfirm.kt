@@ -54,7 +54,6 @@ import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.domain.PortionRules
 import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.PrimaryButton
-import com.qingji.app.ui.components.FoodStandardStickerImage
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.SurfaceInput
@@ -832,9 +831,11 @@ private fun EditableFoodRow(
             modifier = if (enabled) Modifier else Modifier.alpha(0.45f)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // 纸面感贴纸：标准化类别贴纸贴在白纸背卡上、微倾带投影，
+                // 纸面感贴纸：食物 emoji 贴在白纸背卡上、微倾带投影，
                 // 与等待页/详情贴纸同一语言；候选还没生成实拍抠图，
-                // 先用类别贴纸，确认保存后详情换实拍贴纸。
+                // 先用 emoji，确认保存后详情换实拍贴纸。
+                // （自绘标准化贴纸 2026-12-26 mulin 真机看后定删，
+                // 还不如 emoji，恢复 emoji 优先、实拍抠图保留。）
                 Box(
                     modifier = Modifier
                         .size(52.dp)
@@ -844,9 +845,9 @@ private fun EditableFoodRow(
                         .padding(5.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    FoodStandardStickerImage(
-                        name = item.name,
-                        modifier = Modifier.fillMaxSize()
+                    Text(
+                        text = com.qingji.app.domain.FoodIcon.emoji(item.name),
+                        fontSize = 34.sp
                     )
                 }
                 Spacer(Modifier.width(10.dp))
