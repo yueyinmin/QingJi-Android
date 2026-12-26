@@ -2423,7 +2423,7 @@ private val EN: Map<String, String> = mapOf(
     "语音栏填的是文本模型，不能转写，已忽略并按服务商默认转写模型走；" to "The voice field holds a text model that cannot transcribe; it is ignored and the provider default is used; ",
     "也可以清空这一栏，或填转写模型（如 glm-asr-2512）" to "You can also clear this field, or enter a transcription model (e.g. glm-asr-2512)",
     "测试视觉模型（选一张图）" to "Test vision model (pick an image)",
-    "思考型模型（如 GLM）识图较慢，超时建议 90 秒；低于 60 秒按 60 秒生效。文本和视觉模型要分别测试。" to "Thinking models (e.g. GLM) recognize images slowly; 90s timeout recommended, values under 60s act as 60s. Test text and vision models separately.",
+    "思考型模型（如 GLM）识图较慢，超时建议 120 秒；低于 90 秒按 90 秒生效。文本和视觉模型要分别测试。" to "Thinking models (e.g. GLM) recognize images slowly; 120s timeout recommended, values under 90s act as 90s. Test text and vision models separately.",
     "测试文本模型连接" to "Test text model connection",
     "语音模型不支持转写" to "Voice model cannot transcribe",
     "清空语音栏，用默认转写" to "Clear voice field, use default transcription",

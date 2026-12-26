@@ -694,10 +694,10 @@ class OpenAiCompatibleProviderTest {
         val client = OpenAiCompatibleProvider.nonStreamClient(
             OpenAiCompatibleProvider.defaultClient(cfg), cfg
         )
-        // 旧默认 30 秒对思考型模型太短，有效超时下限 60 秒
-        assertEquals(60_000, client.callTimeoutMillis)
+        // 旧默认 30 秒对思考型模型太短，有效超时下限 90 秒
+        assertEquals(90_000, client.callTimeoutMillis)
         assertEquals(10_000, client.connectTimeoutMillis)
-        assertEquals(60_000, client.readTimeoutMillis)
+        assertEquals(90_000, client.readTimeoutMillis)
     }
 
     @Test
@@ -768,6 +768,35 @@ class OpenAiCompatibleProviderTest {
         )
         val body = server.takeRequest().body.readUtf8()
         assertFalse(body.contains("thinking"))
+    }
+
+    @Test
+    fun generate_recognition_usesStreamingAndCollectsContent() = runTest {
+        // 识别走流式收集：reasoning delta 喂连接不断，正文拼回整包，
+        // usage/finish 透传；请求体必须带 stream=true。
+        val sse = """
+            data: {"choices":[{"delta":{"reasoning_content":"想一想"},"finish_reason":null}]}
+
+            data: {"choices":[{"delta":{"content":"{\"items\":[]}"},"finish_reason":null}]}
+
+            data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}
+
+            data: [DONE]
+
+        """.trimIndent()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(sse)
+        )
+        val response = OpenAiCompatibleProvider().generate(
+            simpleRequest().copy(maxTokens = 4096, disableThinking = true)
+        )
+        assertEquals("{\"items\":[]}", response.content)
+        assertEquals("stop", response.finishReason)
+        assertEquals(20, response.usage?.completionTokens)
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertTrue(body.getBoolean("stream"))
     }
 
     @Test

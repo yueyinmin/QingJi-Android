@@ -25,6 +25,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -56,6 +59,14 @@ class OpenAiCompatibleProvider(
         currentCoroutineContext().ensureActive()
         val model = modelFor(request)
         validate(request.config, request.key, model)
+
+        // 识别类（disableThinking）改走流式收集：思考型模型非流式时
+        // 服务端想多久就多久无字节，read/callTimeout 到点直接断报超时；
+        // 流式有 reasoning delta 持续喂连接，读超时按无活动计，
+        // 总时长由 generateViaStream 的上限封顶。聊天不走这里。
+        if (request.disableThinking && request.tools.isEmpty()) {
+            return generateViaStream(request, model)
+        }
 
         // 不支持 response_format 的服务商此前每次识别都先吃一个 400 再整请求
         // 重发（串行两趟）；降级成功后记住该 baseUrl+model，后续直接不带字段。
@@ -99,6 +110,59 @@ class OpenAiCompatibleProvider(
             finishReason = parsed.finishReason,
             actualModel = parsed.actualModel ?: model,
             contentLength = parsed.contentLength
+        )
+    }
+
+    /** 识别流式收集：只拼正文 delta，思考 delta 不进结果也不进日志。 */
+    private suspend fun generateViaStream(request: AiRequest, model: String): AiResponse {
+        val timingStartMs = System.currentTimeMillis()
+        val content = StringBuilder()
+        var usage: TokenUsage? = null
+        var finishReason: String? = null
+        // 总上限：有效超时（钳 90..180）的 2 倍封顶 300 秒。流式有活动
+        // 不该被单次 callTimeout 误杀，但也不能无限挂后台任务。
+        val totalCapMs = (effectiveTimeoutSec(request.config) * 2).coerceAtMost(300) * 1000L
+        try {
+            withTimeout(totalCapMs) {
+                stream(request).collect { event ->
+                    when (event) {
+                        is AiStreamEvent.TextDelta -> content.append(event.text)
+                        is AiStreamEvent.Completed -> {
+                            usage = event.usage
+                            finishReason = event.finishReason
+                        }
+                        is AiStreamEvent.Failed -> throw event.error
+                        else -> Unit
+                    }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            throw AiError.Timeout()
+        }
+        currentCoroutineContext().ensureActive()
+        val text = content.toString()
+        // length 截断时正文可能为空，交回上层翻倍重试，不在这里吞掉。
+        if (text.isBlank() && finishReason != "length") {
+            throw AiError.InvalidResponse("AI 返回内容为空")
+        }
+        AppErrorLog.record(
+            "AI计时/识别流式",
+            "model=" + model + " images=" + request.messages.imageCount() +
+                " totalMs=" + (System.currentTimeMillis() - timingStartMs) +
+                " contentLen=" + text.length +
+                " promptTokens=" + (usage?.promptTokens ?: -1) +
+                " completionTokens=" + (usage?.completionTokens ?: -1) +
+                " finish=" + (finishReason ?: "")
+        )
+        markCapability(request.config, model, request.messages.hasImagePart())
+        return AiResponse(
+            content = text,
+            model = model,
+            usage = usage,
+            finishReason = finishReason,
+            actualModel = model,
+            contentLength = text.length
         )
     }
 
@@ -173,6 +237,21 @@ class OpenAiCompatibleProvider(
 
                     while (!isClosedForSend) {
                         val line = source.readUtf8Line() ?: break
+                        // 个别服务商忽略 stream=true 直接回整包 JSON：
+                        // 按非流式响应解析，不把识别拖进空结果。
+                        if (line.trimStart().startsWith("{") && !line.startsWith("data:")) {
+                            val rest = runCatching { source.readUtf8() }.getOrDefault("")
+                            val parsed = parseResponse(line + rest, requireJson = false)
+                            if (parsed.content.isNotEmpty()) {
+                                if (firstContentMs < 0) {
+                                    firstContentMs = System.currentTimeMillis() - timingStartMs
+                                }
+                                trySend(AiStreamEvent.TextDelta(parsed.content))
+                            }
+                            streamUsage = parsed.usage
+                            streamFinishReason = parsed.finishReason
+                            break
+                        }
                         val payload = line.removePrefix("data:").trim()
                         if (payload.isEmpty() || !line.startsWith("data:")) continue
                         if (payload == "[DONE]") break
@@ -992,9 +1071,10 @@ class OpenAiCompatibleProvider(
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
         fun defaultClient(config: AiConfig): OkHttpClient {
-            // 下限 60 秒：旧默认 30 秒对 GLM 等思考型模型识图太短，
-            // 还没想完就被断开报超时；已存的 30 秒配置也按 60 秒生效。
-            val seconds = config.timeoutSec.coerceIn(60, 120).toLong()
+            // 下限 90 秒：旧默认 30/60 秒对 GLM 等思考型模型识图太短，
+            // 还没想完就被断开报超时（2026-12-26 真机日志）；已存的
+            // 小配置也按 90 秒生效，上限放宽到 180 秒。
+            val seconds = effectiveTimeoutSec(config).toLong()
             return sharedClients.getOrPut(seconds) {
                 OkHttpClient.Builder()
                     // 连接不该等满整个超时：封顶 10 秒，连不上尽快失败走重试/报错。
@@ -1006,10 +1086,14 @@ class OpenAiCompatibleProvider(
             }
         }
 
-        /** 非流式单次调用总时限 = 配置超时（秒，钳 60..120，理由见 defaultClient）。 */
+        /** 有效超时（秒）：下限 90、上限 180，理由见 defaultClient。 */
+        internal fun effectiveTimeoutSec(config: AiConfig): Int =
+            config.timeoutSec.coerceIn(90, 180)
+
+        /** 非流式单次调用总时限 = 有效超时（理由见 defaultClient）。 */
         internal fun nonStreamClient(client: OkHttpClient, config: AiConfig): OkHttpClient =
             client.newBuilder()
-                .callTimeout(config.timeoutSec.coerceIn(60, 120).toLong(), TimeUnit.SECONDS)
+                .callTimeout(effectiveTimeoutSec(config).toLong(), TimeUnit.SECONDS)
                 .build()
     }
 }

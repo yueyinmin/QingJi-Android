@@ -253,7 +253,7 @@ data class AiConfig(
     val visionModel: String = "",        // 图片识别用的模型名
     @androidx.room.ColumnInfo(defaultValue = "") val speechModel: String = "", // 语音转写模型名，空=按服务商默认
     val temperature: Double = 0.2,
-    val timeoutSec: Int = 90,
+    val timeoutSec: Int = 120,
     val dailyLimit: Int = 100,           // 单日调用上限，防止费用失控
     val enabled: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()

@@ -85,8 +85,8 @@ private data class Preset(
     val visionModel: String = "",
     val speechModel: String = "",
     val hint: String = "",
-    /** 按厂商响应速度给的超时（秒）：思考型/网关慢的给 120，其余 90。 */
-    val timeoutSec: Int = 90
+    /** 超时默认 120 秒：思考型模型识图慢，90 秒真机仍超时（2026-12-26）。 */
+    val timeoutSec: Int = 120
 )
 
 private val presets = listOf(
@@ -194,7 +194,7 @@ fun AiConfigScreen(
     var speechModel by remember { mutableStateOf("") }
     var presetHint by remember { mutableStateOf("") }
     var keyInput by remember { mutableStateOf("") }
-    var timeout by remember { mutableStateOf("90") }
+    var timeout by remember { mutableStateOf("120") }
     var dailyLimit by remember { mutableStateOf("100") }
     var enabled by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -219,7 +219,7 @@ fun AiConfigScreen(
         textModel = config?.textModel.orEmpty()
         visionModel = config?.visionModel.orEmpty()
         speechModel = config?.speechModel.orEmpty()
-        timeout = (config?.timeoutSec ?: 90).toString()
+        timeout = (config?.timeoutSec ?: 120).toString()
         dailyLimit = (config?.dailyLimit ?: 100).toString()
         enabled = config?.enabled ?: true
         keyInput = ""
@@ -251,7 +251,7 @@ fun AiConfigScreen(
         visionModel = visionModel.trim(),
         speechModel = speechModel.trim(),
         temperature = editing?.temperature ?: 0.2,
-        timeoutSec = timeout.toIntOrNull()?.coerceIn(5, 120) ?: 90,
+        timeoutSec = timeout.toIntOrNull()?.coerceIn(90, 180) ?: 120,
         dailyLimit = dailyLimit.toIntOrNull()?.coerceIn(1, 10000) ?: 100,
         enabled = enabled,
         updatedAt = System.currentTimeMillis()
@@ -614,7 +614,7 @@ fun AiConfigScreen(
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text(sNow("思考型模型（如 GLM）识图较慢，超时建议 90 秒；低于 60 秒按 60 秒生效。文本和视觉模型要分别测试。"),
+                    Text(sNow("思考型模型（如 GLM）识图较慢，超时建议 120 秒；低于 90 秒按 90 秒生效。文本和视觉模型要分别测试。"),
                         fontSize = 12.sp, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
