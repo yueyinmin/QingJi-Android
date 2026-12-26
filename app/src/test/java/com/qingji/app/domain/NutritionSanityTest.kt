@@ -84,6 +84,21 @@ class NutritionSanityTest {
     }
 
     @Test
+    fun `少油加过水脂肪不被下限抬高且上限分级`() {
+        // 2026-12-26 真机：少油清炒上海青（过水）250g 脂肪 5g，
+        // 单过水才 1.5g。根因熟菜脂肪下限 2g/100g 不分清淡做法硬抬，
+        // 且清炒上限 6g/100g 拦不住。过水档上限 1g/100g。
+        val r = NutritionSanity.sanitize("少油清炒上海青（过水）", 250.0, 75.0, 4.0, 8.0, 5.0)
+        assertTrue(r.corrected)
+        assertTrue("fat=${r.fatG}", r.fatG <= 2.5)
+        // 模型给低脂肪时下限不再抬回 5g
+        val low = NutritionSanity.sanitize("少油清炒上海青", 250.0, 80.0, 5.0, 10.0, 4.0)
+        assertEquals(4.0, low.fatG, 0.001)
+        val blanched = NutritionSanity.sanitize("白灼上海青（过水）", 250.0, 45.0, 4.0, 6.0, 1.5)
+        assertEquals(1.5, blanched.fatG, 0.001)
+    }
+
+    @Test
     fun `炒茄子吸油不误压到清炒蔬菜档`() {
         val r = NutritionSanity.sanitize("炒茄子", 200.0, 260.0, 2.0, 10.0, 22.0)
         assertFalse(r.corrected)

@@ -46,6 +46,10 @@ object NutritionSanity {
         "平菇", "金针菇", "杏鲍菇", "海鲜菇", "木耳"
     )
     private val LIGHT_COOK = listOf("清炒", "凉拌", "白灼", "水煮", "清蒸", "蒜蓉")
+    // 清淡修饰分级：过水/白灼/水煮/无油几乎不带烹调油，少油/清淡只带少量油。
+    // 修饰叠加（如「少油清炒上海青（过水）」）取最清淡一档，不能比单过水还油。
+    private val VERY_LIGHT = listOf("无油", "过水", "白灼", "水煮")
+    private val LIGHT_MOD = listOf("少油", "清淡")
 
     /**
      * @param labelMode 包装标签数值：照抄的数不做密度下限等「纠正」（纯油、蛋白粉
@@ -73,8 +77,19 @@ object NutritionSanity {
         // 含肉菜蛋白不可能是 0：按整菜至少 3g/100g 兜底（冬瓜炒肉丝这类以菜为主也成立）。
         if (hasMeat && p < 3.0 * per100) { p = 3.0 * per100; corrected = true }
         // 炒/炖等熟菜脂肪含烹调油：至少 2g/100g，油炸类至少 4g/100g。
+        // 但清淡做法不套这条下限：2026-12-26 真机「少油清炒上海青（过水）」
+        // 250g 被下限硬抬到脂肪 5g（2g/100g），比单过水的 1.5g 还高，
+        // 修饰叠加反更油。过水/白灼/水煮/无油与纯素清炒不设下限，
+        // 少油含肉菜下限减半。
+        val veryLight = VERY_LIGHT.any { name.contains(it) }
+        val lightMod = LIGHT_MOD.any { name.contains(it) }
+        val isVeg = VEG.any { name.contains(it) }
         val fatFloor = when {
             fried -> 4.0 * per100
+            veryLight -> 0.0
+            lightMod && !hasMeat -> 0.0
+            lightMod -> 1.0 * per100
+            isVeg && !hasMeat && LIGHT_COOK.any { name.contains(it) } -> 0.0
             cooked -> 2.0 * per100
             else -> 0.0
         }
@@ -92,8 +107,15 @@ object NutritionSanity {
         val fatCapPer100 = when {
             highFatOkEarly || fried -> null
             name.contains("魔芋") -> 12.0
-            !hasMeat && VEG.any { name.contains(it) } ->
-                if (LIGHT_COOK.any { name.contains(it) }) 6.0 else 8.0
+            !hasMeat && isVeg -> when {
+                // 清淡修饰脂肪上限分级（每100g）：过水/白灼/水煮/无油约1g，
+                // 少油/清淡约2g，普通清炒/凉拌约4g。旧版清炒一律6g，
+                // 少油+过水 250g 脂肪5g（2g/100g）也拦不住。
+                veryLight -> 1.0
+                lightMod -> 2.0
+                LIGHT_COOK.any { name.contains(it) } -> 4.0
+                else -> 8.0
+            }
             !hasMeat && name.contains("茄子") -> 12.0
             hasMeat && COOKED.any { name.contains(it) } -> 18.0
             COOKED.any { name.contains(it) } -> 15.0
