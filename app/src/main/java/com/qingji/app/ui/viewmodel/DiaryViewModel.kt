@@ -62,7 +62,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     }
 
-    /** v1.5.7 饮食日历（第三 Tab）：当前查看月份与该月全部饮食记录。 */
+    /** v1.5.7 饮食月历（首页点日期进独立页）：当前查看月份与该月全部饮食记录。 */
     private val _foodMonth = MutableStateFlow(java.time.YearMonth.from(AppClock.today()))
     val foodMonth: StateFlow<java.time.YearMonth> = _foodMonth.asStateFlow()
 

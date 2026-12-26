@@ -124,7 +124,7 @@ internal fun foodMonthStats(
 }
 
 /**
- * v1.5.7 饮食日历（日记第三 Tab，照片墙 A 版定版）。
+ * v1.5.7 饮食日历（首页点日期进独立页，照片墙 A 版定版；日记第三 Tab 已删）。
  *
  * 月历圆格：有记录的日子格内放代表贴纸（无贴纸用食物 emoji 占位，
  * 墙和数据对得上），右上绿色角标是日期（几号）；生理期小点沿用共用组件，
@@ -140,7 +140,7 @@ fun FoodCalendarContent(
     onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     /** 重力贴纸堆（第四批）挂这里；null 时不显示。 */
     gravityPile: (@Composable () -> Unit)? = null,
-    /** 掉落重播信号：每次进饮食日历 Tab +1，贴纸从上方重新掉进格子。 */
+    /** 掉落重播信号：每次进饮食月历页 +1，贴纸从上方重新掉进格子。 */
     dropReplayKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -395,7 +395,7 @@ private fun FoodCalendarCell(
     // 贴纸从最上方掉进格子（2026-12-26 mulin 批准竞品链路）：官方 spring
     // 低阻尼带回弹，落格时弹一下；按行列错峰、越靠下掉得越远，
     // 像从日历顶部逐个落下。关页面切换动画时直接落位不掉。
-    // 重播信号：进饮食日历 Tab / 翻月 / 代表贴纸变化都重新掉一次。
+    // 重播信号：进饮食月历页 / 翻月 / 代表贴纸变化都重新掉一次。
     val dropEnabled = LocalAppSettings.current.pageTransition
     val dropProgress = remember(representative?.id, dropReplayKey, date.year, date.monthValue) {
         Animatable(if (dropEnabled) 0f else 1f)
