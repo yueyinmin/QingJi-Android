@@ -75,14 +75,17 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
  * 食物贴纸 → 餐详情大图的共享元素转场（2026-12-26 mulin 批准竞品动画链路：
  * 点贴纸放大进详情、返回缩回原位）。
  *
- * key 按 logId 区分：同一屏每条记录只在一处挂（首页时间轴 / 小票 /
- * 日历当天明细三选一的来源面 + 详情大图），同 logId 绝不在同屏出现两次，
- * 否则 SharedTransitionLayout 同 key 双注册会串图。详情缩略条、月历圆格、
- * 餐卡行不挂，避免与大图/明细行同 key 冲突。
+ * key 按来源面 + logId 区分（2026-12-26 mulin 录屏：进日历时首页贴纸
+ * 飞过去）。旧版只按 logId，首页时间轴与日历当天明细/小票同 key，
+ * 导航转场两页同在组合时共享层把首页贴纸 morph 到日历行——不是进详情
+ * 却飞图。来源面分命名空间后，进日历/小票无同 key 不飞，点贴纸进详情
+ * 时详情按来源面匹配同一 key，放大 morph 与返回缩回照常。
+ * 详情缩略条、月历圆格、餐卡行不挂，避免同 key 冲突。
  * 降级口径与人格头像一致：关页面切换动画或系统关动效时不挂，
  * 只留页面横滑/淡变，不硬切也不强行动。
  */
-fun foodStickerSharedKey(logId: Long): String = "food-sticker-$logId"
+fun foodStickerSharedKey(logId: Long, source: String = "home"): String =
+    "food-sticker-$source-$logId"
 
 /** 贴纸 morph 时长：与头像进 AI 页同为 450ms 减速档（2026-12-26 mulin 真机：
  *  详情点击抽搐、不如头像顺畅，两条链路本应一致）；页面淡变在 Root 对齐此总长。 */
@@ -90,7 +93,7 @@ const val FOOD_STICKER_SHARED_DURATION_MS = 450
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
+fun Modifier.foodStickerSharedElement(logId: Long, source: String = "home"): Modifier {
     val sharedScope = LocalSharedTransitionScope.current
     val visibilityScope = LocalNavAnimatedVisibilityScope.current
     val enabled = LocalPersonaSharedEnabled.current
@@ -103,7 +106,7 @@ fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
         // 放大过程抽搐发糊、与页面淡变串扰重影的来源（官方 resizeMode 口径）。
         // enter/exit 只淡内容不淡 bounds，放大本身由 boundsTransform 驱动。
         this@foodStickerSharedElement.sharedBounds(
-            sharedContentState = rememberSharedContentState(foodStickerSharedKey(logId)),
+            sharedContentState = rememberSharedContentState(foodStickerSharedKey(logId, source)),
             animatedVisibilityScope = visibilityScope,
             enter = fadeIn(tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)),
             exit = fadeOut(tween(140, easing = LinearOutSlowInEasing)),

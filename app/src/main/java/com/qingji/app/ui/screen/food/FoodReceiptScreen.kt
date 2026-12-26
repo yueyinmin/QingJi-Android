@@ -488,7 +488,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                 .clickable { onClick() }
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
+            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -530,7 +530,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     .padding(end = 12.dp)
                     .rotate(-6f)
             ) {
-                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
+                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
             }
             Box(
                 modifier = Modifier
@@ -550,7 +550,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
             // 横幅卡 emoji 也走贴纸共用件（34dp 槽 → 23.8dp 字号，
             // 与旧 24sp 同量级），比例/对齐与贴纸卡一致，不再裸 Text
             // 按默认行高偏位、随字号档位涨。
-            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
+            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = log.displayName(lang),
@@ -587,7 +587,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     .align(Alignment.TopEnd)
                     .padding(end = 10.dp)
             ) {
-                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id))
+                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)

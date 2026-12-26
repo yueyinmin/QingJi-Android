@@ -340,7 +340,7 @@ fun FoodCalendarContent(
                     ) {
                         FoodStickerThumb(
                             log = log, sizeDp = 44,
-                            modifier = Modifier.foodStickerSharedElement(log.id)
+                            modifier = Modifier.foodStickerSharedElement(log.id, source = "calendar")
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {

@@ -110,6 +110,7 @@ fun MealDetailScreen(
     dateIso: String,
     mealType: String,
     initialLogId: Long = -1L,
+    sharedSource: String = "home",
     onBack: () -> Unit,
     onOpenDiary: (Long) -> Unit,
     onOpenAiChat: (java.time.LocalDate, String) -> Unit = { _, _ -> },
@@ -273,7 +274,7 @@ fun MealDetailScreen(
                 }
             }
             if (pileLogs.isNotEmpty()) {
-                MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
+                MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, sharedSource = sharedSource, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
                 Spacer(Modifier.height(Dimens.Gap))
             } else if (initialLogId > 0L) {
                 // 数据还没 bind 完的第一帧先放同 key、同尺寸的贴纸占位承接
@@ -301,7 +302,7 @@ fun MealDetailScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(220.dp)
-                                        .foodStickerSharedElement(initialLogId)
+                                        .foodStickerSharedElement(initialLogId, source = sharedSource)
                                 )
                             }
                         }
@@ -595,6 +596,7 @@ private fun MealStickerHero(
     pileLogs: List<FoodLog>,
     profile: com.qingji.app.data.local.entity.UserProfile?,
     initialLogId: Long = -1L,
+    sharedSource: String = "home",
     onEditLog: (FoodLog) -> Unit = {},
     onDeleteLog: (FoodLog) -> Unit = {},
     onClose: () -> Unit = {}
@@ -625,7 +627,7 @@ private fun MealStickerHero(
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
                 FoodStickerThumb(
                     log = selected, sizeDp = 220, emojiIfNoSticker = true,
-                    modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id)
+                    modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id, source = sharedSource)
                 )
             }
             Spacer(Modifier.height(10.dp))

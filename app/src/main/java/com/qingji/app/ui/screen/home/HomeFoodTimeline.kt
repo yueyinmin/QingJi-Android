@@ -187,7 +187,7 @@ fun HomeFoodTimeline(
                     // 点行进详情：贴纸共享元素放大 morph 到详情大图，返回缩回
                     FoodStickerThumb(
                         log = log, sizeDp = 84,
-                        modifier = Modifier.foodStickerSharedElement(log.id)
+                        modifier = Modifier.foodStickerSharedElement(log.id, source = "home")
                     )
                     Text(
                         text = "${group.totalKcal.roundToInt()}" + s("千卡"),
