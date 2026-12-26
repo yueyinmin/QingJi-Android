@@ -151,6 +151,9 @@ android {
         //   food_log.stickerPath、贴纸进备份、删餐连带删、设置清缓存）。
         versionCode = 157
         versionName = "1.5.7"
+        // 包精简（2026-12-26 审计）：界面只有中英文，库里几十种语言的
+        // 字符串资源不进包；系统语言非中英时回退英文/默认，不影响功能。
+        resConfigs("zh", "en")
     }
 
     signingConfigs {
