@@ -2336,8 +2336,14 @@ class QingJiRepository(
         } catch (e: Exception) {
             emptyList()
         }
-        if (candidates.isEmpty()) return auditNutritionConsistency(renamed)
+        if (candidates.isEmpty()) {
+            val audited = auditNutritionConsistency(renamed)
+            logRecognitionFourStage(result, renamed, emptyList(), audited)
+            return audited
+        }
 
+        // 四段日志第③段：逐条记库命中情况，与 items 同序。
+        val hitDescs = mutableListOf<String>()
         val items = renamed.items.map { item ->
             val grams = NutritionMatch.saneGrams(item.grams)
             // 包装标签数值是照抄+本地折算的确定值，不许被食物库同名条目覆盖。
@@ -2351,6 +2357,9 @@ class QingJiRepository(
                     }
                 )
             if (hit != null) {
+                hitDescs += "命中「${hit.dbName}」score=${hit.score} 每100g " +
+                    "${fmt1(hit.per100g.kcal)}千卡/蛋白${fmt1(hit.per100g.protein)}g" +
+                    "/碳水${fmt1(hit.per100g.carb)}g/脂肪${fmt1(hit.per100g.fat)}g"
                 val per = NutritionMatch.compute(hit.per100g, grams)
                 item.copy(
                     grams = grams,
@@ -2361,6 +2370,11 @@ class QingJiRepository(
                     nutritionSource = "catalog"
                 )
             } else {
+                hitDescs += if (item.nutritionSource.equals("label", true)) {
+                    "标签照抄，未走库匹配"
+                } else {
+                    "未命中库，保留模型估算"
+                }
                 item.copy(
                     grams = grams,
                     kcal = NutritionMatch.saneKcal(item.kcal, grams),
@@ -2372,9 +2386,9 @@ class QingJiRepository(
         // 蛋白/碳水/脂肪就会落成 0（用户吃了个 250 千卡的姜母鸭三大营养素全是 0）。
         // 对这些条目按「精确名（含别名）」回查一次库，命中就用库宏量按克数折算；
         // 查不到 / 库里本身是真实 0（白酒、无糖茶）就保持原样，不编数。
-        val backfilled = items.map { item ->
+        val backfilled = items.mapIndexed { index, item ->
             if (!(item.kcal > 0 && item.proteinG <= 0 && item.carbG <= 0 && item.fatG <= 0)) {
-                return@map item
+                return@mapIndexed item
             }
             val key = NutritionMatch.normalizeName(item.name)
             val hasMacro: (Per100g) -> Boolean =
@@ -2388,6 +2402,9 @@ class QingJiRepository(
             if (exact == null) {
                 item
             } else {
+                hitDescs[index] += "；宏量回填「${exact.first}」每100g " +
+                    "${fmt1(exact.second.kcal)}千卡/蛋白${fmt1(exact.second.protein)}g" +
+                    "/碳水${fmt1(exact.second.carb)}g/脂肪${fmt1(exact.second.fat)}g"
                 val per = NutritionMatch.compute(exact.second, item.grams)
                 item.copy(proteinG = per.protein, carbG = per.carb, fatG = per.fat)
             }
@@ -2409,9 +2426,40 @@ class QingJiRepository(
         if (requestId.isNotBlank()) {
             com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "match")
         }
-        return auditNutritionConsistency(
+        val audited = auditNutritionConsistency(
             renamed.copy(items = guarded, totalKcal = guarded.sumOf { it.kcal })
         )
+        logRecognitionFourStage(result, renamed, hitDescs, audited)
+        return audited
+    }
+
+    private fun fmt1(v: Double): String = String.format(java.util.Locale.US, "%.1f", v)
+
+    /**
+     * 识别落卡四段日志（2026-12-26 上海青 145 vs 说明 75 查无原值后补）：
+     * ①模型原值 ②sanitize 后 ③食物库命中条目与每100g 值 ④最终落卡值，
+     * 逐条一行进可导出日志。只记菜名与数值，不记密钥与用户原文；
+     * 数值对不上时导出日志即可复原是哪一段改的，不再靠截图对账。
+     */
+    private fun logRecognitionFourStage(
+        original: AiRecognitionResult,
+        sanitized: AiRecognitionResult,
+        hitDescs: List<String>,
+        final: AiRecognitionResult
+    ) {
+        fun seg(item: com.qingji.app.data.remote.AiFoodItem?): String =
+            if (item == null) "无" else
+                "${fmt1(item.grams)}克 ${fmt1(item.kcal)}千卡 蛋白${fmt1(item.proteinG)}g " +
+                    "碳水${fmt1(item.carbG)}g 脂肪${fmt1(item.fatG)}g"
+        final.items.forEachIndexed { i, item ->
+            com.qingji.app.util.AppErrorLog.record(
+                "识别落卡四段",
+                "「${item.name}」①模型原值 ${seg(original.items.getOrNull(i))}" +
+                    " ②sanitize后 ${seg(sanitized.items.getOrNull(i))}" +
+                    " ③库匹配 ${hitDescs.getOrNull(i) ?: "无候选库"}" +
+                    " ④最终落卡 ${seg(item)} 来源=${item.nutritionSource}"
+            )
+        }
     }
 
     /**
