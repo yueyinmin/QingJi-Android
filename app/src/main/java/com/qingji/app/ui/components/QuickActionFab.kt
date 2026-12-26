@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
@@ -97,8 +99,14 @@ import kotlinx.coroutines.delay
  * 拖动与收起（2026-12-25/26 mulin 真机反馈后定）：
  * - 展开态长按任意一颗，整列可上下左右自由拖动（官方
  *   detectDragGesturesAfterLongPress，不手搓手势），松手停在原地；
- *   拖到左/右边缘松手，收成贴边竖条（可见宽 20dp、高 108dp，
- *   触摸区向内扩到 36dp 好点按），不再是小球/小方块。
+ *   拖到左/右边缘松手，收成贴边竖条，不再是小球/小方块。
+ *   竖条 2026-12-26 mulin 真机反馈太大了也太厚了、侧滑触发系统
+ *   返回：可见条缩到 12x64dp 并离屏边留 6dp 缝（不齐边贴死），
+ *   触摸区向内扩到 36dp 好点按，并给触摸区登记官方
+ *   Modifier.systemGestureExclusion()——Android 官方给贴边元素
+ *   的解法，把这块矩形从系统返回手势里排除（系统上限竖向
+ *   200dp，本条 64dp 在限内），从竖条上向内滑展开不再被
+ *   系统当返回；点按展开照常（点按本就保证送达）。
  * - 竖条点按或向内拖出恢复展开；沿边缘上下拖可换高度，拖动中
  *   接管后不再被自动逻辑收走。手动收起的竖条停稳不自动展开。
  * - 页面往下滑浏览时整列先飞向最近一侧边缘、再收成贴边竖条；
@@ -164,6 +172,7 @@ internal fun quickActionDockSideOnRelease(
 internal fun quickActionClampAnchor(value: Float, min: Float, max: Float): Float =
     value.coerceIn(min, max.coerceAtLeast(min))
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuickActionColumn(
     onWater: () -> Unit,
@@ -205,11 +214,13 @@ fun QuickActionColumn(
         narrow -> 24.dp
         else -> 28.dp
     }
-    // 收起的贴边竖条：可见宽 20dp、高 108dp；触摸区向内扩到 36dp，
-    // 贴边也好点按/拖出。紧凑排同比例略小。
-    val tabVisibleWidth = if (compact) 18.dp else 20.dp
+    // 收起的贴边竖条：可见宽 12dp、高 64dp（2026-12-26 缩小，
+    // 原 20x108 太大太厚）；触摸区向内扩到 36dp，贴边也好点按/
+    // 拖出；可见条离屏边留 6dp 缝，不齐边贴死。紧凑排同比例略小。
+    val tabVisibleWidth = if (compact) 10.dp else 12.dp
     val tabTouchWidth = if (compact) 32.dp else 36.dp
-    val tabHeight = if (compact) 88.dp else 108.dp
+    val tabHeight = if (compact) 56.dp else 64.dp
+    val tabEdgeGap = 6.dp
     // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
     val settings = com.qingji.app.ui.LocalAppSettings.current
     // 设置 → 首页布局 → 快捷按钮显示：逐颗勾选，只画选中的；
@@ -290,6 +301,7 @@ fun QuickActionColumn(
         val buttonSizePx = with(density) { buttonSize.toPx() }
         val tabTouchWidthPx = with(density) { tabTouchWidth.toPx() }
         val tabHeightPx = with(density) { tabHeight.toPx() }
+        val tabEdgeGapPx = with(density) { tabEdgeGap.toPx() }
         val spacingPx = with(density) { 8.dp.toPx() }
         val columnHeightPx = minOf(
             items.size * buttonSizePx + (items.size - 1).coerceAtLeast(0) * spacingPx,
@@ -303,12 +315,13 @@ fun QuickActionColumn(
             if (anchorRightPx.isNaN()) defaultAnchorRightPx else anchorRightPx
         fun currentAnchorBottomPx(): Float =
             if (anchorBottomPx.isNaN()) defaultAnchorBottomPx else anchorBottomPx
-        // 目标锚点：竖条齐边贴死（左条右缘=触摸宽、右条右缘=容器宽），
-        // 展开列夹在屏内。展示位置用官方 spring 追目标：拖动中 snap
-        // 跟手，松手贴边/点按展开/自动飞入飞出都平滑滑动。
+        // 目标锚点：竖条离边留 6dp 缝（左条触摸区左缘=缝宽、
+        // 右条触摸区右缘=容器宽-缝宽），展开列夹在屏内。展示位置
+        // 用官方 spring 追目标：拖动中 snap 跟手，松手贴边/点按
+        // 展开/自动飞入飞出都平滑滑动。
         val targetAnchorRightPx = when {
-            collapsed && dockedSide < 0 -> tabTouchWidthPx
-            collapsed -> containerWidthPx
+            collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
+            collapsed -> containerWidthPx - tabEdgeGapPx
             else -> quickActionClampAnchor(
                 currentAnchorRightPx(), currentWidthPx + marginPx, containerWidthPx - marginPx
             )
@@ -336,7 +349,11 @@ fun QuickActionColumn(
             autoDocked = auto
             pendingAutoSide = 0
             if (!auto) { preAutoRightPx = Float.NaN; preAutoBottomPx = Float.NaN }
-            anchorRightPx = if (side < 0) tabTouchWidthPx else containerWidthPx
+            anchorRightPx = if (side < 0) {
+                tabTouchWidthPx + tabEdgeGapPx
+            } else {
+                containerWidthPx - tabEdgeGapPx
+            }
             anchorBottomPx = quickActionClampAnchor(
                 centerBottomPx + tabHeightPx / 2f,
                 tabHeightPx + marginPx, containerHeightPx - marginPx
@@ -515,22 +532,17 @@ fun QuickActionColumn(
                 label = "quickActionCollapse"
             ) { isCollapsed ->
                 if (isCollapsed) {
-                    // 贴边竖条：可见条齐边，触摸区向内扩；点按展开，
-                    // 向内拖出展开，沿边缘上下拖换高度。
-                    val tabShape = if (dockedSide < 0) {
-                        RoundedCornerShape(
-                            topStart = 0.dp, bottomStart = 0.dp,
-                            topEnd = 12.dp, bottomEnd = 12.dp
-                        )
-                    } else {
-                        RoundedCornerShape(
-                            topStart = 12.dp, bottomStart = 12.dp,
-                            topEnd = 0.dp, bottomEnd = 0.dp
-                        )
-                    }
+                    // 贴边竖条：可见条离边 6dp、触摸区向内扩；点按
+                    // 展开，向内拖出展开，沿边缘上下拖换高度。四角
+                    // 全圆角细条，不再是齐边厚板。
+                    val tabShape = RoundedCornerShape(6.dp)
                     Box(
                         modifier = Modifier
                             .size(width = tabTouchWidth, height = tabHeight)
+                            // 官方解法：把竖条触摸区从系统返回手势
+                            // 里排除，从条上向内滑不再触发系统返回
+                            // （竖向 64dp 在系统 200dp 上限内）。
+                            .systemGestureExclusion()
                             .pointerInput(containerWidthPx, containerHeightPx, dockedSide, items.size) {
                                 var inwardTotalPx = 0f
                                 var expandedByDrag = false
@@ -561,7 +573,7 @@ fun QuickActionColumn(
                                                 tabHeightPx + marginPx,
                                                 containerHeightPx - marginPx
                                             )
-                                            if (inwardTotalPx > 24.dp.toPx()) {
+                                            if (inwardTotalPx > 16.dp.toPx()) {
                                                 expandedByDrag = true
                                                 suppressClickUntilMs =
                                                     System.currentTimeMillis() + 400L
@@ -597,7 +609,7 @@ fun QuickActionColumn(
                             modifier = Modifier
                                 .width(tabVisibleWidth)
                                 .height(tabHeight)
-                                .shadow(elevation = 6.dp, shape = tabShape)
+                                .shadow(elevation = 3.dp, shape = tabShape)
                                 .clip(tabShape)
                                 .background(SurfaceFloating)
                                 .border(1.dp, OutlineVariantColor, tabShape),
@@ -607,7 +619,7 @@ fun QuickActionColumn(
                                 imageVector = Icons.Outlined.Add,
                                 contentDescription = com.qingji.app.ui.i18n.s("展开快捷按钮"),
                                 tint = MultiColor.QuickCamera,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                         }
                     }

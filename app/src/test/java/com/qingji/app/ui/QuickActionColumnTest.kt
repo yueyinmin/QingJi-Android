@@ -114,16 +114,23 @@ class QuickActionColumnTest {
         assertFalse(fab.contains("Orientation.Horizontal"))
         assertFalse(fab.contains("‹"))
         assertFalse(fab.contains("›"))
-        // 收起是贴边竖条：可见 20x108dp、触摸区 36dp，不是小球/方块
-        assertTrue(fab.contains("val tabVisibleWidth = if (compact) 18.dp else 20.dp"))
+        // 收起是贴边竖条：可见 12x64dp、触摸区 36dp，不是小球/方块；
+        // 2026-12-26 mulin 反馈太大太厚、侧滑触发系统返回：缩细缩短、
+        // 离边留 6dp 缝，触摸区登记官方 systemGestureExclusion
+        // 排除系统返回手势（竖向在系统 200dp 上限内）
+        assertTrue(fab.contains("val tabVisibleWidth = if (compact) 10.dp else 12.dp"))
         assertTrue(fab.contains("val tabTouchWidth = if (compact) 32.dp else 36.dp"))
-        assertTrue(fab.contains("val tabHeight = if (compact) 88.dp else 108.dp"))
+        assertTrue(fab.contains("val tabHeight = if (compact) 56.dp else 64.dp"))
+        assertTrue(fab.contains("val tabEdgeGap = 6.dp"))
+        assertTrue(fab.contains(".systemGestureExclusion()"))
+        assertTrue(fab.contains("containerWidthPx - tabEdgeGapPx"))
+        assertTrue(fab.contains("tabTouchWidthPx + tabEdgeGapPx"))
         assertFalse(fab.contains("CircleShape"))
         // 松手判定贴边收竖条、点按/向内拖出展开、沿边上下拖
         assertTrue(fab.contains("quickActionDockSideOnRelease("))
         assertTrue(fab.contains("dockToEdge(side, auto = false)"))
         assertTrue(fab.contains("if (!clickSuppressed()) expandAtEdge()"))
-        assertTrue(fab.contains("inwardTotalPx > 24.dp.toPx()"))
+        assertTrue(fab.contains("inwardTotalPx > 16.dp.toPx()"))
         // 位移 x/y 原样累加到右下角锚点，只在屏边夹取
         assertTrue(fab.contains("currentAnchorRightPx() + amount.x"))
         assertTrue(fab.contains("currentAnchorBottomPx() + amount.y"))
