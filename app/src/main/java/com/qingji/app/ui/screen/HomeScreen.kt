@@ -71,7 +71,7 @@ import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfaceTranslucent
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -414,10 +414,13 @@ fun HomeScreen(
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("回到今天"),
-                        // 右上胶囊压在壁纸上、不是浮在滚动内容上的功能层，
-                        // 不走 SurfaceFloating 的 88%~92% 近实心底；用浅色容器
-                        // 半透明口径（默认约 55%），与饮食日历全局透明度一致。
-                        backgroundColor = QingJiGreenLight,
+                        // 与居中人格胶囊同高（44dp）同中性材质：此前 32dp
+                        // 小胶囊 + 主题浅色底蓝底蓝字，与人格白胶囊并排
+                        // 明显不是一套（2026-12-27 mulin）。半透明保留，
+                        // 底改中性半透白，文字仍主题深色。
+                        modifier = Modifier.height(44.dp),
+                        fontSize = 13.sp,
+                        backgroundColor = SurfaceTranslucent,
                         onClick = { vm.backToToday() }
                     )
                 }
@@ -429,9 +432,10 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
-                        text = s("✦ 复盘今日"),
-                        fontSize = 11.sp,
-                        backgroundColor = QingJiGreenLight,
+                        text = s("复盘今日"),
+                        modifier = Modifier.height(44.dp),
+                        fontSize = 13.sp,
+                        backgroundColor = SurfaceTranslucent,
                         onClick = { onOpenDailyReview(state.date) }
                     )
                 }

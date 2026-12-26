@@ -117,11 +117,15 @@ class ExerciseEntryRoutingTest {
         assertFalse("进展页不应再有复盘今日入口", progress.contains("Text(\"复盘今日\""))
         assertTrue("进展页应有复盘本周入口", progress.contains("Text(s(\"复盘本周\")"))
         assertTrue("复盘今日应传所选日期", home.contains("onOpenDailyReview(state.date)"))
-        // 右上胶囊（复盘今日/回到今天）压壁纸不用功能层近实心底，
-        // 两态都走半透明浅色容器，与全局透明度口径一致。
+        // 右上胶囊（复盘今日/回到今天）与居中人格胶囊同高同中性
+        // 半透明材质，不用主题浅色底（蓝底蓝字发糊，2026-12-27 mulin）。
         assertTrue(
-            "首页右上胶囊应半透明",
-            home.split("backgroundColor = QingJiGreenLight").size - 1 >= 2
+            "首页右上胶囊应中性半透明",
+            home.split("backgroundColor = SurfaceTranslucent").size - 1 >= 2
+        )
+        assertTrue(
+            "首页右上胶囊应与人格胶囊同高",
+            home.split("Modifier.height(44.dp)").size - 1 >= 2
         )
     }
 

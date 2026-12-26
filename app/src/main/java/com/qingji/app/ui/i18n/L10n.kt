@@ -734,7 +734,7 @@ private val EN: Map<String, String> = mapOf(
     "删除失败，记录已保留" to "Delete failed; record kept",
     "工具" to "Tools",
     "今天已经达标，保持就行" to "Goal reached today. Keep it up",
-    "✦ 复盘今日" to "✦ Review today",
+    "复盘今日" to "Review today",
     "✦ 复盘当日" to "✦ Review this day",
     "查看明细" to "Details",
     "未命名食物" to "Unnamed food",

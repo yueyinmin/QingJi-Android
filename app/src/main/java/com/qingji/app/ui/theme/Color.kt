@@ -321,6 +321,15 @@ val functionalAlpha: Float
         if (QingJiThemeState.darkMode) 0.92f else 0.88f
     )
 
+/**
+ * 中性半透明胶囊底：与浅色容器同一透明度口径（默认约 55%），但取
+ * 中性 surface 而非主题浅色。压在壁纸上的小胶囊（首页右上复盘/回到
+ * 今天）用主题浅色底会蓝底蓝字发糊、与居中人格白胶囊不是一套；
+ * 中性半透白保留透明度，文字仍用主题深色。
+ */
+val SurfaceTranslucent: Color
+    get() = palette.surface.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))
+
 /** 底部导航背景：功能层，下限见 functionalAlpha。 */
 val SurfaceNavigation: Color
     get() = palette.surfaceNavigation.copy(alpha = functionalAlpha)
