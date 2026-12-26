@@ -2392,11 +2392,25 @@ class QingJiRepository(
                 item.copy(proteinG = per.protein, carbG = per.carb, fatG = per.fat)
             }
         }
+        // 护栏复查（2026-12-26 GPT 审查）：sanitize 在匹配之前跑，食物库命中
+        // 会整份覆盖数值，坏条目能把已校正的估算二次覆盖回虚高。最终落卡
+        // 数值再过一遍 NutritionSanity（标签照抄除外），与质量筛选双保险。
+        val guarded = backfilled.map { item ->
+            if (item.nutritionSource.equals("label", true)) return@map item
+            val fixed = com.qingji.app.domain.NutritionSanity.sanitize(
+                item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG
+            )
+            if (fixed.corrected) item.copy(
+                kcal = fixed.kcal, proteinG = fixed.proteinG,
+                carbG = fixed.carbG, fatG = fixed.fatG,
+                confidence = minOf(item.confidence, 0.6)
+            ) else item
+        }
         if (requestId.isNotBlank()) {
             com.qingji.app.data.remote.RecognitionPerf.stage(requestId, "match")
         }
         return auditNutritionConsistency(
-            renamed.copy(items = backfilled, totalKcal = backfilled.sumOf { it.kcal })
+            renamed.copy(items = guarded, totalKcal = guarded.sumOf { it.kcal })
         )
     }
 

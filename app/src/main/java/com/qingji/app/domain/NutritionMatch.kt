@@ -153,6 +153,37 @@ object NutritionMatch {
     }
 
     /**
+     * 食物库质量筛选（2026-12-26 GPT 审查接续）：名字再像，数值本身不可能的
+     * 条目也不许胜出。此前只有降权惩罚，唯一候选时分数仍过线，坏条目
+     * （Omni 清炒上海青脂肪 13g/100g）会二次覆盖已校正的 AI 估算。
+     * 纯素清炒/凉拌/白灼类脂肪 >12g 或热量 >180 千卡/100g 判异常条目；
+     * 宏量合计 >105g、脂肪 >45g（真高脂食材除外）判物理不可能。
+     */
+    fun plausibleCandidate(dbName: String, per: Per100g): Boolean {
+        if (!per.kcal.isFinite() || !per.protein.isFinite() ||
+            !per.carb.isFinite() || !per.fat.isFinite()
+        ) return false
+        if (per.kcal < 0 || per.protein < 0 || per.carb < 0 || per.fat < 0) return false
+        if (per.protein + per.carb + per.fat > 105.0) return false
+        val b = coreName(dbName)
+        val highFatOk = listOf(
+            "油", "黄油", "奶油", "坚果", "花生", "核桃", "杏仁", "腰果", "芝麻",
+            "椰子", "奶酪", "芝士", "培根", "肥肉", "五花", "牛油果", "巧克力", "酥"
+        ).any { b.contains(it) }
+        if (!highFatOk && (per.fat > 45.0 || per.kcal > 700.0)) return false
+        val pureVegCooking = listOf("清炒", "凉拌", "白灼", "蒜蓉", "清蒸", "少油")
+            .any { b.contains(it) }
+        val hasProteinFood = listOf(
+            "肉", "鸡", "鸭", "鱼", "虾", "蛋", "豆腐", "豆干", "香干",
+            "火腿", "肠", "猪", "牛", "羊", "鹌鹑", "豆泡", "素鸡", "腐竹"
+        ).any { b.contains(it) }
+        if (pureVegCooking && !hasProteinFood && (per.fat > 12.0 || per.kcal > 180.0)) {
+            return false
+        }
+        return true
+    }
+
+    /**
      * 从本地食物库里挑最像的一条。
      * @param threshold 低于这个分就当没匹配上，避免「西红柿」匹配到「西瓜」。
      */
@@ -163,6 +194,7 @@ object NutritionMatch {
     ): NutritionHit? {
         var bestHit: NutritionHit? = null
         for ((name, per) in candidates) {
+            if (!plausibleCandidate(name, per)) continue
             val s = formAdjustedScore(aiName, name, per)
             if (s >= threshold) {
                 val current = bestHit
@@ -188,7 +220,8 @@ object NutritionMatch {
         threshold: Int = DEFAULT_MIN_SCORE
     ): NutritionHit? {
         val queryState = FoodState.of(aiName)
-        val scored = candidates.map { (name, per, state) ->
+        val scored = candidates.filter { (name, per, _) -> plausibleCandidate(name, per) }
+            .map { (name, per, state) ->
             var adjusted = formAdjustedScore(aiName, name, per)
             when {
                 queryState == FoodState.DRY || queryState == FoodState.RAW -> {

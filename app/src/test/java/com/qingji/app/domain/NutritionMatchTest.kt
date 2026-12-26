@@ -137,6 +137,25 @@ class NutritionMatchTest {
     }
 
     @Test
+    fun 纯素清炒坏条目唯一候选也不胜出() {
+        // 2026-12-26 上海青：坏条目脂肪13g/100g 曾靠同名精确匹配二次覆盖
+        val bad = listOf("清炒上海青" to Per100g(165.0, 3.5, 9.0, 13.0))
+        assertNull(NutritionMatch.pick("清炒上海青", bad))
+        assertNull(
+            NutritionMatch.pickStateAware(
+                "少油清炒上海青",
+                listOf(Triple("清炒上海青", Per100g(165.0, 3.5, 9.0, 13.0), FoodState.COOKED))
+            )
+        )
+        // 正常条目照常命中
+        val good = listOf("清炒上海青" to Per100g(58.0, 2.2, 5.0, 3.5))
+        assertEquals(58.0, NutritionMatch.pick("清炒上海青", good)!!.per100g.kcal, 0.01)
+        // 含肉清炒不受纯素筛选误伤
+        val meat = listOf("清炒肉片" to Per100g(210.0, 18.0, 4.0, 14.0))
+        assertEquals(210.0, NutritionMatch.pick("清炒肉片", meat)!!.per100g.kcal, 0.01)
+    }
+
+    @Test
     fun 每百克热量超过九百会被压回来() {
         // 100 克食物给 2000 千卡，明显算飞了（纯油才 900）
         assertEquals(900.0, NutritionMatch.saneKcal(2000.0, 100.0), 0.01)
