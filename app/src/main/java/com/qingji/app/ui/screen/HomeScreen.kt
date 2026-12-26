@@ -214,6 +214,13 @@ fun HomeScreen(
             )
         }
     }
+    // 二段下拉同步 Health Connect（2026-12-26 mulin）：第一段下拉显 AI 头像，
+    // 头像层展开后再下拉一段松手同步；不再放右上显眼按钮（不是人人需要），
+    // 设置→首页布局可关（沿用 showWatchSyncButton 开关位）。
+    var healthPullPx by remember { mutableStateOf(0f) }
+    val healthPullThresholdPx = with(density) { 72.dp.toPx() }
+    val watchSyncing by vm.watchSyncing.collectAsState()
+    val watchMsg by vm.watchSyncMessage.collectAsState()
     fun dragPersona(deltaPx: Float) {
         personaScope.launch {
             personaFraction.snapTo(
@@ -224,9 +231,13 @@ fun HomeScreen(
         }
     }
     // 列表到顶后继续下拉喂给人格层；展开后上滑先收层再滚列表。
-    val personaNestedScroll = remember(scrollState, personaLayerPx) {
+    val personaNestedScroll = remember(scrollState, personaLayerPx, settings.showWatchSyncButton) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (healthPullPx > 0f && available.y < 0f) {
+                    healthPullPx = (healthPullPx + available.y).coerceAtLeast(0f)
+                    return Offset(0f, available.y)
+                }
                 if (personaFraction.value > 0f && available.y < 0f) {
                     // 上滑先收人格层，收完下一帧位移再滚列表
                     dragPersona(available.y)
@@ -241,9 +252,22 @@ fun HomeScreen(
                     dragPersona(available.y)
                     return Offset(0f, available.y)
                 }
+                if (scrollState.value == 0 && available.y > 0f &&
+                    personaFraction.value >= 0.99f && settings.showWatchSyncButton
+                ) {
+                    // 头像已展开，再下拉累积二段进度，松手过阈值同步
+                    healthPullPx = (healthPullPx + available.y * 0.72f)
+                        .coerceAtMost(healthPullThresholdPx * 1.6f)
+                    return Offset(0f, available.y)
+                }
                 return Offset.Zero
             }
             override suspend fun onPreFling(available: Velocity): Velocity {
+                if (healthPullPx > 0f) {
+                    if (healthPullPx >= healthPullThresholdPx) vm.syncWatchNow()
+                    healthPullPx = 0f
+                    return available
+                }
                 if (personaFraction.value in 0.01f..0.99f) {
                     settlePersona(
                         com.qingji.app.ui.screen.home.personaPullSettleExpanded(
@@ -442,6 +466,31 @@ fun HomeScreen(
             }
         }
 
+        // 二段下拉同步提示：只在头像层展开时出现，不占平时首页
+        if (personaFraction.value > 0.9f && settings.showWatchSyncButton &&
+            (healthPullPx > 0f || watchSyncing || watchMsg.isNotBlank())
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when {
+                        watchSyncing -> s("同步中…")
+                        healthPullPx >= healthPullThresholdPx -> s("松开同步 Health Connect")
+                        healthPullPx > 0f -> s("继续下拉同步 Health Connect")
+                        else -> watchMsg
+                    },
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SurfaceVariant)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
+        }
+
         Spacer(Modifier.height(6.dp))
 
         // ---------- 一周日期条（可点，原形态不改、不居中收窄） ----------
@@ -589,32 +638,6 @@ fun HomeScreen(
                     .align(Alignment.TopStart)
                     .padding(top = 6.dp, start = 16.dp)
             )
-        }
-
-        // ---------- 手表同步显眼入口（设置→首页布局可关） ----------
-        if (settings.showWatchSyncButton) {
-            val watchSyncing by vm.watchSyncing.collectAsState()
-            val watchMsg by vm.watchSyncMessage.collectAsState()
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 16.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = if (watchSyncing) s("同步中…") else "⌚ " + s("同步手表数据"),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                        .background(QingJiGreen)
-                        .clickable { vm.syncWatchNow() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
-                if (watchMsg.isNotBlank()) {
-                    Text(watchMsg, fontSize = 11.sp, color = TextSecondary,
-                        modifier = Modifier.padding(top = 4.dp))
-                }
-            }
         }
 
         // ---------- 右侧悬浮快捷按钮（M2 第 4 条，可在设置里关掉） ----------

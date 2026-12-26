@@ -629,7 +629,7 @@ fun SettingsScreen(
                     ToggleItem(s("AI 分析按钮"), "", settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
                     ToggleItem(s("饮水卡"), "", settings.showWaterCard) { vm.setShowWaterCard(it) },
                     ToggleItem(s("悬浮快捷按钮"), "", settings.showQuickButtons) { vm.setShowQuickButtons(it) },
-                    ToggleItem(s("手表同步按钮"), s("首页显眼同步入口"), settings.showWatchSyncButton) { vm.setShowWatchSyncButton(it) },
+                    ToggleItem(s("下拉同步 Health Connect"), s("头像层展开后再下拉同步"), settings.showWatchSyncButton) { vm.setShowWatchSyncButton(it) },
                     ToggleItem(s("本周小结"), s("进展页近 7 天一句话小结"), settings.showWeeklySummary) { vm.setShowWeeklySummary(it) },
                     ToggleItem(s("每餐营养素比例"), s("餐次卡底部比例条"), settings.showMealMacro) { vm.setShowMealMacro(it) }
                 ),
