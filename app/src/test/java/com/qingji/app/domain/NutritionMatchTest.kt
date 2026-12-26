@@ -84,6 +84,30 @@ class NutritionMatchTest {
     }
 
     @Test
+    fun 纯素菜同名重复时脂肪虚高条目不胜出() {
+        // 2026-12-26 蔬菜审计：清炒菠菜有两条，正常 55 千卡/脂肪 3g 与
+        // Omni 样本 459 千卡/脂肪 42.6g；同名同分时虚高条目不能靠顺序胜出，
+        // 候选顺序故意把虚高条目放前面。
+        val vegCandidates = listOf(
+            "清炒菠菜" to Per100g(458.9, 9.9, 10.4, 42.6),
+            "清炒菠菜" to Per100g(55.0, 2.8, 4.0, 3.0),
+            "菠菜（生）" to Per100g(28.0, 2.6, 4.5, 0.3)
+        )
+        val hit = NutritionMatch.pick("清炒菠菜", vegCandidates)
+        assertNotNull(hit)
+        assertEquals(55.0, hit!!.per100g.kcal, 0.01)
+        // 泛称菠菜经别名候选命中熟菜，不落生条目
+        val generic = NutritionMatch.pick(
+            "菠菜",
+            listOf(
+                "菠菜（生）" to Per100g(28.0, 2.6, 4.5, 0.3),
+                "菠菜" to Per100g(55.0, 2.8, 4.0, 3.0)
+            )
+        )
+        assertEquals(55.0, generic!!.per100g.kcal, 0.01)
+    }
+
+    @Test
     fun 库里没有就返回空() {
         assertNull(NutritionMatch.pick("佛跳墙", candidates))
     }

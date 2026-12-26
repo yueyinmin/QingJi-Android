@@ -118,8 +118,24 @@ object NutritionMatch {
      * 包含分更高抢走泛称。2026-12-26 玉米 236g 仅 93 千卡根因即「玉米」
      * 被麦当劳「玉米杯（大份）」39.6 千卡/100g 抢走，而非水煮玉米 112。
      */
-    private fun formAdjustedScore(aiName: String, dbName: String): Int {
-        val base = score(aiName, dbName)
+    private fun formAdjustedScore(aiName: String, dbName: String, per: Per100g? = null): Int {
+        var base = score(aiName, dbName)
+        // 蔬菜合理性惩罚（2026-12-26 审计）：纯素做法（清炒/凉拌/白灼/蒜蓉）
+        // 且菜名无肉蛋豆制品时，脂肪密度超过 12g/100g 的条目多为样本组成
+        // 混入大量油/肉的异常值（如 Omni 清炒菠菜 42.6g/100g、459 千卡），
+        // 同名重复时不能靠候选顺序胜过正常条目（清炒菠菜 55 千卡/脂肪 3g）。
+        if (per != null) {
+            val b0 = coreName(dbName)
+            val pureVegCooking = listOf("清炒", "凉拌", "白灼", "蒜蓉", "清蒸")
+                .any { b0.startsWith(it) }
+            val hasProteinFood = listOf(
+                "肉", "鸡", "鸭", "鱼", "虾", "蛋", "豆腐", "豆干", "香干",
+                "火腿", "肠", "猪", "牛", "羊", "鹌鹑", "豆泡", "素鸡", "腐竹"
+            ).any { b0.contains(it) }
+            if (pureVegCooking && !hasProteinFood && per.fat > 12.0) {
+                base -= ((per.fat - 12.0).toInt()).coerceIn(8, 40)
+            }
+        }
         if (base >= 100) return base
         val a = coreName(aiName)
         val b = coreName(dbName)
@@ -147,7 +163,7 @@ object NutritionMatch {
     ): NutritionHit? {
         var bestHit: NutritionHit? = null
         for ((name, per) in candidates) {
-            val s = formAdjustedScore(aiName, name)
+            val s = formAdjustedScore(aiName, name, per)
             if (s >= threshold) {
                 val current = bestHit
                 if (current == null || s > current.score) {
@@ -173,7 +189,7 @@ object NutritionMatch {
     ): NutritionHit? {
         val queryState = FoodState.of(aiName)
         val scored = candidates.map { (name, per, state) ->
-            var adjusted = formAdjustedScore(aiName, name)
+            var adjusted = formAdjustedScore(aiName, name, per)
             when {
                 queryState == FoodState.DRY || queryState == FoodState.RAW -> {
                     if (state == queryState) adjusted += 8
