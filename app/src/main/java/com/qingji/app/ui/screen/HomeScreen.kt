@@ -413,6 +413,10 @@ fun HomeScreen(
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("回到今天"),
+                        // 右上胶囊压在壁纸上、不是浮在滚动内容上的功能层，
+                        // 不走 SurfaceFloating 的 88%~92% 近实心底；用浅色容器
+                        // 半透明口径（默认约 55%），与饮食日历全局透明度一致。
+                        backgroundColor = QingJiGreenLight,
                         onClick = { vm.backToToday() }
                     )
                 }
@@ -426,6 +430,7 @@ fun HomeScreen(
                     com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("✦ 复盘今日"),
                         fontSize = 11.sp,
+                        backgroundColor = QingJiGreenLight,
                         onClick = { onOpenDailyReview(state.date) }
                     )
                 }
