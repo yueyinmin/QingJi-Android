@@ -372,7 +372,7 @@ fun FoodCalendarContent(
                 }
             }
         }
-        Spacer(Modifier.height(116.dp))
+        Spacer(Modifier.height(Dimens.BottomSafeSpace))
     }
 }
 

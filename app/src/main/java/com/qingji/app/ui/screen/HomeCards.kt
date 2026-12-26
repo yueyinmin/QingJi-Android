@@ -264,6 +264,9 @@ internal fun TodaySummaryCard(
         // 进度位置现在由特效自身的末端光核表达，barHeight 加大到 10dp 让差异真正可见。
         com.qingji.app.ui.components.StyledProgressBar(
             progress = animatedProgress,
+            // 超标语义色与主数字一致：剩余为负时条变红，不再红字配绿条
+            // （2026-12-26 真机截图 -2560 千卡仍是满格绿条）。
+            color = if (remainingKcal < 0) DangerRed else QingJiGreen,
             style = progressBarStyle,
             barHeight = 10.dp,
             // progressAnimation 仍只管补间（外层 animatedProgress），语义不扩大
@@ -560,7 +563,8 @@ internal fun NutrientColumn(
         // QJ-PROGRESS-V2：营养素条接入同一套七种特效，颜色仍用本列标注色（浅→深渐变由特效色派生）
         com.qingji.app.ui.components.StyledProgressBar(
             progress = fraction,
-            color = dotColor,
+            // 超目标整列同口径：数字/小字已标红，条也变红，不留原色满格
+            color = if (overGoal) DangerRed else dotColor,
             barHeight = 6.dp,
             style = progressBarStyle,
             animationEnabled = animationEnabled

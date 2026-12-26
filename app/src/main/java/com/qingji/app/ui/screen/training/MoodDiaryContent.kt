@@ -403,7 +403,7 @@ fun MoodDiaryContent(
             // v9：悬浮底栏会盖住页尾内容，滚动尾部让出 Dock 高度
             // TASK-05：统一从 LocalAppSettings 取，不再单独订阅 SettingsStore。
             val settings = com.qingji.app.ui.LocalAppSettings.current
-            Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else Dimens.FabSpace))
+            Spacer(Modifier.height(if (settings.floatingBottomBar) Dimens.BottomSafeSpace else Dimens.FabSpace))
         }
     }
 

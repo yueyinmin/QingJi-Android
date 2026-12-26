@@ -289,7 +289,7 @@ fun MealDetailScreen(
             }
 
             // ---------- 汇总 ----------
-            MealSummaryCard(state, profile, showTotal = pileLogs.isEmpty())
+            MealSummaryCard(pileLogs, profile, showTotal = pileLogs.isEmpty())
 
             Spacer(Modifier.height(Dimens.Gap))
 
@@ -343,14 +343,14 @@ fun MealDetailScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = (state.logs.size).toString() + s(" 道菜"),
+                        text = (pileLogs.size).toString() + s(" 道菜"),
                         fontSize = TextSizes.Caption,
                         color = TextSecondary
                     )
                 }
                 Spacer(Modifier.height(10.dp))
 
-                if (state.logs.isEmpty()) {
+                if (pileLogs.isEmpty()) {
                     Text(
                         text = s("这一餐还没有记录。回首页点「+ 记一笔」，或者用上方的重新识别。"),
                         fontSize = 13.sp,
@@ -358,8 +358,8 @@ fun MealDetailScreen(
                     )
                 } else {
                     // 同首页餐卡：逐条成卡（2026-12-22 改回原来），逐道修改/左滑删照常。
-                    val firstLogId = state.logs.first().id
-                    state.logs.forEach { log ->
+                    val firstLogId = pileLogs.first().id
+                    pileLogs.forEach { log ->
                         if (log.id != firstLogId) {
                             Spacer(Modifier.height(8.dp))
                         }
@@ -386,7 +386,7 @@ fun MealDetailScreen(
                             )
                         }
                         } // key(log.id)
-                        } // state.logs.forEach
+                        } // pileLogs.forEach
                 }
             }
 
@@ -820,7 +820,9 @@ internal fun mealDetailThumbGroups(
 /** 顶部汇总：总热量 + 三大营养素（AI 专项后统一为这四项）。 */
 @Composable
 private fun MealSummaryCard(
-    state: com.qingji.app.ui.viewmodel.MealDetailState,
+    // 只收本餐（同日期+同餐次过滤后的 pileLogs）：state 在 bind 前可能是
+    // 上一餐旧结果，汇总/计数拿它算会串餐（2026-12-26 A 修复同口径）。
+    logs: List<FoodLog>,
     profile: com.qingji.app.data.local.entity.UserProfile?,
     showTotal: Boolean = true
 ) {
@@ -834,7 +836,7 @@ private fun MealSummaryCard(
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = "${state.kcal.toInt()}",
+                text = "${logs.sumOf { it.kcal }.toInt()}",
                 fontSize = TextSizes.HugeNumber,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -848,7 +850,7 @@ private fun MealSummaryCard(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = (state.logs.size).toString() + s(" 样食物"),
+                text = (logs.size).toString() + s(" 样食物"),
                 fontSize = TextSizes.Caption,
                 color = TextSecondary,
                 modifier = Modifier.padding(bottom = 6.dp)
@@ -859,7 +861,9 @@ private fun MealSummaryCard(
         }
 
         // V4.0：统一为三列「本餐摄入」，不显示每日目标，语义与首页区分。
-        com.qingji.app.ui.components.MealMacroSummary(state.protein, state.carb, state.fat)
+        com.qingji.app.ui.components.MealMacroSummary(
+            logs.sumOf { it.proteinG }, logs.sumOf { it.carbG }, logs.sumOf { it.fatG }
+        )
 
         // AI 专项：核心营养口径统一只保留热量 + 三大营养素。
         // 这一段原来放膳食纤维 / 钠 / 钙，但全项目没有任何写入这三个值的路径

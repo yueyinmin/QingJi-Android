@@ -40,6 +40,15 @@ object Dimens {
 
     /** 底部给悬浮按钮留的空白 */
     val FabSpace = 96.dp
+
+    /**
+     * 一级页滚动尾部安全区（2026-12-26 A 安全区修复）：悬浮 Dock
+     * （62dp 高 + 22dp 底边距）之上还叠着右侧悬浮快捷列，旧值 116dp
+     * 只够让最后一项滚出 Dock、仍被快捷列最下一颗压住（日历贴纸堆/
+     * 心情表情/进展图表真机截图）。统一 176dp，各页不再各写各的；
+     * 经典底栏款由 Scaffold innerPadding 让位，不用这个值。
+     */
+    val BottomSafeSpace = 176.dp
 }
 
 object TextSizes {

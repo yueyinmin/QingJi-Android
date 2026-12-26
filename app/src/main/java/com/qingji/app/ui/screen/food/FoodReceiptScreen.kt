@@ -276,6 +276,8 @@ fun FoodReceiptScreen(
                     }
                     .clip(RoundedCornerShape(20.dp))
                     .background(PaperColor)
+                    // B 纸感只小票页：纸边描边，其它页不改纸感
+                    .border(1.dp, PaperMuted.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
             ) {
                 // 点阵底纹
                 Canvas(modifier = Modifier.matchParentSize()) {
@@ -293,30 +295,25 @@ fun FoodReceiptScreen(
                         }
                         y += step
                     }
-                }
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    // 左侧装订孔
-                    Column(
-                        modifier = Modifier
-                            .width(34.dp)
-                            .padding(top = 26.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        repeat(14) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(PaperMuted.copy(alpha = 0.35f))
-                            )
-                            Spacer(Modifier.height(34.dp))
-                        }
+                    // 左侧装订孔画进底纹层：孔数随纸高走，不再用固定
+                    // 14 孔列撑高整张小票（1 道菜时下半张全空的根因）。
+                    var hy = 30.dp.toPx()
+                    while (hy < size.height - 12.dp.toPx()) {
+                        drawCircle(
+                            color = PaperMuted.copy(alpha = 0.35f),
+                            radius = 4.5.dp.toPx(),
+                            center = Offset(17.dp.toPx(), hy)
+                        )
+                        hy += 43.dp.toPx()
                     }
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 18.dp, top = 22.dp, bottom = 22.dp)
-                    ) {
+                }
+                // 小票随内容收高：高度只由菜品内容决定，装订孔/点阵
+                // 在底纹层按实际纸高绘制，内容少时不再留大半张空纸。
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 34.dp, end = 18.dp, top = 22.dp, bottom = 22.dp)
+                ) {
                         Text(
                             text = date.year.toString() + s("年") + date.monthValue +
                                 s("月") + date.dayOfMonth + s("日") + " · " + s("热量"),
@@ -380,7 +377,6 @@ fun FoodReceiptScreen(
                             color = PaperMuted,
                             modifier = Modifier.align(Alignment.CenterHorizontally)
                         )
-                    }
                 }
             }
             Spacer(Modifier.height(40.dp))

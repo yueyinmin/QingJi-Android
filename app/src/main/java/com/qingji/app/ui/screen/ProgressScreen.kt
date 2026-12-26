@@ -424,7 +424,7 @@ fun ProgressScreen(
 
         // 滚动尾部让出 Dock + 右下快捷钮高度，最后一张卡（含两行运动标签）
         // 能完整滚到浮层上方，不被底栏和快捷钮压住
-        Spacer(Modifier.height(if (settings.floatingBottomBar) 168.dp else 132.dp))
+        Spacer(Modifier.height(if (settings.floatingBottomBar) Dimens.BottomSafeSpace else 132.dp))
     }
 
     // v11：管理卡片弹层

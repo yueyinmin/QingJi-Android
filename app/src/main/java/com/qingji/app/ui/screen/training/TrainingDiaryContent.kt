@@ -369,7 +369,7 @@ fun TrainingDiaryContent(
             val settings = com.qingji.app.data.prefs.SettingsStore.observe(
                 androidx.compose.ui.platform.LocalContext.current
             ).collectAsState(initial = com.qingji.app.data.prefs.QingJiSettings()).value
-            Spacer(Modifier.height(if (settings.floatingBottomBar) 116.dp else Dimens.FabSpace))
+            Spacer(Modifier.height(if (settings.floatingBottomBar) Dimens.BottomSafeSpace else Dimens.FabSpace))
         }
     }
 
