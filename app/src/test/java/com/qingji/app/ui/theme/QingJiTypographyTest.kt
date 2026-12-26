@@ -19,8 +19,19 @@ class QingJiTypographyTest {
     }
 
     @Test
-    fun `all styles use the unified font family`() {
-        styles.forEach { assertEquals(FontFamily.SansSerif, it.fontFamily) }
+    fun `display and headline use handwriting, rest use system sans`() {
+        // v1.5.7 161：大标题/大数字站酷快乐体手写感，正文与卡片标题系统字体
+        with(QingJiTypography) {
+            listOf(
+                displayLarge, displayMedium, displaySmall,
+                headlineLarge, headlineMedium, headlineSmall
+            ).forEach { assertEquals(QingJiHandwritingFontFamily, it.fontFamily) }
+            listOf(
+                titleLarge, titleMedium, titleSmall,
+                bodyLarge, bodyMedium, bodySmall,
+                labelLarge, labelMedium, labelSmall
+            ).forEach { assertEquals(FontFamily.SansSerif, it.fontFamily) }
+        }
     }
 
     @Test
