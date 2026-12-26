@@ -116,7 +116,7 @@ fun DiaryModeSwitch(
             .fillMaxWidth()
             // 高度固定 44dp：BoxWithConstraints 是 SubcomposeLayout，不支持 IntrinsicSize 测量，
             // 用 IntrinsicSize 会直接崩（真机复现过）；内容是固定文字，写死高度即可。
-            .height(44.dp)
+            .height(Dimens.SegmentedHeight)
             .clip(pillShape)
             .background(CardWhite)
             .padding(3.dp)

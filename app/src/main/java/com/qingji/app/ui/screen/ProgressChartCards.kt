@@ -79,9 +79,10 @@ internal fun TimeRangeChips(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(com.qingji.app.ui.theme.Dimens.SegmentedHeight)
             .clip(RoundedCornerShape(999.dp))
             .background(SurfaceVariant)
-            .padding(4.dp),
+            .padding(3.dp),
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         options.forEach { (label, days) ->
@@ -90,12 +91,12 @@ internal fun TimeRangeChips(
                 text = s(label),
                 fontSize = 13.sp,
                 color = if (selected) QingJiGreenDark else TextSecondary,
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) QingJiGreenLight else Color.Transparent)
                     .clickable { onSelect(days) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
             )
         }
     }

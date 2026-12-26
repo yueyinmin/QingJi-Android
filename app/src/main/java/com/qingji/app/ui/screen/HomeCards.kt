@@ -187,7 +187,7 @@ internal fun TodaySummaryCard(
     // 下方营养素卡与水杯卡并排等高，水杯不再挤在热量卡右侧被悬浮列挡。
     // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
     Column(modifier = Modifier.fillMaxWidth()) {
-    SectionCard(contentPadding = 14.dp, onClick = { onOpenTodayData() }) {
+    SectionCard(contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() }) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
@@ -197,7 +197,7 @@ internal fun TodaySummaryCard(
         ) {
             Text(
                 text = s("今日剩余"),
-                fontSize = 15.sp,
+                fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary
             )
@@ -397,7 +397,7 @@ internal fun TodaySummaryCard(
         Box(modifier = Modifier.weight(1.55f).fillMaxHeight()) {
             SectionCard(
                 modifier = Modifier.fillMaxHeight(),
-                contentPadding = 14.dp,
+                contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding,
                 onClick = { onOpenTodayData() }
             ) {
         NutrientSection(
@@ -414,7 +414,7 @@ internal fun TodaySummaryCard(
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 SectionCard(
                     modifier = Modifier.fillMaxHeight(),
-                    contentPadding = 14.dp,
+                    contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding,
                     onClick = { onCupClick() }
                 ) {
                     Row(
@@ -423,7 +423,7 @@ internal fun TodaySummaryCard(
                     ) {
                         Text(
                             text = s("饮水"),
-                            fontSize = 15.sp,
+                            fontSize = TextSizes.CardTitle,
                             fontWeight = FontWeight.SemiBold,
                             color = TextPrimary
                         )
@@ -487,7 +487,7 @@ private fun NutrientSection(
     ) {
         Text(
             text = s("营养素 (g)"),
-            fontSize = 15.sp,
+            fontSize = TextSizes.CardTitle,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
         )
@@ -687,7 +687,7 @@ internal fun MealCard(
     val subtitle = items.sumOf { it.kcal }.toInt()
 
     SectionCard(
-        contentPadding = 14.dp
+        contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding
         // 折叠改造：解除整卡统一点击，改为 header 折叠 / 右侧小计进详情 / 食物区保留滑动删除
     ) {
         // v10：右侧 44dp 让位取消——快捷按钮已默认收起，点开展开时浮到内容

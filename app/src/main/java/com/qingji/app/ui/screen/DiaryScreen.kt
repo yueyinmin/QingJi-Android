@@ -189,16 +189,16 @@ fun DiaryScreen(
     ) {
         // ---------- 固定头部：标题 + 胶囊 ----------
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPadding)) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Dimens.PageTopPadding))
             Row(
                 // 固定标题行高：训练页右上角加号与心情页「清空」高度一致，
                 // 切 Tab 时标题/胶囊不上下跳。
-                modifier = Modifier.fillMaxWidth().height(40.dp),
+                modifier = Modifier.fillMaxWidth().height(Dimens.PageHeaderHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = s("日记"),
-                    fontSize = 22.sp,
+                    fontSize = com.qingji.app.ui.theme.TextSizes.PageTitle,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
@@ -213,7 +213,7 @@ fun DiaryScreen(
                             trainingVm.startBackfill()
                             onStartTraining()
                         },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(Dimens.HeaderActionSize)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Add,
@@ -236,7 +236,7 @@ fun DiaryScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.Gap))
             // 专项工单：胶囊和内容共用同一个 progress（上面那一个动画源），
             // 胶囊走到哪一帧、内容就走到哪一帧，节奏完全一致
             DiaryModeSwitch(
@@ -244,7 +244,7 @@ fun DiaryScreen(
                 progress = progress.value,
                 onChange = { index -> onTrainingTabChange(index == 0) }
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Dimens.Gap))
         }
 
         // ---------- 内容区：两个 Tab 常驻，覆盖式轻微横移过渡（专项工单）----------

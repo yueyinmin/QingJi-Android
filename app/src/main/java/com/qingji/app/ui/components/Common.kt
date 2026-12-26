@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.pressable
+import com.qingji.app.ui.theme.Dimens
 
 /**
  * 全 App 复用的两个小零件：细进度条 + 白色卡片。
@@ -78,11 +79,11 @@ fun ThinProgressBar(
     }
 }
 
-/** 统一的白卡片：16dp 圆角、无阴影、16dp 内边距。 */
+/** 统一的白卡片：Dimens.CardCorner 圆角、无阴影、Dimens.CardPadding 内边距。 */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
-    contentPadding: Dp = 16.dp,
+    contentPadding: Dp = Dimens.CardPadding,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -92,12 +93,12 @@ fun SectionCard(
         // 这里先按卡圆角 clip 再走 A 版按压，底色只在圆角内。
         modifier = modifier.fillMaxWidth().then(
             if (onClick != null) {
-                Modifier.clip(RoundedCornerShape(20.dp))
-                    .pressable(cornerRadius = 20.dp, overlayAboveContent = true) { onClick() }
+                Modifier.clip(RoundedCornerShape(Dimens.CardCorner))
+                    .pressable(cornerRadius = Dimens.CardCorner, overlayAboveContent = true) { onClick() }
             } else Modifier
         ),
         // 全 App 统一卡片圆角（图标规范 18~22dp，取 20）
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(Dimens.CardCorner),
         colors = CardDefaults.cardColors(containerColor = CardWhite),
         // 玻璃描边：日间半透明卡压浅壁纸时靠这圈细边分开卡与背景，
         // 夜间同样是 tonal 分层；描边本身半透明，不画实心框。

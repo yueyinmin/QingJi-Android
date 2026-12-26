@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +52,8 @@ import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.WarnOrange
+import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.ProgressViewModel
 
 /**
@@ -227,32 +228,37 @@ fun ProgressScreen(
         modifier = Modifier
             .fillMaxSize()
             .qingJiVerticalScrollWithEdgeFade(scrollState)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Dimens.ScreenPadding)
     ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.PageTopPadding))
 
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().height(Dimens.PageHeaderHeight), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = s("进展"),
-                fontSize = 22.sp,
+                fontSize = TextSizes.PageTitle,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onOpenWeeklyReview) {
-                Text(s("复盘本周"), fontSize = 13.sp, maxLines = 1, softWrap = false)
-            }
+            // 与首页右上「复盘今日」同一胶囊材质，不再裸文字按钮
+            com.qingji.app.ui.components.QingJiCapsuleButton(
+                text = s("✦ 复盘本周"),
+                fontSize = 11.sp,
+                backgroundColor = QingJiGreenLight,
+                onClick = onOpenWeeklyReview
+            )
             // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）
-            IconButton(onClick = { showCardManager = true }) {
+            IconButton(onClick = { showCardManager = true }, modifier = Modifier.size(Dimens.HeaderActionSize)) {
                 Icon(
                     imageVector = Icons.Outlined.Tune,
                     contentDescription = s("管理卡片"),
-                    tint = TextPrimary
+                    tint = TextPrimary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Dimens.Gap))
 
         BodyDataCard(
             profile = profile,

@@ -356,8 +356,9 @@ fun HomeScreen(
                 // 否则首页内容会比其它页面多沉一个状态栏高度、切页时又跳一次。
                 .nestedScroll(personaNestedScroll)
                 .qingJiVerticalScrollWithEdgeFade(scrollState)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = com.qingji.app.ui.theme.Dimens.ScreenPadding)
         ) {
+        Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.PageTopPadding))
         // 问候不再常驻首页顶部（2026-12-26 mulin：Hi,晚上好~ 很怪），
         // 时段问候并入下拉人格层的一句话，见 homePersonaLine。
         // ---------- 顶部区：平时数据版，日期左上 + 人格手柄居中 ----------
@@ -368,7 +369,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .height(44.dp),
+                    .height(com.qingji.app.ui.theme.Dimens.PageHeaderHeight),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -408,7 +409,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .height(44.dp),
+                        .height(com.qingji.app.ui.theme.Dimens.PageHeaderHeight),
                     contentAlignment = Alignment.Center
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
@@ -424,7 +425,7 @@ fun HomeScreen(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .height(44.dp),
+                        .height(com.qingji.app.ui.theme.Dimens.PageHeaderHeight),
                     contentAlignment = Alignment.Center
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
@@ -533,7 +534,7 @@ fun HomeScreen(
         )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.Gap))
 
         // ---------- 今日饮食（v1.5.7 时间轴骨架，不分早午餐） ----------
         Row(

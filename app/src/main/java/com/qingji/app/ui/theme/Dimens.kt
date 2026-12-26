@@ -20,8 +20,23 @@ object Dimens {
     /** 页面左右留白，所有页面一样 */
     val ScreenPadding = 16.dp
 
-    /** 卡片圆角 */
-    val CardCorner = 16.dp
+    /** 一级页顶部留白：首页/进展/日记/我的统一 */
+    val PageTopPadding = 12.dp
+
+    /** 一级页页眉高度：四页标题行同高，切页不上下跳 */
+    val PageHeaderHeight = 44.dp
+
+    /** 页眉图标按钮热区 */
+    val HeaderActionSize = 40.dp
+
+    /** 分段切换高度：日记双 Tab 与进展范围切换同高 */
+    val SegmentedHeight = 44.dp
+
+    /** 卡片圆角（与 SectionCard 实际形态一致，旧 token 16 与实现 20 脱节） */
+    val CardCorner = 20.dp
+
+    /** 一级卡片内边距 */
+    val CardPadding = 16.dp
 
     /** 卡片内边距（紧凑版，用于列表项） */
     val CardPaddingCompact = 12.dp

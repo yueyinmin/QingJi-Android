@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -106,6 +108,22 @@ class ThemeDesignSystemTest {
             MultiColor.WaterContainer, MultiColor.FastingContainer,
             MultiColor.FastingBackground, MultiColor.StreakBg
         ).forEach { assertTrue(it != null) }
+    }
+
+    @Test
+    fun `四一级页统一页眉卡片与分段 token`() {
+        // 2026-12-27 mulin：首页/进展/日记/我的风格不一。
+        // 页眉、卡片、分段控件只认这一组 token，四页不再各写数值。
+        assertEquals(12.dp, Dimens.PageTopPadding)
+        assertEquals(44.dp, Dimens.PageHeaderHeight)
+        assertEquals(40.dp, Dimens.HeaderActionSize)
+        assertEquals(44.dp, Dimens.SegmentedHeight)
+        assertEquals(20.dp, Dimens.CardCorner)
+        assertEquals(16.dp, Dimens.CardPadding)
+        assertEquals(16.dp, Dimens.ScreenPadding)
+        assertEquals(12.dp, Dimens.Gap)
+        assertEquals(22.sp, TextSizes.PageTitle)
+        assertEquals(16.sp, TextSizes.CardTitle)
     }
 
     @Test

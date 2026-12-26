@@ -85,6 +85,7 @@ import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.theme.TextSecondary
+import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.viewmodel.MineViewModel
 import java.io.File
 import java.time.LocalDate
@@ -151,33 +152,36 @@ fun MineScreen(
             .fillMaxSize()
             .background(ScreenBackground)
             .qingJiVerticalScrollWithEdgeFade(scrollState)
-            .padding(horizontal = 16.dp)
+            .padding(horizontal = Dimens.ScreenPadding)
     ) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(Dimens.PageTopPadding))
 
+        // 与进展/日记同一页眉：标题左对齐、右上 40dp 图标热区，不再居中
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth().height(Dimens.PageHeaderHeight),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.size(24.dp))
             Text(
                 text = s("我的"),
                 fontSize = TextSizes.PageTitle,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = TextPrimary,
+                modifier = Modifier.weight(1f)
             )
-            Icon(
-                imageVector = Icons.Filled.Settings,
-                contentDescription = s("设置"),
-                tint = TextPrimary,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable { onOpenSettings() }
-            )
+            androidx.compose.material3.IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.size(Dimens.HeaderActionSize)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = s("设置"),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Dimens.Gap))
 
         // 资料卡：横向布局、头像 58dp、整张卡可点进个人资料；
         // v6 起使用情况统计并入这张卡（图标-名称-数字横排一条）。
@@ -319,7 +323,7 @@ private fun ProfileHeaderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { onOpenProfile() }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = Dimens.CardPadding, vertical = Dimens.CardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -389,9 +393,9 @@ private fun ProfileHeaderCard(
         Spacer(Modifier.height(12.dp))
         UsageSectionCard(
             totals = totals,
-            modifier = Modifier.padding(horizontal = 14.dp)
+            modifier = Modifier.padding(horizontal = Dimens.CardPadding)
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Dimens.CardPadding))
     }
 }
 
@@ -419,7 +423,7 @@ private fun UsageSectionCard(
         // 每格「图标 + 名称」在左、数字贴右；图标沿用本 app 自己的一套。
         Text(
             text = s("使用情况"),
-            fontSize = 14.sp,
+            fontSize = TextSizes.SectionTitle,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
         )
@@ -440,11 +444,11 @@ private fun UsageSectionCard(
 private fun UsageMiniRow(cell: StatCell, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(Dimens.ItemCorner))
             // 灰块跟卡片透明度/全局毛玻璃走：旧版写死不透明 PageBackground，
             // 设了背景图或调卡片透明度时这八格还是实心灰块，和整页玻璃不一致。
             .background(SurfaceVariant)
-            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .border(1.dp, DividerColor.copy(alpha = 0.55f), RoundedCornerShape(Dimens.ItemCorner))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
