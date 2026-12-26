@@ -597,10 +597,10 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
                                 // 贴纸 morph 飞入大图位，详情内容短延迟淡入不抢戏不拖沓
-                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideInHorizontally(
@@ -624,9 +624,9 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeOut(tween(120, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(100, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
@@ -651,10 +651,10 @@ fun QingJiAppRoot(
                             // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
                             personaSharedEnabled &&
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
                                 // 贴纸缩回来源行，来源页内容延迟淡入
-                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                             personaSharedEnabled ->
@@ -671,9 +671,9 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeOut(tween(120, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(100, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(200, easing = androidx.compose.animation.core.LinearEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeOut(tween(TAB_EXIT_MS))
                             personaSharedEnabled ->
@@ -1579,11 +1579,11 @@ fun QingJiAppRoot(
             AnimatedVisibility(
                 visible = showBottomBar,
                 enter = slideInVertically(
-                    animationSpec = tween(com.qingji.app.ui.theme.Motion.Normal, easing = FastOutSlowInEasing)
-                ) { it } + fadeIn(tween(com.qingji.app.ui.theme.Motion.Fast)),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                ) { it / 3 } + fadeIn(tween(200)),
                 exit = slideOutVertically(
-                    animationSpec = tween(com.qingji.app.ui.theme.Motion.Normal, easing = FastOutSlowInEasing)
-                ) { it } + fadeOut(tween(com.qingji.app.ui.theme.Motion.Fast)),
+                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                ) { it / 3 } + fadeOut(tween(200)),
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 QingJiFloatingBar(
