@@ -1484,6 +1484,47 @@ class QingJiRepository(
         // 候选确认（单条/全部）、手动带图、AI 提案确认都汇聚到这里，一处触发全覆盖。
         // 历史餐不补生成：只有新落库的记录走这里，老记录 stickerPath 保持 null。
         scheduleStickerGeneration(log)
+        maybeAutoEndFastingOnEat(log)
+    }
+
+    /**
+     * 轻断食中进食自动停止（2026-12-26 一块大洋）：状态机判定见
+     * FastingRules.onFoodLogged——新鲜进食（拍照确认等）自动结束并
+     * 保存本段，补记旧餐不中断。失败只记可导出日志，不拖垮记餐本身。
+     */
+    private suspend fun maybeAutoEndFastingOnEat(log: FoodLog) {
+        runCatching {
+            val settings = SettingsStore.observe(context).first()
+            val start = settings.fastingFreeStart
+            val now = System.currentTimeMillis()
+            if (com.qingji.app.domain.FastingRules.onFoodLogged(start, now, log.createdAt) !=
+                com.qingji.app.domain.FastingRules.EatDecision.AUTO_END
+            ) return
+            val minutes = com.qingji.app.domain.FastingRules.freeElapsedMinutes(start, now)
+            if (com.qingji.app.domain.FastingRules.freeEndIssue(minutes) == null) {
+                val zone = java.time.ZoneId.systemDefault()
+                val startTime = java.time.Instant.ofEpochMilli(start).atZone(zone).toLocalTime()
+                val endTime = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalTime()
+                saveFasting(
+                    com.qingji.app.data.local.entity.FastingLog(
+                        date = AppClock.today(),
+                        planHours = com.qingji.app.domain.FastingRules.freePlanHours(minutes),
+                        eatStartMinute = startTime.hour * 60 + startTime.minute,
+                        eatEndMinute = endTime.hour * 60 + endTime.minute,
+                        completed = true,
+                        freeMode = true,
+                        actualMinutes = minutes
+                    )
+                )
+            }
+            SettingsStore.set(context, SettingsKeys.FASTING_FREE_START, 0L)
+            com.qingji.app.notify.FastingService.sync(context)
+        }.onFailure { e ->
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            com.qingji.app.util.AppErrorLog.record(
+                "轻断食", "进食自动结束断食失败：${e.message}", e
+            )
+        }
     }
 
     /**

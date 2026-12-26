@@ -30,6 +30,16 @@ class FoodIconTest {
         assertEquals("🍗", FoodIcon.emoji("奥尔良烤翅", "小食"))
         assertEquals("🍔", FoodIcon.emoji("田园香蔬堡", "汉堡"))
     }
+    @Test fun stirFryMainIngredientWins() {
+        // 炒菜主料优先，不因含肉/鸡全变肉 emoji（2026-12-26 mulin）
+        assertEquals("🍳", FoodIcon.emoji("炒鸡蛋"))
+        assertEquals("🍳", FoodIcon.emoji("番茄炒蛋"))
+        assertEquals("🥬", FoodIcon.emoji("豆芽炒肉"))
+        assertEquals("🫑", FoodIcon.emoji("青椒炒肉"))
+        assertEquals("🥬", FoodIcon.emoji("白菜炒肉"))
+        assertEquals("🍆", FoodIcon.emoji("肉末茄子炒"))
+        assertEquals("🍖", FoodIcon.emoji("红烧肉"))
+    }
     @Test fun categoryFallback() {
         assertEquals("🥬", FoodIcon.emoji("未知菜品", "蔬菜类"))
         assertEquals("🍽", FoodIcon.emoji("未知菜品"))

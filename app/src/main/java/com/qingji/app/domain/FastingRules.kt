@@ -181,6 +181,41 @@ object FastingRules {
         }
     }
 
+    // ============================================================
+    // 进食自动结束断食状态机（2026-12-26 真实用户一块大洋反馈）
+    // ------------------------------------------------------------
+    // 状态：无断食 / 预约中（开始在未来）/ 断食中。
+    // 事件：一条饮食记录落库（拍照确认、手动记都汇聚落库副作用）。
+    // 转移：断食中 + 新鲜进食记录（进食时刻在断食开始之后、且距今
+    //   30 分钟内，拍照确认即此类）→ 自动结束并保存本段；
+    //   补记（进食时刻在断食开始之前，或距今超过 30 分钟的旧餐）
+    //   → 不中断，状态不变。预约中进食不取消预约。
+    // ============================================================
+    enum class FastingState { NONE, SCHEDULED, ACTIVE }
+    enum class EatDecision { KEEP, AUTO_END }
+
+    fun fastingState(freeStartMillis: Long, nowMillis: Long): FastingState = when {
+        freeStartMillis <= 0L -> FastingState.NONE
+        freeStartMillis > nowMillis -> FastingState.SCHEDULED
+        else -> FastingState.ACTIVE
+    }
+
+    /** 新鲜进食窗口：记录的进食时刻距今在此内视为「现在在吃」，非补记。 */
+    const val FRESH_EAT_WINDOW_MILLIS: Long = 30L * 60 * 1000
+
+    fun onFoodLogged(
+        freeStartMillis: Long,
+        nowMillis: Long,
+        logCreatedAtMillis: Long
+    ): EatDecision {
+        if (fastingState(freeStartMillis, nowMillis) != FastingState.ACTIVE) {
+            return EatDecision.KEEP
+        }
+        val ateDuringFasting = logCreatedAtMillis >= freeStartMillis
+        val fresh = nowMillis - logCreatedAtMillis in 0..FRESH_EAT_WINDOW_MILLIS
+        return if (ateDuringFasting && fresh) EatDecision.AUTO_END else EatDecision.KEEP
+    }
+
     /** 是否处于「预约」状态：开始时间在未来，还没真正开始断。 */
     fun freeIsScheduled(startMillis: Long, nowMillis: Long): Boolean = startMillis > nowMillis
 

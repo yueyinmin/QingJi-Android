@@ -93,7 +93,7 @@ object FoodIcon {
         Rule(listOf("玉米", "甜玉米", "糯玉米", "玉米棒"), "🌽"),
         Rule(listOf("胡萝卜", "萝卜", "白萝卜", "青萝卜", "樱桃萝卜"), "🥕"),
         Rule(listOf("西兰花", "花椰菜", "菜花", "西蓝花"), "🥦"),
-        Rule(listOf("白菜", "生菜", "菠菜", "油菜", "青菜", "空心菜", "油麦菜", "娃娃菜", "包菜", "卷心菜", "甘蓝", "韭菜", "芹菜", "茼蒿", "苋菜"), "🥬"),
+        Rule(listOf("豆芽", "菜心", "芥蓝", "白菜", "生菜", "菠菜", "油菜", "青菜", "空心菜", "油麦菜", "娃娃菜", "包菜", "卷心菜", "甘蓝", "韭菜", "芹菜", "茼蒿", "苋菜"), "🥬"),
         Rule(listOf("黄瓜", "青瓜", "丝瓜", "苦瓜", "冬瓜", "西葫芦", "节瓜"), "🥒"),
         Rule(listOf("茄子", "茄"), "🍆"),
         Rule(listOf("番茄", "西红柿", "圣女果", "小番茄"), "🍅"),
@@ -149,9 +149,36 @@ object FoodIcon {
         Rule(listOf("鲸"), "🐋"),
         Rule(listOf("月饼", "冰皮月饼", "五仁月饼"), "🥮"),
     )
+    // 炒菜主料优先（2026-12-26 mulin：小票炒菜 emoji 都是肉不合理）：
+    // 「豆芽炒肉/青椒炒肉」主料是蔬菜，「炒鸡蛋/番茄炒蛋」是鸡蛋，
+    // 不能因含「肉/鸡」先命中肉类规则。葱姜蒜辣椒是配料不抢主料。
+    private val stirFryMain = listOf(
+        listOf("鸡蛋", "炒蛋", "蛋") to "🍳",
+        listOf("豆芽", "白菜", "生菜", "菠菜", "油菜", "青菜", "空心菜", "油麦菜", "娃娃菜", "包菜", "卷心菜", "韭菜", "芹菜", "菜心", "芥蓝", "苋菜", "茼蒿", "甘蓝") to "🥬",
+        listOf("西兰花", "西蓝花", "花椰菜", "菜花") to "🥦",
+        listOf("黄瓜", "青瓜", "丝瓜", "苦瓜", "冬瓜", "西葫芦") to "🥒",
+        listOf("茄子") to "🍆",
+        listOf("番茄", "西红柿") to "🍅",
+        listOf("青椒", "彩椒", "甜椒", "尖椒", "杭椒") to "🫑",
+        listOf("胡萝卜", "萝卜") to "🥕",
+        listOf("土豆", "马铃薯", "洋芋") to "🥔",
+        listOf("玉米") to "🌽",
+        listOf("蘑菇", "香菇", "金针菇", "平菇", "杏鲍菇", "木耳", "菌", "菇") to "🍄",
+        listOf("豆腐", "豆干", "腐竹", "豆皮") to "🫘",
+        listOf("虾仁", "虾") to "🦐",
+        listOf("鱿鱼", "墨鱼", "章鱼") to "🦑",
+    )
+    private fun stirFryEmoji(text: String): String? {
+        if (!text.contains("炒") && !text.contains("煎蛋") && !text.contains("荷包蛋")) return null
+        // 番茄炒蛋类：蛋是主料胜过番茄；纯炒鸡蛋同理
+        if (text.contains("蛋")) return "🍳"
+        return stirFryMain.firstOrNull { (keys, _) -> keys.any { text.contains(it) } }?.second
+    }
+
     fun emoji(name: String, category: String? = null): String {
         val text = name.trim()
         if (text.isEmpty()) return categoryEmoji(category)
+        stirFryEmoji(text)?.let { return it }
         rules.forEach { rule -> if (rule.keywords.any { text.contains(it) }) return rule.emoji }
         return categoryEmoji(category)
     }

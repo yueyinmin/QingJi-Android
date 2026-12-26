@@ -114,4 +114,34 @@ class FastingRulesFreeTest {
         assertEquals("14 小时 20 分", FastingRules.freeDurationLabel(14 * 60 + 20))
         assertTrue(FastingRules.freeDurationLabel(0).contains("0 分钟"))
     }
+
+    @Test
+    fun `进食自动结束状态机`() {
+        val start = 1_700_000_000_000L
+        val now = start + 14 * hour
+        // 断食中拍照确认（新鲜记录）→ 自动结束
+        assertEquals(
+            FastingRules.EatDecision.AUTO_END,
+            FastingRules.onFoodLogged(start, now, now)
+        )
+        // 补记断食开始前的旧餐 → 不中断
+        assertEquals(
+            FastingRules.EatDecision.KEEP,
+            FastingRules.onFoodLogged(start, now, start - hour)
+        )
+        // 补记几小时前的餐（距今超 30 分钟）→ 不中断
+        assertEquals(
+            FastingRules.EatDecision.KEEP,
+            FastingRules.onFoodLogged(start, now, now - 3 * hour)
+        )
+        // 预约中进食不取消预约；无断食不动作
+        assertEquals(
+            FastingRules.EatDecision.KEEP,
+            FastingRules.onFoodLogged(now + hour, now, now)
+        )
+        assertEquals(
+            FastingRules.EatDecision.KEEP,
+            FastingRules.onFoodLogged(0L, now, now)
+        )
+    }
 }
