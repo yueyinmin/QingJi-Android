@@ -929,11 +929,9 @@ fun SettingsScreen(
                 extra = {
                     Text(s("出问题时导出诊断包发回来，能看到错误日志和最近崩溃记录；不含 API Key 和你的记录内容。"),
                         fontSize = 13.sp, color = TextSecondary)
-                    Row(modifier = Modifier.fillMaxWidth().clickableNoRipple {
-                        com.qingji.app.util.AppErrorLog.export(context)
-                    }.padding(vertical = 12.dp)) {
-                        Text(s("导出到下载目录"), fontSize = 14.sp, color = QingJiGreenDark)
-                    }
+                    // 与关于页「故障排查」共用同一导出入口：有进度、结果、分享与另存，
+                    // 不再点击后丢弃结果无反馈（2026-12-26 mulin 报没反应且不在一起）。
+                    com.qingji.app.ui.components.ExportLogButton()
                 },
                 onBack = { dialog = null }, useSheet = false
             )

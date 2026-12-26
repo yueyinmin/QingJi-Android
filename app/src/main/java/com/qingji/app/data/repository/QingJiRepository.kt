@@ -2356,7 +2356,23 @@ class QingJiRepository(
                         Triple(name, per, com.qingji.app.domain.FoodState.of(name))
                     }
                 )
-            if (hit != null) {
+            // 少油/过水/白灼等清淡做法：库里普通炒菜条目会把模型已按清淡
+            // 估算的值抬高（2026-12-26 四段日志：模型 80~95 千卡，库覆盖成
+            // 145）。清淡修饰且库值明显高于估算时保留估算，不整份覆盖。
+            val lightCooking = listOf("少油", "过水", "白灼", "清淡", "水煮", "无油")
+                .any { item.name.contains(it) }
+            val estimatePer100 = if (grams > 0) item.kcal / grams * 100 else 0.0
+            if (hit != null && lightCooking && estimatePer100 > 0 &&
+                hit.per100g.kcal > estimatePer100 * 1.15
+            ) {
+                hitDescs += "命中「${hit.dbName}」但清淡做法保留模型估算" +
+                    "（库每100g ${fmt1(hit.per100g.kcal)}千卡 > 估算${fmt1(estimatePer100)}千卡）"
+                item.copy(
+                    grams = grams,
+                    kcal = NutritionMatch.saneKcal(item.kcal, grams),
+                    nutritionSource = item.nutritionSource.ifBlank { "estimate" }
+                )
+            } else if (hit != null) {
                 hitDescs += "命中「${hit.dbName}」score=${hit.score} 每100g " +
                     "${fmt1(hit.per100g.kcal)}千卡/蛋白${fmt1(hit.per100g.protein)}g" +
                     "/碳水${fmt1(hit.per100g.carb)}g/脂肪${fmt1(hit.per100g.fat)}g"

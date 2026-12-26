@@ -2654,7 +2654,7 @@ private val EN: Map<String, String> = mapOf(
     "日志导出失败：" to "Log export failed: ",
     "未知错误" to "Unknown error",
     "故障排查" to "Troubleshooting",
-    "遇到报错时导出日志发给开发者，能更快定位问题。日志已脱敏，不含 API Key。" to "When something errors, export the log and send it to the developer to locate the problem faster. The log is redacted and contains no API key.",
+    "遇到报错时导出日志（即诊断包）发给开发者，能更快定位问题。日志已脱敏，不含 API Key。" to "When something errors, export the log (the diagnostics bundle) and send it to the developer to locate the problem faster. The log is redacted and contains no API key.",
     "测试中…" to "Testing…",
     "测试图片识别（真实图片）" to "Test image recognition (real image)",
     "超时（秒）" to "Timeout (s)",

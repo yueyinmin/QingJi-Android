@@ -329,7 +329,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
     AboutGroupHeader(s("故障排查"))
     SectionCard {
         Text(
-            text = s("遇到报错时导出日志发给开发者，能更快定位问题。日志已脱敏，不含 API Key。"),
+            text = s("遇到报错时导出日志（即诊断包）发给开发者，能更快定位问题。日志已脱敏，不含 API Key。"),
             fontSize = 13.sp,
             color = TextSecondary,
             lineHeight = 20.sp
