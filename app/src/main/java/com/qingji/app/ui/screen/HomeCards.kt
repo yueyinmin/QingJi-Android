@@ -528,9 +528,12 @@ private fun NutrientSection(
 
 
 /**
- * 营养素一列：名称 → 大数字（已吃）→ 进度条 → 已吃/目标小字。
- * 已吃才是每天在动的数，放最大；小字写「163/132」原式，吃超整行标红，
- * 不再写「目标 132 · 超 31」（窄列放不下会被截断）。
+ * 营养素一列：色点+彩色名称 → 重点大数字（已吃，营养素色）→
+ * 分色进度条 → 已吃/目标小字。2026-12-26 mulin 截图：三列整体
+ * 一样可读性差重点不突出——名称/大数字/条同营养素色区分，
+ * 大数字 24sp 为重点，吃超整列标红。
+ * 首页汇总四舍五入取整不带小数，非零小于 1 显「约 1」；
+ * 详情保留一位小数。小字写「163/132」原式，不再写「目标 132 · 超 31」。
  * 档案没算过目标（=0）时小字写暂无目标，不显示 0 冒充目标。
  */
 @Composable
@@ -548,32 +551,51 @@ internal fun NutrientColumn(
 ) {
     val fraction = if (goal == 0) 0f else (current.toFloat() / goal).coerceIn(0f, 1f)
     val overGoal = goal > 0 && current > goal
+    val accent = if (overGoal) DangerRed else dotColor
+    // 首页取整：非零小于 1 显「约 1」，不显 0 也不带小数
+    val homeText = if (current > 0.0 && current < 1.0) {
+        s("约 ") + "1"
+    } else {
+        com.qingji.app.ui.components.formatHomeMacroGrams(current)
+    }
     Column(modifier = modifier) {
-        Text(text = name, fontSize = 12.sp, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(3.dp))
         Text(
-            text = com.qingji.app.ui.components.formatMacroGrams(current),
-            fontSize = 20.sp,
+            text = homeText,
+            fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
-            color = if (overGoal) DangerRed else TextPrimary,
+            color = accent,
             maxLines = 1,
             softWrap = false
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         // QJ-PROGRESS-V2：营养素条接入同一套七种特效，颜色仍用本列标注色（浅→深渐变由特效色派生）
         com.qingji.app.ui.components.StyledProgressBar(
             progress = fraction,
             // 超目标整列同口径：数字/小字已标红，条也变红，不留原色满格
-            color = if (overGoal) DangerRed else dotColor,
-            barHeight = 6.dp,
+            color = accent,
+            barHeight = 8.dp,
             style = progressBarStyle,
             animationEnabled = animationEnabled
         )
         // 已吃/目标小字：原式 163/132，吃超标红（大数字同口径）
         Spacer(Modifier.height(5.dp))
         Text(
-            text = if (goal <= 0) s("暂无目标") else "${com.qingji.app.ui.components.formatMacroGrams(current)}/$goal",
-            fontSize = 11.sp,
+            text = if (goal <= 0) s("暂无目标") else "$homeText/$goal",
+            fontSize = 12.sp,
             color = if (overGoal) DangerRed else TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

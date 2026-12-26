@@ -29,10 +29,11 @@ class TodayRemainingCardTest {
     fun `营养素大字是已吃 目标退到小字`() {
         val column = cards.substringAfter("internal fun NutrientColumn(")
             .substringBefore("/** 一餐的卡片")
-        assertTrue(column.contains("text = com.qingji.app.ui.components.formatMacroGrams(current)"))
+        assertTrue(column.contains("formatHomeMacroGrams(current)"))
+        assertTrue(column.contains("s(\"约 \") + \"1\""))
         assertFalse(column.contains("if (goal > 0) goal else current"))
         // 小字原式 163/132，吃超标红；不再写「目标 · 超」窄列截断
-        assertTrue(column.contains("formatMacroGrams(current)}/\$goal"))
+        assertTrue(column.contains("\"$homeText/$goal\""))
         assertFalse(column.contains("· 超"))
         assertTrue(column.contains("s(\"暂无目标\")"))
     }

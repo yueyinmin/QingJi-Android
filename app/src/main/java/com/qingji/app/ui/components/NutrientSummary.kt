@@ -19,6 +19,15 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.i18n.s
 
+/** 首页汇总克数：四舍五入取整不带小数（2026-12-26 mulin 定）；
+ * 非零小于 1 不显 0，调用方显「约 1」（见 HomeCards NutrientColumn）。
+ * 详情等处仍用 formatMacroGrams 保留一位小数。 */
+fun formatHomeMacroGrams(value: Double): String {
+    if (value <= 0.0) return "0"
+    if (value < 1.0) return "1"
+    return kotlin.math.round(value).toInt().toString()
+}
+
 /** 营养素克数：保留一位小数（13.5 不截成 13，0.4 不截成 0），整数去尾零，极小非零显 <0.1。 */
 fun formatMacroGrams(value: Double): String {
     if (value <= 0.0) return "0"
@@ -87,7 +96,9 @@ fun FoodMacroLines(grams: Double, protein: Double, carb: Double, fat: Double) {
             s(" · 脂肪 ") + "${formatMacroGrams(fat)}g"
     }
     Column {
-        Text(text = macros, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
+        // 营养行允许换行：旧 maxLines=1 窄行里末尾脂肪被截断看不到
+        // （2026-12-26 mulin 详情页反馈），蛋白/碳水/脂肪必须全显。
+        Text(text = macros, fontSize = 11.sp, color = TextSecondary, maxLines = 2)
         Text(text = portion, fontSize = 11.sp, color = TextSecondary, maxLines = 1)
     }
 }
