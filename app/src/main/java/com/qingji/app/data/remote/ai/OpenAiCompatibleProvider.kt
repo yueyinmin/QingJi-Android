@@ -164,7 +164,7 @@ class OpenAiCompatibleProvider(
         // 取消即断 HTTP：execute() 在 IO 线程阻塞，awaitClose 要等它返回
         // 才跑，不先 cancel 就取消不掉真实请求（识别取消测试实证）。
         val cancelHandle = currentCoroutineContext()[Job]
-            ?.invokeOnCancellation { runCatching { activeCall?.cancel() } }
+            ?.invokeOnCompletion { if (it is CancellationException) runCatching { activeCall?.cancel() } }
 
         try {
             validate(request.config, request.key, model)
