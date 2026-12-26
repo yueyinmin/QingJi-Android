@@ -399,9 +399,11 @@ fun HomeScreen(
                     )
                 }
             }
-            // 回到今天放右上角与日期同行对应（2026-12-22 mulin）：
+            // 右上角与日期同行对应（2026-12-22 mulin）：
             // 以前紧挨日期在左侧，居中人格手柄展开/名字长时直接压住它；
             // 右上与日期、手柄三者各占一段，互不遮挡。
+            // 2026-12-27 mulin：复盘今日放右上角，切换到别的日期时
+            // 同一位置改成回到今天，不再在饮食标题旁另放复盘胶囊。
             if (state.date != today) {
                 Box(
                     modifier = Modifier
@@ -412,6 +414,19 @@ fun HomeScreen(
                     com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("回到今天"),
                         onClick = { vm.backToToday() }
+                    )
+                }
+            } else if (settings.showAiAnalysis) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .height(44.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    com.qingji.app.ui.components.QingJiCapsuleButton(
+                        text = s("✦ 复盘今日"),
+                        fontSize = 11.sp,
+                        onClick = { onOpenDailyReview(state.date) }
                     )
                 }
             }
@@ -528,14 +543,6 @@ fun HomeScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary
                 )
-                if (settings.showAiAnalysis) {
-                    Spacer(Modifier.width(8.dp))
-                    com.qingji.app.ui.components.QingJiCapsuleButton(
-                        text = s(if (state.date == today) s("✦ 复盘今日") else s("✦ 复盘当日")),
-                        fontSize = 11.sp,
-                        onClick = { onOpenDailyReview(state.date) }
-                    )
-                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
