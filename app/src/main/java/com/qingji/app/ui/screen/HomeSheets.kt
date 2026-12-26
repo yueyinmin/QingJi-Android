@@ -98,7 +98,8 @@ fun QuickWaterSheet(
     goalMl: Int,
     onAdd: (Int, LocalDate, java.time.LocalTime) -> Unit,
     onDismiss: () -> Unit,
-    onOpenDetail: (() -> Unit)? = null
+    onOpenDetail: (() -> Unit)? = null,
+    initialDate: LocalDate = AppClock.today()
 ) {
     // QJ-RECORD-INPUT-UNIFIED-V3 / B3：待记录水量交给统一数字状态机。
     // min = 1 沿用 WaterQuickAdd 口径；空值策略 = 恢复原值 ——
@@ -118,7 +119,7 @@ fun QuickWaterSheet(
     var submitted by remember { mutableStateOf(false) }
     // QJ-HEALTH-DATE-WATER-004：日期默认今天、时间默认当前（走 AppClock 时区）；
     // 用户可用滚轮改历史日期与具体时间，取消不写库。
-    var pendingDate by remember { mutableStateOf(AppClock.today()) }
+    var pendingDate by remember(initialDate) { mutableStateOf(initialDate) }
     var pendingTime by remember { mutableStateOf(AppClock.now().toLocalTime().withSecond(0).withNano(0)) }
     var showDateWheel by remember { mutableStateOf(false) }
     var showTimeWheel by remember { mutableStateOf(false) }

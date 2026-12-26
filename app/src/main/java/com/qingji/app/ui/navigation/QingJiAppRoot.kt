@@ -1681,7 +1681,8 @@ fun QingJiAppRoot(
                     appRepo.addWater(ml, date, time)
                 }
             },
-            onDismiss = { showWaterSheet = false }
+            onDismiss = { showWaterSheet = false },
+            initialDate = homeUiState.date
         )
     }
 

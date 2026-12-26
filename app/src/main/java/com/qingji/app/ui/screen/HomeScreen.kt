@@ -639,7 +639,8 @@ fun HomeScreen(
                 showCupMenu = false
                 showCupDetail = true
             },
-            onDismiss = { showCupMenu = false }
+            onDismiss = { showCupMenu = false },
+            initialDate = state.date
         )
     }
 
