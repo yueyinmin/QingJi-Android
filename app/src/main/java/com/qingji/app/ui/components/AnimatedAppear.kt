@@ -1,13 +1,8 @@
 package com.qingji.app.ui.components
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -28,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * ============================================================
@@ -49,8 +46,9 @@ import kotlinx.coroutines.delay
  *     AppearItem(index = index) { MyCard(item) }
  * }
  * ```
- * 错开只算到第 5 项（见 Motion.MaxStaggerIndex），总计不超过 80ms，
- * 加上 150ms 淡入，和页面 150ms 转场基本同期结束，不拖尾。
+ * 错开只算到第 5 项（见 Motion.MaxStaggerIndex），冷启动首屏播一次，
+ * 卡片带 10dp 上移与 0.985 轻缩放同步落位（只走绘制层不改布局），
+ * 切 Tab 不重播，不和页面转场叠成残影。
  * ============================================================
  */
 @Composable
@@ -74,23 +72,39 @@ fun AppearItem(
         }
     }
 
-    val contentAlpha by animateFloatAsState(
+    // 单一进度驱动透明度 + 上移 + 轻缩放，三者同步落位才有空间连续感；
+    // 分开三条动画各走各的时长，卡片会先显形再飘到位，看着散。
+    val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = Motion.Fast, easing = Motion.decelerate),
-        label = "appearAlpha"
+        animationSpec = tween(durationMillis = Motion.AppearDuration, easing = Motion.decelerate),
+        label = "appearProgress"
     )
 
-    // graphicsLayer 只影响绘制，不影响测量：content 永远在布局里。
-    Box(modifier = modifier.graphicsLayer { alpha = contentAlpha }) {
+    // graphicsLayer 只影响绘制，不影响测量：content 永远在布局里，
+    // 上移与缩放都不改布局高度，滚动条和下方卡片不跟着跳（tabfix 口径）。
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = progress
+            translationY = (1f - progress) * Motion.CardRiseDp.dp.toPx()
+            val scale = Motion.CardAppearScale + (1f - Motion.CardAppearScale) * progress
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
         content()
     }
 }
 
 /**
- * 数字变化时「滚一下」。
+ * 数字变化时真滚动：从旧值逐格数到新值（记一餐后剩余额度
+ * 1926 → 1754 能看清往下掉的因果），不是旧新两串文字交叉淡变。
  *
- * 直接换数字（2313 → 1890）会显得生硬，
- * 让旧数字往上滑走、新数字从下滑进来，能明确传达「这个值变了」。
+ * 旧版整行上下滑动 + 淡化叠加显糊（残影修复时删掉），现改为
+ * 单个 Animatable 驱动数值本身：同一串文字原地数变，无重影；
+ * 等宽数字（tnum）让每位宽度恒定，滚动时后缀不左右抖。
+ * 时长按变化量分档（Motion.numberRollDurationMs），中途再变
+ * 从当前显示值接着滚，不跳回旧值。首帧直接显终值不从 0 数，
+ * 冷启动不制造假变化。
  */
 @Composable
 fun AnimatedNumber(
@@ -100,18 +114,25 @@ fun AnimatedNumber(
     modifier: Modifier = Modifier,
     suffix: String = ""
 ) {
-    Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
-        AnimatedContent(
-            targetState = value,
-            // 残影修复：数字只做短淡变，不再整行上下滑动（滑动+淡化叠加显糊）。
-            transitionSpec = {
-                fadeIn(animationSpec = tween(durationMillis = 120)) togetherWith
-                    fadeOut(animationSpec = tween(durationMillis = 120))
-            },
-            label = "number"
-        ) { target ->
-            Text(text = "$target", style = style, color = color)
+    val animated = remember { Animatable(value.toFloat()) }
+    LaunchedEffect(value) {
+        val delta = abs(value - animated.value).roundToInt()
+        if (delta > 0) {
+            animated.animateTo(
+                targetValue = value.toFloat(),
+                animationSpec = tween(
+                    durationMillis = Motion.numberRollDurationMs(delta),
+                    easing = Motion.decelerate
+                )
+            )
         }
+    }
+    Row(modifier = modifier, verticalAlignment = Alignment.Bottom) {
+        Text(
+            text = "${animated.value.roundToInt()}",
+            style = style.copy(fontFeatureSettings = "tnum"),
+            color = color
+        )
         if (suffix.isNotBlank()) {
             Text(
                 text = suffix,

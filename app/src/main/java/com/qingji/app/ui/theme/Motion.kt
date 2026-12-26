@@ -68,11 +68,36 @@ object Motion {
      * 同屏多个元素之间的错开间隔。
      * tabfix：原 45ms × 最多 7 项 = 315ms，再加 320ms 入场，
      * 页面切完近半秒内容还在陆续冒出来，和页面转场叠在一起就是「抖」。
+     * 现错峰只在冷启动首屏播一次（AppearOnce，切 Tab 不重播），
+     * 间隔放回 35ms 让层次可感知：最多 4 项 × 35ms = 140ms 错开，
+     * 加单卡 260ms 入场，总长 400ms 内收尾，不拖尾。
      */
-    const val StaggerStep = 20L
+    const val StaggerStep = 35L
 
     /** 最多错开到第几项（再多就不加了，避免最后几项等太久） */
     const val MaxStaggerIndex = 4
+
+    /** 单卡错峰入场时长：透明度、上移、轻缩放共用同一进度同步落位。 */
+    const val AppearDuration = 260
+
+    /** 卡片入场上移距离（dp）：只走绘制层 translationY，不改布局高度。 */
+    const val CardRiseDp = 10f
+
+    /** 卡片入场起始缩放：0.985 → 1，尺寸变化只做轻微呼吸感不整页缩放。 */
+    const val CardAppearScale = 0.985f
+
+    /**
+     * 数字滚动时长按变化量分档：小变化快落位不拖沓，
+     * 大变化（如记一餐剩余额度掉几百）给足时间看清因果，
+     * 上限 600ms 不让用户等数字。0 变化不播。
+     */
+    fun numberRollDurationMs(delta: Int): Int = when {
+        delta == 0 -> 0
+        delta <= 10 -> 240
+        delta <= 100 -> 360
+        delta <= 500 -> 480
+        else -> 600
+    }
 
     // ---------- 缓动 ----------
     /** 进出场的标准缓动：起步快、收尾稳 */
