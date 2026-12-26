@@ -245,7 +245,10 @@ fun PersonaHeader(
 
     Column(
         // 按压 A 版（浅绿底轻缩裁圆角），不用裸 clickable 的灰方片
-        modifier = modifier.pressable(cornerRadius = 24.dp, scaleOnPress = false) { onClick() },
+        // 固定宽度：首页与 AI 页胶囊文字宽不同时头部 bounds 宽度不一致，
+        // morph 横向缩放把圆头像拉成椭圆、实物图几帧突出来；两端同宽只平移。
+        modifier = modifier.width(168.dp)
+            .pressable(cornerRadius = 24.dp, scaleOnPress = false) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {

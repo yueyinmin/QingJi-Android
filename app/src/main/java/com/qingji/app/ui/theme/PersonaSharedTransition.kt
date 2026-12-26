@@ -7,7 +7,10 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 
 /**
  * 首页人格头像 → AI 页头像的共享元素转场（2026-12-21 mulin 真机反馈：
@@ -55,8 +58,15 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
             animatedVisibilityScope = visibilityScope,
             boundsTransform = { _, _ ->
                 tween(PERSONA_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
-            }
+            },
+            // 共享元素在 overlay 渲染、逃逸父级裁剪（官方口径）：不设
+            // ParentClip 时点头像几帧实物图会突出来（2026-12-26 mulin 录屏）。
+            clipInOverlayDuringTransition =
+                SharedTransitionScope.OverlayClip.ParentClip
         )
+            // 形状裁剪必须放在 sharedElement 之后（官方口径），
+            // 只在内容内部 clip 转场中不生效。
+            .clip(RoundedCornerShape(28.dp))
     }
 }
 
@@ -90,7 +100,9 @@ fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
             animatedVisibilityScope = visibilityScope,
             boundsTransform = { _, _ ->
                 tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
-            }
-        )
+            },
+            clipInOverlayDuringTransition =
+                SharedTransitionScope.OverlayClip.ParentClip
+        ).clip(RoundedCornerShape(percent = 18))
     }
 }
