@@ -404,16 +404,16 @@ private fun FoodCalendarCell(
     LaunchedEffect(dropProgress) {
         if (dropEnabled && dropProgress.value < 1f) {
             kotlinx.coroutines.delay(
-                ((dropRow * 7 + dropCol) * 28L).coerceAtMost(420L)
+                ((dropRow + dropCol) * 36L).coerceAtMost(288L)
             )
             dropProgress.animateTo(
                 1f,
-                spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessLow)
+                spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
             )
         }
     }
     val density = LocalDensity.current
-    val dropDistancePx = with(density) { (150 + dropRow * 58).dp.toPx() }
+    val dropDistancePx = with(density) { (96 + dropRow * 40).dp.toPx() }
     Box(contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -464,7 +464,9 @@ private fun FoodCalendarCell(
                     val p = dropProgress.value
                     translationY = (1f - p) * -dropDistancePx
                     alpha = (p * 2.2f).coerceIn(0f, 1f)
-                    rotationZ = (1f - p) * if (dropCol % 2 == 0) -7f else 7f
+                    rotationZ = (1f - p) * if (dropCol % 2 == 0) -4f else 4f
+                    val s = 0.92f + 0.08f * p.coerceIn(0f, 1f)
+                    scaleX = s; scaleY = s
                 }
             ) {
                 FoodStickerThumb(
