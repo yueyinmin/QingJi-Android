@@ -150,7 +150,10 @@ class QuickActionColumnTest {
         assertTrue(fab.contains("if (!scrolling && autoDocked)"))
         // 官方动画：位置 spring、形态 AnimatedContent 缩放淡入，不手搓
         assertTrue(fab.contains("animateFloatAsState("))
-        assertTrue(fab.contains("spring<Float>("))
+        // 位置走官方 Animatable：拖动 snapTo 只重排不重组整列
+        assertTrue(fab.contains("Animatable(0f)"))
+        assertTrue(fab.contains("animRight.snapTo(targetRight)"))
+        assertTrue(fab.contains("animRight.animateTo("))
         assertTrue(fab.contains("AnimatedContent("))
         assertTrue(fab.contains("scaleIn("))
         assertTrue(fab.contains("fadeIn("))

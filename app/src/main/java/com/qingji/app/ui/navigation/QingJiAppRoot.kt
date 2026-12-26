@@ -127,15 +127,18 @@ import com.qingji.app.ui.theme.ScreenBackground
  * ============================================================
  */
 /**
- * 一级 Tab 转场总长：横滑入层 260ms（2026-12-26 竞品动画链路，方向感知
- * shared-axis）；关页面切换动画时降级 fade-through（出 60 + 延迟 60 淡入 150）。
- * 连点锁与横滑总长同长，防转场没播完就再 navigate 三页叠影。
+ * 一级 Tab 转场总长：横滑入层 180ms（2026-12-26 方向感知 shared-axis；
+ * 同日 mulin 录屏点击卡顿没满足要求再缩短：旧 260ms 入层与 220ms
+ * 出层半透明反向横滑重叠约 220ms 就是双影，连点锁 260ms 排队
+ * 像点不动。现在入 180/淡 120、出 140/淡 90 出层先淡完，
+ * 连点锁同步 180ms）；关页面切换动画时降级 fade-through
+ * （出 50 + 延迟 40 淡入 120）。锁与横滑总长同长防三页叠影。
  */
-internal const val TAB_TRANSITION_MS = 260L
-internal const val TAB_SLIDE_MS = 260
-internal const val TAB_EXIT_MS = 60
-internal const val TAB_ENTER_DELAY_MS = 60
-internal const val TAB_ENTER_MS = 150
+internal const val TAB_TRANSITION_MS = 180L
+internal const val TAB_SLIDE_MS = 180
+internal const val TAB_EXIT_MS = 50
+internal const val TAB_ENTER_DELAY_MS = 40
+internal const val TAB_ENTER_MS = 120
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -307,7 +310,7 @@ fun QingJiAppRoot(
             launchSingleTop = true
         }
         scope.launch {
-            // 锁与 Tab 横滑转场同长（260ms；降级淡变 210ms 亦在锁内）：
+            // 锁与 Tab 横滑转场同长（180ms；降级淡变 160ms 亦在锁内）：
             // 转场没播完不接受下一次 navigate，防三页同屏叠影整页重绘。
             kotlinx.coroutines.delay(TAB_TRANSITION_MS)
             tabSwitching = false
@@ -594,24 +597,24 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                // 贴纸 morph 420ms 飞入大图位，详情内容延迟淡入不抢戏
-                                fadeIn(tween(320, delayMillis = 100, easing = LinearOutSlowInEasing))
+                                // 贴纸 morph 飞入大图位，详情内容短延迟淡入不抢戏不拖沓
+                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideInHorizontally(
                                         tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing)
                                     ) { navDirection * tabSlideEnterPx } +
-                                        fadeIn(tween(200, easing = LinearOutSlowInEasing))
+                                        fadeIn(tween(120, easing = LinearOutSlowInEasing))
                                 } else {
                                     fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                                 }
                             personaSharedEnabled ->
                                 slideInHorizontally(
-                                    tween(260, easing = FastOutSlowInEasing)
+                                    tween(200, easing = FastOutSlowInEasing)
                                 ) { pageSlideEnterPx } +
-                                    fadeIn(tween(210, easing = LinearOutSlowInEasing))
+                                    fadeIn(tween(140, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.pageEnter
                         }
                     },
@@ -621,23 +624,23 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiTab.Home.route && to == QingJiRoutes.AiChat ->
-                                fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(120, easing = LinearOutSlowInEasing))
                             personaSharedEnabled && to == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(100, easing = LinearOutSlowInEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 if (personaSharedEnabled && navDirection != 0) {
                                     slideOutHorizontally(
-                                        tween(220, easing = FastOutSlowInEasing)
+                                        tween(140, easing = FastOutSlowInEasing)
                                     ) { -navDirection * slideExitPx } +
-                                        fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                        fadeOut(tween(90, easing = LinearOutSlowInEasing))
                                 } else {
                                     fadeOut(tween(TAB_EXIT_MS))
                                 }
                             personaSharedEnabled ->
                                 slideOutHorizontally(
-                                    tween(220, easing = FastOutSlowInEasing)
+                                    tween(150, easing = FastOutSlowInEasing)
                                 ) { -slideExitPx } +
-                                    fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                    fadeOut(tween(100, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.pageExit
                         }
                     },
@@ -648,17 +651,17 @@ fun QingJiAppRoot(
                             // 返回镜像：头像 morph 回人格层，首页内容延迟淡入、AI 页先淡出。
                             personaSharedEnabled &&
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeIn(tween(330, delayMillis = 120, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
                                 // 贴纸缩回来源行，来源页内容延迟淡入
-                                fadeIn(tween(320, delayMillis = 100, easing = LinearOutSlowInEasing))
+                                fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeIn(tween(TAB_ENTER_MS, delayMillis = TAB_ENTER_DELAY_MS))
                             personaSharedEnabled ->
                                 slideInHorizontally(
-                                    tween(260, easing = FastOutSlowInEasing)
+                                    tween(200, easing = FastOutSlowInEasing)
                                 ) { -pageSlideEnterPx } +
-                                    fadeIn(tween(210, easing = LinearOutSlowInEasing))
+                                    fadeIn(tween(140, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.popEnter
                         }
                     },
@@ -668,16 +671,16 @@ fun QingJiAppRoot(
                         when {
                             personaSharedEnabled &&
                                 from == QingJiRoutes.AiChat && to == QingJiTab.Home.route ->
-                                fadeOut(tween(180, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(120, easing = LinearOutSlowInEasing))
                             personaSharedEnabled && from == QingJiRoutes.MealDetail ->
-                                fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                fadeOut(tween(100, easing = LinearOutSlowInEasing))
                             from in tabRoutes && to in tabRoutes ->
                                 fadeOut(tween(TAB_EXIT_MS))
                             personaSharedEnabled ->
                                 slideOutHorizontally(
-                                    tween(220, easing = FastOutSlowInEasing)
+                                    tween(150, easing = FastOutSlowInEasing)
                                 ) { slideExitPx } +
-                                    fadeOut(tween(170, easing = LinearOutSlowInEasing))
+                                    fadeOut(tween(100, easing = LinearOutSlowInEasing))
                             else -> com.qingji.app.ui.theme.Motion.popExit
                         }
                     }

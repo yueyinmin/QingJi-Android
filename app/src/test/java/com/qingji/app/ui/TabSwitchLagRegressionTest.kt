@@ -14,8 +14,9 @@ import org.junit.Test
  * 日记页训练/心情两层每次进页全量组合。
  * 修复口径：转场无整页缩放、锁与转场同长、连点只记最后
  * 一击排队；进展入场动画进程内只播一次；日记未打开过的层不组合。
- * 2026-12-26 竞品动画链路：Tab 改方向感知横滑 260ms（入 72dp/出 40dp
- * shared-axis，非整页全宽），锁同步 260ms；关动效降级 fade-through。
+ * 2026-12-26 竞品动画链路：Tab 改方向感知横滑（入 72dp/出 40dp
+ * shared-axis，非整页全宽）；同日录屏点击卡顿没满足要求，入层
+ * 260→180ms、出层先淡完防双影，锁同步 180ms；关动效降级 fade-through。
  */
 class TabSwitchLagRegressionTest {
 
@@ -34,7 +35,7 @@ class TabSwitchLagRegressionTest {
         val src = sourceOf(
             "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
         )
-        assertTrue("转场总长常量 260ms（横滑）", src.contains("TAB_TRANSITION_MS = 260L"))
+        assertTrue("转场总长常量 180ms（横滑缩短防卡顿双影）", src.contains("TAB_TRANSITION_MS = 180L"))
         assertTrue(
             "Tab 横滑入层方向感知（navDirection 定向）",
             src.contains("navDirection * tabSlideEnterPx")

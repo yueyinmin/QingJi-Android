@@ -2,7 +2,7 @@ package com.qingji.app.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -80,7 +81,9 @@ import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.pressable
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * ============================================================
@@ -279,17 +282,31 @@ fun QuickActionColumn(
     var preAutoRightPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var preAutoBottomPx by rememberSaveable { mutableFloatStateOf(Float.NaN) }
     var dragging by remember { mutableStateOf(false) }
+    // 位置动画走官方 Animatable（2026-12-26 点击/拖动卡顿修复）：
+    // 旧版锚点是 Compose state，拖动每个 move 事件写 state 触发
+    // 整列重组（items 列表、全部按钮一起重跑），跟手发涩。现在
+    // 拖动 snapTo、飞入飞出 animateTo，offset lambda 在布局阶段
+    // 读 Animatable 值，只重排不重组。anchorRightPx/BottomPx 只作
+    // rememberSaveable 位置镜像，落点时写一次，拖动中不写。
+    val animRight = remember { Animatable(0f) }
+    val animBottom = remember { Animatable(0f) }
+    var anchorInit by rememberSaveable { mutableStateOf(false) }
+    val flyScope = rememberCoroutineScope()
+    var flyJob by remember { mutableStateOf<Job?>(null) }
+    // 拖动目标累加器（非 state）：snapTo 协程落地前下一个 move
+    // 事件也能在上一个目标上累加，不丢位移。
+    val dragTarget = remember { FloatArray(2) { Float.NaN } }
     val tabInteractionSource = remember { MutableInteractionSource() }
     var dragStartRightPx by remember { mutableFloatStateOf(Float.NaN) }
     // 拖动松手时指针还在按钮范围内，clickable 可能补发一次点击：
-    // 松手后 400ms 内的点击一律吞掉，免得拖完误触发记录入口/误展开。
+    // 松手后 250ms 内的点击一律吞掉，免得拖完误触发记录入口/误展开。
     var suppressClickUntilMs by remember { mutableLongStateOf(0L) }
     fun clickSuppressed(): Boolean = System.currentTimeMillis() < suppressClickUntilMs
     // 滚动时整列淡到 35% 不完全消失、仍可点；开始飞向边缘收竖条后
     // 恢复不透明，飞出过程看得清；竖条本身不淡，贴边也找得到。
     val columnAlpha by animateFloatAsState(
         targetValue = if (scrolling && !collapsed && pendingAutoSide == 0) 0.35f else 1f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 150),
         label = "quickActionAlpha"
     )
 
@@ -312,34 +329,72 @@ fun QuickActionColumn(
         val defaultAnchorRightPx = containerWidthPx - insetPx
         val defaultAnchorBottomPx = containerHeightPx - with(density) { bottomGap.toPx() }
         fun currentAnchorRightPx(): Float =
-            if (anchorRightPx.isNaN()) defaultAnchorRightPx else anchorRightPx
+            if (!dragTarget[0].isNaN()) dragTarget[0] else animRight.value
         fun currentAnchorBottomPx(): Float =
-            if (anchorBottomPx.isNaN()) defaultAnchorBottomPx else anchorBottomPx
-        // 目标锚点：竖条离边留 6dp 缝（左条触摸区左缘=缝宽、
-        // 右条触摸区右缘=容器宽-缝宽），展开列夹在屏内。展示位置
-        // 用官方 spring 追目标：拖动中 snap 跟手，松手贴边/点按
-        // 展开/自动飞入飞出都平滑滑动。
-        val targetAnchorRightPx = when {
-            collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
-            collapsed -> containerWidthPx - tabEdgeGapPx
-            else -> quickActionClampAnchor(
-                currentAnchorRightPx(), currentWidthPx + marginPx, containerWidthPx - marginPx
-            )
+            if (!dragTarget[1].isNaN()) dragTarget[1] else animBottom.value
+        // 飞向目标锚点：官方 Animatable.animateTo spring（刚度 900，
+        // 旧 StiffnessMediumLow=400 飞得拖沓像卡）。竖条目标离边
+        // 留 6dp 缝，展开列目标由调用方夹在屏内。
+        fun flyTo(rightPx: Float, bottomPx: Float) {
+            dragTarget[0] = rightPx
+            dragTarget[1] = bottomPx
+            anchorRightPx = rightPx
+            anchorBottomPx = bottomPx
+            flyJob?.cancel()
+            flyJob = flyScope.launch {
+                launch {
+                    animRight.animateTo(
+                        rightPx, spring(dampingRatio = 0.85f, stiffness = 900f)
+                    )
+                }
+                animBottom.animateTo(
+                    bottomPx, spring(dampingRatio = 0.85f, stiffness = 900f)
+                )
+            }
         }
-        val targetAnchorBottomPx = quickActionClampAnchor(
-            currentAnchorBottomPx(), currentHeightPx + marginPx, containerHeightPx - marginPx
-        )
-        val flySpec = if (dragging) snap<Float>() else spring<Float>(
-            dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow
-        )
-        val shownAnchorRightPx by animateFloatAsState(
-            targetValue = targetAnchorRightPx, animationSpec = flySpec,
-            label = "quickActionAnchorRight"
-        )
-        val shownAnchorBottomPx by animateFloatAsState(
-            targetValue = targetAnchorBottomPx, animationSpec = flySpec,
-            label = "quickActionAnchorBottom"
-        )
+        // 首帧把 Animatable 放到保存位置/默认右下（收起态放贴边位），
+        // 之后容器尺寸变化时夹回屏内；只 snap 不动画，不闪位。
+        LaunchedEffect(containerWidthPx, containerHeightPx) {
+            if (containerWidthPx <= 0f || containerHeightPx <= 0f) {
+                return@LaunchedEffect
+            }
+            if (!anchorInit) {
+                val initRight = when {
+                    collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
+                    collapsed -> containerWidthPx - tabEdgeGapPx
+                    anchorRightPx.isNaN() -> defaultAnchorRightPx
+                    else -> quickActionClampAnchor(
+                        anchorRightPx, currentWidthPx + marginPx,
+                        containerWidthPx - marginPx
+                    )
+                }
+                val initBottom = quickActionClampAnchor(
+                    if (anchorBottomPx.isNaN()) defaultAnchorBottomPx
+                    else anchorBottomPx,
+                    currentHeightPx + marginPx, containerHeightPx - marginPx
+                )
+                dragTarget[0] = initRight
+                dragTarget[1] = initBottom
+                animRight.snapTo(initRight)
+                animBottom.snapTo(initBottom)
+                anchorInit = true
+            } else if (animRight.value > containerWidthPx ||
+                animBottom.value > containerHeightPx
+            ) {
+                val clampedRight = quickActionClampAnchor(
+                    animRight.value, currentWidthPx + marginPx,
+                    containerWidthPx - marginPx
+                )
+                val clampedBottom = quickActionClampAnchor(
+                    animBottom.value, currentHeightPx + marginPx,
+                    containerHeightPx - marginPx
+                )
+                dragTarget[0] = clampedRight
+                dragTarget[1] = clampedBottom
+                animRight.snapTo(clampedRight)
+                animBottom.snapTo(clampedBottom)
+            }
+        }
 
         // 收成贴边竖条：竖条中心对齐整列中心，收起不上下跳。
         fun dockToEdge(side: Int, auto: Boolean) {
@@ -349,14 +404,13 @@ fun QuickActionColumn(
             autoDocked = auto
             pendingAutoSide = 0
             if (!auto) { preAutoRightPx = Float.NaN; preAutoBottomPx = Float.NaN }
-            anchorRightPx = if (side < 0) {
-                tabTouchWidthPx + tabEdgeGapPx
-            } else {
-                containerWidthPx - tabEdgeGapPx
-            }
-            anchorBottomPx = quickActionClampAnchor(
-                centerBottomPx + tabHeightPx / 2f,
-                tabHeightPx + marginPx, containerHeightPx - marginPx
+            flyTo(
+                if (side < 0) tabTouchWidthPx + tabEdgeGapPx
+                else containerWidthPx - tabEdgeGapPx,
+                quickActionClampAnchor(
+                    centerBottomPx + tabHeightPx / 2f,
+                    tabHeightPx + marginPx, containerHeightPx - marginPx
+                )
             )
         }
         // 竖条点按/向内拖出：在贴的那侧展开，整列中心对齐竖条中心，
@@ -370,10 +424,12 @@ fun QuickActionColumn(
             pendingAutoSide = 0
             preAutoRightPx = Float.NaN
             preAutoBottomPx = Float.NaN
-            anchorRightPx = if (side < 0) buttonSizePx + insetPx else containerWidthPx - insetPx
-            anchorBottomPx = quickActionClampAnchor(
-                centerBottomPx + columnHeightPx / 2f,
-                columnHeightPx + marginPx, containerHeightPx - marginPx
+            flyTo(
+                if (side < 0) buttonSizePx + insetPx else containerWidthPx - insetPx,
+                quickActionClampAnchor(
+                    centerBottomPx + columnHeightPx / 2f,
+                    columnHeightPx + marginPx, containerHeightPx - marginPx
+                )
             )
         }
         // 自动贴边停稳/回顶：飞回浏览前的位置恢复展开。
@@ -381,8 +437,10 @@ fun QuickActionColumn(
             collapsed = false
             autoDocked = false
             pendingAutoSide = 0
-            anchorRightPx = if (preAutoRightPx.isNaN()) defaultAnchorRightPx else preAutoRightPx
-            anchorBottomPx = if (preAutoBottomPx.isNaN()) defaultAnchorBottomPx else preAutoBottomPx
+            flyTo(
+                if (preAutoRightPx.isNaN()) defaultAnchorRightPx else preAutoRightPx,
+                if (preAutoBottomPx.isNaN()) defaultAnchorBottomPx else preAutoBottomPx
+            )
             preAutoRightPx = Float.NaN
             preAutoBottomPx = Float.NaN
         }
@@ -396,8 +454,10 @@ fun QuickActionColumn(
             val side = quickActionNearestEdgeSide(baseRightPx, buttonSizePx, containerWidthPx)
             dockedSide = side
             pendingAutoSide = side
-            anchorRightPx = if (side < 0) buttonSizePx + marginPx else containerWidthPx - marginPx
-            anchorBottomPx = baseBottomPx
+            flyTo(
+                if (side < 0) buttonSizePx + marginPx else containerWidthPx - marginPx,
+                baseBottomPx
+            )
         }
 
         val scrollingState = rememberUpdatedState(scrolling)
@@ -450,16 +510,23 @@ fun QuickActionColumn(
             }
         }
 
-        // 上下左右自由拖：位移原样累加到锚点，只在屏边夹取。
+        // 上下左右自由拖：位移累加到拖动目标、snapTo 跟手，只在
+        // 屏边夹取；不写 Compose state，拖动中整列不重组。
         fun moveBy(amount: androidx.compose.ui.geometry.Offset) {
-            anchorRightPx = quickActionClampAnchor(
+            val targetRight = quickActionClampAnchor(
                 currentAnchorRightPx() + amount.x,
                 currentWidthPx + marginPx, containerWidthPx - marginPx
             )
-            anchorBottomPx = quickActionClampAnchor(
+            val targetBottom = quickActionClampAnchor(
                 currentAnchorBottomPx() + amount.y,
                 currentHeightPx + marginPx, containerHeightPx - marginPx
             )
+            dragTarget[0] = targetRight
+            dragTarget[1] = targetBottom
+            flyScope.launch {
+                animRight.snapTo(targetRight)
+                animBottom.snapTo(targetBottom)
+            }
         }
         fun onExpandedDragStart() {
             // 抓住正在飞出/待恢复的整列即接管：取消自动贴边，
@@ -470,14 +537,17 @@ fun QuickActionColumn(
                 preAutoRightPx = Float.NaN
                 preAutoBottomPx = Float.NaN
             }
-            anchorRightPx = shownAnchorRightPx
-            anchorBottomPx = shownAnchorBottomPx
-            dragStartRightPx = shownAnchorRightPx
+            flyJob?.cancel()
+            dragTarget[0] = animRight.value
+            dragTarget[1] = animBottom.value
+            dragStartRightPx = animRight.value
             dragging = true
         }
         fun onExpandedDragFinished() {
             dragging = false
-            suppressClickUntilMs = System.currentTimeMillis() + 400L
+            anchorRightPx = currentAnchorRightPx()
+            anchorBottomPx = currentAnchorBottomPx()
+            suppressClickUntilMs = System.currentTimeMillis() + 250L
             // 拖到左/右边缘松手收成贴边竖条；没贴边停原地。
             val side = quickActionDockSideOnRelease(
                 startRightPx = dragStartRightPx,
@@ -495,8 +565,8 @@ fun QuickActionColumn(
             modifier = Modifier
                 .offset {
                     IntOffset(
-                        (shownAnchorRightPx - currentWidthPx).roundToInt(),
-                        (shownAnchorBottomPx - currentHeightPx).roundToInt()
+                        (animRight.value - currentWidthPx).roundToInt(),
+                        (animBottom.value - currentHeightPx).roundToInt()
                     )
                 }
                 .graphicsLayer {
@@ -512,14 +582,14 @@ fun QuickActionColumn(
             AnimatedContent(
                 targetState = collapsed,
                 transitionSpec = {
-                    (fadeIn(tween(durationMillis = 220)) + scaleIn(
+                    (fadeIn(tween(durationMillis = 140)) + scaleIn(
                         animationSpec = spring(
-                            dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium
+                            dampingRatio = 0.85f, stiffness = 2500f
                         ),
                         initialScale = 0.55f,
                         transformOrigin = origin
-                    )) togetherWith (fadeOut(tween(durationMillis = 160)) + scaleOut(
-                        animationSpec = tween(durationMillis = 180),
+                    )) togetherWith (fadeOut(tween(durationMillis = 100)) + scaleOut(
+                        animationSpec = tween(durationMillis = 120),
                         targetScale = 0.55f,
                         transformOrigin = origin
                     )) using SizeTransform(clip = false) { _, _ -> snap() }
@@ -557,7 +627,9 @@ fun QuickActionColumn(
                                             preAutoRightPx = Float.NaN
                                             preAutoBottomPx = Float.NaN
                                         }
-                                        anchorBottomPx = shownAnchorBottomPx
+                                        flyJob?.cancel()
+                                        dragTarget[0] = animRight.value
+                                        dragTarget[1] = animBottom.value
                                         dragging = true
                                     },
                                     onDrag = { change, amount ->
@@ -568,28 +640,34 @@ fun QuickActionColumn(
                                             } else {
                                                 -amount.x
                                             }
-                                            anchorBottomPx = quickActionClampAnchor(
+                                            val targetBottom = quickActionClampAnchor(
                                                 currentAnchorBottomPx() + amount.y,
                                                 tabHeightPx + marginPx,
                                                 containerHeightPx - marginPx
                                             )
+                                            dragTarget[1] = targetBottom
+                                            flyScope.launch {
+                                                animBottom.snapTo(targetBottom)
+                                            }
                                             if (inwardTotalPx > 16.dp.toPx()) {
                                                 expandedByDrag = true
                                                 suppressClickUntilMs =
-                                                    System.currentTimeMillis() + 400L
+                                                    System.currentTimeMillis() + 250L
                                                 expandAtEdge()
                                             }
                                         }
                                     },
                                     onDragEnd = {
                                         dragging = false
+                                        anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
-                                            System.currentTimeMillis() + 400L
+                                            System.currentTimeMillis() + 250L
                                     },
                                     onDragCancel = {
                                         dragging = false
+                                        anchorBottomPx = currentAnchorBottomPx()
                                         suppressClickUntilMs =
-                                            System.currentTimeMillis() + 400L
+                                            System.currentTimeMillis() + 250L
                                     }
                                 )
                             }
