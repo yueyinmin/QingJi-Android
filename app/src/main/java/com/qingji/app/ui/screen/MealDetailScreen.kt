@@ -607,10 +607,15 @@ private fun MealStickerHero(
             // 数字深色 SemiBold 小一号，单位次级小字，与下方菜名/营养素同层级。
             // 与来源面（首页时间轴/小票/日历明细）同 key：点贴纸放大 morph 进来，
             // 返回缩回原位；切缩略条换菜时 key 随选中走，返回 morph 到那道菜的来源行。
-            FoodStickerThumb(
-                log = selected, sizeDp = 220, emojiIfNoSticker = true,
-                modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id)
-            )
+            // 沉浸式装饰层 A+B：光晕 Canvas 垫大图后同容器居中，中心跟随大图；
+            // Overlay 不复制图片、不参与共享元素，morph 仍走原 key。
+            Box(contentAlignment = Alignment.Center) {
+                FoodDetailImmersiveOverlay(Modifier.size(320.dp))
+                FoodStickerThumb(
+                    log = selected, sizeDp = 220, emojiIfNoSticker = true,
+                    modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id)
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
