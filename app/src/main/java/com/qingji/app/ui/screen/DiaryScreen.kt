@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -134,9 +133,6 @@ fun DiaryScreen(
     val sleepMonth by progressVm.sleepMonth.collectAsState()
     val diaryDate by progressVm.diaryDate.collectAsState()
     val diaryFoods by progressVm.diaryFoods.collectAsState()
-    val foodMonth by vm.foodMonth.collectAsState()
-    val foodMonthLogs by vm.foodMonthLogs.collectAsState()
-    val recentFoodLogs by vm.recentFoodLogs.collectAsState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<Diary?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
@@ -155,15 +151,9 @@ fun DiaryScreen(
     //   以前「胶囊 200ms + 内容 250ms 各跑各的」导致胶囊和页面永远对不齐，
     //   现在物理上同源，不可能不同步。
     // · 200ms / FastOutSlowInEasing：落在工单要求的 180~220ms 区间。
-    // v1.5.7 第三 Tab「饮食日历」：本地状态覆盖在训练/心情双层之上，
-    // 双层原有防闪/防点不动逻辑不动；切回训练/心情时饮食层淡出。
-    var foodTab by remember { mutableStateOf(false) }
-    var foodVisited by remember { mutableStateOf(false) }
-    // 饮食日历贴纸掉落重播：每次切进饮食 Tab +1，月历贴纸重新从上方掉进格子
-    // （2026-12-26 竞品动画链路）；层常驻不 dispose，靠信号触发而非重组合。
-    var foodDropReplay by remember { mutableIntStateOf(0) }
-    LaunchedEffect(foodTab) { if (foodTab) foodDropReplay++ }
-    val diarySelectedIndex = if (foodTab) 2 else if (trainingTab) 0 else 1
+    // 2026-12-27 mulin 定：饮食日历与首页月历重复，删日记第三 Tab，
+    // 只留训练/心情双 Tab；饮食月历从首页点日期进独立页（FoodCalendarScreen）。
+    val diarySelectedIndex = if (trainingTab) 0 else 1
     val progress = animateFloatAsState(
         targetValue = diarySelectedIndex.toFloat(),
         animationSpec = tween(200, easing = FastOutSlowInEasing),
@@ -181,7 +171,6 @@ fun DiaryScreen(
         }
     }
     val dualProgress = progress.value.coerceIn(0f, 1f)
-    val foodAlpha = (progress.value - 1f).coerceIn(0f, 1f)
     val trainingOnTop = diaryTrainingLayerOnTop(trainingTab, dualProgress)
     // 未打开过的层先不组合（2026-12-23 连点卡顿）：旧写法训练/心情两层
     // 每次进日记页都全量组合（两套月历+统计+列表），没看的那层白付一半
@@ -218,7 +207,7 @@ fun DiaryScreen(
                 // 「开始训练」已回到训练日记顶部整宽主按钮（与心情页
                 // 「写一篇日记」同位置同高），加号不再弹下拉选，
                 // 点一下直接进补记模式；心情页不显示此入口。
-                if (!foodTab && trainingTab) {
+                if (trainingTab) {
                     IconButton(
                         onClick = {
                             trainingVm.startBackfill()
@@ -235,7 +224,7 @@ fun DiaryScreen(
                     }
                 }
                 // 清空只对心情日记有意义，放在标题右侧，不占额外一行
-                if (!foodTab && !trainingTab && diaries.isNotEmpty()) {
+                if (!trainingTab && diaries.isNotEmpty()) {
                     Text(
                         text = s("清空"),
                         fontSize = 13.sp,
@@ -253,15 +242,7 @@ fun DiaryScreen(
             DiaryModeSwitch(
                 selectedIndex = diarySelectedIndex,
                 progress = progress.value,
-                onChange = { index ->
-                    when (index) {
-                        2 -> { foodTab = true; foodVisited = true }
-                        else -> {
-                            foodTab = false
-                            onTrainingTabChange(index == 0)
-                        }
-                    }
-                }
+                onChange = { index -> onTrainingTabChange(index == 0) }
             )
             Spacer(Modifier.height(12.dp))
         }
@@ -307,10 +288,10 @@ fun DiaryScreen(
                         translationX = -dualProgress * w * 0.04f
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
-                        alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)
+                        alpha = if (trainingTab) 1f else 1f - dualProgress
                     }
                     .then(if (dualProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab && !foodTab) Modifier else blockGestures)
+                    .then(if (trainingTab) Modifier else blockGestures)
             ) {
                 if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
@@ -333,10 +314,10 @@ fun DiaryScreen(
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - dualProgress) * w * 0.04f
-                        alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)
+                        alpha = if (trainingTab) dualProgress else 1f
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (!trainingTab && !foodTab) Modifier else blockGestures)
+                    .then(if (!trainingTab) Modifier else blockGestures)
             ) {
                 if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
@@ -359,36 +340,6 @@ fun DiaryScreen(
                     scrollState = scrollState
                 )
             }
-            // v1.5.7 饮食日历层：选中/切换中覆盖双层之上（zIndex 1.5，快捷列 2
-            // 仍在最上）；未选中停稳后必须沉到双层之下（zIndex -1）——上一版
-            // 恒 1.5 且挂 blockGestures，alpha=0 仍全屏吃手势，训练/心情
-            // 日记划不动点不动（2026-12-26 mulin 报）。沉底后只在双层空隙
-            // 吞手势防误触到不可见的饮食层，清语义防读屏读到。
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)
-                    .background(ScreenBackground)
-                    .graphicsLayer {
-                        // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
-                        // 不再纯淡入；出层反向滑回，方向与胶囊移动一致。
-                        alpha = foodAlpha
-                        translationX = (1f - foodAlpha) * size.width * 0.06f
-                    }
-                    .then(if (!foodTab && progress.value <= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (foodTab) Modifier else blockGestures)
-            ) {
-                if (foodVisited) FoodCalendarContent(
-                    month = foodMonth,
-                    monthLogs = foodMonthLogs,
-                    onMonthChange = { vm.setFoodMonth(it) },
-                    onOpenMealDetail = onOpenMealDetail,
-                    dropReplayKey = foodDropReplay,
-                    gravityPile = {
-                        FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
-                    }
-                )
-            }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致
             QuickActionColumn(
                 onWater = onOpenWaterSheet,
@@ -409,7 +360,7 @@ fun DiaryScreen(
                 scrollOffsetPx = {
                     if (trainingTab) trainingScrollState.value else scrollState.value
                 },
-                // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
+                // 悬浮小窗必须压在 Tab 层（zIndex 0/1）之上
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f)
@@ -431,10 +382,10 @@ fun DiaryScreen(
                         translationX = -dualProgress * w * 0.04f
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
-                        alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)
+                        alpha = if (trainingTab) 1f else 1f - dualProgress
                     }
                     .then(if (dualProgress >= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (trainingTab && !foodTab) Modifier else blockGestures)
+                    .then(if (trainingTab) Modifier else blockGestures)
             ) {
                 if (trainingVisited) TrainingDiaryContent(
                     vm = trainingVm,
@@ -457,10 +408,10 @@ fun DiaryScreen(
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
                         translationX = (1f - dualProgress) * w * 0.04f
-                        alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)
+                        alpha = if (trainingTab) dualProgress else 1f
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (!trainingTab && !foodTab) Modifier else blockGestures)
+                    .then(if (!trainingTab) Modifier else blockGestures)
             ) {
                 if (moodVisited) MoodDiaryContent(
                     diaries = diaries,
@@ -483,36 +434,6 @@ fun DiaryScreen(
                     scrollState = scrollState
                 )
             }
-            // v1.5.7 饮食日历层：选中/切换中覆盖双层之上（zIndex 1.5，快捷列 2
-            // 仍在最上）；未选中停稳后必须沉到双层之下（zIndex -1）——上一版
-            // 恒 1.5 且挂 blockGestures，alpha=0 仍全屏吃手势，训练/心情
-            // 日记划不动点不动（2026-12-26 mulin 报）。沉底后只在双层空隙
-            // 吞手势防误触到不可见的饮食层，清语义防读屏读到。
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)
-                    .background(ScreenBackground)
-                    .graphicsLayer {
-                        // 饮食层从右侧横滑入（与训练/心情 4% 横移同口径、略大一点），
-                        // 不再纯淡入；出层反向滑回，方向与胶囊移动一致。
-                        alpha = foodAlpha
-                        translationX = (1f - foodAlpha) * size.width * 0.06f
-                    }
-                    .then(if (!foodTab && progress.value <= 1f) Modifier.clearAndSetSemantics {} else Modifier)
-                    .then(if (foodTab) Modifier else blockGestures)
-            ) {
-                if (foodVisited) FoodCalendarContent(
-                    month = foodMonth,
-                    monthLogs = foodMonthLogs,
-                    onMonthChange = { vm.setFoodMonth(it) },
-                    onOpenMealDetail = onOpenMealDetail,
-                    dropReplayKey = foodDropReplay,
-                    gravityPile = {
-                        FoodGravityPile(logs = recentFoodLogs, visible = foodTab)
-                    }
-                )
-            }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致
             QuickActionColumn(
                 onWater = onOpenWaterSheet,
@@ -533,7 +454,7 @@ fun DiaryScreen(
                 scrollOffsetPx = {
                     if (trainingTab) trainingScrollState.value else scrollState.value
                 },
-                // 悬浮小窗必须压在 Tab 层（zIndex 0/1/1.5）之上
+                // 悬浮小窗必须压在 Tab 层（zIndex 0/1）之上
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(2f)

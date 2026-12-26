@@ -94,7 +94,7 @@ import java.time.YearMonth
 /** 日记页顶部「训练日记 / 心情日记」切换：训练日记在左、心情日记在右（主人 2026-11-13 指定）。两个视图都放一份，切到哪边都能切回来。 */
 @Composable
 fun DiaryModeSwitch(
-    /** 0=训练日记 1=心情日记 2=饮食日历（v1.5.7 第三 Tab） */
+    /** 0=训练日记 1=心情日记（饮食日历第三 Tab 已于 2026-12-27 删除，月历走首页入口） */
     selectedIndex: Int,
     onChange: (Int) -> Unit,
     /** 专项工单 2026-11-16：由 DiaryScreen 传入的**共享进度**（0=训练日记，1=心情日记）。
@@ -122,7 +122,7 @@ fun DiaryModeSwitch(
             .padding(3.dp)
     ) {
         // padding 已经从 constraints 里扣掉，这里的 maxWidth 就是两个 Tab 的真实可用宽度
-        val cellWidth = maxWidth / 3
+        val cellWidth = maxWidth / 2
         val cellWidthPx = with(LocalDensity.current) { cellWidth.toPx() }
         Box(
             modifier = Modifier
@@ -134,7 +134,7 @@ fun DiaryModeSwitch(
                 .background(QingJiGreenLight)
         )
         Row(modifier = Modifier.fillMaxWidth()) {
-            listOf(0 to s("训练日记"), 1 to s("心情日记"), 2 to s("饮食日历")).forEach { (index, label) ->
+            listOf(0 to s("训练日记"), 1 to s("心情日记")).forEach { (index, label) ->
                 val selected = selectedIndex == index
                 // 灰色选中条的来源：clickable 默认带 Material 涟漪，按下那一瞬
                 // 整个半格会先铺一层灰色按压底（还带一个灰圈），绿指示条滑过来时

@@ -18,8 +18,8 @@ import com.qingji.app.ui.viewmodel.DiaryViewModel
 import java.time.LocalDate
 
 /**
- * v1.5.7 饮食月历独立页：首页点日期进来，与日记第三 Tab 共用
- * 同一个月历照片墙组件与同一份 DiaryViewModel 数据，不另写一份。
+ * v1.5.7 饮食月历独立页：首页点日期进来（唯一入口，日记第三 Tab
+ * 已于 2026-12-27 删除），月历照片墙组件与 DiaryViewModel 数据共用一份。
  */
 @Composable
 fun FoodCalendarScreen(

@@ -392,7 +392,7 @@ fun MoodDiaryContent(
             }   // DateFadeBox 结束
             }   // animateContentSize 包裹结束
             Spacer(Modifier.height(12.dp))
-            // v1.5.7：饮食日记已挪到日记第三 Tab「饮食日历」照片墙，
+            // v1.5.7：饮食月历走首页点日期进独立页（日记第三 Tab 已删），
             // 心情页只留睡眠日记，不再重复一份饮食列表。
             Spacer(Modifier.height(12.dp))
             com.qingji.app.ui.screen.progress.SleepDiaryCard(

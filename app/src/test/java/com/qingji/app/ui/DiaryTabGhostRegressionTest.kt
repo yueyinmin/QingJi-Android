@@ -36,11 +36,11 @@ class DiaryTabGhostRegressionTest {
         // 隐私锁 / 无隐私锁两条分支各一份，少一份就是漏修
         assertTrue(
             "训练层：选中时不透明入层、未选中时上层淡出（两条分支）",
-            src.split("alpha = (if (trainingTab) 1f else 1f - dualProgress) * (1f - foodAlpha)").size - 1 >= 2
+            src.split("alpha = if (trainingTab) 1f else 1f - dualProgress").size - 1 >= 2
         )
         assertTrue(
             "心情层：选中时不透明入层、未选中时上层淡出（两条分支）",
-            src.split("alpha = (if (trainingTab) dualProgress else 1f) * (1f - foodAlpha)").size - 1 >= 2
+            src.split("alpha = if (trainingTab) dualProgress else 1f").size - 1 >= 2
         )
         assertTrue(
             "z 序由 diaryTrainingLayerOnTop 决定（两条分支各两层）",
@@ -53,23 +53,34 @@ class DiaryTabGhostRegressionTest {
         )
         assertTrue(
             "静止时非选中层语义必须清掉，读屏不读另一 Tab",
-            src.split("clearAndSetSemantics").size - 1 >= 6
+            src.split("clearAndSetSemantics").size - 1 >= 4
         )
     }
 
     @Test
-    fun foodCalendarLayerCoversDualLayersInBothBranches() {
-        val src = sourceOf(
+    fun foodCalendarThirdTabRemovedHomeEntryKept() {
+        // 2026-12-27 mulin 定：饮食日历与首页月历重复，删日记第三 Tab，
+        // 只留训练/心情双 Tab；首页点日期进独立月历页的入口保留。
+        val diary = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/DiaryScreen.kt"
         )
-        // v1.5.7 第三 Tab：饮食层两条分支都在；选中/切换中 zIndex 1.5 压双层、
-        // 快捷列 2 最上，未选中停稳沉底 -1——恒 1.5+blockGestures 会让
-        // alpha=0 的饮食层全屏吃手势，训练/心情日记划不动（2026-12-26 mulin）
-        assertTrue(
-            src.split(".zIndex(if (foodTab || progress.value > 1f) 1.5f else -1f)").size - 1 >= 2
+        assertFalse(diary.contains("FoodCalendarContent("))
+        assertFalse(diary.contains("foodTab"))
+        val components = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt"
         )
-        assertTrue(src.split("FoodCalendarContent(").size - 1 >= 2)
-        assertTrue(src.contains("val foodAlpha = (progress.value - 1f).coerceIn(0f, 1f)"))
+        assertTrue(components.contains("val cellWidth = maxWidth / 2"))
+        assertTrue(
+            components.contains("listOf(0 to s(\"训练日记\"), 1 to s(\"心情日记\"))")
+        )
+        val home = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt"
+        )
+        assertTrue(home.contains(".pressable { onOpenFoodCalendar() }"))
+        val root = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
+        )
+        assertTrue(root.contains("composable(QingJiRoutes.FoodCalendar)"))
     }
 
     @Test
