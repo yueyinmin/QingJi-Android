@@ -609,7 +609,7 @@ private fun MealStickerHero(
             // 返回缩回原位；切缩略条换菜时 key 随选中走，返回 morph 到那道菜的来源行。
             FoodStickerThumb(
                 log = selected, sizeDp = 220, emojiIfNoSticker = true,
-                modifier = Modifier.foodStickerSharedElement(selected.id)
+                modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id)
             )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
