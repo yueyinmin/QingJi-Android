@@ -3,6 +3,8 @@ package com.qingji.app.ui.theme
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -62,7 +64,8 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
             // 共享元素在 overlay 渲染、逃逸父级裁剪（官方口径）：不设
             // ParentClip 时点头像几帧实物图会突出来（2026-12-26 mulin 录屏）。
             clipInOverlayDuringTransition =
-                SharedTransitionScope.OverlayClip.ParentClip
+                SharedTransitionScope.OverlayClip.ParentClip,
+            zIndexInOverlay = 2f
         )
             // 形状裁剪必须放在 sharedElement 之后（官方口径），
             // 只在内容内部 clip 转场中不生效。
@@ -95,14 +98,24 @@ fun Modifier.foodStickerSharedElement(logId: Long): Modifier {
     val enabled = LocalPersonaSharedEnabled.current
     if (!enabled || sharedScope == null || visibilityScope == null || logId <= 0L) return this
     return with(sharedScope) {
-        this@foodStickerSharedElement.sharedElement(
+        // 复用头像转场口径（450ms 减速、ParentClip、sharedElement 后裁剪），
+        // 区别只在食物要放大：84dp→220dp 用 sharedBounds +
+        // RemeasureToBounds 按目标尺寸重测内容（emoji 字号/贴纸解码随
+        // bounds 长），不用 sharedElement 图形拉伸小图——拉伸正是
+        // 放大过程抽搐发糊、与页面淡变串扰重影的来源（官方 resizeMode 口径）。
+        // enter/exit 只淡内容不淡 bounds，放大本身由 boundsTransform 驱动。
+        this@foodStickerSharedElement.sharedBounds(
             state = rememberSharedContentState(foodStickerSharedKey(logId)),
             animatedVisibilityScope = visibilityScope,
+            enter = fadeIn(tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)),
+            exit = fadeOut(tween(140, easing = LinearOutSlowInEasing)),
             boundsTransform = { _, _ ->
                 tween(FOOD_STICKER_SHARED_DURATION_MS, easing = LinearOutSlowInEasing)
             },
+            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
             clipInOverlayDuringTransition =
-                SharedTransitionScope.OverlayClip.ParentClip
+                SharedTransitionScope.OverlayClip.ParentClip,
+            zIndexInOverlay = 1f
         ).clip(RoundedCornerShape(percent = 18))
     }
 }
