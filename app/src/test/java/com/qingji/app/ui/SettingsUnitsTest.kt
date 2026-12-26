@@ -42,7 +42,7 @@ class SettingsUnitsTest {
             "src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt"
         )
         assertTrue(calendar.contains("WeekStart.leadingOffset("))
-        assertTrue(calendar.contains("WeekStart.weekdayLabels("))
+        assertTrue(calendar.contains("WeekStart.weekdayLongLabels("))
     }
 
     @Test
