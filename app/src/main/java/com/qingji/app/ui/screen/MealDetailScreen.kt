@@ -254,10 +254,20 @@ fun MealDetailScreen(
             // 不能直接拿 state.logs 全量渲染：bind 前 state 还是默认
             // 今天/早餐的旧查询结果，会闪出无关餐的 emoji/贴纸；
             // 按每条记录自己的 date/mealType 再过滤一道，旧结果一条也进不来。
-            val pileLogs = remember(state.logs, requestedDate, mealType) {
-                state.logs
+            // 范围收窄：点选一项进来只看本餐这一批——同图多道菜同 imagePath
+            // 一组；无图只看点选那条。同日同餐次的其它批次（截图 35 道）
+            // 不再全串进来。无 logId（餐次入口）才看整餐次。
+            val pileLogs = remember(state.logs, requestedDate, mealType, initialLogId) {
+                val mealLogs = state.logs
                     .filter { it.date == requestedDate && it.mealType == mealType }
                     .sortedWith(compareBy({ it.createdAt }, { it.id }))
+                val selected = mealLogs.firstOrNull { it.id == initialLogId }
+                when {
+                    selected == null -> mealLogs
+                    !selected.imagePath.isNullOrBlank() ->
+                        mealLogs.filter { it.imagePath == selected.imagePath }
+                    else -> listOf(selected)
+                }
             }
             if (pileLogs.isNotEmpty()) {
                 MealStickerHero(state = state, pileLogs = pileLogs, profile = profile, initialLogId = initialLogId, onEditLog = { editingLog = it; verifying = false }, onDeleteLog = { pendingDeleteLog = it }, onClose = onBack)
