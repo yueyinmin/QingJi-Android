@@ -1,12 +1,16 @@
 package com.qingji.app.ui.screen.aichat.food
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -14,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -21,6 +26,10 @@ import com.qingji.app.data.ai.rich.AiFoodAnalysisPayload
 import com.qingji.app.data.ai.rich.AiFoodGoalSnapshot
 import com.qingji.app.data.ai.rich.AiFoodTotalsSnapshot
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.DangerRed
+import com.qingji.app.ui.theme.MacroCarb
+import com.qingji.app.ui.theme.MacroFat
+import com.qingji.app.ui.theme.MacroProtein
 import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.QingJiGreenLight
 import com.qingji.app.ui.theme.TextPrimary
@@ -165,39 +174,73 @@ private fun GoalRows(totals: AiFoodTotalsSnapshot, goals: AiFoodGoalSnapshot?) {
         return
     }
     Column {
-        GoalBar(s("热量"), totals.kcal, goals.kcal, s("千卡"))
-        GoalBar(s("蛋白"), totals.proteinG, goals.proteinG, "g")
-        GoalBar(s("碳水"), totals.carbG, goals.carbG, "g")
-        GoalBar(s("脂肪"), totals.fatG, goals.fatG, "g")
+        // 四项各用自己的颜色（与首页一致）：热量品牌深色，蛋白/碳水/脂肪用首页营养素色。
+        // 以前四条全是品牌绿、超标整行橙字，四项分不清谁是谁（2026-12-26 mulin 截图）。
+        GoalBar(s("热量"), totals.kcal, goals.kcal, s("千卡"), QingJiGreenDark)
+        GoalBar(s("蛋白"), totals.proteinG, goals.proteinG, "g", MacroProtein)
+        GoalBar(s("碳水"), totals.carbG, goals.carbG, "g", MacroCarb)
+        GoalBar(s("脂肪"), totals.fatG, goals.fatG, "g", MacroFat)
     }
 }
 
 @Composable
-private fun GoalBar(label: String, actual: Double, goal: Double?, unit: String) {
+private fun GoalBar(label: String, actual: Double, goal: Double?, unit: String, ownColor: Color) {
     if (goal == null || goal <= 0.0) {
-        Text(text = "" + (label) + s("：未设置目标"), fontSize = 11.sp, color = TextSecondary)
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(ownColor)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(text = "" + (label) + s("：未设置目标"), fontSize = 11.sp, color = TextSecondary)
+        }
         return
     }
-    val progress = (actual / goal).coerceIn(0.0, 1.0).toFloat()
-    val percent = (actual / goal * 100).roundToInt()
+    val ratio = actual / goal
+    // 条宽按完成百分比走、封顶 100%（超了也不溢出）；真实百分比在行尾标注，超标看得见超多少。
+    val progress = ratio.coerceIn(0.0, 1.0).toFloat()
+    val percent = (ratio * 100).roundToInt()
+    // 超标分两档：刚超（>100%）橙、明显超（>115%，沿用旧阈值）红；未超用本项自己的颜色。
+    val statusColor = when {
+        ratio > 1.15 -> DangerRed
+        ratio > 1.0 -> WarnOrange
+        else -> ownColor
+    }
     Spacer(Modifier.height(5.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // 色点始终是本项颜色：条和百分比超标变橙/红后，靠色点仍能认出是哪一项。
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(ownColor)
+        )
+        Spacer(Modifier.width(6.dp))
         Text(
-            text = "$label ${fmt(actual)}/${fmt(goal)} $unit（$percent%）",
+            text = "$label ${fmt(actual)}/${fmt(goal)} $unit",
             fontSize = 12.sp,
-            fontWeight = if (actual > goal * 1.15) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (actual > goal * 1.15) WarnOrange else TextSecondary,
+            color = TextSecondary,
             modifier = Modifier.weight(1f)
         )
+        Text(
+            text = "$percent%",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = statusColor
+        )
     }
+    Spacer(Modifier.height(3.dp))
     LinearProgressIndicator(
         progress = { progress },
         modifier = Modifier
             .fillMaxWidth()
             .height(4.dp)
             .clip(RoundedCornerShape(999.dp)),
-        color = QingJiGreenDark,
-        trackColor = QingJiGreenLight
+        color = statusColor,
+        trackColor = ownColor.copy(alpha = 0.15f)
     )
 }
 
