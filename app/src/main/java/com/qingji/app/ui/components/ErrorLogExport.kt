@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
  * 结果就地显示，不靠 Toast 一闪而过。
  */
 @Composable
-fun ExportLogButton(modifier: Modifier = Modifier) {
+fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志") {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var resultText by remember { mutableStateOf("") }
@@ -69,7 +69,7 @@ fun ExportLogButton(modifier: Modifier = Modifier) {
     }
     Column(modifier = modifier) {
         Text(
-            text = if (exporting) sNow("正在导出日志…") else sNow("导出日志"),
+            text = if (exporting) sNow("正在导出日志…") else sNow(label),
             fontSize = 13.sp,
             color = QingJiGreenDark,
             modifier = Modifier

@@ -2649,6 +2649,7 @@ private val EN: Map<String, String> = mapOf(
     "关掉后不会用它识别" to "When off, it won't be used for recognition",
     "图片测试失败：" to "Image test failed: ",
     "导出日志" to "Export log",
+    "导出诊断包" to "Export diagnostics bundle",
     "正在导出日志…" to "Exporting log…",
     "日志已导出到 Download/QingJi/" to "Log exported to Download/QingJi/",
     "日志导出失败：" to "Log export failed: ",

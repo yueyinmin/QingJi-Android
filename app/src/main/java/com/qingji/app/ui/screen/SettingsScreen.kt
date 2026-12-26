@@ -931,7 +931,7 @@ fun SettingsScreen(
                         fontSize = 13.sp, color = TextSecondary)
                     // 与关于页「故障排查」共用同一导出入口：有进度、结果、分享与另存，
                     // 不再点击后丢弃结果无反馈（2026-12-26 mulin 报没反应且不在一起）。
-                    com.qingji.app.ui.components.ExportLogButton()
+                    com.qingji.app.ui.components.ExportLogButton(label = "导出诊断包")
                 },
                 onBack = { dialog = null }, useSheet = false
             )
