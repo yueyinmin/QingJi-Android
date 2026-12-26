@@ -26,8 +26,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -119,26 +117,18 @@ class OpenAiCompatibleProvider(
         val content = StringBuilder()
         var usage: TokenUsage? = null
         var finishReason: String? = null
-        // 总上限：有效超时（钳 90..180）的 2 倍封顶 300 秒。流式有活动
-        // 不该被单次 callTimeout 误杀，但也不能无限挂后台任务。
-        val totalCapMs = (effectiveTimeoutSec(request.config) * 2).coerceAtMost(300) * 1000L
-        try {
-            withTimeout(totalCapMs) {
-                stream(request).collect { event ->
-                    when (event) {
-                        is AiStreamEvent.TextDelta -> content.append(event.text)
-                        is AiStreamEvent.Completed -> {
-                            usage = event.usage
-                            finishReason = event.finishReason
-                        }
-                        is AiStreamEvent.Failed -> throw event.error
-                        else -> Unit
-                    }
+        // 不加总时限：流式读超时按无活动计（有效超时 90..180 秒），
+        // max_tokens 封顶输出量；总时限会误杀思考中持续出 delta 的请求。
+        stream(request).collect { event ->
+            when (event) {
+                is AiStreamEvent.TextDelta -> content.append(event.text)
+                is AiStreamEvent.Completed -> {
+                    usage = event.usage
+                    finishReason = event.finishReason
                 }
+                is AiStreamEvent.Failed -> throw event.error
+                else -> Unit
             }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            throw AiError.Timeout()
         }
         currentCoroutineContext().ensureActive()
         val text = content.toString()
@@ -170,6 +160,10 @@ class OpenAiCompatibleProvider(
     override fun stream(request: AiRequest): Flow<AiStreamEvent> = callbackFlow {
         val model = modelFor(request)
         var activeCall: Call? = null
+        // 取消即断 HTTP：execute() 在 IO 线程阻塞，awaitClose 要等它返回
+        // 才跑，不先 cancel 就取消不掉真实请求（识别取消测试实证）。
+        val cancelHandle = currentCoroutineContext()[kotlinx.coroutines.Job]
+            ?.invokeOnCancellation { runCatching { activeCall?.cancel() } }
 
         try {
             validate(request.config, request.key, model)
@@ -224,7 +218,10 @@ class OpenAiCompatibleProvider(
                             return@use
                         }
                         throw mapHttpError(
-                            HttpResult(response.code, errorBody),
+                            HttpResult(
+                                response.code, errorBody,
+                                retryAfterSec = response.header("Retry-After")?.toLongOrNull()
+                            ),
                             model = model,
                             hasImage = request.messages.hasImagePart(),
                             imageCount = request.messages.imageCount()
@@ -368,7 +365,10 @@ class OpenAiCompatibleProvider(
             close()
         }
 
-        awaitClose { activeCall?.cancel() }
+        awaitClose {
+            cancelHandle?.dispose()
+            activeCall?.cancel()
+        }
     }
 
     override suspend fun testConnection(config: AiConfig, key: String): ConnectionResult {
