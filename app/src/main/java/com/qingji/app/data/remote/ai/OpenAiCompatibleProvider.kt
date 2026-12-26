@@ -20,6 +20,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.currentCoroutineContext
@@ -163,9 +164,10 @@ class OpenAiCompatibleProvider(
         var activeCall: Call? = null
         // 取消即断 HTTP：execute() 在 IO 线程阻塞，awaitClose 要等它返回
         // 才跑，不先 cancel 就取消不掉真实请求（识别取消测试实证）。
-        val cancelHandle = currentCoroutineContext()[Job]
-            ?.invokeOnCompletion { if (it is CancellationException) runCatching { activeCall?.cancel() } }
-
+        // execute() 阻塞读流放 IO 子协程，生产者立刻到 awaitClose：
+        // 收集方取消时 awaitClose 马上 cancel 真实 HTTP Call，
+        // 不等阻塞读返回（识别取消场景 D 实证）。
+        launch(Dispatchers.IO) {
         try {
             validate(request.config, request.key, model)
             // 流式默认不带 usage（OpenAI/智谱/DeepSeek 等都要显式
@@ -354,7 +356,7 @@ class OpenAiCompatibleProvider(
             trySend(AiStreamEvent.Completed(usage = streamUsage, finishReason = streamFinishReason))
             close()
         } catch (e: CancellationException) {
-            throw e
+            close()
         } catch (e: AiError) {
             trySend(AiStreamEvent.Failed(e))
             close()
@@ -366,10 +368,8 @@ class OpenAiCompatibleProvider(
             close()
         }
 
-        awaitClose {
-            cancelHandle?.dispose()
-            activeCall?.cancel()
         }
+        awaitClose { activeCall?.cancel() }
     }
 
     override suspend fun testConnection(config: AiConfig, key: String): ConnectionResult {

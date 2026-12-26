@@ -18,7 +18,7 @@ class FoodAliasPatchLoaderTest {
         val patch = FoodAliasPatchLoader.load(context).getOrThrow()
 
         assertEquals(1, patch.schemaVersion)
-        assertEquals("1.1-dedup", patch.appliesToCatalogVersion)
+        assertEquals(com.qingji.app.data.local.FoodCatalogDatabase.CATALOG_VERSION, patch.appliesToCatalogVersion)
         assertTrue(patch.aliases.any { it.alias == "木樨肉" && it.preferredFoodId == 100185L })
         assertTrue(patch.aliases.any { it.alias == "宫爆鸡丁" && it.preferredFoodId == null })
     }
