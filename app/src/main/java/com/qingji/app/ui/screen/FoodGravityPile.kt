@@ -90,9 +90,9 @@ internal class GravityPileWorld(
             val col = index % perRow
             val body = org.dyn4j.dynamics.Body()
             val fixture = body.addFixture(org.dyn4j.geometry.Geometry.createCircle(r))
-            fixture.friction = 0.35
+            fixture.friction = 0.55
             // 掉落弹跳：恢复系数略高于静态堆叠，落底弹一下再堆稳
-            fixture.restitution = if (dropIn) 0.45 else 0.35
+            fixture.restitution = if (dropIn) 0.28 else 0.18
             if (dropIn) {
                 // 从堆顶掉入：x 按黄金角散开整宽（相邻序号不挨着），
                 // 生成点贴顶墙内侧；分批释放见 step()，同帧不重叠生成。
@@ -105,8 +105,8 @@ internal class GravityPileWorld(
                 )
             }
             body.setMass(org.dyn4j.geometry.MassType.NORMAL)
-            body.linearDamping = 0.05
-            body.angularDamping = 0.4
+            body.linearDamping = 0.12
+            body.angularDamping = 0.65
             body.isAtRestDetectionEnabled = false
             // 静态落位全量进世界；掉入模式先只放前三张，其余 step 里分批放
             if (!dropIn || index < 3) world.addBody(body)
@@ -124,8 +124,8 @@ internal class GravityPileWorld(
         // 与月历贴纸错峰掉落同节奏。
         if (nextRelease < bodies.size) {
             releaseElapsed += dtSeconds
-            while (nextRelease < bodies.size && releaseElapsed >= 0.07) {
-                releaseElapsed -= 0.07
+            while (nextRelease < bodies.size && releaseElapsed >= 0.05) {
+                releaseElapsed -= 0.05
                 world.addBody(bodies[nextRelease])
                 released[nextRelease] = true
                 nextRelease++
@@ -187,9 +187,10 @@ internal fun gravityPileLogs(
  * 数量多缩小限量不溢出。返回 单张尺寸dp to 堆高dp。
  */
 internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
-    count <= 6 -> 64 to 140
-    count <= 12 -> 52 to 170
-    else -> 42 to 190
+    count <= 3 -> 68 to 116
+    count <= 6 -> 56 to 124
+    count <= 12 -> 44 to 144
+    else -> 36 to 160
 }
 
 /**
@@ -250,7 +251,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 // 低通滤波防抖；加速度计 x 向右为正、贴纸往左滑，取反
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
-                gravity = (-smoothX * 220f) to (smoothY * 220f)
+                gravity = (-smoothX * 165f) to (smoothY * 165f)
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

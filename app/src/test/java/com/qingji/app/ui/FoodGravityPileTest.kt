@@ -78,8 +78,8 @@ class FoodGravityPileTest {
         assertEquals(40, foodCalendarStickerSize(3))
         assertEquals(34, foodCalendarStickerSize(10))
         assertEquals(28, foodCalendarStickerSize(25))
-        assertEquals(64 to 140, gravityPileLayout(4))
-        assertEquals(52 to 170, gravityPileLayout(9))
-        assertEquals(42 to 190, gravityPileLayout(18))
+        assertEquals(56 to 124, gravityPileLayout(4))
+        assertEquals(44 to 144, gravityPileLayout(9))
+        assertEquals(36 to 160, gravityPileLayout(18))
     }
 }
