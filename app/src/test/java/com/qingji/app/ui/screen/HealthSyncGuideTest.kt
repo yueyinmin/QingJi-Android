@@ -70,7 +70,9 @@ class HealthSyncGuideTest {
         assertFalse(home.contains("PullToRefreshBox"))
         assertFalse(home.contains("syncHealthManual"))
         assertTrue(home.contains("vm.syncHealthAuto()"))
-        assertFalse(home.contains("手表"))
+        // 2026-12-26 mulin：手表同步按钮加显眼入口，设置可开关
+        assertTrue(home.contains("同步手表数据"))
+        assertTrue(home.contains("settings.showWatchSyncButton"))
         val homeVm = File("src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt").readText()
         assertFalse(homeVm.contains("下拉可重试"))
         assertTrue(shouldAutoSyncHealth(0L, 1000L, false))
