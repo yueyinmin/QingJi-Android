@@ -1,5 +1,6 @@
 package com.qingji.app.data.sticker
 
+import android.app.Service
 import android.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,5 +62,13 @@ class U2NetpSegmenterTest {
         assertTrue(U2NetpSegmenter.crashBreakerActive(now - 60_000, now))
         assertFalse(U2NetpSegmenter.crashBreakerActive(now - 25L * 60 * 60 * 1000, now))
         assertFalse(U2NetpSegmenter.crashBreakerActive(0, now))
+    }
+
+    @Test
+    fun `推理服务是独立Service供子进程隔离`() {
+        // Manifest 里 U2NetpService 声明 android:process=":u2netp"，
+        // Native 崩溃只死子进程；这里锁住服务类存在且确为 Service。
+        assertTrue(Service::class.java.isAssignableFrom(U2NetpService::class.java))
+        assertEquals(1, U2NetpSegmenter.MSG_INFER)
     }
 }

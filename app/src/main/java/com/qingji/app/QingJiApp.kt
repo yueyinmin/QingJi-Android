@@ -16,6 +16,10 @@ class QingJiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // U2Netp 推理子进程（:u2netp）只跑 ONNX Runtime，不做主进程的
+        // 数据库/备份/小组件/识别对账初始化，避免子进程重复写库与抢资源；
+        // 它崩掉时也不能拖出主进程的副作用。
+        if (isSecondaryProcess()) return
         com.qingji.app.util.AppErrorLog.init(this)
         installCrashLogger()
 
@@ -202,5 +206,16 @@ class QingJiApp : Application() {
             previous?.uncaughtException(thread, throwable)
         }
     }
-}
 
+    private fun isSecondaryProcess(): Boolean {
+        val processName = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            getProcessName()
+        } else {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            am?.runningAppProcesses
+                ?.firstOrNull { it.pid == android.os.Process.myPid() }
+                ?.processName
+        }
+        return processName != null && processName != packageName
+    }
+}

@@ -1,8 +1,19 @@
 package com.qingji.app.data.sticker
 
+import android.app.Service
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -11,8 +22,15 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.security.MessageDigest
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -155,6 +173,7 @@ object U2NetpModel {
     fun delete(context: Context): Boolean {
         U2NetpSegmenter.closeSession()
         runCatching { File(modelFile(context).parentFile, "u2netp_inferring.marker").delete() }
+        runCatching { File(modelFile(context).parentFile, "u2netp_isolated_crash.marker").delete() }
         val file = modelFile(context)
         val deleted = !file.exists() || file.delete()
         if (deleted) {
@@ -166,135 +185,234 @@ object U2NetpModel {
 
 /**
  * U2Netp 推理：输入整图（或 bbox 裁切图），输出与输入同尺寸的 alpha 阵列。
- * 会话进程内缓存复用（加载约几百毫秒，只付一次）；推理串行化，
- * 贴纸本就是后台逐张生成，不并发抢 CPU。任何失败返回 null 并记日志，
- * 调用方继续降级（ML Kit → 洪泛离线 → 拍立得），绝不崩生成链。
+ *
+ * 2026-12-27 realme RMX3841 / Android 36 实机日志：模型下载后每次识别
+ * 落卡约 1 秒进程就以 reason=5(CRASH_NATIVE) status=6(SIGABRT) 退出，
+ * Java 层无任何堆栈，21:11 / 21:19 / 装 7485c42 后 21:47 三次同型。
+ * 上一版的残留标记熔断只能防第二次，首次推理仍会把主进程带走，
+ * 用户看到的就是「依然闪退」。
+ *
+ * 因此推理整体隔离到独立进程 `:u2netp`（[U2NetpService]）：主进程只做
+ * 纯 Kotlin 预处理、把 320×320 输入写临时文件，经 Messenger 交给子进程；
+ * 子进程跑 ONNX Runtime 并把 alpha 写回文件。Native 再崩也只死子进程，
+ * 主进程收到 Binder 断开后记可导出日志、熔断 24 小时并转下一级降级
+ * （ML Kit → 洪泛离线 → 拍立得），识别与记录保存不受影响。
+ * 子进程会话同时改保守配置（单线程/顺序执行/基础优化/关内存模式与
+ * CPU arena），尽量让推理本身也能跑通，而不是只靠隔离兜底。
  */
 object U2NetpSegmenter {
 
     const val INPUT_SIZE = 320
 
+    internal const val MSG_INFER = 1
+    internal const val KEY_MODEL_PATH = "modelPath"
+    internal const val KEY_INPUT_PATH = "inputPath"
+    internal const val KEY_OUTPUT_PATH = "outputPath"
+    internal const val KEY_SUCCESS = "success"
+    internal const val KEY_ERROR = "error"
+
     private val lock = Any()
-    private var session: OrtSession? = null
-    private var sessionModelPath: String? = null
     private var verifiedPath: String? = null
 
+    /** 主进程已不持有推理会话；保留入口兼容模型删除调用。 */
     fun closeSession() {
-        synchronized(lock) {
-            runCatching { session?.close() }
-            session = null
-            sessionModelPath = null
-            verifiedPath = null
-        }
+        synchronized(lock) { verifiedPath = null }
     }
+
+    private data class IsolatedResult(
+        val alpha320: IntArray?,
+        /** 子进程 Native 崩溃/超时：保留熔断标记，24 小时内不再试。 */
+        val diedOrTimeout: Boolean
+    )
 
     /**
      * 前景 alpha（0..255，与 [source] 同尺寸）；模型没下/校验不过/
-     * 前景占比异常/推理失败都返回 null。
+     * 前景占比异常/推理失败/子进程崩溃都返回 null，调用方继续降级。
      */
     fun foregroundAlpha(context: Context, source: Bitmap): IntArray? {
         if (!U2NetpModel.isDownloaded(context)) return null
-        // Native 推理绝不能跑主线程：调用方漏切 IO 时直接降级，
-        // 不拿 UI 线程去赌 onnxruntime 的耗时/崩溃。
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+        // 绑定子进程并阻塞等结果，绝不能跑主线程（会冻 UI 甚至 ANR）。
+        if (Looper.myLooper() == Looper.getMainLooper()) {
             AppErrorLog.record("饮食贴纸", "U2Netp 在主线程被调用，已跳过转下一级降级", null)
             return null
         }
         return synchronized(lock) {
-            // Native 崩溃熔断：推理前落标记、正常结束删标记。若进程在
-            // 推理中被 Native 崩溃/ANR 带走，标记会残留；下次进来先熔断
-            // 24 小时转 ML Kit/离线/拍立得，不反复撞同一崩溃点。
-            val marker = File(U2NetpModel.modelFile(context).parentFile, INFER_MARKER)
+            val modelDir = U2NetpModel.modelFile(context).parentFile
+            // 旧版进程内推理的残留标记不该继续挡隔离版：首次隔离尝试前清掉。
+            runCatching { File(modelDir, LEGACY_INFER_MARKER).delete() }
+            val marker = File(modelDir, INFER_MARKER)
             if (marker.exists() && crashBreakerActive(marker.lastModified(), System.currentTimeMillis())) {
                 AppErrorLog.record(
                     "饮食贴纸",
-                    "U2Netp 上次推理未正常结束（疑似 Native 崩溃），熔断中转下一级降级",
+                    "U2Netp 子进程上次推理崩溃/超时，熔断中转下一级降级",
                     null
                 )
                 return@synchronized null
             }
+            val model = U2NetpModel.modelFile(context)
+            if (verifiedPath != model.absolutePath) {
+                if (!U2NetpModel.verify(model)) {
+                    AppErrorLog.record(
+                        "饮食贴纸", "U2Netp 模型校验不过（文件损坏？），不用它抠图", null
+                    )
+                    return@synchronized null
+                }
+                verifiedPath = model.absolutePath
+            }
+            val input = prepareInput(source)
             runCatching { marker.parentFile?.mkdirs(); marker.writeText("inferring") }
-            try {
-                runCatching { inferLocked(context, source) }
-                    .onFailure { e ->
-                        AppErrorLog.record(
-                            "饮食贴纸", "U2Netp 抠图失败，转下一级降级：${e.message}", e
-                        )
-                        closeSessionLocked()
-                    }
-                    .getOrNull()
-            } finally {
+            val result = runIsolated(context.applicationContext, model, input)
+            if (!result.diedOrTimeout) {
+                // 子进程正常回话（成功或 Java 层失败）都不是 Native 崩溃，清标记。
                 runCatching { marker.delete() }
             }
+            val alpha320 = result.alpha320 ?: return@synchronized null
+            if (!foregroundRatioOk(alpha320)) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 前景占比异常（${foregroundRatio(alpha320)}），判不出主体",
+                    null
+                )
+                return@synchronized null
+            }
+            upscaleAlpha(alpha320, source.width, source.height)
         }
     }
 
-    private const val INFER_MARKER = "u2netp_inferring.marker"
+    private const val LEGACY_INFER_MARKER = "u2netp_inferring.marker"
+    private const val INFER_MARKER = "u2netp_isolated_crash.marker"
     private const val BREAKER_MS = 24L * 60 * 60 * 1000
+    private const val INFER_TIMEOUT_MS = 25_000L
 
-    /** 残留标记 24 小时内熔断；过期自动恢复（也防用户杀进程误熔断太久）。 */
+    /** 子进程崩溃残留标记 24 小时内熔断；过期自动恢复。 */
     internal fun crashBreakerActive(markerModifiedMs: Long, nowMs: Long): Boolean =
         markerModifiedMs > 0 && nowMs - markerModifiedMs in 0 until BREAKER_MS
 
-    private fun closeSessionLocked() {
-        runCatching { session?.close() }
-        session = null
-        sessionModelPath = null
-    }
-
-    private fun inferLocked(context: Context, source: Bitmap): IntArray? {
-        val model = U2NetpModel.modelFile(context)
-        if (verifiedPath != model.absolutePath) {
-            if (!U2NetpModel.verify(model)) {
-                AppErrorLog.record(
-                    "饮食贴纸", "U2Netp 模型校验不过（文件损坏？），不用它抠图", null
-                )
-                return null
-            }
-            verifiedPath = model.absolutePath
-        }
-        val env = OrtEnvironment.getEnvironment()
-        val activeSession = session?.takeIf { sessionModelPath == model.absolutePath }
-            ?: run {
-                closeSessionLocked()
-                val options = OrtSession.SessionOptions().apply {
-                    setIntraOpNumThreads(2)
-                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                }
-                env.createSession(model.absolutePath, options).also {
-                    session = it
-                    sessionModelPath = model.absolutePath
-                }
-            }
-
+    /** 主进程纯 Kotlin 预处理：缩 320×320 后归一化，不碰 Native 推理。 */
+    private fun prepareInput(source: Bitmap): FloatArray {
         val scaled = Bitmap.createScaledBitmap(source, INPUT_SIZE, INPUT_SIZE, true)
         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
         scaled.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
         if (scaled !== source) scaled.recycle()
+        return normalizeInput(pixels)
+    }
 
-        val input = normalizeInput(pixels)
-        val inputName = activeSession.inputNames.first()
-        OnnxTensor.createTensor(
-            env, FloatBuffer.wrap(input),
-            longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong())
-        ).use { tensor ->
-            activeSession.run(mapOf(inputName to tensor)).use { result ->
-                val output = result[0] as? OnnxTensor ?: return null
-                val buffer = output.floatBuffer
-                val raw = FloatArray(INPUT_SIZE * INPUT_SIZE)
-                if (buffer.remaining() < raw.size) return null
-                buffer.get(raw)
-                val alpha320 = alphaFromOutput(raw)
-                if (!foregroundRatioOk(alpha320)) {
-                    AppErrorLog.record(
-                        "饮食贴纸",
-                        "U2Netp 前景占比异常（${foregroundRatio(alpha320)}），判不出主体",
-                        null
-                    )
-                    return null
-                }
-                return upscaleAlpha(alpha320, source.width, source.height)
+    /**
+     * 把推理交给 `:u2netp` 子进程。输入/输出走 cache 临时文件，
+     * 避免 1.2MB FloatArray 塞 Binder 事务（上限约 1MB）被拒。
+     * 子进程 Native 崩溃时 [ServiceConnection.onServiceDisconnected]
+     * 在主线程回调，这里阻塞的 IO 线程被唤醒并返回降级，主进程存活。
+     */
+    private fun runIsolated(context: Context, model: File, input: FloatArray): IsolatedResult {
+        val ipcDir = File(context.cacheDir, "u2netp_ipc").apply { mkdirs() }
+        val token = UUID.randomUUID().toString()
+        val inputFile = File(ipcDir, "input-$token.bin")
+        val outputFile = File(ipcDir, "output-$token.bin")
+        val latch = CountDownLatch(1)
+        val reply = AtomicReference<Bundle?>(null)
+        val died = AtomicBoolean(false)
+        val replyMessenger = Messenger(
+            Handler(Looper.getMainLooper()) { msg ->
+                reply.set(msg.data)
+                latch.countDown()
+                true
             }
+        )
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                try {
+                    val msg = Message.obtain(null, MSG_INFER).apply {
+                        data = Bundle().apply {
+                            putString(KEY_MODEL_PATH, model.absolutePath)
+                            putString(KEY_INPUT_PATH, inputFile.absolutePath)
+                            putString(KEY_OUTPUT_PATH, outputFile.absolutePath)
+                        }
+                        replyTo = replyMessenger
+                    }
+                    Messenger(binder).send(msg)
+                } catch (e: Exception) {
+                    died.set(true)
+                    latch.countDown()
+                }
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                // 子进程 Native 崩溃/被杀：主进程不受影响，唤醒等待线程降级。
+                died.set(true)
+                latch.countDown()
+            }
+
+            override fun onBindingDied(name: ComponentName?) {
+                died.set(true)
+                latch.countDown()
+            }
+
+            override fun onNullBinding(name: ComponentName?) {
+                died.set(true)
+                latch.countDown()
+            }
+        }
+        var bound = false
+        try {
+            val bytes = ByteBuffer.allocate(input.size * 4).order(ByteOrder.nativeOrder())
+            bytes.asFloatBuffer().put(input)
+            inputFile.writeBytes(bytes.array())
+            bound = context.bindService(
+                Intent(context, U2NetpService::class.java),
+                connection,
+                Context.BIND_AUTO_CREATE
+            )
+            if (!bound) {
+                AppErrorLog.record("饮食贴纸", "U2Netp 子进程服务绑定失败，转下一级降级", null)
+                return IsolatedResult(null, diedOrTimeout = false)
+            }
+            val finished = latch.await(INFER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 子进程推理超时 ${INFER_TIMEOUT_MS}ms，熔断并转下一级降级",
+                    null
+                )
+                return IsolatedResult(null, diedOrTimeout = true)
+            }
+            if (died.get() && reply.get() == null) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 子进程推理中崩溃（Native），主进程已隔离保护，熔断并转下一级降级",
+                    null
+                )
+                return IsolatedResult(null, diedOrTimeout = true)
+            }
+            val data = reply.get()
+            if (data?.getBoolean(KEY_SUCCESS) != true) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 子进程抠图失败，转下一级降级：${data?.getString(KEY_ERROR)}",
+                    null
+                )
+                return IsolatedResult(null, diedOrTimeout = false)
+            }
+            val raw = outputFile.readBytes()
+            if (raw.size < INPUT_SIZE * INPUT_SIZE) {
+                AppErrorLog.record(
+                    "饮食贴纸", "U2Netp 子进程输出不完整（${raw.size} 字节），转下一级降级", null
+                )
+                return IsolatedResult(null, diedOrTimeout = false)
+            }
+            return IsolatedResult(
+                IntArray(INPUT_SIZE * INPUT_SIZE) { raw[it].toInt() and 0xFF },
+                diedOrTimeout = false
+            )
+        } catch (e: Exception) {
+            if (e is InterruptedException) Thread.currentThread().interrupt()
+            AppErrorLog.record(
+                "饮食贴纸", "U2Netp 隔离推理失败，转下一级降级：${e.message}", e
+            )
+            return IsolatedResult(null, diedOrTimeout = false)
+        } finally {
+            if (bound) runCatching { context.unbindService(connection) }
+            runCatching { inputFile.delete() }
+            runCatching { outputFile.delete() }
         }
     }
 
@@ -366,4 +484,115 @@ object U2NetpSegmenter {
     /** 前景占比合理区间：太小是没找到主体，太大是整图都被当前景。 */
     internal fun foregroundRatioOk(alpha: IntArray): Boolean =
         foregroundRatio(alpha) in 0.01f..0.95f
+}
+
+/**
+ * U2Netp 推理子进程服务（Manifest `android:process=":u2netp"`）。
+ * 只做一件事：读主进程写好的输入文件，跑 ONNX Runtime，把 alpha
+ * 写回输出文件并回话。Native 崩溃只带走这个进程。
+ * 会话在本进程内缓存复用；请求在 HandlerThread 串行执行。
+ */
+class U2NetpService : Service() {
+
+    private var thread: HandlerThread? = null
+    private var messenger: Messenger? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val t = HandlerThread("u2netp-infer").apply { start() }
+        thread = t
+        messenger = Messenger(
+            Handler(t.looper) { msg ->
+                if (msg.what == U2NetpSegmenter.MSG_INFER) handleInfer(msg)
+                true
+            }
+        )
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = messenger?.binder
+
+    override fun onDestroy() {
+        runCatching { session?.close() }
+        session = null
+        sessionModelPath = null
+        thread?.quitSafely()
+        thread = null
+        super.onDestroy()
+    }
+
+    private fun handleInfer(msg: Message) {
+        val data = msg.data
+        val replyTo = msg.replyTo
+        val result = Bundle()
+        try {
+            val modelPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_MODEL_PATH))
+            val inputPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_INPUT_PATH))
+            val outputPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_OUTPUT_PATH))
+            val alpha = infer(modelPath, File(inputPath))
+            File(outputPath).writeBytes(ByteArray(alpha.size) { alpha[it].toByte() })
+            result.putBoolean(U2NetpSegmenter.KEY_SUCCESS, true)
+        } catch (e: Exception) {
+            runCatching { session?.close() }
+            session = null
+            sessionModelPath = null
+            result.putBoolean(U2NetpSegmenter.KEY_SUCCESS, false)
+            result.putString(
+                U2NetpSegmenter.KEY_ERROR,
+                "${e.javaClass.simpleName}: ${e.message}"
+            )
+        }
+        runCatching {
+            replyTo?.send(Message.obtain(null, U2NetpSegmenter.MSG_INFER).apply {
+                this.data = result
+            })
+        }
+    }
+
+    private fun infer(modelPath: String, inputFile: File): IntArray {
+        val size = U2NetpSegmenter.INPUT_SIZE
+        val bytes = inputFile.readBytes()
+        require(bytes.size >= size * size * 3 * 4) { "输入文件不完整 ${bytes.size}" }
+        val input = FloatArray(size * size * 3)
+        ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer().get(input)
+
+        val env = OrtEnvironment.getEnvironment()
+        val activeSession = session?.takeIf { sessionModelPath == modelPath }
+            ?: run {
+                runCatching { session?.close() }
+                // 保守会话配置：实机 Native SIGABRT 后先降并发与优化强度，
+                // 抠图是后台逐张生成，慢一点可接受，崩进程不可接受。
+                val options = OrtSession.SessionOptions().apply {
+                    setIntraOpNumThreads(1)
+                    setInterOpNumThreads(1)
+                    setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+                    setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+                    setMemoryPatternOptimization(false)
+                    setCPUArenaAllocator(false)
+                }
+                env.createSession(modelPath, options).also {
+                    session = it
+                    sessionModelPath = modelPath
+                }
+            }
+        val inputName = activeSession.inputNames.first()
+        OnnxTensor.createTensor(
+            env, FloatBuffer.wrap(input),
+            longArrayOf(1, 3, size.toLong(), size.toLong())
+        ).use { tensor ->
+            activeSession.run(mapOf(inputName to tensor)).use { output ->
+                val tensorOut = output[0] as? OnnxTensor
+                    ?: throw IllegalStateException("模型输出不是张量")
+                val buffer = tensorOut.floatBuffer
+                val raw = FloatArray(size * size)
+                require(buffer.remaining() >= raw.size) { "模型输出不完整" }
+                buffer.get(raw)
+                return U2NetpSegmenter.alphaFromOutput(raw)
+            }
+        }
+    }
+
+    companion object {
+        private var session: OrtSession? = null
+        private var sessionModelPath: String? = null
+    }
 }
