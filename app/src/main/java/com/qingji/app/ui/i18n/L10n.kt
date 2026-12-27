@@ -38,6 +38,7 @@ private val EN: Map<String, String> = mapOf(
     "记一餐，贴纸会出现在这里" to "Log a meal and its sticker will show here",
     "今日饮食" to "Today's food",
     "还剩" to "Remaining",
+    "超出" to "Over",
     "蛋奶" to "Eggs & dairy",
     "蔬果" to "Vegetables & fruit",
     "看小票" to "View receipt",

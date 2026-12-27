@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -30,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -253,10 +257,24 @@ fun FoodReceiptScreen(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(PaperColor)
+                        .border(1.dp, PaperMuted.copy(alpha = 0.25f), CircleShape)
                         .clickable(enabled = !exporting) { showExportConfirm = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(if (exporting) "…" else "⇪", fontSize = 19.sp, color = PaperInk)
+                    if (exporting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = PaperInk
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.IosShare,
+                            contentDescription = s("导出小票图片"),
+                            tint = PaperInk,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
         )
@@ -270,6 +288,12 @@ fun FoodReceiptScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .shadow(
+                        elevation = 4.dp,
+                        shape = RoundedCornerShape(20.dp),
+                        ambientColor = PaperInk.copy(alpha = 0.08f),
+                        spotColor = PaperInk.copy(alpha = 0.12f)
+                    )
                     .drawWithContent {
                         paperLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(paperLayer)
@@ -298,7 +322,7 @@ fun FoodReceiptScreen(
                     // 左侧装订孔画进底纹层：孔数随纸高走，不再用固定
                     // 14 孔列撑高整张小票（1 道菜时下半张全空的根因）。
                     var hy = 30.dp.toPx()
-                    while (hy < size.height - 12.dp.toPx()) {
+                    while (hy < size.height - 22.dp.toPx()) {
                         drawCircle(
                             color = PaperMuted.copy(alpha = 0.35f),
                             radius = 4.5.dp.toPx(),
@@ -341,11 +365,34 @@ fun FoodReceiptScreen(
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
+                        val diffKcal = goalKcal - totalKcal
+                        val isOverKcal = diffKcal < 0
+                        val kcalProgress = if (goalKcal > 0) {
+                            (totalKcal.toFloat() / goalKcal.toFloat()).coerceIn(0f, 1f)
+                        } else 0f
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(PaperMuted.copy(alpha = 0.18f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(kcalProgress)
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isOverKcal) Color(0xFFB85C5C) else PaperInk)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = s("还剩") + " ${goalKcal - totalKcal} " + s("千卡") +
-                                " · " + sorted.size + " " + s("道菜"),
+                            text = (if (isOverKcal) s("超出") + " ${-diffKcal} "
+                                    else s("还剩") + " $diffKcal ") +
+                                s("千卡") + " · " + sorted.size + " " + s("道菜"),
                             fontSize = 13.sp,
-                            color = PaperMuted
+                            color = if (isOverKcal) Color(0xFFA04545) else PaperMuted
                         )
                         Spacer(Modifier.height(14.dp))
                         DashedDivider()
@@ -366,7 +413,7 @@ fun FoodReceiptScreen(
                                     lang = lang,
                                     onClick = { onOpenMealDetail(log.date, log.mealType, log.id) }
                                 )
-                                Spacer(Modifier.height(22.dp))
+                                Spacer(Modifier.height(if (index < sorted.lastIndex) 18.dp else 16.dp))
                             }
                         }
                         DashedDivider()
@@ -441,7 +488,7 @@ private fun DashedDivider() {
             start = Offset(0f, 0f),
             end = Offset(size.width, 0f),
             strokeWidth = 1.2.dp.toPx(),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
         )
     }
 }
@@ -519,10 +566,15 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(end = 76.dp)
                 )
-                Text(
-                    text = s(MealRules.label(log.mealType)),
-                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = s(MealRules.label(log.mealType)),
+                        fontSize = 12.sp, color = ink.copy(alpha = 0.8f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    kcalLabel()
+                }
             }
             Box(
                 modifier = Modifier
@@ -532,11 +584,6 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
             ) {
                 FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 10.dp)
-            ) { kcalLabel() }
         }
         3 -> Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -564,7 +611,7 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 30.dp)
+                    .padding(top = 24.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(bg)
                     .clickable { onClick() }
@@ -574,25 +621,24 @@ private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> U
                     text = log.displayName(lang),
                     fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 84.dp)
+                    modifier = Modifier.padding(end = 92.dp)
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = s(MealRules.label(log.mealType)),
-                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
-                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = s(MealRules.label(log.mealType)),
+                        fontSize = 12.sp, color = ink.copy(alpha = 0.8f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    kcalLabel()
+                }
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 10.dp)
+                    .padding(end = 12.dp)
             ) {
                 FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 14.dp, y = 6.dp)
-                ) { kcalLabel() }
             }
         }
     }
