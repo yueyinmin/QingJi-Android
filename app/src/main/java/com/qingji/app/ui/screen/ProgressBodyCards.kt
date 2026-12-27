@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -235,9 +237,11 @@ private fun BodyBmiSummary(bmi: Double, category: String, categoryColor: Color, 
         bmi > 24.0 -> s("还差 ") + String.format("%.1f", bmi - 24.0)
         else -> s("已在健康范围")
     }
+    // 半宽列里单行塞不下，固定分两行居中，避免「还/差 0.9」孤字断行
     Text(
-        text = s("健康范围") + " 18.5–24 · " + gapText,
+        text = s("健康范围") + " 18.5–24\n" + gapText,
         fontSize = 10.sp, color = TextSecondary,
+        lineHeight = 14.sp,
         modifier = Modifier.fillMaxWidth(),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center
     )
@@ -373,6 +377,7 @@ internal fun MiniBmiGauge(
 
 
 /** 身体维度内容（2026-12-19 与进度照片合并一卡，不再自带 SectionCard）：最新一次量的五个围度。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BodyMeasureContent(
     latest: com.qingji.app.data.local.entity.BodyMeasure?,
@@ -424,15 +429,31 @@ internal fun BodyMeasureContent(
         )
     }
     Spacer(Modifier.height(12.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        MeasureCell(s("腰围"), latest?.waistCm)
-        MeasureCell(s("胸围"), latest?.chestCm)
-        MeasureCell(s("臀围"), latest?.hipCm)
-        MeasureCell(s("大腿"), latest?.thighCm)
-        MeasureCell(s("上臂"), latest?.armCm)
+    // 大字版五项一行会裁掉最右「上臂 cm」并贴悬浮按钮，改 FlowRow
+    // 自动换行、右侧留安全边距；正常字号保持一行均分原样。
+    if (com.qingji.app.ui.components.isLargeFont()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MeasureCell(s("腰围"), latest?.waistCm)
+            MeasureCell(s("胸围"), latest?.chestCm)
+            MeasureCell(s("臀围"), latest?.hipCm)
+            MeasureCell(s("大腿"), latest?.thighCm)
+            MeasureCell(s("上臂"), latest?.armCm)
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            MeasureCell(s("腰围"), latest?.waistCm)
+            MeasureCell(s("胸围"), latest?.chestCm)
+            MeasureCell(s("臀围"), latest?.hipCm)
+            MeasureCell(s("大腿"), latest?.thighCm)
+            MeasureCell(s("上臂"), latest?.armCm)
+        }
     }
 }
 

@@ -58,7 +58,8 @@ fun WeeklySummaryCard(
             Triple(s("饮水达标"), summary.waterDays.toString(), s("天")),
             Triple(s("运动"), summary.exerciseDays.toString(), s("天"))
         )
-        val statColumns = adaptiveColumns(normal = 4, large = 4, huge = 2)
+        // 大字档四列标签「平均摄入 (千卡)」已被省略号截断，大/特大都 2x2
+        val statColumns = adaptiveColumns(normal = 4, large = 2, huge = 2)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             stats.chunked(statColumns).forEach { rowStats ->
                 Row(modifier = Modifier.fillMaxWidth()) {

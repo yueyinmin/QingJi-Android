@@ -419,24 +419,45 @@ internal fun TodaySummaryCard(
                     contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding,
                     onClick = { onCupClick() }
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = s("饮水"),
-                            fontSize = TextSizes.CardTitle,
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "${state.waterMl}/${goalWater}ml",
-                            fontSize = 10.sp,
-                            color = TextSecondary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                    // 大字版半宽卡里「饮水」与「0/3200ml」左右对排会贴死截断，
+                    // 特大字改上下堆叠（工单 QJ-UI-RECEIPT-HUGEFONT-V1 Batch 2）。
+                    if (com.qingji.app.ui.components.isHugeFont()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = s("饮水"),
+                                fontSize = TextSizes.CardTitle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${state.waterMl}/${goalWater} ml",
+                                fontSize = 11.sp,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = s("饮水"),
+                                fontSize = TextSizes.CardTitle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = "${state.waterMl}/${goalWater}ml",
+                                fontSize = 10.sp,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     Spacer(Modifier.height(4.dp))
                     Box(

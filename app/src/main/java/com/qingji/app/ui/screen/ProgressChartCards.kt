@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,7 +80,8 @@ internal fun TimeRangeChips(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(com.qingji.app.ui.theme.Dimens.SegmentedHeight)
+            // 固定高在大字版会裁掉胶囊文字上下沿，改最小高随字长高
+            .heightIn(min = com.qingji.app.ui.theme.Dimens.SegmentedHeight)
             .clip(RoundedCornerShape(999.dp))
             .background(SurfaceVariant)
             .padding(3.dp),
@@ -92,11 +94,13 @@ internal fun TimeRangeChips(
                 fontSize = 13.sp,
                 color = if (selected) QingJiGreenDark else TextSecondary,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) QingJiGreenLight else Color.Transparent)
                     .clickable { onSelect(days) }
-                    .padding(horizontal = 14.dp, vertical = 9.dp)
+                    .padding(horizontal = 14.dp, vertical = 7.dp)
             )
         }
     }

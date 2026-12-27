@@ -297,6 +297,11 @@ fun TrainingCalendarCard(
     cellHeight: androidx.compose.ui.unit.Dp = DiaryCalendarCellHeight,
     modifier: Modifier = Modifier
 ) {
+    // 大字版格高加大：日期小字随字号变大，56dp 里与 emoji 贴死压字
+    val effectiveCellHeight =
+        if (cellHeight == DiaryCalendarCellHeight &&
+            com.qingji.app.ui.components.isHugeFont()
+        ) 64.dp else cellHeight
     SectionCard(modifier = modifier) {
         // 三日记统一饮食日历风格（2026-12-27 mulin）：◀ 2026/12 ▶ 居中大字，
         // 不再左标题右「上个月/下个月」文字。
@@ -365,7 +370,7 @@ fun TrainingCalendarCard(
                         val dayNumber = index - leading + 1
                         val date = if (dayNumber in 1..days) month.atDay(dayNumber) else null
                         CalendarDayCell(
-                            cellHeight = cellHeight,
+                            cellHeight = effectiveCellHeight,
                             date = date,
                             dayNumber = dayNumber,
                             trainingDates = trainingDates,
@@ -465,8 +470,13 @@ private fun CalendarDayCell(
                         )
                         Text(
                             emoji,
-                            fontSize = with(density) { 24.dp.toSp() },
-                            lineHeight = with(density) { 28.dp.toSp() },
+                            // 大字版表情缩小 4dp 给日期行让位，不压右上角数字
+                            fontSize = with(density) {
+                                (if (com.qingji.app.ui.components.isHugeFont()) 20.dp else 24.dp).toSp()
+                            },
+                            lineHeight = with(density) {
+                                (if (com.qingji.app.ui.components.isHugeFont()) 24.dp else 28.dp).toSp()
+                            },
                             maxLines = 1,
                             softWrap = false
                         )

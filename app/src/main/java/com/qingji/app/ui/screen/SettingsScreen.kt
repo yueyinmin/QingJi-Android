@@ -554,7 +554,14 @@ fun SettingsScreen(
                             // 直达卡不显示展开箭头下的子项
                             if (expanded && cat.direct == null) {
                                 val rows = categoryRows[cat.kind].orEmpty()
-                                com.qingji.app.ui.components.SectionCard(contentPadding = 0.dp) {
+                                // 展开区补实色底：半透明卡叠半透明卡会透出壁纸残影
+                                com.qingji.app.ui.components.SectionCard(
+                                    modifier = Modifier.background(
+                                        com.qingji.app.ui.theme.SurfaceElevated,
+                                        androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                                    ),
+                                    contentPadding = 0.dp
+                                ) {
                                     rows.forEachIndexed { index, row ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)

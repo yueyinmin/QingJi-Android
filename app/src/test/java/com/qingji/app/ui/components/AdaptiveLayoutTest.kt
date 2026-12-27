@@ -12,6 +12,12 @@ class AdaptiveLayoutTest {
     @Test fun largeFontReducesColumns() {
         assertEquals(3, adaptiveColumns(1.2f, 4, 3, 2))
     }
+    @Test fun appFontScaleStepsTriggerAdaptation() {
+        // 轻记字号档正好 1.15/1.3，阈值用 > 时两档永远不触发自适应
+        assertEquals(3, adaptiveColumns(1.15f, 4, 3, 2))
+        assertEquals(2, adaptiveColumns(1.3f, 4, 3, 2))
+        assertEquals(4, adaptiveColumns(1.0f, 4, 3, 2))
+    }
     @Test fun hugeFontTwoColumns() {
         assertEquals(2, adaptiveColumns(1.6f, 4, 3, 2))
         assertEquals(3, adaptiveColumns(1.6f, 5, 5, 3))

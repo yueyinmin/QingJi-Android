@@ -401,10 +401,17 @@ private fun WidgetCard(
                 Spacer(Modifier.height(2.dp))
                 Text(text = desc, fontSize = 12.sp, color = TextSecondary)
             }
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = s("添加到桌面"),
+                // 大字版按钮文案缩短且强制单行，避免被标题列挤成竖排
+                text = s(
+                    if (com.qingji.app.ui.components.isHugeFont()) "添加"
+                    else "添加到桌面"
+                ),
                 fontSize = 12.sp,
                 color = QingJiGreenDark,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .clip(RoundedCornerShape(Dimens.TinyCorner))
                     .background(QingJiGreenLight)

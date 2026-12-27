@@ -285,7 +285,7 @@ fun DiaryScreen(
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
-                        translationX = -dualProgress * w * 0.04f
+                        translationX = 0f // 两层日历同位对齐：4% 错位在淡出中段让日期数字双影（11/22）
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
                         alpha = if (trainingTab) 1f else 1f - dualProgress
@@ -313,7 +313,7 @@ fun DiaryScreen(
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
-                        translationX = (1f - dualProgress) * w * 0.04f
+                        translationX = 0f // 同上，心情层与训练层同位，只靠单向淡出切换
                         alpha = if (trainingTab) dualProgress else 1f
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)
@@ -379,7 +379,7 @@ fun DiaryScreen(
                     .graphicsLayer {
                         val w = size.width
                         // 训练层：未选中时停在左侧 4% 处等待，选中时滑回原位
-                        translationX = -dualProgress * w * 0.04f
+                        translationX = 0f // 两层日历同位对齐：4% 错位在淡出中段让日期数字双影（11/22）
                         // 半透明卡片盖不住下层：非选中层必须淡到 0，
                         // 否则静止时另一 Tab 从卡片里透出来重叠残影
                         alpha = if (trainingTab) 1f else 1f - dualProgress
@@ -407,7 +407,7 @@ fun DiaryScreen(
                     .graphicsLayer {
                         val w = size.width
                         // 心情层：未选中时停在右侧 4% 处等待，选中时滑回原位
-                        translationX = (1f - dualProgress) * w * 0.04f
+                        translationX = 0f // 同上，心情层与训练层同位，只靠单向淡出切换
                         alpha = if (trainingTab) dualProgress else 1f
                     }
                     .then(if (dualProgress <= 0f) Modifier.clearAndSetSemantics {} else Modifier)

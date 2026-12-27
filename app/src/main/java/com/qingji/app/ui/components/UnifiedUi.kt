@@ -166,7 +166,12 @@ fun SettingsRow(
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Text(text = s(subtitle), fontSize = 11.sp, color = TextSecondary)
+                // 副标题单行省略：大字版长副标题孤字换行（…只存本/机）
+                Text(
+                    text = s(subtitle), fontSize = 11.sp, color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         if (trailing.isNotBlank()) {
