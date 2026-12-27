@@ -130,7 +130,9 @@ object RecognitionExecutor {
             val settings = RecognitionSettingsJson.decode(task.settingsJson)
             val hint = listOf(settings.toHint(), task.userHint.trim())
                 .filter { it.isNotBlank() }.joinToString("")
-            val result = if (task.kind == "TEXT" || task.kind == "VOICE") {
+            // 服务端中途断开（network_failed）受控重试1次：思考模型长响应
+            // 在部分服务商上易断连（真机28~33秒成功、两次断开），不无限重试。
+            suspend fun runRecognition() = if (task.kind == "TEXT" || task.kind == "VOICE") {
                 // 阶段 3：文字/语音同一队列；原文/转写落库，请求层仍截 800 字。
                 // 重试时任务页改的参数/补充说明拼在原文后，不覆盖原文。
                 val input = task.textInput?.trim().orEmpty()
@@ -165,6 +167,24 @@ object RecognitionExecutor {
                 beforeAfter = task.beforeAfter,
                 deepRecognition = settings.deep
             )
+            }
+            var result = runRecognition()
+            if (result.isFailure) {
+                val msg = result.exceptionOrNull()?.message.orEmpty()
+                if (errorCode(msg) == "network_failed") {
+                    AppErrorLog.record(
+                        "识别任务",
+                        "服务端断开自动重试 taskId=$taskId attempt=1/2 code=network_failed",
+                        null
+                    )
+                    delay(1_500)
+                    result = runRecognition()
+                    AppErrorLog.record(
+                        "识别任务",
+                        "自动重试完成 taskId=$taskId attempt=2/2 success=${result.isSuccess}",
+                        null
+                    )
+                }
             }
             val imageCount = RecognitionImagePaths.decode(task.imagePathsJson).size
             // 份量校准样本只读本机 DataStore；读不到就按 AI 原始值出卡，不挡识别。

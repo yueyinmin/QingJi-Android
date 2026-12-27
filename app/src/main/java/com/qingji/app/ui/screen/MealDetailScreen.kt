@@ -188,6 +188,11 @@ fun MealDetailScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
             putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说这一餐实际吃了什么"))
         }
+        if (!com.qingji.app.ui.components.canResolveSystemVoice(context, intent)) {
+            // 无系统语音组件：不 launch、不抛堆栈，用户直接打字补充。
+            showRefine = true
+            return
+        }
         runCatching { voiceLauncher.launch(intent) }
     }
 

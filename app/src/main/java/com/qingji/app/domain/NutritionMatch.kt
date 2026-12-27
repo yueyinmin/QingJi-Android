@@ -144,6 +144,10 @@ object NutritionMatch {
         // 反过来纯冬瓜也不能命中冬瓜排骨汤。含肉蛋豆奶与否不一致时
         // 压到接受线以下，保留模型估算再过 NutritionSanity 下限。
         if (proteinMismatch(a, b)) return min(base, 60)
+        // 干态覆盖泡发/熟态拦截：2026-12-27 真机「炒腐竹」220g 模型
+        // 390千卡，被干腐竹 459千卡/100g 以包含分84覆盖成883千卡。
+        // 高吸水食材泡发后密度差数倍，熟态查询不许命中未标注熟态的干品条目。
+        if (dryStateMismatch(a, b)) return min(base, 60)
         if (a.isEmpty() || !b.contains(a) || a == b) return base
         val extra = b.replaceFirst(a, "")
         val cookingPrefixes = listOf(
@@ -172,6 +176,59 @@ object NutritionMatch {
         val a = coreName(queryName); val b = coreName(candidateName)
         return PROTEIN_TOKENS.any { a.contains(it) } !=
             PROTEIN_TOKENS.any { b.contains(it) }
+    }
+
+    // 高吸水涨发食材：干态与泡发/炒熟态每100g密度差数倍。
+    private val HIGH_ABSORB_TOKENS = listOf(
+        "腐竹", "木耳", "银耳", "香菇", "海带", "粉丝", "粉条",
+        "豆皮", "油豆皮", "紫菜", "裙带菜", "黄花菜"
+    )
+    private val COOKED_SIGNALS = listOf(
+        "炒", "煮", "炖", "拌", "烧", "焖", "泡发", "凉拌", "汤",
+        "蒸", "煎", "炸", "卤", "烫", "熟"
+    )
+
+    /**
+     * 查询是高吸水食材的烹饪/泡发熟态、候选却是未标注熟态的同食材
+     * （多为干品高密度条目）：整份覆盖必然把热量翻倍。
+     * 候选本身带熟态标记（如「凉拌木耳」）不拦；查询明说干态不拦。
+     */
+    fun dryStateMismatch(queryName: String, candidateName: String): Boolean {
+        val a = coreName(queryName); val b = coreName(candidateName)
+        val token = HIGH_ABSORB_TOKENS.firstOrNull { a.contains(it) && b.contains(it) }
+            ?: return false
+        if (a.contains("干$token") || a.contains("干制")) return false
+        val queryCooked = COOKED_SIGNALS.any { a.contains(it) }
+        val candidateCooked = COOKED_SIGNALS.any { b.contains(it) }
+        return queryCooked && !candidateCooked
+    }
+
+    /**
+     * 库覆盖偏差熔断：命中条目折算的 kcal/蛋白与模型原值偏差 >1.8x
+     * 或 <0.45x 时，多半是干/生/整份密度错配（如炒腐竹被干腐竹覆盖
+     * 翻2.26倍），拒绝自动覆盖保留模型估算。精确同名同态命中豁免
+     * （模型把权威条目估飞时仍以库为准）；模型原值缺失不熔断。
+     */
+    fun catalogDeviationTooLarge(
+        queryName: String,
+        hitName: String,
+        grams: Double,
+        modelKcal: Double,
+        modelProtein: Double,
+        hitPer100g: Per100g
+    ): Boolean {
+        if (grams <= 0) return false
+        val exactSameState = coreName(queryName) == coreName(hitName) &&
+            FoodState.of(queryName) == FoodState.of(hitName)
+        if (exactSameState) return false
+        fun ratioTooLarge(catalog: Double, model: Double): Boolean {
+            if (model <= 0 || catalog < 0) return false
+            val ratio = catalog / model
+            return ratio > 1.8 || ratio < 0.45
+        }
+        val catalog = compute(hitPer100g, grams)
+        return ratioTooLarge(catalog.kcal, modelKcal) ||
+            ratioTooLarge(catalog.protein, modelProtein)
     }
 
     /**

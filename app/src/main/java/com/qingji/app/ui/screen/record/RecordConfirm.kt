@@ -1,6 +1,5 @@
 package com.qingji.app.ui.screen.record
 
-import com.qingji.app.util.logFailure
 
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.AiItemSnapshot
@@ -448,6 +447,7 @@ fun FoodRefinePanel(
     refineGuard: com.qingji.app.ui.viewmodel.RecognitionRequestGuard
 ) {
     val scope = rememberCoroutineScope()
+    val voiceContext = androidx.compose.ui.platform.LocalContext.current
     var correctionText by remember { mutableStateOf("") }
     val isRefining by refineGuard.busy.collectAsState()
     var errorText by remember { mutableStateOf("") }
@@ -532,8 +532,12 @@ fun FoodRefinePanel(
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
                         putExtra(RecognizerIntent.EXTRA_PROMPT, sNow("说说要补充修正什么"))
                     }
-                    runCatching { voiceLauncher.launch(intent) }
-                        .logFailure("记录确认").onFailure { errorText = sNow("这台手机没有系统语音输入，请直接打字") }
+                    if (!com.qingji.app.ui.components.canResolveSystemVoice(voiceContext, intent)) {
+                        errorText = sNow("这台手机没有系统语音输入，请直接打字")
+                    } else {
+                        runCatching { voiceLauncher.launch(intent) }
+                            .onFailure { errorText = sNow("这台手机没有系统语音输入，请直接打字") }
+                    }
                 }) {
                     Icon(Icons.Outlined.Mic, contentDescription = s("语音输入"), tint = QingJiGreenDark)
                 }

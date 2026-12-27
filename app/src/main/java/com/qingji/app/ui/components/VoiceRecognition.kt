@@ -527,6 +527,22 @@ fun systemVoiceIntent(prompt: String): Intent =
 
 /** 系统语音输入界面（Activity）是否存在。很多机型只有 RecognitionService
  * 没有界面 Activity，入口必须按这个显隐，不能点了才报错。 */
+/**
+ * 发起系统语音界面前的前置检查：国行无 GMS 机型可能没注册
+ * RECOGNIZE_SPEECH Activity，直接 launch 会抛 ActivityNotFoundException。
+ * 先 resolveActivity，不存在就走打字/服务商转写兜底，不打异常堆栈。
+ */
+fun canResolveSystemVoice(context: Context, intent: Intent): Boolean = runCatching {
+    val pm = context.packageManager
+    val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(0L))
+    } else {
+        @Suppress("DEPRECATION")
+        pm.resolveActivity(intent, 0)
+    }
+    resolved != null
+}.getOrDefault(false)
+
 fun hasSystemVoiceUi(context: Context): Boolean = runCatching {
     context.packageManager.queryIntentActivities(
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH), 0

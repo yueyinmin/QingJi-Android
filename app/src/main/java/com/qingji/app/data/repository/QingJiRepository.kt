@@ -2407,7 +2407,21 @@ class QingJiRepository(
             val lightCooking = listOf("少油", "过水", "白灼", "清淡", "水煮", "无油")
                 .any { item.name.contains(it) }
             val estimatePer100 = if (grams > 0) item.kcal / grams * 100 else 0.0
-            if (hit != null && lightCooking && estimatePer100 > 0 &&
+            // 库覆盖偏差熔断：折算值与模型原值差 >1.8x/<0.45x 多半是
+            // 干态/生重密度错配（炒腐竹被干腐竹覆盖翻2.26倍），保留估算。
+            val deviationFuse = hit != null && NutritionMatch.catalogDeviationTooLarge(
+                item.name, hit.dbName, grams, item.kcal, item.proteinG, hit.per100g
+            )
+            if (hit != null && deviationFuse) {
+                hitDescs += "命中「${hit.dbName}」但偏差熔断保留模型估算" +
+                    "（库折算${fmt1(hit.per100g.kcal * grams / 100)}千卡 vs 模型${fmt1(item.kcal)}千卡）"
+                item.copy(
+                    grams = grams,
+                    kcal = NutritionMatch.saneKcal(item.kcal, grams),
+                    confidence = minOf(item.confidence, 0.6),
+                    nutritionSource = item.nutritionSource.ifBlank { "estimate" }
+                )
+            } else if (hit != null && lightCooking && estimatePer100 > 0 &&
                 hit.per100g.kcal > estimatePer100 * 1.15
             ) {
                 hitDescs += "命中「${hit.dbName}」但清淡做法保留模型估算" +
@@ -2460,7 +2474,8 @@ class QingJiRepository(
                 val n = NutritionMatch.normalizeName(name)
                 // 宏量回填同样防主料不一致：含肉菜不许借纯蔬菜条目宏量。
                 (n.contains(key) || key.contains(n)) && hasMacro(per) &&
-                    !NutritionMatch.proteinMismatch(item.name, name)
+                    !NutritionMatch.proteinMismatch(item.name, name) &&
+                    !NutritionMatch.dryStateMismatch(item.name, name)
             }
             if (exact == null) {
                 item

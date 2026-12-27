@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -201,5 +202,56 @@ class NutritionMatchTest {
         assertEquals(900.0, NutritionMatch.saneKcal(2000.0, 100.0), 0.01)
         // 正常值原样保留
         assertEquals(174.0, NutritionMatch.saneKcal(174.0, 150.0), 0.01)
+    }
+
+    @Test
+    fun 炒腐竹不被干腐竹覆盖() {
+        // 2026-12-27 真机四段Trace：炒腐竹220g模型390千卡，被干腐竹
+        // 459千卡/100g覆盖成883千卡、蛋白98.1g。
+        val dry = Per100g(459.0, 44.6, 22.0, 21.7)
+        assertNull(NutritionMatch.pick("炒腐竹", listOf("腐竹" to dry)))
+        assertNull(
+            NutritionMatch.pickStateAware(
+                "炒腐竹",
+                listOf(Triple("腐竹", dry, FoodState.UNKNOWN))
+            )
+        )
+        assertTrue(NutritionMatch.dryStateMismatch("炒腐竹", "腐竹"))
+        // 偏差熔断：883 vs 390 = 2.26x
+        assertTrue(
+            NutritionMatch.catalogDeviationTooLarge(
+                "炒腐竹", "腐竹", 220.0, 390.0, 30.0, dry
+            )
+        )
+        // 干态查询本身照常命中干条目；熟态条目照常命中
+        assertEquals(459.0, NutritionMatch.pick("干腐竹", listOf("干腐竹" to dry))!!.per100g.kcal, 0.01)
+        val cooked = Per100g(177.0, 13.6, 8.2, 10.0)
+        assertEquals(177.0, NutritionMatch.pick("炒腐竹", listOf("炒腐竹" to cooked))!!.per100g.kcal, 0.01)
+    }
+
+    @Test
+    fun 木耳粉丝香菇熟态不被干态覆盖() {
+        assertNull(NutritionMatch.pick("凉拌木耳", listOf("木耳" to Per100g(265.0, 12.0, 65.0, 1.5))))
+        assertNull(NutritionMatch.pick("炒粉丝", listOf("粉丝" to Per100g(335.0, 0.8, 83.0, 0.5))))
+        assertNull(NutritionMatch.pick("香菇炒青菜", listOf("香菇" to Per100g(196.0, 20.0, 30.0, 1.2))))
+        // 熟态候选不误伤
+        val cooked = Per100g(45.0, 1.5, 6.0, 1.5)
+        assertEquals(45.0, NutritionMatch.pick("凉拌木耳", listOf("凉拌木耳" to cooked))!!.per100g.kcal, 0.01)
+    }
+
+    @Test
+    fun 偏差熔断精确同名同态豁免() {
+        // 模型把米饭估飞时，精确同名仍以库为准，不熔断
+        assertFalse(
+            NutritionMatch.catalogDeviationTooLarge(
+                "米饭", "米饭", 200.0, 50.0, 1.0, Per100g(116.0, 2.6, 25.9, 0.3)
+            )
+        )
+        // 非精确且偏差正常不熔断
+        assertFalse(
+            NutritionMatch.catalogDeviationTooLarge(
+                "白米饭", "米饭", 200.0, 220.0, 5.0, Per100g(116.0, 2.6, 25.9, 0.3)
+            )
+        )
     }
 }

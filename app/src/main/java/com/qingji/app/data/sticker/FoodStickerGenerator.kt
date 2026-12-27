@@ -98,6 +98,10 @@ object FoodStickerGenerator {
      */
     private const val INSTALL_FAILURE_COOLDOWN_MS = 60 * 60 * 1000L
 
+    /** SERVICE_INVALID(17)=设备无 GMS：长周期跳过，别每张图都撞墙刷屏。 */
+    private const val NO_GMS_COOLDOWN_MS = 24 * 60 * 60 * 1000L
+    private const val STATUS_SERVICE_INVALID = 17
+
     private const val PREFS_NAME = "food_sticker"
     private const val PREF_INSTALL_FAIL_AT = "mlkit_install_fail_at"
     private const val PREF_INSTALL_FAIL_STATE = "mlkit_install_fail_state"
@@ -672,16 +676,31 @@ object FoodStickerGenerator {
         context: Context,
         segmenter: SubjectSegmenter
     ): Boolean {
+        // 先读冷却再探活：冷却期内直接离线抠图。此前 areModulesAvailable
+        // 在冷却判断之前，无 GMS 机型每张图都先抛 SERVICE_INVALID 堆栈刷屏。
+        val cooldownLeft = installCooldownRemainingMs(context)
+        if (cooldownLeft > 0) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            AppErrorLog.record(
+                "饮食贴纸",
+                "ML Kit 模型未就绪且下载冷却中（上次 state=" +
+                    "${prefs.getInt(PREF_INSTALL_FAIL_STATE, -1)} errorCode=" +
+                    "${prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)}，冷却还剩 " +
+                    "${cooldownLeft / 1000} 秒），本次直接离线抠图",
+                null
+            )
+            return false
+        }
         val client = try {
             ModuleInstall.getClient(context)
         } catch (e: Exception) {
+            val statusCode = (e as? ApiException)?.statusCode ?: -1
             AppErrorLog.record(
                 "饮食贴纸",
-                "GMS 模块服务不可用，转离线抠图：" +
-                    "statusCode=${(e as? ApiException)?.statusCode} ${e.message}",
-                e
+                "GMS 模块服务不可用，转离线抠图：statusCode=$statusCode ${e.message}",
+                if (statusCode == STATUS_SERVICE_INVALID) null else e
             )
-            recordInstallFailure(context, state = -1, errorCode = -1)
+            recordInstallFailure(context, state = -1, errorCode = statusCode)
             return false
         }
 
@@ -702,30 +721,27 @@ object FoodStickerGenerator {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val statusCode = (e as? ApiException)?.statusCode ?: -1
+            if (statusCode == STATUS_SERVICE_INVALID) {
+                // 无 GMS 设备级不可用：记长冷却、单行日志，不再请求下载。
+                recordInstallFailure(context, state = -2, errorCode = statusCode)
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "无 GMS（SERVICE_INVALID），24小时内跳过 ML Kit 直接离线抠图",
+                    null
+                )
+                return false
+            }
             AppErrorLog.record(
                 "饮食贴纸",
                 "areModulesAvailable 失败，继续显式请求下载：" +
-                    "statusCode=${(e as? ApiException)?.statusCode} ${e.message}",
+                    "statusCode=$statusCode ${e.message}",
                 e
             )
         }
         if (available == true) {
             clearInstallFailure(context)
             return true
-        }
-
-        val cooldownLeft = installCooldownRemainingMs(context)
-        if (cooldownLeft > 0) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            AppErrorLog.record(
-                "饮食贴纸",
-                "ML Kit 模型未就绪且下载冷却中（上次 state=" +
-                    "${prefs.getInt(PREF_INSTALL_FAIL_STATE, -1)} errorCode=" +
-                    "${prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)}，冷却还剩 " +
-                    "${cooldownLeft / 1000} 秒），本次直接离线抠图",
-                null
-            )
-            return false
         }
 
         AppErrorLog.record(
@@ -822,7 +838,7 @@ object FoodStickerGenerator {
                             "饮食贴纸",
                             "ML Kit 模型下载请求失败 statusCode=$statusCode" +
                                 " ${e.message}，转离线抠图",
-                            e
+                            if (statusCode == STATUS_SERVICE_INVALID) null else e
                         )
                         if (cont.isActive) cont.resume(false)
                     }
@@ -872,8 +888,16 @@ object FoodStickerGenerator {
                 .getLong(PREF_INSTALL_FAIL_AT, 0L)
         }.getOrDefault(0L)
         if (failAt <= 0L) return 0L
-        return (failAt + INSTALL_FAILURE_COOLDOWN_MS - System.currentTimeMillis())
-            .coerceAtLeast(0L)
+        val code = runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(PREF_INSTALL_FAIL_CODE, -1)
+        }.getOrDefault(-1)
+        val cooldown = if (code == STATUS_SERVICE_INVALID) {
+            NO_GMS_COOLDOWN_MS
+        } else {
+            INSTALL_FAILURE_COOLDOWN_MS
+        }
+        return (failAt + cooldown - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T =
