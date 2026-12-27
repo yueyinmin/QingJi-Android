@@ -35,8 +35,9 @@ object ChatDimens {
     val ListTopPad = 118.dp
 
     /**
-     * 大字档（115%/130%）顶部适配：头像缩小（84/76dp）、胶囊字变大，
-     * 两者大致抵消，淡出下沿和列表顶距只随字号略拉长，淡出不发硬；
+     * 大字档（115%/130%）顶部适配：头像随字号等比放大
+     * （92→约106→约120dp），列表顶距同步补足头像增量，
+     * 首条消息不被头像胶囊遮住；淡出下沿只略拉长不发硬，
      * 淡出上沿恒在状态栏下沿，不随字号下移。
      */
     fun topFadeStart(fontScale: Float) = TopFadeStart
@@ -45,7 +46,7 @@ object ChatDimens {
         TopFadeEnd + ((fontScale - 1f).coerceIn(0f, 0.3f) * 20f).dp
 
     fun listTopPad(fontScale: Float) =
-        ListTopPad + ((fontScale - 1f).coerceIn(0f, 0.3f) * 20f).dp
+        ListTopPad + (personaAvatarSizeDp(fontScale) - 92f).dp
 
     /** 页面左右留白 */
     val HPad = 16.dp

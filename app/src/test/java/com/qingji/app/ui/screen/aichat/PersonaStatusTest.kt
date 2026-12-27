@@ -130,10 +130,16 @@ class PersonaStatusTest {
     }
 
     @Test
-    fun `大字档徽章随头像缩小`() {
+    fun `大字档头像按字号比例变大徽章同步放大`() {
+        // 2026-12-27 mulin：大字版 AI 头像没有变大。旧口径大字/特大
+        // 反而缩到 84/76dp；现以标准 92dp 为基准等比放大。
+        assertEquals(92f, personaAvatarSizeDp(0.9f), 0.01f)
+        assertEquals(92f, personaAvatarSizeDp(1.0f), 0.01f)
+        assertEquals(105.8f, personaAvatarSizeDp(1.15f), 0.01f)
+        assertEquals(119.6f, personaAvatarSizeDp(1.3f), 0.01f)
         assertEquals(28, personaBadgeSizeDp(92))
-        assertEquals(26, personaBadgeSizeDp(84))
-        assertEquals(24, personaBadgeSizeDp(76))
+        assertEquals(32, personaBadgeSizeDp(106))
+        assertEquals(36, personaBadgeSizeDp(120))
     }
 
     @Test

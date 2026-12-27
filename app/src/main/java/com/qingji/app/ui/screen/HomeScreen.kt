@@ -333,7 +333,10 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .height(
                         com.qingji.app.ui.screen.home
-                            .personaScrimHeightDp(personaFraction.value).dp
+                            .personaScrimHeightDp(
+                                personaFraction.value,
+                                density.fontScale
+                            ).dp
                     )
                     .background(
                         androidx.compose.ui.graphics.Brush.verticalGradient(

@@ -191,12 +191,9 @@ fun PersonaHeader(
     motionEvent: PersonaMotionEvent? = null
 ) {
     val fontScale = LocalDensity.current.fontScale
-    // 字号档最高 130%，旧阈值 >1.3 永远触发不了，大字档头像一直 92dp 顶着渐变。
-    val avatarSize = when {
-        fontScale >= 1.29f -> 76.dp
-        fontScale >= 1.14f -> 84.dp
-        else -> 92.dp
-    }
+    // 大字档头像随字号等比变大（92→约106→约120dp），不再反向缩小；
+    // 首页层高与 AI 页消息顶距同步预留增量，放大后不遮一句话/首条消息。
+    val avatarSize = personaAvatarSizeDp(fontScale).dp
     val context = LocalContext.current
     val animatorScale = remember {
         runCatching {
@@ -295,7 +292,7 @@ fun PersonaHeader(
                         badgeSizeDp = personaBadgeSizeDp(avatarSize.value.toInt()),
                         motionEnabled = motionEnabled,
                         // 骑在头像右上边缘：只探出右上一点，不伸出顶部被首页
-                        // 人格层/AI 页顶边裁掉，大字档也不遮脸。
+                        // 人格层/AI 页顶边裁掉；徽章随头像等比放大。
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .offset(x = 3.dp, y = 1.dp)

@@ -91,14 +91,16 @@ class ChatComposerDockHeightTest {
     @Test
     fun contentReachesStatusBarDividerNotBelowAvatar() {
         // 2026-12-20 mulin：内容太低、不要在头像下面才露出，最好在状态栏
-        // 分割线附近。淡出上沿恒在状态栏下沿（0），下沿在圆钮下沿附近，
-        // 静止首条顶距只比胶囊下沿（约 108dp）多约 10dp，大字档不下移上沿。
+        // 分割线附近。淡出上沿恒在状态栏下沿（0），下沿在圆钮下沿附近。
+        // 2026-12-27 大字档头像等比放大后，静止首条顶距同步补头像增量：
+        // 标准胶囊下沿约108dp+10dp，大字约132dp、特大约146dp，不遮首条。
         assertEquals(0f, ChatDimens.topFadeStart(1.0f).value, 0.01f)
         assertEquals(0f, ChatDimens.topFadeStart(1.3f).value, 0.01f)
         assertEquals(56f, ChatDimens.topFadeEnd(1.0f).value, 0.01f)
         assertTrue(ChatDimens.topFadeEnd(1.3f).value <= 64f)
         assertEquals(118f, ChatDimens.listTopPad(1.0f).value, 0.01f)
-        assertTrue(ChatDimens.listTopPad(1.3f).value <= 126f)
+        assertEquals(131.8f, ChatDimens.listTopPad(1.15f).value, 0.01f)
+        assertEquals(145.6f, ChatDimens.listTopPad(1.3f).value, 0.01f)
     }
 
     @Test

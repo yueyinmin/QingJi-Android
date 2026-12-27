@@ -84,9 +84,14 @@ fun rememberHomePersona(): PersonaDefinition {
 /** 人格层展开高度（dp）：PersonaHeader + 一句话，HomeScreen 跟手换算共用。 */
 const val HOME_PERSONA_LAYER_HEIGHT_DP = 168
 
-/** 大字档一句话与胶囊变高，人格层同步长高，不被下方周条盖住。 */
+/**
+ * 大字档头像等比变大、一句话与胶囊也变高，人格层同步长高：
+ * 大字约 194dp、特大约 219dp，头像增量和两行一句话都放得下，
+ * 不被下方同步提示/周条盖住。增量封顶到特大档 130%。
+ */
 fun homePersonaLayerHeightDp(fontScale: Float): Float =
-    HOME_PERSONA_LAYER_HEIGHT_DP + ((fontScale - 1f).coerceAtLeast(0f) * 100f)
+    HOME_PERSONA_LAYER_HEIGHT_DP +
+        ((fontScale - 1f).coerceIn(0f, 0.3f) * 170f)
 
 /** 下拉跟手进度：deltaPx 向下为正，夹在 0..1，带一点阻尼感由调用方乘系数。 */
 fun personaPullFraction(current: Float, deltaPx: Float, layerPx: Float): Float =
@@ -107,8 +112,8 @@ fun personaHandleAlpha(fraction: Float): Float =
  * 顶部可读性蒙版高度（dp）：收起时盖住日期/周条，展开时随人格层
  * 同步长高，羽化段始终落在周条下方的卡片区，不横切人格层。
  */
-fun personaScrimHeightDp(fraction: Float): Float =
-    340f + homePersonaLayerHeightDp(1f) * fraction.coerceIn(0f, 1f)
+fun personaScrimHeightDp(fraction: Float, fontScale: Float = 1f): Float =
+    340f + homePersonaLayerHeightDp(fontScale) * fraction.coerceIn(0f, 1f)
 
 /**
  * 蒙版羽化曲线：相对强度（乘采样给的 alpha）随纵向位置的停靠点。
@@ -206,7 +211,8 @@ fun HomePersonaHero(
             .padding(vertical = 0.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 与 AI 页完全同一组件：92dp 头像居中、白胶囊压下半部只显姓名，
+        // 与 AI 页完全同一组件：标准档 92dp、大字档等比放大头像居中，
+        // 白胶囊压下半部只显姓名，
         // 不再自绘 84dp 头像 + 绿胶囊在下方（2026-12-21 mulin 截图要求一致）。
         PersonaHeader(
             persona = PersonaSnapshot(

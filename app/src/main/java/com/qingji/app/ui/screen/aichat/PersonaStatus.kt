@@ -149,8 +149,19 @@ fun shouldPlayPersonaMotion(
     motionEnabled: Boolean
 ): Boolean = motionEnabled && event != null && event.id != lastPlayedId
 
-/** 徽章尺寸随头像档位走：大字档头像缩小，徽章跟着缩，不遮脸。 */
+/**
+ * 主头像尺寸随字号档等比放大（2026-12-27 mulin：大字版头像没有变大）。
+ * 标准档 92dp 为基准，大字 115% 约 106dp、特大 130% 约 120dp；
+ * 小字档不缩头像，避免人物反而变小。首页人格层与 AI 页共用同一函数，
+ * 两端尺寸一致，共享 morph 只平移不缩放变形。
+ */
+fun personaAvatarSizeDp(fontScale: Float): Float =
+    92f * fontScale.coerceIn(1f, 1.3f)
+
+/** 徽章尺寸随头像等比走：标准 28dp，大字约 32dp，特大约 36dp。 */
 fun personaBadgeSizeDp(avatarSizeDp: Int): Int = when {
+    avatarSizeDp >= 114 -> 36
+    avatarSizeDp >= 100 -> 32
     avatarSizeDp >= 92 -> 28
     avatarSizeDp >= 84 -> 26
     else -> 24

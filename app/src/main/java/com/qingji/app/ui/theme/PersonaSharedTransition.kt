@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
  * 首页人格头像 → AI 页头像的共享元素转场（2026-12-21 mulin 真机反馈：
  * 点头像进 AI 页硬切、无动画）。
  *
- * 两边本来就是同一个 PersonaHeader（92dp 头像 + 白胶囊压下半部），
+ * 两边本来就是同一个 PersonaHeader（标准档 92dp、大字档等比放大
+ * 的头像 + 白胶囊压下半部），
  * 只是位置不同：首页在下拉人格层里，AI 页贴顶居中。给两边挂同一个
  * key 的 sharedElement，NavHost 转场期间头像胶囊就从首页位置 morph
  * 到 AI 页位置，返回时反向 morph 回人格层，其余内容照旧淡入淡出。

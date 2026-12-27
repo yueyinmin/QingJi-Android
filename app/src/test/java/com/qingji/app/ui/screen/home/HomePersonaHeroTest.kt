@@ -54,6 +54,15 @@ class HomePersonaHeroTest {
         assertEquals(0f, personaHandleAlpha(1f), 0.001f)
     }
 
+    @Test fun personaLayerHeightGrowsForLargeFontAvatar() {
+        // 大字档头像 92→约106→约120dp，层高同步长高，
+        // 两行一句话与下方周条不互相遮挡。
+        assertEquals(168f, homePersonaLayerHeightDp(1.0f), 0.01f)
+        assertEquals(193.5f, homePersonaLayerHeightDp(1.15f), 0.01f)
+        assertEquals(219f, homePersonaLayerHeightDp(1.3f), 0.01f)
+        assertEquals(219f, homePersonaLayerHeightDp(1.6f), 0.01f)
+    }
+
     @Test fun scrimHeightGrowsWithPersonaLayer() {
         assertEquals(340f, personaScrimHeightDp(0f), 0.001f)
         assertEquals(
@@ -61,6 +70,10 @@ class HomePersonaHeroTest {
             personaScrimHeightDp(1f), 0.001f
         )
         assertEquals(personaScrimHeightDp(1f), personaScrimHeightDp(2f), 0.001f)
+        assertEquals(
+            340f + homePersonaLayerHeightDp(1.3f),
+            personaScrimHeightDp(1f, 1.3f), 0.001f
+        )
     }
 
     @Test fun scrimFeathersToTransparentWithoutHardEdge() {
