@@ -60,7 +60,7 @@ class PeriodComparisonTest {
     fun `无数据就是无记录 不给零也不给差值`() {
         val result = PeriodComparison.compare(
             today, 28,
-            weights = listOf(v(40, 70.0)),
+            weights = listOf(v(60, 70.0)),
             intakeByDay = emptyList(),
             waterByDay = emptyList(),
             trainingVolumeBySession = emptyList()
