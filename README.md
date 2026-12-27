@@ -19,14 +19,13 @@
 
 <p align="center"><sub>首页 · 进展 · 日记 · 自律（截图为演示数据）</sub></p>
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/food-library.jpg" width="220" alt="标准食物库"><br><sub>标准食物库</sub></td>
-    <td align="center"><img src="docs/screenshots/record-panel.jpg" width="220" alt="记一笔面板"><br><sub>记一笔</sub></td>
-    <td align="center"><img src="docs/screenshots/diary-calendar.jpg" width="220" alt="训练日记月历"><br><sub>训练日记</sub></td>
-    <td align="center"><img src="docs/screenshots/daily-checkin.jpg" width="220" alt="每日打卡"><br><sub>每日打卡</sub></td>
-  </tr>
-</table>
+| 首页 · 今日剩余与管家 | 今日饮食 · 顶孔贴纸小票 | 午餐详情 · 食物抠图 |
+| :---: | :---: | :---: |
+| ![首页](docs/screenshots/home.jpg) | ![今日饮食小票](docs/screenshots/receipt.jpg) | ![食物抠图详情](docs/screenshots/food-detail.jpg) |
+
+| 饮食日历 · 近 30 天贴纸堆 | 心情日记 · 情绪月历 | 数据备份与导出 · 本地优先 |
+| :---: | :---: | :---: |
+| ![饮食日历](docs/screenshots/food-calendar.jpg) | ![心情日记](docs/screenshots/mood-diary.jpg) | ![数据备份与导出](docs/screenshots/backup-export.jpg) |
 
 ## 为什么是轻记
 
