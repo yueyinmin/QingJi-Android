@@ -35,7 +35,7 @@ class OpenAiStreamFallbackTest {
 
     @After
     fun tearDown() {
-        server.shutdown()
+        runCatching { server.shutdown() }
         OpenAiCompatibleProvider.resetResponseFormatMemoryForTest()
     }
 
