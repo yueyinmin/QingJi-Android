@@ -159,9 +159,9 @@ object NutritionSanity {
         // 物理上限异常标记（标签与估算都查）：宏量与热量同步虚高时 4/4/9 互相
         // 校验查不出来（如蛋白34.5+脂肪50+碳水7.2、热量617/100g 自洽但不可能
         // 出现在卤鸭腿上），只能靠密度上限拦。真高脂食物在白名单里不误报。
-        val fatPer100 = f / per100
-        val kcalPer100 = k / per100
-        val macroPer100 = (p + c + f) / per100
+        val fatPer100 = maxOf(f, fatG) / per100
+        val kcalPer100 = maxOf(k, kcal) / per100
+        val macroPer100 = maxOf(p + c + f, proteinG + carbG + fatG) / per100
         val highFatOk = isHighFatOk(name)
         val suspectNote = when {
             // 小份量调味料条目（几克油）每100克外推噪声大且会被并入主菜，不查宏量合计。

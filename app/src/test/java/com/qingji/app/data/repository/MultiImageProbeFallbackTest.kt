@@ -64,6 +64,7 @@ class MultiImageProbeFallbackTest {
 
     @Before
     fun setUp() {
+        ModelGateway.resetSharedHealthForTest()
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()

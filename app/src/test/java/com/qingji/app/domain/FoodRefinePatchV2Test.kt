@@ -167,7 +167,6 @@ class FoodRefinePatchV2Test {
         // ADD 无本地依据跳过，只保留缩放后的牛奶
         assertEquals(1, second.items.size)
         assertEquals(125.0, second.items[0].grams, 0.05)
-        assertEquals("鸡蛋", second.items[1].name)
         assertEquals(0, second.changes.first().operationIndex)
     }
     @Test

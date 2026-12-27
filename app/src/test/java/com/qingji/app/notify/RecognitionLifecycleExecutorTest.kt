@@ -82,6 +82,7 @@ class RecognitionLifecycleExecutorTest {
 
     @Before
     fun setUp() {
+        ModelGateway.resetSharedHealthForTest()
         context = ApplicationProvider.getApplicationContext()
         app = context as Application
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
