@@ -1555,6 +1555,91 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(memoryCandidate = null, memoryCandidateSourceRef = "") }
     }
 
+    /**
+     * v1.5.8 AI 间歇询问：一轮对话正常结束后才考虑顺带问一个档案问题。
+     * 有待确认候选/提案、排队消息或复盘入口时不问，不打断记录与确认流程；
+     * 冷却与问过不再提由 CoachIntermittentQuestions 纯逻辑判定。
+     * 失败只进可导出日志（不记对话原文），不影响聊天。
+     */
+    private suspend fun maybeShowCoachQuestion() {
+        if (!usesRealStore) return
+        val state = _uiState.value
+        val busy = state.isRunning || state.memoryCandidate != null ||
+            state.pendingReviewQuestion != null || state.queuedQuestions.isNotEmpty() ||
+            state.proposals.any { it.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING }
+        if (busy) return
+        runCatching {
+            val coachState = AiMemoryPrefs.coachState(getApplication())
+            val question = com.qingji.app.domain.CoachIntermittentQuestions.nextQuestion(
+                state = coachState,
+                nowMs = System.currentTimeMillis(),
+                hasCompletedExchange = true,
+                busy = false
+            )
+            if (question != null) {
+                _uiState.update { it.copy(coachQuestion = question) }
+            }
+        }.onFailure { e ->
+            if (e is CancellationException) throw e
+            com.qingji.app.util.AppErrorLog.record("AI间歇询问/读取状态", e.message, e)
+        }
+    }
+
+    /** 回答间歇询问：只生成记忆候选，用户再点「记住」才写入长期记忆。 */
+    fun answerCoachQuestion(answer: String) {
+        val question = _uiState.value.coachQuestion ?: return
+        val content = com.qingji.app.domain.CoachIntermittentQuestions.candidateContent(
+            question, answer, sNow(question.memoryPrefixZh)
+        ) ?: return
+        _uiState.update {
+            it.copy(
+                coachQuestion = null,
+                memoryCandidate = MemoryManager.ExplicitCandidate(content, question.category),
+                memoryCandidateSourceRef = "coach-question:${question.id}"
+            )
+        }
+        persistCoachState { state ->
+            com.qingji.app.domain.CoachIntermittentQuestions.markAnswered(
+                state, question.id, System.currentTimeMillis()
+            )
+        }
+    }
+
+    /** 跳过这一题：记为已问，不再提；冷却期内不再问下一题。 */
+    fun skipCoachQuestion() {
+        val question = _uiState.value.coachQuestion ?: return
+        _uiState.update { it.copy(coachQuestion = null) }
+        persistCoachState { state ->
+            com.qingji.app.domain.CoachIntermittentQuestions.markSkipped(
+                state, question.id, System.currentTimeMillis()
+            )
+        }
+    }
+
+    /** 以后别问了：整体关闭间歇询问。 */
+    fun optOutCoachQuestions() {
+        _uiState.update { it.copy(coachQuestion = null) }
+        persistCoachState { state ->
+            com.qingji.app.domain.CoachIntermittentQuestions.optOut(state)
+        }
+    }
+
+    private fun persistCoachState(
+        transform: (com.qingji.app.domain.CoachIntermittentQuestions.State) ->
+            com.qingji.app.domain.CoachIntermittentQuestions.State
+    ) {
+        if (!usesRealStore) return
+        viewModelScope.launch {
+            runCatching {
+                val current = AiMemoryPrefs.coachState(getApplication())
+                AiMemoryPrefs.saveCoachState(getApplication(), transform(current))
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                com.qingji.app.util.AppErrorLog.record("AI间歇询问/保存状态", e.message, e)
+            }
+        }
+    }
+
     /** 删除确认弹窗用：这段对话一共产生了几条长期记忆。 */
     suspend fun countMemoriesFrom(conversationId: String): Int =
         runCatching { store.countMemoriesFrom(conversationId) }.getOrDefault(0)
@@ -1932,6 +2017,13 @@ class AiChatViewModel private constructor(
                             PersonaBadgeStatus.Completed,
                             motion = PersonaMotionKind.Celebrate
                         )
+                    }
+                    // v1.5.8 间歇询问：只在一轮正常完成、没有排队/待确认时顺带问
+                    if (personaOutcome == PersonaBadgeStatus.Completed &&
+                        linkedProposalId == null &&
+                        _uiState.value.queuedQuestions.isEmpty()
+                    ) {
+                        maybeShowCoachQuestion()
                     }
                     val next = _uiState.value.queuedQuestions.firstOrNull()
                     if (next != null) {

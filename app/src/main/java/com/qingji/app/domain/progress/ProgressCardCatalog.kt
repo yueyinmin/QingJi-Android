@@ -33,6 +33,8 @@ object ProgressCardCatalog {
     /** 已退役：2026-12-19 mulin 目标预估并入身体数据卡减重进度小字，不再单独成卡。保留常量兼容历史配置。 */
     const val FORECAST = "forecast"
     const val CHART = "chart"
+    /** 同期对比（v1.5.8）：本期 vs 上期，可关可拖。 */
+    const val PERIOD_COMPARE = "period_compare"
     const val WATER = "water"
     const val NUTRITION = "nutrition"
     /** 饮食近 30 天热力图（从训练日记移入，与周营养同区，管理卡片可关） */
@@ -57,7 +59,7 @@ object ProgressCardCatalog {
      * 不会因为旧设置而看不见新卡（见下方 parseOrder 注释）。
      */
     val DEFAULT_ORDER: List<String> = listOf(
-        STRENGTH_CURVE, CHART, WATER, NUTRITION, DIET_HEATMAP, MEASURE,
+        STRENGTH_CURVE, CHART, PERIOD_COMPARE, WATER, NUTRITION, DIET_HEATMAP, MEASURE,
         EXERCISE_DIARY
     )
 
@@ -80,6 +82,11 @@ object ProgressCardCatalog {
         if (STRENGTH_CURVE in missing) {
             result.remove(STRENGTH_CURVE)
             result.add(0, STRENGTH_CURVE)
+        }
+        // 同期对比是后加的卡：老设置里缺失时插到体重走势正后方（同区），不沉底
+        if (PERIOD_COMPARE in missing && CHART in result) {
+            result.remove(PERIOD_COMPARE)
+            result.add(result.indexOf(CHART) + 1, PERIOD_COMPARE)
         }
         if (DIET_HEATMAP in missing && NUTRITION in result) {
             result.remove(DIET_HEATMAP)

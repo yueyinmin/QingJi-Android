@@ -115,6 +115,7 @@ fun ProgressCardManagerSheet(
     val names = mapOf(
         ProgressCardCatalog.STRENGTH_CURVE to s("力量曲线"),
         ProgressCardCatalog.CHART to s("体重走势"),
+        ProgressCardCatalog.PERIOD_COMPARE to s("同期对比"),
         ProgressCardCatalog.WATER to s("近一周饮水"),
         ProgressCardCatalog.NUTRITION to s("近一周营养摄入"),
         ProgressCardCatalog.DIET_HEATMAP to s("饮食 · 近 30 天"),

@@ -89,6 +89,10 @@ data class ProgressCardData(
     val waterGoalMl: Int = 3200,
     val foodWeek: List<FoodLog> = emptyList(),
     val foodMonth: List<FoodLog> = emptyList(),
+    /** 同期对比（v1.5.8）：全量体重 + 近 56 天饮食/饮水，区间在卡内算。 */
+    val allWeightLogs: List<WeightLog> = emptyList(),
+    val foodCompare: List<FoodLog> = emptyList(),
+    val waterCompare: List<com.qingji.app.data.local.entity.WaterLog> = emptyList(),
     val dailyKcalGoal: Double = 2000.0,
     val latestMeasure: BodyMeasure? = null,
     /** 海军围度法估算 + FFMI（v1.5.8，进展页组装好传入） */
@@ -220,6 +224,15 @@ fun ProgressCardRenderer(
             unit = data.unit,
             rangeDays = data.rangeDays,
             onSelectRange = actions.onSelectRange
+        )
+
+        ProgressCardCatalog.PERIOD_COMPARE -> PeriodComparisonCard(
+            allWeightLogs = data.allWeightLogs,
+            foodCompare = data.foodCompare,
+            waterCompare = data.waterCompare,
+            sessions = data.exerciseSessions,
+            workoutExercises = data.workoutExercises,
+            unit = data.unit
         )
 
         ProgressCardCatalog.WATER -> WaterWeekCard(

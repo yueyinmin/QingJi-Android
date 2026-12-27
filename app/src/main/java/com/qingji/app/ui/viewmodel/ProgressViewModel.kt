@@ -11,6 +11,7 @@ import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.local.entity.ProgressPhoto
 import com.qingji.app.data.local.entity.SleepRecordEntity
 import com.qingji.app.data.local.entity.UserProfile
+import com.qingji.app.data.local.entity.WaterLog
 import com.qingji.app.data.local.entity.WeightLog
 import com.qingji.app.data.repository.HealthRepository
 import com.qingji.app.data.repository.QingJiRepository
@@ -96,6 +97,16 @@ class ProgressViewModel(app: Application) : AndroidViewModel(app) {
     /** 近 30 天饮食记录：饮食热力图用（按天聚合热量，对照目标着色）。 */
     val foodMonth: StateFlow<List<FoodLog>> = repo
         .observeFoodRange(AppClock.today().minusDays(29), AppClock.today())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 同期对比（v1.5.8）：近 56 天饮食，够 28 天本期对前 28 天。 */
+    val foodCompare: StateFlow<List<FoodLog>> = repo
+        .observeFoodRange(AppClock.today().minusDays(55), AppClock.today())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 同期对比（v1.5.8）：近 56 天饮水原始记录，卡片按天聚合。 */
+    val waterCompare: StateFlow<List<WaterLog>> = repo
+        .observeWaterRange(AppClock.today().minusDays(55), AppClock.today())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** 本周运动记录。 */

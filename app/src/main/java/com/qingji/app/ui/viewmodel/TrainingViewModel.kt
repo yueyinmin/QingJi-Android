@@ -450,6 +450,42 @@ class TrainingViewModel @JvmOverloads constructor(
         }))
     }
 
+    /**
+     * v1.5.8 训练中调整卡点选后才生效：降重/减组只改当前草稿里
+     * 未完成的组（不改计划、不改已完成组），延长休息走休息计时。
+     * 失败进可导出日志，不静默。
+     */
+    fun applyTrainingAdjustment(
+        exerciseKey: String,
+        option: com.qingji.app.domain.TrainingAdjustment.Option
+    ) {
+        runCatching {
+            when (option) {
+                com.qingji.app.domain.TrainingAdjustment.Option.EXTEND_REST,
+                com.qingji.app.domain.TrainingAdjustment.Option.ADD_REST -> startRest(60)
+                com.qingji.app.domain.TrainingAdjustment.Option.SKIP_REST -> skipRest()
+                com.qingji.app.domain.TrainingAdjustment.Option.REDUCE_WEIGHT,
+                com.qingji.app.domain.TrainingAdjustment.Option.DROP_SET -> {
+                    val d = _draft.value ?: return
+                    persist(d.copy(exercises = d.exercises.map { e ->
+                        if (e.key != exerciseKey) e else e.copy(
+                            sets = if (option ==
+                                com.qingji.app.domain.TrainingAdjustment.Option.REDUCE_WEIGHT
+                            ) {
+                                com.qingji.app.domain.TrainingAdjustment.applyReduceWeight(e.sets)
+                            } else {
+                                com.qingji.app.domain.TrainingAdjustment.applyDropSet(e.sets)
+                            }
+                        )
+                    }))
+                }
+            }
+        }.onFailure { e ->
+            com.qingji.app.util.AppErrorLog.record("训练中调整卡", e.message, e)
+            say(sNow("调整没生效，请重试"))
+        }
+    }
+
     fun removeExercise(key: String) {
         val d = _draft.value ?: return
         persist(d.copy(exercises = d.exercises.filter { it.key != key }))

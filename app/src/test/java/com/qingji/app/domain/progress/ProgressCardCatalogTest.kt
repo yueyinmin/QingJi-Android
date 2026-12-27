@@ -13,12 +13,12 @@ import org.junit.Test
 class ProgressCardCatalogTest {
 
     @Test
-    fun `默认顺序包含七张可管理卡片且身体数据不在其中`() {
-        assertEquals(7, ProgressCardCatalog.DEFAULT_ORDER.size)
+    fun `默认顺序包含八张可管理卡片且身体数据不在其中`() {
+        assertEquals(8, ProgressCardCatalog.DEFAULT_ORDER.size)
         assertEquals(
             listOf(
-                "strength_curve", "chart", "water", "nutrition", "diet_heatmap",
-                "measure", "exercise_diary"
+                "strength_curve", "chart", "period_compare", "water", "nutrition",
+                "diet_heatmap", "measure", "exercise_diary"
             ),
             ProgressCardCatalog.DEFAULT_ORDER
         )
@@ -44,8 +44,8 @@ class ProgressCardCatalogTest {
         val raw = "chart,not_a_card,water,sleep_diary,food_diary,forecast"
         assertEquals(
             listOf(
-                "strength_curve", "chart", "water", "nutrition", "diet_heatmap",
-                "measure", "exercise_diary"
+                "strength_curve", "chart", "period_compare", "water", "nutrition",
+                "diet_heatmap", "measure", "exercise_diary"
             ),
             ProgressCardCatalog.parseOrder(raw)
         )
@@ -57,15 +57,15 @@ class ProgressCardCatalogTest {
         val raw = "water,chart"
         val order = ProgressCardCatalog.parseOrder(raw)
         // 力量曲线后加：老设置缺失时插最前（原固定位），其余缺卡补末尾
-        assertEquals(listOf("strength_curve", "water", "chart"), order.take(3))
+        assertEquals(listOf("strength_curve", "water", "chart", "period_compare"), order.take(4))
         assertEquals(
             listOf(
                 "nutrition", "diet_heatmap", "measure",
                 "exercise_diary"
             ),
-            order.drop(3)
+            order.drop(4)
         )
-        assertEquals(7, order.size)
+        assertEquals(8, order.size)
     }
 
     @Test
@@ -83,8 +83,8 @@ class ProgressCardCatalogTest {
         )
         assertEquals(
             listOf(
-                "strength_curve", "measure", "chart", "diet_heatmap",
-                "exercise_diary"
+                "strength_curve", "measure", "chart", "period_compare",
+                "diet_heatmap", "exercise_diary"
             ),
             visible
         )
@@ -101,13 +101,13 @@ class ProgressCardCatalogTest {
 
     // ========== QJ-UI-PROGRESS-DRAG-001 拖拽排序回归（按稳定 ID 换位） ==========
 
-    private val ten = ProgressCardCatalog.DEFAULT_ORDER // 现 7 张
+    private val ten = ProgressCardCatalog.DEFAULT_ORDER // 现 8 张
 
     @Test
     fun `第一张卡可以移到最后`() {
         val moved = ProgressCardCatalog.moveToIndex(ten, ten.first(), ten.lastIndex)
         assertEquals(ten.drop(1) + ten.first(), moved)
-        assertEquals(7, moved.size)
+        assertEquals(8, moved.size)
         assertEquals(ten.toSet(), moved.toSet()) // 不丢不重
     }
 
@@ -115,7 +115,7 @@ class ProgressCardCatalogTest {
     fun `最后一张卡可以移到第一`() {
         val moved = ProgressCardCatalog.moveToIndex(ten, ten.last(), 0)
         assertEquals(listOf(ten.last()) + ten.dropLast(1), moved)
-        assertEquals(7, moved.size)
+        assertEquals(8, moved.size)
     }
 
     @Test
@@ -127,7 +127,7 @@ class ProgressCardCatalogTest {
         for (target in listOf(3, 4, 5, 6)) {
             order = ProgressCardCatalog.moveToIndex(order, card, target)
             assertEquals(target, order.indexOf(card))
-            assertEquals(7, order.size)
+            assertEquals(8, order.size)
         }
     }
 

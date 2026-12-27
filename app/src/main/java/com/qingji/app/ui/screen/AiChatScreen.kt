@@ -942,6 +942,86 @@ fun AiChatScreen(
                 }
             }
 
+            // v1.5.8 AI 间歇询问：对话间歇顺带问一个档案问题，一次一个；
+            // 回答先变记忆候选（上方卡片）确认才存，可跳过、可整体关闭。
+            state.coachQuestion?.let { question ->
+                var coachAnswer by remember(question.id) { mutableStateOf("") }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(QingJiGreenLight)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = state.persona.displayName(
+                            com.qingji.app.ui.i18n.LocalUiLang.current
+                        ) + s("顺带问一句"),
+                        fontSize = 12.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = s(question.questionZh),
+                        fontSize = 14.sp,
+                        color = QingJiGreenDark
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = s("回答后会先给你确认，确认才存进长期记忆；不想答可以跳过。"),
+                        fontSize = 11.sp,
+                        color = TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = coachAnswer,
+                        onValueChange = { coachAnswer = it },
+                        placeholder = { Text(s("简单说一句就行"), fontSize = 13.sp) },
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s("以后别问了"),
+                            fontSize = 12.sp,
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clickable { vm.optOutCoachQuestions() }
+                                .padding(horizontal = 8.dp, vertical = 12.dp)
+                        )
+                        Text(
+                            text = s("跳过"),
+                            fontSize = 12.sp,
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clickable { vm.skipCoachQuestion() }
+                                .padding(horizontal = 8.dp, vertical = 12.dp)
+                        )
+                        Text(
+                            text = s("就这样答"),
+                            fontSize = 12.sp,
+                            color = QingJiGreenDark,
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(PageBackground)
+                                .clickable(enabled = coachAnswer.isNotBlank()) {
+                                    vm.answerCoachQuestion(coachAnswer)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+
             // 运行中的阶段已显示在头像下，这里只留终态（已取消等），不重复播报
             if (!state.isRunning) state.stageLabel?.let { label ->
                 Text(

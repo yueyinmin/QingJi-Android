@@ -80,6 +80,8 @@ data class AiChatUiState(
     /** 记忆候选：偏好/忌口/目标类陈述先提议，用户确认后才存长期记忆；null = 无候选 */
     val memoryCandidate: MemoryManager.ExplicitCandidate? = null,
     val memoryCandidateSourceRef: String = "",
+    /** v1.5.8 AI 间歇询问：当前顺带问的一个健康档案问题；null = 不问。 */
+    val coachQuestion: com.qingji.app.domain.CoachIntermittentQuestions.Question? = null,
     /** 阶段 J：本地规则算出的主动提醒；null = 这次没什么要说的 */
     val nudge: NudgeRecord? = null,
     /** 阶段 D：会话里出现过的提案（PENDING / 已确认 / 已忽略 …）。 */

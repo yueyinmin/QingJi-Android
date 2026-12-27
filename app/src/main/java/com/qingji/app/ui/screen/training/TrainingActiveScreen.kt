@@ -12,6 +12,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -284,6 +286,131 @@ fun TrainingActiveScreen(
                         onPauseResume = { if (restTimer.paused) vm.resumeRest() else vm.pauseRest() },
                         onSkip = { vm.skipRest() }
                     )
+                }
+                // v1.5.8 训练中预设情形调整卡：连续两组未达目标 / RPE 过高 /
+                // 休息超时才出现，点选才生效，不自动改计划；保持原样即关掉这一张。
+                if (d.editingUuid.isEmpty() && d.backfillDate.isEmpty()) {
+                    var dismissedAdjustments by remember(d.sessionUuid) {
+                        mutableStateOf<Set<String>>(emptySet())
+                    }
+                    val adjustmentSuggestions = buildList {
+                        d.exercises.forEach { e ->
+                            val entity = library.firstOrNull { it.uuid == e.exerciseUuid }
+                            val type = com.qingji.app.domain.TrainingItemMapper
+                                .resolveType(e.recordType, entity)
+                            if (type == ExerciseRecordType.STRENGTH) {
+                                addAll(
+                                    com.qingji.app.domain.TrainingAdjustment
+                                        .evaluateExercise(e.key, e.name, e.sets)
+                                )
+                            }
+                        }
+                        com.qingji.app.domain.TrainingAdjustment.evaluateRestOvertime(
+                            rest = restTimer,
+                            nowMs = now,
+                            hasIncompleteSets = d.exercises.any { e -> e.sets.any { !it.completed } }
+                        )?.let { add(it) }
+                    }.filter { it.signature !in dismissedAdjustments }
+                    adjustmentSuggestions.forEach { suggestion ->
+                        Spacer(Modifier.height(8.dp))
+                        SectionCard(contentPadding = Dimens.CardPaddingCompact) {
+                            Text(
+                                text = s("训练调整建议"),
+                                fontSize = TextSizes.CardTitle,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = when (suggestion.situation) {
+                                    com.qingji.app.domain.TrainingAdjustment.Situation.MISSED_REPS ->
+                                        com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(
+                                            suggestion.exerciseName
+                                        ) + s("连续两组没到目标次数，要不要调整后面的组？")
+                                    com.qingji.app.domain.TrainingAdjustment.Situation.HIGH_RPE ->
+                                        com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(
+                                            suggestion.exerciseName
+                                        ) + s("上一组 RPE 已经很高，要不要调整后面的组？")
+                                    com.qingji.app.domain.TrainingAdjustment.Situation.REST_OVERTIME ->
+                                        s("组间休息已经超时一分钟了，准备好了就开始下一组。")
+                                },
+                                fontSize = TextSizes.Body,
+                                color = TextSecondary
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                suggestion.options.forEach { option ->
+                                    val exercise = d.exercises.firstOrNull {
+                                        it.key == suggestion.exerciseKey
+                                    } ?: d.exercises.firstOrNull { e ->
+                                        e.sets.any { !it.completed }
+                                    }
+                                    val label = when (option) {
+                                        com.qingji.app.domain.TrainingAdjustment.Option.REDUCE_WEIGHT -> {
+                                            val nextWeight = exercise?.sets
+                                                ?.firstOrNull { !it.completed && it.weightKg > 0.0 }
+                                                ?.weightKg
+                                            if (nextWeight != null) {
+                                                s("剩余组降重到 ") +
+                                                    com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                                                        com.qingji.app.domain.TrainingAdjustment
+                                                            .reducedWeightKg(nextWeight),
+                                                        unit
+                                                    )
+                                            } else s("剩余组降重约一成")
+                                        }
+                                        com.qingji.app.domain.TrainingAdjustment.Option.DROP_SET ->
+                                            s("减一组")
+                                        com.qingji.app.domain.TrainingAdjustment.Option.EXTEND_REST ->
+                                            s("多休息 60 秒")
+                                        com.qingji.app.domain.TrainingAdjustment.Option.ADD_REST ->
+                                            s("再休息 60 秒")
+                                        com.qingji.app.domain.TrainingAdjustment.Option.SKIP_REST ->
+                                            s("开始下一组")
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(Dimens.PillCorner))
+                                            .background(QingJiGreenLight)
+                                            .clickable {
+                                                vm.applyTrainingAdjustment(
+                                                    exercise?.key ?: suggestion.exerciseKey,
+                                                    option
+                                                )
+                                                dismissedAdjustments =
+                                                    dismissedAdjustments + suggestion.signature
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(label, fontSize = TextSizes.Body, color = QingJiGreen)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 44.dp)
+                                        .clip(RoundedCornerShape(Dimens.PillCorner))
+                                        .clickable {
+                                            dismissedAdjustments =
+                                                dismissedAdjustments + suggestion.signature
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        s("保持原样"),
+                                        fontSize = TextSizes.Body,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
 

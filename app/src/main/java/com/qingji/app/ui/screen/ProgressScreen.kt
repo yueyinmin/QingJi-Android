@@ -128,6 +128,8 @@ fun ProgressScreen(
     val foodWeek by vm.foodWeek.collectAsState()
     val foodMonth by vm.foodMonth.collectAsState()
     val exerciseWeek by vm.exerciseWeek.collectAsState()
+    val foodCompare by vm.foodCompare.collectAsState()
+    val waterCompare by vm.waterCompare.collectAsState()
     val bodyMeasures by vm.bodyMeasures.collectAsState()
     val photos by vm.photos.collectAsState()
     // QJ 日记日期查询：运动卡用独立的单日数据（饮食/睡眠日记已搬心情日记页）
@@ -393,6 +395,9 @@ fun ProgressScreen(
                         waterGoalMl = settings.waterGoalMl,
                         foodWeek = foodWeek,
                         foodMonth = foodMonth,
+                        allWeightLogs = allLogs,
+                        foodCompare = foodCompare,
+                        waterCompare = waterCompare,
                         dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                         latestMeasure = bodyMeasures.firstOrNull(),
                         navyEstimate = navyEstimate,
