@@ -162,7 +162,8 @@ class CharacterCardTest {
         val back = CharacterCard.parse(json.toByteArray())
         assertEquals("我的搭子", back.name)
         assertTrue(back.composedPrompt.contains("说话直接"))
-        assertTrue(back.droppedFields.isEmpty())
+        // 导出的 system_prompt 为空、不算丢弃；只有 creator_notes 说明文字被丢弃
+        assertEquals(listOf("creator_notes"), back.droppedFields)
     }
 
     @Test

@@ -49,7 +49,10 @@ class SelfDisciplineHomeEntryTest {
         val goals = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/selfdiscipline/SelfDisciplineGoalsScreen.kt"
         )
-        assertTrue("目标列表应可暂停/恢复", goals.contains("vm.setGoalEnabled"))
+        // v1.5.8 Goal 状态机：暂停/恢复/完成/放弃统一走 transitionGoalState
+        assertTrue("目标列表应可暂停/恢复", goals.contains("vm.transitionGoalState"))
+        assertTrue("目标列表应可标记完成", goals.contains("GoalState.COMPLETED"))
+        assertTrue("目标列表应可放弃", goals.contains("GoalState.ABANDONED"))
         assertTrue("目标列表应可删除", goals.contains("vm.deleteGoal"))
     }
 
