@@ -3,6 +3,7 @@ package com.qingji.app.data.repository
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.qingji.app.ai.model.ModelGateway
 import com.qingji.app.data.local.AppDatabase
 import com.qingji.app.data.local.entity.AiConfig
 import com.qingji.app.data.remote.ai.AiError
@@ -57,6 +58,7 @@ class AiTokenBudgetRepositoryTest {
 
     @Before
     fun setUp() = runBlocking {
+        ModelGateway.resetSharedHealthForTest()
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()
