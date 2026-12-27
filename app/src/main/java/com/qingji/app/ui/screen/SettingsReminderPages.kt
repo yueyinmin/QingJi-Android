@@ -733,9 +733,9 @@ private fun ReminderTimeSection(
                         downloaded =
                             com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
                         message = if (result.isSuccess) {
-                            s("下载完成，之后新贴纸优先用它抠图")
+                            com.qingji.app.ui.i18n.sNow("下载完成，之后新贴纸优先用它抠图")
                         } else {
-                            s("下载失败，已记入日志，可换网络后重试")
+                            com.qingji.app.ui.i18n.sNow("下载失败，已记入日志，可换网络后重试")
                         }
                     }
                 },
@@ -759,7 +759,7 @@ private fun ReminderTimeSection(
                         withContext(Dispatchers.Main) {
                             downloaded =
                                 com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
-                            message = if (ok) s("模型已删除") else s("删除失败，已记入日志")
+                            message = if (ok) com.qingji.app.ui.i18n.sNow("模型已删除") else com.qingji.app.ui.i18n.sNow("删除失败，已记入日志")
                         }
                     }
                 },
