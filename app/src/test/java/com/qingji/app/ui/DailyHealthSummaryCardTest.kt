@@ -26,8 +26,10 @@ class DailyHealthSummaryCardTest {
         val card = sourceOf(
             "app/src/main/java/com/qingji/app/ui/screen/training/DailyHealthSummaryCard.kt"
         )
-        // 两行 Row 都取最高格高度，四格 fillMaxHeight 填满
-        assertEquals(2, Regex("height\\(IntrinsicSize\\.Min\\)").findAll(card).count())
+        // 不用 IntrinsicSize 内在测量（子级 SubcomposeLayout 会崩）：
+        // 四格靠 heightIn(min=84dp)+副文案预留两行等高，fillMaxHeight 填满
+        assertEquals(0, Regex("height\\(IntrinsicSize").findAll(card).count())
+        assertTrue(card.contains("heightIn(min = 84.dp)"))
         assertEquals(4, Regex("weight\\(1f\\)\\.fillMaxHeight\\(\\)").findAll(card).count())
         // 副文案统一预留两行，大字档换行不截断
         assertTrue(card.contains("minLines = 2, maxLines = 2"))

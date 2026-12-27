@@ -37,7 +37,7 @@ class TodaySummaryCupSizeTest {
     fun `热量营养素水杯分三卡`() {
         // 三张 SectionCard：热量 / 营养素 / 水杯
         assertTrue(summary.split("SectionCard(").size - 1 >= 3)
-        assertTrue(summary.contains("height(IntrinsicSize.Max)"))
+        assertTrue(summary.contains("height(nutrientRowHeight)"))
         assertTrue(summary.contains("Modifier.weight(1.55f)"))
         // 旧的一卡左右栏形态退役：不再有 216dp 高水杯栏
         assertFalse(summary.contains("height = 216.dp"))
