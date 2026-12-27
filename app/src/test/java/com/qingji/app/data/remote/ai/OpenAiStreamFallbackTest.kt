@@ -1,7 +1,11 @@
 package com.qingji.app.data.remote.ai
 
 import com.qingji.app.data.local.entity.AiConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -123,13 +127,13 @@ class OpenAiStreamFallbackTest {
                 .setBody(sseDone())
         )
         val events = java.util.Collections.synchronizedList(mutableListOf<AiStreamEvent>())
-        kotlinx.coroutines.runBlocking {
-            val job = kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.Default) {
+        runBlocking<Unit> {
+            val job = launch(Dispatchers.Default) {
                 OpenAiCompatibleProvider().stream(jsonRequest()).collect { events += it }
             }
             server.takeRequest(5, TimeUnit.SECONDS)
             job.cancel()
-            kotlinx.coroutines.withTimeout(10_000) { job.join() }
+            withTimeout(10_000) { job.join() }
         }
         assertFalse(
             events.filterIsInstance<AiStreamEvent.Failed>()
