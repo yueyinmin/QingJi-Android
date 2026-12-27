@@ -1,5 +1,6 @@
 package com.qingji.app.ai.model
 
+import com.qingji.app.domain.AiDailyLimit
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
