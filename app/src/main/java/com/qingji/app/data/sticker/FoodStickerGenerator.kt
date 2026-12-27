@@ -23,6 +23,7 @@ import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentationResult
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.qingji.app.data.local.PhotoDirs
@@ -1273,7 +1274,7 @@ object FoodStickerGenerator {
             ?: return ProcessOutcome.Failure(null, IllegalStateException("ML Kit 客户端创建失败"))
         try {
             val result = withTimeoutOrNull(SEGMENT_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
+                suspendCancellableCoroutine<SubjectSegmentationResult> { cont ->
                     segmenter.process(InputImage.fromBitmap(source, 0))
                         .addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
                         .addOnFailureListener { e ->
@@ -1487,7 +1488,7 @@ object FoodStickerGenerator {
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T =
-        suspendCancellableCoroutine { cont ->
+        suspendCancellableCoroutine<SubjectSegmentationResult> { cont ->
             addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
             addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
             addOnCanceledListener { if (cont.isActive) cont.cancel() }
