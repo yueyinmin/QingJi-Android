@@ -332,7 +332,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                             if (currentFrame == Long.MIN_VALUE) alpha = 1f
                         }
                 ) {
-                    FoodStickerThumb(log = log, sizeDp = sizeDp, emojiIfNoSticker = true)
+                    FoodStickerThumb(log = log, sizeDp = sizeDp)
                 }
             }
         }

@@ -69,14 +69,14 @@ class FoodStickerGeneratorTest {
         for (y in 0 until h) for (x in 0 until w) {
             val dx = x - 100
             val dy = y - 80
-            if (dx * dx + dy * dy < 45 * 45) pixels[y * w + x] = Color.rgb(210, 40, 40)
+            if (dx * dx + dy * dy < 58 * 58) pixels[y * w + x] = Color.rgb(210, 40, 40)
         }
         val mask = FoodStickerGenerator.offlineForegroundMask(pixels, w, h)
         assertNull("不应拒绝：${mask.rejectReason}", mask.rejectReason)
         assertEquals(255, mask.alpha[80 * w + 100])
         assertEquals(0, mask.alpha[0])
         assertEquals(0, mask.alpha[(h - 1) * w + w - 1])
-        assertTrue(mask.foregroundRatio in 0.1f..0.4f)
+        assertTrue(mask.foregroundRatio in 0.25f..0.4f)
     }
 
     @Test
@@ -96,6 +96,43 @@ class FoodStickerGeneratorTest {
         assertNull("不应拒绝：${mask.rejectReason}", mask.rejectReason)
         assertEquals(255, mask.alpha[80 * w + 100])
         assertEquals(0, mask.alpha[0])
+    }
+
+    @Test
+    fun `质量门控拦截7%碎渣`() {
+        val fg = BooleanArray(100 * 100)
+        for (y in 40 until 47) for (x in 40 until 50) fg[y * 100 + x] = true
+        val reason = FoodStickerGenerator.cutoutQualityRejectReason(fg, 100, 100)
+        assertNotNull(reason)
+        assertTrue(reason!!.contains("前景占比过低"))
+    }
+
+    @Test
+    fun `质量门控拦截碎片化前景`() {
+        // 四块分离主体合计 36%，最大块只占 25%
+        val fg = BooleanArray(100 * 100)
+        for (oy in listOf(5, 65)) for (ox in listOf(5, 65)) {
+            for (y in oy until oy + 30) for (x in ox until ox + 30) fg[y * 100 + x] = true
+        }
+        val reason = FoodStickerGenerator.cutoutQualityRejectReason(fg, 100, 100)
+        assertNotNull(reason)
+        assertTrue(reason!!.contains("最大连通域"))
+    }
+
+    @Test
+    fun `质量门控拦截偏离中心的主体`() {
+        val fg = BooleanArray(100 * 100)
+        for (y in 0 until 60) for (x in 0 until 60) fg[y * 100 + x] = true
+        val reason = FoodStickerGenerator.cutoutQualityRejectReason(fg, 100, 100)
+        assertNotNull(reason)
+        assertTrue(reason!!.contains("中心区域"))
+    }
+
+    @Test
+    fun `质量门控放行居中完整主体`() {
+        val fg = BooleanArray(100 * 100)
+        for (y in 15 until 85) for (x in 15 until 85) fg[y * 100 + x] = true
+        assertNull(FoodStickerGenerator.cutoutQualityRejectReason(fg, 100, 100))
     }
 
     @Test

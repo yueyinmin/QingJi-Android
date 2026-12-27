@@ -511,6 +511,106 @@ object FoodStickerGenerator {
     }
 
     /**
+     * 抠图质量门控（2026-12-27 无 GMS 碎渣贴纸）：前景占比 7% 的零星
+     * 青菜/肉渣曾被描白边落卡。三条硬门任一不过即放弃抠图、降级
+     * 拍立得完整图——干净完整优先于硬抠：
+     * 前景占比 ≥25%、最大连通域占总前景 ≥70%、
+     * 中心 40%×40% 区域前景覆盖 ≥35%。返回拒绝原因，null=通过。
+     */
+    internal fun cutoutQualityRejectReason(
+        foreground: BooleanArray,
+        width: Int,
+        height: Int
+    ): String? {
+        val total = width * height
+        if (width <= 0 || height <= 0 || foreground.size < total) return "掩码尺寸异常"
+        var fgCount = 0
+        for (i in 0 until total) if (foreground[i]) fgCount++
+        val fgRatio = fgCount.toFloat() / total
+        if (fgRatio < 0.25f) return "前景占比过低 ${percent(fgRatio)}（<25%，疑似碎渣）"
+        if (fgRatio > 0.92f) return "前景占比过高 ${percent(fgRatio)}（背景没去掉）"
+        // 最大连通域占比
+        val seen = BooleanArray(total)
+        val stack = IntArray(total)
+        var largest = 0
+        for (start in 0 until total) {
+            if (!foreground[start] || seen[start]) continue
+            var size = 0
+            var sp = 0
+            seen[start] = true
+            stack[sp++] = start
+            while (sp > 0) {
+                val index = stack[--sp]
+                size++
+                val x = index % width
+                val y = index / width
+                fun visit(n: Int) {
+                    if (foreground[n] && !seen[n]) { seen[n] = true; stack[sp++] = n }
+                }
+                if (x > 0) visit(index - 1)
+                if (x < width - 1) visit(index + 1)
+                if (y > 0) visit(index - width)
+                if (y < height - 1) visit(index + width)
+            }
+            if (size > largest) largest = size
+        }
+        val largestShare = largest.toFloat() / fgCount
+        if (largestShare < 0.70f) {
+            return "最大连通域占比过低 ${percent(largestShare)}（<70%，前景碎片化）"
+        }
+        val cx0 = width * 3 / 10
+        val cx1 = width * 7 / 10
+        val cy0 = height * 3 / 10
+        val cy1 = height * 7 / 10
+        var centerFg = 0
+        for (y in cy0 until cy1) for (x in cx0 until cx1) {
+            if (foreground[y * width + x]) centerFg++
+        }
+        val centerArea = (cx1 - cx0) * (cy1 - cy0)
+        val centerRatio = if (centerArea > 0) centerFg.toFloat() / centerArea else 0f
+        if (centerRatio < 0.35f) {
+            return "中心区域前景覆盖过低 ${percent(centerRatio)}（<35%，主体不在中心或只剩碎渣）"
+        }
+        return null
+    }
+
+    internal fun cutoutQualityRejectReason(
+        alpha: IntArray,
+        width: Int,
+        height: Int
+    ): String? = cutoutQualityRejectReason(
+        BooleanArray(width * height) { alpha.getOrElse(it) { 0 } > 128 }, width, height
+    )
+
+    /**
+     * 已落库贴纸是否稀疏碎渣（旧版低门槛离线抠图产物）：贴纸已裁到
+     * 主体包围盒，不透明覆盖率仍 <25% 说明只剩零星碎片。详情打开时
+     * 据此重抠，新门控下要么完整主体要么拍立得，不再产碎渣。
+     * 降级方图本身全不透明，不误判。
+     */
+    fun isSparseStickerFile(path: String?): Boolean {
+        if (path.isNullOrBlank() || isFallbackSquareFile(path)) return false
+        val bitmap = BitmapFactory.decodeFile(path) ?: return false
+        try {
+            var opaque = 0
+            var total = 0
+            var y = 0
+            while (y < bitmap.height) {
+                var x = 0
+                while (x < bitmap.width) {
+                    if (Color.alpha(bitmap.getPixel(x, y)) > 128) opaque++
+                    total++
+                    x += 2
+                }
+                y += 2
+            }
+            return total > 0 && opaque.toFloat() / total < 0.25f
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
      * 判断一个已落库的贴纸文件是不是降级方图（可重抠）。
      * 新文件看文件名标记；旧版文件无标记，靠「恰好 512×512 且不透明
      * 覆盖率 ≥90%」识别（真抠图加白描边后长边是 528 或不规则尺寸，
@@ -1076,11 +1176,9 @@ object FoodStickerGenerator {
             if (y > bottom) bottom = y
         }
         val fgRatio = fgCount.toFloat() / total
-        if (fgCount == 0 || fgRatio < 0.03f) {
-            return OfflineMask(IntArray(0), fgRatio, "前景占比过低 ${percent(fgRatio)}")
-        }
-        if (fgRatio > 0.92f) {
-            return OfflineMask(IntArray(0), fgRatio, "前景占比过高 ${percent(fgRatio)}（背景没去掉）")
+        // 质量门控：占比/连通域/中心覆盖任一不过降级拍立得，不出碎渣
+        cutoutQualityRejectReason(foreground, width, height)?.let { reason ->
+            return OfflineMask(IntArray(0), fgRatio, reason)
         }
         var borderFg = 0
         for (x in 0 until width) {
@@ -1143,6 +1241,12 @@ object FoodStickerGenerator {
         val alpha = U2NetpSegmenter.foregroundAlpha(context, source) ?: return null
         val width = source.width
         val height = source.height
+        cutoutQualityRejectReason(alpha, width, height)?.let { reason ->
+            AppErrorLog.record(
+                "饮食贴纸", "U2Netp 前景未过质量门控：$reason，转下一级", null
+            )
+            return null
+        }
         val touch = foregroundEdgeTouch(alpha, width, height)
         val cutSide = straightCutSide(alpha, width, height)
         if (cutSide != null && !touch.any) {

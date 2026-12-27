@@ -694,7 +694,7 @@ private fun ReceiptGridItem(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             FoodStickerThumb(
-                log = log, sizeDp = 96, emojiIfNoSticker = true,
+                log = log, sizeDp = 96,
                 modifier = Modifier
                     .graphicsLayer { rotationZ = polaroidRotation }
                     .foodStickerSharedElement(log.id, source = "receipt")

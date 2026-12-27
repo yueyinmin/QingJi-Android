@@ -1596,7 +1596,8 @@ class QingJiRepository(
             .values
             .filter { group ->
                 group.size > 1 || group.any {
-                    generator.isEdgeCutStickerFile(it.stickerPath)
+                    generator.isEdgeCutStickerFile(it.stickerPath) ||
+                        generator.isSparseStickerFile(it.stickerPath)
                 }
             }
             .forEach { group ->
@@ -1615,6 +1616,8 @@ class QingJiRepository(
                     allDistinct && present.any { generator.isFallbackSquareFile(it) } -> true
                     // 旧版 bbox 切掉半道菜的直边切口贴纸，重抠走扩框自检
                     present.any { generator.isEdgeCutStickerFile(it) } -> true
+                    // 旧版低门槛离线抠图的稀疏碎渣贴纸，重抠走质量门控
+                    present.any { generator.isSparseStickerFile(it) } -> true
                     else -> false
                 }
                 if (!needsResplit) return@forEach
@@ -1658,7 +1661,8 @@ class QingJiRepository(
             val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
             if (!forceResplit && current != null && java.io.File(current).isFile &&
                 !generator.isFallbackSquareFile(current) &&
-                !generator.isEdgeCutStickerFile(current)
+                !generator.isEdgeCutStickerFile(current) &&
+                !generator.isSparseStickerFile(current)
             ) {
                 return
             }
@@ -1675,8 +1679,11 @@ class QingJiRepository(
             ).getOrNull()?.get(logId) ?: return
             val isSquare = result.kind ==
                 com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
-            if (isSquare && !result.split && current != null) {
+            if (isSquare && !result.split && current != null &&
+                generator.isFallbackSquareFile(current)
+            ) {
                 // 本来就有方图，这次还是整图方图：不换文件、不 churn，下次再试
+                // （旧贴纸是碎渣/切口时不走这里，新拍立得直接替换）
                 runCatching { result.file.delete() }
                 com.qingji.app.util.AppErrorLog.record(
                     "饮食贴纸", "贴纸重抠仍降级方图 logId=$logId，保留旧方图待下次重试", null

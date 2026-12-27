@@ -702,7 +702,7 @@ private fun MealStickerHero(
                 }
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
                 FoodStickerThumb(
-                    log = selected, sizeDp = 220, emojiIfNoSticker = true,
+                    log = selected, sizeDp = 220,
                     modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id, source = sharedSource)
                 )
             }
@@ -849,8 +849,7 @@ private fun MealStickerHero(
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 FoodStickerThumb(
-                                    log = shown, sizeDp = 48,
-                                    emojiIfNoSticker = true
+                                    log = shown, sizeDp = 48
                                 )
                                 if (group.logs.size > 1) {
                                     Text(

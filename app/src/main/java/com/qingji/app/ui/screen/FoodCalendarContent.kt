@@ -470,8 +470,7 @@ private fun FoodCalendarCell(
             ) {
                 FoodStickerThumb(
                     log = representative,
-                    sizeDp = stickerSizeDp,
-                    emojiIfNoSticker = true
+                    sizeDp = stickerSizeDp
                 )
             }
         }
@@ -543,18 +542,16 @@ internal fun foodSquarePhotoCornerDp(sizeDp: Int): Float =
     foodStickerContentDp(sizeDp) * FOOD_SQUARE_CORNER_FRACTION
 
 /**
- * 贴纸小图共用件：有贴纸显贴纸；没贴纸时默认显原图方图降级
- * （首页时间轴/日历当天明细/日级详情餐卡），
- * [emojiIfNoSticker] 为 true 时（月历圆格/贴纸堆/详情/小票）
- * 不显原图、直接食物 emoji；都没有一律食物 emoji 占位
- * （复用 FoodIcon 全仓同款映射），不再菜名首字。
+ * 贴纸小图共用件：有贴纸显贴纸；没贴纸但有原图一律显原图圆角
+ * 降级（首页/详情/小票/日历/贴纸堆同口径，2026-12-27 修详情
+ * 在贴纸生成/降级期间回退默认 emoji、与首页方图不一致）；
+ * 无图记录才食物 emoji 占位（复用 FoodIcon 全仓同款映射）。
  * 三形态尺寸对齐口径见上方统一规格注释。
  */
 @Composable
 fun FoodStickerThumb(
     log: FoodLog,
     sizeDp: Int,
-    emojiIfNoSticker: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
@@ -563,8 +560,7 @@ fun FoodStickerThumb(
         com.qingji.app.ui.LocalAppSettings.current.stickerOutlineStyle
     )
     val sticker = log.stickerPath?.takeIf { it.isNotBlank() && File(it).exists() }
-    val image = if (emojiIfNoSticker) null
-        else log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
+    val image = log.imagePath?.takeIf { it.isNotBlank() && File(it).exists() }
     val contentDp = foodStickerContentDp(sizeDp)
     Box(
         modifier = modifier.size(sizeDp.dp),
