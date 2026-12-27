@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.qingji.app.ui.components.quickActionClampAnchor
 import com.qingji.app.ui.components.quickActionDockSideOnRelease
+import com.qingji.app.ui.components.quickActionPercent
+import com.qingji.app.ui.components.quickActionPxFromPercent
 import org.junit.Test
 import java.io.File
 
@@ -186,5 +188,21 @@ class QuickActionColumnTest {
         // 日记两个 Tab 层 zIndex 0/1，悬浮列没写 zIndex 默认 0
         // 会被选中层盖住；两处（隐私门内/外）都必须 zIndex(2f)。
         assertEquals(2, diary.split(".zIndex(2f)").size - 1)
+    }
+
+    @Test
+    fun `悬浮位置落盘恢复`() {
+        // 百分比往返：锚点像素存百分比、恢复按容器比例还原
+        assertEquals(50, quickActionPercent(500f, 1000f))
+        assertEquals(0, quickActionPercent(10f, 0f))
+        assertEquals(100, quickActionPercent(1200f, 1000f))
+        assertEquals(500f, quickActionPxFromPercent(50, 1000f), 0.01f)
+        assertEquals(0f, quickActionPxFromPercent(-1, 1000f), 0.01f)
+        // 落盘接线：拖完/贴边/展开/竖条拖高都写 SettingsStore，
+        // xPercent=-1 表示从未拖过保持默认右下
+        assertTrue(fab.contains("SettingsStore.setFloatingQuickWindow"))
+        assertTrue(fab.contains("settings.floatingQuickXPercent >= 0"))
+        assertTrue(settingsStore.contains("FLOATING_QUICK_X_PERCENT"))
+        assertTrue(settingsStore.contains("floatingQuickXPercent: Int = -1"))
     }
 }

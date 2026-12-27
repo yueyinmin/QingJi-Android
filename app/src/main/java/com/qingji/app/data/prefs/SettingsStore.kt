@@ -253,6 +253,8 @@ object SettingsKeys {
     val FLOATING_QUICK_SIDE = stringPreferencesKey("floating_quick_side")
     val FLOATING_QUICK_Y_PERCENT = intPreferencesKey("floating_quick_y_percent")
     val FLOATING_QUICK_EXPANDED = booleanPreferencesKey("floating_quick_expanded")
+    /** 悬浮列锚点横向百分比 0..100；-1=从未拖过，用默认右下位置。 */
+    val FLOATING_QUICK_X_PERCENT = intPreferencesKey("floating_quick_x_percent")
     val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
 }
 
@@ -412,6 +414,8 @@ data class QingJiSettings(
     val floatingQuickSide: String = "right",
     val floatingQuickYPercent: Int = 22,
     val floatingQuickExpanded: Boolean = true,
+    /** -1 表示从未保存过悬浮位置（默认右下）；>=0 时按百分比恢复锚点。 */
+    val floatingQuickXPercent: Int = -1,
     val weeklyAutoBackup: Boolean = true
 ) {
     /**
@@ -591,8 +595,10 @@ object SettingsStore {
                     floatingQuickSide = p[SettingsKeys.FLOATING_QUICK_SIDE]
                         ?.takeIf { it == "left" || it == "right" } ?: "right",
                     floatingQuickYPercent = (p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] ?: 22)
-                        .coerceIn(8, 78),
+                        .coerceIn(0, 100),
                     floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
+                    floatingQuickXPercent = (p[SettingsKeys.FLOATING_QUICK_X_PERCENT] ?: -1)
+                        .coerceIn(-1, 100),
                     weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true
                 )
             }
@@ -681,11 +687,18 @@ object SettingsStore {
     }
 
     /** 导出备份时不含任何设置里的敏感内容；Key 本来也不在这里。 */
-    suspend fun setFloatingQuickWindow(context: Context, side: String, yPercent: Int, expanded: Boolean) {
+    suspend fun setFloatingQuickWindow(
+        context: Context,
+        side: String,
+        yPercent: Int,
+        expanded: Boolean,
+        xPercent: Int = -1
+    ) {
         context.settingsDataStore.edit { p ->
             p[SettingsKeys.FLOATING_QUICK_SIDE] = if (side == "left") "left" else "right"
-            p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(8, 78)
+            p[SettingsKeys.FLOATING_QUICK_Y_PERCENT] = yPercent.coerceIn(0, 100)
             p[SettingsKeys.FLOATING_QUICK_EXPANDED] = expanded
+            p[SettingsKeys.FLOATING_QUICK_X_PERCENT] = xPercent.coerceIn(-1, 100)
         }
     }
 

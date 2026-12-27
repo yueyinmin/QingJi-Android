@@ -70,10 +70,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.prefs.QuickActionIds
+import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.OutlineVariantColor
 import com.qingji.app.ui.theme.SurfaceFloating
@@ -115,7 +117,9 @@ import kotlinx.coroutines.launch
  * - 收起/展开/飞入飞出全走官方动画：位置 animateFloatAsState
  *   spring，形态 AnimatedContent 缩放+淡入淡出，不手搓物理。
  * 位置以右下角为锚点记，收起/展开时竖条与整列中心对齐，不跳位；
- * 位置只记在页面状态里（remember），切页回默认展开，不落盘。
+ * 位置落盘（2026-12-27 mulin 确认）：锚点按容器宽高百分比存
+ * SettingsStore（floating_quick_*），切页/重启恢复位置与收起态；
+ * 从未拖过（xPercent=-1）保持默认右下展开。
  */
 
 /** 一颗快捷按钮的定义：id 决定显隐，图标/颜色/文案/动作一套绑死。 */
@@ -162,6 +166,15 @@ internal fun quickActionDockSideOnRelease(
         else -> 0
     }
 }
+
+/** 锚点像素→容器百分比（落盘用，换屏/转屏按比例恢复）。 */
+internal fun quickActionPercent(valuePx: Float, containerPx: Float): Int =
+    if (containerPx <= 0f) 0
+    else (valuePx / containerPx * 100f).roundToInt().coerceIn(0, 100)
+
+/** 容器百分比→锚点像素（恢复落盘位置用）。 */
+internal fun quickActionPxFromPercent(percent: Int, containerPx: Float): Float =
+    percent.coerceIn(0, 100) / 100f * containerPx
 
 /** 锚点夹取：拖到任何方向都不出屏；容器比按钮还小时下限优先。 */
 internal fun quickActionClampAnchor(value: Float, min: Float, max: Float): Float =
@@ -265,8 +278,18 @@ fun QuickActionColumn(
     // dockedSide：竖条贴哪侧（-1 左 / 1 右，展开时记上次贴边侧给动画定向）；
     // autoDocked：下滑浏览自动收的（停稳飞回展开），手动收的不自动展开；
     // pendingAutoSide：已开始飞向边缘、还没收成竖条的自动贴边。
-    var collapsed by remember { mutableStateOf(false) }
-    var dockedSide by remember { mutableIntStateOf(1) }
+    val context = LocalContext.current
+    val hasPersistedPosition = settings.floatingQuickXPercent >= 0
+    var collapsed by remember {
+        mutableStateOf(hasPersistedPosition && !settings.floatingQuickExpanded)
+    }
+    var dockedSide by remember {
+        mutableIntStateOf(if (settings.floatingQuickSide == "left") -1 else 1)
+    }
+    // 用户在本页实例里动过悬浮列后，落盘回流的 settings 不再覆盖当前位；
+    // 设置迟到（DataStore 首帧默认）时靠 restore 效应补恢复一次。
+    var userMoved by remember { mutableStateOf(false) }
+    var restoreApplied by remember { mutableStateOf(hasPersistedPosition) }
     var autoDocked by remember { mutableStateOf(false) }
     var pendingAutoSide by remember { mutableIntStateOf(0) }
     var anchorRightPx by remember { mutableFloatStateOf(Float.NaN) }
@@ -369,6 +392,54 @@ fun QuickActionColumn(
                 )
             }
         }
+        fun persistPosition(rightPx: Float, bottomPx: Float, expanded: Boolean, side: Int) {
+            if (containerWidthPx <= 0f || containerHeightPx <= 0f) return
+            flyScope.launch {
+                SettingsStore.setFloatingQuickWindow(
+                    context,
+                    if (side < 0) "left" else "right",
+                    quickActionPercent(bottomPx, containerHeightPx),
+                    expanded,
+                    quickActionPercent(rightPx, containerWidthPx)
+                )
+            }
+        }
+        // 设置迟到恢复：首帧拿到的是默认设置时先默认位，真实落盘值
+        // 到达后补 snap 到保存位（只一次，用户已动过则不抢）。
+        LaunchedEffect(
+            settings.floatingQuickXPercent,
+            settings.floatingQuickYPercent,
+            settings.floatingQuickExpanded,
+            containerWidthPx,
+            containerHeightPx
+        ) {
+            if (userMoved || restoreApplied || settings.floatingQuickXPercent < 0 ||
+                containerWidthPx <= 0f || containerHeightPx <= 0f
+            ) {
+                return@LaunchedEffect
+            }
+            val targetCollapsed = !settings.floatingQuickExpanded
+            collapsed = targetCollapsed
+            dockedSide = if (settings.floatingQuickSide == "left") -1 else 1
+            val widthPx = if (targetCollapsed) tabTouchWidthPx else buttonSizePx
+            val heightPx = if (targetCollapsed) tabHeightPx else columnHeightPx
+            val restoredRight = quickActionClampAnchor(
+                quickActionPxFromPercent(settings.floatingQuickXPercent, containerWidthPx),
+                widthPx + marginPx, containerWidthPx - marginPx
+            )
+            val restoredBottom = quickActionClampAnchor(
+                quickActionPxFromPercent(settings.floatingQuickYPercent, containerHeightPx),
+                heightPx + marginPx, containerHeightPx - marginPx
+            )
+            anchorRightPx = restoredRight
+            anchorBottomPx = restoredBottom
+            dragTarget[0] = restoredRight
+            dragTarget[1] = restoredBottom
+            animRight.snapTo(restoredRight)
+            animBottom.snapTo(restoredBottom)
+            anchorInit = true
+            restoreApplied = true
+        }
         // 首帧把 Animatable 放到保存位置/默认右下（收起态放贴边位），
         // 之后容器尺寸变化时夹回屏内；只 snap 不动画，不闪位。
         LaunchedEffect(containerWidthPx, containerHeightPx) {
@@ -377,6 +448,13 @@ fun QuickActionColumn(
             }
             if (!anchorInit) {
                 val initRight = when {
+                    anchorRightPx.isNaN() && settings.floatingQuickXPercent >= 0 ->
+                        quickActionClampAnchor(
+                            quickActionPxFromPercent(
+                                settings.floatingQuickXPercent, containerWidthPx
+                            ),
+                            currentWidthPx + marginPx, containerWidthPx - marginPx
+                        )
                     collapsed && dockedSide < 0 -> tabTouchWidthPx + tabEdgeGapPx
                     collapsed -> containerWidthPx - tabEdgeGapPx
                     anchorRightPx.isNaN() -> defaultAnchorRightPx
@@ -386,8 +464,14 @@ fun QuickActionColumn(
                     )
                 }
                 val initBottom = quickActionClampAnchor(
-                    if (anchorBottomPx.isNaN()) defaultAnchorBottomPx
-                    else anchorBottomPx,
+                    when {
+                        anchorBottomPx.isNaN() && settings.floatingQuickXPercent >= 0 ->
+                            quickActionPxFromPercent(
+                                settings.floatingQuickYPercent, containerHeightPx
+                            )
+                        anchorBottomPx.isNaN() -> defaultAnchorBottomPx
+                        else -> anchorBottomPx
+                    },
                     currentHeightPx + marginPx, containerHeightPx - marginPx
                 )
                 dragTarget[0] = initRight
@@ -420,15 +504,18 @@ fun QuickActionColumn(
             dockedSide = side
             autoDocked = auto
             pendingAutoSide = 0
-            if (!auto) { preAutoRightPx = Float.NaN; preAutoBottomPx = Float.NaN }
-            flyTo(
-                if (side < 0) tabTouchWidthPx + tabEdgeGapPx
-                else containerWidthPx - tabEdgeGapPx,
-                quickActionClampAnchor(
-                    centerBottomPx + tabHeightPx / 2f,
-                    tabHeightPx + marginPx, containerHeightPx - marginPx
-                )
+            if (!auto) {
+                userMoved = true
+                preAutoRightPx = Float.NaN; preAutoBottomPx = Float.NaN
+            }
+            val targetRight = if (side < 0) tabTouchWidthPx + tabEdgeGapPx
+            else containerWidthPx - tabEdgeGapPx
+            val targetBottom = quickActionClampAnchor(
+                centerBottomPx + tabHeightPx / 2f,
+                tabHeightPx + marginPx, containerHeightPx - marginPx
             )
+            flyTo(targetRight, targetBottom)
+            if (!auto) persistPosition(targetRight, targetBottom, expanded = false, side = side)
         }
         // 竖条点按/向内拖出：在贴的那侧展开，整列中心对齐竖条中心，
         // spring 从边缘滑入。用户主动展开后自动逻辑不再接管。
@@ -444,13 +531,15 @@ fun QuickActionColumn(
             pendingAutoSide = 0
             preAutoRightPx = Float.NaN
             preAutoBottomPx = Float.NaN
-            flyTo(
-                if (side < 0) buttonSizePx + insetPx else containerWidthPx - insetPx,
-                quickActionClampAnchor(
-                    centerBottomPx + columnHeightPx / 2f,
-                    columnHeightPx + marginPx, containerHeightPx - marginPx
-                )
+            userMoved = true
+            val targetRight =
+                if (side < 0) buttonSizePx + insetPx else containerWidthPx - insetPx
+            val targetBottom = quickActionClampAnchor(
+                centerBottomPx + columnHeightPx / 2f,
+                columnHeightPx + marginPx, containerHeightPx - marginPx
             )
+            flyTo(targetRight, targetBottom)
+            persistPosition(targetRight, targetBottom, expanded = true, side = side)
         }
         // 上下左右自由拖：位移累加到拖动目标、snapTo 跟手，只在
         // 屏边夹取；不写 Compose state，拖动中整列不重组。
@@ -471,6 +560,7 @@ fun QuickActionColumn(
             }
         }
         fun onExpandedDragStart() {
+            userMoved = true
             // 抓住正在飞出/待恢复的整列即接管：取消自动贴边，
             // 锚点同步到当前展示位置，拖动不跳位。
             if (pendingAutoSide != 0) {
@@ -500,7 +590,17 @@ fun QuickActionColumn(
                 nearGapPx = with(density) { 32.dp.toPx() },
                 intentPx = with(density) { 24.dp.toPx() }
             )
-            if (side != 0) dockToEdge(side, auto = false)
+            if (side != 0) {
+                dockToEdge(side, auto = false)
+            } else {
+                persistPosition(
+                    currentAnchorRightPx(), currentAnchorBottomPx(),
+                    expanded = true,
+                    side = quickActionNearestEdgeSide(
+                        currentAnchorRightPx(), buttonSizePx, containerWidthPx
+                    )
+                )
+            }
         }
 
         Box(
@@ -584,6 +684,7 @@ fun QuickActionColumn(
                                 var expandedByDrag = false
                                 detectDragGestures(
                                     onDragStart = {
+                                        userMoved = true
                                         inwardTotalPx = 0f
                                         expandedByDrag = false
                                         // 用户碰了竖条即接管：自动收的也转手动，
@@ -634,6 +735,14 @@ fun QuickActionColumn(
                                             )
                                         }
                                         anchorBottomPx = currentAnchorBottomPx()
+                                        if (collapsed) {
+                                            persistPosition(
+                                                currentAnchorRightPx(),
+                                                currentAnchorBottomPx(),
+                                                expanded = false,
+                                                side = dockedSide
+                                            )
+                                        }
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
                                     },
@@ -646,6 +755,14 @@ fun QuickActionColumn(
                                             )
                                         }
                                         anchorBottomPx = currentAnchorBottomPx()
+                                        if (collapsed) {
+                                            persistPosition(
+                                                currentAnchorRightPx(),
+                                                currentAnchorBottomPx(),
+                                                expanded = false,
+                                                side = dockedSide
+                                            )
+                                        }
                                         suppressClickUntilMs =
                                             System.currentTimeMillis() + 250L
                                     }
