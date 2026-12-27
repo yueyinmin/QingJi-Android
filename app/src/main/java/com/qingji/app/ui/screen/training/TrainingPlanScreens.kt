@@ -33,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -172,7 +171,7 @@ fun TrainingPlanScreen(
                         TextButton(onClick = {
                             renameTarget = active!!.uuid to active!!.name
                             renameInput = active!!.name
-                        }) { Text(s("重命名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
+                        }) { Text(s("重命名"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false) }
                     }
                     Spacer(Modifier.height(10.dp))
                     days.sortedBy { it.weekday }.forEach { d ->
@@ -190,7 +189,7 @@ fun TrainingPlanScreen(
                             TextButton(onClick = {
                                 savedCopySource = d.weekday
                                 savedCopyTargets = emptySet()
-                            }) { Text(s("复制"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
+                            }) { Text(s("复制"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -234,13 +233,13 @@ fun TrainingPlanScreen(
                             Text(t.name, fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(1f))
                             TextButton(onClick = { vm.applyTemplate(t.uuid) }) {
-                                Text(s("套用"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
+                                Text(s("套用"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                             }
                             TextButton(onClick = {
                                 templateNameInput = t.name
                                 renamingTemplate = t
                             }) {
-                                Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
+                                Text(s("改名"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                             }
                             TextButton(onClick = { deletingTemplate = t }) {
                                 Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
@@ -304,7 +303,7 @@ fun TrainingPlanScreen(
                                     Text("${s.durationMinutes}" + s(" 分钟"), fontSize = TextSizes.Tiny, color = TextSecondary)
                                 }
                                 TextButton(onClick = { vm.saveHistoryAsTemplate(s) }) {
-                                    Text(s("存为我的计划"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
+                                    Text(s("存为我的计划"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -344,9 +343,9 @@ fun TrainingPlanScreen(
                                 TextButton(onClick = {
                                     renameTarget = p.uuid to p.name
                                     renameInput = p.name
-                                }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
+                                }) { Text(s("改名"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false) }
                                 TextButton(onClick = { vm.reactivate(p.uuid) }) {
-                                    Text(s("重新启用"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false)
+                                    Text(s("重新启用"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
                                 }
                                 TextButton(onClick = { pendingDelete = p.uuid }) {
                                     Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)
@@ -368,9 +367,9 @@ fun TrainingPlanScreen(
                             TextButton(onClick = {
                                 renameTarget = p.uuid to p.name
                                 renameInput = p.name
-                            }) { Text(s("改名"), fontSize = TextSizes.Caption, color = QingJiGreen, maxLines = 1, softWrap = false) }
+                            }) { Text(s("改名"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false) }
                             TextButton(onClick = { vm.reactivate(p.uuid) }) {
-                                Text(s("重新启用"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                                Text(s("重新启用"), fontSize = TextSizes.Caption, color = TextSecondary)
                             }
                             TextButton(onClick = { pendingDelete = p.uuid }) {
                                 Text(s("删除"), fontSize = TextSizes.Caption, color = TextSecondary, maxLines = 1, softWrap = false)

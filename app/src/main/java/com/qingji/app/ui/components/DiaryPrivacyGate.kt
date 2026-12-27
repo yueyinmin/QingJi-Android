@@ -17,7 +17,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.qingji.app.ui.components.QingJiOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -155,7 +155,7 @@ private fun DiaryLockPlaceholder(
             }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = onPasscode) {
+        QingJiOutlinedButton(onClick = onPasscode) {
             Text(s("使用数字密码"))
         }
         if (message.isNotBlank()) {

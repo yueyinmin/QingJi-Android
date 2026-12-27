@@ -133,8 +133,8 @@ class ExerciseEntryRoutingTest {
             "app/src/main/java/com/qingji/app/ui/components/QingJiCapsuleButton.kt"
         )
         assertTrue(
-            "胶囊组件默认应卡片底+深灰字",
-            capsule.contains("backgroundColor: Color = CardWhite") &&
+            "胶囊组件默认应与人格胶囊同功能层底+深灰字",
+            capsule.contains("backgroundColor: Color = SurfaceFloating") &&
                 capsule.contains("contentColor: Color = TextSecondary")
         )
         assertTrue(
@@ -142,9 +142,40 @@ class ExerciseEntryRoutingTest {
             !capsule.contains("QingJiGreenDark")
         )
         assertTrue(
-            "胶囊描边悬浮10%极浅、卡内保留22%",
-            capsule.contains("if (flatInCard) 0.22f else 0.10f")
+            "胶囊描边悬浮与人格胶囊同极浅边、卡内保留22%",
+            capsule.contains("OutlineVariantColor") && capsule.contains("alpha = 0.22f")
         )
+        // 2026-12-27 mulin：训练计划/补记按钮没改——PageTopBar 右上胶囊
+        // 与全仓 OutlinedButton 曾漏在统一之外（主题蓝字/蓝框）。
+        val widgets = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/components/FormWidgets.kt"
+        )
+        assertTrue(
+            "PageTopBar 右上操作应走统一胶囊组件",
+            widgets.contains("QingJiCapsuleButton(") &&
+                !widgets.contains("color = QingJiGreenDark,\n                fontWeight = FontWeight.Medium")
+        )
+        assertTrue(
+            "次级描边按钮应收口 QingJiOutlinedButton 卡片底深灰字",
+            capsule.contains("fun QingJiOutlinedButton") &&
+                capsule.contains("containerColor = CardWhite") &&
+                capsule.contains("contentColor = TextSecondary")
+        )
+        listOf(
+            "app/src/main/java/com/qingji/app/ui/screen/training/TrainingDiaryContent.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/training/TrainingLibraryScreens.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/training/TrainingComponents.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/training/TrainingActiveScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/screen/cycle/CycleScreen.kt",
+            "app/src/main/java/com/qingji/app/ui/components/DiaryPrivacyGate.kt"
+        ).forEach { path ->
+            val src = sourceOf(path)
+            assertTrue(
+                "$path 不应直用 Material OutlinedButton（主题蓝框）",
+                !src.contains("material3.OutlinedButton") &&
+                    !Regex("(?<!QingJi)OutlinedButton\\(").containsMatchIn(src)
+            )
+        }
         assertTrue(
             "首页右上胶囊应与人格胶囊同高",
             home.split("Modifier.height(44.dp)").size - 1 >= 2

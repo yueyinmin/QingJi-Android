@@ -259,7 +259,7 @@ fun TrainingDiaryContent(
             DiaryPrimaryButton(s("开始训练"), onStartTraining)
             if (showStartActions) {
                 Spacer(Modifier.height(8.dp))
-                androidx.compose.material3.OutlinedButton(
+                com.qingji.app.ui.components.QingJiOutlinedButton(
                     onClick = {
                         vm.startBackfill()
                         onBackfill()

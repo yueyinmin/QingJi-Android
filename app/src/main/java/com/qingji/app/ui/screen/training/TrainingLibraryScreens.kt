@@ -27,7 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import com.qingji.app.ui.components.QingJiOutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -358,7 +358,7 @@ fun ExerciseDetailScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // 预设项只在内存里，收藏不能写动作库，按钮禁用并说明
-            OutlinedButton(
+            QingJiOutlinedButton(
                 onClick = { vm.toggleFavorite(e.uuid, !e.isFavorite) },
                 enabled = com.qingji.app.domain.AerobicLibrary.presetIdOf(e.uuid) == null,
                 modifier = Modifier.weight(1f)

@@ -18,13 +18,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.OutlineVariantColor
+import com.qingji.app.ui.theme.SurfaceFloating
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.pressable
 
 /**
  * 小胶囊按钮统一形态（2026-12-22 mulin：回到今天被头像挡、按钮有点丑）。
  * 2026-12-27 mulin：复盘/回到今天等同类胶囊按轻断食胶囊配色——
- * 卡片底色（CardWhite，与下方卡片同 token 同透明度）+ 深灰字
+ * 功能层底色（SurfaceFloating，与居中哈基米人格胶囊同 token：
+ * 卡片透明度再低也有 88% 下限，不会透成灰蓝）+ 深灰字
  * （TextSecondary，与轻断食未开始态同 token，不带主题蓝/绿）+
  * 极浅细描边（字色 10%；卡内 flatInCard 保留轻断食 22%）。以前默认
  * 主题深色字，蓝主题下蓝底蓝字、与轻断食并排不是一套。
@@ -41,7 +44,7 @@ fun QingJiCapsuleButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    backgroundColor: Color = CardWhite,
+    backgroundColor: Color = SurfaceFloating,
     contentColor: Color = TextSecondary,
     fontSize: TextUnit = 12.sp,
     flatInCard: Boolean = false
@@ -53,8 +56,8 @@ fun QingJiCapsuleButton(
             .then(if (flatInCard) Modifier else Modifier.shadow(elevation = 2.dp, shape = shape))
             .clip(shape)
             .background(backgroundColor)
-            // 描边：悬浮胶囊字色 10% 极浅（22% 叠半透底发灰发暗，2026-12-27 工单）；卡内保留 22%
-            .border(1.dp, contentColor.copy(alpha = if (flatInCard) 0.22f else 0.10f), shape)
+            // 描边：悬浮胶囊与人格胶囊同 OutlineVariantColor 极浅边；卡内保留字色 22%
+            .border(1.dp, if (flatInCard) contentColor.copy(alpha = 0.22f) else OutlineVariantColor, shape)
             .pressable(cornerRadius = 999.dp) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -70,3 +73,34 @@ fun QingJiCapsuleButton(
     }
 }
 
+
+/**
+ * 全站次级描边按钮统一形态（2026-12-27 mulin：训练计划/补记等按钮没改）。
+ * 根因：各页直用 Material OutlinedButton，默认主题 primary 描边+蓝字+
+ * 透明底，蓝主题下就是一圈蓝框，与卡片/胶囊不是一套。此前几批只改了
+ * QingJiCapsuleButton 与手写胶囊，漏了 OutlinedButton 与 PageTopBar。
+ * 本组件收口全部 OutlinedButton：卡片底 + 深灰字 + 极浅描边；
+ * 危险操作在内容里显式传 DangerRed 字色，仍保留红字。
+ */
+@Composable
+fun QingJiOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    androidx.compose.material3.OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = RoundedCornerShape(999.dp),
+        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+            containerColor = CardWhite,
+            contentColor = TextSecondary,
+            disabledContainerColor = CardWhite,
+            disabledContentColor = TextSecondary.copy(alpha = 0.5f)
+        ),
+        border = androidx.compose.foundation.BorderStroke(1.dp, OutlineVariantColor),
+        content = content
+    )
+}

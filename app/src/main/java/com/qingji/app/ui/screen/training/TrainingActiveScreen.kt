@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import com.qingji.app.ui.components.QingJiOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -518,7 +518,7 @@ fun TrainingActiveScreen(
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedButton(onClick = { showDiscard = true }, modifier = Modifier.weight(1f)) {
+            QingJiOutlinedButton(onClick = { showDiscard = true }, modifier = Modifier.weight(1f)) {
                 Text(s("放弃"), fontSize = TextSizes.Body)
             }
             val saving by vm.isSaving.collectAsState()

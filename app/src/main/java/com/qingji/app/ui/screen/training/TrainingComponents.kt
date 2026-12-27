@@ -44,7 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
+import com.qingji.app.ui.components.QingJiOutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -760,7 +760,7 @@ fun WorkoutTimerBar(
                 )
                 if (!editing) {
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = onTogglePause) {
+                    QingJiOutlinedButton(onClick = onTogglePause) {
                         Text(if (paused) s("继续") else s("暂停"), fontSize = TextSizes.Body)
                     }
                 }
@@ -801,12 +801,12 @@ fun RestTimerBar(
                 )
             }
             if (!finished) {
-                OutlinedButton(onClick = onPauseResume) {
+                QingJiOutlinedButton(onClick = onPauseResume) {
                     Text(if (paused) s("继续") else s("暂停"), fontSize = TextSizes.Body)
                 }
                 Spacer(Modifier.width(8.dp))
             }
-            OutlinedButton(onClick = onSkip) {
+            QingJiOutlinedButton(onClick = onSkip) {
                 Text(if (finished) s("知道了") else s("跳过"), fontSize = TextSizes.Body)
             }
         }

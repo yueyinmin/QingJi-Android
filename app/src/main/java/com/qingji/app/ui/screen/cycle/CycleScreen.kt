@@ -29,7 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
+import com.qingji.app.ui.components.QingJiOutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -354,7 +354,7 @@ private fun CycleContent() {
                                 fontSize = 11.sp, color = TextSecondary
                             )
                         }
-                        OutlinedButton(onClick = {
+                        QingJiOutlinedButton(onClick = {
                             scope.launch {
                                 SettingsStore.set(
                                     context, SettingsKeys.CYCLE_TYPICAL_DAYS,
@@ -367,7 +367,7 @@ private fun CycleContent() {
                             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
                             textAlign = TextAlign.Center, modifier = Modifier.width(64.dp)
                         )
-                        OutlinedButton(onClick = {
+                        QingJiOutlinedButton(onClick = {
                             scope.launch {
                                 SettingsStore.set(
                                     context, SettingsKeys.CYCLE_TYPICAL_DAYS,
@@ -377,7 +377,7 @@ private fun CycleContent() {
                         }) { Text("+", fontSize = 16.sp) }
                     }
                     Spacer(Modifier.height(12.dp))
-                    OutlinedButton(
+                    QingJiOutlinedButton(
                         onClick = { showDeleteAll = true },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(s("删除全部周期记录"), fontSize = 13.sp, color = DangerRed) }
@@ -539,7 +539,7 @@ private fun CycleGuide(
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(-7, -1, 1, 7).forEach { delta ->
-                        OutlinedButton(
+                        QingJiOutlinedButton(
                             onClick = { lastStartOffset = (lastStartOffset + delta).coerceAtMost(0) },
                             modifier = Modifier.weight(1f)
                         ) { Text(if (delta > 0) "+$delta" else "$delta", fontSize = 12.sp) }
@@ -551,7 +551,7 @@ private fun CycleGuide(
                 body = "两次经期开始日之间相隔的天数。记录满 3 个完整周期后，会改用你自己的数据预测。预测不能作避孕或医疗依据。"
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { typicalDays = (typicalDays - 1).coerceAtLeast(15) }) {
+                    QingJiOutlinedButton(onClick = { typicalDays = (typicalDays - 1).coerceAtLeast(15) }) {
                         Text("−", fontSize = 16.sp)
                     }
                     Text(
@@ -559,7 +559,7 @@ private fun CycleGuide(
                         color = TextPrimary, textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f)
                     )
-                    OutlinedButton(onClick = { typicalDays = (typicalDays + 1).coerceAtMost(60) }) {
+                    QingJiOutlinedButton(onClick = { typicalDays = (typicalDays + 1).coerceAtMost(60) }) {
                         Text("+", fontSize = 16.sp)
                     }
                 }
@@ -583,7 +583,7 @@ private fun CycleGuide(
             Text(s(if (page < pageCount - 1) "继续" else "开始记录"), fontSize = 15.sp, color = Color.White)
         }
         if (page > 0) {
-            OutlinedButton(onClick = { page-- }, modifier = Modifier.fillMaxWidth()) {
+            QingJiOutlinedButton(onClick = { page-- }, modifier = Modifier.fillMaxWidth()) {
                 Text(s("上一步"), fontSize = 13.sp)
             }
         }
@@ -733,13 +733,13 @@ private fun CycleCalendarTab(
         LegendRow()
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(20.dp)) }
+            QingJiOutlinedButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(20.dp)) }
             Text(
                 "${month.year} · ${month.monthValue}" + s("月"),
                 fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
             )
-            OutlinedButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(20.dp)) }
+            QingJiOutlinedButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(8.dp))
         val weekLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -808,7 +808,7 @@ private fun CycleCalendarTab(
                     fontSize = 12.sp, color = TextSecondary
                 )
             }
-            OutlinedButton(onClick = { if (isPeriod) onUnmark(selected) else onMark(selected) }) {
+            QingJiOutlinedButton(onClick = { if (isPeriod) onUnmark(selected) else onMark(selected) }) {
                 Text(s(if (isPeriod) "取消标记" else "标记经期"), fontSize = 12.sp)
             }
         }
@@ -821,7 +821,7 @@ private fun CycleCalendarTab(
             )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                QingJiOutlinedButton(
                     onClick = {
                         editTarget = periodOfSelected
                         editStart = periodOfSelected.start
@@ -829,7 +829,7 @@ private fun CycleCalendarTab(
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text(s("编辑这段经期"), fontSize = 12.sp) }
-                OutlinedButton(
+                QingJiOutlinedButton(
                     onClick = { deleteTarget = periodOfSelected },
                     modifier = Modifier.weight(1f)
                 ) { Text(s("删除这段经期"), fontSize = 12.sp, color = DangerRed) }
@@ -892,7 +892,7 @@ private fun CycleCalendarTab(
         ) { Text(s("保存"), color = Color.White) }
         if (selectedLog != null) {
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            QingJiOutlinedButton(
                 onClick = { deleteLogDate = selected },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(s("删除这天的出血量、感受和备注"), fontSize = 12.sp, color = DangerRed) }
@@ -923,14 +923,14 @@ private fun CycleCalendarTab(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s("开始日"), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { pickingEditStart = true }) {
+                QingJiOutlinedButton(onClick = { pickingEditStart = true }) {
                     Text(editStart.toString(), fontSize = 13.sp)
                 }
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(s("结束日"), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { pickingEditStart = false }) {
+                QingJiOutlinedButton(onClick = { pickingEditStart = false }) {
                     Text(editEnd.toString(), fontSize = 13.sp)
                 }
             }

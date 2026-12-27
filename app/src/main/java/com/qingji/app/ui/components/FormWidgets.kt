@@ -118,18 +118,13 @@ fun PageTopBar(
         if (actionContent != null) {
             actionContent()
         } else if (actionText != null) {
-            Text(
+            // 右上胶囊与首页复盘/人格胶囊同一组件（2026-12-27 mulin：
+            // 训练计划 AI 管家等右上按钮没改——旧写法 SurfaceFloating 底+
+            // 主题深色字，蓝主题下蓝字，与同类胶囊不是一套）
+            QingJiCapsuleButton(
                 text = actionText,
-                fontSize = 14.sp,
-                color = QingJiGreenDark,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(com.qingji.app.ui.theme.SurfaceFloating)
-                    .clickable { onAction() }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                onClick = onAction,
+                fontSize = 13.sp
             )
         } else {
             Spacer(Modifier.size(40.dp))
@@ -190,7 +185,7 @@ fun PrimaryButton(
 
 /**
  * 二级按钮（Secondary）——次要操作：查看详情 / 编辑 / 查看全部 / 筛选切换。
- * 主题色低透明浅底 + 主题色文字，不用重描边。
+ * 卡片底 + 深灰字 + 极浅描边，与全站同类胶囊一致，字体不跟主题蓝。
  */
 @Composable
 fun SecondaryButton(
@@ -205,9 +200,10 @@ fun SecondaryButton(
         enabled = enabled,
         modifier = modifier.heightIn(min = 44.dp),
         shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, com.qingji.app.ui.theme.OutlineVariantColor),
         colors = ButtonDefaults.buttonColors(
-            containerColor = QingJiGreenLight,
-            contentColor = QingJiGreenDark,
+            containerColor = CardWhite,
+            contentColor = TextSecondary,
             disabledContainerColor = DividerColor,
             disabledContentColor = TextSecondary
         )
@@ -222,7 +218,7 @@ fun SecondaryButton(
 
 /**
  * 三级按钮（Tertiary）——轻量操作：取消 / 返回 / 更多次要入口。
- * 无实心底板，主题色文字，靠点击区域响应。
+ * 无实心底板，深灰字，靠点击区域响应，字体不跟主题蓝。
  */
 @Composable
 fun TertiaryButton(
@@ -238,7 +234,7 @@ fun TertiaryButton(
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
-            contentColor = QingJiGreenDark,
+            contentColor = TextSecondary,
             disabledContainerColor = Color.Transparent,
             disabledContentColor = TextSecondary
         )
