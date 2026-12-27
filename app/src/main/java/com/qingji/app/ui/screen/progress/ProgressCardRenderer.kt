@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen.progress
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+
 import com.qingji.app.ui.theme.QingJiChevronDown
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -315,7 +318,7 @@ fun SleepDiaryCard(
                 Text("${s("夜醒")} ${r.wakeCount} ${s("次")}",
                     fontSize = TextSizes.Tiny, color = TextSecondary)
             }
-            Text(" ›", fontSize = TextSizes.Caption, color = TextSecondary)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -363,7 +366,7 @@ fun FoodDiaryCard(
             Text("${log.kcal.toInt()} ${s("千卡")}",
                 fontSize = TextSizes.Caption, color = QingJiGreen,
                 fontWeight = FontWeight.SemiBold)
-            Text(" ›", fontSize = TextSizes.Caption, color = TextSecondary)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -493,8 +496,8 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
     val cardioBySession = data.workoutCardio.groupBy { it.sessionUuid }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", fontSize = TextSizes.CardTitle, color = TextSecondary,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextSecondary,
+                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(8.dp))
                     .clickable { actions.onSelectDiaryDate(data.diaryDate.minusDays(7)) }
                     .padding(horizontal = 8.dp, vertical = 2.dp))
             Text(
@@ -508,9 +511,8 @@ private fun ExerciseWeekHeader(data: ProgressCardData, actions: ProgressCardActi
                 fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false
             )
             val canNextWeek = weekDates.last() < today
-            Text("›", fontSize = TextSizes.CardTitle,
-                color = if (canNextWeek) TextSecondary else TextSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (canNextWeek) TextSecondary else TextSecondary.copy(alpha = 0.4f),
+                modifier = Modifier.size(22.dp).clip(RoundedCornerShape(8.dp))
                     .clickable(enabled = canNextWeek) {
                         actions.onSelectDiaryDate(minOf(data.diaryDate.plusDays(7), today))
                     }

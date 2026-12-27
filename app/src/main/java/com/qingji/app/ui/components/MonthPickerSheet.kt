@@ -1,4 +1,9 @@
 package com.qingji.app.ui.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material3.Icon
 import com.qingji.app.ui.i18n.s
 
 import androidx.compose.foundation.background
@@ -106,7 +111,7 @@ fun MonthPickerSheet(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "‹", fontSize = 18.sp, color = TextPrimary)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(22.dp))
                 }
 
                 if (pickingYear) {
@@ -158,7 +163,7 @@ fun MonthPickerSheet(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "›", fontSize = 18.sp, color = TextPrimary)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(22.dp))
                 }
             }
 

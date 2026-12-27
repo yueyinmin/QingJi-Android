@@ -1,5 +1,12 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
@@ -184,9 +191,8 @@ fun SleepScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    Text(
-                        text = "‹", fontSize = 26.sp, color = TextSecondary,
-                        modifier = Modifier
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextSecondary,
+                        modifier = Modifier.size(28.dp)
                             .clickable { vm.shiftSelectedDate(-1) }
                             .padding(horizontal = 14.dp, vertical = 4.dp)
                     )
@@ -201,10 +207,8 @@ fun SleepScreen(
                             .clickable { showDatePicker = true }
                             .padding(vertical = 4.dp)
                     )
-                    Text(
-                        text = "›", fontSize = 26.sp,
-                        color = if (isToday) DividerColor else TextSecondary,
-                        modifier = Modifier
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (isToday) DividerColor else TextSecondary,
+                        modifier = Modifier.size(28.dp)
                             .clickable(enabled = !isToday) { vm.shiftSelectedDate(1) }
                             .padding(horizontal = 14.dp, vertical = 4.dp)
                     )
@@ -285,9 +289,8 @@ fun SleepScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Text(
-                    text = "‹", fontSize = 26.sp, color = TextSecondary,
-                    modifier = Modifier
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextSecondary,
+                    modifier = Modifier.size(28.dp)
                         .clickable { vm.shiftSelectedDate(-1) }
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                 )
@@ -302,10 +305,8 @@ fun SleepScreen(
                         .clickable { showDatePicker = true }
                         .padding(vertical = 4.dp)
                 )
-                Text(
-                    text = "›", fontSize = 26.sp,
-                    color = if (isToday) DividerColor else TextSecondary,
-                    modifier = Modifier
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (isToday) DividerColor else TextSecondary,
+                    modifier = Modifier.size(28.dp)
                         .clickable(enabled = !isToday) { vm.shiftSelectedDate(1) }
                         .padding(horizontal = 14.dp, vertical = 4.dp)
                 )
@@ -462,10 +463,14 @@ private fun CoreSleepDashboard(
             )
             Spacer(Modifier.weight(1f))
             if (score != null) {
-                Text(
-                    s("分数怎么算") + " ›", fontSize = TextSizes.Caption, color = QingJiGreen,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable { onShowDetail() }.padding(vertical = 4.dp)
-                )
+                ) {
+                    Text(s("分数怎么算"), fontSize = TextSizes.Caption, color = QingJiGreen)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                        tint = QingJiGreen, modifier = Modifier.size(16.dp))
+                }
             }
         }
 
@@ -573,8 +578,12 @@ private fun WeeklyTrendCard(
                 modifier = Modifier.clip(RoundedCornerShape(999.dp))
                     .background(QingJiGreenLight).padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
-                Text("✓ ${s("已达标")} $achieved/7 ${s("天")}",
-                    fontSize = 10.sp, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Check, contentDescription = null,
+                        tint = QingJiGreen, modifier = Modifier.size(12.dp))
+                    Text("${s("已达标")} $achieved/7 ${s("天")}",
+                        fontSize = 10.sp, color = QingJiGreen, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -726,13 +735,26 @@ private fun SleepDiaryWeekCard(
             Text(s("睡眠日记"), fontSize = TextSizes.CardTitle,
                 fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 modifier = Modifier.weight(1f))
-            Text("‹ " + s("上一周"), fontSize = TextSizes.Caption, color = QingJiGreen,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable { onShiftWeek(-1) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp))
-            Text(s("下一周") + " ›", fontSize = TextSizes.Caption,
-                color = if (weekOffset >= 0) DividerColor else QingJiGreen,
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null,
+                    tint = QingJiGreen, modifier = Modifier.size(16.dp))
+                Text(s("上一周"), fontSize = TextSizes.Caption, color = QingJiGreen)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable(enabled = weekOffset < 0) { onShiftWeek(1) }
-                    .padding(horizontal = 6.dp, vertical = 4.dp))
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            ) {
+                Text(s("下一周"), fontSize = TextSizes.Caption,
+                    color = if (weekOffset >= 0) DividerColor else QingJiGreen)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    tint = if (weekOffset >= 0) DividerColor else QingJiGreen,
+                    modifier = Modifier.size(16.dp))
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -941,8 +963,8 @@ private fun SleepFormSheet(
                     fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                Text("✕", fontSize = 18.sp, color = TextSecondary,
-                    modifier = Modifier.clickable { onDismiss() }.padding(8.dp))
+                Icon(Icons.Filled.Close, contentDescription = null, tint = TextSecondary,
+                    modifier = Modifier.size(22.dp).clickable { onDismiss() }.padding(8.dp))
             }
 
             // ---------- 内容区（滚动） ----------
@@ -1182,8 +1204,8 @@ private fun DateTimeRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = TextSizes.Body, color = TextPrimary, modifier = Modifier.width(44.dp))
-        Text("‹", fontSize = 20.sp, color = TextSecondary,
-            modifier = Modifier.clickable {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextSecondary,
+            modifier = Modifier.size(24.dp).clickable {
                 val prev = date.minusDays(1)
                 if (!prev.isBefore(minOf(today.minusDays(30), date))) onShiftDate(prev)
             }.padding(horizontal = 8.dp))
@@ -1195,9 +1217,8 @@ private fun DateTimeRow(
         ) {
             Text(date.format(dateCnFormatter()), fontSize = TextSizes.Caption, color = TextPrimary)
         }
-        Text("›", fontSize = 20.sp,
-            color = if (date.isBefore(today)) TextSecondary else DividerColor,
-            modifier = Modifier.clickable(enabled = date.isBefore(today)) { onShiftDate(date.plusDays(1)) }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (date.isBefore(today)) TextSecondary else DividerColor,
+            modifier = Modifier.size(24.dp).clickable(enabled = date.isBefore(today)) { onShiftDate(date.plusDays(1)) }
                 .padding(horizontal = 8.dp))
         Spacer(Modifier.weight(1f))
         Box(

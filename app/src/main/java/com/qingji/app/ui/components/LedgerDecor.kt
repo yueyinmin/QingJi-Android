@@ -43,7 +43,7 @@ fun LedgerDashedDivider(
             end = Offset(size.width, size.height / 2),
             strokeWidth = size.height.coerceAtLeast(1f),
             cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()), 0f)
         )
     }
 }

@@ -1,5 +1,8 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.animation.animateContentSize
@@ -516,7 +519,7 @@ fun SettingsScreen(
                                         "${item.category} · ${item.subCategory}" else item.category
                                     Text(where, fontSize = 12.sp, color = TextSecondary)
                                 }
-                                Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
                             }
                             if (index < searchResults.lastIndex) RowDivider()
                         }
@@ -567,7 +570,7 @@ fun SettingsScreen(
                                                     Text(row.subtitle, fontSize = 12.sp, color = TextSecondary)
                                                 }
                                             }
-                                            Text("›", fontSize = 18.sp, color = TextSecondary.copy(alpha = 0.6f))
+                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(22.dp)))
                                         }
                                         if (index < rows.lastIndex) RowDivider()
                                     }
@@ -666,7 +669,7 @@ fun SettingsScreen(
                                 fontSize = 12.sp, color = TextSecondary
                             )
                         }
-                        Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
                     }
                 },
                 // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
@@ -691,7 +694,7 @@ fun SettingsScreen(
                                 )
                                 Text(s(mode.description), fontSize = 12.sp, color = TextSecondary)
                             }
-                            if (selected) Text("✓", fontSize = 17.sp, color = QingJiGreenDark)
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = QingJiGreenDark, modifier = Modifier.size(20.dp))
                         }
                     }
                 },
@@ -863,7 +866,7 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(Modifier.size(12.dp))
-                            Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -959,7 +962,7 @@ fun SettingsScreen(
                             .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label, fontSize = 14.sp,
                                 color = if (selected) QingJiGreenDark else TextPrimary, modifier = Modifier.weight(1f))
-                            if (selected) Text("✓", fontSize = 16.sp, color = com.qingji.app.ui.theme.QingJiGreen)
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = com.qingji.app.ui.theme.QingJiGreen, modifier = Modifier.size(20.dp))
                         }
                     }
                 },
@@ -985,7 +988,7 @@ fun SettingsScreen(
                             .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(option.label, fontSize = 14.sp,
                                 color = if (selected) QingJiGreenDark else TextPrimary, modifier = Modifier.weight(1f))
-                            if (selected) Text("✓", fontSize = 16.sp, color = com.qingji.app.ui.theme.QingJiGreen)
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = com.qingji.app.ui.theme.QingJiGreen, modifier = Modifier.size(20.dp))
                         }
                     }
                 },

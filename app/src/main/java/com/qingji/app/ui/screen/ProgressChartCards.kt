@@ -200,7 +200,7 @@ internal fun WeightChart(
                     fun yOf(v: Float) = topPad + ChartMath.yOf(v, bounds, plotH)
                     val points = ChartMath.points(values, bounds, plotW, plotH)
                         .map { Offset(axisW + insetX + it.x, topPad + it.y) }
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()), 0f)
                     val axisStyle = TextStyle(fontSize = 10.sp, color = TextSecondary)
 
                     // 纵轴刻度 + 横向网格线（4 档）

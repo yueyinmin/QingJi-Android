@@ -474,7 +474,7 @@ internal fun DateStrip(
                                     style = Stroke(
                                         width = 1.2.dp.toPx(),
                                         pathEffect = PathEffect.dashPathEffect(
-                                            floatArrayOf(6f, 5f)
+                                            floatArrayOf(2.5.dp.toPx(), 2.dp.toPx())
                                         )
                                     )
                                 )

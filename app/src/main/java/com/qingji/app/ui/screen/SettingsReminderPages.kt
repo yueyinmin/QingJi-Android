@@ -1,5 +1,10 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+
 import com.qingji.app.ui.i18n.s
 
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -109,7 +114,7 @@ internal fun ThemeSettingsPage(
                                 .clickable { onSetThemeColor(spec.key) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selected) Text(text = "✓", fontSize = 16.sp, color = Color.White)
+                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -234,7 +239,7 @@ internal fun ThemeSettingsPage(
                         fontSize = 12.sp, color = TextSecondary
                     )
                 }
-                Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
             }
         }
 
@@ -295,7 +300,7 @@ internal fun ThemeSettingsPage(
                     Spacer(Modifier.height(2.dp))
                     Text(s("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据"), fontSize = 12.sp, color = TextSecondary)
                 }
-                Text("›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
             }
         }
 

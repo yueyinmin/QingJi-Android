@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +42,8 @@ import com.qingji.app.ui.theme.foodStickerSharedElement
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+
+private val HOME_TIME_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** 人格层问候语按钟点：早上/中午/下午/晚上好（中文原文为键）。 */
 internal fun homeGreetingKey(hour: Int): String = when (hour) {
@@ -94,7 +97,7 @@ fun HomeFoodTimeline(
     modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
-    val groups = homeTimelineGroups(logs)
+    val groups = remember(logs) { homeTimelineGroups(logs) }
     SectionCard(modifier = modifier) {
         recognitionTasks.forEach { task ->
             RecognitionPlaceholderRow(
@@ -153,7 +156,7 @@ fun HomeFoodTimeline(
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = DateTimeFormatter.ofPattern("HH:mm").format(
+                        text = HOME_TIME_FMT.format(
                             java.time.Instant.ofEpochMilli(group.latestAt)
                                 .atZone(java.time.ZoneId.systemDefault())
                         ),

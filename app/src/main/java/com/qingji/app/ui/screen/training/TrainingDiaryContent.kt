@@ -1,5 +1,10 @@
 package com.qingji.app.ui.screen.training
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material3.Icon
+
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
@@ -282,8 +287,8 @@ fun TrainingDiaryContent(
                 Text(s("训练记录"), fontSize = TextSizes.CardTitle,
                     fontWeight = FontWeight.SemiBold, color = TextPrimary,
                     modifier = Modifier.weight(1f))
-                Text("‹", fontSize = 20.sp, color = TextSecondary,
-                    modifier = Modifier.dateClickable {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = TextSecondary,
+                    modifier = Modifier.size(24.dp).dateClickable {
                         val next = activeDate.minusDays(1)
                         pickDate(next)
                         onMonthChange(YearMonth.from(next))
@@ -294,8 +299,7 @@ fun TrainingDiaryContent(
                     fontSize = TextSizes.Caption, color = com.qingji.app.ui.theme.QingJiGreen,
                     modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
                 )
-                Text("›", fontSize = 20.sp,
-                    color = if (activeDate >= com.qingji.app.domain.AppClock.today())
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (activeDate >= com.qingji.app.domain.AppClock.today(, modifier = Modifier.size(24.dp)))
                         TextSecondary.copy(alpha = 0.4f) else TextSecondary,
                     modifier = Modifier.dateClickable(enabled = activeDate < com.qingji.app.domain.AppClock.today()) {
                         val next = activeDate.plusDays(1)

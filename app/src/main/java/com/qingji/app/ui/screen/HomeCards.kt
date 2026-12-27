@@ -1,5 +1,7 @@
 package com.qingji.app.ui.screen
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import com.qingji.app.ui.theme.QingJiChevronDown
@@ -202,7 +204,7 @@ internal fun TodaySummaryCard(
                 color = TextPrimary
             )
             Spacer(Modifier.width(4.dp))
-            Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
             Spacer(Modifier.weight(1f))
             // 连续天数进今日剩余卡右上（2026-12-21 首页重排第一版）：
             // 口径不变——截至今天往回数连续有记录（饮食或体重）的天数，
@@ -492,7 +494,7 @@ private fun NutrientSection(
             color = TextPrimary
         )
         Spacer(Modifier.width(4.dp))
-        Text(text = "›", fontSize = 16.sp, color = TextSecondary)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
     }
     Spacer(Modifier.height(titleSpacer))
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (com.qingji.app.ui.components.isHugeFont()) 4.dp else 8.dp)) {
@@ -768,7 +770,7 @@ internal fun MealCard(
                             softWrap = false
                         )
                         Spacer(Modifier.size(2.dp))
-                        Text(text = "›", fontSize = 16.sp, color = QingJiGreenDark)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = QingJiGreenDark, modifier = Modifier.size(20.dp))
                     }
                 } else {
                     Text(

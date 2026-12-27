@@ -1,5 +1,10 @@
 package com.qingji.app.ui.screen.cycle
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material3.Icon
+
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
@@ -624,7 +629,7 @@ private fun LegendRow() {
                             radius = (size.minDimension - 2.dp.toPx()) / 2,
                             style = Stroke(
                                 width = 1.5.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 3f))
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 1.5.dp.toPx()))
                             )
                         )
                     }
@@ -728,13 +733,13 @@ private fun CycleCalendarTab(
         LegendRow()
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { month = month.minusMonths(1) }) { Text("‹", fontSize = 16.sp) }
+            OutlinedButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(20.dp)) }
             Text(
                 "${month.year} · ${month.monthValue}" + s("月"),
                 fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
             )
-            OutlinedButton(onClick = { month = month.plusMonths(1) }) { Text("›", fontSize = 16.sp) }
+            OutlinedButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(20.dp)) }
         }
         Spacer(Modifier.height(8.dp))
         val weekLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -1038,7 +1043,7 @@ private fun CycleDayCell(
                             style = Stroke(
                                 width = 1.2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(
-                                    floatArrayOf(6f, 5f)
+                                    floatArrayOf(2.5.dp.toPx(), 2.dp.toPx())
                                 )
                             )
                         )
