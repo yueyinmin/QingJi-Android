@@ -36,7 +36,6 @@ import com.qingji.app.ui.screen.FoodStickerThumb
 import com.qingji.app.ui.screen.RecognitionPlaceholderRow
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.foodStickerSharedElement
@@ -210,12 +209,13 @@ fun HomeFoodTimeline(
                         .weight(1f)
                         .padding(horizontal = 3.dp)
                         .clip(RoundedCornerShape(50))
-                        // 不用分隔线灰当胶囊底（灰遮罩感）：主题色半透明调
-                        // + 同色淡描边，与卡面同一材质（同轻断食胶囊口径）
-                        .background(QingJiGreen.copy(alpha = 0.10f))
+                        // 同类胶囊统一轻断食配色（卡内同未开始态）：
+                        // 全透明底透出卡面 + 深灰字 + 字色 22% 细描边，
+                        // 不再主题色调底+主题字
+                        .background(androidx.compose.ui.graphics.Color.Transparent)
                         .border(
                             1.dp,
-                            QingJiGreen.copy(alpha = 0.18f),
+                            TextSecondary.copy(alpha = 0.22f),
                             RoundedCornerShape(50)
                         )
                         .clickable { onAddToMeal(date, type) }
@@ -226,7 +226,7 @@ fun HomeFoodTimeline(
                         text = "+ " + s(MealRules.label(type)),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = QingJiGreenDark,
+                        color = TextSecondary,
                         maxLines = 1
                     )
                 }

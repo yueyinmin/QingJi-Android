@@ -117,11 +117,33 @@ class ExerciseEntryRoutingTest {
         assertFalse("进展页不应再有复盘今日入口", progress.contains("Text(\"复盘今日\""))
         assertTrue("进展页应有复盘本周入口", progress.contains("text = s(\"✦ 复盘本周\")"))
         assertTrue("复盘今日应传所选日期", home.contains("onOpenDailyReview(state.date)"))
-        // 右上胶囊（复盘今日/回到今天）与居中人格胶囊同高同中性
-        // 半透明材质，不用主题浅色底（蓝底蓝字发糊，2026-12-27 mulin）。
+        // 右上胶囊（复盘今日/回到今天）与居中人格胶囊同高，配色按
+        // 轻断食胶囊：极浅中性半透底+深灰字+细描边，字体不带主题
+        // 蓝/绿（2026-12-27 mulin）。
         assertTrue(
             "首页右上胶囊应中性半透明",
             home.split("backgroundColor = SurfaceTranslucent").size - 1 >= 2
+        )
+        assertTrue(
+            "进展页复盘本周应同轻断食胶囊配色",
+            progress.contains("backgroundColor = SurfaceTranslucent") &&
+                !progress.contains("QingJiGreenLight")
+        )
+        val capsule = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/components/QingJiCapsuleButton.kt"
+        )
+        assertTrue(
+            "胶囊组件默认应极浅半透底+深灰字",
+            capsule.contains("backgroundColor: Color = SurfaceTranslucent") &&
+                capsule.contains("contentColor: Color = TextSecondary")
+        )
+        assertTrue(
+            "胶囊组件默认字色不应带主题色",
+            !capsule.contains("QingJiGreenDark")
+        )
+        assertTrue(
+            "胶囊描边应与轻断食同公式（字色22%）",
+            capsule.contains("contentColor.copy(alpha = 0.22f)")
         )
         assertTrue(
             "首页右上胶囊应与人格胶囊同高",

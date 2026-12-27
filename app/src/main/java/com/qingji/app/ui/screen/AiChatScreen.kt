@@ -7,6 +7,7 @@ import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -641,10 +642,12 @@ fun AiChatScreen(
                     Text(
                         text = s("管理"),
                         fontSize = 11.sp,
-                        color = QingJiGreenDark,
+                        // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                        color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
+                            .background(com.qingji.app.ui.theme.SurfaceTranslucent)
+                            .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                             .clickable { onOpenMemory() }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -757,7 +760,9 @@ fun AiChatScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
+                        // 复盘发送胶囊同轻断食配色：极浅半透底+深灰字+细描边
+                        .background(com.qingji.app.ui.theme.SurfaceTranslucent)
+                        .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                         .clickable(enabled = !state.isRunning) {
                             sendNow(pendingReview, vm.autoClientMessageId(context))
                             vm.consumePendingReview()
@@ -768,7 +773,7 @@ fun AiChatScreen(
                     Text(
                         text = "⏱ " + s(state.pendingReviewLabel ?: "生成总结") + s(" · 点击发送"),
                         fontSize = 12.sp,
-                        color = QingJiGreenDark
+                        color = TextSecondary
                     )
                 }
             }

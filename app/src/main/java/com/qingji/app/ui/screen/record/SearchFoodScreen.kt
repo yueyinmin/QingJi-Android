@@ -5,6 +5,7 @@ import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import android.widget.Toast
 import com.qingji.app.domain.AppClock
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +52,7 @@ import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfaceTranslucent
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.WarnOrange
@@ -133,11 +134,13 @@ fun SearchFoodScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(QingJiGreenLight)
+                                // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                                .background(SurfaceTranslucent)
+                                .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                                 .clickable { vm.onKeywordChange(word) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Text(text = word, fontSize = 13.sp, color = QingJiGreenDark)
+                            Text(text = word, fontSize = 13.sp, color = TextSecondary)
                         }
                     }
                 }

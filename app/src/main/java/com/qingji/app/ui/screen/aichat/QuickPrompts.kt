@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfaceTranslucent
+import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.i18n.s
 
 /**
@@ -49,7 +50,9 @@ fun QuickPrompts(
                 modifier = Modifier
                     .height(40.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(QingJiGreenLight)
+                    // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                    .background(SurfaceTranslucent)
+                    .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                     .clickable(enabled = enabled) { onPick(question) }
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
@@ -57,7 +60,7 @@ fun QuickPrompts(
                 Text(
                     text = s(question),
                     fontSize = 12.sp,
-                    color = QingJiGreenDark,
+                    color = TextSecondary,
                     maxLines = 1
                 )
             }

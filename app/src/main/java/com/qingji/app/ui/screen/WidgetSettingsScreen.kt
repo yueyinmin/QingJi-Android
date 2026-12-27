@@ -338,10 +338,12 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     text = s("恢复默认外观"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = QingJiGreenDark,
+                    // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                    color = TextSecondary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(QingJiGreenLight)
+                        .background(com.qingji.app.ui.theme.SurfaceTranslucent)
+                        .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .clickable {
                             vm.setWidgetAlpha(100)

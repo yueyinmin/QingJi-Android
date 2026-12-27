@@ -3,6 +3,7 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.components.QingJiLazyColumn
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -221,10 +222,12 @@ fun NudgeScreen(
                         Text(
                             text = s("清空"),
                             fontSize = 12.sp,
-                            color = QingJiGreenDark,
+                            // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                            color = TextSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(QingJiGreenLight)
+                                .background(com.qingji.app.ui.theme.SurfaceTranslucent)
+                                .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                                 .clickable { vm.clearHistory() }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )

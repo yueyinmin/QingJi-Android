@@ -414,10 +414,9 @@ fun HomeScreen(
                 ) {
                     com.qingji.app.ui.components.QingJiCapsuleButton(
                         text = s("回到今天"),
-                        // 与居中人格胶囊同高（44dp）同中性材质：此前 32dp
-                        // 小胶囊 + 主题浅色底蓝底蓝字，与人格白胶囊并排
-                        // 明显不是一套（2026-12-27 mulin）。半透明保留，
-                        // 底改中性半透白，文字仍主题深色。
+                        // 与居中人格胶囊同高（44dp）；配色按轻断食胶囊
+                        // （2026-12-27 mulin）：极浅中性半透底 + 深灰字
+                        // （组件默认 TextSecondary，不带主题蓝）+ 细描边。
                         modifier = Modifier.height(44.dp),
                         fontSize = 13.sp,
                         backgroundColor = SurfaceTranslucent,

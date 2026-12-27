@@ -52,7 +52,7 @@ import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.WarnOrange
-import com.qingji.app.ui.theme.QingJiGreenLight
+import com.qingji.app.ui.theme.SurfaceTranslucent
 import com.qingji.app.ui.theme.TextSizes
 import com.qingji.app.ui.viewmodel.ProgressViewModel
 
@@ -240,11 +240,12 @@ fun ProgressScreen(
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            // 与首页右上「复盘今日」同一胶囊材质，不再裸文字按钮
+            // 与首页右上「复盘今日」同轻断食胶囊配色：极浅中性半透底
+            // + 深灰字（组件默认）+ 细描边，不再主题浅底蓝/绿字
             com.qingji.app.ui.components.QingJiCapsuleButton(
                 text = s("✦ 复盘本周"),
                 fontSize = 11.sp,
-                backgroundColor = QingJiGreenLight,
+                backgroundColor = SurfaceTranslucent,
                 onClick = onOpenWeeklyReview
             )
             // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）

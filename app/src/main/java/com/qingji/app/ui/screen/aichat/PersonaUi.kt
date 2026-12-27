@@ -777,10 +777,12 @@ fun CustomPersonaEditorDialog(
                     Spacer(Modifier.width(12.dp))
                     Text(
                         s("上传人物图片"),
-                        fontSize = 13.sp, color = QingJiGreenDark,
+                        // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
+                        fontSize = 13.sp, color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(QingJiGreenLight)
+                            .background(com.qingji.app.ui.theme.SurfaceTranslucent)
+                            .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
                             .clickable { onPickImage() }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     )
