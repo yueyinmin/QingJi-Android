@@ -9,6 +9,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -228,6 +233,38 @@ fun MealDetailScreen(
                         MealMenuItem(Icons.Outlined.Refresh, s("重新识别这一餐")) {
                             showMenu = false
                             showRefine = true
+                        }
+                        MealMenuItem(Icons.Outlined.Download, s("下载贴纸")) {
+                            showMenu = false
+                            val target = state.logs.firstOrNull { it.id == initialLogId }
+                                ?: state.logs.firstOrNull()
+                            val file = target?.stickerPath?.takeIf { it.isNotBlank() }
+                                ?.let { File(it) }?.takeIf { it.exists() }
+                                ?: target?.imagePath?.takeIf { it.isNotBlank() }
+                                    ?.let { File(it) }?.takeIf { it.exists() }
+                            if (file == null) {
+                                android.widget.Toast.makeText(
+                                    context, sNow("这道菜没有贴纸可下载"),
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                scope.launch {
+                                    val ok = kotlinx.coroutines.withContext(
+                                        kotlinx.coroutines.Dispatchers.IO
+                                    ) {
+                                        com.qingji.app.util.CrashLogStore.saveFileToDownloads(
+                                            context, file,
+                                            if (file.extension.equals("png", true)) "image/png" else "image/jpeg"
+                                        )
+                                    }
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        if (ok) sNow("贴纸已保存到 Download/QingJi")
+                                        else sNow("贴纸保存失败，请重试"),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
                         }
                         MealMenuItem(
                             Icons.AutoMirrored.Outlined.MenuBook,
@@ -642,6 +679,22 @@ private fun MealStickerHero(
                     Modifier.clickable { showOriginal = true }
                 } else Modifier
             ) {
+                // 淡灰十字星点底（参考图）：确定性散布，不复制图片不参与 morph
+                Canvas(Modifier.size(320.dp)) {
+                    val pts = listOf(
+                        0.12f to 0.2f, 0.85f to 0.14f, 0.2f to 0.82f, 0.9f to 0.78f,
+                        0.5f to 0.08f, 0.06f to 0.52f, 0.95f to 0.45f, 0.35f to 0.92f,
+                        0.68f to 0.9f, 0.78f to 0.32f, 0.28f to 0.38f
+                    )
+                    pts.forEach { (fx, fy) ->
+                        val c = Offset(size.width * fx, size.height * fy)
+                        val r = 7.dp.toPx()
+                        val col = Color(0xFFB9C4BC).copy(alpha = 0.55f)
+                        drawLine(col, Offset(c.x - r, c.y), Offset(c.x + r, c.y), 1.6.dp.toPx())
+                        drawLine(col, Offset(c.x, c.y - r), Offset(c.x, c.y + r), 1.6.dp.toPx())
+                        drawCircle(col, 1.8.dp.toPx(), c)
+                    }
+                }
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
                 FoodStickerThumb(
                     log = selected, sizeDp = 220, emojiIfNoSticker = true,
@@ -664,12 +717,13 @@ private fun MealStickerHero(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = selected.kcal.toInt().toString(),
-                    fontSize = 30.sp, lineHeight = 30.sp,
-                    fontWeight = FontWeight.SemiBold, color = TextPrimary
+                    fontSize = 34.sp, lineHeight = 34.sp,
+                    fontWeight = FontWeight.Bold, color = QingJiGreenDark
                 )
                 Text(
-                    text = s("千卡"), fontSize = 13.sp, color = TextSecondary,
-                    modifier = Modifier.padding(bottom = 3.dp, start = 4.dp)
+                    text = " kcal", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    color = QingJiGreenDark,
+                    modifier = Modifier.padding(bottom = 3.dp, start = 2.dp)
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -685,15 +739,16 @@ private fun MealStickerHero(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 listOf(
+                    Triple(s("碳水化合物"), selected.carbG, "g"),
                     Triple(s("蛋白质"), selected.proteinG, "g"),
-                    Triple(s("碳水"), selected.carbG, "g"),
                     Triple(s("脂肪"), selected.fatG, "g")
                 ).forEach { (label, value, unit) ->
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(PageBackground)
+                            .background(CardWhite)
+                            .border(1.dp, QingJiGreenLight, RoundedCornerShape(14.dp))
                             .padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -708,9 +763,19 @@ private fun MealStickerHero(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                // 日期餐次以选中菜本身为准，不拿可能还没 bind 完的 state
-                text = selected.date.toString() + " · " +
-                    s(MealRules.label(selected.mealType)),
+                // 日期餐次以选中菜本身为准：今天/昨天 + 时刻 | 餐次
+                text = run {
+                    val today = AppClock.today()
+                    val dayLabel = when (selected.date) {
+                        today -> s("今天")
+                        today.minusDays(1) -> s("昨天")
+                        else -> selected.date.toString()
+                    }
+                    val time = java.time.Instant.ofEpochMilli(selected.createdAt)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                    dayLabel + " " + "%02d:%02d".format(time.hour, time.minute) +
+                        " | " + s(MealRules.label(selected.mealType))
+                },
                 fontSize = 12.sp, color = TextSecondary
             )
             val thumbGroups = remember(pileLogs) { mealDetailThumbGroups(pileLogs) }
@@ -818,33 +883,45 @@ private fun MealStickerHero(
                 }
             }
             Spacer(Modifier.height(16.dp))
-            // 底部删 / 关 / 编辑（参考图）
+            // 底部删 / 关 / 编辑：矢量圆钮，中间大号淡绿 × 关闭
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "🗑", fontSize = 22.sp,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onDeleteLog(selected) }
-                        .padding(10.dp)
-                )
-                Text(
-                    text = "✕", fontSize = 20.sp, color = TextSecondary,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onClose() }
-                        .padding(10.dp)
-                )
-                Text(
-                    text = "✏️", fontSize = 20.sp,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onEditLog(selected) }
-                        .padding(10.dp)
-                )
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape)
+                        .background(PageBackground)
+                        .clickable { onDeleteLog(selected) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Delete, contentDescription = s("删除"),
+                        tint = TextSecondary, modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier.size(56.dp).clip(CircleShape)
+                        .background(QingJiGreenLight)
+                        .clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Close, contentDescription = s("关闭"),
+                        tint = QingJiGreenDark, modifier = Modifier.size(26.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape)
+                        .background(PageBackground)
+                        .clickable { onEditLog(selected) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Edit, contentDescription = s("编辑"),
+                        tint = TextSecondary, modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }

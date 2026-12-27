@@ -18,25 +18,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -51,6 +65,8 @@ import com.qingji.app.data.local.entity.displayName
 import com.qingji.app.data.repository.QingJiRepository
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.MealRules
+import com.qingji.app.domain.WeekStart
+import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.ExportLogButton
 import com.qingji.app.ui.components.PageTopBar
@@ -112,7 +128,7 @@ internal fun foodAttributeColors(attribute: FoodAttribute): Pair<Color, Color> =
     FoodAttribute.OTHER -> Color(0xFFE9E4DA) to Color(0xFF5F5648)
 }
 
-private val PaperColor = Color(0xFFFBF6EC)
+private val PaperColor = Color(0xFFFFFEF9)
 /** 小票纸面固定色：夜间也保持纸面，千卡标签白底不随主题。 */
 private val PaperLabelWhite = Color(0xFFFFFFFF)
 private val PaperInk = Color(0xFF4A3F30)
@@ -133,9 +149,11 @@ fun FoodReceiptScreen(
     onOpenMealDetail: (LocalDate, String, Long) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
-    val date = remember(dateIso) {
+    val initialDate = remember(dateIso) {
         runCatching { LocalDate.parse(dateIso) }.getOrDefault(AppClock.today())
     }
+    // 周条切日期只在本页内换数据，不改导航参数；从详情返回仍停在所选日期。
+    var date by rememberSaveable(dateIso) { mutableStateOf(initialDate) }
     val repo = remember { QingJiRepository(context.applicationContext) }
     val logs by remember(date) { repo.observeFoodLogs(date) }
         .collectAsState(initial = emptyList())
@@ -144,6 +162,39 @@ fun FoodReceiptScreen(
     val totalKcal = logs.sumOf { it.kcal }.roundToInt()
     val sorted = logs.sortedBy { it.createdAt }
     val lang = LocalUiLang.current
+    val settings = LocalAppSettings.current
+    var editMode by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<FoodLog?>(null) }
+    // 吐纸动画：同一日期只播一次（rememberSaveable 跨详情返回保留），
+    // 周条切到新日期才重播；关页面动画/系统动画缩放为 0 时直接落位无声。
+    val printProgress = remember { Animatable(1f) }
+    var paperHeightPx by remember { mutableIntStateOf(0) }
+    var printedDate by rememberSaveable { mutableStateOf<String?>(null) }
+    val printerSound = remember { ReceiptPrinterSound() }
+    DisposableEffect(printerSound) {
+        printerSound.prepareAsync()
+        onDispose { printerSound.release() }
+    }
+    val motionEnabled = settings.pageTransition &&
+        android.animation.ValueAnimator.areAnimatorsEnabled()
+    LaunchedEffect(date, motionEnabled) {
+        if (printedDate == date.toString()) {
+            printProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        printedDate = date.toString()
+        if (!motionEnabled) {
+            printProgress.snapTo(1f)
+        } else {
+            printProgress.snapTo(0f)
+            val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
+                as? android.media.AudioManager
+            if (audioManager?.ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL) {
+                printerSound.play()
+            }
+            printProgress.animateTo(1f, tween(1200, easing = LinearEasing))
+        }
+    }
 
     val paperLayer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
@@ -158,6 +209,8 @@ fun FoodReceiptScreen(
     fun startReceiptExport() {
         if (exporting) return
         exporting = true
+        // 导出图不能带吐纸位移：先落位再录制
+        scope.launch { printProgress.snapTo(1f) }
         scope.launch {
             // 失败阶段只进日志定位用，界面文案走 sNow 双语，不把内部阶段名甩给用户。
             var stage = "录制小票图片"
@@ -251,6 +304,24 @@ fun FoodReceiptScreen(
             title = s("今日饮食"),
             onBack = onBack,
             actionContent = {
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                // 编辑铅笔：进编辑模式，点格子删菜（二次确认）；再点退出
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (editMode) PaperInk else PaperColor)
+                        .border(1.dp, PaperMuted.copy(alpha = 0.25f), CircleShape)
+                        .clickable { editMode = !editMode },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = s("编辑"),
+                        tint = if (editMode) PaperColor else PaperInk,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 // 右上角导出：整张小票存成图片并分享
                 Box(
                     modifier = Modifier
@@ -276,8 +347,34 @@ fun FoodReceiptScreen(
                         )
                     }
                 }
+                }
             }
         )
+        // 周日期条：按用户周起始设置轮转，点选在本页切日期并重播吐纸
+        val weekStart = WeekStart.weekStart(date, settings.weekStartDay)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+        ) {
+            WeekStart.weekdayLabels(settings.weekStartDay).forEachIndexed { i, label ->
+                val d = weekStart.plusDays(i.toLong())
+                val selectedDay = d == date
+                Column(
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (selectedDay) PaperInk else PaperColor.copy(alpha = 0.7f))
+                        .clickable { date = d }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(s(label), fontSize = 11.sp, color = if (selectedDay) PaperColor else PaperMuted)
+                    Text(
+                        d.dayOfMonth.toString(), fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selectedDay) PaperColor else PaperInk
+                    )
+                }
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -285,9 +382,46 @@ fun FoodReceiptScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(8.dp))
+            AnimatedVisibility(
+                visible = printProgress.value < 0.99f,
+                exit = fadeOut(tween(200)) + shrinkVertically(tween(200))
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f).height(6.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(PaperMuted.copy(alpha = 0.25f))
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(s("打印中") + "…", fontSize = 12.sp, color = PaperMuted)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(PaperMuted.copy(alpha = 0.18f))
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(printProgress.value.coerceIn(0f, 1f))
+                                .height(3.dp).clip(RoundedCornerShape(50))
+                                .background(Color(0xFF4C9A5F))
+                        )
+                    }
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().clipToBounds()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { paperHeightPx = it.height }
+                    .graphicsLayer {
+                        translationY = -paperHeightPx * (1f - printProgress.value)
+                    }
                     .shadow(
                         elevation = 4.dp,
                         shape = RoundedCornerShape(20.dp),
@@ -319,16 +453,15 @@ fun FoodReceiptScreen(
                         }
                         y += step
                     }
-                    // 左侧装订孔画进底纹层：孔数随纸高走，不再用固定
-                    // 14 孔列撑高整张小票（1 道菜时下半张全空的根因）。
-                    var hy = 30.dp.toPx()
-                    while (hy < size.height - 22.dp.toPx()) {
+                    // 顶部装订孔：沿纸顶等距一排，贴纸直接浮在点阵纸上
+                    var hx = 26.dp.toPx()
+                    while (hx < size.width - 14.dp.toPx()) {
                         drawCircle(
                             color = PaperMuted.copy(alpha = 0.35f),
                             radius = 4.5.dp.toPx(),
-                            center = Offset(17.dp.toPx(), hy)
+                            center = Offset(hx, 14.dp.toPx())
                         )
-                        hy += 43.dp.toPx()
+                        hx += 34.dp.toPx()
                     }
                 }
                 // 小票随内容收高：高度只由菜品内容决定，装订孔/点阵
@@ -336,11 +469,11 @@ fun FoodReceiptScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 34.dp, end = 18.dp, top = 22.dp, bottom = 22.dp)
+                        .padding(start = 18.dp, end = 18.dp, top = 34.dp, bottom = 22.dp)
                 ) {
                         Text(
-                            text = date.year.toString() + s("年") + date.monthValue +
-                                s("月") + date.dayOfMonth + s("日") + " · " + s("热量"),
+                            text = s("总摄入") + " (kcal) · " + date.year.toString() + s("年") +
+                                date.monthValue + s("月") + date.dayOfMonth + s("日"),
                             fontSize = 14.sp,
                             color = PaperMuted
                         )
@@ -406,14 +539,29 @@ fun FoodReceiptScreen(
                             )
                             Spacer(Modifier.height(18.dp))
                         } else {
-                            sorted.forEachIndexed { index, log ->
-                                ReceiptItem(
-                                    log = log,
-                                    index = index,
-                                    lang = lang,
-                                    onClick = { onOpenMealDetail(log.date, log.mealType, log.id) }
-                                )
-                                Spacer(Modifier.height(if (index < sorted.lastIndex) 18.dp else 16.dp))
+                            // 双列贴纸网格：去大块属性彩底，白边贴纸浮在点阵纸上
+                            sorted.chunked(2).forEach { rowLogs ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowLogs.forEach { log ->
+                                        ReceiptGridItem(
+                                            log = log,
+                                            lang = lang,
+                                            editMode = editMode,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                if (editMode) pendingDelete = log
+                                                else onOpenMealDetail(log.date, log.mealType, log.id)
+                                            }
+                                        )
+                                    }
+                                    if (rowLogs.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                Spacer(Modifier.height(18.dp))
                             }
                         }
                         DashedDivider()
@@ -426,10 +574,31 @@ fun FoodReceiptScreen(
                         )
                 }
             }
+            }
             Spacer(Modifier.height(40.dp))
         }
     }
 
+    pendingDelete?.let { target ->
+        AppDialog(
+            title = "删除这条食物记录？",
+            confirmText = "删除",
+            dismissText = "取消",
+            onConfirm = {
+                scope.launch {
+                    runCatching { repo.deleteFoodLog(target.id) }
+                        .onFailure { e -> AppErrorLog.record("小票删菜", e.message ?: "", e) }
+                }
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null }
+        ) {
+            Text(
+                text = s("「") + target.displayName(lang) + s("」删除后不可恢复。"),
+                fontSize = 13.sp, color = TextSecondary
+            )
+        }
+    }
     // 导出确认：先说清存到哪、还会打开分享，点了确认才真导出。
     // AppDialog 内部对标题/按钮走 s()，这里传中文原文即可，正文自己走 s()。
     if (showExportConfirm) {
@@ -493,153 +662,130 @@ private fun DashedDivider() {
     }
 }
 
-/**
- * 小票餐卡多形态轮换（2026-12-25 mulin 定：不要全同形横条）：
- * 有图大贴纸卡 / 小贴纸横排卡 / emoji 大表情卡 / 纯文字横幅卡，
- * 按有无图与序号轮换。副标题只留餐次一句少数据，
- * 不塞属性克数时间（定版：结合两图少带数据）。
- */
+/** 双列网格一格：贴纸居中浮在点阵纸上，菜名 + 热量，编辑模式右上删除角标。 */
 @Composable
-private fun ReceiptItem(log: FoodLog, index: Int, lang: String, onClick: () -> Unit) {
-    val attribute = foodAttributeOf(log.foodName)
-    val (bg, ink) = foodAttributeColors(attribute)
-    val hasImage = !log.stickerPath.isNullOrBlank() || !log.imagePath.isNullOrBlank()
-    val variant = when {
-        !hasImage && index % 2 == 0 -> 2 // emoji 大表情卡
-        !hasImage -> 3 // 纯文字横幅卡
-        index % 3 == 1 -> 1 // 小贴纸横排卡
-        else -> 0 // 大贴纸卡
-    }
-    val kcalLabel: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(PaperLabelWhite.copy(alpha = 0.94f))
-                .padding(horizontal = 9.dp, vertical = 3.dp)
+private fun ReceiptGridItem(
+    log: FoodLog,
+    lang: String,
+    editMode: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(modifier = modifier) {
+        Column(
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .clickable { onClick() }.padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "${log.kcal.roundToInt()} " + s("千卡"),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = PaperInk
+            FoodStickerThumb(
+                log = log, sizeDp = 96, emojiIfNoSticker = true,
+                modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt")
             )
-        }
-    }
-    when (variant) {
-        1 -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(bg)
-                .clickable { onClick() }
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-        ) {
-            FoodStickerThumb(log = log, sizeDp = 52, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = log.displayName(lang),
-                    fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = s(MealRules.label(log.mealType)),
-                    fontSize = 12.sp, color = ink.copy(alpha = 0.75f)
-                )
-            }
-            kcalLabel()
-        }
-        2 -> Box(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 26.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bg)
-                    .clickable { onClick() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Text(
-                    text = log.displayName(lang),
-                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 76.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = s(MealRules.label(log.mealType)),
-                        fontSize = 12.sp, color = ink.copy(alpha = 0.8f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    kcalLabel()
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 12.dp)
-                    .rotate(-6f)
-            ) {
-                FoodStickerThumb(log = log, sizeDp = 64, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
-            }
-        }
-        3 -> Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50))
-                .background(bg)
-                .clickable { onClick() }
-                .padding(horizontal = 18.dp, vertical = 12.dp)
-        ) {
-            // 横幅卡 emoji 也走贴纸共用件（34dp 槽 → 23.8dp 字号，
-            // 与旧 24sp 同量级），比例/对齐与贴纸卡一致，不再裸 Text
-            // 按默认行高偏位、随字号档位涨。
-            FoodStickerThumb(log = log, sizeDp = 34, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = log.displayName(lang),
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                fontSize = 15.sp, fontWeight = FontWeight.Medium, color = PaperInk,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            kcalLabel()
+            Text(
+                text = s(MealRules.label(log.mealType)) + " · ${log.kcal.roundToInt()} kcal",
+                fontSize = 12.sp, color = PaperMuted
+            )
         }
-        else -> Box(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bg)
-                    .clickable { onClick() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                Text(
-                    text = log.displayName(lang),
-                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = ink,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 92.dp)
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = s(MealRules.label(log.mealType)),
-                        fontSize = 12.sp, color = ink.copy(alpha = 0.8f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    kcalLabel()
-                }
-            }
+        if (editMode) {
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 12.dp)
+                modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
+                    .clip(CircleShape).background(Color(0xFFD64545))
+                    .clickable { onClick() },
+                contentAlignment = Alignment.Center
             ) {
-                FoodStickerThumb(log = log, sizeDp = 76, emojiIfNoSticker = true, modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt"))
+                Icon(
+                    Icons.Rounded.Close, contentDescription = s("删除"),
+                    tint = Color.White, modifier = Modifier.size(14.dp)
+                )
             }
         }
     }
+}
+
+/**
+ * 热敏打印机音效：复用木鱼的 PCM 合成 + MODE_STATIC + 低延迟 AudioTrack，
+ * 零音频文件；时长与吐纸动画同为 1200ms。prepare 在 IO 线程合成，
+ * 失败只记日志不崩（音效是装饰，不能拖垮小票页）。
+ */
+internal class ReceiptPrinterSound {
+    private val sampleRate = 22050
+    @Volatile private var track: android.media.AudioTrack? = null
+    @Volatile private var preparing = false
+
+    fun prepareAsync() {
+        if (track != null || preparing) return
+        preparing = true
+        Thread {
+            runCatching {
+                val pcm = synthesizeReceiptPcm(1200, sampleRate)
+                track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        android.media.AudioFormat.Builder()
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                    .setPerformanceMode(android.media.AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                    .build()
+                    .apply { write(pcm, 0, pcm.size) }
+            }.onFailure { e -> AppErrorLog.record("打印机音效", "合成失败：${e.message}", e) }
+            preparing = false
+        }.start()
+    }
+
+    fun play() {
+        val t = track ?: run { prepareAsync(); return }
+        if (t.state != android.media.AudioTrack.STATE_INITIALIZED) return
+        runCatching {
+            if (t.playState == android.media.AudioTrack.PLAYSTATE_PLAYING) t.stop()
+            t.reloadStaticData()
+            t.play()
+        }.onFailure { e -> AppErrorLog.record("打印机音效", "播放失败：${e.message}", e) }
+    }
+
+    fun release() {
+        runCatching { track?.stop(); track?.release() }
+        track = null
+    }
+}
+
+internal fun synthesizeReceiptPcm(durationMs: Int, sampleRate: Int): ShortArray {
+    val total = sampleRate * durationMs / 1000
+    val out = ShortArray(total)
+    val rng = kotlin.random.Random(42)
+    val stepInterval = sampleRate / 38
+    val tearStart = (total * 0.86f).toInt()
+    for (i in 0 until total) {
+        val time = i.toFloat() / sampleRate
+        val sample = if (i < tearStart) {
+            val motor = kotlin.math.sin(2.0 * kotlin.math.PI * 140.0 * time).toFloat() * 0.04f +
+                kotlin.math.sin(2.0 * kotlin.math.PI * 280.0 * time).toFloat() * 0.02f
+            val phase = i % stepInterval
+            val pulseEnv = if (phase < 45) (1f - phase / 45f) else 0f
+            val headTick = (rng.nextFloat() * 2f - 1f) * pulseEnv * 0.22f
+            val fadeIn = (i / (sampleRate * 0.04f)).coerceAtMost(1f)
+            (motor + headTick) * fadeIn
+        } else {
+            val p = (i - tearStart).toFloat() / (total - tearStart)
+            val env = (1f - p) * (1f - p)
+            (rng.nextFloat() * 2f - 1f) * env * 0.28f
+        }
+        out[i] = (sample.coerceIn(-1f, 1f) * 32767).toInt().toShort()
+    }
+    return out
 }

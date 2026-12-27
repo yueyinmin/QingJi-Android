@@ -25,6 +25,12 @@ val LocalUiLang = compositionLocalOf { "zh" }
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
     "每周自动存一份到 Download/QingJi，只留最近 4 份，手动导出的不会被删" to "Saves a copy to Download/QingJi every week, keeps the latest 4; manual exports are never deleted",
+    "贴纸保存失败，请重试" to "Failed to save sticker, please retry",
+    "贴纸已保存到 Download/QingJi" to "Sticker saved to Download/QingJi",
+    "这道菜没有贴纸可下载" to "No sticker to download for this dish",
+    "下载贴纸" to "Download sticker",
+    "打印中" to "Printing",
+    "总摄入" to "Total intake",
     "每周自动备份" to "Weekly auto backup",
     "干" to "dried",
     "熟" to "cooked",
