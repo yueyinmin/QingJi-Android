@@ -153,9 +153,10 @@ class FoodStickerGeneratorTest {
         val src = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888)
         src.eraseColor(Color.rgb(200, 120, 40))
         val crop = FoodStickerGenerator.buildFallbackCrop(src)
-        // 长边 512 + 两侧描边，宽高比仍约 2:1
-        assertTrue(crop.width in 513..560)
-        assertTrue(crop.height in 257..300)
+        // 拍立得卡：照片长边 440 量级 + 四边等宽白边，宽高比仍约横宽
+        assertTrue(crop.width in 480..530)
+        assertTrue(crop.height in 257..310)
+        assertTrue(crop.width > crop.height)
     }
 
     @Test
