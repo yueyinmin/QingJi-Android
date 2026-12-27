@@ -195,7 +195,7 @@ object U2NetpModel {
  * 因此推理整体隔离到独立进程 `:u2netp`（[U2NetpService]）：主进程只做
  * 纯 Kotlin 预处理、把 320×320 输入写临时文件，经 Messenger 交给子进程；
  * 子进程跑 ONNX Runtime 并把 alpha 写回文件。Native 再崩也只死子进程，
- * 主进程收到 Binder 断开后记可导出日志、熔断 24 小时并转下一级降级
+ * 主进程收到 Binder 断开后记可导出日志、熔断 1 小时并转下一级降级
  * （ML Kit → 洪泛离线 → 拍立得），识别与记录保存不受影响。
  * 子进程会话同时改保守配置（单线程/顺序执行/基础优化/关内存模式与
  * CPU arena），尽量让推理本身也能跑通，而不是只靠隔离兜底。
@@ -221,7 +221,7 @@ object U2NetpSegmenter {
 
     private data class IsolatedResult(
         val alpha320: IntArray?,
-        /** 子进程 Native 崩溃/超时：保留熔断标记，24 小时内不再试。 */
+        /** 子进程 Native 崩溃/超时：保留熔断标记，1 小时内不再试。 */
         val diedOrTimeout: Boolean
     )
 
@@ -281,10 +281,10 @@ object U2NetpSegmenter {
 
     private const val LEGACY_INFER_MARKER = "u2netp_inferring.marker"
     private const val INFER_MARKER = "u2netp_isolated_crash.marker"
-    private const val BREAKER_MS = 24L * 60 * 60 * 1000
+    private const val BREAKER_MS = 60L * 60 * 1000
     private const val INFER_TIMEOUT_MS = 25_000L
 
-    /** 子进程崩溃残留标记 24 小时内熔断；过期自动恢复。 */
+    /** 子进程崩溃残留标记 1 小时内熔断；隔离后重试只死子进程，过期自动恢复。 */
     internal fun crashBreakerActive(markerModifiedMs: Long, nowMs: Long): Boolean =
         markerModifiedMs > 0 && nowMs - markerModifiedMs in 0 until BREAKER_MS
 
@@ -460,7 +460,13 @@ object U2NetpSegmenter {
         return out
     }
 
-    /** 输出 d1（已过 sigmoid）做 min-max 拉伸成 0..255 alpha，与 rembg 一致。 */
+    /**
+     * 输出 d1（已过 sigmoid）做 min-max 拉伸成 0..255 alpha，再压一道
+     * 对比曲线：U2Netp 的软 alpha 在桌面/桌布上常有一层 60~110 的雾，
+     * 直接套原图会把背景色块一起描进贴纸、包围盒也被撑大，看着远
+     * 不如 ML Kit 干净。低于 0.30 的压到 0、0.85 以上拉满，主体内部
+     * 与边缘过渡保留。
+     */
     internal fun alphaFromOutput(raw: FloatArray): IntArray {
         var min = Float.MAX_VALUE
         var max = -Float.MAX_VALUE
@@ -470,7 +476,9 @@ object U2NetpSegmenter {
         }
         val range = (max - min).takeIf { it > 1e-6f } ?: return IntArray(raw.size)
         return IntArray(raw.size) { i ->
-            (((raw[i] - min) / range) * 255f).toInt().coerceIn(0, 255)
+            val stretched = (raw[i] - min) / range
+            val sharpened = ((stretched - 0.30f) / 0.55f).coerceIn(0f, 1f)
+            (sharpened * 255f).toInt().coerceIn(0, 255)
         }
     }
 

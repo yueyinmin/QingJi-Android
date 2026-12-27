@@ -31,6 +31,7 @@ import com.qingji.app.util.AppErrorLog
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -61,8 +62,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 2. 旧降级把圆角方图直接落库成正式贴纸，之后同图复用、记录已有
  *    stickerPath 就永不重试——模型后来就算下好了，方图也永久留着。
  *
- * 现在的降级链：U2Netp 真离线抠图（模型已按需下载时优先，不依赖 GMS）
- * → ML Kit（模型不在就显式请求下载并等 STATE_COMPLETED）
+ * 现在的降级链：ML Kit 模型已就绪时优先（真机效果最好，2026-12-27
+ * mulin 实测 U2Netp 不如 ML Kit）；ML Kit 未就绪时先用 U2Netp 真离线
+ * 抠图（已按需下载时，不等 GMS 下载），U2 也判不出再等 ML Kit 下载
  * → 离线抠图（边框背景色建模 + 洪泛去背景，纯本地不联网）
  * → 拍立得白边卡（C 版：等宽白边 + 轻投影，小票页交替 ±2° 旋转；
  * 文件名带 sticker_sq_ 标记，调用方据此允许日后重抠，不再永久复用）。
@@ -106,6 +108,14 @@ object FoodStickerGenerator {
     private const val PREF_INSTALL_FAIL_AT = "mlkit_install_fail_at"
     private const val PREF_INSTALL_FAIL_STATE = "mlkit_install_fail_state"
     private const val PREF_INSTALL_FAIL_CODE = "mlkit_install_fail_code"
+
+    /**
+     * 无 GMS 冷却期内每进程只探活一次：用户关掉谷歌服务测过一次会记
+     * 24 小时冷却，之后重新开启谷歌服务，旧冷却不该继续挡 ML Kit
+     * 一整天（2026-12-27 真机：开启谷歌本可正常抠图，却仍出拍立得）。
+     * 探活成功清冷却；仍 SERVICE_INVALID 只记一行、不刷新冷却起点。
+     */
+    private val noGmsCooldownProbed = AtomicBoolean(false)
 
     enum class Kind { U2NETP, ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
@@ -353,14 +363,53 @@ object FoodStickerGenerator {
         val recycleBase: Boolean
     )
 
+    /** ML Kit 前景 alpha；模型未就绪且 [installIfMissing]=false 时快速返回 null。 */
+    private suspend fun mlKitAlpha(
+        context: Context,
+        source: Bitmap,
+        installIfMissing: Boolean
+    ): IntArray? {
+        val mlForeground = segmentForeground(context, source, installIfMissing)
+            ?: return null
+        try {
+            // ML 前景与原图同尺寸（InputImage.fromBitmap 不缩放），
+            // 尺寸对不上时不敢拿 alpha 套原图，转下一级。
+            if (mlForeground.width != source.width ||
+                mlForeground.height != source.height
+            ) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 前景尺寸 ${mlForeground.width}x${mlForeground.height} " +
+                        "与原图 ${source.width}x${source.height} 不一致，转下一级",
+                    null
+                )
+                return null
+            }
+            val pixels = IntArray(mlForeground.width * mlForeground.height)
+            mlForeground.getPixels(
+                pixels, 0, mlForeground.width, 0, 0,
+                mlForeground.width, mlForeground.height
+            )
+            return IntArray(pixels.size) { Color.alpha(pixels[it]) }
+        } finally {
+            if (mlForeground !== source) mlForeground.recycle()
+        }
+    }
+
     private suspend fun foregroundAlpha(context: Context, source: Bitmap): ForegroundAlpha? {
-        // U2Netp 模型已下载时优先：不依赖 GMS，结果稳定可预期。
-        // 先填洞修复再过质量门控：浅色食物（蒸饺/米饭/汤面）常被
-        // U2Netp 判成背景、只剩碗沿，掏空掩码不能拿去连通域分件。
+        // ML Kit 模型已就绪时优先（效果最好）；未就绪先 U2Netp，
+        // 不让每张图都等 GMS 下载。U2 先填洞+清碎片再过语义门控：
+        // 浅色食物常被判背景只剩碗沿，掏空掩码不能拿去连通域分件。
+        mlKitAlpha(context, source, installIfMissing = false)?.let { alpha ->
+            return ForegroundAlpha(source, alpha, Kind.ML_KIT, recycleBase = false)
+        }
         val u2Raw = U2NetpSegmenter.foregroundAlpha(context, source)
         if (u2Raw != null) {
-            val u2Alpha = repairCutoutAlpha(u2Raw, source.width, source.height)
-            val reject = cutoutQualityRejectReason(u2Alpha, source.width, source.height)
+            val u2Alpha = cleanCutoutAlpha(
+                repairCutoutAlpha(u2Raw, source.width, source.height),
+                source.width, source.height, keepShareOfLargest = 0.08f
+            )
+            val reject = u2QualityRejectReason(u2Alpha, source.width, source.height)
             if (reject == null) {
                 return ForegroundAlpha(source, u2Alpha, Kind.U2NETP, recycleBase = false)
             }
@@ -368,31 +417,8 @@ object FoodStickerGenerator {
                 "饮食贴纸", "U2Netp 前景未过质量门控：$reject，分件转下一级", null
             )
         }
-        val mlForeground = segmentForeground(context, source)
-        if (mlForeground != null) {
-            try {
-                val pixels = IntArray(mlForeground.width * mlForeground.height)
-                mlForeground.getPixels(
-                    pixels, 0, mlForeground.width, 0, 0,
-                    mlForeground.width, mlForeground.height
-                )
-                // ML 前景与原图同尺寸（InputImage.fromBitmap 不缩放），
-                // 尺寸对不上时不敢拿 alpha 套原图，转离线。
-                if (mlForeground.width == source.width &&
-                    mlForeground.height == source.height
-                ) {
-                    val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
-                    return ForegroundAlpha(source, alpha, Kind.ML_KIT, recycleBase = false)
-                }
-                AppErrorLog.record(
-                    "饮食贴纸",
-                    "ML Kit 前景尺寸 ${mlForeground.width}x${mlForeground.height} " +
-                        "与原图 ${source.width}x${source.height} 不一致，分件转离线掩码",
-                    null
-                )
-            } finally {
-                if (mlForeground !== source) mlForeground.recycle()
-            }
+        mlKitAlpha(context, source, installIfMissing = true)?.let { alpha ->
+            return ForegroundAlpha(source, alpha, Kind.ML_KIT, recycleBase = false)
         }
         val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
         val pixels = IntArray(scaled.width * scaled.height)
@@ -469,37 +495,10 @@ object FoodStickerGenerator {
         source: Bitmap,
         regionCropFallback: Boolean
     ): BuiltSticker {
-        val u2 = buildU2NetpCutout(context, source)
-        if (u2 != null) return u2
-        val foreground = segmentForeground(context, source)
-        if (foreground != null) {
-            try {
-                val pixels = IntArray(foreground.width * foreground.height)
-                foreground.getPixels(
-                    pixels, 0, foreground.width, 0, 0,
-                    foreground.width, foreground.height
-                )
-                val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
-                val touch = foregroundEdgeTouch(
-                    alpha, foreground.width, foreground.height
-                )
-                // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
-                // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转离线。
-                val cutSide = straightCutSide(alpha, foreground.width, foreground.height)
-                if (cutSide != null && !touch.any) {
-                    AppErrorLog.record(
-                        "饮食贴纸",
-                        "ML Kit 前景带直边切口（$cutSide），疑似只抠到半道菜，转离线抠图",
-                        null
-                    )
-                } else {
-                    val sticker = buildCutoutSticker(foreground)
-                    if (sticker != null) return BuiltSticker(sticker, Kind.ML_KIT, touch)
-                }
-            } finally {
-                if (foreground !== source) foreground.recycle()
-            }
-        }
+        // ML Kit 已就绪优先；未就绪先 U2Netp，U2 判不出再等 ML 下载。
+        buildMlKitCutout(context, source, installIfMissing = false)?.let { return it }
+        buildU2NetpCutout(context, source)?.let { return it }
+        buildMlKitCutout(context, source, installIfMissing = true)?.let { return it }
         val offline = buildOfflineCutout(source)
         if (offline != null) return offline
         AppErrorLog.record(
@@ -522,6 +521,39 @@ object FoodStickerGenerator {
         return BuiltSticker(fallback, Kind.FALLBACK_SQUARE, EdgeTouch())
     }
 
+    private suspend fun buildMlKitCutout(
+        context: Context,
+        source: Bitmap,
+        installIfMissing: Boolean
+    ): BuiltSticker? {
+        val foreground = segmentForeground(context, source, installIfMissing)
+            ?: return null
+        try {
+            val pixels = IntArray(foreground.width * foreground.height)
+            foreground.getPixels(
+                pixels, 0, foreground.width, 0, 0,
+                foreground.width, foreground.height
+            )
+            val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
+            // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
+            // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
+            val cutSide = straightCutSide(alpha, foreground.width, foreground.height)
+            if (cutSide != null && !touch.any) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 前景带直边切口（$cutSide），疑似只抠到半道菜，转下一级",
+                    null
+                )
+                return null
+            }
+            val sticker = buildCutoutSticker(foreground) ?: return null
+            return BuiltSticker(sticker, Kind.ML_KIT, touch)
+        } finally {
+            if (foreground !== source) foreground.recycle()
+        }
+    }
+
     /**
      * 抠图质量门控（2026-12-27 无 GMS 碎渣贴纸）：前景占比 7% 的零星
      * 青菜/肉渣曾被描白边落卡。三条硬门任一不过即放弃抠图、降级
@@ -532,7 +564,11 @@ object FoodStickerGenerator {
     internal fun cutoutQualityRejectReason(
         foreground: BooleanArray,
         width: Int,
-        height: Int
+        height: Int,
+        minFgRatio: Float = 0.25f,
+        minLargestShare: Float = 0.70f,
+        minExtent: Float = 0.38f,
+        minCenterRatio: Float = 0.35f
     ): String? {
         val total = width * height
         if (width <= 0 || height <= 0 || foreground.size < total) return "掩码尺寸异常"
@@ -552,7 +588,7 @@ object FoodStickerGenerator {
             if (y > maxY) maxY = y
         }
         val fgRatio = fgCount.toFloat() / total
-        if (fgRatio < 0.25f) return "前景占比过低 ${percent(fgRatio)}（<25%，疑似碎渣）"
+        if (fgRatio < minFgRatio) return "前景占比过低 ${percent(fgRatio)}（<${percent(minFgRatio)}，疑似碎渣）"
         if (fgRatio > 0.92f) return "前景占比过高 ${percent(fgRatio)}（背景没去掉）"
         // 最大连通域占比
         val seen = BooleanArray(total)
@@ -580,16 +616,18 @@ object FoodStickerGenerator {
             if (size > largest) largest = size
         }
         val largestShare = largest.toFloat() / fgCount
-        if (largestShare < 0.70f) {
-            return "最大连通域占比过低 ${percent(largestShare)}（<70%，前景碎片化）"
+        if (largestShare < minLargestShare) {
+            return "最大连通域占比过低 ${percent(largestShare)}" +
+                "（<${percent(minLargestShare)}，前景碎片化）"
         }
         // 包围盒填充率：蒸饺那类掏空掩码只剩蒸笼边框，前景占比和
         // 连通域都能过关，但主体包围盒里大半是空洞。完整碗盘填充率
         // 约 65% 以上；<38% 说明主体被掏空或只剩边框，降级完整图。
         val bboxArea = (maxX - minX + 1).toFloat() * (maxY - minY + 1)
         val extent = if (bboxArea > 0f) fgCount / bboxArea else 0f
-        if (extent < 0.38f) {
-            return "主体包围盒填充过低 ${percent(extent)}（<38%，疑似主体被掏空只剩边框）"
+        if (extent < minExtent) {
+            return "主体包围盒填充过低 ${percent(extent)}" +
+                "（<${percent(minExtent)}，疑似主体被掏空只剩边框）"
         }
         val cx0 = width * 3 / 10
         val cx1 = width * 7 / 10
@@ -601,8 +639,9 @@ object FoodStickerGenerator {
         }
         val centerArea = (cx1 - cx0) * (cy1 - cy0)
         val centerRatio = if (centerArea > 0) centerFg.toFloat() / centerArea else 0f
-        if (centerRatio < 0.35f) {
-            return "中心区域前景覆盖过低 ${percent(centerRatio)}（<35%，主体不在中心或只剩碎渣）"
+        if (centerRatio < minCenterRatio) {
+            return "中心区域前景覆盖过低 ${percent(centerRatio)}" +
+                "（<${percent(minCenterRatio)}，主体不在中心或只剩碎渣）"
         }
         return null
     }
@@ -610,10 +649,86 @@ object FoodStickerGenerator {
     internal fun cutoutQualityRejectReason(
         alpha: IntArray,
         width: Int,
+        height: Int,
+        minFgRatio: Float = 0.25f,
+        minLargestShare: Float = 0.70f,
+        minExtent: Float = 0.38f,
+        minCenterRatio: Float = 0.35f
+    ): String? = cutoutQualityRejectReason(
+        BooleanArray(width * height) { alpha.getOrElse(it) { 0 } > 128 },
+        width, height, minFgRatio, minLargestShare, minExtent, minCenterRatio
+    )
+
+    /**
+     * U2Netp 语义模型专用门控：它判的是显著主体，不像洪泛离线靠颜色
+     * 猜背景，包装食品/小碗在画面里占比小（真机爆鸭腿包装约两成）
+     * 不该被洪泛的 25% 下限一刀切成拍立得。碎渣仍由清碎片 +
+     * 最大连通域 + 包围盒填充拦；洪泛离线保持原严格门控不变。
+     */
+    internal fun u2QualityRejectReason(
+        alpha: IntArray,
+        width: Int,
         height: Int
     ): String? = cutoutQualityRejectReason(
-        BooleanArray(width * height) { alpha.getOrElse(it) { 0 } > 128 }, width, height
+        alpha, width, height,
+        minFgRatio = 0.10f,
+        minLargestShare = 0.60f,
+        minExtent = 0.30f,
+        minCenterRatio = 0.20f
     )
+
+    /**
+     * 清掉 U2Netp 掩码里的分离碎片（桌面杂物、文字、阴影被判前景的
+     * 小块）：只保留面积 ≥ 最大连通域 [keepShareOfLargest] 的连通域，
+     * 其余像素 alpha 清零；保留域外扩 2px 内的柔和边缘 alpha 不动，
+     * 远处低 alpha 雾气一并清掉，免得描边包围盒被噪声撑大。
+     * 此前碎片会把最大连通域占比拉到门控线下，整张好图被降级拍立得。
+     */
+    internal fun cleanCutoutAlpha(
+        alpha: IntArray,
+        width: Int,
+        height: Int,
+        keepShareOfLargest: Float
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total) return alpha
+        val foreground = BooleanArray(total) { alpha[it] > 128 }
+        val label = IntArray(total) { -1 }
+        val sizes = mutableListOf<Int>()
+        val stack = IntArray(total)
+        for (start in 0 until total) {
+            if (!foreground[start] || label[start] >= 0) continue
+            val id = sizes.size
+            var size = 0
+            var sp = 0
+            label[start] = id
+            stack[sp++] = start
+            while (sp > 0) {
+                val index = stack[--sp]
+                size++
+                val x = index % width
+                val y = index / width
+                fun visit(n: Int) {
+                    if (foreground[n] && label[n] < 0) {
+                        label[n] = id
+                        stack[sp++] = n
+                    }
+                }
+                if (x > 0) visit(index - 1)
+                if (x < width - 1) visit(index + 1)
+                if (y > 0) visit(index - width)
+                if (y < height - 1) visit(index + width)
+            }
+            sizes.add(size)
+        }
+        if (sizes.isEmpty()) return alpha
+        val largest = sizes.max()
+        val keep = BooleanArray(total) {
+            label[it] >= 0 && sizes[label[it]] >= largest * keepShareOfLargest
+        }
+        val nearKeep = dilateMask(keep, width, height, 2)
+        return IntArray(total) { if (nearKeep[it]) alpha[it] else 0 }
+    }
 
 
     /**
@@ -852,13 +967,17 @@ object FoodStickerGenerator {
      * ML Kit 前景分割。任何失败（无 GMS、模型下不下来、服务异常、超时、
      * 前景全透明）都返回 null 转离线抠图，并把原因记进可导出日志。
      */
-    private suspend fun segmentForeground(context: Context, source: Bitmap): Bitmap? {
+    private suspend fun segmentForeground(
+        context: Context,
+        source: Bitmap,
+        installIfMissing: Boolean = true
+    ): Bitmap? {
         // 先用一个探活客户端查/装模型，装完关掉它、换全新客户端再分割：
         // 模型不在时创建的客户端内部可能绑着未就绪的动态模块，
         // 下载完成后复用旧客户端 process 仍可能失败。
         val probe = createSegmenter() ?: return null
         val ready = try {
-            ensureModuleInstalled(context, probe)
+            ensureModuleInstalled(context, probe, installIfMissing)
         } finally {
             runCatching { probe.close() }
         }
@@ -929,19 +1048,29 @@ object FoodStickerGenerator {
      */
     private suspend fun ensureModuleInstalled(
         context: Context,
-        segmenter: SubjectSegmenter
+        segmenter: SubjectSegmenter,
+        installIfMissing: Boolean = true
     ): Boolean {
-        // 先读冷却再探活：冷却期内直接离线抠图。此前 areModulesAvailable
+        // 先读冷却再探活：冷却期内直接转下一级。此前 areModulesAvailable
         // 在冷却判断之前，无 GMS 机型每张图都先抛 SERVICE_INVALID 堆栈刷屏。
+        // 例外：无 GMS 冷却每进程探活一次，用户重新开启谷歌服务后
+        // 模型其实已可用，旧 24 小时冷却不该继续挡 ML Kit。
         val cooldownLeft = installCooldownRemainingMs(context)
-        if (cooldownLeft > 0) {
+        val cooldownCode = runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(PREF_INSTALL_FAIL_CODE, -1)
+        }.getOrDefault(-1)
+        val probeThroughCooldown = cooldownLeft > 0 &&
+            cooldownCode == STATUS_SERVICE_INVALID &&
+            noGmsCooldownProbed.compareAndSet(false, true)
+        if (cooldownLeft > 0 && !probeThroughCooldown) {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             AppErrorLog.record(
                 "饮食贴纸",
                 "ML Kit 模型未就绪且下载冷却中（上次 state=" +
                     "${prefs.getInt(PREF_INSTALL_FAIL_STATE, -1)} errorCode=" +
                     "${prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)}，冷却还剩 " +
-                    "${cooldownLeft / 1000} 秒），本次直接离线抠图",
+                    "${cooldownLeft / 1000} 秒），本次直接转下一级",
                 null
             )
             return false
@@ -955,7 +1084,9 @@ object FoodStickerGenerator {
                 "GMS 模块服务不可用，转离线抠图：statusCode=$statusCode ${e.message}",
                 if (statusCode == STATUS_SERVICE_INVALID) null else e
             )
-            recordInstallFailure(context, state = -1, errorCode = statusCode)
+            if (!probeThroughCooldown) {
+                recordInstallFailure(context, state = -1, errorCode = statusCode)
+            }
             return false
         }
 
@@ -979,7 +1110,11 @@ object FoodStickerGenerator {
             val statusCode = (e as? ApiException)?.statusCode ?: -1
             if (statusCode == STATUS_SERVICE_INVALID) {
                 // 无 GMS 设备级不可用：记长冷却、单行日志，不再请求下载。
-                recordInstallFailure(context, state = -2, errorCode = statusCode)
+                // 冷却期探活仍无 GMS 时不刷新冷却起点，免得每开一次
+                // App 就把 24 小时重新起算。
+                if (!probeThroughCooldown) {
+                    recordInstallFailure(context, state = -2, errorCode = statusCode)
+                }
                 AppErrorLog.record(
                     "饮食贴纸",
                     "无 GMS（SERVICE_INVALID），24小时内跳过 ML Kit 直接离线抠图",
@@ -997,6 +1132,17 @@ object FoodStickerGenerator {
         if (available == true) {
             clearInstallFailure(context)
             return true
+        }
+        if (!installIfMissing) {
+            // GMS 已响应只是模型没下：旧无 GMS 冷却作废，否则随后
+            // installIfMissing=true 回来时仍被冷却挡住、永远下不了。
+            if (available == false) clearInstallFailure(context)
+            // 快速探活模式：模型没就绪就先用 U2Netp，不等 GMS 下载，
+            // 也不记失败冷却（U2 判不出时还会以 installIfMissing=true 回来）。
+            AppErrorLog.record(
+                "饮食贴纸", "ML Kit 模型未就绪，先用 U2Netp 离线抠图", null
+            )
+            return false
         }
 
         AppErrorLog.record(
@@ -1413,9 +1559,13 @@ object FoodStickerGenerator {
         val rawAlpha = U2NetpSegmenter.foregroundAlpha(context, source) ?: return null
         val width = source.width
         val height = source.height
-        // 浅色食物被判背景时先填洞（蒸饺回蒸笼里），再过质量门控
-        val alpha = repairCutoutAlpha(rawAlpha, width, height)
-        cutoutQualityRejectReason(alpha, width, height)?.let { reason ->
+        // 浅色食物被判背景时先填洞（蒸饺回蒸笼里），清分离碎片，
+        // 再过 U2 语义门控
+        val alpha = cleanCutoutAlpha(
+            repairCutoutAlpha(rawAlpha, width, height),
+            width, height, keepShareOfLargest = 0.20f
+        )
+        u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
                 "饮食贴纸", "U2Netp 前景未过质量门控：$reason，转下一级", null
             )

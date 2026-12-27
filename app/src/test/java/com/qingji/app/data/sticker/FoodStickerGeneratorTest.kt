@@ -136,6 +136,27 @@ class FoodStickerGeneratorTest {
     }
 
     @Test
+    fun `U2语义门控放行小占比包装主体`() {
+        // 爆鸭腿包装在画面里约占两成：洪泛严格门控会拦，U2 语义门控放行
+        val alpha = IntArray(100 * 100)
+        for (y in 25 until 75) for (x in 35 until 65) alpha[y * 100 + x] = 255
+        assertNotNull(FoodStickerGenerator.cutoutQualityRejectReason(alpha, 100, 100))
+        assertNull(FoodStickerGenerator.u2QualityRejectReason(alpha, 100, 100))
+    }
+
+    @Test
+    fun `清碎片去掉分离小块与远处雾气`() {
+        val alpha = IntArray(100 * 100) { 80 }
+        for (y in 20 until 80) for (x in 20 until 80) alpha[y * 100 + x] = 255
+        for (y in 2 until 10) for (x in 2 until 10) alpha[y * 100 + x] = 255
+        val cleaned = FoodStickerGenerator.cleanCutoutAlpha(alpha, 100, 100, 0.20f)
+        assertEquals(255, cleaned[50 * 100 + 50])
+        assertEquals(0, cleaned[5 * 100 + 5])
+        assertEquals(0, cleaned[0])
+        assertNull(FoodStickerGenerator.u2QualityRejectReason(cleaned, 100, 100))
+    }
+
+    @Test
     fun `离线抠图纯色图判不出主体拒绝`() {
         val pixels = IntArray(100 * 100) { Color.WHITE }
         val mask = FoodStickerGenerator.offlineForegroundMask(pixels, 100, 100)

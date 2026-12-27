@@ -28,10 +28,11 @@ class U2NetpSegmenterTest {
     }
 
     @Test
-    fun `输出 min-max 拉伸成 alpha`() {
+    fun `输出 min-max 拉伸并压对比曲线去雾`() {
         val alpha = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.2f, 0.6f, 1.0f))
         assertEquals(0, alpha[0])
-        assertEquals(127, alpha[1])
+        // 拉伸后 0.5 经 (0.5-0.30)/0.55 锐化约 92，背景雾气被压低
+        assertEquals(92, alpha[1])
         assertEquals(255, alpha[2])
     }
 
@@ -57,10 +58,10 @@ class U2NetpSegmenterTest {
     }
 
     @Test
-    fun `Native崩溃残留标记24小时熔断`() {
+    fun `Native崩溃残留标记1小时熔断`() {
         val now = 1_000_000_000_000L
         assertTrue(U2NetpSegmenter.crashBreakerActive(now - 60_000, now))
-        assertFalse(U2NetpSegmenter.crashBreakerActive(now - 25L * 60 * 60 * 1000, now))
+        assertFalse(U2NetpSegmenter.crashBreakerActive(now - 2L * 60 * 60 * 1000, now))
         assertFalse(U2NetpSegmenter.crashBreakerActive(0, now))
     }
 
