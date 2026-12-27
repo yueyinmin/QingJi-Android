@@ -190,6 +190,7 @@ fun SelfDisciplineGoalsScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun GoalCard(
     vm: SelfDisciplineViewModel,
