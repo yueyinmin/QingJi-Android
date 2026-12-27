@@ -299,9 +299,9 @@ fun TrainingDiaryContent(
                     fontSize = TextSizes.Caption, color = com.qingji.app.ui.theme.QingJiGreen,
                     modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
                 )
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (activeDate >= com.qingji.app.domain.AppClock.today(, modifier = Modifier.size(24.dp)))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (activeDate >= com.qingji.app.domain.AppClock.today())
                         TextSecondary.copy(alpha = 0.4f) else TextSecondary,
-                    modifier = Modifier.dateClickable(enabled = activeDate < com.qingji.app.domain.AppClock.today()) {
+                    modifier = Modifier.size(24.dp).dateClickable(enabled = activeDate < com.qingji.app.domain.AppClock.today()) {
                         val next = activeDate.plusDays(1)
                         pickDate(next)
                         onMonthChange(YearMonth.from(next))

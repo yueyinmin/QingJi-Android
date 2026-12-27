@@ -351,9 +351,9 @@ fun MoodDiaryContent(
                     text = if (queryDate == com.qingji.app.domain.AppClock.today())
                         s("今天") else queryDate.toString(),
                     fontSize = TextSizes.Caption, color = QingJiGreen,
-                    modifier = Modifier.dateClickable { showDatePicker = true }.padding(4.dp)
+                    modifier = Modifier.size(24.dp).dateClickable { showDatePicker = true }.padding(4.dp)
                 )
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (queryDate >= com.qingji.app.domain.AppClock.today(, modifier = Modifier.size(24.dp)))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = if (queryDate >= com.qingji.app.domain.AppClock.today())
                         TextSecondary.copy(alpha = 0.4f) else TextSecondary,
                     modifier = Modifier.dateClickable(enabled = queryDate < com.qingji.app.domain.AppClock.today()) {
                         queryDate = queryDate.plusDays(1)
