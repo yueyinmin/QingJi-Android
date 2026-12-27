@@ -10,10 +10,10 @@ import org.junit.Test
 class ModelGatewaySharedCooldownTest {
 
     @Before
-    fun setUp() = ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest()
+    fun setUp() { ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest() }
 
     @After
-    fun tearDown() = ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest()
+    fun tearDown() { ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest() }
 
     @Test
     fun cooldownSharedAcrossGatewayInstances() {
