@@ -145,6 +145,9 @@ fun PeriodComparisonCard(
             color = TextSecondary
         )
         Spacer(Modifier.height(10.dp))
+        // format lambda 不是 Composable 上下文，单位文案先在这里取好再捕获
+        val kcalLabel = s("千卡")
+        val sessionLabel = s("场")
         CompareRow(
             label = s("平均体重"),
             metric = result.weightKg,
@@ -154,8 +157,8 @@ fun PeriodComparisonCard(
         CompareRow(
             label = s("日均摄入（记录日）"),
             metric = result.intakeKcalPerDay,
-            format = { "${it.toInt()} " + s("千卡") },
-            formatDelta = { signedInt(it) + " " + s("千卡") }
+            format = { "${it.toInt()} $kcalLabel" },
+            formatDelta = { signedInt(it) + " " + kcalLabel }
         )
         CompareRow(
             label = s("日均饮水（记录日）"),
@@ -175,8 +178,8 @@ fun PeriodComparisonCard(
         CompareRow(
             label = s("训练场次"),
             metric = result.trainingSessions,
-            format = { "${it.toInt()} " + s("场") },
-            formatDelta = { signedInt(it) + " " + s("场") }
+            format = { "${it.toInt()} $sessionLabel" },
+            formatDelta = { signedInt(it) + " " + sessionLabel }
         )
         Spacer(Modifier.height(4.dp))
         Text(
