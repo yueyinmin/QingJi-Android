@@ -519,7 +519,7 @@ fun SettingsScreen(
                                         "${item.category} · ${item.subCategory}" else item.category
                                     Text(where, fontSize = 12.sp, color = TextSecondary)
                                 }
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
                             }
                             if (index < searchResults.lastIndex) RowDivider()
                         }
@@ -577,7 +577,7 @@ fun SettingsScreen(
                                                     Text(row.subtitle, fontSize = 12.sp, color = TextSecondary)
                                                 }
                                             }
-                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(22.dp)))
+                                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
                                         }
                                         if (index < rows.lastIndex) RowDivider()
                                     }
@@ -676,7 +676,7 @@ fun SettingsScreen(
                                 fontSize = 12.sp, color = TextSecondary
                             )
                         }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
                     }
                 },
                 // QJ-HOME-UX-V2：首页显示模式，复用现有「首页布局」页的 extra 槽，
@@ -873,7 +873,7 @@ fun SettingsScreen(
                                 )
                             }
                             Spacer(Modifier.size(12.dp))
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
                         }
                     }
                     Spacer(Modifier.height(16.dp))

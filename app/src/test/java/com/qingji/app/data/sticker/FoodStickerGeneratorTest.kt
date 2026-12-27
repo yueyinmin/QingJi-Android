@@ -166,4 +166,23 @@ class FoodStickerGeneratorTest {
         assertEquals(FoodStickerGenerator.OUTPUT_MAX_EDGE, square.width)
         assertEquals(FoodStickerGenerator.OUTPUT_MAX_EDGE, square.height)
     }
+
+    @Test
+    fun `拍立得兜底方图保持512画布`() {
+        val src = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.RED)
+        val card = FoodStickerGenerator.buildFallbackSquare(src)
+        assertEquals(512, card.width)
+        assertEquals(512, card.height)
+    }
+
+    @Test
+    fun `拍立得区域卡保留原比例并加白边`() {
+        val src = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        src.eraseColor(Color.RED)
+        val card = FoodStickerGenerator.buildFallbackCrop(src)
+        // 照片缩到长边 440 量级，四边白边使画布大于照片且仍横宽
+        assertTrue(card.width > card.height)
+        assertTrue(card.width in 441..560)
+    }
 }

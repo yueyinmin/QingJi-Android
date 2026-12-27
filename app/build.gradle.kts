@@ -219,6 +219,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        // ONNX Runtime 只留手机两 ABI，x86/x86_64 是模拟器用的，
+        // 不进正式包（包体积：运行时 arm64+armv7 约 +6~8MB 压缩后）
+        jniLibs {
+            excludes += "lib/x86/**"
+            excludes += "lib/x86_64/**"
+        }
     }
 }
 
@@ -291,6 +297,7 @@ dependencies {
     implementation(libs.play.services.base)
     // 重力贴纸堆物理引擎 dyn4j（纯 Java BSD-3 无依赖），不手搓碰撞
     implementation(libs.dyn4j)
+    implementation(libs.onnxruntime.android) // U2Netp 离线抠图推理；模型按需下载不进包
 
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)

@@ -61,10 +61,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 2. 旧降级把圆角方图直接落库成正式贴纸，之后同图复用、记录已有
  *    stickerPath 就永不重试——模型后来就算下好了，方图也永久留着。
  *
- * 现在的降级链：ML Kit（模型不在就显式请求下载并等 STATE_COMPLETED）
+ * 现在的降级链：U2Netp 真离线抠图（模型已按需下载时优先，不依赖 GMS）
+ * → ML Kit（模型不在就显式请求下载并等 STATE_COMPLETED）
  * → 离线抠图（边框背景色建模 + 洪泛去背景，纯本地不联网）
- * → 圆角方图（离线也判不出主体时才用，且文件名带 sticker_sq_ 标记，
- * 调用方据此允许日后重抠，不再永久复用）。
+ * → 拍立得白边卡（C 版：等宽白边 + 轻投影，小票页交替 ±2° 旋转；
+ * 文件名带 sticker_sq_ 标记，调用方据此允许日后重抠，不再永久复用）。
  * 每一步失败都进可导出日志，带 installState / errorCode / statusCode，
  * 真机导出日志就能定位卡在哪一步。
  *
@@ -102,7 +103,7 @@ object FoodStickerGenerator {
     private const val PREF_INSTALL_FAIL_STATE = "mlkit_install_fail_state"
     private const val PREF_INSTALL_FAIL_CODE = "mlkit_install_fail_code"
 
-    enum class Kind { ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
+    enum class Kind { U2NETP, ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
     /**
      * [shared] = 一图多道菜实在分不开、回退整图共用一张（文件名带 _shared_ 标记，
@@ -349,6 +350,11 @@ object FoodStickerGenerator {
     )
 
     private suspend fun foregroundAlpha(context: Context, source: Bitmap): ForegroundAlpha? {
+        // U2Netp 模型已下载时优先：不依赖 GMS，结果稳定可预期
+        val u2Alpha = U2NetpSegmenter.foregroundAlpha(context, source)
+        if (u2Alpha != null) {
+            return ForegroundAlpha(source, u2Alpha, Kind.U2NETP, recycleBase = false)
+        }
         val mlForeground = segmentForeground(context, source)
         if (mlForeground != null) {
             try {
@@ -447,6 +453,8 @@ object FoodStickerGenerator {
         source: Bitmap,
         regionCropFallback: Boolean
     ): BuiltSticker {
+        val u2 = buildU2NetpCutout(context, source)
+        if (u2 != null) return u2
         val foreground = segmentForeground(context, source)
         if (foreground != null) {
             try {
@@ -480,11 +488,11 @@ object FoodStickerGenerator {
         if (offline != null) return offline
         AppErrorLog.record(
             "饮食贴纸",
-            "ML Kit 与离线抠图都判不出主体，本次降级" +
+            "U2Netp/ML Kit 与离线抠图都判不出主体，本次降级拍立得" +
                 if (regionCropFallback) {
-                    "区域圆角图（只含这道菜的 bbox 区域）"
+                    "区域拍立得卡（只含这道菜的 bbox 区域）"
                 } else {
-                    "方图（文件名带 sticker_sq_ 标记，日后可重抠）"
+                    "拍立得卡（文件名带 sticker_sq_ 标记，日后可重抠）"
                 },
             null
         )
@@ -508,7 +516,9 @@ object FoodStickerGenerator {
         if (path.isNullOrBlank()) return false
         val name = File(path).name
         if (name.startsWith("sticker_sq_")) return true
-        if (name.startsWith("sticker_ml_") || name.startsWith("sticker_off_")) return false
+        if (name.startsWith("sticker_ml_") || name.startsWith("sticker_off_") ||
+            name.startsWith("sticker_u2_")
+        ) return false
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth != OUTPUT_MAX_EDGE || bounds.outHeight != OUTPUT_MAX_EDGE) {
@@ -1101,6 +1111,40 @@ object FoodStickerGenerator {
     }
 
     /** 离线抠图：缩到 512 → 背景掩码 → 透明前景 → 裁边加白描边。判不出返回 null。 */
+    /**
+     * U2Netp 抠图：模型已下载才跑；alpha 套原图像素成前景，
+     * 直边切口（只抠到半道菜）与 ML Kit 同口径不落卡、转下一级。
+     */
+    private fun buildU2NetpCutout(context: Context, source: Bitmap): BuiltSticker? {
+        val alpha = U2NetpSegmenter.foregroundAlpha(context, source) ?: return null
+        val width = source.width
+        val height = source.height
+        val touch = foregroundEdgeTouch(alpha, width, height)
+        val cutSide = straightCutSide(alpha, width, height)
+        if (cutSide != null && !touch.any) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "U2Netp 前景带直边切口（$cutSide），疑似只抠到半道菜，转下一级",
+                null
+            )
+            return null
+        }
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, 0, 0, width, height)
+        val outPixels = IntArray(width * height) { i ->
+            (alpha[i].coerceIn(0, 255) shl 24) or (pixels[i] and 0x00FFFFFF)
+        }
+        val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
+        try {
+            val sticker = buildCutoutSticker(foreground) ?: return null
+            AppErrorLog.record("饮食贴纸", "U2Netp 离线抠图完成", null)
+            return BuiltSticker(sticker, Kind.U2NETP, touch)
+        } finally {
+            foreground.recycle()
+        }
+    }
+
     private fun buildOfflineCutout(source: Bitmap): BuiltSticker? {
         val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
         try {
@@ -1174,69 +1218,84 @@ object FoodStickerGenerator {
         return outlined
     }
 
-    /** 最后降级：中心裁方 → 圆角 → 白描边，512×512。 */
+    /**
+     * 最后降级（拍立得 C 版）：中心裁方照片嵌进等宽白边卡 + 轻投影，
+     * 512×512 透明底。小票页对这种卡交替 ±2° 旋转（渲染层做，
+     * 不烘焙进图，详情/日历保持正放、morph 不跳）。
+     * [bakeOutline] 为 false 时不画白卡（将来无烘焙生成留口），
+     * 只剩圆角照片。
+     */
     internal fun buildFallbackSquare(source: Bitmap, bakeOutline: Boolean = true): Bitmap {
         val side = min(source.width, source.height)
         val left = (source.width - side) / 2
         val top = (source.height - side) / 2
         val square = Bitmap.createBitmap(source, left, top, side, side)
-        val scaled = if (side == OUTPUT_MAX_EDGE) {
-            square
-        } else {
-            Bitmap.createScaledBitmap(square, OUTPUT_MAX_EDGE, OUTPUT_MAX_EDGE, true)
-                .also { if (it !== square) square.recycle() }
-        }
+        val photoEdge = (OUTPUT_MAX_EDGE * 0.86f).toInt()
+        val scaled = Bitmap.createScaledBitmap(square, photoEdge, photoEdge, true)
+            .also { if (it !== square) square.recycle() }
         val out = Bitmap.createBitmap(
             OUTPUT_MAX_EDGE, OUTPUT_MAX_EDGE, Bitmap.Config.ARGB_8888
         )
         val canvas = Canvas(out)
-        val radius = OUTPUT_MAX_EDGE * 0.18f
-        val border = OUTPUT_MAX_EDGE * 0.03f
-        val rect = RectF(border, border, OUTPUT_MAX_EDGE - border, OUTPUT_MAX_EDGE - border)
-        val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawBitmap(scaled, null, rect, Paint(Paint.FILTER_BITMAP_FLAG))
-        canvas.restore()
+        drawPolaroidCard(canvas, scaled, OUTPUT_MAX_EDGE, OUTPUT_MAX_EDGE, bakeOutline)
         if (scaled !== source) scaled.recycle()
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = border * 2f
-            color = Color.WHITE
-        }
-        if (bakeOutline) canvas.drawRoundRect(rect, radius, radius, stroke)
         return out
     }
 
     /**
-     * bbox 区域抠不出主体时的降级：保留区域原比例的圆角图 + 白描边，
+     * 拍立得卡绘制：透明留白里放白卡（圆角 + 轻投影），照片居中内嵌，
+     * 四边等宽白边（C 版）。卡与画布边的留白给投影和旋转留呼吸空间。
+     */
+    private fun drawPolaroidCard(
+        canvas: Canvas,
+        photo: Bitmap,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        bakeOutline: Boolean
+    ) {
+        val margin = max(canvasWidth, canvasHeight) * 0.035f
+        val card = RectF(
+            margin, margin, canvasWidth - margin, canvasHeight - margin
+        )
+        val cardRadius = min(canvasWidth, canvasHeight) * 0.055f
+        if (bakeOutline) {
+            val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                setShadowLayer(
+                    margin * 0.9f, 0f, margin * 0.45f, 0x33000000
+                )
+            }
+            canvas.drawRoundRect(card, cardRadius, cardRadius, cardPaint)
+        }
+        val photoRect = RectF(
+            (canvasWidth - photo.width) / 2f,
+            (canvasHeight - photo.height) / 2f,
+            (canvasWidth + photo.width) / 2f,
+            (canvasHeight + photo.height) / 2f
+        )
+        val photoRadius = min(photo.width, photo.height) * 0.045f
+        val clip = Path().apply {
+            addRoundRect(photoRect, photoRadius, photoRadius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(clip)
+        canvas.drawBitmap(photo, null, photoRect, Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.restore()
+    }
+
+    /**
+     * bbox 区域抠不出主体时的降级：保留区域原比例的拍立得卡，
      * 不中心裁方（裁方会把这道菜切掉一半，又变成指代不清）。
      */
     internal fun buildFallbackCrop(source: Bitmap, bakeOutline: Boolean = true): Bitmap {
-        val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
-        val border = max(4, (max(scaled.width, scaled.height) * 0.03f).toInt())
-        val out = Bitmap.createBitmap(
-            scaled.width + border * 2, scaled.height + border * 2,
-            Bitmap.Config.ARGB_8888
-        )
+        val scaled = scaleToMaxEdge(source, (OUTPUT_MAX_EDGE * 0.86f).toInt())
+        val border = max(10, (max(scaled.width, scaled.height) * 0.075f).toInt())
+        val outWidth = scaled.width + border * 2
+        val outHeight = scaled.height + border * 2
+        val out = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val rect = RectF(
-            border.toFloat(), border.toFloat(),
-            (border + scaled.width).toFloat(), (border + scaled.height).toFloat()
-        )
-        val radius = min(scaled.width, scaled.height) * 0.14f
-        val clip = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
-        canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawBitmap(scaled, border.toFloat(), border.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
-        canvas.restore()
+        drawPolaroidCard(canvas, scaled, outWidth, outHeight, bakeOutline)
         if (scaled !== source) scaled.recycle()
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = border.toFloat()
-            color = Color.WHITE
-        }
-        if (bakeOutline) canvas.drawRoundRect(rect, radius, radius, stroke)
         return out
     }
 
@@ -1355,6 +1414,7 @@ object FoodStickerGenerator {
     ): File {
         val dir = (outputDir ?: File(context.filesDir, PhotoDirs.STICKERS_DIR)).apply { mkdirs() }
         val prefix = when (kind) {
+            Kind.U2NETP -> "sticker_u2_"
             Kind.ML_KIT -> "sticker_ml_"
             Kind.OFFLINE_CUTOUT -> "sticker_off_"
             Kind.FALLBACK_SQUARE -> "sticker_sq_"

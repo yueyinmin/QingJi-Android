@@ -222,6 +222,14 @@ internal fun ThemeSettingsPage(
 
         Spacer(Modifier.height(Dimens.Gap))
 
+        // ---------- 离线抠图模型 U2Netp：按需下载，不进安装包 ----------
+        DetailGroupTitle(s("离线抠图模型"))
+        SectionCard {
+            U2NetpModelRow()
+        }
+
+        Spacer(Modifier.height(Dimens.Gap))
+
         // ---------- 自定义背景：单独页（浅/深 tab + 预览 + 双滑杆） ----------
         DetailGroupTitle(s("自定义背景"))
         SectionCard {
@@ -239,7 +247,7 @@ internal fun ThemeSettingsPage(
                         fontSize = 12.sp, color = TextSecondary
                     )
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
             }
         }
 
@@ -300,7 +308,7 @@ internal fun ThemeSettingsPage(
                     Spacer(Modifier.height(2.dp))
                     Text(s("薄荷绿 / 森林绿 / 暖阳奶油，切换不影响数据"), fontSize = 12.sp, color = TextSecondary)
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f, modifier = Modifier.size(24.dp)))
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(24.dp))
             }
         }
 
@@ -634,3 +642,133 @@ private fun ReminderTimeSection(
         }
     }
 }
+
+
+    /**
+     * U2Netp 离线抠图模型行：未下载时说明体积与用途、点下载先确认；
+     * 已下载显示占用并可删除。下载/删除都走 U2NetpModel，
+     * 哈希校验不过不启用，失败明说（不静默）。
+     */
+    @Composable
+    private fun U2NetpModelRow() {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var downloaded by remember {
+            mutableStateOf(com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context))
+        }
+        var downloading by remember { mutableStateOf(false) }
+        var progress by remember { mutableStateOf(0) }
+        var message by remember { mutableStateOf<String?>(null) }
+        var confirmDownload by remember { mutableStateOf(false) }
+        var confirmDelete by remember { mutableStateOf(false) }
+
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(
+                text = if (downloaded) {
+                    s("已下载，贴纸优先用它离线抠图（不依赖谷歌服务）")
+                } else {
+                    s("下载后贴纸可真离线抠图，不依赖谷歌服务")
+                },
+                fontSize = 14.sp, color = TextPrimary
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = s("模型约 4.6MB，下载后存在本机，可随时删除"),
+                fontSize = 12.sp, color = TextSecondary
+            )
+            if (downloading) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = s("正在下载") + " $progress%",
+                    fontSize = 12.sp, color = QingJiGreenDark
+                )
+            }
+            message?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(text = it, fontSize = 12.sp, color = TextSecondary)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!downloaded) {
+                    Text(
+                        text = s("下载模型"),
+                        fontSize = 13.sp,
+                        color = if (downloading) TextSecondary else Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (downloading) PageBackground else QingJiGreen)
+                            .clickable(enabled = !downloading) { confirmDownload = true }
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
+                    )
+                } else {
+                    Text(
+                        text = s("删除模型"),
+                        fontSize = 13.sp, color = TextPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PageBackground)
+                            .clickable { confirmDelete = true }
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+
+        if (confirmDownload) {
+            com.qingji.app.ui.components.AppDialog(
+                title = "下载离线抠图模型？",
+                confirmText = "下载",
+                dismissText = "取消",
+                onConfirm = {
+                    confirmDownload = false
+                    downloading = true
+                    progress = 0
+                    message = null
+                    scope.launch {
+                        val result =
+                            com.qingji.app.data.sticker.U2NetpModel.download(context) {
+                                progress = it
+                            }
+                        downloading = false
+                        downloaded =
+                            com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
+                        message = if (result.isSuccess) {
+                            s("下载完成，之后新贴纸优先用它抠图")
+                        } else {
+                            s("下载失败，已记入日志，可换网络后重试")
+                        }
+                    }
+                },
+                onDismiss = { confirmDownload = false }
+            ) {
+                Text(
+                    text = s("将下载约 4.6MB 的 U2Netp 模型到本机，之后贴纸抠图不依赖谷歌服务、不联网。"),
+                    fontSize = 13.sp, color = TextSecondary
+                )
+            }
+        }
+        if (confirmDelete) {
+            com.qingji.app.ui.components.AppDialog(
+                title = "删除离线抠图模型？",
+                confirmText = "删除",
+                dismissText = "取消",
+                onConfirm = {
+                    confirmDelete = false
+                    scope.launch(Dispatchers.IO) {
+                        val ok = com.qingji.app.data.sticker.U2NetpModel.delete(context)
+                        withContext(Dispatchers.Main) {
+                            downloaded =
+                                com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
+                            message = if (ok) s("模型已删除") else s("删除失败，已记入日志")
+                        }
+                    }
+                },
+                onDismiss = { confirmDelete = false }
+            ) {
+                Text(
+                    text = s("删除后贴纸回到原有抠图方式，模型可重新下载。"),
+                    fontSize = 13.sp, color = TextSecondary
+                )
+            }
+        }
+    }

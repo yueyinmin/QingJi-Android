@@ -1,0 +1,57 @@
+package com.qingji.app.data.sticker
+
+import android.graphics.Color
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** U2Netp 纯逻辑：预处理归一化、输出拉伸、前景占比门、模型常量。 */
+@RunWith(RobolectricTestRunner::class)
+class U2NetpSegmenterTest {
+
+    @Test
+    fun `预处理按最大值归一并标准化`() {
+        val size = U2NetpSegmenter.INPUT_SIZE
+        val pixels = IntArray(size * size) { Color.rgb(255, 128, 0) }
+        val input = U2NetpSegmenter.normalizeInput(pixels)
+        assertEquals(size * size * 3, input.size)
+        // R: (255/255 - 0.485) / 0.229
+        assertEquals((1f - 0.485f) / 0.229f, input[0], 0.001f)
+        // G: (128/255 - 0.456) / 0.224
+        assertEquals((128f / 255f - 0.456f) / 0.224f, input[size * size], 0.001f)
+        // B: (0 - 0.406) / 0.225
+        assertEquals((0f - 0.406f) / 0.225f, input[size * size * 2], 0.001f)
+    }
+
+    @Test
+    fun `输出 min-max 拉伸成 alpha`() {
+        val alpha = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.2f, 0.6f, 1.0f))
+        assertEquals(0, alpha[0])
+        assertEquals(127, alpha[1])
+        assertEquals(255, alpha[2])
+    }
+
+    @Test
+    fun `输出全平返回全透明`() {
+        val alpha = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.5f })
+        assertTrue(alpha.all { it == 0 })
+    }
+
+    @Test
+    fun `前景占比门拦全空与全满`() {
+        assertFalse(U2NetpSegmenter.foregroundRatioOk(IntArray(100) { 0 }))
+        assertFalse(U2NetpSegmenter.foregroundRatioOk(IntArray(100) { 255 }))
+        val half = IntArray(100) { if (it < 50) 255 else 0 }
+        assertTrue(U2NetpSegmenter.foregroundRatioOk(half))
+    }
+
+    @Test
+    fun `模型常量与官方文件一致`() {
+        assertEquals(4_574_861L, U2NetpModel.MODEL_SIZE_BYTES)
+        assertEquals(64, U2NetpModel.MODEL_SHA256.length)
+        assertTrue(U2NetpModel.DOWNLOAD_URLS.size >= 2)
+    }
+}

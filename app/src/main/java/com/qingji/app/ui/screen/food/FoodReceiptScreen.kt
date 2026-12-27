@@ -540,14 +540,19 @@ fun FoodReceiptScreen(
                             Spacer(Modifier.height(18.dp))
                         } else {
                             // 双列贴纸网格：去大块属性彩底，白边贴纸浮在点阵纸上
-                            sorted.chunked(2).forEach { rowLogs ->
+                            sorted.chunked(2).forEachIndexed { rowIndex, rowLogs ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
                                 ) {
-                                    rowLogs.forEach { log ->
+                                    rowLogs.forEachIndexed { colIndex, log ->
                                         ReceiptGridItem(
                                             log = log,
+                                            // 拍立得 C 版：兜底白边卡交替 ±2°，
+                                            // 真抠图贴纸不转（morph 进详情不跳）
+                                            polaroidRotation = polaroidRotationDeg(
+                                                log.stickerPath, rowIndex * 2 + colIndex
+                                            ),
                                             lang = lang,
                                             editMode = editMode,
                                             modifier = Modifier.weight(1f),
@@ -662,12 +667,23 @@ private fun DashedDivider() {
     }
 }
 
+/**
+ * 拍立得兜底卡（sticker_sq_）在小票页的交替旋转角（C 版 ±2°）；
+ * 真抠图贴纸与无贴纸 emoji 不转，避免共享元素 morph 时角度跳变。
+ */
+internal fun polaroidRotationDeg(stickerPath: String?, index: Int): Float {
+    val name = stickerPath?.substringAfterLast('/') ?: return 0f
+    if (!name.startsWith("sticker_sq_")) return 0f
+    return if (index % 2 == 0) -2f else 2f
+}
+
 /** 双列网格一格：贴纸居中浮在点阵纸上，菜名 + 热量，编辑模式右上删除角标。 */
 @Composable
 private fun ReceiptGridItem(
     log: FoodLog,
     lang: String,
     editMode: Boolean,
+    polaroidRotation: Float = 0f,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -679,7 +695,9 @@ private fun ReceiptGridItem(
         ) {
             FoodStickerThumb(
                 log = log, sizeDp = 96, emojiIfNoSticker = true,
-                modifier = Modifier.foodStickerSharedElement(log.id, source = "receipt")
+                modifier = Modifier
+                    .graphicsLayer { rotationZ = polaroidRotation }
+                    .foodStickerSharedElement(log.id, source = "receipt")
             )
             Spacer(Modifier.height(6.dp))
             Text(
