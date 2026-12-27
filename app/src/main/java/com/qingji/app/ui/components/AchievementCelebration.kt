@@ -27,8 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,13 +63,13 @@ fun AchievementCelebrationDialog(
     animationEnabled: Boolean,
     onDismiss: () -> Unit
 ) {
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberQingJiHaptics()
     val trophyScale = remember(achievement.id) { Animatable(if (animationEnabled) 0.5f else 1f) }
     val trophyRotation = remember(achievement.id) { Animatable(if (animationEnabled) -10f else 0f) }
     val confetti = remember(achievement.id) { Animatable(if (animationEnabled) 0f else 1f) }
 
     LaunchedEffect(achievement.id) {
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptic(HapticLevel.Complete)
         if (animationEnabled) {
             confetti.animateTo(1f, tween(durationMillis = 750))
         }

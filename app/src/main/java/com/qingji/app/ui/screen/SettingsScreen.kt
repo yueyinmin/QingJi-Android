@@ -789,7 +789,8 @@ fun SettingsScreen(
                 items = listOf(
                     ToggleItem(s("页面切换动画"), s("关掉只留淡入淡出，老机器更稳"), settings.pageTransition) { vm.setPageTransition(it) },
                     ToggleItem(s("进度条动效"), s("关掉可以省一点点电"), settings.progressAnimation) { vm.setProgressAnimation(it) },
-                    ToggleItem(s("水杯动效"), s("关掉水杯波浪/气泡/按压动画"), settings.waterCupAnimation) { vm.setWaterCupAnimation(it) }
+                    ToggleItem(s("水杯动效"), s("关掉水杯波浪/气泡/按压动画"), settings.waterCupAnimation) { vm.setWaterCupAnimation(it) },
+                    ToggleItem(s("触感反馈"), s("保存、勾选、删除时的轻震"), settings.hapticsEnabled) { vm.setHapticsEnabled(it) }
                 ),
                 extra = {
                     // 水杯样式选择：一行两选项，预览与首页同款（同宽高比/水蓝/气泡/动效设置），梯形默认

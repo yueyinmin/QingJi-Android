@@ -198,6 +198,14 @@ fun ProgressScreen(
     }
     // 体脂展示：实测优先，无实测时用未舍入 BMI + 年龄 + 性别估算（标"估算"，不入库）。
     val bodyFatDisplay = bodyMetrics.bodyFatDisplay(latestBodyFat, bmi, ageYears, profile?.gender)
+    // 海军围度法 + FFMI（v1.5.8）：围度各取最近一次，估算与实测体脂分开标、不覆盖。
+    val navyEstimate = bodyMetrics.navyEstimate(
+        measuresDesc = bodyMeasures,
+        gender = profile?.gender,
+        heightCm = profile?.heightCm,
+        weightKg = currentWeight.takeIf { it > 0 },
+        measuredBodyFatPct = latestBodyFat?.value
+    )
     val category = NutritionCalculator.bmiCategory(bmi)
     val categoryColor = when (category) {
         "正常" -> NormalGreen
@@ -387,6 +395,7 @@ fun ProgressScreen(
                         foodMonth = foodMonth,
                         dailyKcalGoal = profile?.dailyKcalGoal?.takeIf { it > 0 }?.toDouble() ?: 2000.0,
                         latestMeasure = bodyMeasures.firstOrNull(),
+                        navyEstimate = navyEstimate,
                         photos = photos,
                         // 运动日记：只传选中日期的单日记录（不再平铺 30 天）
                         exerciseLogs = diaryExercises,
@@ -488,7 +497,7 @@ fun ProgressScreen(
                 showBodyMeasure = false
                 // 全空不写空围度覆盖今天已有记录；只选照片或只填围度都允许
                 val hasMeasure = listOf(
-                    measure.waistCm, measure.chestCm, measure.hipCm,
+                    measure.waistCm, measure.neckCm, measure.chestCm, measure.hipCm,
                     measure.thighCm, measure.armCm
                 ).any { it != null }
                 if (hasMeasure) vm.saveBodyMeasure(measure)

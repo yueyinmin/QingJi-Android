@@ -263,7 +263,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 36
+        const val SCHEMA_VERSION = 37
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -605,7 +605,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_32_33,
                 MIGRATION_33_34,
                 MIGRATION_34_35,
-                MIGRATION_35_36
+                MIGRATION_35_36,
+                MIGRATION_36_37
             )
         }
 
@@ -1392,6 +1393,16 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "ALTER TABLE `food_log` ADD COLUMN `stickerRegion` TEXT"
+                )
+            }
+        }
+
+        /** 36 → 37：body_measure 增加 neckCm（颈围，海军围度法体脂估算需要，
+         *  null=没量过，旧围度记录不回补）。 */
+        internal val MIGRATION_36_37 = object : Migration(36, 37) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `body_measure` ADD COLUMN `neckCm` REAL"
                 )
             }
         }

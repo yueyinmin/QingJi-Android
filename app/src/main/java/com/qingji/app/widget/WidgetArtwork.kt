@@ -260,15 +260,33 @@ internal object WidgetArtwork {
                 if (i == 0) surfacePath.moveTo(x, y) else surfacePath.lineTo(x, y)
             }
             canvas.drawPath(surfacePath, surfacePaint)
-            // 水内竖直反光条：收窄变淡，只在水里出现
-            val reflPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL; color = Color.argb(64, 255, 255, 255)
-            }
+            // 水内柔和竖反光（卡通玻璃质感 B 版，与首页 WaterCup 同口径）：
+            // 宽淡光晕打底 + 窄亮芯纵向渐变，只在水里出现。
             val reflLeft = cx - g.innerHalf + widthPx * 0.09f
             val reflWidth = widthPx * 0.07f
             val reflTop = maxOf(g.top + g.mouth * 0.55f, g.waterTop + heightPx * 0.03f)
             val reflBottom = g.innerBottom - heightPx * 0.022f
             if (reflBottom > reflTop + heightPx * 0.05f) {
+                val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL; color = Color.argb(26, 255, 255, 255)
+                }
+                canvas.drawRoundRect(
+                    RectF(reflLeft - reflWidth * 0.5f, reflTop, reflLeft + reflWidth * 1.5f, reflBottom),
+                    reflWidth, reflWidth, haloPaint
+                )
+                val reflPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    shader = LinearGradient(
+                        0f, reflTop, 0f, reflBottom,
+                        intArrayOf(
+                            Color.argb(87, 255, 255, 255),
+                            Color.argb(41, 255, 255, 255),
+                            Color.argb(15, 255, 255, 255)
+                        ),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
                 canvas.drawRoundRect(
                     RectF(reflLeft, reflTop, reflLeft + reflWidth, reflBottom),
                     reflWidth / 2f, reflWidth / 2f, reflPaint
@@ -288,9 +306,10 @@ internal object WidgetArtwork {
             canvas.drawLine(tickEnd - widthPx * 0.05f, y, tickEnd, y, tickPaint)
         }
 
-        // 单圈椭圆杯口（无内圈）+ 直筒杯壁：描边加深一档，小尺寸也看得清杯形
+        // 单圈椭圆杯口（无内圈）+ 杯壁细描边（B 版与首页同步收细一档，
+        // alpha 不降，小尺寸仍看得清杯形；刻度/胶囊描边不变）
         val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; color = outline; strokeWidth = g.stroke
+            style = Paint.Style.STROKE; color = outline; strokeWidth = g.stroke * 0.78f
         }
         outlinePaint.alpha = 195
         canvas.drawOval(RectF(cx - g.half, g.top - g.mouth / 2, cx + g.half, g.top + g.mouth / 2), outlinePaint)

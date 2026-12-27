@@ -1,5 +1,6 @@
 package com.qingji.app.domain
 
+import com.qingji.app.data.local.entity.BodyMeasure
 import com.qingji.app.data.local.entity.WeightLog
 
 /**
@@ -141,6 +142,102 @@ object BodyMetricsCalculator {
         val raw = 1.2 * bmi + 0.23 * ageYears - 10.8 * s - 5.4
         if (!raw.isFinite() || raw !in BODY_FAT_MIN..BODY_FAT_MAX) return null
         return raw
+    }
+
+    // ---------- 海军围度法 + FFMI（v1.5.8：接现有围度记录，不再只是手动计算器）----------
+
+    /** 海军法缺项（UI 按此明说缺哪项并给记录入口，不编数）。 */
+    enum class NavyMissing { GENDER, HEIGHT, NECK, WAIST, HIP, WEIGHT }
+
+    /**
+     * 海军法估算组装结果。
+     * - navyBodyFatPct：海军法估算体脂率（估算，与实测/秤的体脂分开标，不覆盖实测展示）；
+     * - ffmi / ffmiHeightAdjusted：去脂体重指数及身高修正版（修正到 1.80m 口径）；
+     * - ffmiBodyFatSource：FFMI 用的体脂来源（海军法优先，无海军法时用实测，再无则 null）；
+     * - missing：算海军法还缺的项（空 = 齐了；齐了但数值异常时 navy 为 null 且 missing 空，
+     *   UI 应提示核对围度，如腰围需大于颈围）。
+     */
+    data class NavyEstimate(
+        val navyBodyFatPct: Double?,
+        val ffmi: Double?,
+        val ffmiHeightAdjusted: Double?,
+        val ffmiBodyFatSource: BodyFatSource?,
+        val missing: List<NavyMissing>
+    )
+
+    /**
+     * FFMI = 去脂体重(kg) / 身高(m)²；身高修正版 = FFMI + 6.1×(1.80 − 身高m)
+     * （Kouri 等常用口径，标注修正版不与原版混）。异常值拦截返回 null。
+     */
+    fun ffmi(weightKg: Double, heightCm: Double, bodyFatPct: Double): Pair<Double, Double>? {
+        if (!weightKg.isFinite() || !heightCm.isFinite() || !bodyFatPct.isFinite()) return null
+        if (weightKg !in 20.0..400.0 || heightCm !in 100.0..250.0) return null
+        if (bodyFatPct !in BODY_FAT_MIN..BODY_FAT_MAX) return null
+        val heightM = heightCm / 100.0
+        val fatFreeKg = weightKg * (1.0 - bodyFatPct / 100.0)
+        val raw = fatFreeKg / (heightM * heightM)
+        if (!raw.isFinite() || raw !in 5.0..45.0) return null
+        val adjusted = raw + 6.1 * (1.80 - heightM)
+        return raw to adjusted
+    }
+
+    /**
+     * 从现有记录组装海军法估算：围度各取最近一次非空值（measures 传 date DESC，
+     * 与体脂/体重分别取最近同口径，不要求同一天量齐）。
+     * 性别缺失不猜（与 Deurenberg 同口径）；女性必须有臀围。
+     */
+    fun navyEstimate(
+        measuresDesc: List<BodyMeasure>,
+        gender: String?,
+        heightCm: Double?,
+        weightKg: Double?,
+        measuredBodyFatPct: Double? = null
+    ): NavyEstimate {
+        val female = when (gender?.lowercase()) {
+            "female" -> true
+            "male" -> false
+            else -> null
+        }
+        val neck = measuresDesc.firstNotNullOfOrNull { it.neckCm?.takeIf { v -> v.isFinite() && v > 0 } }
+        val waist = measuresDesc.firstNotNullOfOrNull { it.waistCm?.takeIf { v -> v.isFinite() && v > 0 } }
+        val hip = measuresDesc.firstNotNullOfOrNull { it.hipCm?.takeIf { v -> v.isFinite() && v > 0 } }
+        val height = heightCm?.takeIf { it.isFinite() && it in 100.0..250.0 }
+        val weight = weightKg?.takeIf { it.isFinite() && it > 0 }
+
+        val missing = mutableListOf<NavyMissing>()
+        if (female == null) missing += NavyMissing.GENDER
+        if (height == null) missing += NavyMissing.HEIGHT
+        if (neck == null) missing += NavyMissing.NECK
+        if (waist == null) missing += NavyMissing.WAIST
+        if (female == true && hip == null) missing += NavyMissing.HIP
+
+        val navy = if (missing.isEmpty()) {
+            NavyBodyFat.estimate(
+                female = female!!, heightCm = height!!,
+                neckCm = neck!!, waistCm = waist!!, hipCm = hip
+            )?.takeIf { it in BODY_FAT_MIN..BODY_FAT_MAX }
+        } else null
+
+        // FFMI 体脂来源：海军法估算优先；海军法算不出但有实测时用实测（标清来源）。
+        val ffmiFat: Pair<Double, BodyFatSource>? = when {
+            navy != null -> navy to BodyFatSource.ESTIMATED
+            measuredBodyFatPct != null && measuredBodyFatPct.isFinite() &&
+                measuredBodyFatPct in BODY_FAT_MIN..BODY_FAT_MAX ->
+                measuredBodyFatPct to BodyFatSource.MEASURED
+            else -> null
+        }
+        val ffmiPair = if (ffmiFat != null && height != null && weight != null) {
+            ffmi(weight, height, ffmiFat.first)
+        } else null
+        if (ffmiPair == null && weight == null && navy != null) missing += NavyMissing.WEIGHT
+
+        return NavyEstimate(
+            navyBodyFatPct = navy,
+            ffmi = ffmiPair?.first,
+            ffmiHeightAdjusted = ffmiPair?.second,
+            ffmiBodyFatSource = if (ffmiPair != null) ffmiFat?.second else null,
+            missing = missing
+        )
     }
 
     /**

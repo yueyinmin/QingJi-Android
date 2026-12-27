@@ -1,4 +1,6 @@
 package com.qingji.app.ui.navigation
+import com.qingji.app.ui.components.HapticLevel
+import com.qingji.app.ui.components.rememberQingJiHaptics
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -57,11 +59,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -375,7 +375,7 @@ fun QingJiFloatingDockSlots(
 ) {
     val pillBg = dockPillBackground()
     val pillContent = dockPillContent()
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberQingJiHaptics()
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -573,7 +573,7 @@ fun QingJiFloatingDockSlots(
                         }
 
                         // ===== 激活：触觉 + 「拿起」缩放 + 胶囊立刻贴到手指 =====
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic(HapticLevel.Confirm)
                         suppressClick = true
                         dragging = true
                         pressedIndex = -1   // 进入拖动后只留跟手胶囊，按压态不再叠加

@@ -28,9 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -112,7 +110,7 @@ fun WaterCup(
     val highlightScale = if (dark) 0.35f else 1f
 
     val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberQingJiHaptics()
     val textMeasurer = rememberTextMeasurer()
 
     // ---------- 几何：尺寸变化才算一次，绘制帧只读 ----------
@@ -239,7 +237,7 @@ fun WaterCup(
                     interactionSource = interactionSource,
                     indication = null,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptic(HapticLevel.Light)
                         onClick()
                     }
                 ) else Modifier
@@ -367,18 +365,37 @@ fun WaterCup(
                 }
             }
 
-            // 左侧玻璃反光：水内竖直圆头高光条（竞品式），只在水里出现；
-            // 水位低时随水面缩短，不再整杯贴一条斜白带。
+            // 左侧玻璃反光（卡通玻璃质感 B 版，2026-12-22 mulin 定版：
+            // 细描边 + 柔和竖反光，形态不变）：宽而淡的柔光晕打底 +
+            // 窄亮芯纵向渐变（上亮下淡），不再是一条硬边白带。
+            // 只在水里出现，水位低时随水面缩短；夜间沿用 highlightScale 压暗。
             if (levelSafe > 0.02f) {
                 val refl = glassReflection(g)
                 val reflTop = maxOf(refl.topY, waterTop + 6.dp.toPx())
                 val reflBottom = minOf(refl.bottomY, innerBottom - 4.dp.toPx())
                 if (reflBottom > reflTop + 8.dp.toPx()) {
+                    val reflWidth = refl.topInnerX - refl.topOuterX
+                    // 柔光晕：比亮芯宽一倍、alpha 低，边缘靠圆角收柔
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.30f * highlightScale),
+                        color = Color.White.copy(alpha = 0.10f * highlightScale),
+                        topLeft = Offset(refl.topOuterX - reflWidth * 0.5f, reflTop),
+                        size = Size(reflWidth * 2f, reflBottom - reflTop),
+                        cornerRadius = CornerRadius(reflWidth)
+                    )
+                    // 亮芯：纵向渐变，上段最亮、向下化开
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.34f * highlightScale),
+                                Color.White.copy(alpha = 0.16f * highlightScale),
+                                Color.White.copy(alpha = 0.06f * highlightScale)
+                            ),
+                            startY = reflTop,
+                            endY = reflBottom
+                        ),
                         topLeft = Offset(refl.topOuterX, reflTop),
-                        size = Size(refl.topInnerX - refl.topOuterX, reflBottom - reflTop),
-                        cornerRadius = CornerRadius((refl.topInnerX - refl.topOuterX) / 2f)
+                        size = Size(reflWidth, reflBottom - reflTop),
+                        cornerRadius = CornerRadius(reflWidth / 2f)
                     )
                 }
             }
@@ -396,12 +413,14 @@ fun WaterCup(
             )
         }
 
-        // ---- 杯口：单圈浅椭圆（不要内圈） + 直筒杯壁描边 ----
+        // ---- 杯口：单圈浅椭圆（不要内圈） + 杯壁细描边（B 版：描边收细一档，
+        // 刻度/胶囊描边不变保可读性；小尺寸下细描边仍靠 alpha 撑住杯形）----
+        val wallStroke = g.stroke * 0.78f
         drawOval(
             color = outline.copy(alpha = 0.55f),
             topLeft = Offset(g.centerX - g.topHalf, g.top - g.mouth / 2),
             size = Size(g.topHalf * 2, g.mouth),
-            style = Stroke(width = g.stroke)
+            style = Stroke(width = wallStroke)
         )
         wallPath.rewind()
         wallPath.apply {
@@ -412,7 +431,7 @@ fun WaterCup(
             quadraticBezierTo(g.centerX + g.bottomHalf, g.bottom, g.centerX + g.bottomHalf, g.bottom - r)
             lineTo(g.centerX + g.topHalf, g.top)
         }
-        drawPath(wallPath, color = outline.copy(alpha = 0.65f), style = Stroke(width = g.stroke))
+        drawPath(wallPath, color = outline.copy(alpha = 0.65f), style = Stroke(width = wallStroke))
 
         // ---- 百分比胶囊：浅蓝圆角胶囊 + 底部小尖角，浮在水面上方，
         // 随波浪相位轻微上下浮（正弦一周期首尾同值，无缝不跳）。

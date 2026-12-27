@@ -382,7 +382,9 @@ internal fun MiniBmiGauge(
 internal fun BodyMeasureContent(
     latest: com.qingji.app.data.local.entity.BodyMeasure?,
     onAdd: () -> Unit,
-    title: String? = null
+    title: String? = null,
+    /** 海军围度法估算 + FFMI（v1.5.8，domain 组装；null = 不显示这一块） */
+    navyEstimate: BodyMetricsCalculator.NavyEstimate? = null
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -438,21 +440,96 @@ internal fun BodyMeasureContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MeasureCell(s("腰围"), latest?.waistCm)
+            MeasureCell(s("颈围"), latest?.neckCm)
             MeasureCell(s("胸围"), latest?.chestCm)
             MeasureCell(s("臀围"), latest?.hipCm)
             MeasureCell(s("大腿"), latest?.thighCm)
             MeasureCell(s("上臂"), latest?.armCm)
         }
     } else {
-        Row(
+        // 六项一行：FlowRow 均分，英文长标签/大字自动折行不截断
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MeasureCell(s("腰围"), latest?.waistCm)
+            MeasureCell(s("颈围"), latest?.neckCm)
             MeasureCell(s("胸围"), latest?.chestCm)
             MeasureCell(s("臀围"), latest?.hipCm)
             MeasureCell(s("大腿"), latest?.thighCm)
             MeasureCell(s("上臂"), latest?.armCm)
+        }
+    }
+    if (navyEstimate != null) {
+        Spacer(Modifier.height(12.dp))
+        NavyEstimateBlock(navyEstimate)
+    }
+}
+
+/**
+ * 海军围度法估算 + FFMI（v1.5.8）：估算值与实测体脂分开标，不覆盖身体数据卡的实测值。
+ * 缺项明说缺哪项，入口就是本卡右上「+ 记录」（围度）/ 个人资料（性别身高）；
+ * 齐了但算不出（腰围≤颈围等异常）提示核对围度，不给误导值。
+ */
+@Composable
+internal fun NavyEstimateBlock(estimate: BodyMetricsCalculator.NavyEstimate) {
+    val missingNames = estimate.missing.map { missing ->
+        when (missing) {
+            BodyMetricsCalculator.NavyMissing.GENDER -> s("性别")
+            BodyMetricsCalculator.NavyMissing.HEIGHT -> s("身高")
+            BodyMetricsCalculator.NavyMissing.NECK -> s("颈围")
+            BodyMetricsCalculator.NavyMissing.WAIST -> s("腰围")
+            BodyMetricsCalculator.NavyMissing.HIP -> s("臀围")
+            BodyMetricsCalculator.NavyMissing.WEIGHT -> s("体重")
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = s("海军围度法估算"),
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary
+        )
+        Spacer(Modifier.height(4.dp))
+        when {
+            estimate.navyBodyFatPct != null -> {
+                Text(
+                    text = s("估算体脂率") + " " +
+                        String.format(java.util.Locale.US, "%.1f%%", estimate.navyBodyFatPct) +
+                        " · " + s("按最近围度估算，与实测体脂分开看"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
+            }
+            missingNames.isNotEmpty() -> {
+                Text(
+                    text = s("还缺") + missingNames.joinToString(s("、")) +
+                        s("，点右上「+ 记录」补围度后自动估算"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
+            }
+            else -> {
+                Text(
+                    text = s("围度数值对不上（腰围需大于颈围），核对后再看估算"),
+                    fontSize = 12.sp, color = TextSecondary
+                )
+            }
+        }
+        if (estimate.ffmi != null && estimate.ffmiHeightAdjusted != null) {
+            Spacer(Modifier.height(4.dp))
+            val sourceText = when (estimate.ffmiBodyFatSource) {
+                BodyFatSource.MEASURED -> s("按实测体脂算")
+                else -> s("按海军法估算体脂算")
+            }
+            Text(
+                text = "FFMI " + String.format(java.util.Locale.US, "%.1f", estimate.ffmi) +
+                    " · " + s("身高修正") + " " +
+                    String.format(java.util.Locale.US, "%.1f", estimate.ffmiHeightAdjusted) +
+                    "（" + sourceText + "）",
+                fontSize = 12.sp, color = TextSecondary
+            )
+            Text(
+                text = s("FFMI 是去脂体重÷身高²，修正版按 1.80m 口径；都是估算，不是医疗测量"),
+                fontSize = 11.sp, color = TextSecondary
+            )
         }
     }
 }
@@ -472,7 +549,7 @@ internal fun MeasureCell(label: String, value: Double?) {
 }
 
 
-/** 身体进度合并记录表（A 版）：照片在上、五项围度在下，都可不填。 */
+/** 身体进度合并记录表（A 版）：照片在上、六项围度在下（v1.5.8 加颈围），都可不填。 */
 @Composable
 internal fun BodyMeasureDialog(
     initial: com.qingji.app.data.local.entity.BodyMeasure?,
@@ -483,6 +560,7 @@ internal fun BodyMeasureDialog(
     onRemovePhoto: () -> Unit = {}
 ) {
     var waist by remember { mutableStateOf(initial?.waistCm?.toInt()?.toString().orEmpty()) }
+    var neck by remember { mutableStateOf(initial?.neckCm?.toInt()?.toString().orEmpty()) }
     var chest by remember { mutableStateOf(initial?.chestCm?.toInt()?.toString().orEmpty()) }
     var hip by remember { mutableStateOf(initial?.hipCm?.toInt()?.toString().orEmpty()) }
     var thigh by remember { mutableStateOf(initial?.thighCm?.toInt()?.toString().orEmpty()) }
@@ -497,6 +575,7 @@ internal fun BodyMeasureDialog(
                 com.qingji.app.data.local.entity.BodyMeasure(
                     date = AppClock.today(),
                     waistCm = waist.toDoubleOrNull(),
+                    neckCm = neck.toDoubleOrNull(),
                     chestCm = chest.toDoubleOrNull(),
                     hipCm = hip.toDoubleOrNull(),
                     thighCm = thigh.toDoubleOrNull(),
@@ -546,6 +625,7 @@ internal fun BodyMeasureDialog(
             }
             Spacer(Modifier.height(10.dp))
             MeasureField(s("腰围"), waist) { waist = it }
+            MeasureField(s("颈围"), neck) { neck = it }
             MeasureField(s("胸围"), chest) { chest = it }
             MeasureField(s("臀围"), hip) { hip = it }
             MeasureField(s("大腿围"), thigh) { thigh = it }

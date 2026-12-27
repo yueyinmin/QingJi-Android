@@ -33,9 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,7 +91,7 @@ fun NumberWheelColumn(
     val state = rememberLazyListState(
         initialFirstVisibleItemIndex = initialIndex.coerceIn(0, lastIndex)
     )
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberQingJiHaptics()
     val itemHeightPx = with(LocalDensity.current) { itemHeight.toPx() }
 
     // 连续中心位置（含滚动分数）：缩放/透明度随距离平滑变化，不等停下才跳变。
@@ -114,7 +112,7 @@ fun NumberWheelColumn(
     var programmaticScroll by remember { mutableStateOf(false) }
     LaunchedEffect(centerIndex) {
         if (state.isScrollInProgress && !programmaticScroll && centerIndex != lastTickIndex) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptic(HapticLevel.Light)
         }
         lastTickIndex = centerIndex
     }

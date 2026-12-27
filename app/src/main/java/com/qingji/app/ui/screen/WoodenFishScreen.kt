@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.components.HapticLevel
+import com.qingji.app.ui.components.rememberQingJiHaptics
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -50,10 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -107,7 +107,7 @@ private val KEY_SOUND = booleanPreferencesKey("sound")
 @Composable
 fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
+    val haptic = rememberQingJiHaptics()
     val scope = rememberCoroutineScope()
     val todayStr = remember { LocalDate.now().toString() }
     val state by remember(context) {
@@ -168,7 +168,7 @@ fun WoodenFishScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         hitCount++
         val id = hitCount
         plusIds.add(id)
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        haptic(HapticLevel.Confirm)
         if (state.sound) {
             // 预加载好的轨道直接播；极少数还没备好时补备再播，不丢声。
             if (!knockPlayer.play()) scope.launch { knockPlayer.prepare(); knockPlayer.play() }

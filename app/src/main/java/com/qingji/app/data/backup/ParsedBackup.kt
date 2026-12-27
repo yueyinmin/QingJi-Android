@@ -565,6 +565,7 @@ private fun parseBodyMeasure(o: JSONObject): BodyMeasure? {
     return BodyMeasure(
         date = date,
         waistCm = nullableDouble(o, "waistCm"),
+        neckCm = nullableDouble(o, "neckCm"),
         chestCm = nullableDouble(o, "chestCm"),
         hipCm = nullableDouble(o, "hipCm"),
         thighCm = nullableDouble(o, "thighCm"),

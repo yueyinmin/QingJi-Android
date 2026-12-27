@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.training
 
+import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.QingJiLazyColumn
+import com.qingji.app.ui.components.rememberQingJiHaptics
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.exerciseSnapshotDisplayName
 import com.qingji.app.ui.i18n.exerciseDisplayName
@@ -534,6 +536,7 @@ fun SetEditorCard(
     previousSets: List<WorkoutSet> = emptyList(),
     modifier: Modifier = Modifier
 ) {
+    val haptic = rememberQingJiHaptics()
     // v1.5.8 勾选推进：每组重量框一个焦点请求器，勾完自动聚焦下一组未完成
     val setFocusRequesters = remember(sets.size) { List(sets.size) { FocusRequester() } }
     val currentSetIndex = sets.indexOfFirst { !it.completed }
@@ -634,6 +637,8 @@ fun SetEditorCard(
                         color = if (set.completed) QingJiGreen else TextSecondary,
                         modifier = Modifier.clickable {
                             val becomingCompleted = !set.completed
+                            // 勾完一组 Confirm 触感；取消勾选不震（不滥用）
+                            if (becomingCompleted) haptic(HapticLevel.Confirm)
                             onToggleComplete(index)
                             if (becomingCompleted) {
                                 val after = sets.mapIndexed { i, s ->

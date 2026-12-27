@@ -117,6 +117,8 @@ object SettingsKeys {
     val WATER_CUP_ANIMATION = booleanPreferencesKey("water_cup_animation")
     /** 水杯样式：trapezoid 梯形（默认，旧版）/ straight 直筒。 */
     val WATER_CUP_STYLE = stringPreferencesKey("water_cup_style")
+    /** 触感反馈开关（v1.5.8 分级触感）：默认开，关掉全 App 不震（系统开关另算）。 */
+    val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
     val SWIPE_NAVIGATE = booleanPreferencesKey("swipe_navigate")
     val PAGE_TRANSITION = booleanPreferencesKey("page_transition")
     /** 底栏悬浮 Dock 皮肤（设置 → 显示与外观）：关 = 经典通栏，开 = 悬浮圆角栏 */
@@ -327,6 +329,8 @@ data class QingJiSettings(
     /** QJ-WATERCUP-V2：水杯动效开关，默认开（老用户行为不变）。 */
     val waterCupAnimation: Boolean = true,
     val waterCupStyle: String = com.qingji.app.ui.components.WaterCupStyle.TRAPEZOID.key,
+    /** 触感反馈（v1.5.8）：默认开，与系统触感开关叠加（任一关都不震）。 */
+    val hapticsEnabled: Boolean = true,
     // 一级页面左右滑动切换（默认开）
     val swipeNavigate: Boolean = true,
     // 页面切换动画（关掉只留淡入淡出，老机器更稳）
@@ -511,6 +515,7 @@ object SettingsStore {
                         p[SettingsKeys.PROGRESS_BAR_STYLE]
                     ).key,
                     waterCupAnimation = p[SettingsKeys.WATER_CUP_ANIMATION] ?: true,
+                    hapticsEnabled = p[SettingsKeys.HAPTICS_ENABLED] ?: true,
                     waterCupStyle = com.qingji.app.ui.components.WaterCupStyle.fromKey(
                         p[SettingsKeys.WATER_CUP_STYLE]
                     ).key,

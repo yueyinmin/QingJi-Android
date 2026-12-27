@@ -91,6 +91,8 @@ data class ProgressCardData(
     val foodMonth: List<FoodLog> = emptyList(),
     val dailyKcalGoal: Double = 2000.0,
     val latestMeasure: BodyMeasure? = null,
+    /** 海军围度法估算 + FFMI（v1.5.8，进展页组装好传入） */
+    val navyEstimate: com.qingji.app.domain.BodyMetricsCalculator.NavyEstimate? = null,
     val photos: List<ProgressPhoto> = emptyList(),
     /** 运动日记卡的单日数据（只读展示，不改表）；饮食/睡眠日记已搬心情日记页 */
     val exerciseLogs: List<ExerciseLog> = emptyList(),
@@ -240,7 +242,8 @@ fun ProgressCardRenderer(
             BodyMeasureContent(
                 latest = data.latestMeasure,
                 onAdd = actions.onAddMeasure,
-                title = s("身体围度 · 进度照片")
+                title = s("身体围度 · 进度照片"),
+                navyEstimate = data.navyEstimate
             )
             Spacer(Modifier.height(14.dp))
             Box(

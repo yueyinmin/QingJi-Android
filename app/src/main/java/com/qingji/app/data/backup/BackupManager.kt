@@ -580,6 +580,7 @@ class BackupManager(
                     put(JSONObject().apply {
                         put("date", b.date.toString())
                         put("waistCm", b.waistCm ?: JSONObject.NULL)
+                        put("neckCm", b.neckCm ?: JSONObject.NULL)
                         put("chestCm", b.chestCm ?: JSONObject.NULL)
                         put("hipCm", b.hipCm ?: JSONObject.NULL)
                         put("thighCm", b.thighCm ?: JSONObject.NULL)

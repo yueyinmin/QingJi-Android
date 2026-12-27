@@ -279,6 +279,7 @@ data class UsageStat(
 data class BodyMeasure(
     @PrimaryKey val date: LocalDate,
     val waistCm: Double? = null,      // 腰围
+    val neckCm: Double? = null,       // 颈围（v1.5.8 海军围度法需要，Room 36→37）
     val chestCm: Double? = null,      // 胸围
     val hipCm: Double? = null,        // 臀围
     val thighCm: Double? = null,      // 大腿围

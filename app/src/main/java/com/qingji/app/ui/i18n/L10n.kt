@@ -23,6 +23,19 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- v1.5.8 第三批：水杯 B 版 / 海军法 FFMI / 触感分级 ----------
+    "触感反馈" to "Haptic feedback",
+    "保存、勾选、删除时的轻震" to "Light buzz on save, check and delete",
+    "海军围度法估算" to "US Navy circumference estimate",
+    "按最近围度估算，与实测体脂分开看" to "estimated from your latest measurements, shown separately from measured body fat",
+    "还缺" to "Still need ",
+    "、" to ", ",
+    "，点右上「+ 记录」补围度后自动估算" to ". Tap + Log at the top right to add measurements and it estimates automatically",
+    "围度数值对不上（腰围需大于颈围），核对后再看估算" to "Measurements do not add up (waist must exceed neck); check them and the estimate will appear",
+    "身高修正" to "height-adjusted",
+    "按实测体脂算" to "from measured body fat",
+    "按海军法估算体脂算" to "from the Navy estimate",
+    "FFMI 是去脂体重÷身高²，修正版按 1.80m 口径；都是估算，不是医疗测量" to "FFMI is fat-free mass / height²; the adjusted value uses the 1.80 m convention. Both are estimates, not medical measurements",
     // ---------- v1.5.8 第二批：酒馆角色卡 / Goal 状态机 ----------
     "导出角色卡" to "Export character card",
     "导入角色卡（PNG / JSON）" to "Import character card (PNG / JSON)",

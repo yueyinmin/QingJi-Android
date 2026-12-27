@@ -68,11 +68,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.prefs.QuickActionIds
@@ -199,7 +197,7 @@ fun QuickActionColumn(
     // 360dp 小屏 44→50dp、图标 21→24dp，仍给内容留出宽度。
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberQingJiHaptics()
     val narrow = configuration.screenWidthDp < 380
     val buttonSize = when {
         compact -> 44.dp
@@ -726,9 +724,7 @@ fun QuickActionColumn(
                                 ) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
-                                            haptics.performHapticFeedback(
-                                                HapticFeedbackType.LongPress
-                                            )
+                                            haptics(HapticLevel.Confirm)
                                             onExpandedDragStart()
                                         },
                                         onDrag = { change, amount ->

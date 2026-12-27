@@ -115,6 +115,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     /** QJ-WATERCUP-V2：水杯动效开关，独立于进度条动效。 */
     fun setWaterCupAnimation(enabled: Boolean) = put(SettingsKeys.WATER_CUP_ANIMATION, enabled)
 
+    /** 触感反馈开关（v1.5.8 分级触感）。 */
+    fun setHapticsEnabled(enabled: Boolean) = put(SettingsKeys.HAPTICS_ENABLED, enabled)
+
     /** 水杯样式：梯形默认/直筒，首页与小组件同步（刷新总览小组件）。 */
     fun setWaterCupStyle(style: com.qingji.app.ui.components.WaterCupStyle) {
         // 落盘完成后再刷小组件：refresh 的快照失效与 SharedPreferences 写

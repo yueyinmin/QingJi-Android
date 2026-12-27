@@ -112,6 +112,7 @@ fun AppBottomSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val haptic = rememberQingJiHaptics()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(
@@ -192,6 +193,8 @@ fun AppBottomSheet(
                         .clip(RoundedCornerShape(Dimens.ItemCorner))
                         .background(if (confirmEnabled) QingJiGreen else DisabledContainer)
                         .pressable(enabled = confirmEnabled) {
+                            // 保存类确认触感（分级 Confirm；删除走 AppDialog danger=Warning）
+                            haptic(HapticLevel.Confirm)
                             onConfirm()
                             if (closeOnConfirm) onDismiss()
                         }
@@ -336,6 +339,7 @@ fun AppDialog(
     confirmEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val haptic = rememberQingJiHaptics()
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(20.dp),
@@ -366,6 +370,8 @@ fun AppDialog(
                             }
                         )
                         .pressable(enabled = confirmEnabled) {
+                            // 危险确认（删除等）Warning，普通确认 Confirm
+                            haptic(if (danger) HapticLevel.Warning else HapticLevel.Confirm)
                             onConfirm()
                             onDismiss()
                         }

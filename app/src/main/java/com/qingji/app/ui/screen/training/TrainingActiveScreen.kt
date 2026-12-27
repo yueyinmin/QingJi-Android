@@ -1,6 +1,8 @@
 package com.qingji.app.ui.screen.training
 
+import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
+import com.qingji.app.ui.components.rememberQingJiHaptics
 import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ui.i18n.s
 
@@ -182,10 +184,13 @@ fun TrainingActiveScreen(
     val restRemaining = restTimer.remainingSeconds(now)
     val restFinished = restTimer.totalMs > 0L && restRemaining <= 0L && !restTimer.paused
 
-    // 休息倒计时走完轻量提醒：短震一下（没震动器的设备静默跳过），不弹窗不抢焦点
+    // 休息倒计时走完轻量提醒：短震一下（没震动器的设备静默跳过），不弹窗不抢焦点。
+    // 这是计时提醒不是触感反馈，保留震动器短震，但尊重应用内触感开关。
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(restFinished) {
-        if (restFinished) {
+    val haptic = rememberQingJiHaptics()
+    val hapticsEnabled = com.qingji.app.ui.LocalAppSettings.current.hapticsEnabled
+    LaunchedEffect(restFinished, hapticsEnabled) {
+        if (restFinished && hapticsEnabled) {
             runCatching {
                 val vib = context.getSystemService(android.content.Context.VIBRATOR_SERVICE)
                         as? android.os.Vibrator
@@ -556,7 +561,15 @@ fun TrainingActiveScreen(
             }
             val saving by vm.isSaving.collectAsState()
             Button(
-                onClick = { vm.save { ok -> if (ok) onBack() } },
+                onClick = {
+                    vm.save { ok ->
+                        if (ok) {
+                            // 完成训练保存成功 Complete 触感
+                            haptic(HapticLevel.Complete)
+                            onBack()
+                        }
+                    }
+                },
                 modifier = Modifier.weight(2f),
                 enabled = !saving
             ) {
