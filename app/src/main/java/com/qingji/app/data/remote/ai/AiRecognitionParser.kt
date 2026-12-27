@@ -71,9 +71,10 @@ object AiRecognitionParser {
                 item.optDouble("confidence", if (rawGrams <= 0.0) 0.4 else 0.5)
             )
             if (rawGrams <= 0.0) confidence = minOf(confidence, 0.4)
-            val rawSource = item.optString("nutrition_source", "").ifBlank { item.optString("nutritionSource", "") }
-            // catalog 由本地食物库命中决定，AI 自报不算数（QJ-AI-PROMPT-V2）
-            var nutritionSource = if (rawSource.lowercase() == "label") "label" else "estimate"
+            // catalog/label 都不采信 AI 自报：label 必须带 label_per100 照抄证据
+            // （下方 hasLabelPer100 才置 label），否则模型把估算自报 label 就能
+            // 跳过食物库校正与 NutritionSanity 纠正（冬瓜炒鸭肉 18 千卡类）。
+            var nutritionSource = "estimate"
             if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
             if (nutritionUnknown) confidence = minOf(confidence, 0.45)
 

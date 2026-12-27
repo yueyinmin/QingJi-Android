@@ -43,6 +43,17 @@ class FoodIconTest {
         assertEquals("🍄", FoodIcon.emoji("香菇炒肉片"))
         assertEquals("🥬", FoodIcon.emoji("清炒上海青"))
     }
+    @Test fun melonNotPumpkin() {
+        // 2026-12-27 真机：冬瓜炒鸭肉误配万圣节南瓜灯🎃
+        assertEquals("🥒", FoodIcon.emoji("冬瓜炒鸭肉"))
+        assertEquals("🥒", FoodIcon.emoji("冬瓜"))
+        assertEquals("🥒", FoodIcon.emoji("清炒苦瓜"))
+        assertEquals("🥒", FoodIcon.emoji("丝瓜"))
+        assertEquals("🍲", FoodIcon.emoji("冬瓜排骨汤"))
+        assertEquals("🎃", FoodIcon.emoji("南瓜"))
+        assertEquals("🎃", FoodIcon.emoji("南瓜粥"))
+        assertEquals("🍉", FoodIcon.emoji("西瓜"))
+    }
     @Test fun categoryFallback() {
         assertEquals("🥬", FoodIcon.emoji("未知菜品", "蔬菜类"))
         assertEquals("🍽", FoodIcon.emoji("未知菜品"))

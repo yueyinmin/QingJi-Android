@@ -77,6 +77,15 @@ class AiRecognitionQualityTest {
     }
 
     @Test
+    fun `自报label无标签证据降为estimate`() {
+        // 模型把含肉菜估算自报 label、无 label_per100：不许跳过库校正与护栏
+        val json = """{"meal_type":"lunch","items":[{"name":"冬瓜炒鸭肉","grams":150,"kcal":18,"protein_g":0.6,"carb_g":3.9,"fat_g":0.3,"confidence":0.9,"nutrition_source":"label"}],"advice":"","need_clarify":false}"""
+        val item = AiRecognitionParser.parse(json).items[0]
+        assertEquals("estimate", item.nutritionSource)
+        assertTrue(item.confidence <= 0.59)
+    }
+
+    @Test
     fun `缺份量时按常见份量估算并降低置信度`() {
         val json = """{"meal_type":"lunch","items":[{"name":"鸡蛋","kcal":72,"protein_g":6,"carb_g":1,"fat_g":5,"confidence":0.9,"nutrition_source":"catalog"}],"advice":"","need_clarify":false}"""
         val result = AiRecognitionParser.parse(json)

@@ -2344,7 +2344,22 @@ class QingJiRepository(
             emptyList()
         }
         if (candidates.isEmpty()) {
-            val audited = auditNutritionConsistency(renamed)
+            // 库加载失败/为空也不能绕过护栏：与正常路径同口径过 NutritionSanity
+            // （标签照抄除外），否则含肉菜纯蔬菜密度原样落卡。
+            val guardedEmpty = renamed.items.map { item ->
+                if (item.nutritionSource.equals("label", true)) return@map item
+                val fixed = com.qingji.app.domain.NutritionSanity.sanitize(
+                    item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG
+                )
+                if (fixed.corrected) item.copy(
+                    kcal = fixed.kcal, proteinG = fixed.proteinG,
+                    carbG = fixed.carbG, fatG = fixed.fatG,
+                    confidence = minOf(item.confidence, 0.6)
+                ) else item
+            }
+            val audited = auditNutritionConsistency(
+                renamed.copy(items = guardedEmpty, totalKcal = guardedEmpty.sumOf { it.kcal })
+            )
             logRecognitionFourStage(result, renamed, emptyList(), audited)
             return audited
         }
@@ -2415,7 +2430,9 @@ class QingJiRepository(
                 NutritionMatch.normalizeName(name) == key && hasMacro(per)
             } ?: candidates.firstOrNull { (name, per, _) ->
                 val n = NutritionMatch.normalizeName(name)
-                (n.contains(key) || key.contains(n)) && hasMacro(per)
+                // 宏量回填同样防主料不一致：含肉菜不许借纯蔬菜条目宏量。
+                (n.contains(key) || key.contains(n)) && hasMacro(per) &&
+                    !NutritionMatch.proteinMismatch(item.name, name)
             }
             if (exact == null) {
                 item

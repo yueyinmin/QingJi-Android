@@ -143,14 +143,7 @@ object NutritionMatch {
         // 被纯「冬瓜」12千卡/100g 以包含分76命中，150g只剩18千卡；
         // 反过来纯冬瓜也不能命中冬瓜排骨汤。含肉蛋豆奶与否不一致时
         // 压到接受线以下，保留模型估算再过 NutritionSanity 下限。
-        val proteinTokens = listOf(
-            "肉", "鸡", "鸭", "鱼", "虾", "蛋", "牛", "羊", "猪", "排骨",
-            "香肠", "火腿", "培根", "肝", "丸子", "豆腐", "豆干", "香干",
-            "腐竹", "素鸡", "奶", "芝士", "奶酪"
-        )
-        val queryProtein = proteinTokens.any { a.contains(it) }
-        val candidateProtein = proteinTokens.any { b.contains(it) }
-        if (queryProtein != candidateProtein) return min(base, 60)
+        if (proteinMismatch(a, b)) return min(base, 60)
         if (a.isEmpty() || !b.contains(a) || a == b) return base
         val extra = b.replaceFirst(a, "")
         val cookingPrefixes = listOf(
@@ -162,6 +155,23 @@ object NutritionMatch {
         )
         if (formSuffixes.any { extra.endsWith(it) }) return base - 12
         return base
+    }
+
+    // 主料蛋白词表（唯一维护处）：肉禽蛋海鲜豆制品奶类。蟹/鱿鱼/鹅等
+    // 此前漏网，「冬瓜炖蟹」「青椒炒鱿鱼」仍能被纯蔬菜条目包含命中。
+    private val PROTEIN_TOKENS = listOf(
+        "肉", "鸡", "鸭", "鹅", "鸽", "鱼", "虾", "蟹", "鱿鱼", "墨鱼", "章鱼",
+        "扇贝", "蛤蜊", "花甲", "鲍鱼", "海参", "海螺", "蛏", "蚝", "蛋",
+        "牛", "羊", "猪", "排骨", "香肠", "火腿", "培根", "肝", "丸子",
+        "豆腐", "豆干", "香干", "豆皮", "豆泡", "千张", "腐竹", "素鸡",
+        "奶", "芝士", "奶酪"
+    )
+
+    /** 查询与候选一方含主料蛋白、另一方没有：整份覆盖必然错密度。 */
+    fun proteinMismatch(queryName: String, candidateName: String): Boolean {
+        val a = coreName(queryName); val b = coreName(candidateName)
+        return PROTEIN_TOKENS.any { a.contains(it) } !=
+            PROTEIN_TOKENS.any { b.contains(it) }
     }
 
     /**

@@ -27,6 +27,14 @@ class NutritionSanityTest {
     }
 
     @Test
+    fun `冬瓜炖蟹纯蔬菜密度被纠正`() {
+        val r = NutritionSanity.sanitize("冬瓜炖蟹", 150.0, 18.0, 0.6, 3.9, 0.3)
+        assertTrue(r.corrected)
+        assertTrue("kcal=${r.kcal}", r.kcal >= 82.5)
+        assertTrue(r.proteinG >= 4.5)
+    }
+
+    @Test
     fun `兰州拉面按干重算900被压回`() {
         val r = NutritionSanity.sanitize("兰州拉面", 350.0, 900.0, 25.0, 90.0, 15.0)
         assertTrue(r.corrected)

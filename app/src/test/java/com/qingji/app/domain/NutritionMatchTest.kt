@@ -127,6 +127,25 @@ class NutritionMatchTest {
             "冬瓜排骨汤",
             NutritionMatch.pick("冬瓜排骨汤", winterMelon)!!.dbName
         )
+        // 海鲜/禽类主料同样不许被纯蔬菜条目覆盖（词表漏网回归）
+        assertNull(NutritionMatch.pick("冬瓜炖蟹", winterMelon))
+        assertNull(
+            NutritionMatch.pick(
+                "青椒炒鱿鱼",
+                listOf("青椒" to Per100g(22.0, 1.0, 5.0, 0.2))
+            )
+        )
+        assertNull(
+            NutritionMatch.pick(
+                "土豆炖牛肉",
+                listOf("土豆" to Per100g(77.0, 2.0, 17.0, 0.1))
+            )
+        )
+        // 纯素对照不误拦截
+        assertEquals(
+            "清炒冬瓜",
+            NutritionMatch.pick("清炒冬瓜", winterMelon)!!.dbName
+        )
     }
 
     @Test
