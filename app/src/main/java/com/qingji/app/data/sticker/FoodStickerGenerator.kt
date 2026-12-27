@@ -1488,7 +1488,7 @@ object FoodStickerGenerator {
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T =
-        suspendCancellableCoroutine<SubjectSegmentationResult> { cont ->
+        suspendCancellableCoroutine<T> { cont ->
             addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
             addOnFailureListener { e -> if (cont.isActive) cont.resumeWithException(e) }
             addOnCanceledListener { if (cont.isActive) cont.cancel() }
