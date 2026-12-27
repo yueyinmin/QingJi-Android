@@ -1,0 +1,23 @@
+name: Bug 报告
+description: 轻记用起来不对劲的地方
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes: {label: 轻记版本, placeholder: "如 v1.5.7"}
+    validations: {required: true}
+  - type: input
+    id: device
+    attributes: {label: 机型与系统版本, placeholder: "如 真我 12 Pro+ / Android 15"}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: 复现步骤, description: 一步一步写清怎么操作会出现}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: 期望与实际, description: 本来应该怎样，实际怎样；识别数值不对请写菜名与克数}
+  - type: textarea
+    id: logs
+    attributes: {label: 诊断日志（可选）, description: 可粘贴导出的日志片段。不要粘贴 API Key。}

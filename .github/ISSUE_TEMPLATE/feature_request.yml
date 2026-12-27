@@ -1,0 +1,17 @@
+name: 功能建议
+description: 希望轻记多做什么、少做什么
+title: "[建议] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: 你遇到的具体问题, description: 在什么场景下、现在有多不方便}
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes: {label: 你希望的样子}
+  - type: dropdown
+    id: area
+    attributes:
+      label: 相关模块
+      options: [饮食识别, 训练, 日记心情, 数据备份, 界面, AI 管家, 其他]
