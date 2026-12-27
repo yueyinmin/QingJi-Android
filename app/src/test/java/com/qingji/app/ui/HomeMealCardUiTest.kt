@@ -64,6 +64,10 @@ class HomeMealCardUiTest {
         assertFalse(home.contains("onExpandedFoodLogIdChange = { expandedFoodLogId = it }"))
         assertTrue(timeline.contains(".clickable { onOpenMealDetail(log.date, log.mealType, log.id) }"))
         assertFalse(timeline.contains("SwipeToRevealDelete("))
+        // 2026-12-27 mulin：今日饮食下四餐次添加胶囊无必要已删，记录走记一笔，餐次记录时仍记
+        assertFalse(timeline.contains("MealRules.ALL.forEach"))
+        assertFalse(timeline.contains("onAddToMeal"))
+        assertFalse(home.contains("onAddToMeal"))
         // 左滑删除的唯一展开态改由餐详情父级持有，逐条受控下发
         assertTrue(detail.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
         assertTrue(detail.contains("isRevealed = expandedFoodLogId == log.id"))

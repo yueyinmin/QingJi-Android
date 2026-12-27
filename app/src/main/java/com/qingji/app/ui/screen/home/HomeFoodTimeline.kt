@@ -1,7 +1,6 @@
 package com.qingji.app.ui.screen.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,12 +87,10 @@ internal fun homeTimelineGroups(logs: List<FoodLog>): List<HomeTimelineGroup> =
  */
 @Composable
 fun HomeFoodTimeline(
-    date: LocalDate,
     logs: List<FoodLog>,
     recognitionTasks: List<RecognitionTaskEntity>,
     onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     onOpenRecognitionTask: (String) -> Unit,
-    onAddToMeal: (LocalDate, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
@@ -198,39 +195,6 @@ fun HomeFoodTimeline(
                 }
             }
             if (index < groups.lastIndex) Spacer(Modifier.height(8.dp))
-        }
-
-        // 记录仍记餐次：四餐添加入口收成一行小胶囊，不再分段占屏
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            MealRules.ALL.forEach { type ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 3.dp)
-                        .clip(RoundedCornerShape(50))
-                        // 同类胶囊统一轻断食配色（卡内同未开始态）：
-                        // 全透明底透出卡面 + 深灰字 + 字色 22% 细描边，
-                        // 不再主题色调底+主题字
-                        .background(androidx.compose.ui.graphics.Color.Transparent)
-                        .border(
-                            1.dp,
-                            TextSecondary.copy(alpha = 0.22f),
-                            RoundedCornerShape(50)
-                        )
-                        .clickable { onAddToMeal(date, type) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "+ " + s(MealRules.label(type)),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TextSecondary,
-                        maxLines = 1
-                    )
-                }
-            }
         }
     }
 }

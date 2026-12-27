@@ -122,8 +122,6 @@ fun HomeScreen(
     onOpenTraining: () -> Unit = {},
     /** 点「自律管理」卡 → 进自律管理首页 */
     onOpenSelfDiscipline: () -> Unit = {},
-    /** P1-4：餐次卡「+ 添加」带 date+mealType 进记录 */
-    onAddToMeal: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     /** 自律模块 VM：和模块内各页共用，首页只读主要目标和统计 */
     selfDisciplineVm: SelfDisciplineViewModel = viewModel(),
     /** 首页合并卡下半部运动消耗复用进展页数据源（统一账本 + 近 30 天有氧明细） */
@@ -205,22 +203,8 @@ fun HomeScreen(
     val personaLayerPx = with(density) {
         com.qingji.app.ui.screen.home.homePersonaLayerHeightDp(density.fontScale).dp.toPx()
     }
-    // 二段下拉同步 Health Connect（2026-12-26 mulin）：第一段下拉显 AI 头像，
-    // 头像层展开后再下拉一段松手同步；不再放右上显眼按钮（不是人人需要），
-    // 设置→首页布局可关（沿用 showWatchSyncButton 开关位）。
-    // healthPullArmed 是防误同步的门：一次下拉只展开头像，松手后
-    // 才武装，下一次下拉才累积同步进度（2026-12-27 mulin）。
-    var healthPullPx by remember { mutableStateOf(0f) }
-    var healthPullArmed by remember { mutableStateOf(personaExpanded) }
-    val healthPullThresholdPx = with(density) { 72.dp.toPx() }
-    val watchSyncing by vm.watchSyncing.collectAsState()
-    val watchMsg by vm.watchSyncMessage.collectAsState()
     fun settlePersona(expanded: Boolean) {
         personaExpanded = expanded
-        // 展开落定才武装二段同步，收起解除；同一次下拉拉满不算武装，
-        // 必须松手后再下拉一次才同步（2026-12-27 mulin）。
-        healthPullArmed = expanded
-        if (!expanded) healthPullPx = 0f
         personaScope.launch {
             personaFraction.animateTo(
                 if (expanded) 1f else 0f,
@@ -228,6 +212,13 @@ fun HomeScreen(
             )
         }
     }
+    // 二段下拉同步 Health Connect（2026-12-26 mulin）：第一段下拉显 AI 头像，
+    // 头像层展开后再下拉一段松手同步；不再放右上显眼按钮（不是人人需要），
+    // 设置→首页布局可关（沿用 showWatchSyncButton 开关位）。
+    var healthPullPx by remember { mutableStateOf(0f) }
+    val healthPullThresholdPx = with(density) { 72.dp.toPx() }
+    val watchSyncing by vm.watchSyncing.collectAsState()
+    val watchMsg by vm.watchSyncMessage.collectAsState()
     fun dragPersona(deltaPx: Float) {
         personaScope.launch {
             personaFraction.snapTo(
@@ -246,8 +237,7 @@ fun HomeScreen(
                     return Offset(0f, available.y)
                 }
                 if (personaFraction.value > 0f && available.y < 0f) {
-                    // 上滑先收人格层，收完下一帧位移再滚列表；开始收起即解除武装
-                    healthPullArmed = false
+                    // 上滑先收人格层，收完下一帧位移再滚列表
                     dragPersona(available.y)
                     return Offset(0f, available.y)
                 }
@@ -261,17 +251,11 @@ fun HomeScreen(
                     return Offset(0f, available.y)
                 }
                 if (scrollState.value == 0 && available.y > 0f &&
-                    personaFraction.value >= 0.99f
+                    personaFraction.value >= 0.99f && settings.showWatchSyncButton
                 ) {
-                    // 头像已展开：只有松手武装过的下一次下拉才累积二段进度，
-                    // 同一次长下拉拉满后的剩余位移只吞掉不累积，防误同步。
-                    if (com.qingji.app.ui.screen.home.shouldAccumulateHealthPull(
-                            healthPullArmed, personaFraction.value, settings.showWatchSyncButton
-                        )
-                    ) {
-                        healthPullPx = (healthPullPx + available.y * 0.72f)
-                            .coerceAtMost(healthPullThresholdPx * 1.6f)
-                    }
+                    // 头像已展开，再下拉累积二段进度，松手过阈值同步
+                    healthPullPx = (healthPullPx + available.y * 0.72f)
+                        .coerceAtMost(healthPullThresholdPx * 1.6f)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -280,14 +264,6 @@ fun HomeScreen(
                 if (healthPullPx > 0f) {
                     if (healthPullPx >= healthPullThresholdPx) vm.syncWatchNow()
                     healthPullPx = 0f
-                    // 头像层还展开着，下一次下拉仍可同步
-                    healthPullArmed = com.qingji.app.ui.screen.home
-                        .healthPullArmedAfterGesture(personaFraction.value)
-                    return available
-                }
-                if (personaFraction.value >= 0.99f) {
-                    // 这一次下拉只展开了头像，松手后才武装，下一次下拉才同步
-                    healthPullArmed = true
                     return available
                 }
                 if (personaFraction.value in 0.01f..0.99f) {
@@ -603,12 +579,10 @@ fun HomeScreen(
 
         AppearItem(index = 2) {
             com.qingji.app.ui.screen.home.HomeFoodTimeline(
-                date = state.date,
                 logs = state.logs,
                 recognitionTasks = state.recognitionTasks,
                 onOpenMealDetail = onOpenMealDetail,
-                onOpenRecognitionTask = onOpenRecognitionTask,
-                onAddToMeal = onAddToMeal
+                onOpenRecognitionTask = onOpenRecognitionTask
             )
         }
         Spacer(Modifier.height(10.dp))

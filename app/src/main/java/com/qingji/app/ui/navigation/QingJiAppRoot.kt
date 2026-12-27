@@ -715,9 +715,6 @@ fun QingJiAppRoot(
                             onOpenRecognitionTask = { taskId ->
                                 navController.navigate(QingJiRoutes.recognitionTask(taskId))
                             },
-                            onAddToMeal = { date, meal ->
-                                navController.navigate(QingJiRoutes.textAiContext(date, meal))
-                            },
                             onOpenFasting = { navController.navigate(QingJiRoutes.Fasting) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
                             onOpenTools = { navController.navigate(QingJiRoutes.Tools) },
