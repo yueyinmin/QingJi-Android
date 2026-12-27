@@ -158,6 +158,12 @@ android {
         // 包精简（2026-12-26 审计）：界面只有中英文，库里几十种语言的
         // 字符串资源不进包；系统语言非中英时回退英文/默认，不影响功能。
         resConfigs("zh", "en")
+        // APK 瘦身（2026-12-27 QJ-APK-SLIM-ARM64-V1）：只打 arm64-v8a。
+        // ONNX Runtime 的 armeabi-v7a 原生库压缩后约 6.4MB，32 位老机
+        // 已极少且装不了本包；GMS/ML Kit 依赖保留不动，保稳定。
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     signingConfigs {
@@ -223,11 +229,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
-        // ONNX Runtime 只留手机两 ABI，x86/x86_64 是模拟器用的，
-        // 不进正式包（包体积：运行时 arm64+armv7 约 +6~8MB 压缩后）
+        // ABI 只留 arm64-v8a（见 defaultConfig.ndk.abiFilters），
+        // x86/x86_64/armeabi-v7a 原生库一律不进正式包。
         jniLibs {
             excludes += "lib/x86/**"
             excludes += "lib/x86_64/**"
+            excludes += "lib/armeabi-v7a/**"
         }
     }
 }

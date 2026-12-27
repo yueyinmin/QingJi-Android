@@ -158,7 +158,7 @@ seated-row, squat, standing-quad-stretch, tricep-pushdown
 
 - **ONNX Runtime**（Microsoft，https://github.com/microsoft/onnxruntime）：
   MIT License。轻记以官方 Android AAR 形式打包推理运行时（只留
-  arm64-v8a / armeabi-v7a），用于本地运行 U2Netp 抠图模型。
+  arm64-v8a），用于本地运行 U2Netp 抠图模型。
 - **U2Netp 模型**（U²-Net，https://github.com/xuebinqin/U-2-Net）：
   Apache License 2.0。模型文件（约 4.6MB）不打包进 APK，用户在
   设置中确认后按需下载到本机私有目录，SHA-256 校验通过才启用，
