@@ -1,6 +1,8 @@
 package com.qingji.app.domain
 
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * AI 日限口径（纯逻辑，可单测）：
@@ -17,6 +19,17 @@ object AiDailyLimit {
     const val HTTP_TYPE = "ai_http"
 
     fun callDate(): LocalDate = AppClock.today()
+
+    // 真实 HTTP 计数只作进程内诊断/限额判定，不落 usage_stat：
+    // 失败/取消不计额度是既有口径，落库会让失败也占额度行。
+    private val httpCounts = ConcurrentHashMap<LocalDate, AtomicInteger>()
+
+    fun recordHttpAttempt(date: LocalDate = callDate()): Int =
+        httpCounts.getOrPut(date) { AtomicInteger(0) }.incrementAndGet()
+
+    fun httpCount(date: LocalDate = callDate()): Int = httpCounts[date]?.get() ?: 0
+
+    fun resetHttpForTest() = httpCounts.clear()
 
     fun effectiveCount(logicalCount: Int, httpCount: Int): Int =
         maxOf(logicalCount, httpCount)

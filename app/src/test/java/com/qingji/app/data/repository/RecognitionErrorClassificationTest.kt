@@ -3,6 +3,7 @@ package com.qingji.app.data.repository
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.qingji.app.domain.AiDailyLimit
 import com.qingji.app.ai.model.CapabilityState
 import com.qingji.app.ai.model.ModelCapabilities
 import com.qingji.app.ai.model.ModelCapabilityStore
@@ -51,7 +52,7 @@ class RecognitionErrorClassificationTest {
 
     @Before
     fun setUp() {
-        ModelGateway.resetSharedHealthForTest()
+        ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest()
         context = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries().build()

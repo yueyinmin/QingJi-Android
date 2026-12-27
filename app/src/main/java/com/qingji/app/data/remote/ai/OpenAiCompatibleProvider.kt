@@ -693,7 +693,8 @@ class OpenAiCompatibleProvider(
         // 降级重试只会再吃一个 400、白等一轮，必须直接归类报错。
         // 400/422 都降级（部分服务商对未知字段回 422）。
         if ((result.code == 400 || result.code == 422) && allowFallback &&
-            !isModelNotExist(result.body) && sentWithFormat
+            !isModelNotExist(result.body) && sentWithFormat &&
+            downgradeField(result.code, result.body, true, false, 0, false) == "response_format"
         ) {
             if (responseFormatKey != null) {
                 rememberResponseFormatUnsupported(responseFormatKey, result.body)
@@ -1171,11 +1172,18 @@ class OpenAiCompatibleProvider(
                 errorBody.contains("json_object")
             val mentionsUsage = errorBody.contains("stream_options") ||
                 errorBody.contains("include_usage")
+            val genericFieldError = listOf(
+                "unknown field", "unrecognized field", "unsupported field",
+                "unknown parameter", "unrecognized parameter", "unsupported parameter",
+                "invalid parameter", "未知字段", "不支持的参数"
+            ).any { errorBody.contains(it, ignoreCase = true) }
             return when {
                 includeFormat && mentionsFormat -> "response_format"
                 includeUsage && mentionsUsage -> "stream_options"
-                includeFormat -> "response_format"
-                includeUsage && attempt > 0 -> "stream_options"
+                // 没点名字段的 400 多半是业务错误（多图不支持/图片过大等），
+                // 降级重发只会吞掉错误分类、再吃一轮请求；仅通用字段错误才猜。
+                genericFieldError && includeFormat -> "response_format"
+                genericFieldError && includeUsage && attempt > 0 -> "stream_options"
                 else -> null
             }
         }

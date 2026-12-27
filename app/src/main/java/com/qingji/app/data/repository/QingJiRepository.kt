@@ -2261,17 +2261,13 @@ class QingJiRepository(
         val callDate = com.qingji.app.domain.AiDailyLimit.callDate()
         val logical = db.usageStatDao()
             .countByType(callDate, com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE) ?: 0
-        val http = db.usageStatDao()
-            .countByType(callDate, com.qingji.app.domain.AiDailyLimit.HTTP_TYPE) ?: 0
+        val http = com.qingji.app.domain.AiDailyLimit.httpCount(callDate)
         return com.qingji.app.domain.AiDailyLimit.effectiveCount(logical, http)
     }
 
     /** 真实 HTTP 请求计数：每次真正发出请求记一次（含重试/候选切换/降级重发）。 */
     suspend fun recordAiHttpAttempt() {
-        db.usageStatDao().increment(
-            com.qingji.app.domain.AiDailyLimit.callDate(),
-            com.qingji.app.domain.AiDailyLimit.HTTP_TYPE
-        )
+        com.qingji.app.domain.AiDailyLimit.recordHttpAttempt()
     }
 
     /** AI 管家/聊天入口复用同一配置闸门：未配置、关闭、超日限都在这里挡住。 */

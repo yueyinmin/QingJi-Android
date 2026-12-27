@@ -167,11 +167,11 @@ class OpenAiStreamFallbackTest {
                 attempt = 0, modelNotExist = false
             )
         )
-        // 没点名先丢 response_format，下一趟再丢 stream_options
+        // 通用字段错误先丢 response_format，下一趟再丢 stream_options
         assertEquals(
             "response_format",
             OpenAiCompatibleProvider.downgradeField(
-                422, "bad request",
+                422, "unknown field",
                 includeFormat = true, includeUsage = true,
                 attempt = 0, modelNotExist = false
             )
@@ -179,7 +179,7 @@ class OpenAiStreamFallbackTest {
         assertEquals(
             "stream_options",
             OpenAiCompatibleProvider.downgradeField(
-                400, "bad request",
+                400, "unknown parameter",
                 includeFormat = false, includeUsage = true,
                 attempt = 1, modelNotExist = false
             )

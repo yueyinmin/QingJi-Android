@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.qingji.app.domain.AiDailyLimit
 import com.qingji.app.ai.model.ModelCapabilityStore
 import com.qingji.app.ai.model.ModelGateway
 import com.qingji.app.data.local.AppDatabase
@@ -82,7 +83,7 @@ class RecognitionLifecycleExecutorTest {
 
     @Before
     fun setUp() {
-        ModelGateway.resetSharedHealthForTest()
+        ModelGateway.resetSharedHealthForTest(); AiDailyLimit.resetHttpForTest()
         context = ApplicationProvider.getApplicationContext()
         app = context as Application
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
