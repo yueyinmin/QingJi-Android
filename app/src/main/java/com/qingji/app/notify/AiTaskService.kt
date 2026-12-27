@@ -114,15 +114,37 @@ class AiTaskService : Service() {
          */
         fun acquire(context: Context, owner: String): Boolean {
             if (!owners.acquire(owner)) return true
+            // 后台拉 FGS 必被系统拒（ForegroundServiceStartNotAllowed）：
+            // 先看进程可见性，非前台直接跳过保活、单行日志不打堆栈，
+            // 识别本身照常跑（Worker 恢复保险还在）。
+            if (!isAppForeground(context)) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "AI前台服务", "应用在后台，跳过前台保活 owner=$owner", null
+                )
+                owners.release(owner)
+                return false
+            }
             val started = runCatching {
                 context.startForegroundService(Intent(context, AiTaskService::class.java))
             }.onFailure {
+                // 竞态下仍可能被拒：单行记录，不刷完整堆栈
                 com.qingji.app.util.AppErrorLog.record(
-                    "AI前台服务", "启动失败 owner=$owner，保活未生效", it
+                    "AI前台服务",
+                    "启动失败 owner=$owner，保活未生效：${it.javaClass.simpleName}",
+                    null
                 )
             }.isSuccess
             if (!started) owners.release(owner)
             return started
+        }
+
+        private fun isAppForeground(context: Context): Boolean {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+                ?: return true
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            return info.importance <=
+                android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
         }
 
         /** 释放保活；最后一个 owner 释放时才真正停服务。重复 release 无副作用。 */

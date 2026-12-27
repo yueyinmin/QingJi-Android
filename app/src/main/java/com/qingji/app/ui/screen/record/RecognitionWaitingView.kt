@@ -63,6 +63,7 @@ import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.ScreenBackground
 import java.io.File
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 等待页胶囊/按钮压在强模糊原图上，深浅主题都用固定浅色保证可读
@@ -133,9 +134,13 @@ fun RecognitionWaitingView(
     LaunchedEffect(task.id, imageFile?.absolutePath) {
         val source = imageFile ?: return@LaunchedEffect
         val tempDir = File(context.cacheDir, "recognition_waiting_stickers")
-        stickerFile = FoodStickerGenerator
-            .generate(context, source.absolutePath, outputDir = tempDir)
-            .getOrNull()?.file
+        // 贴纸只是等待页装饰：20 秒没好就放弃，不与识别抢资源拖死页面；
+        // 原图预览先行显示（见下方），没贴纸也不再只有一片模糊。
+        stickerFile = withTimeoutOrNull(20_000) {
+            FoodStickerGenerator
+                .generate(context, source.absolutePath, outputDir = tempDir)
+                .getOrNull()?.file
+        }
     }
     DisposableEffect(task.id) {
         onDispose {
@@ -187,7 +192,9 @@ fun RecognitionWaitingView(
         // 强模糊原图打底：放大一圈盖住模糊边缘的透明带。
         if (imageFile != null) {
             AsyncImage(
-                model = imageFile,
+                // 模糊底图只解小图：全尺寸解码 + 56dp blur 是冷启动内存大户
+                model = coil.request.ImageRequest.Builder(context)
+                    .data(imageFile).size(512).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -283,6 +290,25 @@ fun RecognitionWaitingView(
                                 )
                         )
                     }
+                } else if (imageFile != null) {
+                    // 贴纸没好（或抠图失败/超时）先显原图拍立得预览，
+                    // 不让用户对着一片模糊猜任务死没死。
+                    Box(
+                        modifier = Modifier
+                            .size(248.dp)
+                            .background(OverlayChipWhite, RoundedCornerShape(28.dp))
+                            .padding(14.dp)
+                    ) {
+                        AsyncImage(
+                            model = coil.request.ImageRequest.Builder(context)
+                                .data(imageFile).size(512).build(),
+                            contentDescription = s("识别依据的照片"),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(20.dp))
+                        )
+                    }
                 } else if (imageFile == null) {
                     // 文字/语音任务没有原图：原文当主角，不假装有照片。
                     Text(
@@ -334,7 +360,11 @@ fun RecognitionWaitingView(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = s("可以先去忙，好了通知你"),
+                text = if (elapsed >= 90) {
+                    s("识别比平时久，可以先离开，好了会通知你；一直没结果可取消后重试")
+                } else {
+                    s("可以先去忙，好了通知你")
+                },
                 fontSize = 14.sp,
                 color = Color.White,
                 textAlign = TextAlign.Center

@@ -110,6 +110,8 @@ object AppErrorLog {
             append("\n== 错误日志 ==\n")
             val errors = runCatching { logFile(context).readText(Charsets.UTF_8) }.getOrNull()
             append(if (errors.isNullOrBlank()) "（暂无错误记录）\n" else errors)
+            append("\n== 进程退出原因（系统记录，最近5条）==\n")
+            append(processExitReasonsText(context))
             append("\n== 崩溃日志 ==\n")
             val crashDir = File(context.filesDir, "crash")
             val crashes = crashDir.listFiles()
@@ -128,6 +130,31 @@ object AppErrorLog {
             }
         }
         return SecretRedactor.redact(raw, maxLength = 0)
+    }
+
+    /**
+     * 系统记录的进程退出原因（API 30+）：Native 崩溃/ANR/低内存杀进程
+     * 不走 Java 崩溃日志，只有这里能看到。脱敏在 buildExportText 统一做。
+     */
+    internal fun processExitReasonsText(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "（系统版本不支持）\n"
+        return runCatching {
+            val am = context.getSystemService(android.app.ActivityManager::class.java)
+                ?: return "（无 ActivityManager）\n"
+            val reasons = am.getHistoricalProcessExitReasons(context.packageName, 0, 5)
+            if (reasons.isEmpty()) return "（暂无）\n"
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            buildString {
+                reasons.forEach { r ->
+                    append(fmt.format(Date(r.timestamp)))
+                        .append(" reason=").append(r.reason)
+                        .append(" status=").append(r.status)
+                        .append(" importance=").append(r.importance)
+                        .append(" description=").append(r.description ?: "")
+                        .append('\n')
+                }
+            }
+        }.getOrElse { "（读取失败：${it.message}）\n" }
     }
 
     data class ExportResult(val file: File, val savedToDownloads: Boolean)

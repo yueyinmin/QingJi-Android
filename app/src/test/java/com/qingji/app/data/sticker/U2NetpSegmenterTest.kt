@@ -54,4 +54,12 @@ class U2NetpSegmenterTest {
         assertEquals(64, U2NetpModel.MODEL_SHA256.length)
         assertTrue(U2NetpModel.DOWNLOAD_URLS.size >= 2)
     }
+
+    @Test
+    fun `Native崩溃残留标记24小时熔断`() {
+        val now = 1_000_000_000_000L
+        assertTrue(U2NetpSegmenter.crashBreakerActive(now - 60_000, now))
+        assertFalse(U2NetpSegmenter.crashBreakerActive(now - 25L * 60 * 60 * 1000, now))
+        assertFalse(U2NetpSegmenter.crashBreakerActive(0, now))
+    }
 }

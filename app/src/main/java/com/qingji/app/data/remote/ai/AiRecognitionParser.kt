@@ -24,7 +24,7 @@ private fun hasNumber(obj: JSONObject, key: String): Boolean {
 object AiRecognitionParser {
 
     fun parse(content: String): AiRecognitionResult {
-        val obj = JSONObject(extractJsonBlock(content))
+        val obj = parseJsonObject(content)
         val needClarify = obj.optBoolean("need_clarify", false)
         val rawAdvice = obj.optString("advice", "")
 
@@ -246,14 +246,86 @@ object AiRecognitionParser {
         return NormalizedRegion.sanitize(c[0], c[1], c[2], c[3])?.encode() ?: ""
     }
 
-    private fun extractJsonBlock(text: String): String {
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        if (start < 0 || end <= start) {
-            throw AiException("PARSE:PARSE_FAILED:AI 返回的不是 JSON，无法自动拆条")
+    /**
+     * 容错解析：剥思考块/code fence/首尾说明文字，按括号配平取第一个
+     * 完整对象（旧版首{到末}会把说明文字里的括号一起吞进来解析失败），
+     * 修尾逗号，顶层数组包成 items。仍失败落脱敏结构特征日志再抛。
+     */
+    internal fun parseJsonObject(content: String): JSONObject {
+        val cleaned = content
+            .replace(Regex("(?s)<think>.*?</think>"), "")
+            .replace(Regex("(?s)<thinking>.*?</thinking>"), "")
+            .replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "")
+        val candidates = mutableListOf<String>()
+        // 顶层数组时 '[' 在 '{' 前，先试数组包 items，避免把首个菜品
+        // 对象当整包解析出空 items；对象顶层则先试对象。
+        val arrayFirst = cleaned.indexOf('[').let { it >= 0 && it < cleaned.indexOf('{').let { b -> if (b < 0) Int.MAX_VALUE else b } }
+        if (arrayFirst) {
+            balancedBlock(cleaned, '[', ']')?.let { candidates += "{\"items\":$it}" }
         }
-        return text.substring(start, end + 1)
+        balancedBlock(cleaned, '{', '}')?.let { candidates += it }
+        if (!arrayFirst) {
+            balancedBlock(cleaned, '[', ']')?.let { candidates += "{\"items\":$it}" }
+        }
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            for (variant in listOf(candidate, repairTrailingCommas(candidate))) {
+                try {
+                    return JSONObject(variant)
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+        }
+        com.qingji.app.util.AppErrorLog.record(
+            "识别解析",
+            "JSON 解析失败结构特征 " + structuralFeatures(content) +
+                " error=${lastError?.message?.take(80)}",
+            null
+        )
+        throw AiException("PARSE:PARSE_FAILED:AI 返回的不是合法 JSON，无法自动拆条")
     }
+
+    /** 脱敏结构特征：只记形状不记内容，够定位是截断/说明文字/数组顶层。 */
+    internal fun structuralFeatures(content: String): String {
+        val trimmed = content.trim()
+        return "len=${content.length} hasBrace=${content.contains('{')}" +
+            " hasBracket=${content.contains('[')}" +
+            " fence=${content.contains("```")}" +
+            " think=${content.contains("<think")}" +
+            " head=${trimmed.take(1)} tail=${trimmed.takeLast(1)}" +
+            " braces=${content.count { it == '{' }}/${content.count { it == '}' }}"
+    }
+
+    /** 从第一个 [open] 起按配平（跳过字符串内括号）取完整块。 */
+    private fun balancedBlock(text: String, open: Char, close: Char): String? {
+        val start = text.indexOf(open)
+        if (start < 0) return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in start until text.length) {
+            val c = text[i]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') inString = false
+                continue
+            }
+            when (c) {
+                '"' -> inString = true
+                open -> depth++
+                close -> {
+                    depth--
+                    if (depth == 0) return text.substring(start, i + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun repairTrailingCommas(json: String): String =
+        json.replace(Regex(",\\s*([}\\]])"), "$1")
 
     private fun mealTypeOf(obj: JSONObject): String =
         obj.optString("meal_type", "").takeIf { MealRules.isValid(it) } ?: MealRules.guess()

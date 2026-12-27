@@ -25,6 +25,7 @@ class AppErrorLogTest {
         assertTrue(text.contains("打不开这张图片"))
         assertFalse("日志不得含明文 Key", text.contains("sk-secret123456"))
         assertTrue(text.contains("version="))
+        assertTrue(text.contains("进程退出原因"))
     }
 
     @Test

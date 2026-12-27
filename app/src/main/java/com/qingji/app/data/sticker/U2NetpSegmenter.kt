@@ -154,6 +154,7 @@ object U2NetpModel {
     /** 删除模型释放空间；同时关掉已加载的推理会话。 */
     fun delete(context: Context): Boolean {
         U2NetpSegmenter.closeSession()
+        runCatching { File(modelFile(context).parentFile, "u2netp_inferring.marker").delete() }
         val file = modelFile(context)
         val deleted = !file.exists() || file.delete()
         if (deleted) {
@@ -193,17 +194,47 @@ object U2NetpSegmenter {
      */
     fun foregroundAlpha(context: Context, source: Bitmap): IntArray? {
         if (!U2NetpModel.isDownloaded(context)) return null
+        // Native 推理绝不能跑主线程：调用方漏切 IO 时直接降级，
+        // 不拿 UI 线程去赌 onnxruntime 的耗时/崩溃。
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            AppErrorLog.record("饮食贴纸", "U2Netp 在主线程被调用，已跳过转下一级降级", null)
+            return null
+        }
         return synchronized(lock) {
-            runCatching { inferLocked(context, source) }
-                .onFailure { e ->
-                    AppErrorLog.record(
-                        "饮食贴纸", "U2Netp 抠图失败，转下一级降级：${e.message}", e
-                    )
-                    closeSessionLocked()
-                }
-                .getOrNull()
+            // Native 崩溃熔断：推理前落标记、正常结束删标记。若进程在
+            // 推理中被 Native 崩溃/ANR 带走，标记会残留；下次进来先熔断
+            // 24 小时转 ML Kit/离线/拍立得，不反复撞同一崩溃点。
+            val marker = File(U2NetpModel.modelFile(context).parentFile, INFER_MARKER)
+            if (marker.exists() && crashBreakerActive(marker.lastModified(), System.currentTimeMillis())) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 上次推理未正常结束（疑似 Native 崩溃），熔断中转下一级降级",
+                    null
+                )
+                return@synchronized null
+            }
+            runCatching { marker.parentFile?.mkdirs(); marker.writeText("inferring") }
+            try {
+                runCatching { inferLocked(context, source) }
+                    .onFailure { e ->
+                        AppErrorLog.record(
+                            "饮食贴纸", "U2Netp 抠图失败，转下一级降级：${e.message}", e
+                        )
+                        closeSessionLocked()
+                    }
+                    .getOrNull()
+            } finally {
+                runCatching { marker.delete() }
+            }
         }
     }
+
+    private const val INFER_MARKER = "u2netp_inferring.marker"
+    private const val BREAKER_MS = 24L * 60 * 60 * 1000
+
+    /** 残留标记 24 小时内熔断；过期自动恢复（也防用户杀进程误熔断太久）。 */
+    internal fun crashBreakerActive(markerModifiedMs: Long, nowMs: Long): Boolean =
+        markerModifiedMs > 0 && nowMs - markerModifiedMs in 0 until BREAKER_MS
 
     private fun closeSessionLocked() {
         runCatching { session?.close() }

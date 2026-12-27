@@ -27,15 +27,30 @@ object BackupShare {
 
     /** 用系统分享面板把导出的文件发出去（微信、QQ、网盘、邮箱都能选）。 */
     fun send(context: Context, file: File) {
+        // 文件不在 file_paths 白名单目录时 getUriForFile 必抛
+        // IllegalArgumentException（小票导出曾因此点了没反应）：
+        // 先复制到已声明的 cache/backup_export 再分享，任何来源都能发。
+        val shareFile = runCatching {
+            FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file
+            )
+            file
+        }.getOrElse {
+            val dir = File(context.cacheDir, "backup_export").apply { mkdirs() }
+            File(dir, file.name).also { target ->
+                file.copyTo(target, overwrite = true)
+            }
+        }
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
-            file
+            shareFile
         )
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = when (file.extension) {
                 "csv" -> "text/csv"
                 "txt" -> "text/plain"
+                "png" -> "image/png"
                 else -> "application/json"
             }
             putExtra(Intent.EXTRA_STREAM, uri)

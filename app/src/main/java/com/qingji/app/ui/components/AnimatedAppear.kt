@@ -117,7 +117,11 @@ fun AnimatedNumber(
     val animated = remember { Animatable(value.toFloat()) }
     LaunchedEffect(value) {
         val delta = abs(value - animated.value).roundToInt()
-        if (delta > 0) {
+        // 冷启动运动同步后到会让剩余热量一次修正数百千卡：大跳变直接
+        // 落位，不滚动穿过一串假中间值（根因是同步数据后到，不是动画）。
+        if (delta > 300) {
+            animated.snapTo(value.toFloat())
+        } else if (delta > 0) {
             animated.animateTo(
                 targetValue = value.toFloat(),
                 animationSpec = tween(

@@ -339,4 +339,21 @@ class AiRecognitionQualityTest {
         assertEquals(1, result.items.size)
         assertFalse(result.needClarify)
     }
+
+    @Test
+    fun `解析容错剥fence思考块说明文字尾逗号与数组顶层`() {
+        val item = """{"name":"米饭","grams":200,"kcal":232,"protein_g":5,"carb_g":52,"fat_g":1,}"""
+        // fence + 首尾说明（含括号）+ 尾逗号
+        val fenced = "好的，结果如下（共1项）：\n```json\n{\"items\":[$item],}\n```\n以上。"
+        assertEquals(1, AiRecognitionParser.parse(fenced).items.size)
+        // 思考块里有括号不能吞
+        val think = "<think>看看 {不是json}</think>{\"items\":[$item]}"
+        assertEquals(1, AiRecognitionParser.parse(think).items.size)
+        // 顶层数组包 items
+        assertEquals(1, AiRecognitionParser.parse("[$item]").items.size)
+        // 结构特征只记形状
+        val features = AiRecognitionParser.structuralFeatures(fenced)
+        assertTrue(features.contains("fence=true"))
+        assertTrue(features.contains("hasBrace=true"))
+    }
 }
