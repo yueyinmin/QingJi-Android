@@ -162,6 +162,18 @@ class HealthConnectHistoryImporter internal constructor(
         if (grantedTypes.isEmpty()) {
             return@withContext Result(errors = listOf(HealthSyncError.PermissionDenied))
         }
+        // 读取前预检：调用方传的 granted 可能是旧快照，权限已撤时逐类型
+        // readRecords 会抛 SecurityException 刷堆栈。生产路径现查
+        // getGrantedPermissions 取交集，未授权类型静默跳过；查询失败
+        // （null）不按全撤权处理，保留原集合靠下方 SecurityException 兜底。
+        val effectiveTypes = if (clientProviderOverride == null) {
+            val nowGranted = HealthConnectPermissionManager(manager)
+                .grantedPermissionKeysOrNull()
+            if (nowGranted == null) grantedTypes else grantedTypes intersect nowGranted
+        } else grantedTypes
+        if (effectiveTypes.isEmpty()) {
+            return@withContext Result(errors = listOf(HealthSyncError.PermissionDenied))
+        }
 
         val today = LocalDate.now(zone)
         val targetFrom = today.minusDays((days - 1).toLong())
@@ -177,7 +189,7 @@ class HealthConnectHistoryImporter internal constructor(
         fun addChunk(chunk: Chunk, type: String) {
             typesByChunk.getOrPut(chunk) { linkedSetOf() } += type
         }
-        for (type in grantedTypes) {
+        for (type in effectiveTypes) {
             if (forceFullWindow) {
                 planChunks(targetFrom, today).forEach { addChunk(it, type) }
             } else {
@@ -206,6 +218,16 @@ class HealthConnectHistoryImporter internal constructor(
                     chunkInserted += stats.inserted
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (e: SecurityException) {
+                    // 未授权/后台读被拒不是故障：单行记录不带堆栈，
+                    // 不逐块刷屏（2026-12-26~27 累计 20+ 条完整堆栈）。
+                    failedTypes += type
+                    com.qingji.app.util.AppErrorLog.record(
+                        "健康同步/回填", "$type 未授权跳过（${chunk.from}~${chunk.to}）", null
+                    )
+                    if (HealthSyncError.PermissionDenied !in errors) {
+                        errors += HealthSyncError.PermissionDenied
+                    }
                 } catch (e: Throwable) {
                     failedTypes += type
                     com.qingji.app.util.AppErrorLog.record("健康同步/回填", "$type ${chunk.from}~${chunk.to} 读取失败", e)

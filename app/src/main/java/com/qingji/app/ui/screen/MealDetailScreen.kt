@@ -721,7 +721,7 @@ private fun MealStickerHero(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = selected.kcal.toInt().toString(),
+                    text = kotlin.math.round(selected.kcal).toInt().toString(),
                     fontSize = 34.sp, lineHeight = 34.sp,
                     fontWeight = FontWeight.Bold, color = QingJiGreenDark
                 )
@@ -1017,7 +1017,7 @@ private fun MealSummaryCard(
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                text = "${logs.sumOf { it.kcal }.toInt()}",
+                text = "${kotlin.math.round(logs.sumOf { it.kcal }).toInt()}",
                 fontSize = TextSizes.HugeNumber,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -1123,7 +1123,7 @@ private fun FoodLogRow(
         Spacer(Modifier.size(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = (log.kcal.toInt()).toString() + s(" 千卡"),
+                text = kotlin.math.round(log.kcal).toInt().toString() + s(" 千卡"),
                 fontSize = 13.sp,
                 color = TextPrimary
             )

@@ -54,19 +54,31 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
         val end = date.plusDays(1).atStartOfDay(zone).toInstant()
         val filter = TimeRangeFilter.between(start, end)
 
-        val steps = readAll(client, StepsRecord::class, filter)
-        val distances = readAll(client, DistanceRecord::class, filter)
-        val active = readAll(client, ActiveCaloriesBurnedRecord::class, filter)
-        val exercises = readAll(client, ExerciseSessionRecord::class, filter)
+        // 读取前预检：未授权类型不发起 readRecords（会抛 SecurityException
+        // 刷堆栈），按无数据处理；权限查询失败时保留原行为靠异常上抛。
+        val granted = HealthConnectPermissionManager(manager).grantedPermissionKeysOrNull()
+        fun allowed(type: String) = granted == null || type in granted
+        val steps = if (allowed(HealthConnectDataTypes.STEPS))
+            readAll(client, StepsRecord::class, filter) else emptyList()
+        val distances = if (allowed(HealthConnectDataTypes.DISTANCE))
+            readAll(client, DistanceRecord::class, filter) else emptyList()
+        val active = if (allowed(HealthConnectDataTypes.ACTIVE_CALORIES))
+            readAll(client, ActiveCaloriesBurnedRecord::class, filter) else emptyList()
+        val exercises = if (allowed(HealthConnectDataTypes.EXERCISE))
+            readAll(client, ExerciseSessionRecord::class, filter) else emptyList()
         // 睡眠跨午夜：昨晚入睡的会话 startTime 在前一天，按 startTime 落窗会被
         // 当天窗口漏掉。睡眠单独把窗口向前扩一天，再按起床日过滤（见下方）。
         val sleepFilter = TimeRangeFilter.between(
             date.minusDays(1).atStartOfDay(zone).toInstant(), end
         )
-        val sleeps = readAll(client, SleepSessionRecord::class, sleepFilter)
-        val nutrition = readAll(client, NutritionRecord::class, filter)
-        val hydration = readAll(client, HydrationRecord::class, filter)
-        val weights = readAll(client, WeightRecord::class, filter)
+        val sleeps = if (allowed(HealthConnectDataTypes.SLEEP))
+            readAll(client, SleepSessionRecord::class, sleepFilter) else emptyList()
+        val nutrition = if (allowed(HealthConnectDataTypes.NUTRITION))
+            readAll(client, NutritionRecord::class, filter) else emptyList()
+        val hydration = if (allowed(HealthConnectDataTypes.HYDRATION))
+            readAll(client, HydrationRecord::class, filter) else emptyList()
+        val weights = if (allowed(HealthConnectDataTypes.WEIGHT))
+            readAll(client, WeightRecord::class, filter) else emptyList()
 
         val sources = buildSet {
             listOf(steps, distances, active, exercises, sleeps, nutrition, hydration, weights)

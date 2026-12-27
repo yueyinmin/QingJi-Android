@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -124,39 +123,17 @@ fun HomeFoodTimeline(
         }
         groups.forEachIndexed { index, group ->
             val log = group.representative
-            Row(
+            // 不用 IntrinsicSize.Min 撑时间轴竖线：子级含 SubcomposeLayout
+            // 时内在测量会崩（2026-12-26）。竖线改 Box 叠层 match 行高。
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
                     .clip(RoundedCornerShape(14.dp))
                     .clickable { onOpenMealDetail(log.date, log.mealType, log.id) }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.Top
+                    .padding(vertical = 6.dp)
             ) {
-                // 左侧时间轴：圆点 + 竖线（最后一行线收短）
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .width(22.dp)
-                        .fillMaxHeight()
-                ) {
-                    Spacer(Modifier.height(5.dp))
-                    Box(
-                        Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(QingJiGreen)
-                    )
-                    if (index < groups.lastIndex) {
-                        Box(
-                            Modifier
-                                .width(1.5.dp)
-                                .weight(1f)
-                                .background(DividerColor)
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
+              Row(verticalAlignment = Alignment.Top) {
+                Spacer(Modifier.width(30.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = HOME_TIME_FMT.format(
@@ -198,6 +175,31 @@ fun HomeFoodTimeline(
                         color = QingJiGreen,
                         modifier = Modifier.padding(top = 1.dp)
                     )
+                }
+              }
+                // 左侧时间轴叠层：圆点 + 竖线（最后一行线收短），高度随行高
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .width(22.dp)
+                        .fillMaxHeight()
+                ) {
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(QingJiGreen)
+                    )
+                    if (index < groups.lastIndex) {
+                        Box(
+                            Modifier
+                                .width(1.5.dp)
+                                .weight(1f)
+                                .background(DividerColor)
+                        )
+                    }
                 }
             }
             if (index < groups.lastIndex) Spacer(Modifier.height(8.dp))

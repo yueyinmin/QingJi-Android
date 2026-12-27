@@ -148,6 +148,13 @@ object NutritionMatch {
         // 390千卡，被干腐竹 459千卡/100g 以包含分84覆盖成883千卡。
         // 高吸水食材泡发后密度差数倍，熟态查询不许命中未标注熟态的干品条目。
         if (dryStateMismatch(a, b)) return min(base, 60)
+        // 主食形态不一致：2026-12-27「牛肉炊饭」300g 被纯「牛肉(瘦,生)」
+        // 覆盖，碳水65g→3.6g、蛋白15g→60.6g；「冰淇淋厚吐司」被「冰淇淋」
+        // 覆盖同理。含主食的整餐不许被纯肉/纯配料条目整份覆盖，反之亦然。
+        if (stapleMismatch(a, b)) return min(base, 60)
+        // 复合菜反向覆盖：纯单品「炒鸡蛋」被「包菜炒鸡蛋」覆盖，
+        // 多出的主料改变整份密度；做法前缀（清炒/水煮）不算主料。
+        if (compositeIngredientMismatch(a, b)) return min(base, 60)
         if (a.isEmpty() || !b.contains(a) || a == b) return base
         val extra = b.replaceFirst(a, "")
         val cookingPrefixes = listOf(
@@ -203,6 +210,41 @@ object NutritionMatch {
         return queryCooked && !candidateCooked
     }
 
+    private val STAPLE_TOKENS = listOf(
+        "饭", "面", "粉", "吐司", "面包", "粥", "饺", "包子", "肉包", "饼",
+        "米线", "河粉", "年糕", "馒头", "花卷", "油条", "燕麦", "糙米", "糯米"
+    )
+
+    /** 一方含主食形态、另一方没有（包菜的「包」不是包子，先剔除）。 */
+    fun stapleMismatch(queryName: String, candidateName: String): Boolean {
+        fun hasStaple(name: String): Boolean {
+            val cleaned = coreName(name).replace("包菜", "").replace("包心菜", "")
+            return STAPLE_TOKENS.any { cleaned.contains(it) }
+        }
+        return hasStaple(queryName) != hasStaple(candidateName)
+    }
+
+    private val EXTRA_INGREDIENT_TOKENS = listOf(
+        "包菜", "白菜", "青菜", "菠菜", "芹菜", "韭菜", "豆芽", "青椒", "土豆",
+        "番茄", "西红柿", "蘑菇", "香菇", "木耳", "冬瓜", "南瓜", "茄子",
+        "黄瓜", "胡萝卜", "洋葱", "菜花", "西兰花", "生菜", "油麦菜"
+    )
+
+    /**
+     * 长名包含短名、且多出部分带另一主料（蛋白或蔬菜）：是两道不同的菜，
+     * 不许整份覆盖。只多做法词（清炒上海青 vs 上海青）不拦。
+     */
+    fun compositeIngredientMismatch(queryName: String, candidateName: String): Boolean {
+        val a = coreName(queryName); val b = coreName(candidateName)
+        if (a == b || a.isEmpty() || b.isEmpty()) return false
+        val (short, long) = if (a.length <= b.length) a to b else b to a
+        if (!long.contains(short)) return false
+        val extra = long.replaceFirst(short, "")
+        return (PROTEIN_TOKENS + EXTRA_INGREDIENT_TOKENS).any {
+            extra.contains(it) && !short.contains(it)
+        }
+    }
+
     /**
      * 库覆盖偏差熔断：命中条目折算的 kcal/蛋白与模型原值偏差 >1.8x
      * 或 <0.45x 时，多半是干/生/整份密度错配（如炒腐竹被干腐竹覆盖
@@ -215,7 +257,8 @@ object NutritionMatch {
         grams: Double,
         modelKcal: Double,
         modelProtein: Double,
-        hitPer100g: Per100g
+        hitPer100g: Per100g,
+        modelCarb: Double = 0.0
     ): Boolean {
         if (grams <= 0) return false
         val exactSameState = coreName(queryName) == coreName(hitName) &&
@@ -226,9 +269,19 @@ object NutritionMatch {
             val ratio = catalog / model
             return ratio > 1.8 || ratio < 0.45
         }
+        // 宏量极端跳变熔断：总热量偏差可能不超线（牛肉炊饭 0.71x），
+        // 但碳水暴跌94%/蛋白暴涨4x 说明形态错配。模型宏量太小时不判，
+        // 避免小份量噪声误熔断；阈值比热量宽，只拦极端跳变。
+        fun macroTooLarge(catalog: Double, model: Double): Boolean {
+            if (model < 8.0 || catalog < 0) return false
+            val ratio = catalog / model
+            return ratio > 2.5 || ratio < 0.35
+        }
         val catalog = compute(hitPer100g, grams)
         return ratioTooLarge(catalog.kcal, modelKcal) ||
-            ratioTooLarge(catalog.protein, modelProtein)
+            ratioTooLarge(catalog.protein, modelProtein) ||
+            macroTooLarge(catalog.protein, modelProtein) ||
+            macroTooLarge(catalog.carb, modelCarb)
     }
 
     /**

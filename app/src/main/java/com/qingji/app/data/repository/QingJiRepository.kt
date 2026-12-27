@@ -2417,7 +2417,7 @@ class QingJiRepository(
             // 库覆盖偏差熔断：折算值与模型原值差 >1.8x/<0.45x 多半是
             // 干态/生重密度错配（炒腐竹被干腐竹覆盖翻2.26倍），保留估算。
             val deviationFuse = hit != null && NutritionMatch.catalogDeviationTooLarge(
-                item.name, hit.dbName, grams, item.kcal, item.proteinG, hit.per100g
+                item.name, hit.dbName, grams, item.kcal, item.proteinG, hit.per100g, item.carbG
             )
             if (hit != null && deviationFuse) {
                 hitDescs += "命中「${hit.dbName}」但偏差熔断保留模型估算" +

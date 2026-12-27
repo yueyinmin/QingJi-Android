@@ -9,7 +9,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -118,7 +117,6 @@ internal fun DailyHealthSummaryCard(
         // Row 取最高格高度、格子 fillMaxHeight 填满，四格同高。
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.height(IntrinsicSize.Min)
         ) {
             SummaryTile(
                 icon = Icons.Outlined.Restaurant, tone = IconTones.Orange,
@@ -143,7 +141,6 @@ internal fun DailyHealthSummaryCard(
         Spacer(Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.height(IntrinsicSize.Min)
         ) {
             SummaryTile(
                 icon = Icons.Outlined.FitnessCenter, tone = IconTones.Blue,

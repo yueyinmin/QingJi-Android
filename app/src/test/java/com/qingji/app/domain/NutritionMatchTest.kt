@@ -254,4 +254,42 @@ class NutritionMatchTest {
             )
         )
     }
+
+    @Test
+    fun 主食整餐不被纯肉纯配料覆盖() {
+        // 2026-12-27 realme 日志：牛肉炊饭被牛肉(瘦,生)覆盖碳水暴跌
+        assertNull(NutritionMatch.pick("牛肉炊饭",
+            listOf("牛肉（瘦，生）" to Per100g(106.0, 20.2, 1.2, 2.3))))
+        assertNull(NutritionMatch.pick("冰淇淋厚吐司",
+            listOf("冰淇淋" to Per100g(207.0, 3.5, 24.0, 11.0))))
+        assertTrue(NutritionMatch.stapleMismatch("牛肉炊饭", "牛肉（瘦，生）"))
+        // 主食条目照常命中；包菜的包不算主食
+        val rice = Per100g(150.0, 5.0, 21.7, 4.3)
+        assertEquals(150.0, NutritionMatch.pick("牛肉炊饭",
+            listOf("牛肉炊饭" to rice))!!.per100g.kcal, 0.01)
+        assertFalse(NutritionMatch.stapleMismatch("包菜炒鸡蛋", "炒鸡蛋"))
+    }
+
+    @Test
+    fun 纯单品不被复合菜反向覆盖() {
+        assertNull(NutritionMatch.pick("炒鸡蛋",
+            listOf("包菜炒鸡蛋" to Per100g(115.0, 6.0, 4.0, 8.0))))
+        assertTrue(NutritionMatch.compositeIngredientMismatch("炒鸡蛋", "包菜炒鸡蛋"))
+        // 做法前缀不误伤
+        val veg = Per100g(58.0, 2.2, 5.0, 3.5)
+        assertEquals(58.0, NutritionMatch.pick("上海青",
+            listOf("清炒上海青" to veg))!!.per100g.kcal, 0.01)
+    }
+
+    @Test
+    fun 宏量极端跳变熔断() {
+        // 牛肉炊饭：热量 318/450=0.71x 不超旧线，碳水 3.6/65、蛋白 60.6/15 必熔断
+        assertTrue(NutritionMatch.catalogDeviationTooLarge(
+            "牛肉炊饭", "牛肉（瘦，生）", 300.0, 450.0, 15.0,
+            Per100g(106.0, 20.2, 1.2, 2.3), modelCarb = 65.0))
+        // 宏量接近不熔断
+        assertFalse(NutritionMatch.catalogDeviationTooLarge(
+            "牛肉饭", "牛肉盖饭", 300.0, 450.0, 15.0,
+            Per100g(150.0, 5.0, 21.7, 4.3), modelCarb = 65.0))
+    }
 }

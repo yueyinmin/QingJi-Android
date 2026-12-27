@@ -55,4 +55,19 @@ class UnicodeIconAuditTest {
         assertTrue(src.contains("HOME_TIME_FMT"))
         assertFalse(src.contains("DateTimeFormatter.ofPattern(\"HH:mm\").format"))
     }
+
+    @Test
+    fun `界面不再用IntrinsicSize内在测量`() {
+        // 2026-12-26 连崩3次：IntrinsicSize 行内出现 SubcomposeLayout
+        // (BoxWithConstraints) 内在测量抛 IllegalStateException。
+        // 等高改固定高/叠层/最小高，全仓禁用回退。
+        val root = File("src/main/java/com/qingji/app/ui")
+        root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
+            val src = file.readText()
+            assertFalse(
+                "${file.name} 仍用 IntrinsicSize",
+                Regex("""height\(IntrinsicSize|width\(IntrinsicSize""").containsMatchIn(src)
+            )
+        }
+    }
 }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -394,10 +393,15 @@ internal fun TodaySummaryCard(
     if (showWater) {
     Spacer(Modifier.height(10.dp))
 
+    // 不用 IntrinsicSize：子级一旦出现 SubcomposeLayout（BoxWithConstraints/
+    // Lazy/AnimatedContent）内在测量直接抛 IllegalStateException 打开闪退
+    // （2026-12-26 真机连崩3次）。两卡内容高固定，按字号缩放定高保等高。
+    val nutrientRowHeight = (148f * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        .coerceIn(1f, 1.4f)).dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Max),
+            .height(nutrientRowHeight),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(modifier = Modifier.weight(1.55f).fillMaxHeight()) {
@@ -587,7 +591,7 @@ internal fun NutrientColumn(
     }
     // 标签与目标必须全显不省略：按列宽自适应字号（英文 Protein 更长同理），
     // 色点缩小让宽，softWrap=false 禁省略号。
-    // 禁用 BoxWithConstraints：本列在 height(IntrinsicSize.Max) 的行内，
+    // 禁用 BoxWithConstraints：本列在固定高行内，
     // BoxWithConstraints 是 SubcomposeLayout，内在测量直接抛
     // IllegalStateException 打开即闪退（2026-12-26 崩溃日志实证）。
     // 改按屏幕宽估算列宽定字号，不做子组合测量。

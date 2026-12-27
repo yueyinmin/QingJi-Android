@@ -481,6 +481,10 @@ object WidgetSnapshotRepo {
 
     // ---------- 阶段 C：今日剩余独立投影 ----------
 
+    private data class Quintuple<A, B, C, D, E>(
+        val first: A, val second: B, val third: C, val fourth: D, val fifth: E
+    )
+
     /** 只查今日剩余所需数据：档案 / 当日饮食 / 当日运动消耗 / 设置。 */
     suspend fun loadTodayRemaining(
         context: Context,
@@ -489,14 +493,31 @@ object WidgetSnapshotRepo {
         restoreZone(context)
         val today = com.qingji.app.domain.AppClock.today()
         val repo = QingJiRepository(context, dbOverride = dbOverride)
-        val settings = WidgetSettingsCache.get(context)
-        val profile = query("today.profile") { repo.observeProfile().first() }
-        val summary = query("today.summary") { repo.observeDailySummary(today).first() }
-        val exercise = query("today.exercise") {
-            HealthRepository(context, dbOverride = dbOverride)
-                .observeDailyExerciseCalories(today).first()
+        // overview 超时根因：无当日快照时现查，设置(DataStore)+4 项 Room
+        // 查询此前串行 await，冷进程逐项排队易破 4000ms。改并发发起，
+        // 总时长≈最慢一项（与 loadFresh 同口径）。
+        val (settings, profile, summary, exercise, water) = coroutineScope {
+            val s = async(Dispatchers.IO) { WidgetSettingsCache.get(context) }
+            val p = async(Dispatchers.IO) { query("today.profile") { repo.observeProfile().first() } }
+            val d = async(Dispatchers.IO) { query("today.summary") { repo.observeDailySummary(today).first() } }
+            val e = async(Dispatchers.IO) {
+                query("today.exercise") {
+                    HealthRepository(context, dbOverride = dbOverride)
+                        .observeDailyExerciseCalories(today).first()
+                }
+            }
+            val w = async(Dispatchers.IO) { query("today.water") { repo.observeWaterMl(today).first() } }
+            listOf<Any>(s.await(), p.await(), d.await(), e.await(), w.await())
+        }.let {
+            @Suppress("UNCHECKED_CAST")
+            Quintuple(
+                it[0] as com.qingji.app.data.prefs.QingJiSettings,
+                it[1] as Outcome<com.qingji.app.data.local.entity.UserProfile>,
+                it[2] as Outcome<com.qingji.app.data.local.dao.DailySummary>,
+                it[3] as Outcome<Double>,
+                it[4] as Outcome<Int>
+            )
         }
-        val water = query("today.water") { repo.observeWaterMl(today).first() }
         val goalRaw = profile.value?.dailyKcalGoal ?: 0
         val goalConfigured = goalRaw > 0
         val goal = if (goalConfigured) goalRaw else 0

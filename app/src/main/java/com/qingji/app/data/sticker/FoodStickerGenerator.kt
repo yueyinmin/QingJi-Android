@@ -504,7 +504,7 @@ object FoodStickerGenerator {
         if (offline != null) return offline
         AppErrorLog.record(
             "饮食贴纸",
-            "U2Netp/ML Kit 与离线抠图都判不出主体，本次降级拍立得" +
+            "U2Netp/ML Kit 与离线抠图都判不出主体，本次降级" +
                 if (regionCropFallback) {
                     "区域拍立得卡（只含这道菜的 bbox 区域）"
                 } else {

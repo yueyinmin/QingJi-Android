@@ -149,7 +149,14 @@ class HealthConnectChangesSyncer internal constructor(
             val synced = mutableSetOf<String>()
             val expiredTypes = mutableSetOf<String>()
 
-            for (type in grantedTypes) {
+            // 读取前预检（生产路径）：现查已授权取交集，未授权类型
+            // 静默跳过，不逐类型抛 SecurityException 刷堆栈。
+            val effectiveTypes = if (clientProviderOverride == null) {
+                val nowGranted = HealthConnectPermissionManager(manager)
+                    .grantedPermissionKeysOrNull()
+                if (nowGranted == null) grantedTypes else grantedTypes intersect nowGranted
+            } else grantedTypes
+            for (type in effectiveTypes) {
                 val recordClass = HealthConnectDataTypes.recordClassFor(type) ?: continue
                 try {
                     val outcome = syncOneType(client, type, recordClass, drainPendingExpired)

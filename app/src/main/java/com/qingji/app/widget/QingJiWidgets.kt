@@ -150,10 +150,12 @@ internal suspend fun <T> widgetLoadWithTimeout(
     }
     if (result == null) {
         deferred.cancel()
+        // 超时是已兜底的降级不是崩溃：只记单行不带堆栈，避免刷屏
+        // （2026-12-21~27 overview 累计 9 次带栈超时日志）。
         com.qingji.app.util.AppErrorLog.record(
             "WidgetLoad",
             "小组件加载超时已兜底空态: $label (${timeoutMs}ms)",
-            IllegalStateException("widget load timeout: $label")
+            null
         )
     }
     return result
