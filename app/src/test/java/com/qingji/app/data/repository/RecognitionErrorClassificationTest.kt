@@ -443,7 +443,7 @@ class RecognitionErrorClassificationTest {
     @Test
     fun `单日额度已满明确失败不发请求不重复计数`() = runBlocking {
         saveConfigs(config(1, serverA).copy(dailyLimit = 1))
-        db.usageStatDao().increment(date, "ai")
+        db.usageStatDao().increment(AiDailyLimit.callDate(), "ai")
         serverA.enqueue(MockResponse().setBody(okBody()))
 
         val result = repo().recognizeText("米饭", date)
