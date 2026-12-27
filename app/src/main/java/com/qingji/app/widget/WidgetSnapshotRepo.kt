@@ -706,7 +706,7 @@ object WidgetSnapshotRepo {
         val edit = prefs.edit()
         if (targets.contains(WidgetTarget.OVERVIEW)) edit.remove(KEY_TODAY)
         if (targets.contains(WidgetTarget.BODY_DATA)) edit.remove(KEY_BODY)
-        if (targets.contains(WidgetTarget.OVERVIEW) || targets.contains(WidgetTarget.BODY_DATA)) edit.apply()
+        if (targets.contains(WidgetTarget.OVERVIEW) || targets.contains(WidgetTarget.BODY_DATA)) edit.commit()
     }
 
     private suspend fun saveBody(context: Context, d: BodyDataWidgetData) {
