@@ -76,6 +76,11 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
             PersonalBestCalculator.compute(sessions, items)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** v1.5.8 训练评估 / 渐进建议要读的全部力量明细（只读）。 */
+    val allWorkoutExercises: StateFlow<List<com.qingji.app.data.local.entity.WorkoutExercise>> =
+        repo.observeAllWorkoutExercises()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
     fun consumeMessage() { _message.value = null }
@@ -221,6 +226,37 @@ class TrainingPlanViewModel(app: Application) : AndroidViewModel(app) {
             repo.deletePlan(uuid)
             say(sNow("已删除该计划"))
         }
+    }
+
+    /**
+     * v1.5.8 渐进超负荷：保存策略选择（suggestion=null，只改策略不动目标），
+     * 或用户点确认后把建议写进计划目标。失败进可导出日志并如实提示，不静默。
+     */
+    fun applyProgression(
+        planUuid: String,
+        exerciseIds: List<Long>,
+        strategy: com.qingji.app.domain.ProgressionStrategy,
+        suggestion: com.qingji.app.domain.ProgressionSuggestion?
+    ) {
+        viewModelScope.launch {
+            runCatching { repo.applyProgression(planUuid, exerciseIds, strategy, suggestion) }
+                .onSuccess {
+                    say(
+                        if (suggestion != null) sNow("已按建议更新下次目标")
+                        else sNow("渐进策略已保存")
+                    )
+                }
+                .logFailure("训练渐进超负荷")
+                .onFailure { say(sNow("保存失败，计划可能刚被改过，请刷新后重试")) }
+        }
+    }
+
+    /** v1.5.8 计划落后提醒已关闭到哪天（ISO 日期，空 = 没关过）。 */
+    fun planLagDismissedDate(): String = repo.draftStore.planLagDismissedDate()
+
+    fun dismissPlanLag(isoDate: String) {
+        runCatching { repo.draftStore.setPlanLagDismissedDate(isoDate) }
+            .logFailure("计划落后提醒")
     }
 
     fun toggleFavorite(uuid: String, favorite: Boolean) {

@@ -106,6 +106,9 @@ fun TrainingPlanScreen(
     val message by vm.message.collectAsState()
     // v1.4 健康体系：最近训练列表，供「从历史训练生成计划」选择
     val recentSessions by vm.sessions.collectAsState()
+    // v1.5.8 渐进建议要读全部力量明细
+    val allWorkoutExercises by vm.allWorkoutExercises.collectAsState()
+    var lagDismissed by remember { mutableStateOf(vm.planLagDismissedDate()) }
 
     var pendingTemplate by remember { mutableStateOf<String?>(null) }
     var showCustom by remember { mutableStateOf(false) }
@@ -199,6 +202,45 @@ fun TrainingPlanScreen(
                 }
             }
             Spacer(Modifier.height(12.dp))
+
+            // ---------- v1.5.8 计划落后提醒 + 渐进超负荷 ----------
+            if (active != null) {
+                val lag = remember(days, recentSessions, active) {
+                    runCatching {
+                        com.qingji.app.domain.TrainingProgression.planLag(
+                            days = days.map {
+                                com.qingji.app.domain.TrainingProgression.PlanDayInfo(
+                                    it.weekday, it.isRest, it.title
+                                )
+                            },
+                            sessionDates = recentSessions.map { it.date }.toSet(),
+                            today = com.qingji.app.domain.AppClock.today(),
+                            planCreatedDate = planCreatedDate(active!!)
+                        )
+                    }.onFailure {
+                        com.qingji.app.util.AppErrorLog.record("计划落后提醒", it.message, it)
+                    }.getOrNull()
+                }
+                if (lag != null && lag.lastMissedDate != null &&
+                    lag.lastMissedDate.toString() > lagDismissed
+                ) {
+                    PlanLagBanner(lag) {
+                        vm.dismissPlanLag(lag.lastMissedDate.toString())
+                        lagDismissed = lag.lastMissedDate.toString()
+                    }
+                }
+                ProgressionCard(
+                    plan = active!!,
+                    days = days,
+                    planExercises = planExercises,
+                    sessions = recentSessions,
+                    workoutExercises = allWorkoutExercises,
+                    library = library,
+                    onApply = { planUuid, ids, strategy, suggestion ->
+                        vm.applyProgression(planUuid, ids, strategy, suggestion)
+                    }
+                )
+            }
 
             // ---------- 7 类模板 ----------
             Text(s("计划模板"), fontSize = TextSizes.CardTitle,
@@ -741,6 +783,9 @@ fun PersonalBestScreen(
     modifier: Modifier = Modifier
 ) {
     val bests by vm.personalBests.collectAsState()
+    val pbSessions by vm.sessions.collectAsState()
+    val pbWorkoutExercises by vm.allWorkoutExercises.collectAsState()
+    val pbLibrary by vm.exercises.collectAsState()
     Column(modifier = modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(title = s("个人最佳"), onBack = onBack)
         Column(
@@ -753,6 +798,12 @@ fun PersonalBestScreen(
             Text(s("按历史记录自动汇总，改动作名不影响已保存的成绩。"),
                 fontSize = TextSizes.Caption, color = TextSecondary)
             Spacer(Modifier.height(10.dp))
+            // v1.5.8 训练评估：肌群周组数三态 / 推拉平衡 / 近 7 天新 PR
+            TrainingEvaluationCard(
+                sessions = pbSessions,
+                workoutExercises = pbWorkoutExercises,
+                library = pbLibrary
+            )
             if (bests.isEmpty()) {
                 SectionCard {
                     Text(s("还没有训练记录。先去记一次训练，这里就会自动出现最好成绩。"),

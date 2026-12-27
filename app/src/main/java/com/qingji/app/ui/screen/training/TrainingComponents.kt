@@ -58,6 +58,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -528,8 +530,14 @@ fun SetEditorCard(
     onRemoveExercise: () -> Unit,
     /** v1.4 健康体系：勾选 / 取消「完成此组」，勾选后自动开始组间休息 */
     onToggleComplete: (Int) -> Unit = {},
+    /** v1.5.8 上次同组对比：上一次这个动作的组（空 = 无上次，不显示箭头） */
+    previousSets: List<WorkoutSet> = emptyList(),
     modifier: Modifier = Modifier
 ) {
+    // v1.5.8 勾选推进：每组重量框一个焦点请求器，勾完自动聚焦下一组未完成
+    val setFocusRequesters = remember(sets.size) { List(sets.size) { FocusRequester() } }
+    val currentSetIndex = sets.indexOfFirst { !it.completed }
+    var showWarmup by remember { mutableStateOf(false) }
     SectionCard(
         modifier = modifier,
         contentPadding = Dimens.CardPaddingCompact
@@ -572,7 +580,16 @@ fun SetEditorCard(
         }
         Spacer(Modifier.height(6.dp))
         sets.forEachIndexed { index, set ->
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(Dimens.TinyCorner))
+                    .background(
+                        if (index == currentSetIndex) QingJiGreenLight
+                        else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = "${index + 1}",
                     fontSize = TextSizes.Body,
@@ -591,7 +608,8 @@ fun SetEditorCard(
                         val kg = com.qingji.app.domain.WeightUnit.toKg(raw, unit)
                         onUpdate(index, set.copy(weightKg = kg))
                     },
-                    modifier = Modifier.weight(1f).padding(horizontal = 3.dp)
+                    modifier = Modifier.weight(1f).padding(horizontal = 3.dp),
+                    focusRequester = setFocusRequesters.getOrNull(index)
                 )
                 NumberField(
                     value = set.reps.toDouble(),
@@ -614,7 +632,26 @@ fun SetEditorCard(
                         text = if (set.completed) "✓" else "○",
                         fontSize = 18.sp,
                         color = if (set.completed) QingJiGreen else TextSecondary,
-                        modifier = Modifier.clickable { onToggleComplete(index) }
+                        modifier = Modifier.clickable {
+                            val becomingCompleted = !set.completed
+                            onToggleComplete(index)
+                            if (becomingCompleted) {
+                                val after = sets.mapIndexed { i, s ->
+                                    if (i == index) s.copy(completed = true) else s
+                                }
+                                val next = com.qingji.app.domain.TrainingProgression
+                                    .nextIncompleteIndex(after, index)
+                                if (next != null) {
+                                    runCatching {
+                                        setFocusRequesters.getOrNull(next)?.requestFocus()
+                                    }.onFailure {
+                                        com.qingji.app.util.AppErrorLog.record(
+                                            "训练勾选推进", it.message, it
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
                 Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
@@ -622,7 +659,59 @@ fun SetEditorCard(
                         modifier = Modifier.clickable { onRemoveSet(index) })
                 }
             }
+            // v1.5.8 上次同组对比箭头：本组 vs 上次同序号组（训练量口径）
+            val prev = previousSets.getOrNull(index)
+            val cmp = com.qingji.app.domain.TrainingProgression.compareSet(set, prev)
+            if (prev != null && prev.reps > 0) {
+                Text(
+                    text = s("上次同组 ") +
+                        (if (prev.weightKg > 0.0)
+                            com.qingji.app.domain.WeightUnit.formatWithSymbol(
+                                prev.weightKg, unit
+                            ) + " × "
+                        else "") + prev.reps + com.qingji.app.ui.i18n.repsUnit() +
+                        when (cmp) {
+                            com.qingji.app.domain.TrainingProgression.SetCompare.UP -> " ↑"
+                            com.qingji.app.domain.TrainingProgression.SetCompare.DOWN -> " ↓"
+                            com.qingji.app.domain.TrainingProgression.SetCompare.SAME -> " →"
+                            com.qingji.app.domain.TrainingProgression.SetCompare.NONE -> ""
+                        },
+                    fontSize = TextSizes.Tiny,
+                    color = if (cmp == com.qingji.app.domain.TrainingProgression.SetCompare.UP)
+                        QingJiGreen else TextSecondary,
+                    modifier = Modifier.padding(start = 26.dp)
+                )
+            }
             Spacer(Modifier.height(6.dp))
+        }
+        // v1.5.8 热身爬坡：按目标/当前最大重量生成建议，只展示不写入记录
+        val warmupTarget = sets.maxOfOrNull {
+            maxOf(it.targetWeightKg ?: 0.0, it.weightKg)
+        } ?: 0.0
+        val warmups = com.qingji.app.domain.TrainingProgression.warmupSets(warmupTarget)
+        if (warmups.isNotEmpty()) {
+            Text(
+                text = s(if (showWarmup) "收起热身爬坡" else "热身爬坡建议"),
+                fontSize = TextSizes.Caption, color = QingJiGreen,
+                modifier = Modifier.clickable { showWarmup = !showWarmup }
+                    .padding(vertical = 6.dp)
+            )
+            if (showWarmup) {
+                warmups.forEach { w ->
+                    Text(
+                        text = w.percent.toString() + "% · " +
+                            com.qingji.app.domain.WeightUnit.formatWithSymbol(w.weightKg, unit) +
+                            " × " + w.reps + com.qingji.app.ui.i18n.repsUnit(),
+                        fontSize = TextSizes.Caption, color = TextSecondary,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp)
+                    )
+                }
+                Text(
+                    s("热身组只是建议，不记进训练量和个人最佳。"),
+                    fontSize = TextSizes.Tiny, color = TextSecondary
+                )
+                Spacer(Modifier.height(6.dp))
+            }
         }
         PrimaryButton(text = s("添加一组"), icon = Icons.Filled.Add, onClick = onAdd)
         // 每组估算热量：只列已记的组（次数或重量至少填一个），数字随
@@ -647,7 +736,8 @@ private fun NumberField(
     isDecimal: Boolean,
     onValue: (Double) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = ""
+    placeholder: String = "",
+    focusRequester: FocusRequester? = null
 ) {
     val display = if (value == 0.0) "" else if (isDecimal) {
         (Math.round(value * 100) / 100.0).toString()
@@ -664,6 +754,10 @@ private fun NumberField(
         keyboardOptions = KeyboardOptions(keyboardType = if (isDecimal) KeyboardType.Decimal else KeyboardType.Number),
         textStyle = TextStyle(fontSize = TextSizes.Body, color = TextPrimary, textAlign = TextAlign.Center),
         modifier = modifier
+            .then(
+                if (focusRequester != null) Modifier.focusRequester(focusRequester)
+                else Modifier
+            )
             .height(36.dp)
             .clip(RoundedCornerShape(Dimens.TinyCorner))
             .background(DividerColor.copy(alpha = 0.5f))

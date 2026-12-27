@@ -116,6 +116,7 @@ class WorkoutDraftStore(context: Context) {
         private const val KEY_DRAFT = "draft_json"
         private const val KEY_UNIT = "weight_unit"   // kg / jin / lb，与全局重量单位同步，纯显示层，不进备份
         private const val KEY_REST_DEFAULT = "rest_default_sec"  // 组间休息默认时长（秒）
+        private const val KEY_PLAN_LAG_DISMISSED = "plan_lag_dismissed_date" // 计划落后提醒已关闭到哪天（ISO）
         private const val DEFAULT_REST_SEC = 90
         const val UNIT_KG = "kg"
         const val UNIT_JIN = "jin"
@@ -245,6 +246,13 @@ class WorkoutDraftStore(context: Context) {
 
     fun setRestDefaultSeconds(seconds: Int) {
         sp.edit().putInt(KEY_REST_DEFAULT, seconds.coerceIn(15, 600)).apply()
+    }
+
+    /** v1.5.8 计划落后提醒：用户点「知道了」后记下最近错过日，同一批不再重复提醒；有新的错过日会再提醒。 */
+    fun planLagDismissedDate(): String = sp.getString(KEY_PLAN_LAG_DISMISSED, "").orEmpty()
+
+    fun setPlanLagDismissedDate(isoDate: String) {
+        sp.edit().putString(KEY_PLAN_LAG_DISMISSED, isoDate).apply()
     }
 
     /** 恢复出厂：草稿和单位偏好一起清。 */

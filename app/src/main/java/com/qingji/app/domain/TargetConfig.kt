@@ -21,7 +21,9 @@ data class TargetConfig(
     val intensity: String? = null,
     val workSec: Int? = null,
     val restSec: Int? = null,
-    val rounds: Int? = null
+    val rounds: Int? = null,
+    /** v1.5.8 渐进超负荷策略 key（double/linear/deload），null/空 = 不用。只存用户选择，建议确认后才改目标三列。 */
+    val progression: String? = null
 )
 
 object TargetConfigJson {
@@ -37,6 +39,7 @@ object TargetConfigJson {
     private const val K_WS = "ws"
     private const val K_RS = "rs"
     private const val K_RN = "rn"
+    private const val K_PROG = "prog"
 
     fun encode(cfg: TargetConfig): String = JSONObject().apply {
         put(K_V, cfg.schemaVersion)
@@ -50,6 +53,7 @@ object TargetConfigJson {
         cfg.workSec?.let { put(K_WS, it) }
         cfg.restSec?.let { put(K_RS, it) }
         cfg.rounds?.let { put(K_RN, it) }
+        cfg.progression?.takeIf { it.isNotBlank() }?.let { put(K_PROG, it) }
     }.toString()
 
     fun decode(json: String?): TargetConfig? {
@@ -68,7 +72,8 @@ object TargetConfigJson {
                 intensity = o.optString(K_IN, "").ifBlank { null },
                 workSec = o.optInt(K_WS, -1).takeIf { it > 0 },
                 restSec = o.optInt(K_RS, -1).takeIf { it >= 0 },
-                rounds = o.optInt(K_RN, -1).takeIf { it > 0 }
+                rounds = o.optInt(K_RN, -1).takeIf { it > 0 },
+            progression = o.optString(K_PROG, "").ifBlank { null }
             )
         }.getOrNull()
     }

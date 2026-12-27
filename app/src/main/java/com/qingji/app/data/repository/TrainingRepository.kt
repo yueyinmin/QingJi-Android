@@ -934,6 +934,47 @@ class TrainingRepository(
     suspend fun planExerciseById(id: Long): com.qingji.app.data.local.entity.PlanExercise? =
         planExerciseDao.findById(id)
 
+    /**
+     * v1.5.8 渐进超负荷：保存用户选的策略 / 用户确认后的建议目标。
+     * 先 CAS 父计划版本（与 applyPlanTargets 同一纪律），版本对不上一个字段都不写并抛冲突，
+     * 界面提示刷新重试。同一动作在计划里出现多天时由调用方传全部行 id，一次写齐不分叉。
+     * 策略存 targetConfigJson.prog；选 NONE 时清掉 prog（能改能删），目标三列保持原样。
+     */
+    suspend fun applyProgression(
+        planUuid: String,
+        exerciseIds: List<Long>,
+        strategy: com.qingji.app.domain.ProgressionStrategy,
+        suggestion: com.qingji.app.domain.ProgressionSuggestion?
+    ) {
+        val ok = db.withTransaction {
+            val plan = planDao.findByUuid(planUuid) ?: return@withTransaction false
+            if (planDao.casBumpVersion(planUuid, plan.version, System.currentTimeMillis()) != 1) {
+                return@withTransaction false
+            }
+            exerciseIds.distinct().forEach { id ->
+                val row = planExerciseDao.findById(id) ?: return@forEach
+                val oldCfg = com.qingji.app.domain.TargetConfigJson.decode(row.targetConfigJson)
+                val cfg = (oldCfg ?: com.qingji.app.domain.TargetConfig(
+                    type = com.qingji.app.domain.ExerciseRecordType.STRENGTH
+                )).copy(
+                    // 已有配置保持原类型不覆盖；无配置的力量动作新建 STRENGTH 配置
+                    progression = strategy.key.takeIf {
+                        it != com.qingji.app.domain.ProgressionStrategy.NONE.key
+                    }
+                )
+                planExerciseDao.updateTargetFull(
+                    id = id,
+                    sets = suggestion?.targetSets ?: row.targetSets,
+                    reps = suggestion?.targetReps ?: row.targetReps,
+                    weight = suggestion?.targetWeightKg ?: row.targetWeightKg,
+                    configJson = com.qingji.app.domain.TargetConfigJson.encode(cfg)
+                )
+            }
+            true
+        }
+        if (!ok) throw com.qingji.app.domain.PlanVersionConflictException()
+    }
+
     /** 阶段 G：只读快照，供训练分析规则层使用；不改统一运动体系。 */
     suspend fun recentTrainingSnapshots(days: Int = 28): List<com.qingji.app.domain.TrainingSessionSnapshot> {
         val from = com.qingji.app.domain.AppClock.today().minusDays(days - 1L)

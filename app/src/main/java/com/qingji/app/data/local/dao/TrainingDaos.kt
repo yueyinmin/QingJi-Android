@@ -217,6 +217,13 @@ interface PlanExerciseDao {
     @Query("SELECT * FROM plan_exercise WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): PlanExercise?
 
+    /** v1.5.8 渐进超负荷：用户确认建议后写目标三列 + 策略配置（调用方包事务并先 CAS 父计划版本）。 */
+    @Query(
+        "UPDATE plan_exercise SET targetSets = :sets, targetReps = :reps, " +
+        "targetWeightKg = :weight, targetConfigJson = :configJson WHERE id = :id"
+    )
+    suspend fun updateTargetFull(id: Long, sets: Int, reps: Int, weight: Double, configJson: String): Int
+
     /** QJ-UNIFIED-REPAIR-V1：删除自定义动作前检查训练计划引用。 */
     @Query("SELECT COUNT(*) FROM plan_exercise WHERE exerciseUuid = :uuid")
     suspend fun countByExerciseUuid(uuid: String): Int

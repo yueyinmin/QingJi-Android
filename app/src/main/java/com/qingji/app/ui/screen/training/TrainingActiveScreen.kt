@@ -97,6 +97,9 @@ fun TrainingActiveScreen(
     val unified by exerciseVm.unifiedOptions.collectAsState()
     val presetList by exerciseVm.presets.collectAsState()
     val message by vm.message.collectAsState()
+    // v1.5.8 上次同组对比：全部历史场次/明细（只读），排除正在编辑的会话本身
+    val historySessions by vm.sessions.collectAsState()
+    val historyExercises by vm.allWorkoutExercises.collectAsState()
     // QJ 训练联动：初始化状态（进度 / 失败重试）
     val initState by vm.initState.collectAsState()
     // v1.4 健康体系：结算体重 + MET 参数，用来实时算「每组/整场预计消耗」
@@ -325,7 +328,37 @@ fun TrainingActiveScreen(
                             onAdd = { vm.addSet(e.key) },
                             onRemoveSet = { index -> vm.removeSet(e.key, index) },
                             onRemoveExercise = { vm.removeExercise(e.key) },
-                            onToggleComplete = { index -> vm.toggleSetComplete(e.key, index) }
+                            onToggleComplete = { index -> vm.toggleSetComplete(e.key, index) },
+                            previousSets = remember(
+                                historySessions, historyExercises, e.exerciseUuid, e.name,
+                                d.editingUuid
+                            ) {
+                                runCatching {
+                                    val dateBySession = historySessions
+                                        .filter { it.uuid != d.editingUuid }
+                                        .associate { it.uuid to (it.date to it.createdAt) }
+                                    historyExercises
+                                        .filter { row ->
+                                            row.sessionUuid in dateBySession &&
+                                                row.setsJson.isNotBlank() &&
+                                                if (e.exerciseUuid.isNotBlank())
+                                                    row.exerciseUuid == e.exerciseUuid
+                                                else row.exerciseNameSnapshot == e.name
+                                        }
+                                        .maxWithOrNull(
+                                            compareBy<com.qingji.app.data.local.entity.WorkoutExercise> {
+                                                dateBySession[it.sessionUuid]?.first
+                                            }.thenBy {
+                                                dateBySession[it.sessionUuid]?.second ?: 0L
+                                            }.thenBy { it.id }
+                                        )?.let { TrainingMath.decodeSets(it.setsJson) }
+                                        ?: emptyList()
+                                }.onFailure {
+                                    com.qingji.app.util.AppErrorLog.record(
+                                        "训练上次同组对比", it.message, it
+                                    )
+                                }.getOrDefault(emptyList())
+                            }
                         )
                     } else {
                         NonStrengthEditorCard(
