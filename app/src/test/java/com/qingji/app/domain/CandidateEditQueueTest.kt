@@ -69,6 +69,39 @@ class CandidateEditQueueTest {
     }
 
     @Test
+    fun `A写失败后编辑B flush仍抛A错误`() = runTest {
+        val queue = CandidateEditQueue<String>(this, debounceMs = 0) { id, _ ->
+            if (id == "a") throw IllegalStateException("a fail")
+        }
+        queue.submit("a", "x")
+        advanceTimeBy(10); runCurrent()
+        // 编辑 B 不能吞掉 A 的失败
+        queue.submit("b", "y")
+        try {
+            queue.flush()
+            fail("flush 应仍抛出 A 的写失败")
+        } catch (e: IllegalStateException) {
+            assertEquals("a fail", e.message)
+        }
+    }
+
+    @Test
+    fun `多候选写失败flush抛首个并suppressed其余`() = runTest {
+        val queue = CandidateEditQueue<String>(this, debounceMs = 0) { id, _ ->
+            throw IllegalStateException("$id fail")
+        }
+        queue.submit("a", "x")
+        queue.submit("b", "y")
+        try {
+            queue.flush()
+            fail("flush 应抛出写失败")
+        } catch (e: IllegalStateException) {
+            assertEquals("a fail", e.message)
+            assertEquals(listOf("b fail"), e.suppressed.map { it.message })
+        }
+    }
+
+    @Test
     fun `写失败flush抛出`() = runTest {
         val queue = CandidateEditQueue<String>(this, debounceMs = 0) { _, _ ->
             throw IllegalStateException("db fail")

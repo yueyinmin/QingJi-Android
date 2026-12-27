@@ -676,7 +676,8 @@ fun FoodRefinePanel(
                 }
             }
             currentPreview.skipped.forEach { skipped ->
-                Text(s("已跳过：") + (skipped.reason).toString(), fontSize = 11.sp, color = TextSecondary)
+                // ADD 被跳过等原因明示给用户（如引导从食物库添加），文案走 L10n 双语。
+                Text(s("已跳过：") + s(skipped.reason), fontSize = 11.sp, color = TextSecondary)
             }
 
             // ---------- 第三部分：操作 ----------

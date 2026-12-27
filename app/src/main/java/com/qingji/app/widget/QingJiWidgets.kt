@@ -154,7 +154,7 @@ internal suspend fun <T> widgetLoadWithTimeout(
         // （2026-12-21~27 overview 累计 9 次带栈超时日志）。
         com.qingji.app.util.AppErrorLog.record(
             "WidgetLoad",
-            "小组件加载超时已兜底空态: $label (${timeoutMs}ms)",
+            "小组件加载超时已兜底: $label (${timeoutMs}ms)",
             null
         )
     }
@@ -352,6 +352,9 @@ class OverviewWidget : QingJiGlanceWidget() {
         val (data, appearance) = coroutineScope {
             val d = async {
                 widgetLoadWithTimeout("overview") { WidgetSnapshotRepo.loadToday(context) }
+                    // W9：4000ms 超时保留上次成功快照（stale+时间标注），
+                    // 不再刷成空态；无当天快照才走明确空态。
+                    ?: WidgetSnapshotRepo.loadTodaySnapshotOnly(context)
                     ?: TodayRemainingWidgetData(stale = true, hasSnapshot = false)
             }
             val a = async { loadWidgetAppearanceOrDefault(context) }
@@ -367,9 +370,10 @@ class OverviewWidget : QingJiGlanceWidget() {
             // 不再按 LocalSize 高度裁剪营养素/进度条/水杯。
             val tiny = false
             val withWater = true
-            val showEaten = data.hasSnapshot && data.canShowRemaining
+            // W9：stale 快照带时间标注展示旧值（canDisplayRemaining），不刷空态。
+            val showEaten = data.canDisplayRemaining
             val remainingText = when {
-                !data.hasSnapshot || !data.goalConfigured || !data.canShowRemaining -> "--"
+                !data.canDisplayRemaining -> "--"
                 else -> "${data.remainingKcal}"
             }
             Box(
@@ -404,7 +408,7 @@ class OverviewWidget : QingJiGlanceWidget() {
                         Row(verticalAlignment = Alignment.Vertical.Bottom) {
                             Text(remainingText, style = TextStyle(
                                 color = textColor(when {
-                                    !data.canShowRemaining -> palette.sub
+                                    !data.canDisplayRemaining -> palette.sub
                                     data.remainingKcal < 0 -> palette.overLimit
                                     else -> palette.green
                                 }),

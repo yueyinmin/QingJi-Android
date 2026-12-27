@@ -31,14 +31,17 @@ class CandidateEditQueue<T>(
     private var seq = 0L
     private var drainJob: Job? = null
     private var wake = CompletableDeferred<Unit>()
-    private var lastError: Throwable? = null
+    // 按候选 id 分开记写失败：单一 lastError 会被其它候选的 submit 清掉，
+    // A 写失败后编辑 B，flush 就不再抛 A 的错、拿旧数据入账。
+    private val failedErrors = mutableMapOf<String, Throwable>()
 
     fun submit(id: String, value: T): Long {
         synchronized(lock) {
             val revision = ++seq
             revisions[id] = revision
             pending[id] = Pending(revision, value)
-            lastError = null
+            // 只清当前 id 的旧失败（用户重编这一条视为重试），不吞其它候选的错。
+            failedErrors.remove(id)
             if (drainJob?.isActive != true) {
                 drainJob = scope.launch { drain() }
             }
@@ -69,7 +72,12 @@ class CandidateEditQueue<T>(
             job.join()
             if (pendingCount() == 0) break
         }
-        synchronized(lock) { lastError }?.let { throw it }
+        val errors = synchronized(lock) { failedErrors.values.toList() }
+        if (errors.isNotEmpty()) {
+            val first = errors.first()
+            errors.drop(1).forEach { first.addSuppressed(it) }
+            throw first
+        }
     }
 
     private suspend fun drain(debounceFirst: Boolean = true) {
@@ -96,8 +104,9 @@ class CandidateEditQueue<T>(
                     if (superseded) continue
                     try {
                         write(id, entry.value)
+                        synchronized(lock) { failedErrors.remove(id) }
                     } catch (e: Exception) {
-                        synchronized(lock) { lastError = e }
+                        synchronized(lock) { failedErrors[id] = e }
                     }
                 }
             }

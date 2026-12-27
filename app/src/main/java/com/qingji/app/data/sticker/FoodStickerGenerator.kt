@@ -121,6 +121,9 @@ object FoodStickerGenerator {
      */
     private val noGmsCooldownProbed = AtomicBoolean(false)
 
+    /** ml_ever_succeeded 历史回填每进程只查一次（见 ensureMlEverSucceededBackfill）。 */
+    private val mlBackfillChecked = AtomicBoolean(false)
+
     /** install 单飞锁：并发贴纸只发一次 GMS 下载请求，其余等结果后复查。 */
     private val installMutex = Mutex()
 
@@ -511,6 +514,7 @@ object FoodStickerGenerator {
         source: Bitmap,
         regionCropFallback: Boolean
     ): BuiltSticker {
+        ensureMlEverSucceededBackfill(context)
         // 降级顺序（StickerFallbackOrder）：ML 已就绪 → U2 → ML 下载 → 离线 → 拍立得。
         // ML 在冷却/GMS 不可用时整段跳过，不让每张图都撞墙。
         val mlState = loadMlState(context)
@@ -1013,6 +1017,33 @@ object FoodStickerGenerator {
     }
 
     // ---------- ML Kit 状态机（决策见 MlKitStateMachine，这里只做 IO） ----------
+
+    /**
+     * W7：升级首次加载时若 prefs 还没有 ml_ever_succeeded、但历史
+     * food_log 已有 stickerKind='ML_KIT' 记录，说明 ML Kit 在本机
+     * 成功过，直接回填 true，省掉首张贴纸 areModulesAvailable 的
+     * 5 秒探活超时。只在键不存在时查一次库，失败不阻断抠图、记日志。
+     */
+    private suspend fun ensureMlEverSucceededBackfill(context: Context) {
+        if (!mlBackfillChecked.compareAndSet(false, true)) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.contains(PREF_ML_EVER_SUCCEEDED)) return
+        try {
+            val count = com.qingji.app.data.local.AppDatabase.get(context)
+                .foodLogDao().countMlKitStickers()
+            if (count > 0) {
+                saveMlState(context, loadMlState(context).copy(everSucceeded = true))
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "历史已有 $count 条 ML_KIT 贴纸，回填 ml_ever_succeeded=true，跳过探活"
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppErrorLog.record("饮食贴纸", "ml_ever_succeeded 历史回填失败，按未成功处理", e)
+        }
+    }
 
     private fun loadMlState(context: Context): MlKitState {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

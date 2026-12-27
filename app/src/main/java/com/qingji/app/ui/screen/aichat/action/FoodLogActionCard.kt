@@ -229,7 +229,17 @@ internal fun buildFoodLogAfterJson(
     if (g <= 0 || !g.isFinite()) return null
     val baseGrams = initial.optDouble("grams", 0.0).takeIf { it > 0 } ?: 1.0
     val ratio = g / baseGrams
+    // W7：标记用户手动改过的字段。确认落库时这些字段（含按克数比例
+    // 重算的营养）保留用户值，不再被本地库匹配静默覆盖成另一套数。
+    val edited = buildList {
+        if (name.trim() != initial.optString("foodName").trim()) add("foodName")
+        if (kotlin.math.abs(g - baseGrams) > 0.001) add("grams")
+        if (mealType != initial.optString("mealType")) add("mealType")
+    }
     return JSONObject(initial.toString()).apply {
+        if (edited.isNotEmpty()) {
+            put("userEditedFields", org.json.JSONArray(edited))
+        }
         put("foodName", name.trim())
         put("mealType", mealType)
         put("grams", g)

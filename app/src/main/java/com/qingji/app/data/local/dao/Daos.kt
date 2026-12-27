@@ -218,6 +218,10 @@ interface FoodLogDao {
     @Query("SELECT * FROM food_log WHERE imagePath = :imagePath")
     suspend fun findByImagePath(imagePath: String): List<FoodLog>
 
+    /** 历史是否已有 ML Kit 贴纸：升级首次加载回填 ml_ever_succeeded 用。 */
+    @Query("SELECT COUNT(*) FROM food_log WHERE stickerKind LIKE 'ML_KIT%'")
+    suspend fun countMlKitStickers(): Int
+
     /** 最近带贴纸的记录：抠图成功后顺带扫旧方图重抠（有界，不全表扫）。 */
     @Query(
         "SELECT * FROM food_log WHERE stickerPath IS NOT NULL AND stickerPath != '' " +

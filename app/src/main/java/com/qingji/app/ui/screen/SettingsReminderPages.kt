@@ -674,7 +674,9 @@ private fun ReminderTimeSection(
                     u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
                         .TIMEOUT_COOLDOWN ->
                         s("离线抠图暂时停用，稍后自动恢复")
-                    downloaded -> s("已下载可用，贴纸优先用它离线抠图（不依赖谷歌服务）")
+                    u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
+                        .AVAILABLE && downloaded ->
+                        s("已下载可用。ML Kit 就绪时优先用它，否则用离线神经引擎抠图（不依赖谷歌服务）")
                     else -> s("下载后贴纸可真离线抠图，不依赖谷歌服务")
                 },
                 fontSize = 14.sp, color = TextPrimary
@@ -743,7 +745,7 @@ private fun ReminderTimeSection(
                         u2Status =
                             com.qingji.app.data.sticker.U2NetpSegmenter.status(context)
                         message = if (result.isSuccess) {
-                            com.qingji.app.ui.i18n.sNow("下载完成，之后新贴纸优先用它抠图")
+                            com.qingji.app.ui.i18n.sNow("下载完成。ML Kit 就绪时优先用它，否则用离线神经引擎抠图")
                         } else {
                             com.qingji.app.ui.i18n.sNow("下载失败，已记入日志，可换网络后重试")
                         }

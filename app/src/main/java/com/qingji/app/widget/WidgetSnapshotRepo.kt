@@ -33,6 +33,10 @@ object WidgetSnapshotRepo {
     private const val KEY_SCHEMA = "schemaVersion"
     /** 阶段C/D：两个独立投影 Key（各自 schema/时间/stale，互不拖累）。 */
     private const val KEY_TODAY = "today_remaining_v1"
+    /** W9：overview 刷新只标 dirty 不删快照——现查超时/失败时上次成功快照仍可兜底展示。 */
+    private const val KEY_TODAY_DIRTY = "today_remaining_dirty"
+    /** W9：分步耗时打点阈值，超过记可导出日志定位慢在哪一步。 */
+    internal const val SLOW_STEP_MS = 500L
     private const val KEY_BODY = "body_data_v1"
 
     /** W-03：新鲜度阈值（30 分钟）。超过仍显示旧值，但必须标注更新时间。 */
@@ -83,6 +87,7 @@ object WidgetSnapshotRepo {
 
     private suspend fun <T> query(label: String, block: suspend () -> T?): Outcome<T> {
         val t = WidgetPerf.begin("query", label)
+        val startMs = System.currentTimeMillis()
         try {
             queryHookForTest?.invoke(label) // 测试注入也在保护范围内
             return Outcome.of(block())
@@ -93,6 +98,29 @@ object WidgetSnapshotRepo {
             return Outcome.fail()
         } finally {
             WidgetPerf.end(t)
+            // W9 分步打点：WidgetPerf 只在 DEBUG 输出，Release 慢步必须进可导出日志，
+            // 否则 overview 超时只能看到总超时、不知道卡在设置还是哪项 Room 查询。
+            val costMs = System.currentTimeMillis() - startMs
+            if (costMs > SLOW_STEP_MS) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "WidgetLoad", "小组件分步耗时过长: step=$label costMs=$costMs", null
+                )
+            }
+        }
+    }
+
+    /** W9：非 query() 的步骤（设置/时区恢复/快照落盘）同样分步打点。 */
+    private suspend fun <T> timedStep(label: String, block: suspend () -> T): T {
+        val startMs = System.currentTimeMillis()
+        try {
+            return block()
+        } finally {
+            val costMs = System.currentTimeMillis() - startMs
+            if (costMs > SLOW_STEP_MS) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "WidgetLoad", "小组件分步耗时过长: step=$label costMs=$costMs", null
+                )
+            }
         }
     }
 
@@ -476,7 +504,8 @@ object WidgetSnapshotRepo {
 
     /** 测试用：清空快照。 */
     internal fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_JSON).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_JSON).remove(KEY_TODAY).remove(KEY_TODAY_DIRTY).remove(KEY_BODY).apply()
     }
 
     // ---------- 阶段 C：今日剩余独立投影 ----------
@@ -497,7 +526,9 @@ object WidgetSnapshotRepo {
         // 查询此前串行 await，冷进程逐项排队易破 4000ms。改并发发起，
         // 总时长≈最慢一项（与 loadFresh 同口径）。
         val (settings, profile, summary, exercise, water) = coroutineScope {
-            val s = async(Dispatchers.IO) { WidgetSettingsCache.get(context) }
+            val s = async(Dispatchers.IO) {
+                timedStep("today.settings") { WidgetSettingsCache.get(context) }
+            }
             val p = async(Dispatchers.IO) { query("today.profile") { repo.observeProfile().first() } }
             val d = async(Dispatchers.IO) { query("today.summary") { repo.observeDailySummary(today).first() } }
             val e = async(Dispatchers.IO) {
@@ -556,38 +587,56 @@ object WidgetSnapshotRepo {
         return finalData
     }
 
-    /** 今日剩余投影读取：新 Key 不存在时安全降级为空态，不复用大快照的伪默认值。 */
+    /**
+     * W9：只读上次成功快照（不现查），给 overview 4000ms 超时兜底用。
+     * 仅当天/同 schema/同时区才可用——昨天的剩余热量不能冒充今天展示；
+     * 返回 stale=true，UI 必须带「数据较旧 · 最近成功 HH:mm」标注。
+     */
+    fun loadTodaySnapshotOnly(context: Context): TodayRemainingWidgetData? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TODAY, null) ?: return null
+        val d = try {
+            todayFromJson(org.json.JSONObject(raw))
+        } catch (e: Exception) {
+            return null
+        }
+        if (d.schemaVersion != TodayRemainingWidgetData.SCHEMA_VERSION ||
+            d.date != com.qingji.app.domain.AppClock.today() ||
+            d.zoneId != com.qingji.app.domain.AppClock.zone.id
+        ) return null
+        return d.copy(stale = true)
+    }
+
+    /** 今日剩余投影读取：无快照/已标 dirty/快照失效时现查；现查失败保留当天旧快照标 stale。 */
     suspend fun loadToday(context: Context): TodayRemainingWidgetData {
-        restoreZone(context)
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TODAY, null)
-        // V2.2：无快照/快照失效时从真实数据源现查并写快照，避免投影成为永远为空的死投影。
-        // 现查失败时保留当天旧快照并标 stale，而不是抛异常或伪造 0。
-        if (raw == null) return try {
+        timedStep("today.restoreZone") { restoreZone(context) }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_TODAY, null)
+        val dirty = prefs.getBoolean(KEY_TODAY_DIRTY, false)
+        val cached = raw?.let {
+            try {
+                todayFromJson(org.json.JSONObject(it)).takeIf { d ->
+                    d.schemaVersion == TodayRemainingWidgetData.SCHEMA_VERSION &&
+                        d.date == com.qingji.app.domain.AppClock.today() &&
+                        d.zoneId == com.qingji.app.domain.AppClock.zone.id
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (cached != null && !dirty) return cached
+        // 无快照/已失效/旧日期快照：现查并写快照，避免投影成为永远为空的死投影。
+        // 现查失败时保留当天旧快照并标 stale，而不是抛异常或伪造 0；
+        // 旧日期快照不保留（剩余热量是昨天的，展示即误导），走明确空态。
+        // 超时取消不在这里兜：CancellationException 上抛，由 widget 层
+        // 超时分支调 loadTodaySnapshotOnly 保留上次快照（W9）。
+        return try {
             loadTodayRemaining(context)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            TodayRemainingWidgetData(stale = true, hasSnapshot = false)
-        }
-        return try {
-            val d = todayFromJson(org.json.JSONObject(raw))
-            if (d.schemaVersion != TodayRemainingWidgetData.SCHEMA_VERSION ||
-                d.date != com.qingji.app.domain.AppClock.today() ||
-                d.zoneId != com.qingji.app.domain.AppClock.zone.id
-            ) {
-                // 旧日期/旧时区快照：先尝试现查；现查失败才降级为 stale 历史数据。
-                try {
-                    loadTodayRemaining(context)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    d.copy(stale = true)
-                }
-            } else d
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            TodayRemainingWidgetData(stale = true, hasSnapshot = false)
+            cached?.copy(stale = true)
+                ?: TodayRemainingWidgetData(stale = true, hasSnapshot = false)
         }
     }
 
@@ -600,7 +649,9 @@ object WidgetSnapshotRepo {
                     try { todayFromJson(org.json.JSONObject(existing)).snapshotAt } catch (e: Exception) { Long.MIN_VALUE }
                 } else Long.MIN_VALUE
                 if (d.snapshotAt <= at) return@withLock
-                prefs.edit().putString(KEY_TODAY, todayToJson(d).toString()).apply()
+                // W9：新快照落盘即清 dirty，下次 loadToday 直接用快照不再现查。
+                prefs.edit().putString(KEY_TODAY, todayToJson(d).toString())
+                    .putBoolean(KEY_TODAY_DIRTY, false).apply()
             } catch (e: Exception) { /* 快照写失败保留上一份 */ }
         }
     }
@@ -698,13 +749,22 @@ object WidgetSnapshotRepo {
     }
 
     /**
-     * V2.2：刷新入队时按 Target 清除对应投影快照，使下次 provideGlance 走真实数据源现查。
-     * 不同 Target 只清自己的 Key，保证两投影失败隔离、互不污染。
+     * 刷新入队时按 Target 使对应投影失效，使下次 provideGlance 走真实数据源现查。
+     * 不同 Target 只动自己的 Key，保证两投影失败隔离、互不污染。
+     * W9：overview 不再删快照、只标 dirty——此前删掉后现查一旦 4000ms 超时，
+     * 桌面只能刷成空态（2026-12-21~27 多次 overview 超时日志）；保留快照后
+     * 超时/失败可兜底展示上次成功数据并标 stale。body 暂维持删 Key 口径。
      */
-    fun invalidateProjections(context: Context, targets: Set<WidgetTarget>) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun invalidateProjections(
+        context: Context,
+        targets: Set<WidgetTarget>,
+        // 测试隔离注入：单测传独立 prefs 名，生产异步刷新走默认名，
+        // 两边互不串扰（此前靠 repeat(3) 掩盖串扰，误清回归会漏网）。
+        prefsName: String = PREFS
+    ) {
+        val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val edit = prefs.edit()
-        if (targets.contains(WidgetTarget.OVERVIEW)) edit.remove(KEY_TODAY)
+        if (targets.contains(WidgetTarget.OVERVIEW)) edit.putBoolean(KEY_TODAY_DIRTY, true)
         if (targets.contains(WidgetTarget.BODY_DATA)) edit.remove(KEY_BODY)
         if (targets.contains(WidgetTarget.OVERVIEW) || targets.contains(WidgetTarget.BODY_DATA)) edit.commit()
     }

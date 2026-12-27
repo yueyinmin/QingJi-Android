@@ -115,6 +115,30 @@ class OpenAiStreamFallbackTest {
     }
 
     @Test
+    fun stream_activeCancel_doesNotFailWithStreamInterrupted() {
+        // 服务端迟迟不回，收集方主动取消：不得收到 Failed(StreamInterrupted)。
+        server.enqueue(
+            MockResponse().setHeader("Content-Type", "text/event-stream")
+                .setHeadersDelay(10, TimeUnit.SECONDS)
+                .setBody(sseDone())
+        )
+        val events = java.util.Collections.synchronizedList(mutableListOf<AiStreamEvent>())
+        kotlinx.coroutines.runBlocking {
+            val job = kotlinx.coroutines.launch(kotlinx.coroutines.Dispatchers.Default) {
+                OpenAiCompatibleProvider().stream(jsonRequest()).collect { events += it }
+            }
+            server.takeRequest(5, TimeUnit.SECONDS)
+            job.cancel()
+            kotlinx.coroutines.withTimeout(10_000) { job.join() }
+        }
+        assertFalse(
+            events.filterIsInstance<AiStreamEvent.Failed>()
+                .any { it.error is AiError.StreamInterrupted }
+        )
+        assertTrue(events.filterIsInstance<AiStreamEvent.Failed>().isEmpty())
+    }
+
+    @Test
     fun stream_eofWithoutDoneOrFinish_isStreamInterrupted() = runTest {
         server.enqueue(
             MockResponse().setHeader("Content-Type", "text/event-stream")

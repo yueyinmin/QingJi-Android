@@ -41,6 +41,18 @@ class FoodLogActionCardTest {
     }
 
     @Test
+    fun `手动改名改克数标记userEditedFields未改不标记`() {
+        val edited = JSONObject(buildFoodLogAfterJson(initial(), "兰州牛肉面", 300.0, "lunch")!!)
+        val fields = edited.getJSONArray("userEditedFields")
+        assertEquals(
+            listOf("foodName", "grams"),
+            (0 until fields.length()).map { fields.getString(it) }
+        )
+        val untouched = JSONObject(buildFoodLogAfterJson(initial(), "牛肉面", 250.0, "lunch")!!)
+        assertEquals(false, untouched.has("userEditedFields"))
+    }
+
+    @Test
     fun `非法输入返回null`() {
         assertNull(buildFoodLogAfterJson(initial(), "牛肉面", 250.0, "brunch"))
         assertNull(buildFoodLogAfterJson(initial(), "牛肉面", 0.0, "lunch"))

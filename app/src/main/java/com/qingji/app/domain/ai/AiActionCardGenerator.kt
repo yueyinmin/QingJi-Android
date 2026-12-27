@@ -1065,21 +1065,75 @@ object AiActionCardGenerator {
         foodName: String,
         hasImage: Boolean = false,
         proposedActions: Set<String> = emptySet()
-    ): Boolean {
+    ): Boolean = structuredFoodLogGateReason(question, foodName, hasImage, proposedActions) == null
+
+    /**
+     * W10：意图门禁拒绝原因码（null = 放行）。此前 fromStructured 只回 null，
+     * dropped 日志只有 total/accepted，分不清是复盘轮次误发、查询误发还是无写意图。
+     * 只回原因码，不带用户原话/菜名进日志。
+     */
+    fun structuredFoodLogGateReason(
+        question: String,
+        foodName: String,
+        hasImage: Boolean = false,
+        proposedActions: Set<String> = emptySet()
+    ): String? {
         val q = question.trim()
-        if (hasImage) return true
+        if (hasImage) return null
         val name = foodName.trim()
         // 复盘/分析轮次默认丢弃；同句明确「记一下<菜名>」的复合意图除外。
         val isReview = Regex("复盘|饮食报告|分析这一餐|总结一下|趋势分析").containsMatchIn(q)
         if (isReview) {
-            return hasWriteIntent(q) && name.isNotBlank() && q.contains(name)
+            return if (hasWriteIntent(q) && name.isNotBlank() && q.contains(name)) null
+            else "INTENT_GATE:REVIEW_WITHOUT_WRITE_INTENT"
         }
-        if ("FOOD_LOG_ADD" in proposedActions) return true
-        if (isQueryQuestion(q)) return false
-        if (hasWriteIntent(q)) return true
+        if ("FOOD_LOG_ADD" in proposedActions) return null
+        if (isQueryQuestion(q)) return "INTENT_GATE:QUERY_QUESTION"
+        if (hasWriteIntent(q)) return null
         // 明确报菜名：用户原话里就出现模型提案的菜名（如只发「海陆空三鲜包」）。
-        if (name.isNotBlank() && q.contains(name)) return true
-        return false
+        if (name.isNotBlank() && q.contains(name)) return null
+        return "INTENT_GATE:NO_WRITE_INTENT_OR_NAME_MATCH"
+    }
+
+    /** W10：结构化提案转卡结果，dropReason 非空即被本地丢弃（原因码见各分支）。 */
+    data class StructuredOutcome(val generated: Generated?, val dropReason: String? = null)
+
+    /**
+     * W10：无卡引导判定（纯函数）。返回触发原因码，null = 不提示。
+     * - ACTION 且本轮可提议 FOOD_LOG_ADD、最终一张卡没落：无论正文怎么措辞都提示
+     *   可重试/手动记一笔（此前只认「候选卡|确认.*写入」话术，模型换个说法就静默无卡）；
+     * - 非 ACTION（QUERY/CHAT/ANALYSIS）：仅正文明确声称已生成卡/确认写入时提示，
+     *   单纯提到「候选卡」（解释功能、否定句）不再误报（2026-12-24 QUERY 误触发）；
+     * - 带图记录意图无卡：提示（图里有食物却没落卡）。
+     */
+    fun missingCardNoticeReason(
+        answer: String,
+        isAction: Boolean,
+        proposedActions: Set<String>,
+        hasImage: Boolean,
+        question: String
+    ): String? {
+        if (isAction && "FOOD_LOG_ADD" in proposedActions) return "ACTION_FOOD_LOG_ADD_NO_CARD"
+        if (hasImage && Regex("记|记录|吃了|饮食|餐").containsMatchIn(question)) {
+            return "IMAGE_RECORD_NO_CARD"
+        }
+        return if (claimsCardsGenerated(answer)) "ANSWER_CLAIMS_CARDS" else null
+    }
+
+    /**
+     * 正文是否明确声称已生成候选卡/确认后写入。否定句（没生成/未生成/无法生成）
+     * 与单纯提及「候选卡」不算声称，避免 QUERY 轮次误报。
+     */
+    fun claimsCardsGenerated(answer: String): Boolean {
+        val negated = Regex(
+            "没有生成|没能生成|未生成|无法生成|不能生成|不会生成|没有候选卡|无候选卡"
+        ).containsMatchIn(answer)
+        val claimed = Regex(
+            "已生成[^。！？\n]{0,12}候选卡|生成了[^。！？\n]{0,12}候选卡|" +
+                "候选卡[^。！？\n]{0,8}已生成|确认后(?!才)[^。！？\n]{0,4}写入|" +
+                "点[^。！？\n]{0,6}确认[^。！？\n]{0,8}(写入|记)|确认就[^。！？\n]{0,6}记"
+        ).containsMatchIn(answer)
+        return claimed && !negated
     }
 
     /** 阶段 C：模型结构化提案 → 候选卡。本地做意图门禁与范围校验，越界/缺失回退默认并明示待核对。 */
@@ -1088,11 +1142,27 @@ object AiActionCardGenerator {
         proposal: com.qingji.app.ai.agent.StructuredProposal,
         hasImage: Boolean = false,
         proposedActions: Set<String> = emptySet()
-    ): Generated? {
-        if (proposal.type != "FOOD_LOG_ADD") return null
+    ): Generated? = fromStructuredWithReason(question, proposal, hasImage, proposedActions).generated
+
+    /** W10：同 [fromStructured]，但丢弃时带具体原因码供可导出日志定位。 */
+    fun fromStructuredWithReason(
+        question: String,
+        proposal: com.qingji.app.ai.agent.StructuredProposal,
+        hasImage: Boolean = false,
+        proposedActions: Set<String> = emptySet()
+    ): StructuredOutcome {
+        if (proposal.type != "FOOD_LOG_ADD") {
+            return StructuredOutcome(null,
+                "UNSUPPORTED_TYPE:" + proposal.type.filter { it.isLetterOrDigit() || it == '_' }.take(32))
+        }
         val name = proposal.foodName.trim()
-        if (!isPlausibleFoodName(name)) return null
-        if (!acceptsStructuredFoodLog(question, name, hasImage, proposedActions)) return null
+        if (!isPlausibleFoodName(name)) {
+            // 只记长度不记菜名本身：日志可导出，不带用户内容。
+            return StructuredOutcome(null, "IMPLAUSIBLE_FOOD_NAME:len=${name.length}")
+        }
+        structuredFoodLogGateReason(question, name, hasImage, proposedActions)?.let {
+            return StructuredOutcome(null, it)
+        }
         // P1-6：缺失/越界/非有限值回退默认时逐字段标记，卡面明示「待核对」，
         // 不再静默把 250g/400kcal 或缺失宏量当成模型给出的真实估算。
         val defaulted = mutableListOf<String>()
@@ -1144,7 +1214,7 @@ object AiActionCardGenerator {
         val label = when (meal) {
             "breakfast" -> "早餐"; "dinner" -> "晚餐"; "snack" -> "加餐"; else -> "午餐"
         }
-        return Generated(
+        return StructuredOutcome(Generated(
             payload = AiActionCardPayload(
                 actionType = "FOOD_LOG_ADD", proposalId = "",
                 title = "记录到${dateLabel(question)}$label：$name",
@@ -1162,7 +1232,7 @@ object AiActionCardGenerator {
             proposalType = "FOOD_LOG_ADD", targetTable = "food_log",
             targetRecordId = "$meal:$name", afterJson = after,
             reason = "模型结构化提案；营养为估算，写入前需用户确认。"
-        )
+        ))
     }
 
     /** P1-6：defaultedFields 字段名 → 卡面中文标签（与 FoodLogActionCard 口径一致）。 */

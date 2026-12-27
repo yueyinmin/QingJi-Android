@@ -203,7 +203,8 @@ class QingJiAgent(
                     providerId = request.config.id,
                     modelId = request.config.textModel,
                     taskType = request.taskType,
-                    proposals = parsed.proposals
+                    proposals = parsed.proposals,
+                    droppedProposalReasons = parsed.droppedProposalReasons
                 )
             }
 

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
-/** 日限：实际调用日 + 逻辑/真实HTTP分开记、判定取较大。 */
+/** 日限：实际调用日 + 只按逻辑成功调用判定，HTTP 仅诊断。 */
 class AiDailyLimitTest {
 
     @Test
@@ -15,16 +15,18 @@ class AiDailyLimitTest {
     }
 
     @Test
-    fun `真实HTTP计数不被逻辑计数掩盖`() {
-        // 逻辑只记1次成功，但真实发了5次HTTP（重试/候选切换）
-        assertEquals(5, AiDailyLimit.effectiveCount(logicalCount = 1, httpCount = 5))
-        assertTrue(AiDailyLimit.isExceeded(1, 5, dailyLimit = 5))
-        assertFalse(AiDailyLimit.isExceeded(1, 4, dailyLimit = 5))
+    fun `失败重试的HTTP次数不扣用户逻辑额度`() {
+        AiDailyLimit.resetHttpForTest()
+        // 1 次逻辑成功 + 4 次失败重试的真实 HTTP：额度只算逻辑 1 次
+        repeat(5) { AiDailyLimit.recordHttpAttempt() }
+        assertEquals(5, AiDailyLimit.httpDiagnosticCount())
+        assertFalse(AiDailyLimit.isExceeded(logicalCount = 1, dailyLimit = 5))
+        AiDailyLimit.resetHttpForTest()
     }
 
     @Test
-    fun `历史只有逻辑计数也生效`() {
-        assertEquals(3, AiDailyLimit.effectiveCount(logicalCount = 3, httpCount = 0))
-        assertTrue(AiDailyLimit.isExceeded(3, 0, dailyLimit = 3))
+    fun `逻辑成功达到上限才拦截`() {
+        assertTrue(AiDailyLimit.isExceeded(logicalCount = 5, dailyLimit = 5))
+        assertFalse(AiDailyLimit.isExceeded(logicalCount = 4, dailyLimit = 5))
     }
 }

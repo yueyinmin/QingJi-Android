@@ -101,7 +101,7 @@ class AiChatViewModel private constructor(
         val registry = toolFactory.createRegistry()
         QingJiAgent(
             provider = OpenAiCompatibleProvider(
-                // 聊天真实 HTTP 计数与逻辑调用分开记（日限取较大值）
+                // 聊天真实 HTTP 计数仅作诊断观测，不扣用户逻辑额度
                 onHttpAttempt = { repo.recordAiHttpAttempt() }
             ),
             registry = registry,
@@ -839,7 +839,9 @@ class AiChatViewModel private constructor(
         question: String,
         result: AgentResult,
         conversationId: String,
-        healthIntent: HealthIntent = HealthIntent.CHAT
+        healthIntent: HealthIntent = HealthIntent.CHAT,
+        // W10：本轮已用本地追问覆盖回答时，追问本身就是引导，不再叠无卡提示。
+        isClarification: Boolean = false
     ) {
         val manager = proposalManager ?: return
         val pending = _uiState.value.proposals.lastOrNull {
@@ -871,23 +873,36 @@ class AiChatViewModel private constructor(
         // 某张生成/落卡失败不影响其他已识别的菜。无结构化提案时才走 regex/图片兜底单卡。
         // P1-6：结构化 proposals 过记录意图门禁（记录意图/附餐食图/明确报菜名才落卡）；
         // 复盘/查询/闲聊轮次模型返回的 FOOD_LOG_ADD 直接丢弃并记日志，不靠提示词自律。
-        val structuredRaw = result.proposals.mapNotNull {
-            com.qingji.app.domain.ai.AiActionCardGenerator.fromStructured(
+        val structuredOutcomes = result.proposals.map {
+            com.qingji.app.domain.ai.AiActionCardGenerator.fromStructuredWithReason(
                 question = question,
                 proposal = it,
                 hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank(),
                 proposedActions = healthIntent.proposedActions
             )
         }
-        if (result.proposals.isNotEmpty() && structuredRaw.size < result.proposals.size) {
+        val structuredRaw = structuredOutcomes.mapNotNull { it.generated }
+        // W10：dropped 必须带具体原因（解析层+门控层），只记原因码不记菜名/正文/Key；
+        // 解析层全丢时 proposals=0 也要记，此前这种情形日志里完全看不到。
+        val dropReasons = result.droppedProposalReasons +
+            structuredOutcomes.mapNotNull { it.dropReason }
+        if (dropReasons.isNotEmpty()) {
             com.qingji.app.util.AppErrorLog.record(
                 "AI管家/提案门控",
-                "dropped structured proposals: total=${result.proposals.size} " +
-                    "accepted=${structuredRaw.size} intent=${healthIntent.kind} " +
-                    "actions=${healthIntent.proposedActions}"
+                "dropped structured proposals: total=" +
+                    "${result.proposals.size + result.droppedProposalReasons.size} " +
+                    "accepted=${structuredRaw.size} reasons=${dropReasons.joinToString(",")} " +
+                    "intent=${healthIntent.kind} actions=${healthIntent.proposedActions}"
             )
         }
         val structured = structuredRaw.distinctBy { it.proposalType + "|" + it.afterJson }
+        if (structured.size < structuredRaw.size) {
+            com.qingji.app.util.AppErrorLog.record(
+                "AI管家/提案门控",
+                "dropped structured proposals: reasons=EXACT_DUPLICATE_AFTER_GATE" +
+                    "x${structuredRaw.size - structured.size} intent=${healthIntent.kind}"
+            )
+        }
         val hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank()
         val generatedList = structured.ifEmpty {
             // 带图优先从模型回答逐项提取菜名份量营养一菜一卡：正文认对了
@@ -915,15 +930,22 @@ class AiChatViewModel private constructor(
             // 正文声称已生成候选卡却一张都没落：记可导出日志，并明说没生成，
             // 不让用户对着「三张候选卡」的话术找不到卡；提取不到宁可不出卡，
             // 也不拿用户原话片段凑假卡。
-            val claimsCards = Regex("候选卡|确认.*写入|确认就.*记").containsMatchIn(result.answer)
-            val imageRecordIntent = hasImage &&
-                Regex("记|记录|吃了|饮食|餐").containsMatchIn(question)
-            if (claimsCards || imageRecordIntent) {
+            // W10：ACTION/FOOD_LOG_ADD 无卡必引导（不靠正文话术）；QUERY 等非 ACTION
+            // 仅正文明确声称已生成卡才提示，单纯提及候选卡不再误报。
+            val noticeReason = if (isClarification) null else
+                com.qingji.app.domain.ai.AiActionCardGenerator.missingCardNoticeReason(
+                    answer = result.answer,
+                    isAction = healthIntent.isAction,
+                    proposedActions = healthIntent.proposedActions,
+                    hasImage = hasImage,
+                    question = question
+                )
+            if (noticeReason != null) {
                 com.qingji.app.util.AppErrorLog.record(
                     "AI管家/候选卡缺失",
-                    "answer claims cards but none generated: intent=${healthIntent.kind} " +
+                    "no card generated: trigger=$noticeReason intent=${healthIntent.kind} " +
                         "actions=${healthIntent.proposedActions} proposals=${result.proposals.size} " +
-                        "hasImage=$hasImage"
+                        "dropped=${dropReasons.joinToString(",")} hasImage=$hasImage"
                 )
                 store.appendAssistantMessage(
                     UUID.randomUUID().toString(),
@@ -1968,7 +1990,10 @@ class AiChatViewModel private constructor(
                 val createdIntentProposal = maybeCreateIntentProposal(
                     question, healthIntent, pendingId, conversationId
                 )
-                if (!createdIntentProposal) maybeCreateActionCard(question, validated, conversationId, healthIntent)
+                if (!createdIntentProposal) maybeCreateActionCard(
+                    question, validated, conversationId, healthIntent,
+                    isClarification = clarification != null
+                )
                 // 成功一轮：连续截断计数清零，提醒收起。
                 consecutiveTruncations = 0
                 _uiState.update { it.copy(showNewConversationHint = false) }

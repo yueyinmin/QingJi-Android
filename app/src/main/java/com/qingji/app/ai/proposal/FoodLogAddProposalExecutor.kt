@@ -35,8 +35,11 @@ class FoodLogAddProposalExecutor(
         // 确认时按最终值复用识别护栏（Sanitizer/NutritionMatch 熔断/
         // NutritionSanity/AiSaveGate）：编辑过的提案数值不再直通落库。
         // 不过闸抛错走 FAILED 并把原因给用户，不伪装成版本冲突 STALE。
+        val userEditedFields = o.optJSONArray("userEditedFields")?.let { arr ->
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+        } ?: emptySet()
         val checked = repo.sanitizeAiFoodForSave(
-            com.qingji.app.data.remote.AiFoodItem(
+            item = com.qingji.app.data.remote.AiFoodItem(
                 name = foodName,
                 nameEn = o.optString("nameEn").trim(),
                 amountText = "",
@@ -49,7 +52,8 @@ class FoodLogAddProposalExecutor(
                 nutritionSource = o.optString("nutritionSource", "estimate")
                     .ifBlank { "estimate" },
                 nutritionUnknown = o.optBoolean("nutritionUnknown", false)
-            )
+            ),
+            userEditedFields = userEditedFields
         ) ?: throw IllegalStateException(com.qingji.app.ui.i18n.sNow("这条食物的营养数值需要核对，已保留未记录"))
         if (timeText.isNotBlank()) {
             val time = runCatching { LocalTime.parse(timeText) }.getOrNull() ?: return false

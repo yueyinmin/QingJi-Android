@@ -50,7 +50,7 @@ import org.json.JSONObject
 class OpenAiCompatibleProvider(
     private val clientFactory: (AiConfig) -> OkHttpClient = { defaultClient(it) },
     private val onResponseFormatFallback: (String) -> Unit = {},
-    /** 真实 HTTP 计数回调（聊天链路用；识别链路走 AiRequest.onHttpAttempt，二者只设其一）。 */
+    /** 真实 HTTP 诊断计数回调（聊天链路用；与 AiRequest.onHttpAttempt 只触发其一）。 */
     private val onHttpAttempt: (suspend () -> Unit)? = null
 ) : AiProvider {
 
@@ -207,6 +207,13 @@ class OpenAiCompatibleProvider(
 
             var attempt = 0
             while (true) {
+                // 每趟重试显式复位流状态：上一趟的 [DONE]/finish/错误/usage
+                // 不能带进降级重发，否则 EOF 判定会把半截流误判成功。
+                sawDone = false
+                sawWholeJson = false
+                streamFinishReason = null
+                streamError = null
+                streamUsage = null
                 val body = buildBodyJson(
                     request = request,
                     includeResponseFormat = includeFormat,
@@ -214,9 +221,9 @@ class OpenAiCompatibleProvider(
                     includeUsage = includeUsage
                 )
                 sentWithFormat = includeFormat
-                // 真实 HTTP 计数：每次尝试（含降级重发）发出前记一次
-                onHttpAttempt?.invoke()
-                request.onHttpAttempt?.invoke()
+                // 真实 HTTP 诊断计数：每次尝试（含降级重发）发出前记一次；
+                // 请求级与构造级回调只触发其一，防双计数。
+                (request.onHttpAttempt ?: onHttpAttempt)?.invoke()
                 val httpRequest = Request.Builder()
                     .url(endpoint(request.config))
                     .addHeader("Authorization", "Bearer ${request.key}")
@@ -412,8 +419,15 @@ class OpenAiCompatibleProvider(
             trySend(AiStreamEvent.Failed(e))
             close()
         } catch (e: IOException) {
-            trySend(AiStreamEvent.Failed(mapThrowable(e)))
-            close()
+            // 主动取消（收集方取消 → awaitClose cancel Call）触发的
+            // IOException("Canceled") 不是流中断：直接结束，不发 Failed，
+            // 更不能包装成 StreamInterrupted 误报用户。
+            if (isClosedForSend || activeCall?.isCanceled() == true) {
+                close()
+            } else {
+                trySend(AiStreamEvent.Failed(mapThrowable(e)))
+                close()
+            }
         } catch (e: Exception) {
             trySend(AiStreamEvent.Failed(mapThrowable(e)))
             close()
@@ -727,9 +741,9 @@ class OpenAiCompatibleProvider(
         bodyJson: String,
         requestOnHttpAttempt: (suspend () -> Unit)? = null
     ): HttpResult {
-        // 真实 HTTP 计数：每次 post（含降级重发）发出前记一次
-        onHttpAttempt?.invoke()
-        requestOnHttpAttempt?.invoke()
+        // 真实 HTTP 诊断计数：每次 post（含降级重发）发出前记一次；
+        // 请求级与构造级回调只触发其一，防双计数。
+        (requestOnHttpAttempt ?: onHttpAttempt)?.invoke()
         // V3：suspendCancellableCoroutine 的代码块会先执行再挂起；事先检查取消，
         // 避免已取消的重试/切换候选仍把请求 enqueue 到 OkHttp。
         currentCoroutineContext().ensureActive()

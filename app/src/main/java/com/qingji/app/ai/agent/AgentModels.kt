@@ -115,5 +115,7 @@ data class AgentResult(
     val providerId: Int = 0,
     val modelId: String = "",
     val taskType: String = "",
-    val proposals: List<StructuredProposal> = emptyList()
+    val proposals: List<StructuredProposal> = emptyList(),
+    /** W10：解析层丢弃提案的原因码，透传给 UI 层落可导出日志。 */
+    val droppedProposalReasons: List<String> = emptyList()
 )

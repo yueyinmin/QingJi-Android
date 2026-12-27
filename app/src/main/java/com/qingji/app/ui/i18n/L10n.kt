@@ -26,10 +26,11 @@ private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
     // ---------- U2Netp 离线抠图模型状态 ----------
     "离线抠图模型" to "Offline cutout model",
-    "已下载可用，贴纸优先用它离线抠图（不依赖谷歌服务）" to "Downloaded and available; stickers use it offline first (no Google services needed)",
+    "已下载可用。ML Kit 就绪时优先用它，否则用离线神经引擎抠图（不依赖谷歌服务）" to "Downloaded and available. ML Kit is used first when ready; otherwise the offline neural engine cuts out stickers (no Google services needed)",
     "本机不兼容，已停用离线抠图（升级后自动重试）" to "Incompatible with this device; offline cutout is disabled (retries after an update)",
     "离线抠图暂时停用，稍后自动恢复" to "Offline cutout is paused and will recover automatically",
     "下载后贴纸可真离线抠图，不依赖谷歌服务" to "Download it so stickers can be cut out fully offline, without Google services",
+    "新增食物没有本地营养依据，请从食物库添加" to "The added food has no local nutrition basis; please add it from the food library",
     "模型约 4.6MB，下载后存在本机，可随时删除" to "About 4.6 MB, stored on this device; delete it anytime",
     "下载模型" to "Download model",
     "删除模型" to "Delete model",
@@ -38,7 +39,7 @@ private val EN: Map<String, String> = mapOf(
     "删除离线抠图模型？" to "Delete the offline cutout model?",
     "将下载约 4.6MB 的 U2Netp 模型到本机，之后贴纸抠图不依赖谷歌服务、不联网。" to "Downloads the ~4.6 MB U2Netp model to this device. Sticker cutouts then need no Google services and no network.",
     "删除后贴纸回到原有抠图方式，模型可重新下载。" to "Stickers go back to the previous cutout method. You can download the model again anytime.",
-    "下载完成，之后新贴纸优先用它抠图" to "Downloaded. New stickers will use it first",
+    "下载完成。ML Kit 就绪时优先用它，否则用离线神经引擎抠图" to "Downloaded. ML Kit is used first when ready; otherwise the offline neural engine is used",
     "下载失败，已记入日志，可换网络后重试" to "Download failed and was logged. Try another network",
     "模型已删除" to "Model deleted",
     "删除失败，已记入日志" to "Delete failed and was logged",

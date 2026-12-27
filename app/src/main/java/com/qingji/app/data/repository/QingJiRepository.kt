@@ -2255,17 +2255,16 @@ class QingJiRepository(
     // ---------- AI 调用（带单日熔断） ----------
     /**
      * 日限计数：统一按实际调用日（AiDailyLimit.callDate），不按餐食/
-     * 分析日期。逻辑调用与真实 HTTP 分开记，判定取较大值。
+     * 分析日期。只返回逻辑成功调用数——失败/取消/重试不扣用户额度，
+     * 真实 HTTP 数仅作诊断观测、不参与截断（见 AiDailyLimit）。
      */
     private suspend fun todayAiCalls(): Int {
         val callDate = com.qingji.app.domain.AiDailyLimit.callDate()
-        val logical = db.usageStatDao()
+        return db.usageStatDao()
             .countByType(callDate, com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE) ?: 0
-        val http = com.qingji.app.domain.AiDailyLimit.httpCount(callDate)
-        return com.qingji.app.domain.AiDailyLimit.effectiveCount(logical, http)
     }
 
-    /** 真实 HTTP 请求计数：每次真正发出请求记一次（含重试/候选切换/降级重发）。 */
+    /** 真实 HTTP 诊断计数：每次真正发出请求记一次（含重试/降级重发），不扣额度。 */
     suspend fun recordAiHttpAttempt() {
         com.qingji.app.domain.AiDailyLimit.recordHttpAttempt()
     }
@@ -2386,9 +2385,29 @@ class QingJiRepository(
      * 营养未知 / suspect / 闸门不过返回 null，调用方拒绝执行。
      */
     suspend fun sanitizeAiFoodForSave(
-        item: com.qingji.app.data.remote.AiFoodItem
+        item: com.qingji.app.data.remote.AiFoodItem,
+        userEditedFields: Set<String> = emptySet()
     ): com.qingji.app.data.remote.AiFoodItem? {
         if (item.nutritionUnknown) return null
+        // W7：用户在候选卡上手动改过名称/克数时，卡面营养是按其克数
+        // 比例重算并经用户确认的值，保留原值、不被 correctWithLocalFood
+        // 的库匹配静默覆盖；只做非负/NaN/物理上限校验（AiSaveGate），
+        // 不过闸返回 null 明示拒绝，不偷偷改数。
+        if (userEditedFields.any { it == "foodName" || it == "grams" }) {
+            val values = listOf(item.grams, item.kcal, item.proteinG, item.carbG, item.fatG)
+            if (values.any { !it.isFinite() || it < 0.0 } || item.grams <= 0.0 ||
+                item.grams > 3000.0 || item.kcal > item.grams * 9.0
+            ) return null
+            val gate = com.qingji.app.domain.AiSaveGate.check(
+                listOf(
+                    com.qingji.app.domain.AiItemSnapshot(
+                        item.name, item.grams, item.kcal,
+                        item.proteinG, item.carbG, item.fatG
+                    )
+                )
+            )
+            return if (gate.canSave) item else null
+        }
         val corrected = correctWithLocalFood(
             AiRecognitionResult(
                 mealType = "",

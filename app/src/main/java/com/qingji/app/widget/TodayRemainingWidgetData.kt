@@ -45,6 +45,16 @@ data class TodayRemainingWidgetData(
         !stale && goalConfigured && profileState != ItemState.FAILED &&
             dietState != ItemState.FAILED && exerciseState != ItemState.FAILED
 
+    /**
+     * W9：超时兜底展示门控。stale 的上次成功快照可以展示剩余数值，
+     * 前提是 UI 同时标「数据较旧 · 最近成功 HH:mm」（todayStaleLabel），
+     * 不冒充实时；依赖项 FAILED / 目标未配置仍一律 --。
+     * 调用方须保证快照是当天的（loadTodaySnapshotOnly 已校验日期/时区）。
+     */
+    val canDisplayRemaining: Boolean get() =
+        hasSnapshot && goalConfigured && profileState != ItemState.FAILED &&
+            dietState != ItemState.FAILED && exerciseState != ItemState.FAILED
+
     companion object {
         const val SCHEMA_VERSION = 3 // 加水杯样式字段
     }
