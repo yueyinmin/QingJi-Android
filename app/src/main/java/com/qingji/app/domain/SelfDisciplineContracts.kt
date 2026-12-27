@@ -41,6 +41,7 @@ object SelfDisciplineContracts {
     const val REASON_DEVIATION = "deviation" // 目标偏离
     const val REASON_COMPLETED = "completed" // 达成
     const val REASON_MANUAL = "manual"      // 手动结束
+    const val REASON_ABANDONED = "abandoned" // v1.5.8 目标放弃（状态机）
 
     // ---------- 打卡可选项 ----------
     /** 情绪：非必填，可空。 */

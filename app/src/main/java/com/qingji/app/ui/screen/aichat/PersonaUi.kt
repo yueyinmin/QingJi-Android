@@ -530,6 +530,10 @@ fun PersonaPickerSheet(
     onStyleProfile: (PersonaStyleProfile) -> Unit,
     onAddCustom: () -> Unit,
     onEditCustom: (PersonaDefinition) -> Unit,
+    /** v1.5.8 酒馆角色卡导入（PNG/JSON，确认预览后才写入）。 */
+    onImportCard: () -> Unit = {},
+    /** v1.5.8 把自定义人物导出为角色卡（PNG/JSON 分享或另存）。 */
+    onExportCustom: (PersonaDefinition) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(
@@ -569,12 +573,20 @@ fun PersonaPickerSheet(
                     items(customs, key = { it.id }) { custom ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             PersonaCard(custom, selected = custom.id == currentId) { onSelect(custom) }
-                            Text(
-                                s("编辑"),
-                                fontSize = 11.sp, color = QingJiGreenDark,
-                                modifier = Modifier.clickable { onEditCustom(custom) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+                            Row {
+                                Text(
+                                    s("编辑"),
+                                    fontSize = 11.sp, color = QingJiGreenDark,
+                                    modifier = Modifier.clickable { onEditCustom(custom) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                                Text(
+                                    s("导出角色卡"),
+                                    fontSize = 11.sp, color = QingJiGreenDark,
+                                    modifier = Modifier.clickable { onExportCustom(custom) }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -600,6 +612,26 @@ fun PersonaPickerSheet(
             ) {
                 Text(s("+ 自定义人物（上传图片 + 写人设）"), fontSize = 13.sp, color = QingJiGreenDark)
             }
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardWhite)
+                    .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                    .clickable { onImportCard() }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(s("导入角色卡（PNG / JSON）"), fontSize = 13.sp, color = TextPrimary)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                s("角色卡只导入名字和说话风格，卡里的系统提示会被丢弃，不会改记录和确认规则。导入前会先给你看。"),
+                fontSize = 11.sp, color = TextSecondary, lineHeight = 15.sp,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
         }
     }
 }

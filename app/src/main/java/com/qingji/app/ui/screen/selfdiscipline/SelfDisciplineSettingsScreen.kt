@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qingji.app.domain.GoalState
+import com.qingji.app.domain.GoalStateMachine
 import com.qingji.app.domain.SelfDisciplineContracts
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.PageTopBar
@@ -61,6 +63,7 @@ fun SelfDisciplineSettingsScreen(
 ) {
     val scope = rememberCoroutineScope()
     val goals by vm.goals.collectAsState(initial = emptyList())
+    val goalStates by vm.goalStates.collectAsState(initial = emptyMap())
     val primary by vm.primaryGoal.collectAsState()
 
     var enabled by remember { mutableStateOf(true) }
@@ -163,8 +166,19 @@ fun SelfDisciplineSettingsScreen(
                             Text(
                                 when {
                                     selected -> s("当前显示")
-                                    !goal.isEnabled -> s("已暂停")
-                                    else -> s("设为显示")
+                                    goal.isEnabled -> s("设为显示")
+                                    else -> s(
+                                        when (
+                                            GoalStateMachine.resolve(
+                                                goalStates[goal.id]?.token,
+                                                goal.isEnabled
+                                            )
+                                        ) {
+                                            GoalState.COMPLETED -> "已完成"
+                                            GoalState.ABANDONED -> "已放弃"
+                                            else -> "已暂停"
+                                        }
+                                    )
                                 },
                                 fontSize = TextSizes.Tiny,
                                 color = if (selected) QingJiGreen else TextSecondary

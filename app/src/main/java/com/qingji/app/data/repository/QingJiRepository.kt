@@ -28,7 +28,6 @@ import com.qingji.app.data.local.entity.WeightLog
 import com.qingji.app.data.prefs.ApiKeyStore
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.data.prefs.SettingsKeys
-import com.qingji.app.data.remote.AiClient
 import com.qingji.app.data.remote.AiException
 import com.qingji.app.data.remote.AiRecognitionResult
 import com.qingji.app.data.remote.OpenFoodFactsClient

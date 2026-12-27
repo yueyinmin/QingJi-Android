@@ -8,7 +8,11 @@ import com.qingji.app.data.local.entity.SelfDisciplinePeriodEntity
 import com.qingji.app.data.local.entity.SelfDisciplineSettingEntity
 import com.qingji.app.data.local.entity.SelfDisciplineUrgeEntity
 import com.qingji.app.domain.SelfDisciplineContracts
+import com.qingji.app.domain.GoalState
+import com.qingji.app.domain.GoalStateMachine
 import com.qingji.app.domain.SelfDisciplineEngine
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 
 /**
@@ -54,17 +58,126 @@ class SelfDisciplineRepository(
 
     /** 新建目标：插入目标后立刻开一个进行中周期（startAt = 目标开始日）。 */
     suspend fun createGoal(goal: SelfDisciplineGoalEntity): Long = db.withTransaction {
-        val id = goalDao.insert(goal.copy(id = 0))
+        val id = goalDao.insert(goal.copy(id = 0, isEnabled = true))
         periodDao.insert(
             SelfDisciplinePeriodEntity(goalId = id, startAt = goal.startDate, status = SelfDisciplineContracts.PERIOD_ACTIVE)
+        )
+        settingDao.set(
+            SelfDisciplineSettingEntity(GoalStateMachine.settingKey(id), GoalState.ACTIVE.token)
         )
         id
     }
 
-    /** 编辑目标（P0 不改开始日，避免误伤历史周期）。 */
-    suspend fun updateGoal(goal: SelfDisciplineGoalEntity) = goalDao.update(goal)
+    /** 编辑目标（P0 不改开始日，避免误伤历史周期）。isEnabled 以状态机镜像为准，不被编辑表单带偏。 */
+    suspend fun updateGoal(goal: SelfDisciplineGoalEntity) {
+        val state = goalState(goal.id)
+        goalDao.update(
+            if (state == null) goal else goal.copy(isEnabled = state.isEnabledMirror)
+        )
+    }
 
-    suspend fun setGoalEnabled(id: Long, enabled: Boolean) = goalDao.setEnabled(id, enabled)
+    /**
+     * 旧的暂停/恢复开关，内部走状态机：启用 = 恢复进行中（完成/放弃
+     * 也能由此恢复），停用 = 进行中转暂停；已完成/已放弃停用不改状态，
+     * 不把「完成」悄悄改成「暂停」。
+     */
+    suspend fun setGoalEnabled(id: Long, enabled: Boolean) {
+        val current = goalState(id) ?: return
+        val target = if (enabled) {
+            GoalState.ACTIVE
+        } else if (current == GoalState.ACTIVE) {
+            GoalState.PAUSED
+        } else {
+            current
+        }
+        transitionGoalState(id, target)
+    }
+
+    // ---------------- Goal 状态机（v1.5.8） ----------------
+
+    /** 目标当前状态；目标不存在返回 null。老数据无 token 按 isEnabled 推导。 */
+    suspend fun goalState(id: Long): GoalState? {
+        val goal = goalDao.getById(id) ?: return null
+        val token = settingDao.get(GoalStateMachine.settingKey(id))?.value
+        return GoalStateMachine.resolve(token, goal.isEnabled)
+    }
+
+    /** 全部目标的已存状态（无 token 的老目标不在表里，界面按 isEnabled 推导）。 */
+    fun observeGoalStates(): Flow<Map<Long, GoalState>> =
+        settingDao.observeAll().map { settings ->
+            settings.mapNotNull { setting ->
+                val goalId = GoalStateMachine.goalIdFromSettingKey(setting.key)
+                val state = GoalState.fromToken(setting.value)
+                if (goalId != null && state != null) goalId to state else null
+            }.toMap()
+        }
+
+    /**
+     * 状态流转（事务）：校验不过返回 false 且不写库；同状态幂等返回 true。
+     * 完成/放弃结束进行中周期（原因 completed/abandoned，历史保留）；
+     * 从完成/放弃恢复时开新周期（从今天起）；暂停/恢复暂停不动周期，
+     * 与旧暂停行为一致。isEnabled 同步镜像（只有进行中为 true）。
+     */
+    suspend fun transitionGoalState(id: Long, target: GoalState): Boolean = db.withTransaction {
+        val goal = goalDao.getById(id) ?: return@withTransaction false
+        val current = GoalStateMachine.resolve(
+            settingDao.get(GoalStateMachine.settingKey(id))?.value, goal.isEnabled
+        )
+        val next = GoalStateMachine.transition(current, target)
+            ?: return@withTransaction false
+        if (next == current) {
+            // 幂等：顺手把老数据缺失的 token 与镜像补齐，不动周期。
+            settingDao.set(
+                SelfDisciplineSettingEntity(GoalStateMachine.settingKey(id), next.token)
+            )
+            goalDao.setEnabled(id, next.isEnabledMirror)
+            return@withTransaction true
+        }
+        when (next) {
+            GoalState.COMPLETED, GoalState.ABANDONED -> {
+                periodDao.getActive(id)?.let { active ->
+                    val today = LocalDate.now()
+                    val endDate = if (today.isBefore(active.startAt)) active.startAt else today
+                    periodDao.endPeriod(
+                        active.id, endDate,
+                        if (next == GoalState.COMPLETED) {
+                            SelfDisciplineContracts.REASON_COMPLETED
+                        } else {
+                            SelfDisciplineContracts.REASON_ABANDONED
+                        }
+                    )
+                }
+            }
+            GoalState.ACTIVE -> {
+                if ((current == GoalState.COMPLETED || current == GoalState.ABANDONED) &&
+                    periodDao.getActive(id) == null
+                ) {
+                    periodDao.insert(
+                        SelfDisciplinePeriodEntity(
+                            goalId = id, startAt = LocalDate.now(),
+                            status = SelfDisciplineContracts.PERIOD_ACTIVE
+                        )
+                    )
+                }
+            }
+            GoalState.PAUSED -> Unit
+        }
+        settingDao.set(
+            SelfDisciplineSettingEntity(GoalStateMachine.settingKey(id), next.token)
+        )
+        goalDao.setEnabled(id, next.isEnabledMirror)
+        // 完成/放弃/暂停后不再是首页主要目标指向（getPrimaryGoal 本来
+        // 也只认启用中的，清掉指向避免恢复别的目标时串位）。
+        if (!next.isEnabledMirror) {
+            val cur = settingDao.get(SelfDisciplineContracts.SETTING_DEFAULT_GOAL)?.value
+            if (cur == id.toString()) {
+                settingDao.set(
+                    SelfDisciplineSettingEntity(SelfDisciplineContracts.SETTING_DEFAULT_GOAL, "")
+                )
+            }
+        }
+        true
+    }
 
     /** 删除目标：级联清掉它名下的周期 / 打卡 / 冲动 / 里程碑 / 应对记录，再删目标本身。 */
     suspend fun deleteGoal(id: Long) = db.withTransaction {
@@ -74,6 +187,7 @@ class SelfDisciplineRepository(
         interventionDao.deleteByGoal(id)
         periodDao.deleteByGoal(id)
         goalDao.deleteById(id)
+        settingDao.deleteByKey(GoalStateMachine.settingKey(id))
         // 顺手清掉「主要目标」指向，避免悬空
         val cur = settingDao.get(SelfDisciplineContracts.SETTING_DEFAULT_GOAL)?.value
         if (cur == id.toString()) settingDao.set(

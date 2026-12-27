@@ -177,6 +177,13 @@ interface SelfDisciplineSettingDao {
     @Query("SELECT * FROM self_discipline_settings")
     suspend fun getAll(): List<SelfDisciplineSettingEntity>
 
+    /** v1.5.8 Goal 状态机：状态 token 存 settings 表，列表页观察变化。 */
+    @Query("SELECT * FROM self_discipline_settings")
+    fun observeAll(): Flow<List<SelfDisciplineSettingEntity>>
+
+    @Query("DELETE FROM self_discipline_settings WHERE `key` = :key")
+    suspend fun deleteByKey(key: String)
+
     // ---------- 备份 / 清理（TASK-01）：导出用已有的 getAll() ----------
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<SelfDisciplineSettingEntity>)

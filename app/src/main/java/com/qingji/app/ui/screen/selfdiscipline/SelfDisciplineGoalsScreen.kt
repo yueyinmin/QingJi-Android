@@ -31,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.qingji.app.data.local.entity.SelfDisciplineGoalEntity
+import com.qingji.app.domain.GoalState
+import com.qingji.app.domain.GoalStateMachine
 import com.qingji.app.domain.SelfDisciplineContracts
 import com.qingji.app.ui.components.AppDialog
 import com.qingji.app.ui.components.PageTopBar
@@ -65,9 +67,14 @@ fun SelfDisciplineGoalsScreen(
     onOpenHistory: (Long) -> Unit
 ) {
     val goals by vm.goals.collectAsState(initial = emptyList())
+    val goalStates by vm.goalStates.collectAsState(initial = emptyMap())
     val primary by vm.primaryGoal.collectAsState()
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<SelfDisciplineGoalEntity?>(null) }
+    // 完成/放弃先确认（可恢复、历史保留，确认框里说清），暂停/恢复直接做。
+    var pendingTransition by remember {
+        mutableStateOf<Pair<SelfDisciplineGoalEntity, GoalState>?>(null)
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(ScreenBackground)) {
         PageTopBar(
@@ -103,28 +110,63 @@ fun SelfDisciplineGoalsScreen(
                 }
             } else {
                 goals.forEach { goal ->
+                    val state = GoalStateMachine.resolve(
+                        goalStates[goal.id]?.token, goal.isEnabled
+                    )
                     GoalCard(
                         vm = vm,
                         goal = goal,
+                        state = state,
                         isPrimary = primary?.id == goal.id,
                         onCheckin = { onOpenCheckin(goal.id) },
                         onRegret = { onOpenRegret(goal.id) },
                         onHistory = { onOpenHistory(goal.id) },
                         onSetPrimary = { scope.launch { vm.setPrimaryGoal(goal.id) } },
-                        onToggleEnabled = { scope.launch { vm.setGoalEnabled(goal.id, !goal.isEnabled) } },
+                        onTransition = { target ->
+                            if (target == GoalState.COMPLETED ||
+                                target == GoalState.ABANDONED
+                            ) {
+                                pendingTransition = goal to target
+                            } else {
+                                scope.launch { vm.transitionGoalState(goal.id, target) }
+                            }
+                        },
                         onEdit = { onEdit(goal.id) },
                         onDelete = { pendingDelete = goal }
                     )
                     Spacer(Modifier.height(12.dp))
                 }
                 Text(
-                    s("暂停或结束目标都不会删除历史记录；删除才会连同周期和打卡一起清掉。"),
+                    s("暂停、完成或放弃都不会删除历史记录，之后都能恢复进行中；删除才会连同周期和打卡一起清掉。"),
                     fontSize = TextSizes.Tiny,
                     color = TextSecondary,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
             Spacer(Modifier.height(Dimens.FabSpace))
+        }
+    }
+
+    pendingTransition?.let { (goal, target) ->
+        AppDialog(
+            title = if (target == GoalState.COMPLETED) {
+                s("把「") + s(goal.title) + s("」标记为已完成？")
+            } else {
+                s("放弃「") + s(goal.title) + s("」？")
+            },
+            onDismiss = { pendingTransition = null },
+            confirmText = if (target == GoalState.COMPLETED) s("标记完成") else s("放弃目标"),
+            danger = target == GoalState.ABANDONED,
+            onConfirm = {
+                scope.launch { vm.transitionGoalState(goal.id, target) }
+                pendingTransition = null
+            }
+        ) {
+            Text(
+                s("当前周期会结束，历史周期和打卡都保留；之后可以在这里恢复进行中。"),
+                fontSize = TextSizes.Body,
+                color = TextSecondary
+            )
         }
     }
 
@@ -152,12 +194,13 @@ fun SelfDisciplineGoalsScreen(
 private fun GoalCard(
     vm: SelfDisciplineViewModel,
     goal: SelfDisciplineGoalEntity,
+    state: GoalState,
     isPrimary: Boolean,
     onCheckin: () -> Unit,
     onRegret: () -> Unit,
     onHistory: () -> Unit,
     onSetPrimary: () -> Unit,
-    onToggleEnabled: () -> Unit,
+    onTransition: (GoalState) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -170,25 +213,36 @@ private fun GoalCard(
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            // 状态胶囊：进行中 / 已暂停
+            // 状态胶囊：进行中 / 已暂停 / 已完成 / 已放弃（Goal 状态机）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(Dimens.PillCorner))
-                    .background(if (goal.isEnabled) QingJiGreenLight else PageBackground)
+                    .background(
+                        if (state == GoalState.ACTIVE) QingJiGreenLight else PageBackground
+                    )
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Box(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(if (goal.isEnabled) QingJiGreen else TextSecondary)
+                        .background(
+                            if (state == GoalState.ACTIVE) QingJiGreen else TextSecondary
+                        )
                 )
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    if (goal.isEnabled) s("进行中") else s("已暂停"),
+                    s(
+                        when (state) {
+                            GoalState.ACTIVE -> "进行中"
+                            GoalState.PAUSED -> "已暂停"
+                            GoalState.COMPLETED -> "已完成"
+                            GoalState.ABANDONED -> "已放弃"
+                        }
+                    ),
                     fontSize = TextSizes.Tiny,
-                    color = if (goal.isEnabled) QingJiGreen else TextSecondary
+                    color = if (state == GoalState.ACTIVE) QingJiGreen else TextSecondary
                 )
             }
         }
@@ -221,18 +275,39 @@ private fun GoalCard(
             Text(s("首页突出显示"), fontSize = TextSizes.Tiny, color = QingJiGreen)
         }
         Spacer(Modifier.height(10.dp))
-        // 第一行：每个目标自己的日常入口（单独打卡 / 后悔药 / 历史）
+        // 第一行：每个目标自己的日常入口（单独打卡 / 后悔药 / 历史）。
+        // 非进行中不给打卡入口，免得给已完成/已放弃的目标记新打卡。
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            GoalAction(s("打卡"), QingJiGreen, onCheckin)
-            if (SelfDisciplineContracts.showsRegretEntry(goal.goalType)) {
-                GoalAction(s("后悔药"), QingJiGreen, onRegret)
+            if (state == GoalState.ACTIVE) {
+                GoalAction(s("打卡"), QingJiGreen, onCheckin)
+                if (SelfDisciplineContracts.showsRegretEntry(goal.goalType)) {
+                    GoalAction(s("后悔药"), QingJiGreen, onRegret)
+                }
             }
             GoalAction(s("历史记录"), QingJiGreen, onHistory)
         }
-        // 第二行：管理动作，与日常入口分开，不挤在一行
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (goal.isEnabled && !isPrimary) GoalAction(s("设为首页"), QingJiGreen, onSetPrimary)
-            GoalAction(if (goal.isEnabled) s("暂停") else s("恢复"), QingJiGreen, onToggleEnabled)
+        // 第二行：状态流转（按状态机只给合法下一步）+ 管理动作。
+        // 动作多时允许换行，大字下不挤压截断。
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (state == GoalState.ACTIVE && !isPrimary) {
+                GoalAction(s("设为首页"), QingJiGreen, onSetPrimary)
+            }
+            GoalStateMachine.nextStates(state).forEach { target ->
+                GoalAction(
+                    label = s(
+                        when (target) {
+                            GoalState.ACTIVE -> "恢复进行中"
+                            GoalState.PAUSED -> "暂停"
+                            GoalState.COMPLETED -> "标记完成"
+                            GoalState.ABANDONED -> "放弃"
+                        }
+                    ),
+                    color = if (target == GoalState.ABANDONED) DangerRed else QingJiGreen,
+                    onClick = { onTransition(target) }
+                )
+            }
             GoalAction(s("编辑"), QingJiGreen, onEdit)
             GoalAction(s("删除"), DangerRed, onDelete)
         }

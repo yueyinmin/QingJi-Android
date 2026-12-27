@@ -67,7 +67,7 @@ class ToolExecutor(
                         start
                     )
 
-                if (!tool.readOnly) {
+                if (tool.permission != ToolPermission.READ_ONLY) {
                     return@async failed(
                         request,
                         AiError.PermissionDenied(request.name),

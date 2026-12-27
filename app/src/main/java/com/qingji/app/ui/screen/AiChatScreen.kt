@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -59,6 +60,7 @@ import com.qingji.app.data.prefs.SettingsKeys
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.AiTranscribeFallbackDialog
+import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.InAppVoiceRecognizer
 import com.qingji.app.ui.components.ProviderVoiceRecorder
@@ -81,6 +83,7 @@ import com.qingji.app.ui.screen.aichat.PersonaHeader
 import com.qingji.app.ui.theme.personaHeaderSharedElement
 import com.qingji.app.domain.ai.persona.displayName
 import com.qingji.app.ui.screen.aichat.PersonaPickerSheet
+import com.qingji.app.domain.ai.persona.CharacterCard
 import com.qingji.app.ui.screen.aichat.PersonaImageCropDialog
 import com.qingji.app.ui.screen.aichat.deletePersonaTempFile
 import com.qingji.app.ui.theme.pressable
@@ -137,6 +140,13 @@ fun AiChatScreen(
     var deletePersonaTarget by remember {
         mutableStateOf<com.qingji.app.domain.ai.persona.PersonaDefinition?>(null)
     }
+    // v1.5.8 酒馆角色卡：导入先预览确认才写入；导出选 PNG/JSON 分享或另存。
+    var pendingCardImport by remember { mutableStateOf<CharacterCard.Imported?>(null) }
+    var pendingCardImagePath by remember { mutableStateOf("") }
+    var exportCardTarget by remember {
+        mutableStateOf<com.qingji.app.domain.ai.persona.PersonaDefinition?>(null)
+    }
+    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showMore by remember { mutableStateOf(false) }
     // V6.1：任务记录清理确认框
     var showClearTasks by remember { mutableStateOf(false) }
@@ -239,6 +249,202 @@ fun AiChatScreen(
                     com.qingji.app.util.AppErrorLog.record("AI管家/人物图片读取", it.message, it)
                     android.widget.Toast.makeText(
                         appContext, sNow("图片读取失败，请换一张"),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            )
+        }
+    }
+
+    // ---- v1.5.8 角色卡导入导出（SAF 选文件 / 另存，分享走 FileProvider）----
+    fun cardErrorText(code: CharacterCard.ErrorCode): String = sNow(
+        when (code) {
+            CharacterCard.ErrorCode.TOO_LARGE -> "角色卡文件太大了，换一张 16MB 以内的"
+            CharacterCard.ErrorCode.NOT_A_CARD ->
+                "这不是角色卡文件，选酒馆导出的 PNG 或 JSON 角色卡"
+            CharacterCard.ErrorCode.CORRUPT_PNG -> "这张角色卡图片已损坏，换一张试试"
+            CharacterCard.ErrorCode.INVALID_JSON -> "角色卡内容读不懂，文件可能已损坏"
+            CharacterCard.ErrorCode.EMPTY_NAME -> "这张角色卡没有名字，没法导入"
+            CharacterCard.ErrorCode.EMPTY_CONTENT -> "这张角色卡里没有可导入的人设内容"
+        }
+    )
+
+    val pickCharacterCard = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        pickScope.launch {
+            val result = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val bytes = appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n <= 0) break
+                            out.write(buffer, 0, n)
+                            if (out.size() > CharacterCard.MAX_FILE_BYTES) {
+                                throw CharacterCard.CardException(
+                                    CharacterCard.ErrorCode.TOO_LARGE,
+                                    "bytes_over_limit"
+                                )
+                            }
+                        }
+                        out.toByteArray()
+                    } ?: throw CharacterCard.CardException(
+                        CharacterCard.ErrorCode.NOT_A_CARD, "unreadable"
+                    )
+                    val imported = CharacterCard.parse(bytes)
+                    // PNG 卡顺带留一份原图，确认后取头像；取消即删，不落库。
+                    val imagePath = if (imported.fromPng) {
+                        val file = java.io.File(
+                            appContext.cacheDir,
+                            "character_card_import_${System.currentTimeMillis()}.png"
+                        )
+                        file.writeBytes(bytes)
+                        file.absolutePath
+                    } else {
+                        ""
+                    }
+                    imported to imagePath
+                }
+            }
+            result.fold(
+                onSuccess = { (imported, imagePath) ->
+                    pendingCardImport = imported
+                    pendingCardImagePath = imagePath
+                },
+                onFailure = { e ->
+                    // 日志只记错误代码，不记卡内容原文。
+                    com.qingji.app.util.AppErrorLog.record("角色卡导入", e.message, e)
+                    val text = if (e is CharacterCard.CardException) {
+                        cardErrorText(e.code)
+                    } else {
+                        sNow("角色卡读取失败，请换一个文件试试")
+                    }
+                    android.widget.Toast.makeText(
+                        appContext, text, android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            )
+        }
+    }
+
+    fun writeExportTo(uri: android.net.Uri) {
+        val bytes = pendingExportBytes
+        pendingExportBytes = null
+        if (bytes == null) return
+        pickScope.launch {
+            val ok = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    appContext.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                        out.write(bytes)
+                    } ?: error("openOutputStream null")
+                }
+            }.onFailure { e ->
+                com.qingji.app.util.AppErrorLog.record("角色卡导出", e.message, e)
+            }.isSuccess
+            android.widget.Toast.makeText(
+                appContext,
+                sNow(if (ok) "角色卡已保存" else "角色卡保存失败，请重试"),
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val createCardPngDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png")
+    ) { uri -> if (uri != null) writeExportTo(uri) else pendingExportBytes = null }
+    val createCardJsonDoc = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) writeExportTo(uri) else pendingExportBytes = null }
+
+    fun exportCharacterCard(
+        definition: com.qingji.app.domain.ai.persona.PersonaDefinition,
+        asPng: Boolean,
+        share: Boolean
+    ) {
+        exportCardTarget = null
+        pickScope.launch {
+            val result = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (asPng) {
+                        val basePng = runCatching {
+                            val imageFile = java.io.File(definition.imagePath)
+                            if (definition.imagePath.isBlank() || !imageFile.exists()) {
+                                CharacterCard.placeholderPng()
+                            } else {
+                                val bitmap = android.graphics.BitmapFactory
+                                    .decodeFile(imageFile.absolutePath)
+                                    ?: error("decode persona image failed")
+                                val out = java.io.ByteArrayOutputStream()
+                                bitmap.compress(
+                                    android.graphics.Bitmap.CompressFormat.PNG, 100, out
+                                )
+                                out.toByteArray()
+                            }
+                        }.getOrElse { e ->
+                            com.qingji.app.util.AppErrorLog.record(
+                                "角色卡导出/头像", e.message, e
+                            )
+                            CharacterCard.placeholderPng()
+                        }
+                        CharacterCard.embedIntoPng(basePng, definition)
+                    } else {
+                        CharacterCard.buildCardJson(definition, 2)
+                            .toByteArray(Charsets.UTF_8)
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = { bytes ->
+                    val fileName = CharacterCard.exportFileName(
+                        definition.name, if (asPng) "png" else "json"
+                    )
+                    if (share) {
+                        val shared = runCatching {
+                            val dir = java.io.File(appContext.cacheDir, "character_cards")
+                            dir.mkdirs()
+                            val file = java.io.File(dir, fileName)
+                            file.writeBytes(bytes)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(
+                                appContext, "${appContext.packageName}.fileprovider", file
+                            )
+                            val intent = android.content.Intent(
+                                android.content.Intent.ACTION_SEND
+                            ).apply {
+                                type = if (asPng) "image/png" else "application/json"
+                                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                addFlags(
+                                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                            }
+                            appContext.startActivity(
+                                android.content.Intent.createChooser(
+                                    intent, sNow("分享角色卡")
+                                )
+                            )
+                        }.onFailure { e ->
+                            com.qingji.app.util.AppErrorLog.record(
+                                "角色卡导出/分享", e.message, e
+                            )
+                        }.isSuccess
+                        if (!shared) {
+                            android.widget.Toast.makeText(
+                                appContext, sNow("角色卡分享失败，请重试"),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    } else {
+                        pendingExportBytes = bytes
+                        if (asPng) createCardPngDoc.launch(fileName)
+                        else createCardJsonDoc.launch(fileName)
+                    }
+                },
+                onFailure = { e ->
+                    com.qingji.app.util.AppErrorLog.record("角色卡导出", e.message, e)
+                    android.widget.Toast.makeText(
+                        appContext, sNow("角色卡导出失败，请重试"),
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -908,6 +1114,13 @@ fun AiChatScreen(
                 showPersonaPicker = false
                 showCustomEditor = true
             },
+            onImportCard = {
+                showPersonaPicker = false
+                // 有些文件管理器把 .json 报成 octet-stream，用 */* 兜底，
+                // 是不是角色卡由解析器判断并明说。
+                pickCharacterCard.launch(arrayOf("*/*"))
+            },
+            onExportCustom = { definition -> exportCardTarget = definition },
             onDismiss = { showPersonaPicker = false }
         )
     }
@@ -994,6 +1207,175 @@ fun AiChatScreen(
                 TextButton(onClick = { deletePersonaTarget = null }) {
                     Text(s("取消"))
                 }
+            }
+        )
+    }
+
+    // v1.5.8 角色卡导入确认预览：看清将导入什么、丢弃什么，确认才写入。
+    pendingCardImport?.let { card ->
+        AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+            onDismissRequest = {
+                deletePersonaTempFile(pendingCardImagePath)
+                pendingCardImagePath = ""
+                pendingCardImport = null
+            },
+            title = { Text(s("导入这个人物？")) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
+                        .qingJiVerticalScrollWithEdgeFade()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            card.name, fontSize = 16.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = TextPrimary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            s("来源：") + s(
+                                if (card.fromPng) "PNG 角色卡" else "JSON 角色卡"
+                            ) + " · " + card.sourceVersion.uppercase(),
+                            fontSize = 11.sp, color = TextSecondary
+                        )
+                        listOf(
+                            "描述" to card.description,
+                            "性格与说话方式" to card.personality,
+                            "场景" to card.scenario,
+                            "开场白" to card.firstMessage
+                        ).filter { it.second.isNotBlank() }.forEach { (label, value) ->
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                s(label), fontSize = 12.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                value, fontSize = 12.sp, color = TextSecondary,
+                                lineHeight = 17.sp
+                            )
+                        }
+                        if (card.droppedFields.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                s("卡里的这些内容已被丢弃，不会生效：") +
+                                    card.droppedFields.joinToString("、"),
+                                fontSize = 11.sp, color = DangerRed, lineHeight = 15.sp
+                            )
+                        }
+                        if (card.truncated) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                s("名字或人设太长，已按轻记上限截断。"),
+                                fontSize = 11.sp, color = TextSecondary
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            s("导入后只是换说话风格，记录、计算和确认规则不变。"),
+                            fontSize = 11.sp, color = TextSecondary, lineHeight = 15.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val imageBase64 = if (pendingCardImagePath.isNotBlank()) {
+                        runCatching {
+                            val bounds = android.graphics.BitmapFactory.Options().apply {
+                                inJustDecodeBounds = true
+                            }
+                            android.graphics.BitmapFactory.decodeFile(
+                                pendingCardImagePath, bounds
+                            )
+                            var sample = 1
+                            while (bounds.outWidth / (sample * 2) >= 512 &&
+                                bounds.outHeight / (sample * 2) >= 512
+                            ) {
+                                sample *= 2
+                            }
+                            val bitmap = android.graphics.BitmapFactory.decodeFile(
+                                pendingCardImagePath,
+                                android.graphics.BitmapFactory.Options().apply {
+                                    inSampleSize = sample
+                                }
+                            ) ?: error("decode card image failed")
+                            val out = java.io.ByteArrayOutputStream()
+                            bitmap.compress(
+                                android.graphics.Bitmap.CompressFormat.JPEG, 90, out
+                            )
+                            android.util.Base64.encodeToString(
+                                out.toByteArray(), android.util.Base64.NO_WRAP
+                            )
+                        }.getOrElse { e ->
+                            com.qingji.app.util.AppErrorLog.record(
+                                "角色卡导入/头像", e.message, e
+                            )
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    vm.saveCustomPersona(null, card.name, card.composedPrompt, imageBase64)
+                    deletePersonaTempFile(pendingCardImagePath)
+                    pendingCardImagePath = ""
+                    pendingCardImport = null
+                    android.widget.Toast.makeText(
+                        appContext, sNow("已导入人物"), android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }) { Text(s("导入并使用")) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    deletePersonaTempFile(pendingCardImagePath)
+                    pendingCardImagePath = ""
+                    pendingCardImport = null
+                }) { Text(s("取消")) }
+            }
+        )
+    }
+
+    // v1.5.8 角色卡导出方式：PNG/JSON × 分享/另存。
+    exportCardTarget?.let { target ->
+        AlertDialog(
+            containerColor = com.qingji.app.ui.theme.SurfaceDialog,
+            onDismissRequest = { exportCardTarget = null },
+            title = { Text(s("导出角色卡")) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        target.name, fontSize = 14.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = TextPrimary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        s("导出的是名字和说话风格，不含系统提示，别人导入也只换风格。PNG 带头像，JSON 是纯文本卡。"),
+                        fontSize = 12.sp, color = TextSecondary, lineHeight = 17.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    listOf(
+                        Triple("分享 PNG 角色卡", true, true),
+                        Triple("另存 PNG 角色卡", true, false),
+                        Triple("分享 JSON 角色卡", false, true),
+                        Triple("另存 JSON 角色卡", false, false)
+                    ).forEach { (label, asPng, share) ->
+                        Text(
+                            s(label), fontSize = 14.sp, color = QingJiGreenDark,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { exportCharacterCard(target, asPng, share) }
+                                .padding(vertical = 10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { exportCardTarget = null }) { Text(s("取消")) }
             }
         )
     }

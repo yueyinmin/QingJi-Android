@@ -155,10 +155,8 @@ class QingJiAgent(
         val maxToolsPerRound = request.maxToolsPerRound.coerceAtLeast(1)
         val maxTotalTools = request.maxTotalTools.coerceAtLeast(1)
 
-        val readonlyDefinitions = registry.all()
-            .filter { it.readOnly }
-            .filter { request.allowedToolNames == null || it.name in request.allowedToolNames }
-            .map { com.qingji.app.data.remote.ai.AiToolDefinition(it.name, it.description, it.parametersJson) }
+        // 工具定义只从注册表出（单一声明源）：只读 + 本轮白名单过滤都在注册表内完成。
+        val readonlyDefinitions = registry.definitions(request.allowedToolNames)
         // P1-1：本轮真正暴露给模型的工具集就是执行白名单。
         // 只过滤定义不够——模型仍可能幻觉/复述出未暴露的已注册只读工具名，
         // prepareCalls 与 ToolExecutor 两层都必须按这份名单校验后才执行。

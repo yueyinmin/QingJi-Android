@@ -8,6 +8,7 @@ import com.qingji.app.data.local.entity.SelfDisciplineGoalEntity
 import com.qingji.app.data.local.entity.SelfDisciplineUrgeEntity
 import com.qingji.app.data.repository.SelfDisciplineRepository
 import com.qingji.app.data.repository.SelfDisciplineStats
+import com.qingji.app.domain.GoalState
 import com.qingji.app.domain.SelfDisciplineContracts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,9 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 全部目标（目标管理页用）。 */
     val goals: Flow<List<SelfDisciplineGoalEntity>> = repo.observeGoals()
+
+    /** v1.5.8 Goal 状态机：goalId → 已存状态（老目标无条目时界面按 isEnabled 推导）。 */
+    val goalStates: Flow<Map<Long, GoalState>> = repo.observeGoalStates()
 
     private val _primary = MutableStateFlow<SelfDisciplineGoalEntity?>(null)
     val primaryGoal: StateFlow<SelfDisciplineGoalEntity?> = _primary
@@ -96,6 +100,13 @@ class SelfDisciplineViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun setGoalEnabled(id: Long, enabled: Boolean) {
         repo.setGoalEnabled(id, enabled)
         refreshPrimary()
+    }
+
+    /** v1.5.8 状态流转：校验不过返回 false（界面明说），成功后刷新主要目标。 */
+    suspend fun transitionGoalState(id: Long, target: GoalState): Boolean {
+        val ok = repo.transitionGoalState(id, target)
+        if (ok) refreshPrimary()
+        return ok
     }
 
     suspend fun deleteGoal(id: Long) {
