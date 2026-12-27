@@ -89,6 +89,19 @@ class FoodRefinePatchV2Test {
     }
 
     @Test
+    fun `精修补丁含肉菜低密度数值过护栏`() {
+        // 精修此前直接采信模型数值：冬瓜炒鸭肉150g/18千卡也能落卡。
+        val json = envelope(
+            """{"op":"ADD","items":[{"clientId":"n1","name":"冬瓜炒鸭肉","grams":150,"kcal":18,"proteinG":0.6,"carbG":3.9,"fatG":0.3}],"changeReason":"鸭肉较多"}"""
+        )
+        val result = apply(listOf(item("c1", "米饭", 150.0)), json)
+        val duck = result.items.first { it.name == "冬瓜炒鸭肉" }
+        assertTrue("kcal=${duck.kcal}", duck.kcal >= 82.5)
+        assertTrue(duck.proteinG >= 4.5)
+        assertTrue(duck.fatG >= 3.0)
+    }
+
+    @Test
     fun `V2软追问不阻断明确补丁`() {
         val source = item("c1", "牛奶", 250.0)
         val json = envelope(

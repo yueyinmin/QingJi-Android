@@ -109,6 +109,27 @@ class NutritionMatchTest {
     }
 
     @Test
+    fun 含肉菜不被纯蔬菜条目命中() {
+        // 2026-12-27 真机：冬瓜炒鸭肉150g被纯冬瓜12千卡/100g命中，
+        // 落卡仅18千卡/蛋白0.6g。主料蛋白不一致必须拒绝整份覆盖；
+        // 反过来纯冬瓜也不能命中冬瓜排骨汤。
+        val winterMelon = listOf(
+            "冬瓜" to Per100g(12.0, 0.4, 2.6, 0.2),
+            "清炒冬瓜" to Per100g(38.0, 1.0, 4.5, 2.0),
+            "冬瓜排骨汤" to Per100g(55.0, 4.0, 2.5, 3.2)
+        )
+        assertNull(NutritionMatch.pick("冬瓜炒鸭肉", winterMelon))
+        assertEquals(
+            "冬瓜",
+            NutritionMatch.pick("冬瓜", winterMelon)!!.dbName
+        )
+        assertEquals(
+            "冬瓜排骨汤",
+            NutritionMatch.pick("冬瓜排骨汤", winterMelon)!!.dbName
+        )
+    }
+
+    @Test
     fun 库里没有就返回空() {
         assertNull(NutritionMatch.pick("佛跳墙", candidates))
     }

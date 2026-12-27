@@ -139,6 +139,18 @@ object NutritionMatch {
         if (base >= 100) return base
         val a = coreName(aiName)
         val b = coreName(dbName)
+        // 主料蛋白不一致不许靠包含分命中：2026-12-27 真机「冬瓜炒鸭肉」
+        // 被纯「冬瓜」12千卡/100g 以包含分76命中，150g只剩18千卡；
+        // 反过来纯冬瓜也不能命中冬瓜排骨汤。含肉蛋豆奶与否不一致时
+        // 压到接受线以下，保留模型估算再过 NutritionSanity 下限。
+        val proteinTokens = listOf(
+            "肉", "鸡", "鸭", "鱼", "虾", "蛋", "牛", "羊", "猪", "排骨",
+            "香肠", "火腿", "培根", "肝", "丸子", "豆腐", "豆干", "香干",
+            "腐竹", "素鸡", "奶", "芝士", "奶酪"
+        )
+        val queryProtein = proteinTokens.any { a.contains(it) }
+        val candidateProtein = proteinTokens.any { b.contains(it) }
+        if (queryProtein != candidateProtein) return min(base, 60)
         if (a.isEmpty() || !b.contains(a) || a == b) return base
         val extra = b.replaceFirst(a, "")
         val cookingPrefixes = listOf(

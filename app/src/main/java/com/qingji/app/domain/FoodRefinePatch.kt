@@ -644,11 +644,25 @@ object FoodRefinePatchApplier {
         }
 
         val seen = mutableSetOf<String>()
-        val items = mutableListOf<RefineItem>()
+        val rawItems = mutableListOf<RefineItem>()
         (order + byId.keys.filter { it !in order }).forEach { id ->
             val item = byId[id] ?: return@forEach
             if (!seen.add(item.clientId)) return@forEach
-            items += item
+            rawItems += item
+        }
+        // 精修补丁此前直接采信模型给的营养数值、不过护栏：含肉菜被改成
+        // 纯蔬菜密度（如冬瓜炒鸭肉150g/18千卡）也能落卡。应用后统一过
+        // NutritionSanity；用户手动改过的条目不擅自改数。
+        val items = rawItems.map { item ->
+            if (item.userEdited) return@map item
+            val fixed = NutritionSanity.sanitize(
+                item.name, item.grams, item.kcal, item.proteinG, item.carbG, item.fatG
+            )
+            if (fixed.corrected) item.copy(
+                kcal = fixed.kcal, proteinG = fixed.proteinG,
+                carbG = fixed.carbG, fatG = fixed.fatG,
+                confidence = minOf(item.confidence, 0.6)
+            ) else item
         }
 
         return FoodRefineApplyResult(

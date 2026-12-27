@@ -2307,11 +2307,14 @@ class QingJiRepository(
                     carb = it.carbPer100g,
                     fat = it.fatPer100g
                 )
-                val primary = it.name to per
+                // 别名候选保留主条目的生熟状态：冬瓜（生）的别名「冬瓜」
+                // 此前状态变 UNKNOWN，绕过生条目降权抢走含肉菜。
+                val state = com.qingji.app.domain.FoodState.of(it.name)
+                val primary = Triple(it.name, per, state)
                 val aliasList = it.aliases.split("|")
                     .map { a -> a.trim() }
                     .filter { a -> a.isNotEmpty() && a != it.name }
-                    .map { a -> a to per }
+                    .map { a -> Triple(a, per, state) }
                 listOf(primary) + aliasList
             }
             // F 阶段：版本化只读别名补丁只追加召回候选，不写回公共食物库。
@@ -2322,11 +2325,15 @@ class QingJiRepository(
                 patch.aliases.flatMap { entry ->
                     entry.candidateFoodIds.mapNotNull { id ->
                         byId[id]?.let { food ->
-                            entry.alias to Per100g(
-                                kcal = food.kcalPer100g,
-                                protein = food.proteinPer100g,
-                                carb = food.carbPer100g,
-                                fat = food.fatPer100g
+                            Triple(
+                                entry.alias,
+                                Per100g(
+                                    kcal = food.kcalPer100g,
+                                    protein = food.proteinPer100g,
+                                    carb = food.carbPer100g,
+                                    fat = food.fatPer100g
+                                ),
+                                com.qingji.app.domain.FoodState.of(food.name)
                             )
                         }
                     }
@@ -2350,12 +2357,7 @@ class QingJiRepository(
             // v1.5.7 生熟消歧：此前 pickStateAware 只写了纯函数与单测、仓储仍走
             // 普通 pick，干/生条目仍可能抢走熟重查询；这里真正接上。
             val hit = if (item.nutritionSource.equals("label", true)) null
-                else NutritionMatch.pickStateAware(
-                    item.name,
-                    candidates.map { (name, per) ->
-                        Triple(name, per, com.qingji.app.domain.FoodState.of(name))
-                    }
-                )
+                else NutritionMatch.pickStateAware(item.name, candidates)
             // 少油/过水/白灼等清淡做法：库里普通炒菜条目会把模型已按清淡
             // 估算的值抬高（2026-12-26 四段日志：模型 80~95 千卡，库覆盖成
             // 145）。清淡修饰且库值明显高于估算时保留估算，不整份覆盖。
@@ -2409,9 +2411,9 @@ class QingJiRepository(
             val key = NutritionMatch.normalizeName(item.name)
             val hasMacro: (Per100g) -> Boolean =
                 { per -> per.protein > 0 || per.carb > 0 || per.fat > 0 }
-            val exact = candidates.firstOrNull { (name, per) ->
+            val exact = candidates.firstOrNull { (name, per, _) ->
                 NutritionMatch.normalizeName(name) == key && hasMacro(per)
-            } ?: candidates.firstOrNull { (name, per) ->
+            } ?: candidates.firstOrNull { (name, per, _) ->
                 val n = NutritionMatch.normalizeName(name)
                 (n.contains(key) || key.contains(n)) && hasMacro(per)
             }
