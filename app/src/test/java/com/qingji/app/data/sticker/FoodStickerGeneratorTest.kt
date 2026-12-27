@@ -226,10 +226,11 @@ class FoodStickerGeneratorTest {
 
     @Test
     fun `填洞修复把被掏空的主体内部填回前景`() {
-        // 100x100 蒸笼边框（厚 8 的方框），内部蒸饺被判成背景
+        // 100x100 蒸笼边框（厚 8 的方框，前景占比 26% 过占比门），
+        // 内部蒸饺被判成背景，包围盒填充率只有 32%
         val alpha = IntArray(100 * 100)
-        for (y in 10 until 90) for (x in 10 until 90) {
-            if (x < 18 || x >= 82 || y < 18 || y >= 82) alpha[y * 100 + x] = 255
+        for (y in 5 until 95) for (x in 5 until 95) {
+            if (x < 13 || x >= 87 || y < 13 || y >= 87) alpha[y * 100 + x] = 255
         }
         // 未修复的掏空掩码被包围盒填充率门控拦下
         val hollowReason = FoodStickerGenerator.cutoutQualityRejectReason(alpha, 100, 100)
@@ -239,7 +240,7 @@ class FoodStickerGeneratorTest {
         assertEquals(255, repaired[50 * 100 + 50])
         // 外部背景不被填，外轮廓不变
         assertEquals(0, repaired[0])
-        assertEquals(0, repaired[5 * 100 + 50])
+        assertEquals(0, repaired[2 * 100 + 50])
         // 修复后过门控
         assertNull(FoodStickerGenerator.cutoutQualityRejectReason(repaired, 100, 100))
     }
