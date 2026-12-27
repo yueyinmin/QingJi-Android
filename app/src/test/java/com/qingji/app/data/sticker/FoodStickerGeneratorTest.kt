@@ -89,7 +89,7 @@ class FoodStickerGeneratorTest {
             val v = 255 - x * 60 / w
             pixels[y * w + x] = Color.rgb(v, v, v)
         }
-        for (y in 40 until 120) for (x in 60 until 140) {
+        for (y in 30 until 130) for (x in 50 until 150) {
             pixels[y * w + x] = Color.rgb(30, 110, 50)
         }
         val mask = FoodStickerGenerator.offlineForegroundMask(pixels, w, h)
@@ -122,7 +122,7 @@ class FoodStickerGeneratorTest {
     @Test
     fun `质量门控拦截偏离中心的主体`() {
         val fg = BooleanArray(100 * 100)
-        for (y in 0 until 60) for (x in 0 until 60) fg[y * 100 + x] = true
+        for (y in 0 until 100) for (x in 0 until 40) fg[y * 100 + x] = true
         val reason = FoodStickerGenerator.cutoutQualityRejectReason(fg, 100, 100)
         assertNotNull(reason)
         assertTrue(reason!!.contains("中心区域"))
