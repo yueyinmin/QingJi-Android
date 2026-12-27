@@ -1573,7 +1573,11 @@ class QingJiRepository(
         logs.filter { !it.imagePath.isNullOrBlank() }
             .groupBy { it.imagePath!! }
             .values
-            .filter { it.size > 1 }
+            .filter { group ->
+                group.size > 1 || group.any {
+                    generator.isEdgeCutStickerFile(it.stickerPath)
+                }
+            }
             .forEach { group ->
                 val paths = group.map { it.stickerPath?.takeIf { p -> p.isNotBlank() } }
                 if (paths.all { it == null }) return@forEach
@@ -1588,6 +1592,8 @@ class QingJiRepository(
                     present.size < group.size -> true
                     // 已分件但有降级方图件，详情打开时给一次升级真抠图的机会
                     allDistinct && present.any { generator.isFallbackSquareFile(it) } -> true
+                    // 旧版 bbox 切掉半道菜的直边切口贴纸，重抠走扩框自检
+                    present.any { generator.isEdgeCutStickerFile(it) } -> true
                     else -> false
                 }
                 if (!needsResplit) return@forEach
@@ -1630,7 +1636,8 @@ class QingJiRepository(
         if (siblings.size == 1) {
             val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
             if (!forceResplit && current != null && java.io.File(current).isFile &&
-                !generator.isFallbackSquareFile(current)
+                !generator.isFallbackSquareFile(current) &&
+                !generator.isEdgeCutStickerFile(current)
             ) {
                 return
             }

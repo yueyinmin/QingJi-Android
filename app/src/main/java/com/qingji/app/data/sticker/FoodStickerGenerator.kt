@@ -281,28 +281,62 @@ object FoodStickerGenerator {
         }
     }
 
-    /** 按 bbox 外扩 6% 裁切后抠图；抠不出主体时用区域圆角图（仍只指代这道菜）。 */
+    /**
+     * 按 bbox 外扩裁切后抠图；抠不出主体时用区域圆角图（仍只指代这道菜）。
+     *
+     * 2026-12-27 牛肉炊饭贴纸被竖切一半：模型 bbox 只框住半道菜，
+     * 旧逻辑外扩 6% 后直接裁，抠图前景贴住裁切右缘、切口笔直。
+     * 现在抠完先查前景贴边（[foregroundEdgeTouch]）：贴边说明框把菜切了，
+     * 朝贴边侧外扩 40% 重裁重抠，最多 3 轮，直到前景不贴边或扩到原图边界。
+     * bbox 本身每次识别都可能不一样，靠贴边自检兜底，不靠模型框准。
+     */
     private suspend fun generateFromRegion(
         context: Context,
         source: Bitmap,
         region: NormalizedRegion,
         outputDir: File?
     ): Result {
-        val padX = region.width * 0.06f
-        val padY = region.height * 0.06f
-        val left = ((region.left - padX) * source.width).toInt().coerceIn(0, source.width - 1)
-        val top = ((region.top - padY) * source.height).toInt().coerceIn(0, source.height - 1)
-        val right = ((region.right + padX) * source.width).toInt()
-            .coerceIn(left + 1, source.width)
-        val bottom = ((region.bottom + padY) * source.height).toInt()
-            .coerceIn(top + 1, source.height)
-        val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
-        try {
-            return generateFromSource(
-                context, crop, outputDir, marker = "part_", regionCropFallback = true
+        var current = region.padded(0.12f)
+        var attempt = 0
+        while (true) {
+            val left = (current.left * source.width).toInt()
+                .coerceIn(0, source.width - 1)
+            val top = (current.top * source.height).toInt()
+                .coerceIn(0, source.height - 1)
+            val right = (current.right * source.width).toInt()
+                .coerceIn(left + 1, source.width)
+            val bottom = (current.bottom * source.height).toInt()
+                .coerceIn(top + 1, source.height)
+            val crop = Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+            val built = try {
+                buildStickerBitmap(context, crop, regionCropFallback = true)
+            } finally {
+                if (crop !== source) crop.recycle()
+            }
+            val expanded = current.expandedForEdgeTouch(built.edgeTouch)
+            if (!built.edgeTouch.any || expanded == current || attempt >= 3) {
+                if (built.edgeTouch.any) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "bbox 扩框 $attempt 轮后前景仍贴${built.edgeTouch}边" +
+                            "（已到原图边界或达上限），接受现状",
+                        null
+                    )
+                }
+                return Result(
+                    savePng(context, built.bitmap, outputDir, built.kind, "part_"),
+                    built.kind, split = true
+                )
+            }
+            AppErrorLog.record(
+                "饮食贴纸",
+                "bbox 前景贴${built.edgeTouch}边，疑似框切掉菜的一部分，" +
+                    "朝贴边侧扩框重抠（第 ${attempt + 1} 轮）",
+                null
             )
-        } finally {
-            if (crop !== source) crop.recycle()
+            built.bitmap.recycle()
+            current = expanded
+            attempt++
         }
     }
 
@@ -394,53 +428,74 @@ object FoodStickerGenerator {
         marker: String,
         regionCropFallback: Boolean = false
     ): Result {
+        val built = buildStickerBitmap(context, source, regionCropFallback)
+        return Result(
+            savePng(context, built.bitmap, outputDir, built.kind, marker),
+            built.kind, shared = marker == "shared_", split = marker == "part_"
+        )
+    }
+
+    /** 未落盘的贴纸位图 + 前景贴边信息（bbox 裁切靠它判断框有没有切菜）。 */
+    private class BuiltSticker(
+        val bitmap: Bitmap,
+        val kind: Kind,
+        val edgeTouch: EdgeTouch
+    )
+
+    private suspend fun buildStickerBitmap(
+        context: Context,
+        source: Bitmap,
+        regionCropFallback: Boolean
+    ): BuiltSticker {
         val foreground = segmentForeground(context, source)
-        val mlSticker = if (foreground != null) {
+        if (foreground != null) {
             try {
-                buildCutoutSticker(foreground)
+                val pixels = IntArray(foreground.width * foreground.height)
+                foreground.getPixels(
+                    pixels, 0, foreground.width, 0, 0,
+                    foreground.width, foreground.height
+                )
+                val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+                val touch = foregroundEdgeTouch(
+                    alpha, foreground.width, foreground.height
+                )
+                // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
+                // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转离线。
+                val cutSide = straightCutSide(alpha, foreground.width, foreground.height)
+                if (cutSide != null && !touch.any) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 前景带直边切口（$cutSide），疑似只抠到半道菜，转离线抠图",
+                        null
+                    )
+                } else {
+                    val sticker = buildCutoutSticker(foreground)
+                    if (sticker != null) return BuiltSticker(sticker, Kind.ML_KIT, touch)
+                }
             } finally {
                 if (foreground !== source) foreground.recycle()
             }
-        } else {
-            null
         }
-        return when {
-            mlSticker != null -> Result(
-                savePng(context, mlSticker, outputDir, Kind.ML_KIT, marker),
-                Kind.ML_KIT, shared = marker == "shared_", split = marker == "part_"
-            )
-            else -> {
-                val offline = buildOfflineCutout(source)
-                if (offline != null) {
-                    Result(
-                        savePng(context, offline, outputDir, Kind.OFFLINE_CUTOUT, marker),
-                        Kind.OFFLINE_CUTOUT,
-                        shared = marker == "shared_", split = marker == "part_"
-                    )
+        val offline = buildOfflineCutout(source)
+        if (offline != null) return offline
+        AppErrorLog.record(
+            "饮食贴纸",
+            "ML Kit 与离线抠图都判不出主体，本次降级" +
+                if (regionCropFallback) {
+                    "区域圆角图（只含这道菜的 bbox 区域）"
                 } else {
-                    AppErrorLog.record(
-                        "饮食贴纸",
-                        "ML Kit 与离线抠图都判不出主体，本次降级" +
-                            if (regionCropFallback) {
-                                "区域圆角图（只含这道菜的 bbox 区域）"
-                            } else {
-                                "方图（文件名带 sticker_sq_ 标记，日后可重抠）"
-                            },
-                        null
-                    )
-                    val fallback = if (regionCropFallback) {
-                        buildFallbackCrop(source)
-                    } else {
-                        buildFallbackSquare(source)
-                    }
-                    Result(
-                        savePng(context, fallback, outputDir, Kind.FALLBACK_SQUARE, marker),
-                        Kind.FALLBACK_SQUARE,
-                        shared = marker == "shared_", split = marker == "part_"
-                    )
-                }
-            }
+                    "方图（文件名带 sticker_sq_ 标记，日后可重抠）"
+                },
+            null
+        )
+        val fallback = if (regionCropFallback) {
+            buildFallbackCrop(source)
+        } else {
+            buildFallbackSquare(source)
         }
+        // 降级图本身就是整块区域，四边必然贴边，不拿它触发扩框
+        //（扩到整图就失去分件指代）；方图标记会让调用方日后重抠。
+        return BuiltSticker(fallback, Kind.FALLBACK_SQUARE, EdgeTouch())
     }
 
     /**
@@ -486,6 +541,26 @@ object FoodStickerGenerator {
     /** 按 bbox/连通域分件得到的单道菜贴纸（文件名 _part_ 标记）。 */
     fun isSplitFile(path: String?): Boolean =
         !path.isNullOrBlank() && File(path).name.contains("_part_")
+
+    /**
+     * 已落库贴纸是否带单侧直边切口（旧版 bbox 切掉半道菜的存量贴纸，
+     * 如 2026-12-27 牛肉炊饭右半被竖切）。详情打开时据此触发重抠，
+     * 新生成走扩框自检不会再产出这种贴纸。判定见 [straightCutSide]。
+     */
+    fun isEdgeCutStickerFile(path: String?): Boolean {
+        if (path.isNullOrBlank()) return false
+        val bitmap = BitmapFactory.decodeFile(path) ?: return false
+        try {
+            val pixels = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(
+                pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height
+            )
+            val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            return straightCutSide(alpha, bitmap.width, bitmap.height) != null
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     private fun createSegmenter(): SubjectSegmenter? {
         val options = SubjectSegmenterOptions.Builder()
@@ -1026,7 +1101,7 @@ object FoodStickerGenerator {
     }
 
     /** 离线抠图：缩到 512 → 背景掩码 → 透明前景 → 裁边加白描边。判不出返回 null。 */
-    private fun buildOfflineCutout(source: Bitmap): Bitmap? {
+    private fun buildOfflineCutout(source: Bitmap): BuiltSticker? {
         val scaled = scaleToMaxEdge(source, OUTPUT_MAX_EDGE)
         try {
             val width = scaled.width
@@ -1057,7 +1132,18 @@ object FoodStickerGenerator {
                         null
                     )
                 }
-                return sticker
+                val touch = foregroundEdgeTouch(mask.alpha, width, height)
+                val cutSide = straightCutSide(mask.alpha, width, height)
+                if (sticker != null && cutSide != null && !touch.any) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "离线抠图前景带直边切口（$cutSide），疑似只抠到半道菜，降级整图",
+                        null
+                    )
+                    sticker.recycle()
+                    return null
+                }
+                return sticker?.let { BuiltSticker(it, Kind.OFFLINE_CUTOUT, touch) }
             } finally {
                 foreground.recycle()
             }

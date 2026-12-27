@@ -31,6 +31,26 @@ data class NormalizedRegion(
             "%.4f".format(Locale.US, it)
         }
 
+    /** 四边各外扩自身宽高的 [ratio]（bbox 紧贴菜品时先给抠图留边）。 */
+    fun padded(ratio: Float): NormalizedRegion = NormalizedRegion(
+        (left - width * ratio).coerceIn(0f, 1f),
+        (top - height * ratio).coerceIn(0f, 1f),
+        (right + width * ratio).coerceIn(0f, 1f),
+        (bottom + height * ratio).coerceIn(0f, 1f)
+    )
+
+    /**
+     * 只朝前景贴边的那几侧外扩（bbox 把菜切掉一半时，贴边侧就是切口侧）。
+     * 已贴到原图边界的侧扩不动，返回与自身相等时调用方应接受现状。
+     */
+    fun expandedForEdgeTouch(touch: EdgeTouch, stepRatio: Float = 0.4f): NormalizedRegion =
+        NormalizedRegion(
+            if (touch.left) (left - width * stepRatio).coerceIn(0f, 1f) else left,
+            if (touch.top) (top - height * stepRatio).coerceIn(0f, 1f) else top,
+            if (touch.right) (right + width * stepRatio).coerceIn(0f, 1f) else right,
+            if (touch.bottom) (bottom + height * stepRatio).coerceIn(0f, 1f) else bottom
+        )
+
     fun iou(other: NormalizedRegion): Float {
         val l = max(left, other.left)
         val t = max(top, other.top)
@@ -267,5 +287,132 @@ fun assignComponentsToDishes(
 }
 
 /** 两组 bbox 中心是否近到像同一道菜（旧记录重抠去重判断用，预留纯函数）。 */
+/** 前景 alpha 是否大面积贴住裁切框的某条边（贴边 = bbox 多半把菜切了）。 */
+data class EdgeTouch(
+    val left: Boolean = false,
+    val top: Boolean = false,
+    val right: Boolean = false,
+    val bottom: Boolean = false
+) {
+    val any: Boolean get() = left || top || right || bottom
+
+    override fun toString(): String = buildString {
+        if (left) append("左")
+        if (top) append("上")
+        if (right) append("右")
+        if (bottom) append("下")
+    }
+}
+
+/**
+ * 检测前景是否贴住裁切框边缘：某条边上前景像素占比 ≥ [minRatio] 判贴边。
+ * bbox 准确时外扩留边后前景不该碰边；碰边且占比大，说明框把菜切掉了一截
+ * （2026-12-27 牛肉炊饭贴纸右半被 bbox 竖切，右缘笔直）。
+ * 邻菜探进框内一小条占比通常远低于阈值，不会误触发扩框。
+ */
+fun foregroundEdgeTouch(
+    alpha: IntArray,
+    width: Int,
+    height: Int,
+    alphaThreshold: Int = 16,
+    minRatio: Float = 0.2f
+): EdgeTouch {
+    if (width <= 0 || height <= 0 || alpha.size < width * height) return EdgeTouch()
+    var leftCount = 0
+    var rightCount = 0
+    for (y in 0 until height) {
+        if (alpha[y * width] > alphaThreshold) leftCount++
+        if (alpha[y * width + width - 1] > alphaThreshold) rightCount++
+    }
+    var topCount = 0
+    var bottomCount = 0
+    for (x in 0 until width) {
+        if (alpha[x] > alphaThreshold) topCount++
+        if (alpha[(height - 1) * width + x] > alphaThreshold) bottomCount++
+    }
+    return EdgeTouch(
+        left = leftCount >= height * minRatio,
+        top = topCount >= width * minRatio,
+        right = rightCount >= height * minRatio,
+        bottom = bottomCount >= width * minRatio
+    )
+}
+
+enum class StickerSide { LEFT, TOP, RIGHT, BOTTOM }
+
+/**
+ * 已生成贴纸是否带「直边切口」：恰好一侧的 alpha 边界在 ≥62% 的行/列上
+ * 落在同一坐标（笔直竖/横切），其余侧是自然轮廓。
+ * 正常抠图轮廓弯曲不会命中；包装盒等矩形物多侧笔直也不命中（不误判重抠）；
+ * 只有 bbox 切掉半道菜时才会出现单侧笔直切口。
+ */
+fun straightCutSide(
+    alpha: IntArray,
+    width: Int,
+    height: Int,
+    alphaThreshold: Int = 16
+): StickerSide? {
+    if (width < 24 || height < 24 || alpha.size < width * height) return null
+    val leftBounds = ArrayList<Int>()
+    val rightBounds = ArrayList<Int>()
+    for (y in 0 until height) {
+        var l = -1
+        var r = -1
+        for (x in 0 until width) {
+            if (alpha[y * width + x] > alphaThreshold) {
+                if (l < 0) l = x
+                r = x
+            }
+        }
+        if (l >= 0) {
+            leftBounds += l
+            rightBounds += r
+        }
+    }
+    val topBounds = ArrayList<Int>()
+    val bottomBounds = ArrayList<Int>()
+    for (x in 0 until width) {
+        var t = -1
+        var b = -1
+        for (y in 0 until height) {
+            if (alpha[y * width + x] > alphaThreshold) {
+                if (t < 0) t = y
+                b = y
+            }
+        }
+        if (t >= 0) {
+            topBounds += t
+            bottomBounds += b
+        }
+    }
+    fun straightRatio(bounds: List<Int>): Float {
+        if (bounds.isEmpty()) return 0f
+        // 容忍描边抗锯齿 ±2px：取出现最多的坐标邻域占比
+        val counts = HashMap<Int, Int>()
+        for (b in bounds) counts[b] = (counts[b] ?: 0) + 1
+        var best = 0
+        for ((coord, _) in counts) {
+            var sum = 0
+            for (d in -2..2) sum += counts[coord + d] ?: 0
+            if (sum > best) best = sum
+        }
+        return best.toFloat() / bounds.size
+    }
+    val candidates = ArrayList<StickerSide>()
+    if (leftBounds.size >= height * 0.45f && straightRatio(leftBounds) >= 0.62f) {
+        candidates += StickerSide.LEFT
+    }
+    if (rightBounds.size >= height * 0.45f && straightRatio(rightBounds) >= 0.62f) {
+        candidates += StickerSide.RIGHT
+    }
+    if (topBounds.size >= width * 0.45f && straightRatio(topBounds) >= 0.62f) {
+        candidates += StickerSide.TOP
+    }
+    if (bottomBounds.size >= width * 0.45f && straightRatio(bottomBounds) >= 0.62f) {
+        candidates += StickerSide.BOTTOM
+    }
+    return candidates.singleOrNull()
+}
+
 fun regionsCoincide(a: NormalizedRegion, b: NormalizedRegion): Boolean =
     abs(a.centerX - b.centerX) < 0.02f && abs(a.centerY - b.centerY) < 0.02f

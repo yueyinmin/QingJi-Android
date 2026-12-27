@@ -190,6 +190,71 @@ class StickerSplitTest {
         assertNull(assignComponentsToDishes(labeling, listOf(100.0, 100.0)))
     }
 
+    // ---------- bbox 切菜自检（2026-12-27 牛肉炊饭贴纸竖切一半） ----------
+
+    @Test
+    fun `前景贴住右缘判贴边不贴边不误判`() {
+        val w = 200
+        val h = 200
+        val cut = IntArray(w * h)
+        rect(cut, w, 20, 30, w, 170) // 右半被框切掉，前景顶满右缘
+        val touch = foregroundEdgeTouch(cut, w, h)
+        assertTrue(touch.right)
+        assertFalse(touch.left)
+        assertFalse(touch.top)
+        assertFalse(touch.bottom)
+
+        val whole = IntArray(w * h)
+        rect(whole, w, 30, 30, 170, 170) // 整盘在框内，四边留白
+        assertFalse(foregroundEdgeTouch(whole, w, h).any)
+
+        val sliver = IntArray(w * h)
+        rect(sliver, w, 30, 30, 170, 170)
+        rect(sliver, w, 190, 90, w, 110) // 邻菜探进右缘一小条
+        assertFalse(foregroundEdgeTouch(sliver, w, h).any)
+    }
+
+    @Test
+    fun `扩框只朝贴边侧扩到原图边界为止`() {
+        val region = NormalizedRegion(0.1f, 0.2f, 0.5f, 0.8f)
+        val expanded = region.expandedForEdgeTouch(EdgeTouch(right = true))
+        assertEquals(0.1f, expanded.left, 0.001f)
+        assertEquals(0.66f, expanded.right, 0.001f)
+        // 已贴原图右边界扩不动，返回相等让调用方接受现状
+        val atEdge = NormalizedRegion(0.5f, 0.2f, 1.0f, 0.8f)
+        assertEquals(atEdge, atEdge.expandedForEdgeTouch(EdgeTouch(right = true)))
+        val padded = region.padded(0.12f)
+        assertTrue(padded.left < region.left && padded.right > region.right)
+    }
+
+    @Test
+    fun `单侧直边切口能识别圆盘和矩形盒不误判`() {
+        val w = 200
+        val h = 200
+        // 半个圆盘：左半圆 + 右侧笔直竖切
+        val half = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            if (dx * dx + dy * dy <= 80 * 80 && x <= 100) half[y * w + x] = 255
+        }
+        assertEquals(StickerSide.RIGHT, straightCutSide(half, w, h))
+
+        // 完整圆盘：四边都是弧线
+        val round = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            if (dx * dx + dy * dy <= 80 * 80) round[y * w + x] = 255
+        }
+        assertNull(straightCutSide(round, w, h))
+
+        // 矩形包装盒：多侧笔直，不当切口
+        val box = IntArray(w * h)
+        rect(box, w, 40, 50, 160, 150)
+        assertNull(straightCutSide(box, w, h))
+    }
+
     @Test
     fun `无前景或只有一道菜不分件`() {
         val labeling = connectedComponents(IntArray(100 * 100), 100, 100)
