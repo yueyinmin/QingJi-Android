@@ -4,6 +4,8 @@ import com.qingji.app.data.local.entity.RecognitionTaskEntity
 import com.qingji.app.data.local.entity.RecognitionTaskStatus
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** v1.5.7 等待页阶段映射：排队看真实状态，运行中按已等待时长，不编假百分比。 */
@@ -40,5 +42,20 @@ class RecognitionWaitingStageTest {
         assertEquals(7, recognitionElapsedSeconds(task, 12_000))
         assertEquals(0, recognitionElapsedSeconds(task, 4_000))
         assertEquals(11, recognitionElapsedSeconds(task.copy(startedAt = null), 12_000))
+    }
+
+    @Test
+    fun reviveOnOpenOnlyForOrphanActiveTasks() {
+        val revive = com.qingji.app.notify.RecognitionExecutor::shouldReviveOnOpen
+        // 排队/运行但本进程没人执行（提交丢失、进程被杀）→ 打开页面复活
+        assertTrue(revive(RecognitionTaskStatus.QUEUED, false))
+        assertTrue(revive(RecognitionTaskStatus.RUNNING, false))
+        // 本进程正在执行 → 不重复提交
+        assertFalse(revive(RecognitionTaskStatus.QUEUED, true))
+        assertFalse(revive(RecognitionTaskStatus.RUNNING, true))
+        // 终态不复活
+        assertFalse(revive(RecognitionTaskStatus.SUCCEEDED, false))
+        assertFalse(revive(RecognitionTaskStatus.FAILED, false))
+        assertFalse(revive(RecognitionTaskStatus.CANCELLED, false))
     }
 }

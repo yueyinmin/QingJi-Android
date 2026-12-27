@@ -62,6 +62,24 @@ object RecognitionExecutor {
     @Volatile
     internal var repositoryFactory: (Context) -> QingJiRepository = { QingJiRepository(it) }
 
+    /** 本进程是否已有该任务的执行协程（等待页复活判定用）。 */
+    fun isActiveInProcess(taskId: String): Boolean =
+        synchronized(jobs) { jobs[taskId]?.isActive == true }
+
+    /**
+     * 打开任务页时是否需要复活提交：排队中但没人执行（提交丢失/进程被杀后
+     * 恢复 Worker 已结束），或运行中但本进程没有执行协程（租约持有者已死，
+     * 靠 submit 入队恢复 Worker + 租约过期后 CAS 重新认领，不双跑）。
+     */
+    internal fun shouldReviveOnOpen(
+        executionStatus: String,
+        inProcessActive: Boolean
+    ): Boolean = when (executionStatus) {
+        com.qingji.app.data.local.entity.RecognitionTaskStatus.QUEUED -> !inProcessActive
+        com.qingji.app.data.local.entity.RecognitionTaskStatus.RUNNING -> !inProcessActive
+        else -> false
+    }
+
     /** 提交/重试后调用：任务已落库 QUEUED，这里只负责排队执行。重复调用不双跑。 */
     fun submit(context: Context, taskId: String) {
         val app = context.applicationContext

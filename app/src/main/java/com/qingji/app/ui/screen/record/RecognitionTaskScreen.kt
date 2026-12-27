@@ -96,6 +96,7 @@ fun RecognitionTaskScreen(
         )
     )
     val task by vm.task.collectAsState()
+    val taskLoaded by vm.taskLoaded.collectAsState()
     val candidates by vm.candidates.collectAsState()
     val message by vm.message.collectAsState()
 
@@ -137,6 +138,10 @@ fun RecognitionTaskScreen(
     }
 
     val current = task
+    // 打开页面复活孤儿任务（提交丢失/进程被杀后没人执行时等待页不再干等）
+    LaunchedEffect(current?.id, current?.executionStatus, current?.generation) {
+        current?.let { vm.ensureRunning(it) }
+    }
     val running = current?.executionStatus == RecognitionTaskStatus.RUNNING ||
         current?.executionStatus == RecognitionTaskStatus.QUEUED
 
@@ -222,12 +227,24 @@ fun RecognitionTaskScreen(
         )
 
         if (current == null) {
-            Text(
-                s("任务不存在或已被删除"),
-                fontSize = 14.sp,
-                color = TextSecondary,
-                modifier = Modifier.padding(16.dp)
-            )
+            // 首个真实值还没到是加载中，不能误报不存在；真不存在给明确返回，
+            // 不把用户卡在只有一行灰字的死页面上。
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    s(if (taskLoaded) "任务不存在或已被删除" else "识别中…"),
+                    fontSize = 14.sp,
+                    color = TextSecondary
+                )
+                if (taskLoaded) {
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton(
+                        text = s("返回首页"),
+                        enabled = true,
+                        onClick = onBack,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
             return@Column
         }
 

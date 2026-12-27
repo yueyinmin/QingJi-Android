@@ -115,8 +115,11 @@ fun RecognitionWaitingView(
         }
     }
 
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(task.id) {
+    var nowMs by remember(task.id) { mutableLongStateOf(System.currentTimeMillis()) }
+    // 计时键带 startedAt：重新认领后立刻按新起点走秒，不沿用旧协程的节奏；
+    // 先刷一次当前时间再进循环，回前台第一帧秒数就是真实值不冻结。
+    LaunchedEffect(task.id, task.startedAt) {
+        nowMs = System.currentTimeMillis()
         while (true) {
             delay(1000)
             nowMs = System.currentTimeMillis()

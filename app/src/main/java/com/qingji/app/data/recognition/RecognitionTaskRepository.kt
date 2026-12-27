@@ -447,7 +447,11 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
         /** QUEUED+RUNNING 上限，防连拍堆积扣额度（待确认不占名额）。 */
         const val MAX_ACTIVE_QUEUE = 5
 
-        /** 单任务最坏约 2×120s 请求 + 解析，租约 6 分钟封顶口径。 */
-        const val DEFAULT_LEASE_MS = 6 * 60 * 1000L
+        /**
+         * 租约 90 秒：执行中每 30 秒续租（RecognitionExecutor），
+         * 进程被杀后最多等一个租约周期就能被恢复队列重新认领；
+         * 旧 6 分钟租约会让等待页对着没人执行的任务干等数分钟。
+         */
+        const val DEFAULT_LEASE_MS = 90 * 1000L
     }
 }

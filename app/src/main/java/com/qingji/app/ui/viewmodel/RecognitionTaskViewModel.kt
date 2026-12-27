@@ -21,6 +21,7 @@ import com.qingji.app.util.AppErrorLog
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,8 +41,38 @@ class RecognitionTaskViewModel(
     private val repo = QingJiRepository(app)
     private val tasks = repo.recognitionTasks
 
+    /** 任务流是否已发出首个真实值：区分「还在加载」与「任务不存在」。 */
+    private val _taskLoaded = MutableStateFlow(false)
+    val taskLoaded: StateFlow<Boolean> = _taskLoaded.asStateFlow()
+
     val task: StateFlow<RecognitionTaskEntity?> = tasks.observeTask(taskId)
+        .onEach { _taskLoaded.value = true }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private var reviveKey: String? = null
+
+    /**
+     * 打开任务页复活孤儿任务：QUEUED/RUNNING 但本进程没有执行协程时
+     * 重新 submit（CAS 认领防双跑，恢复 Worker 同步入队）。
+     * 此前打开页面只订阅不提交，提交丢失/进程被杀后等待页永远卡住。
+     * 同一代次只复活一次，续租引起的任务流更新不重复提交。
+     */
+    fun ensureRunning(task: RecognitionTaskEntity) {
+        val key = "${task.id}:${task.generation}:${task.startedAt}"
+        if (reviveKey == key) return
+        if (!RecognitionExecutor.shouldReviveOnOpen(
+                task.executionStatus,
+                RecognitionExecutor.isActiveInProcess(task.id)
+            )
+        ) return
+        reviveKey = key
+        AppErrorLog.record(
+            "识别任务",
+            "打开任务页复活孤儿任务 taskId=${task.id} status=${task.executionStatus} stage=revive-on-open",
+            null
+        )
+        RecognitionExecutor.submit(getApplication(), task.id)
+    }
 
     val candidates: StateFlow<List<RecognitionCandidateEntity>> =
         tasks.observeCandidates(taskId)
