@@ -99,7 +99,12 @@ data class AiRequest(
     /** 识别类结构化输出关思考，避免思考耗尽 max_tokens 截断正文。 */
     val disableThinking: Boolean = false,
     /** 深度识别：强制思考模型推理档 low -> medium，更准但更慢。 */
-    val deepRecognition: Boolean = false
+    val deepRecognition: Boolean = false,
+    /**
+     * 真实 HTTP 请求发出前回调（每次尝试都调，含重试/降级重发）。
+     * 日限的真实 HTTP 计数靠它，与逻辑调用计数分开；不设则不计。
+     */
+    val onHttpAttempt: (suspend () -> Unit)? = null
 )
 
 /** Token 统计。供应商不返回时字段保持 null，不伪造 0。 */

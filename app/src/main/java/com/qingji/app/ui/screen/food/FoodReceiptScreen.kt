@@ -551,7 +551,7 @@ fun FoodReceiptScreen(
                                             // 拍立得 C 版：兜底白边卡交替 ±2°，
                                             // 真抠图贴纸不转（morph 进详情不跳）
                                             polaroidRotation = polaroidRotationDeg(
-                                                log.stickerPath, rowIndex * 2 + colIndex
+                                                log.stickerKind, log.stickerPath, rowIndex * 2 + colIndex
                                             ),
                                             lang = lang,
                                             editMode = editMode,
@@ -668,12 +668,14 @@ private fun DashedDivider() {
 }
 
 /**
- * 拍立得兜底卡（sticker_sq_）在小票页的交替旋转角（C 版 ±2°）；
- * 真抠图贴纸与无贴纸 emoji 不转，避免共享元素 morph 时角度跳变。
+ * 拍立得兜底卡在小票页的交替旋转角（C 版 ±2°）；真抠图贴纸与无贴纸
+ * emoji 不转，避免共享元素 morph 时角度跳变。判定走 stickerKind 列
+ * （备份改名不失效），列为空的旧记录才回退文件名前缀。
  */
-internal fun polaroidRotationDeg(stickerPath: String?, index: Int): Float {
-    val name = stickerPath?.substringAfterLast('/') ?: return 0f
-    if (!name.startsWith("sticker_sq_")) return 0f
+internal fun polaroidRotationDeg(stickerKind: String?, stickerPath: String?, index: Int): Float {
+    if (!com.qingji.app.data.sticker.StickerKindCodec.isFallbackSquare(stickerKind, stickerPath)) {
+        return 0f
+    }
     return if (index % 2 == 0) -2f else 2f
 }
 

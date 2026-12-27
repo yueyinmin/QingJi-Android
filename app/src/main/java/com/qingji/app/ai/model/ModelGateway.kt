@@ -208,10 +208,13 @@ class EndpointHealthTracker(
 
     private val states = mutableMapOf<Int, State>()
 
+    // 应用级共享后会被多任务并发访问，全部同步
+    @Synchronized
     fun onSuccess(configId: Int) {
         states.remove(configId)
     }
 
+    @Synchronized
     fun onFailure(configId: Int) {
         val current = states[configId]
         val failures = (current?.failures ?: 0) + 1
@@ -219,14 +222,27 @@ class EndpointHealthTracker(
         states[configId] = State(failures, cooldown)
     }
 
+    @Synchronized
     fun isCoolingDown(configId: Int): Boolean {
         val state = states[configId] ?: return false
         return state.cooldownUntil > clock()
     }
 
+    @Synchronized
     fun failures(configId: Int): Int = states[configId]?.failures ?: 0
 
+    @Synchronized
     fun reset() = states.clear()
+}
+
+/**
+ * 应用级单例冷却表：此前每个 QingJiRepository / AiChatViewModel 各建
+ * 一个 ModelGateway+ModelRouter，识别任务撞挂的端点，聊天任务不知道，
+ * 还会先撞一遍。生产路径统一共享这一份，跨任务跨实例生效；
+ * 单测可显式注入自己的 tracker 保持隔离。
+ */
+object SharedEndpointHealth {
+    val tracker = EndpointHealthTracker()
 }
 
 /**

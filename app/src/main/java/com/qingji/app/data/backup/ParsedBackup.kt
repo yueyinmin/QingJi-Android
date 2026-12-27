@@ -507,6 +507,12 @@ private fun parseFoodLog(o: JSONObject): FoodLog? {
         stickerPath = cleanText(o.optString("stickerPath", "")).takeIf { it.isNotEmpty() },
         // 一图多道菜分件区域；旧备份没有这一项 → null，贴纸走连通域分件
         stickerRegion = cleanText(o.optString("stickerRegion", "")).takeIf { it.isNotEmpty() },
+        // Room 38：旧备份无此项时按旧文件名前缀推断（恢复改名前推断，之后靠列判定）
+        stickerKind = cleanText(o.optString("stickerKind", "")).takeIf { it.isNotEmpty() }
+            ?: com.qingji.app.data.sticker.StickerKindCodec.legacyFromFileName(
+                cleanText(o.optString("stickerPath", "")).takeIf { it.isNotEmpty() }
+            ),
+        stickerAlgoVer = o.optInt("stickerAlgoVer", 0).coerceAtLeast(0),
         createdAt = o.optLong("createdAt", System.currentTimeMillis())
     )
 }

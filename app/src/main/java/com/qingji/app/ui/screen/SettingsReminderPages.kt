@@ -656,6 +656,9 @@ private fun ReminderTimeSection(
         var downloaded by remember {
             mutableStateOf(com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context))
         }
+        var u2Status by remember {
+            mutableStateOf(com.qingji.app.data.sticker.U2NetpSegmenter.status(context))
+        }
         var downloading by remember { mutableStateOf(false) }
         var progress by remember { mutableStateOf(0) }
         var message by remember { mutableStateOf<String?>(null) }
@@ -664,10 +667,15 @@ private fun ReminderTimeSection(
 
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
-                text = if (downloaded) {
-                    s("已下载，贴纸优先用它离线抠图（不依赖谷歌服务）")
-                } else {
-                    s("下载后贴纸可真离线抠图，不依赖谷歌服务")
+                text = when {
+                    u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
+                        .INCOMPATIBLE_DISABLED ->
+                        s("本机不兼容，已停用离线抠图（升级后自动重试）")
+                    u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
+                        .TIMEOUT_COOLDOWN ->
+                        s("离线抠图暂时停用，稍后自动恢复")
+                    downloaded -> s("已下载可用，贴纸优先用它离线抠图（不依赖谷歌服务）")
+                    else -> s("下载后贴纸可真离线抠图，不依赖谷歌服务")
                 },
                 fontSize = 14.sp, color = TextPrimary
             )
@@ -732,6 +740,8 @@ private fun ReminderTimeSection(
                         downloading = false
                         downloaded =
                             com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
+                        u2Status =
+                            com.qingji.app.data.sticker.U2NetpSegmenter.status(context)
                         message = if (result.isSuccess) {
                             com.qingji.app.ui.i18n.sNow("下载完成，之后新贴纸优先用它抠图")
                         } else {
@@ -759,6 +769,8 @@ private fun ReminderTimeSection(
                         withContext(Dispatchers.Main) {
                             downloaded =
                                 com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
+                            u2Status =
+                                com.qingji.app.data.sticker.U2NetpSegmenter.status(context)
                             message = if (ok) com.qingji.app.ui.i18n.sNow("模型已删除") else com.qingji.app.ui.i18n.sNow("删除失败，已记入日志")
                         }
                     }

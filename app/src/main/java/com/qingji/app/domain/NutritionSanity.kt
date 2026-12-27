@@ -55,6 +55,19 @@ object NutritionSanity {
     private val LIGHT_MOD = listOf("少油", "清淡")
 
     /**
+     * 真高脂判定：白名单里的裸「油」不能误伤清淡修饰与含油字的蔬菜名。
+     * 根因（2026-12-27 单测「少油加过水」失败）：「少油清炒上海青（过水）」
+     * 因含「油」被判真高脂，脂肪上限整档失效（cap=null），250g 脂肪 5g
+     * 压不回过水档 2.5g；「清炒油麦菜/油菜」同理。先剥掉这些词再查白名单，
+     * 「少油炒花生」剥完仍有花生、真高脂不受影响。
+     */
+    private fun isHighFatOk(name: String): Boolean {
+        val cleaned = listOf("少油", "无油", "油菜尖", "油麦菜", "油菜", "油麦")
+            .fold(name) { acc, word -> acc.replace(word, "") }
+        return HIGH_FAT_OK.any { cleaned.contains(it) }
+    }
+
+    /**
      * @param labelMode 包装标签数值：照抄的数不做密度下限等「纠正」（纯油、蛋白粉
      * 这类标签值本来就极端），只做物理上限异常标记，防模型把估算冒充标签
      * （如卤鸭腿每100克脂肪报50g，宏量与热量同步虚高时4/4/9校验也查不出来）。
@@ -106,7 +119,7 @@ object NutritionSanity {
         // 类别密度上限（估算才纠，标签照抄只标异常）：宏量与千卡同步虚高时
         // 4/4/9 自洽查不出，只能按这类菜的常识密度压。压完标待核对可改，
         // 不动已存记录。茄子吸油单独放宽；油炸/干锅/红烧与真高脂食材不压。
-        val highFatOkEarly = HIGH_FAT_OK.any { name.contains(it) }
+        val highFatOkEarly = isHighFatOk(name)
         val fatCapPer100 = when {
             highFatOkEarly || fried -> null
             name.contains("魔芋") -> 12.0
@@ -149,7 +162,7 @@ object NutritionSanity {
         val fatPer100 = f / per100
         val kcalPer100 = k / per100
         val macroPer100 = (p + c + f) / per100
-        val highFatOk = HIGH_FAT_OK.any { name.contains(it) }
+        val highFatOk = isHighFatOk(name)
         val suspectNote = when {
             // 小份量调味料条目（几克油）每100克外推噪声大且会被并入主菜，不查宏量合计。
             grams >= 30.0 && macroPer100 > 105.0 ->

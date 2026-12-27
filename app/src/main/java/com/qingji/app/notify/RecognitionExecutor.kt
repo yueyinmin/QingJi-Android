@@ -29,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -131,17 +133,60 @@ object RecognitionExecutor {
      * 被系统停止时不标失败，租约过期后可重新认领。
      */
     internal suspend fun executeClaimed(app: Context, task: RecognitionTaskEntity) {
+        // 执行体跑在子协程里：租约续租失败时只取消子协程（连带取消
+        // Provider 的 OkHttp Call），不把调用方（队列/Worker）的 Job
+        // 一起取消。子协程取消会传播到流式收集的 awaitClose 与非流式
+        // 请求的 invokeOnCancellation，真实 HTTP 立即断开，防租约已被
+        // 另一执行器接管后本进程还在跑、双执行双扣额度。
+        val leaseLost = java.util.concurrent.atomic.AtomicBoolean(false)
+        val work = scope.async { executeClaimedInternal(app, task, leaseLost) }
+        try {
+            work.await()
+        } catch (e: CancellationException) {
+            work.cancel()
+            if (!leaseLost.get()) throw e
+            AppErrorLog.record(
+                "识别任务",
+                "租约丢失已取消执行 taskId=${task.id} generation=${task.generation} stage=lease-lost",
+                null
+            )
+        }
+    }
+
+    private suspend fun executeClaimedInternal(
+        app: Context,
+        task: RecognitionTaskEntity,
+        leaseLost: java.util.concurrent.atomic.AtomicBoolean
+    ) {
         val repo = repositoryFactory(app)
         val tasks = repo.recognitionTasks
         val taskId = task.id
         val generation = task.generation
         val owner = "recognition:$taskId"
         AiTaskService.acquire(app, owner)
-        // 执行中续租：防长请求被另一执行器误判租约过期重复认领
+        // 执行中续租：防长请求被另一执行器误判租约过期重复认领。
+        // 续租失败（返回 false 或抛异常）= 租约已不属于本执行器，
+        // 立即取消执行协程（连带 OkHttp Call），不再继续跑完写结果。
+        val executionJob = currentCoroutineContext()[Job]
         val renewJob = scope.launch {
             while (isActive) {
                 delay(30_000)
-                if (!tasks.renewLease(taskId, generation)) break
+                val renewed = runCatching { tasks.renewLease(taskId, generation) }
+                    .onFailure {
+                        AppErrorLog.record(
+                            "识别任务",
+                            "续租异常 taskId=$taskId generation=$generation stage=lease-renew",
+                            it
+                        )
+                    }
+                    .getOrDefault(false)
+                if (!renewed) {
+                    leaseLost.set(true)
+                    executionJob?.cancel(
+                        CancellationException("recognition lease lost")
+                    )
+                    break
+                }
             }
         }
         try {

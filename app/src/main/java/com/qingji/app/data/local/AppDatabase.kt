@@ -263,7 +263,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Room schema 版本单一事实源：@Database 与备份 manifest 共用，升版只改这里。 */
-        const val SCHEMA_VERSION = 37
+        const val SCHEMA_VERSION = 38
 
         /** 整个 App 只保留一个数据库实例，重复创建会出问题。 */
         @Volatile
@@ -606,7 +606,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_33_34,
                 MIGRATION_34_35,
                 MIGRATION_35_36,
-                MIGRATION_36_37
+                MIGRATION_36_37,
+                MIGRATION_37_38
             )
         }
 
@@ -1404,6 +1405,38 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "ALTER TABLE `body_measure` ADD COLUMN `neckCm` REAL"
                 )
+            }
+        }
+
+        /**
+         * 37 → 38：food_log 增加 stickerKind/stickerAlgoVer，贴纸判定
+         * 从文件名前缀改走列（备份改名后前缀失效）。存量按文件名回填 kind
+         * （含 _part_/_shared_ 后缀），无标记旧文件保持 null 走像素/文件名
+         * 回退；algoVer 存量 0（未标记），新生成写当前版本。
+         */
+        internal val MIGRATION_37_38 = object : Migration(37, 38) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `food_log` ADD COLUMN `stickerKind` TEXT")
+                db.execSQL(
+                    "ALTER TABLE `food_log` ADD COLUMN `stickerAlgoVer` " +
+                        "INTEGER NOT NULL DEFAULT 0"
+                )
+                // 按旧文件名前缀回填（instr 定位文件名段，路径含目录也成立）
+                val bases = listOf(
+                    "sticker_sq_" to "FALLBACK_SQUARE",
+                    "sticker_ml_" to "ML_KIT",
+                    "sticker_u2_" to "U2NETP",
+                    "sticker_off_" to "OFFLINE_CUTOUT"
+                )
+                for ((prefix, kind) in bases) {
+                    db.execSQL(
+                        "UPDATE `food_log` SET `stickerKind` = CASE " +
+                            "WHEN `stickerPath` LIKE '%${prefix}shared_%' THEN '${kind}_SHARED' " +
+                            "WHEN `stickerPath` LIKE '%${prefix}part_%' THEN '${kind}_PART' " +
+                            "ELSE '$kind' END " +
+                            "WHERE `stickerPath` LIKE '%$prefix%'"
+                    )
+                }
             }
         }
 

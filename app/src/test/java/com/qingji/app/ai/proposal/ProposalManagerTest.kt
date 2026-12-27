@@ -204,4 +204,39 @@ class ProposalManagerTest {
             main.close(); ai.close()
         }
     }
+
+    @Test
+    fun `confirm先CAS到EXECUTING执行期间reject和edit不能覆盖`() = runBlocking {
+        lateinit var managerRef: ProposalManager
+        var rejectStatus = ""
+        var editStatus = ""
+        var statusDuringExecute = ""
+        val executor = object : FakeExecutor() {
+            override suspend fun execute(proposal: AiProposalEntity): Boolean {
+                executeCount++
+                // 执行期间展示状态必须已是 EXECUTING（CAS 占位）
+                rejectStatus = managerRef.reject(proposal.id).status
+                editStatus = managerRef.updatePending(proposal.id, "改标题", "{}").status
+                statusDuringExecute = ProposalStatus.EXECUTING
+                return true
+            }
+        }
+        val (manager, main, ai) = fixture(executor)
+        managerRef = manager
+        try {
+            manager.createProposal(
+                id = "p-cas", proposalType = "TEST_PLAN", title = "调整计划", reason = "测试",
+                beforeJson = "{}", afterJson = "{}",
+                targetTable = "training_plan", targetRecordId = "plan-cas", baseVersion = 1L
+            )
+            assertEquals(ProposalStatus.EXECUTED, manager.confirm("p-cas").status)
+            assertEquals(1, executor.executeCount)
+            assertEquals(ProposalStatus.EXECUTING, rejectStatus)
+            assertEquals(ProposalStatus.EXECUTING, editStatus)
+            assertEquals(ProposalStatus.EXECUTING, statusDuringExecute)
+            assertEquals(ProposalStatus.EXECUTED, ai.aiChatDao().proposal("p-cas")!!.status)
+        } finally {
+            main.close(); ai.close()
+        }
+    }
 }

@@ -100,7 +100,10 @@ class AiChatViewModel private constructor(
         )
         val registry = toolFactory.createRegistry()
         QingJiAgent(
-            provider = OpenAiCompatibleProvider(),
+            provider = OpenAiCompatibleProvider(
+                // 聊天真实 HTTP 计数与逻辑调用分开记（日限取较大值）
+                onHttpAttempt = { repo.recordAiHttpAttempt() }
+            ),
             registry = registry,
             executor = ToolExecutor(registry, maxConcurrency = 2),
             // V6.1：事件回调不再挂在构造函数上。

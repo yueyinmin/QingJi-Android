@@ -600,14 +600,23 @@ fun MealDetailScreen(
                     // 不能像以前那样「点了没反应」。失败不覆盖原记录。
                     val result = vm.refine(refineSettings, refineNote)
                     result.onSuccess { refined ->
+                        // applyRefined 内有硬闸门：空/不确定/营养未知/异常时
+                        // 不覆盖原餐，失败原因直接提示，不再无条件报成功。
                         vm.applyRefined(
-                            refined.result.items, state.mealType, refined.imagePaths
-                        )
-                        android.widget.Toast.makeText(
-                            context,
-                            sNow("已按新条件重新算过"),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                            refined.result, state.mealType, refined.imagePaths
+                        ).onSuccess {
+                            android.widget.Toast.makeText(
+                                context,
+                                sNow("已按新条件重新算过"),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }.onFailure { e ->
+                            android.widget.Toast.makeText(
+                                context,
+                                e.message ?: sNow("识别失败，稍后再试"),
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }.logFailure("餐食详情/重新识别").onFailure { e ->
                         android.widget.Toast.makeText(
                             context,

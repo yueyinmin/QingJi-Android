@@ -158,6 +158,13 @@ data class FoodLog(
     /** v1.5.7 一图多道菜分件：这道菜在 imagePath 中的区域 "l,t,r,b"（归一化 0..1），
      *  识别 bbox 落库；null = 无 bbox（旧记录/手动记录），贴纸走连通域分件。 */
     val stickerRegion: String? = null,
+    /** 贴纸生成方式（Room 37→38）：ML_KIT/U2NETP/OFFLINE_CUTOUT/FALLBACK_SQUARE
+     *  + _PART/_SHARED 后缀，见 StickerKindCodec。替代文件名前缀判定
+     *  （备份改名后前缀失效）；null = 旧记录/无贴纸，判定回退文件名。 */
+    val stickerKind: String? = null,
+    /** 抠图算法版本（0=旧记录未标记）；门控/后处理大改后据此判定重抠。 */
+    @ColumnInfo(defaultValue = "0")
+    val stickerAlgoVer: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 )
 

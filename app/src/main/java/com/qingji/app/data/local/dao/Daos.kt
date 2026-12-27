@@ -229,8 +229,20 @@ interface FoodLogDao {
     @Query("UPDATE food_log SET stickerPath = :stickerPath WHERE id = :id")
     suspend fun updateStickerPath(id: Long, stickerPath: String?): Int
 
+    /** 贴纸生成完成回写：路径+kind+算法版本一并写，判定不再靠文件名前缀。 */
+    @Query(
+        "UPDATE food_log SET stickerPath = :stickerPath, stickerKind = :stickerKind, " +
+            "stickerAlgoVer = :stickerAlgoVer WHERE id = :id"
+    )
+    suspend fun updateSticker(
+        id: Long, stickerPath: String?, stickerKind: String?, stickerAlgoVer: Int
+    ): Int
+
     /** 设置清缓存：贴纸文件删掉后路径一并清空，不留死路径。 */
-    @Query("UPDATE food_log SET stickerPath = NULL WHERE stickerPath IS NOT NULL")
+    @Query(
+        "UPDATE food_log SET stickerPath = NULL, stickerKind = NULL, stickerAlgoVer = 0 " +
+            "WHERE stickerPath IS NOT NULL"
+    )
     suspend fun clearAllStickerPaths(): Int
 
     @Query("DELETE FROM food_log WHERE id = :id")

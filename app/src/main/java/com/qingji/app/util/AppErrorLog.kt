@@ -110,6 +110,10 @@ object AppErrorLog {
             append("\n== 错误日志 ==\n")
             val errors = runCatching { logFile(context).readText(Charsets.UTF_8) }.getOrNull()
             append(if (errors.isNullOrBlank()) "（暂无错误记录）\n" else errors)
+            // 识别分阶段耗时（RecognitionPerf 内存环形缓冲）：此前只有
+            // logcat，真机导出日志里查不到慢在哪一段。整体脱敏在下方统一做。
+            append("\n== 识别耗时（RecognitionPerf，最近200行）==\n")
+            append(com.qingji.app.data.remote.RecognitionPerf.snapshotText())
             append("\n== 进程退出原因（系统记录，最近5条）==\n")
             append(processExitReasonsText(context))
             append("\n== 崩溃日志 ==\n")

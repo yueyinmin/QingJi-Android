@@ -30,9 +30,19 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         mealType: String = "",
         taskId: String = "",
         reSplit: Boolean = false
-    ): Result<AiRecognitionResult> = repo.recognizeImage(
-        base64Jpeg, date, requestId, userHint, mealType, taskId, reSplit
-    )
+    ): Result<AiRecognitionResult> {
+        val perfId = requestId.ifBlank { java.util.UUID.randomUUID().toString() }
+        com.qingji.app.data.remote.RecognitionPerf.start("image", perfId)
+        val result = repo.recognizeImage(
+            base64Jpeg, date, perfId, userHint, mealType, taskId, reSplit
+        )
+        com.qingji.app.data.remote.RecognitionPerf.finish(
+            perfId,
+            resultCount = result.getOrNull()?.items?.size ?: -1,
+            error = result.exceptionOrNull()?.javaClass?.simpleName ?: ""
+        )
+        return result
+    }
 
     suspend fun recognize(
         base64Images: List<String>,
@@ -44,9 +54,19 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         reSplit: Boolean = false,
         beforeAfter: Boolean = false,
         deepRecognition: Boolean = false
-    ): Result<AiRecognitionResult> = repo.recognizeImages(
-        base64Images, date, requestId, userHint, mealType, taskId, reSplit, beforeAfter, deepRecognition
-    )
+    ): Result<AiRecognitionResult> {
+        val perfId = requestId.ifBlank { java.util.UUID.randomUUID().toString() }
+        com.qingji.app.data.remote.RecognitionPerf.start("image", perfId)
+        val result = repo.recognizeImages(
+            base64Images, date, perfId, userHint, mealType, taskId, reSplit, beforeAfter, deepRecognition
+        )
+        com.qingji.app.data.remote.RecognitionPerf.finish(
+            perfId,
+            resultCount = result.getOrNull()?.items?.size ?: -1,
+            error = result.exceptionOrNull()?.javaClass?.simpleName ?: ""
+        )
+        return result
+    }
 
     suspend fun historyPhotos(): List<String> = repo.recentMealPhotoPaths()
 
@@ -66,6 +86,9 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
         requestId: String
     ): Result<com.qingji.app.data.local.entity.RecognitionTaskEntity> {
         val app = getApplication<android.app.Application>()
+        // 入口 start：key 统一 requestId（taskId 只进 submit detail 对照），
+        // 执行器 requestId-g代次 经归一化与这里同一条。
+        com.qingji.app.data.remote.RecognitionPerf.start("image", requestId)
         val taskId = java.util.UUID.randomUUID().toString()
         val uploadDir = com.qingji.app.notify.RecognitionExecutor.uploadDir(app, taskId)
         return try {
@@ -100,6 +123,9 @@ class ImageRecordViewModel(app: Application) : AndroidViewModel(app) {
                         com.qingji.app.data.recognition.RecognitionSettingsJson.encode(settings),
                     reSplit = reSplit
                 )
+            )
+            com.qingji.app.data.remote.RecognitionPerf.stage(
+                requestId, "submit", "taskId=${task.id} photos=${photos.size}"
             )
             // requestId 幂等命中旧任务时，本次落的上传图是重复的，清掉
             if (task.id != taskId) {

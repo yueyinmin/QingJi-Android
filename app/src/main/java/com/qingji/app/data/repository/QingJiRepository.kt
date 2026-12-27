@@ -148,6 +148,20 @@ class QingJiRepository(
 
         /** 详情按需重抠已试过的同图组（imagePath|logIds），防反复打开详情循环重抠。 */
         private val stickerResplitAttempted = mutableSetOf<String>()
+
+        /**
+         * 同图攒批：确认全部时同图多道菜逐条落库、逐条调度，旧代码每条
+         * 都进串行队列重复整组判定。按 imagePath 攒 300ms 再整组跑一次，
+         * logId 去重、forceResplit 取或。
+         */
+        private class StickerBatch(
+            val logIds: MutableSet<Long> = mutableSetOf(),
+            var forceResplit: Boolean = false,
+            var started: Boolean = false,
+            var job: kotlinx.coroutines.Job? = null
+        )
+        private val stickerBatches = mutableMapOf<String, StickerBatch>()
+        private const val STICKER_BATCH_DEBOUNCE_MS = 300L
         /** 搜索 / 默认列表一次最多返回多少条（界面一屏也就用得掉这些） */
         const val SEARCH_LIMIT = 50
         /** 默认列表里给「自己录的食物」预留的条数，剩下的位置交给标准库补 */
@@ -328,7 +342,8 @@ class QingJiRepository(
                         maxTokens = currentMaxTokens,
                         forceJsonObject = forceJsonObject,
                         disableThinking = true,
-                        deepRecognition = deepRecognition
+                        deepRecognition = deepRecognition,
+                        onHttpAttempt = { recordAiHttpAttempt() }
                     )
                 )
                 // 识别类调用的 usage 此前只进计时日志就丢了，这里落库供
@@ -448,7 +463,7 @@ class QingJiRepository(
             val config = configById[endpoint.configId] ?: continue
             val key = keys[config.id].orEmpty()
             // 额度闸门：逐候选在真正请求前检查，避免切换候选绕过单日上限
-            if (todayAiCalls(date) >= config.dailyLimit) {
+            if (todayAiCalls() >= config.dailyLimit) {
                 // 额度是配置级全局闸门，不是模型能力问题：直接返回，不再换候选
                 val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用"
                 return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
@@ -529,7 +544,7 @@ class QingJiRepository(
         for (endpoint in candidates) {
             currentCoroutineContext().ensureActive()
             val config = configById[endpoint.configId] ?: continue
-            if (todayAiCalls(date) >= config.dailyLimit) {
+            if (todayAiCalls() >= config.dailyLimit) {
                 val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用"
                 throw AiError.QuotaExceeded(msg)
             }
@@ -1563,22 +1578,45 @@ class QingJiRepository(
      * [forceResplit] 详情页按需重抠旧共用贴纸时传 true。
      */
     private fun scheduleStickerGeneration(log: FoodLog, forceResplit: Boolean = false) {
-        if (log.imagePath.isNullOrBlank()) return
+        val imagePath = log.imagePath?.takeIf { it.isNotBlank() } ?: return
         if (log.id <= 0L) return
-        synchronized(stickerInFlight) {
-            if (!stickerInFlight.add(log.id)) return
-        }
-        stickerScope.launch {
-            try {
-                stickerMutex.withLock { generateStickerFor(log.id, forceResplit) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                com.qingji.app.util.AppErrorLog.record(
-                    "饮食贴纸", "贴纸回写失败 logId=${log.id}：${e.message}", e
-                )
-            } finally {
-                synchronized(stickerInFlight) { stickerInFlight.remove(log.id) }
+        synchronized(stickerBatches) {
+            var batch = stickerBatches[imagePath]
+            if (batch == null || batch.started) {
+                // 已开跑的批次不取消（会误杀生成中任务），新记录另攒一批，
+                // 串行锁保证先后，下一批整组复查时自然跳过已完成的。
+                batch = StickerBatch()
+                stickerBatches[imagePath] = batch
+            }
+            if (!batch.logIds.add(log.id) && !forceResplit) return
+            batch.forceResplit = batch.forceResplit || forceResplit
+            batch.job?.cancel()
+            val currentBatch = batch
+            currentBatch.job = stickerScope.launch {
+                kotlinx.coroutines.delay(STICKER_BATCH_DEBOUNCE_MS)
+                val (logId, force) = synchronized(stickerBatches) {
+                    currentBatch.started = true
+                    if (stickerBatches[imagePath] === currentBatch) {
+                        stickerBatches.remove(imagePath)
+                    }
+                    (currentBatch.logIds.minOrNull() ?: log.id) to currentBatch.forceResplit
+                }
+                synchronized(stickerInFlight) {
+                    if (!stickerInFlight.add(logId)) return@launch
+                }
+                try {
+                    // 整组判定在 generateStickerFor 内按 imagePath 重读同图记录，
+                    // 攒批只需带一个代表 logId + force 标记。
+                    stickerMutex.withLock { generateStickerFor(logId, force) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    com.qingji.app.util.AppErrorLog.record(
+                        "饮食贴纸", "贴纸回写失败 logId=$logId：${e.message}", e
+                    )
+                } finally {
+                    synchronized(stickerInFlight) { stickerInFlight.remove(logId) }
+                }
             }
         }
     }
@@ -1590,6 +1628,12 @@ class QingJiRepository(
      * （分不开回退过）的不再重试；同一组本进程只试一次，防打开详情循环重抠。
      */
     fun ensureStickersForDetail(logs: List<FoodLog>) {
+        // 判定要解码贴纸像素（直边切口/稀疏/旧方图），移出主线程：
+        // 详情打开在主线程调用，旧代码同步解码多张图会卡打开动画。
+        stickerScope.launch { ensureStickersForDetailIo(logs) }
+    }
+
+    private fun ensureStickersForDetailIo(logs: List<FoodLog>) {
         val generator = com.qingji.app.data.sticker.FoodStickerGenerator
         logs.filter { !it.imagePath.isNullOrBlank() }
             .groupBy { it.imagePath!! }
@@ -1613,7 +1657,7 @@ class QingJiRepository(
                     present.distinct().size < present.size -> true
                     present.size < group.size -> true
                     // 已分件但有降级方图件，详情打开时给一次升级真抠图的机会
-                    allDistinct && present.any { generator.isFallbackSquareFile(it) } -> true
+                    allDistinct && group.any { generator.isFallbackSquare(it.stickerKind, it.stickerPath) } -> true
                     // 旧版 bbox 切掉半道菜的直边切口贴纸，重抠走扩框自检
                     present.any { generator.isEdgeCutStickerFile(it) } -> true
                     // 旧版低门槛离线抠图的稀疏碎渣贴纸，重抠走质量门控
@@ -1622,7 +1666,7 @@ class QingJiRepository(
                 }
                 if (!needsResplit) return@forEach
                 if (present.isNotEmpty() && present.distinct().size == 1 &&
-                    generator.isSharedFallbackFile(present[0]) &&
+                    group.all { generator.isSharedFallbackFile(it.stickerKind, it.stickerPath) } &&
                     present.size == group.size
                 ) {
                     return@forEach
@@ -1660,7 +1704,7 @@ class QingJiRepository(
         if (siblings.size == 1) {
             val current = fresh.stickerPath?.takeIf { it.isNotBlank() }
             if (!forceResplit && current != null && java.io.File(current).isFile &&
-                !generator.isFallbackSquareFile(current) &&
+                !generator.isFallbackSquare(fresh.stickerKind, current) &&
                 !generator.isEdgeCutStickerFile(current) &&
                 !generator.isSparseStickerFile(current)
             ) {
@@ -1680,7 +1724,7 @@ class QingJiRepository(
             val isSquare = result.kind ==
                 com.qingji.app.data.sticker.FoodStickerGenerator.Kind.FALLBACK_SQUARE
             if (isSquare && !result.split && current != null &&
-                generator.isFallbackSquareFile(current)
+                generator.isFallbackSquare(fresh.stickerKind, current)
             ) {
                 // 本来就有方图，这次还是整图方图：不换文件、不 churn，下次再试
                 // （旧贴纸是碎渣/切口时不走这里，新拍立得直接替换）
@@ -1691,7 +1735,7 @@ class QingJiRepository(
                 return
             }
             val updated = runCatching {
-                db.foodLogDao().updateStickerPath(logId, result.file.absolutePath)
+                db.foodLogDao().updateSticker(logId, result.file.absolutePath, result.storedKind, result.algoVer)
             }.getOrDefault(0)
             if (updated == 0) {
                 runCatching { result.file.delete() }
@@ -1715,11 +1759,11 @@ class QingJiRepository(
         val allDistinctExisting = present.size == siblings.size &&
             present.distinct().size == siblings.size &&
             present.all { java.io.File(it).isFile } &&
-            present.none { generator.isSharedFallbackFile(it) }
+            siblings.none { generator.isSharedFallbackFile(it.stickerKind, it.stickerPath) }
         if (allDistinctExisting && !forceResplit) return
         if (!forceResplit && present.size == siblings.size &&
             present.distinct().size == 1 &&
-            generator.isSharedFallbackFile(present[0])
+            siblings.all { generator.isSharedFallbackFile(it.stickerKind, it.stickerPath) }
         ) {
             // 已试过分不开、整组共用回退贴纸，新记录调度不重复整组重抠
             return
@@ -1760,7 +1804,7 @@ class QingJiRepository(
                 anyNonSquare = true
             }
             val rows = runCatching {
-                db.foodLogDao().updateStickerPath(sibling.id, result.file.absolutePath)
+                db.foodLogDao().updateSticker(sibling.id, result.file.absolutePath, result.storedKind, result.algoVer)
             }.getOrDefault(0)
             if (rows == 0) {
                 // 记录已删：这份分件没人引用（共用回退可能还被兄弟引用，
@@ -1794,8 +1838,9 @@ class QingJiRepository(
         val recent = runCatching { db.foodLogDao().recentWithSticker(20) }
             .getOrDefault(emptyList())
         val squares = recent.filter {
-            it.id != excludeLogId && generator.isFallbackSquareFile(it.stickerPath) &&
-                !generator.isSplitFile(it.stickerPath)
+            it.id != excludeLogId &&
+                generator.isFallbackSquare(it.stickerKind, it.stickerPath) &&
+                !generator.isSplitFile(it.stickerKind, it.stickerPath)
         }.take(3)
         if (squares.isNotEmpty()) {
             com.qingji.app.util.AppErrorLog.record(
@@ -1916,7 +1961,7 @@ class QingJiRepository(
         val imageChanged = before != null && before.imagePath != log.imagePath
         val toSave = if (imageChanged) {
             // 区域指代的是旧图，一并清掉，新图贴纸重新分件
-            log.copy(stickerPath = null, stickerRegion = null)
+            log.copy(stickerPath = null, stickerRegion = null, stickerKind = null, stickerAlgoVer = 0)
         } else {
             log
         }
@@ -2068,7 +2113,7 @@ class QingJiRepository(
                 AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
             )
         }
-        if (todayAiCalls(date) >= config.dailyLimit) {
+        if (todayAiCalls() >= config.dailyLimit) {
             val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用"
             return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
         }
@@ -2095,7 +2140,7 @@ class QingJiRepository(
         )
         if (result.isSuccess) {
             currentCoroutineContext().ensureActive()
-            db.usageStatDao().increment(date, "ai")
+            db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
             return Result.success(correctWithLocalFood(result.getOrThrow()))
         }
         return result
@@ -2134,13 +2179,14 @@ class QingJiRepository(
                 // P1-2：带预算防截断补丁 JSON；按条目数收紧，少条目不喂 4096 长思考。
                 maxTokens = AiTokenBudget.refineMaxTokens(currentItems.size),
                 forceJsonObject = true,
-                disableThinking = true
+                disableThinking = true,
+                onHttpAttempt = { recordAiHttpAttempt() }
             )
         )
         val parsed = FoodRefinePatchParser.parse(response.content)
         if (parsed.isSuccess) {
             currentCoroutineContext().ensureActive()
-            db.usageStatDao().increment(date, "ai")
+            db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
         }
         parsed
     } catch (e: AiError) {
@@ -2207,23 +2253,44 @@ class QingJiRepository(
     }
 
     // ---------- AI 调用（带单日熔断） ----------
-    private suspend fun todayAiCalls(date: LocalDate): Int =
-        db.usageStatDao().countByType(date, "ai") ?: 0
+    /**
+     * 日限计数：统一按实际调用日（AiDailyLimit.callDate），不按餐食/
+     * 分析日期。逻辑调用与真实 HTTP 分开记，判定取较大值。
+     */
+    private suspend fun todayAiCalls(): Int {
+        val callDate = com.qingji.app.domain.AiDailyLimit.callDate()
+        val logical = db.usageStatDao()
+            .countByType(callDate, com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE) ?: 0
+        val http = db.usageStatDao()
+            .countByType(callDate, com.qingji.app.domain.AiDailyLimit.HTTP_TYPE) ?: 0
+        return com.qingji.app.domain.AiDailyLimit.effectiveCount(logical, http)
+    }
+
+    /** 真实 HTTP 请求计数：每次真正发出请求记一次（含重试/候选切换/降级重发）。 */
+    suspend fun recordAiHttpAttempt() {
+        db.usageStatDao().increment(
+            com.qingji.app.domain.AiDailyLimit.callDate(),
+            com.qingji.app.domain.AiDailyLimit.HTTP_TYPE
+        )
+    }
 
     /** AI 管家/聊天入口复用同一配置闸门：未配置、关闭、超日限都在这里挡住。 */
     suspend fun ensureAiAvailable(date: LocalDate): AiConfig {
         val config = getAiConfig()
             ?: throw AiException("还没配置 AI 服务，去 设置 → AI 服务配置 填一次")
         if (!config.enabled) throw AiException("AI 功能已关闭，去 设置 → AI 服务配置 打开开关")
-        if (todayAiCalls(date) >= config.dailyLimit) {
+        if (todayAiCalls() >= config.dailyLimit) {
             throw AiException("今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用")
         }
         return config
     }
 
-    /** 一次助手任务记一次调用，不按内部 Agent 轮次重复扣。 */
+    /**
+     * 一次助手任务记一次逻辑调用，不按内部 Agent 轮次重复扣。
+     * [date] 参数保留兼容旧调用方，计数统一按实际调用日。
+     */
     suspend fun recordAiCall(date: LocalDate) {
-        db.usageStatDao().increment(date, "ai")
+        db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
     }
 
     /**
@@ -2315,6 +2382,43 @@ class QingJiRepository(
      * v3.4.0：先套用用户的名字纠错，再拿改后的名字去本地库匹配，
      * 否则「改了名却还是按 AI 原名算热量」会让人以为改了没用。
      */
+    /**
+     * AiChat 提案确认时复用识别护栏：Sanitizer + 本地库匹配
+     * （含 NutritionMatch 偏差熔断）+ NutritionSanity + AiSaveGate。
+     * 提案生成时算过一次不够——用户编辑提案后数值可任意改，
+     * 确认落库前必须按最终值再过一遍。返回校正后条目；
+     * 营养未知 / suspect / 闸门不过返回 null，调用方拒绝执行。
+     */
+    suspend fun sanitizeAiFoodForSave(
+        item: com.qingji.app.data.remote.AiFoodItem
+    ): com.qingji.app.data.remote.AiFoodItem? {
+        if (item.nutritionUnknown) return null
+        val corrected = correctWithLocalFood(
+            AiRecognitionResult(
+                mealType = "",
+                items = listOf(item),
+                totalKcal = item.kcal,
+                advice = "",
+                needClarify = false
+            )
+        ).items.firstOrNull() ?: return null
+        val suspect = com.qingji.app.domain.NutritionSanity.sanitize(
+            corrected.name, corrected.grams, corrected.kcal,
+            corrected.proteinG, corrected.carbG, corrected.fatG,
+            labelMode = corrected.nutritionSource.equals("label", true)
+        ).suspect
+        if (suspect) return null
+        val gate = com.qingji.app.domain.AiSaveGate.check(
+            listOf(
+                com.qingji.app.domain.AiItemSnapshot(
+                    corrected.name, corrected.grams, corrected.kcal,
+                    corrected.proteinG, corrected.carbG, corrected.fatG
+                )
+            )
+        )
+        return if (gate.canSave) corrected else null
+    }
+
     private suspend fun correctWithLocalFood(result: AiRecognitionResult, requestId: String = ""): AiRecognitionResult {
         val sanitized = com.qingji.app.data.remote.ai.AiRecognitionSanitizer.sanitize(result)
         val corrections = try {
@@ -2600,7 +2704,7 @@ class QingJiRepository(
                 AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
             )
         }
-        if (todayAiCalls(date) >= config.dailyLimit) {
+        if (todayAiCalls() >= config.dailyLimit) {
             val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用"
             return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
         }
@@ -2622,7 +2726,7 @@ class QingJiRepository(
         if (result.isSuccess) {
             // 取消发生在成功返回后、记账前：按取消处理，不计额度
             currentCoroutineContext().ensureActive()
-            db.usageStatDao().increment(date, "ai")
+            db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
             return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
         }
         return result
@@ -2669,7 +2773,7 @@ class QingJiRepository(
         if (!config.enabled) {
             throw AiException("AI 识别已关闭，去 设置 → AI 服务配置 打开开关", AiError.Configuration("AI 识别已关闭"))
         }
-        if (todayAiCalls(date) >= config.dailyLimit) {
+        if (todayAiCalls() >= config.dailyLimit) {
             val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索仍然可用"
             throw AiException(msg, AiError.QuotaExceeded(msg))
         }
@@ -2740,14 +2844,16 @@ class QingJiRepository(
                     base64Images
                 ),
                 temperature = 0.1,
-                forceJsonObject = false,
+                // 图片识别同样是结构化 JSON：此前写死 false，流式收集
+                // 又不带 response_format，JSON 约束两头都没生效。
+                forceJsonObject = true,
                 requestId = requestId,
                 maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
                 deepRecognition = deepRecognition
             )
             if (result.isSuccess) {
                 currentCoroutineContext().ensureActive()
-                db.usageStatDao().increment(date, "ai")
+                db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
                 Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
             } else {
                 result
@@ -2821,13 +2927,14 @@ class QingJiRepository(
                     // P1-2：与识别同预算，思考耗尽不再把半截分析当成功返回。
                     maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
                     forceJsonObject = false,
-                    disableThinking = true
+                    disableThinking = true,
+                    onHttpAttempt = { recordAiHttpAttempt() }
                 )
             )
             val text = response.content.replace("```json", "").replace("```", "").trim()
             Result.success(text.ifBlank { "AI 没有给出内容，换个时间范围再试" })
         }
-        if (result.isSuccess) db.usageStatDao().increment(usageDate, "ai")
+        if (result.isSuccess) db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
         result
     } catch (e: AiError) {
         // 截断等可行动错误原样透传，不误报成「连不上 AI 服务」。

@@ -502,6 +502,9 @@ class BackupManager(
                         // 这里只带路径引用，恢复时重映射到新文件）
                         put("stickerPath", l.stickerPath ?: JSONObject.NULL)
                         put("stickerRegion", l.stickerRegion ?: JSONObject.NULL)
+                        // Room 38：贴纸 kind/算法版本进备份，恢复改名后判定不失效
+                        put("stickerKind", l.stickerKind ?: JSONObject.NULL)
+                        put("stickerAlgoVer", l.stickerAlgoVer)
                         put("createdAt", l.createdAt)
                     })
                 }

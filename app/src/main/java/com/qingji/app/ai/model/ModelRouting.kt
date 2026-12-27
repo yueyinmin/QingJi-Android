@@ -110,7 +110,8 @@ class ModelCapabilityStore(context: Context) {
  */
 class ModelGateway(
     private val store: ModelCapabilityStore? = null,
-    private val router: ModelRouter = ModelRouter()
+    // 默认共享应用级冷却表：多实例/多任务共用同一份失败冷却
+    private val router: ModelRouter = ModelRouter(health = SharedEndpointHealth.tracker)
 ) {
 
     /**
@@ -234,5 +235,7 @@ class ModelGateway(
 
         /** 单次识别最多图片数，与相机扫描上限（InAppCameraRules.MAX_SCAN_PHOTOS=3）一致。 */
         const val MAX_FOOD_RECOGNITION_IMAGES = 3
+
+        internal fun resetSharedHealthForTest() = SharedEndpointHealth.tracker.reset()
     }
 }

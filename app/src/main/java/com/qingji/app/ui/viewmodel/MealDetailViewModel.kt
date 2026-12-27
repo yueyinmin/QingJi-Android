@@ -169,10 +169,35 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
      * 替换清理旧图时因仍被引用而保留，详情大图不会识别完就消失。
      */
     suspend fun applyRefined(
-        items: List<AiFoodItem>,
+        result: AiRecognitionResult,
         mealType: String,
         imagePaths: List<String> = emptyList()
-    ) {
+    ): Result<Unit> {
+        // 硬拦截：空/needClarify/营养未知/suspect/AiSaveGate 不过，一律不
+        // replaceMeal，保留原餐。旧链路识别成功就整体覆盖，空结果能把
+        // 整餐删空。判定与候选确认共用 AiSaveGate+NutritionSanity 口径。
+        val verdict = com.qingji.app.domain.MealRefineSafety.check(
+            items = result.items.map {
+                com.qingji.app.domain.MealRefineSafety.Item(
+                    name = it.name, grams = it.grams, kcal = it.kcal,
+                    proteinG = it.proteinG, carbG = it.carbG, fatG = it.fatG,
+                    nutritionUnknown = it.nutritionUnknown,
+                    nutritionSource = it.nutritionSource
+                )
+            },
+            needClarify = result.needClarify
+        )
+        if (!verdict.canReplace) {
+            com.qingji.app.util.AppErrorLog.record(
+                "餐食详情/重新识别",
+                "拦截整体替换 reason=${verdict.reason} items=${result.items.size}",
+                null
+            )
+            return Result.failure(
+                Exception(com.qingji.app.ui.i18n.sNow(verdict.messageZh))
+            )
+        }
+        val items = result.items
         val date = _date.value
         val now = System.currentTimeMillis()
         val logs = items.map { item ->
@@ -195,6 +220,7 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         }
         repo.replaceMeal(date, mealType, logs)
         _mealType.value = mealType
+        return Result.success(Unit)
     }
 
     /** 菜单里的「存进我的食物库」：把这一餐每条按每 100g 折算后存成自定义食物。

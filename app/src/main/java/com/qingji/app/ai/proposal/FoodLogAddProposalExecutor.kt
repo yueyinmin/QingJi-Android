@@ -32,14 +32,40 @@ class FoodLogAddProposalExecutor(
         val carb = o.optDouble("carbG", 0.0).coerceAtLeast(0.0)
         val fat = o.optDouble("fatG", 0.0).coerceAtLeast(0.0)
         val imagePath = o.optString("imagePath").trim().ifBlank { null }
+        // 确认时按最终值复用识别护栏（Sanitizer/NutritionMatch 熔断/
+        // NutritionSanity/AiSaveGate）：编辑过的提案数值不再直通落库。
+        // 不过闸抛错走 FAILED 并把原因给用户，不伪装成版本冲突 STALE。
+        val checked = repo.sanitizeAiFoodForSave(
+            com.qingji.app.data.remote.AiFoodItem(
+                name = foodName,
+                nameEn = o.optString("nameEn").trim(),
+                amountText = "",
+                grams = grams,
+                kcal = kcal,
+                proteinG = protein,
+                carbG = carb,
+                fatG = fat,
+                confidence = o.optDouble("confidence", 0.6),
+                nutritionSource = o.optString("nutritionSource", "estimate")
+                    .ifBlank { "estimate" },
+                nutritionUnknown = o.optBoolean("nutritionUnknown", false)
+            )
+        ) ?: throw IllegalStateException(com.qingji.app.ui.i18n.sNow("这条食物的营养数值需要核对，已保留未记录"))
         if (timeText.isNotBlank()) {
             val time = runCatching { LocalTime.parse(timeText) }.getOrNull() ?: return false
-            repo.addFoodLogAt(date, time, meal, foodName, grams, kcal, protein, carb, fat, source = "ai", imagePath = imagePath)
+            repo.addFoodLogAt(
+                date, time, meal, checked.name, checked.grams, checked.kcal,
+                checked.proteinG, checked.carbG, checked.fatG,
+                source = "ai", imagePath = imagePath
+            )
         } else {
             repo.addFoodLog(
                 FoodLog(
-                    date = date, mealType = meal, foodName = foodName, grams = grams,
-                    kcal = kcal, proteinG = protein, carbG = carb, fatG = fat, source = "ai", imagePath = imagePath
+                    date = date, mealType = meal, foodName = checked.name,
+                    foodNameEn = checked.nameEn, grams = checked.grams,
+                    kcal = checked.kcal, proteinG = checked.proteinG,
+                    carbG = checked.carbG, fatG = checked.fatG,
+                    source = "ai", imagePath = imagePath
                 )
             )
         }

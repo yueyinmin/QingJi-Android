@@ -49,7 +49,9 @@ import org.json.JSONObject
  */
 class OpenAiCompatibleProvider(
     private val clientFactory: (AiConfig) -> OkHttpClient = { defaultClient(it) },
-    private val onResponseFormatFallback: (String) -> Unit = {}
+    private val onResponseFormatFallback: (String) -> Unit = {},
+    /** 真实 HTTP 计数回调（聊天链路用；识别链路走 AiRequest.onHttpAttempt，二者只设其一）。 */
+    private val onHttpAttempt: (suspend () -> Unit)? = null
 ) : AiProvider {
 
     private val capabilityCache = ConcurrentHashMap<String, AiProviderCapabilities>()
@@ -71,7 +73,8 @@ class OpenAiCompatibleProvider(
         // 不支持 response_format 的服务商此前每次识别都先吃一个 400 再整请求
         // 重发（串行两趟）；降级成功后记住该 baseUrl+model，后续直接不带字段。
         val formatKey = responseFormatKey(request.config, model)
-        val includeFormat = request.forceJsonObject && formatKey !in responseFormatUnsupported
+        val includeFormat = request.forceJsonObject &&
+            responseFormatSupport(formatKey) != ResponseFormatSupport.UNSUPPORTED
         val body = buildBodyJson(
             request = request,
             includeResponseFormat = includeFormat,
@@ -88,7 +91,8 @@ class OpenAiCompatibleProvider(
             bodyJson = body,
             allowFallback = includeFormat,
             responseFormatKey = formatKey,
-            imageCount = imageCount
+            imageCount = imageCount,
+            requestOnHttpAttempt = request.onHttpAttempt
         )
         val parsed = parseResponse(http.body, requireJson = request.forceJsonObject)
         AppErrorLog.record(
@@ -176,7 +180,18 @@ class OpenAiCompatibleProvider(
             // 这个字段会 400，记住后降级为不带字段重发，不让统计拖垮对话。
             val usageKey = responseFormatKey(request.config, model)
             var includeUsage = usageKey !in streamOptionsUnsupported
-            val client = clientFactory(request.config)
+            // 流式默认带 response_format=json_object（结构化请求）：此前
+            // stream() 写死不带，识别走流式收集时 JSON 约束一直没生效。
+            // 带工具的聊天不带（部分服务商 tools+json_object 直接 400，
+            // 且聊天正文不全是 JSON）；已确认不支持的 (baseUrl,model) 不带。
+            var includeFormat = shouldIncludeResponseFormat(
+                forceJsonObject = request.forceJsonObject,
+                hasTools = request.tools.isNotEmpty(),
+                support = responseFormatSupport(usageKey)
+            )
+            // 流式总时限封顶 180 秒：此前只有 readTimeout（无活动计时），
+            // 持续吐 delta 的请求可以无限拖；callTimeout 按整通电话计。
+            val client = streamClient(clientFactory(request.config))
             // v1.5.5 AI 计时日志：首个思考 delta / 首个正文 delta / 总耗时，
             // 只记时间与 token 数，思考与正文内容都不进日志。
             val timingStartMs = System.currentTimeMillis()
@@ -185,15 +200,23 @@ class OpenAiCompatibleProvider(
             var streamUsage: TokenUsage? = null
             // P1-2：透传上游 finish_reason，length 截断不能在流式侧被丢掉。
             var streamFinishReason: String? = null
+            var sawDone = false
+            var sawWholeJson = false
+            var streamError: AiError? = null
+            var sentWithFormat = false
 
             var attempt = 0
             while (true) {
                 val body = buildBodyJson(
                     request = request,
-                    includeResponseFormat = false,
+                    includeResponseFormat = includeFormat,
                     stream = true,
                     includeUsage = includeUsage
                 )
+                sentWithFormat = includeFormat
+                // 真实 HTTP 计数：每次尝试（含降级重发）发出前记一次
+                onHttpAttempt?.invoke()
+                request.onHttpAttempt?.invoke()
                 val httpRequest = Request.Builder()
                     .url(endpoint(request.config))
                     .addHeader("Authorization", "Bearer ${request.key}")
@@ -201,23 +224,35 @@ class OpenAiCompatibleProvider(
                     .post(body.toRequestBody(JSON_MEDIA))
                     .build()
                 activeCall = client.newCall(httpRequest)
-                var retryWithoutUsage = false
+                var retryDropping: String? = null
                 withContext(Dispatchers.IO) {
                 activeCall!!.execute().use { response ->
                     if (response.code !in 200..299) {
                         val errorBody = response.body?.string().orEmpty()
-                        if (includeUsage && attempt == 0 &&
-                            (response.code == 400 || response.code == 422) &&
-                            (errorBody.contains("stream_options") ||
-                                errorBody.contains("include_usage"))
-                        ) {
-                            // 还没发出任何 delta，整请求重发不会重复内容
-                            streamOptionsUnsupported.add(usageKey)
+                        // 400/422 降级：还没发出任何 delta，整请求重发不会
+                        // 重复内容。先丢 response_format，再丢 stream_options，
+                        // 各自按 (baseUrl,model) 记忆，下次直接不带。
+                        val dropping = downgradeField(
+                            code = response.code,
+                            errorBody = errorBody,
+                            includeFormat = includeFormat,
+                            includeUsage = includeUsage,
+                            attempt = attempt,
+                            modelNotExist = isModelNotExist(errorBody)
+                        )
+                        if (dropping != null) {
+                            if (dropping == "response_format") {
+                                rememberResponseFormatUnsupported(usageKey, errorBody)
+                                onResponseFormatFallback(model)
+                            } else {
+                                streamOptionsUnsupported.add(usageKey)
+                            }
                             AppErrorLog.record(
-                                "AI用量记录",
-                                "model=" + model + " 服务商不认 stream_options，降级不带 usage 重发"
+                                "AI流式降级",
+                                "model=" + model + " code=" + response.code +
+                                    " 服务商不认 " + dropping + "，降级不带该字段重发"
                             )
-                            retryWithoutUsage = true
+                            retryDropping = dropping
                             return@use
                         }
                         throw mapHttpError(
@@ -250,11 +285,12 @@ class OpenAiCompatibleProvider(
                             }
                             streamUsage = parsed.usage
                             streamFinishReason = parsed.finishReason
+                            sawWholeJson = true
                             break
                         }
                         val payload = line.removePrefix("data:").trim()
                         if (payload.isEmpty() || !line.startsWith("data:")) continue
-                        if (payload == "[DONE]") break
+                        if (payload == "[DONE]") { sawDone = true; break }
 
                         val event = try {
                             JSONObject(payload)
@@ -265,11 +301,10 @@ class OpenAiCompatibleProvider(
                         if (event.has("error")) {
                             val detail = event.optJSONObject("error")?.optString("message")
                                 ?: event.optString("error")
-                            // 阶段 K：流式错误同样来自上游，脱敏后再展示
-                            trySend(
-                                AiStreamEvent.Failed(
-                                    AiError.InvalidResponse(SecretRedactor.redact(detail, 120))
-                                )
+                            // 阶段 K：流式错误同样来自上游，脱敏后再展示。
+                            // 记下错误走统一 Failed 出口，不再 Failed 后又发 Completed。
+                            streamError = AiError.InvalidResponse(
+                                SecretRedactor.redact(detail, 120)
                             )
                             break
                         }
@@ -337,9 +372,25 @@ class OpenAiCompatibleProvider(
                     completeToolCalls(accumulators) { trySend(it) }
                 }
                 }
-                if (!retryWithoutUsage) break
-                includeUsage = false
+                val dropping = retryDropping ?: break
+                if (dropping == "response_format") includeFormat = false
+                else includeUsage = false
                 attempt++
+            }
+
+            // EOF 判定：没收到 [DONE]、也没有 finish_reason、不是整包 JSON，
+            // 就是连接中途断了。旧逻辑直接发 Completed，半截 JSON 被当
+            // 成功交回上层。用户主动取消（isClosedForSend）不算中断。
+            streamError?.let { throw it }
+            if (!sawDone && !sawWholeJson && streamFinishReason == null &&
+                !isClosedForSend
+            ) {
+                throw AiError.StreamInterrupted()
+            }
+            // 仅真发成功才记 SUPPORTED：带 response_format 且整流正常
+            // 结束。降级重发成功不记（那趟没带字段，证明不了支持）。
+            if (sentWithFormat) {
+                responseFormatMemory[usageKey] = ResponseFormatSupport.SUPPORTED
             }
 
             AppErrorLog.record(
@@ -632,19 +683,29 @@ class OpenAiCompatibleProvider(
         bodyJson: String,
         allowFallback: Boolean,
         responseFormatKey: String? = null,
-        imageCount: Int = 0
+        imageCount: Int = 0,
+        requestOnHttpAttempt: (suspend () -> Unit)? = null
     ): HttpResult {
-        var result = post(config, key, bodyJson)
+        var result = post(config, key, bodyJson, requestOnHttpAttempt)
+        var sentWithFormat = JSONObject(bodyJson).has("response_format")
 
         // 模型不存在的 400（硅基流动 code 20012）不是 response_format 问题：
         // 降级重试只会再吃一个 400、白等一轮，必须直接归类报错。
-        if (result.code == 400 && allowFallback && !isModelNotExist(result.body) &&
-            JSONObject(bodyJson).has("response_format")
+        // 400/422 都降级（部分服务商对未知字段回 422）。
+        if ((result.code == 400 || result.code == 422) && allowFallback &&
+            !isModelNotExist(result.body) && sentWithFormat
         ) {
-            if (responseFormatKey != null) responseFormatUnsupported.add(responseFormatKey)
+            if (responseFormatKey != null) {
+                rememberResponseFormatUnsupported(responseFormatKey, result.body)
+            }
             onResponseFormatFallback(config.textModel.trim())
             val withoutFormat = JSONObject(bodyJson).apply { remove("response_format") }.toString()
-            result = post(config, key, withoutFormat)
+            sentWithFormat = false
+            result = post(config, key, withoutFormat, requestOnHttpAttempt)
+        }
+        // 仅真发成功才记 SUPPORTED：带字段且 2xx。降级后成功不记。
+        if (result.code in 200..299 && sentWithFormat && responseFormatKey != null) {
+            responseFormatMemory[responseFormatKey] = ResponseFormatSupport.SUPPORTED
         }
 
         if (result.code !in 200..299) {
@@ -662,8 +723,12 @@ class OpenAiCompatibleProvider(
     private suspend fun post(
         config: AiConfig,
         key: String,
-        bodyJson: String
+        bodyJson: String,
+        requestOnHttpAttempt: (suspend () -> Unit)? = null
     ): HttpResult {
+        // 真实 HTTP 计数：每次 post（含降级重发）发出前记一次
+        onHttpAttempt?.invoke()
+        requestOnHttpAttempt?.invoke()
         // V3：suspendCancellableCoroutine 的代码块会先执行再挂起；事先检查取消，
         // 避免已取消的重试/切换候选仍把请求 enqueue 到 OkHttp。
         currentCoroutineContext().ensureActive()
@@ -1050,10 +1115,78 @@ class OpenAiCompatibleProvider(
         var completed: Boolean = false
     }
 
+    /** response_format 支持状态：未知 / 真发成功证实支持 / 400·422 降级证实不支持。 */
+    enum class ResponseFormatSupport { UNKNOWN, SUPPORTED, UNSUPPORTED }
+
     companion object {
-        /** 已确认不支持 response_format 的 baseUrl+model，进程内记住免每次双请求。 */
-        private val responseFormatUnsupported: MutableSet<String> =
-            ConcurrentHashMap.newKeySet()
+        /**
+         * response_format 记忆，按 (baseUrl,model) 键进程内保存：
+         * UNSUPPORTED 下次直接不带字段免双请求；SUPPORTED 只在带字段
+         * 真发成功后记，绝不凭猜测写。已证实 SUPPORTED 后遇到与
+         * response_format 无关的 400，只降级本趟、不覆盖成 UNSUPPORTED。
+         */
+        private val responseFormatMemory =
+            ConcurrentHashMap<String, ResponseFormatSupport>()
+
+        internal fun responseFormatSupport(key: String): ResponseFormatSupport =
+            responseFormatMemory[key] ?: ResponseFormatSupport.UNKNOWN
+
+        internal fun resetResponseFormatMemoryForTest() = responseFormatMemory.clear()
+
+        internal fun rememberResponseFormatUnsupported(key: String, errorBody: String) {
+            val mentionsFormat = errorBody.contains("response_format") ||
+                errorBody.contains("json_object")
+            if (responseFormatSupport(key) == ResponseFormatSupport.SUPPORTED &&
+                !mentionsFormat
+            ) {
+                return
+            }
+            responseFormatMemory[key] = ResponseFormatSupport.UNSUPPORTED
+        }
+
+        /** 流式是否带 response_format：结构化请求默认带，带工具不带，已证实不支持不带。 */
+        internal fun shouldIncludeResponseFormat(
+            forceJsonObject: Boolean,
+            hasTools: Boolean,
+            support: ResponseFormatSupport
+        ): Boolean = forceJsonObject && !hasTools &&
+            support != ResponseFormatSupport.UNSUPPORTED
+
+        /**
+         * 流式 400/422 时先丢哪个字段（纯逻辑可单测）：错误点名谁丢谁；
+         * 没点名先丢 response_format，下一趟还 400/422 再丢 stream_options。
+         * 模型不存在不是字段问题，不降级。
+         */
+        internal fun downgradeField(
+            code: Int,
+            errorBody: String,
+            includeFormat: Boolean,
+            includeUsage: Boolean,
+            attempt: Int,
+            modelNotExist: Boolean
+        ): String? {
+            if (code != 400 && code != 422) return null
+            if (modelNotExist || attempt >= 2) return null
+            val mentionsFormat = errorBody.contains("response_format") ||
+                errorBody.contains("json_object")
+            val mentionsUsage = errorBody.contains("stream_options") ||
+                errorBody.contains("include_usage")
+            return when {
+                includeFormat && mentionsFormat -> "response_format"
+                includeUsage && mentionsUsage -> "stream_options"
+                includeFormat -> "response_format"
+                includeUsage && attempt > 0 -> "stream_options"
+                else -> null
+            }
+        }
+
+        /** 流式整通电话总时限（秒）。 */
+        internal const val STREAM_CALL_TIMEOUT_SEC = 180L
+
+        internal fun streamClient(client: OkHttpClient): OkHttpClient =
+            client.newBuilder()
+                .callTimeout(STREAM_CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .build()
 
         /** 已确认不认 stream_options 的 baseUrl+model，进程内记住免每次先吃一个 400。 */
         private val streamOptionsUnsupported: MutableSet<String> =

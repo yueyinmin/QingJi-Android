@@ -117,6 +117,18 @@ class NutritionSanityTest {
     }
 
     @Test
+    fun `含油字蔬菜名不误判真高脂且真高脂仍放行`() {
+        // 裸「油」白名单曾误伤油麦菜/油菜：清炒脂肪上限整档失效。
+        val lettuce = NutritionSanity.sanitize("清炒油麦菜", 200.0, 260.0, 3.0, 6.0, 20.0)
+        assertTrue(lettuce.corrected)
+        assertTrue("fat=${lettuce.fatG}", lettuce.fatG <= 8.0)
+        // 剥掉「少油」后仍是花生，真高脂不压。
+        val peanut = NutritionSanity.sanitize("少油炒花生", 100.0, 524.0, 25.0, 16.0, 40.0)
+        assertFalse(peanut.corrected)
+        assertEquals(40.0, peanut.fatG, 0.001)
+    }
+
+    @Test
     fun `炒茄子吸油不误压到清炒蔬菜档`() {
         val r = NutritionSanity.sanitize("炒茄子", 200.0, 260.0, 2.0, 10.0, 22.0)
         assertFalse(r.corrected)

@@ -42,8 +42,9 @@ class FoodRefinePatchV2Test {
         assertEquals(2, result.items.size)
         assertEquals("奥尔良烤鸡肉", result.items[0].name)
         assertEquals("黑豆花煮蘑菇", result.items[1].name)
-        assertEquals(165.0, result.items[0].kcal, 0.01)
-        assertEquals(120.0, result.items[1].kcal, 0.01)
+        // 不采信 AI 营养：按来源密度本地重算（320/270×克数），总和守恒
+        assertEquals(320.0 / 270.0 * 100.0, result.items[0].kcal, 1.0)
+        assertEquals(320.0 / 270.0 * 170.0, result.items[1].kcal, 1.0)
         assertTrue(result.items.all { it.sourceClientIds.contains("c1") })
         assertTrue(result.items.none { it.clientId == "c1" })
         assertEquals("拆分", result.changes.first().kind)
@@ -67,16 +68,21 @@ class FoodRefinePatchV2Test {
     }
 
     @Test
-    fun `V2新增删除和改名都可执行`() {
+    fun `V2新增无本地依据跳过删除和改名可执行`() {
+        // ADD 没有来源可本地重算、AI 营养不采信：跳过并明示，不编数落卡
         val eggJson = envelope(
-            """{"op":"ADD","items":[${itemJson("n1", "鸡蛋", 50.0, 72.0)}],"changeReason":"另外吃了鸡蛋"}"""
+            """{"op":"ADD","items":[{"clientId":"n1","name":"鸡蛋","grams":50,""" +
+                """"kcal":72,"proteinG":6.3,"carbG":0.6,"fatG":5.0,"confidence":0.65}],"changeReason":"另外吃了鸡蛋"}"""
         )
         val added = apply(listOf(item("c1", "米饭", 150.0)), eggJson)
-        assertEquals(2, added.items.size)
-        assertEquals("鸡蛋", added.items[1].name)
+        assertEquals(1, added.items.size)
+        assertTrue(added.skipped.isNotEmpty())
 
         val deleteJson = envelope("""{"clientId":"c1","op":"DELETE","changeReason":"删掉米饭"}""")
-        val deleted = apply(added.items, deleteJson)
+        val deleted = apply(
+            listOf(item("c1", "米饭", 150.0), item("n1", "鸡蛋", 50.0, 72.0, 6.0, 1.0, 5.0)),
+            deleteJson
+        )
         assertEquals(listOf("n1"), deleted.items.map { it.clientId })
         assertTrue(deleted.changes.first().removed)
 
@@ -95,10 +101,9 @@ class FoodRefinePatchV2Test {
             """{"op":"ADD","items":[{"clientId":"n1","name":"冬瓜炒鸭肉","grams":150,"kcal":18,"proteinG":0.6,"carbG":3.9,"fatG":0.3}],"changeReason":"鸭肉较多"}"""
         )
         val result = apply(listOf(item("c1", "米饭", 150.0)), json)
-        val duck = result.items.first { it.name == "冬瓜炒鸭肉" }
-        assertTrue("kcal=${duck.kcal}", duck.kcal >= 82.5)
-        assertTrue(duck.proteinG >= 4.5)
-        assertTrue(duck.fatG >= 3.0)
+        // ADD 不采信 AI 低密度数值、无本地依据直接跳过，不落卡
+        assertTrue(result.items.none { it.name == "冬瓜炒鸭肉" })
+        assertTrue(result.skipped.isNotEmpty())
     }
 
     @Test
@@ -159,7 +164,8 @@ class FoodRefinePatchV2Test {
         current = apply(current, scale).items
         val add = envelope("""{"op":"ADD","items":[${itemJson("n1", "鸡蛋", 50.0, 72.0)}],"changeReason":"加鸡蛋"}""")
         val second = apply(current, add)
-        assertEquals(2, second.items.size)
+        // ADD 无本地依据跳过，只保留缩放后的牛奶
+        assertEquals(1, second.items.size)
         assertEquals(125.0, second.items[0].grams, 0.05)
         assertEquals("鸡蛋", second.items[1].name)
         assertEquals(0, second.changes.first().operationIndex)

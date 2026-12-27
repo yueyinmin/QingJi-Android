@@ -85,19 +85,34 @@ class RecognitionTaskViewModel(
         _message.value = ""
     }
 
+    /**
+     * 候选编辑串行队列：防抖合并连续编辑、按 revision 只写最新值、
+     * 串行落库不并发。确认（单张/全部）前先 flush 等落库，
+     * 不再出现编辑还没写完就确认、读到旧 payload 入账。
+     */
+    private val editQueue = com.qingji.app.domain.CandidateEditQueue<EditableItem>(
+        scope = viewModelScope,
+        debounceMs = 300L
+    ) { candidateId, item ->
+        try {
+            tasks.updateCandidateEditable(candidateId, item.toCandidatePayload())
+        } catch (e: Exception) {
+            AppErrorLog.record("识别任务", "保存候选编辑失败 taskId=$taskId stage=edit", e)
+            throw e
+        }
+    }
+
     /** 用户编辑候选：只有 PENDING 能落库（DAO 条件更新），已确认不回写。 */
     fun updateCandidate(item: EditableItem) {
-        viewModelScope.launch {
-            runCatching { tasks.updateCandidateEditable(item.clientId, item.toCandidatePayload()) }
-                .onFailure {
-                    AppErrorLog.record("识别任务", "保存候选编辑失败 taskId=$taskId stage=edit", it)
-                }
-        }
+        editQueue.submit(item.clientId, item)
     }
 
     fun confirmCandidate(candidateId: String) {
         viewModelScope.launch {
-            runCatching { repo.confirmRecognitionCandidate(candidateId) }
+            runCatching {
+                editQueue.flush()
+                repo.confirmRecognitionCandidate(candidateId)
+            }
                 .onSuccess { result ->
                     when (result) {
                         is RecognitionTaskRepository.ConfirmResult.Confirmed ->
@@ -116,7 +131,12 @@ class RecognitionTaskViewModel(
 
     fun confirmAll() {
         viewModelScope.launch {
-            runCatching { repo.confirmAllRecognitionCandidates(taskId) }
+            runCatching {
+                // 确认全部前 await 编辑刷盘；刷盘失败抛错中止确认，
+                // 不拿旧 payload 入账。
+                editQueue.flush()
+                repo.confirmAllRecognitionCandidates(taskId)
+            }
                 .onSuccess { result ->
                     when (result) {
                         is RecognitionTaskRepository.ConfirmAllResult.Confirmed ->

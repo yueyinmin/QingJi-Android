@@ -23,8 +23,19 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
     /** 食物修订请求守卫：与识别请求分开，防止修订连点。 */
     val refineGuard = RecognitionRequestGuard()
 
-    suspend fun recognize(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> =
-        repo.recognizeText(input, date, requestId)
+    suspend fun recognize(input: String, date: LocalDate, requestId: String = ""): Result<AiRecognitionResult> {
+        // 识别耗时入口 start：key 统一 requestId，仓库 network/parse/match
+        // stage 才对得上（此前没人 start，stage 全被静默丢弃）。
+        val perfId = requestId.ifBlank { java.util.UUID.randomUUID().toString() }
+        com.qingji.app.data.remote.RecognitionPerf.start("text", perfId)
+        val result = repo.recognizeText(input, date, perfId)
+        com.qingji.app.data.remote.RecognitionPerf.finish(
+            perfId,
+            resultCount = result.getOrNull()?.items?.size ?: -1,
+            error = result.exceptionOrNull()?.javaClass?.simpleName ?: ""
+        )
+        return result
+    }
 
     /**
      * 阶段 3：文字/语音提交建持久化任务后回首页占位，执行走同一队列执行器。
@@ -38,6 +49,11 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
         requestId: String
     ): Result<com.qingji.app.data.local.entity.RecognitionTaskEntity> {
         val app = getApplication<android.app.Application>()
+        // 入口 start（文字/语音共用）：执行器以 requestId-g代次 调仓库，
+        // RecognitionPerf 归一化后与这里同一条；taskId 只进 detail 对照。
+        com.qingji.app.data.remote.RecognitionPerf.start(
+            if (kind == "VOICE") "voice" else "text", requestId
+        )
         return try {
             val task = repo.recognitionTasks.createTask(
                 com.qingji.app.data.recognition.RecognitionTaskRepository.NewTask(
@@ -52,6 +68,9 @@ class TextAiViewModel(app: Application) : AndroidViewModel(app) {
                         com.qingji.app.domain.RecognitionRequestBuilder.RecognitionSettings()
                     )
                 )
+            )
+            com.qingji.app.data.remote.RecognitionPerf.stage(
+                requestId, "submit", "taskId=${task.id} kind=$kind"
             )
             com.qingji.app.notify.RecognitionExecutor.submit(app, task.id)
             Result.success(task)

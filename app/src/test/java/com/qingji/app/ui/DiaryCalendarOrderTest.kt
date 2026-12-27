@@ -92,7 +92,9 @@ class DiaryCalendarOrderTest {
                 components.contains("RoundedCornerShape(percent = 50)") &&
                 components.contains("SurfaceVariant.alpha * 0.6f") &&
                 components.contains("Modifier.border(2.dp, QingJiGreen, oval)") &&
-                components.contains("24.dp.toSp()") &&
+                // 大字版 emoji 缩到 20dp、普通 24dp，均按 dp 定尺寸；
+                // 旧断言字面量 "24.dp.toSp()" 与新写法 "24.dp).toSp()" 脱节而误报。
+                components.contains("20.dp else 24.dp).toSp()") &&
                 !components.contains("s(\"上个月\")"))
     }
 

@@ -179,16 +179,16 @@ class FoodStickerGeneratorTest {
     }
 
     @Test
-    fun `分件与共用回退靠文件名标记识别`() {
+    fun `分件与共用回退靠kind列识别列空回退文件名`() {
         assertTrue(
-            FoodStickerGenerator.isSplitFile("/data/stickers/sticker_ml_part_abc.png")
+            FoodStickerGenerator.isSplitFile("ML_KIT_PART", "/data/stickers/renamed.png")
         )
         assertTrue(
-            FoodStickerGenerator.isSplitFile("/data/stickers/sticker_sq_part_abc.png")
+            FoodStickerGenerator.isSplitFile(null, "/data/stickers/sticker_sq_part_abc.png")
         )
         assertTrue(
             FoodStickerGenerator.isSharedFallbackFile(
-                "/data/stickers/sticker_off_shared_abc.png"
+                null, "/data/stickers/sticker_off_shared_abc.png"
             )
         )
         // 分件方图仍是降级方图（可升级真抠图），共用方图同理
@@ -199,11 +199,11 @@ class FoodStickerGeneratorTest {
         )
         assertTrue(
             !FoodStickerGenerator.isSharedFallbackFile(
-                "/data/stickers/sticker_ml_part_abc.png"
+                "ML_KIT_PART", "/data/stickers/sticker_ml_shared_abc.png"
             )
         )
-        assertTrue(!FoodStickerGenerator.isSplitFile(null))
-        assertTrue(!FoodStickerGenerator.isSharedFallbackFile(""))
+        assertTrue(!FoodStickerGenerator.isSplitFile(null, null))
+        assertTrue(!FoodStickerGenerator.isSharedFallbackFile(null, ""))
     }
 
     @Test

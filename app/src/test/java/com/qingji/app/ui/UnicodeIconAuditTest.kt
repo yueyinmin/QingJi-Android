@@ -61,12 +61,17 @@ class UnicodeIconAuditTest {
         // 2026-12-26 连崩3次：IntrinsicSize 行内出现 SubcomposeLayout
         // (BoxWithConstraints) 内在测量抛 IllegalStateException。
         // 等高改固定高/叠层/最小高，全仓禁用回退。
-        val root = File("src/main/java/com/qingji/app/ui")
+        // 2026-12-27 C线核查：扫描范围从 ui/ 扩到全仓 main（注释里
+        // 「不用 IntrinsicSize.Min」不带右括号，不误报；真用法必带）。
+        val root = File("src/main/java")
         root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->
             val src = file.readText()
             assertFalse(
-                "${file.name} 仍用 IntrinsicSize",
-                Regex("""height\(IntrinsicSize|width\(IntrinsicSize""").containsMatchIn(src)
+                "${file.path} 仍用 IntrinsicSize",
+                Regex(
+                    """(height|width)\s*\(\s*IntrinsicSize|""" +
+                        """IntrinsicSize\.(Min|Max)\s*\)|import\s+[\w.]*IntrinsicSize"""
+                ).containsMatchIn(src)
             )
         }
     }

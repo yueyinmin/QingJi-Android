@@ -28,18 +28,21 @@ class U2NetpSegmenterTest {
     }
 
     @Test
-    fun `输出 min-max 拉伸并压对比曲线去雾`() {
+    fun `输出固定阈值软截断不做min-max拉伸`() {
         val alpha = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.2f, 0.6f, 1.0f))
         assertEquals(0, alpha[0])
-        // 拉伸后 0.5 经 (0.5-0.30)/0.55 锐化约 92，背景雾气被压低
-        assertEquals(92, alpha[1])
+        // (0.6-0.30)/0.55*255 ≈ 139；固定阈值不随全图极值漂移
+        assertEquals(139, alpha[1])
         assertEquals(255, alpha[2])
     }
 
     @Test
-    fun `输出全平返回全透明`() {
-        val alpha = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.5f })
+    fun `输出全低无主体不被拉伸成前景`() {
+        // 旧 min-max 会把 0.1~0.2 的背景雾拉满；固定阈值下全透明
+        val alpha = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.1f + it * 0.005f })
         assertTrue(alpha.all { it == 0 })
+        val flat = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.5f })
+        assertTrue(flat.all { it == 92 })
     }
 
     @Test

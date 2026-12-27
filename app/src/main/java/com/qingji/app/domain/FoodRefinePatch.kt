@@ -318,10 +318,12 @@ object FoodRefinePatchParser {
                     clientId = nid,
                     name = name,
                     grams = grams,
-                    kcal = n.doubleOf("kcal") ?: n.doubleOf("kcalPer100g"),
-                    proteinG = n.doubleOf("proteinG") ?: n.doubleOf("protein_g"),
-                    carbG = n.doubleOf("carbG") ?: n.doubleOf("carb_g"),
-                    fatG = n.doubleOf("fatG") ?: n.doubleOf("fat_g"),
+                    // AI 给的营养数值一律不采信：解析层直接丢弃，
+                    // 应用时按来源条目本地重算（见 nutritionOf）。
+                    kcal = null,
+                    proteinG = null,
+                    carbG = null,
+                    fatG = null,
                     confidence = n.doubleOf("confidence"),
                     sourceClientIds = n.stringList("sourceClientIds", "source_client_ids"),
                     changeReason = n.text("changeReason").ifBlank { n.text("reason") }
@@ -456,7 +458,10 @@ object FoodRefinePatchApplier {
                             skipped += RefineSkipped(source.clientId, "修订后的营养数据不合法，已跳过")
                             return@forEachIndexed
                         }
-                        val nutrition = nutritionOf(patchItem, listOf(source))
+                        val nutrition = nutritionOf(patchItem, listOf(source)) ?: run {
+                            skipped += RefineSkipped(source.clientId, "修订后的营养数据不合法，已跳过")
+                            return@forEachIndexed
+                        }
                         source.copy(
                             name = patchItem.name.trim().ifBlank { source.name },
                             grams = round1(patchItem.grams),
@@ -486,13 +491,13 @@ object FoodRefinePatchApplier {
                             recompute(source, grams!!)
                         }
                         else -> {
-                            val nutrition = source.copy(
-                                kcal = operation.value.toDoubleOrNull().takeIf { validNumber(it, FoodRefineOps.MAX_KCAL) }
-                                    ?: source.kcal,
-                                proteinG = operation.value.toDoubleOrNull().takeIf { validNumber(it, FoodRefineOps.MAX_MACRO) }
-                                    ?: source.proteinG
+                            // 直接改 kcal/蛋白等营养字段不接受：AI 只改
+                            // 名称/克数，营养由本地重算。
+                            skipped += RefineSkipped(
+                                source.clientId,
+                                "不能直接改营养数值，请改名称或克数"
                             )
-                            nutrition
+                            return@forEachIndexed
                         }
                     }
                     byId[source.clientId] = updated.bump(nextRevision, reason)
@@ -538,8 +543,13 @@ object FoodRefinePatchApplier {
                         return@forEachIndexed
                     }
                     val insertAt = order.indexOf(source.clientId).coerceAtLeast(0)
-                    val newItems = patches.map { patchItem ->
-                        val nutrition = nutritionOf(patchItem, listOf(source))
+                    val nutritions = patches.map { nutritionOf(it, listOf(source)) }
+                    if (nutritions.any { it == null }) {
+                        skipped += RefineSkipped(source.clientId, "拆分后的营养数据不合法，已跳过")
+                        return@forEachIndexed
+                    }
+                    val newItems = patches.mapIndexed { idx, patchItem ->
+                        val nutrition = nutritions[idx]!!
                         RefineItem(
                             clientId = patchItem.clientId,
                             name = patchItem.name.trim(),
@@ -578,7 +588,10 @@ object FoodRefinePatchApplier {
                         skipped += RefineSkipped(patchItem.clientId, "合并产生了重复 clientId，已拒绝整批合并")
                         return@forEachIndexed
                     }
-                    val nutrition = nutritionOf(patchItem, sources, sumWhenMissing = true)
+                    val nutrition = nutritionOf(patchItem, sources, sumWhenMissing = true) ?: run {
+                        skipped += RefineSkipped(sourceIds.first(), "合并后的营养数据不合法，已跳过")
+                        return@forEachIndexed
+                    }
                     val merged = RefineItem(
                         clientId = patchItem.clientId,
                         name = patchItem.name.trim(),
@@ -613,7 +626,15 @@ object FoodRefinePatchApplier {
                         skipped += RefineSkipped(patchItem.clientId, "重复 clientId，已拒绝新增")
                         return@forEachIndexed
                     }
-                    val nutrition = nutritionOf(patchItem, emptyList())
+                    // 新增条目没有来源可本地重算，AI 营养又不采信：
+                    // 跳过并明示，请走食物库/候选卡新增，不编数落卡。
+                    val nutrition = nutritionOf(patchItem, emptyList()) ?: run {
+                        skipped += RefineSkipped(
+                            patchItem.clientId,
+                            "新增食物没有本地营养依据，请从食物库添加"
+                        )
+                        return@forEachIndexed
+                    }
                     val added = RefineItem(
                         clientId = patchItem.clientId,
                         name = patchItem.name.trim(),
@@ -691,40 +712,56 @@ object FoodRefinePatchApplier {
     private data class Nutrition(val kcal: Double, val protein: Double, val carb: Double, val fat: Double)
 
     /**
-     * 新条目营养优先用 AI 给出的估值（V2 协议允许，但必须过校验与 AiSaveGate）；
-     * 缺省时按来源 grams 比例推断，合并场景缺省则直接汇总来源值。
+     * 本地重算营养，绝不采信补丁里的 AI 数值：
+     * - 单来源（UPDATE/SPLIT）：按来源每克密度 × 新克数；
+     * - 合并：来源汇总后按合并克数/来源总克数缩放；
+     * - 无来源（ADD）：返回 null，调用方跳过，不编数。
+     * 重算后过 NutritionSanity（suspect 拒绝）+ AiSaveGate，
+     * 与候选确认同一口径。
      */
     private fun nutritionOf(
         patch: RefineItemPatch,
         sources: List<RefineItem>,
         sumWhenMissing: Boolean = false
-    ): Nutrition {
-        if (patch.kcal != null && patch.proteinG != null && patch.carbG != null && patch.fatG != null) {
-            return Nutrition(
-                round1(patch.kcal!!), round1(patch.proteinG!!),
-                round1(patch.carbG!!), round1(patch.fatG!!)
+    ): Nutrition? {
+        if (sources.isEmpty()) return null
+        val raw = if (sumWhenMissing) {
+            val sourceGrams = sources.sumOf { it.grams }
+            val ratio = if (sourceGrams > 0) patch.grams / sourceGrams else 1.0
+            Nutrition(
+                round1(sources.sumOf { it.kcal } * ratio),
+                round1(sources.sumOf { it.proteinG } * ratio),
+                round1(sources.sumOf { it.carbG } * ratio),
+                round1(sources.sumOf { it.fatG } * ratio)
+            )
+        } else {
+            val source = sources.first()
+            val ratio = if (source.grams > 0) patch.grams / source.grams else 1.0
+            Nutrition(
+                round1(source.kcal * ratio), round1(source.proteinG * ratio),
+                round1(source.carbG * ratio), round1(source.fatG * ratio)
             )
         }
-        if (sumWhenMissing) {
-            return Nutrition(
-                round1(sources.sumOf { it.kcal }), round1(sources.sumOf { it.proteinG }),
-                round1(sources.sumOf { it.carbG }), round1(sources.sumOf { it.fatG })
-            )
-        }
-        val source = sources.firstOrNull() ?: return Nutrition(0.0, 0.0, 0.0, 0.0)
-        val ratio = if (source.grams > 0) patch.grams / source.grams else 1.0
-        return Nutrition(
-            round1(source.kcal * ratio), round1(source.proteinG * ratio),
-            round1(source.carbG * ratio), round1(source.fatG * ratio)
+        val fixed = NutritionSanity.sanitize(
+            patch.name, patch.grams, raw.kcal, raw.protein, raw.carb, raw.fat
         )
+        if (fixed.suspect) return null
+        val checked = Nutrition(fixed.kcal, fixed.proteinG, fixed.carbG, fixed.fatG)
+        val gate = AiSaveGate.check(
+            listOf(
+                AiItemSnapshot(
+                    patch.name, patch.grams, checked.kcal,
+                    checked.protein, checked.carb, checked.fat
+                )
+            )
+        )
+        return if (gate.canSave) checked else null
     }
 
+    // 只校验身份/名称/克数；补丁里的营养字段已被解析层丢弃，不参与判定。
     private fun validItem(item: RefineItemPatch): Boolean =
         item.clientId.isNotBlank() && item.name.isNotBlank() &&
-            validNumber(item.grams, FoodRefineOps.MAX_GRAMS) &&
-            listOf(item.kcal to FoodRefineOps.MAX_KCAL, item.proteinG to FoodRefineOps.MAX_MACRO,
-                item.carbG to FoodRefineOps.MAX_MACRO, item.fatG to FoodRefineOps.MAX_MACRO)
-                .all { (v, max) -> v == null || validNumber(v, max) }
+            validNumber(item.grams, FoodRefineOps.MAX_GRAMS)
 
     private fun validNumber(value: Double?, max: Double): Boolean =
         value != null && !value.isNaN() && !value.isInfinite() && value >= 0.0 && value <= max

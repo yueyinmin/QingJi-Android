@@ -177,9 +177,26 @@ class ProposalManager(
             return existingResult(proposal)
         }
         if (proposal.expiresAt > 0 && now > proposal.expiresAt) {
-            displayDao.updateProposalStatus(proposalId, ProposalStatus.EXPIRED, now)
+            // CAS 过期：与并发 confirm/reject 只有一个能赢
+            val changed = displayDao.updateProposalStatusIfPending(
+                proposalId, ProposalStatus.EXPIRED, now
+            )
+            if (changed == 0) {
+                return existingResult(displayDao.proposal(proposalId) ?: proposal)
+            }
             cleanupProposalImage(proposal)
             return ProposalResult.Done(ProposalStatus.EXPIRED)
+        }
+
+        // 原子 CAS：PENDING -> EXECUTING。旧链路执行期间展示状态仍是
+        // PENDING，并发 reject/edit 能成功、随后被 EXECUTED 覆盖；
+        // 连点确认也靠台账幂等键兜底。现在先 CAS 占位，只有一个
+        // confirm 能进入执行，其余直接返回既有状态。
+        val claimed = displayDao.updateProposalStatusIfPending(
+            proposalId, ProposalStatus.EXECUTING, now
+        )
+        if (claimed == 0) {
+            return existingResult(displayDao.proposal(proposalId) ?: proposal)
         }
 
         val key = idempotencyKey(proposal)
@@ -208,7 +225,11 @@ class ProposalManager(
             executionDao.insertExecution(record)
         } catch (e: Exception) {
             val existing = executionDao.findByIdempotencyKey(key)
-            if (existing != null) return resultOf(existing)
+            if (existing != null) {
+                displayDao.updateProposalStatus(proposalId, existing.status, clock())
+                return resultOf(existing)
+            }
+            displayDao.updateProposalStatus(proposalId, ProposalStatus.FAILED, clock())
             throw e
         }
 
@@ -264,6 +285,20 @@ class ProposalManager(
 
     /** 启动扫描：超时的 EXECUTING 不能永久卡住。 */
     suspend fun recoverExecuting(maxAgeMs: Long = DEFAULT_EXECUTING_MAX_AGE_MS) {
+        // CAS 占位后、台账插入前崩溃：展示 EXECUTING 但无台账记录，
+        // 超时后标 FAILED 让用户能重新生成，不永久卡在执行中。
+        val displayCutoff = clock() - maxAgeMs
+        displayDao.allProposals()
+            .filter {
+                it.status == ProposalStatus.EXECUTING && it.updatedAt < displayCutoff
+            }
+            .forEach { proposal ->
+                if (executionDao.latestByProposal(proposal.id) == null) {
+                    displayDao.updateProposalStatus(
+                        proposal.id, ProposalStatus.FAILED, clock()
+                    )
+                }
+            }
         val cutoff = clock() - maxAgeMs
         executionDao.findStaleExecuting(ProposalStatus.EXECUTING, cutoff, 100).forEach { record ->
             val proposal = displayDao.proposal(record.proposalId)

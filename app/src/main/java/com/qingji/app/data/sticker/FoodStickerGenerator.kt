@@ -45,6 +45,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -94,19 +96,20 @@ object FoodStickerGenerator {
     private const val MODULE_CHECK_TIMEOUT_MS = 5_000L
 
     /**
-     * 模型下载失败后的冷却期：国内网络下每张新图都等满 60 秒下载超时
-     * 再降级，贴纸会晚一分钟才出现。失败后 1 小时内直接走离线抠图，
-     * 冷却过后下一张图再重试 ML Kit（换了网络/开了代理就能恢复）。
+     * ML Kit 状态机持久化（决策纯逻辑见 [MlKitStateMachine]）：
+     * ml_ever_succeeded 成功过就跳过 areModulesAvailable 直接 process；
+     * ml_gms_unavailable(+until) 仅 SERVICE_INVALID/17 置位 24h；
+     * ml_transient_fail_count + ml_cooldown_until 指数退避 60/180/600s
+     * （废除旧「下载无回调锁 3600s」，国内网络换网后很快能重试）。
      */
-    private const val INSTALL_FAILURE_COOLDOWN_MS = 60 * 60 * 1000L
-
-    /** SERVICE_INVALID(17)=设备无 GMS：长周期跳过，别每张图都撞墙刷屏。 */
-    private const val NO_GMS_COOLDOWN_MS = 24 * 60 * 60 * 1000L
-    private const val STATUS_SERVICE_INVALID = 17
-
     private const val PREFS_NAME = "food_sticker"
+    private const val PREF_ML_EVER_SUCCEEDED = "ml_ever_succeeded"
+    private const val PREF_ML_GMS_UNAVAILABLE = "ml_gms_unavailable"
+    private const val PREF_ML_GMS_UNAVAILABLE_UNTIL = "ml_gms_unavailable_until"
+    private const val PREF_ML_TRANSIENT_FAIL_COUNT = "ml_transient_fail_count"
+    private const val PREF_ML_COOLDOWN_UNTIL = "ml_cooldown_until"
+    // 旧冷却键（仅首次读取时迁移到新状态机，之后不再写）
     private const val PREF_INSTALL_FAIL_AT = "mlkit_install_fail_at"
-    private const val PREF_INSTALL_FAIL_STATE = "mlkit_install_fail_state"
     private const val PREF_INSTALL_FAIL_CODE = "mlkit_install_fail_code"
 
     /**
@@ -116,6 +119,9 @@ object FoodStickerGenerator {
      * 探活成功清冷却；仍 SERVICE_INVALID 只记一行、不刷新冷却起点。
      */
     private val noGmsCooldownProbed = AtomicBoolean(false)
+
+    /** install 单飞锁：并发贴纸只发一次 GMS 下载请求，其余等结果后复查。 */
+    private val installMutex = Mutex()
 
     enum class Kind { U2NETP, ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
@@ -129,7 +135,11 @@ object FoodStickerGenerator {
         val kind: Kind,
         val shared: Boolean = false,
         val split: Boolean = false
-    )
+    ) {
+        /** 落库 stickerKind 列值（判定走列，不再靠文件名前缀）。 */
+        val storedKind: String get() = StickerKindCodec.encode(kind.name, shared, split)
+        val algoVer: Int get() = StickerKindCodec.CURRENT_ALGO_VER
+    }
 
     /** 一图多道菜分件输入：[key] 一般传 food_log.id，[region] 为识别给的 bbox（可空）。 */
     data class DishInput(
@@ -390,7 +400,12 @@ object FoodStickerGenerator {
                 pixels, 0, mlForeground.width, 0, 0,
                 mlForeground.width, mlForeground.height
             )
-            return IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            mlQualityRejectReason(alpha, source.width, source.height)?.let { reason ->
+                AppErrorLog.record("饮食贴纸", "$reason，分件转下一级", null)
+                return null
+            }
+            return alpha
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
@@ -495,12 +510,26 @@ object FoodStickerGenerator {
         source: Bitmap,
         regionCropFallback: Boolean
     ): BuiltSticker {
-        // ML Kit 已就绪优先；未就绪先 U2Netp，U2 判不出再等 ML 下载。
-        buildMlKitCutout(context, source, installIfMissing = false)?.let { return it }
-        buildU2NetpCutout(context, source)?.let { return it }
-        buildMlKitCutout(context, source, installIfMissing = true)?.let { return it }
-        val offline = buildOfflineCutout(source)
-        if (offline != null) return offline
+        // 降级顺序（StickerFallbackOrder）：ML 已就绪 → U2 → ML 下载 → 离线 → 拍立得。
+        // ML 在冷却/GMS 不可用时整段跳过，不让每张图都撞墙。
+        val mlState = loadMlState(context)
+        val mlDecision = MlKitStateMachine.decide(
+            mlState, System.currentTimeMillis(), noGmsCooldownProbed.get()
+        )
+        val mlMayRun = mlDecision != MlKitStateMachine.Decision.SKIP_GMS_UNAVAILABLE &&
+            mlDecision != MlKitStateMachine.Decision.SKIP_COOLDOWN
+        for (step in StickerFallbackOrder.steps(mlMayRun, U2NetpModel.isDownloaded(context))) {
+            val built = when (step) {
+                StickerStep.ML_READY ->
+                    buildMlKitCutout(context, source, installIfMissing = false)
+                StickerStep.U2NETP -> buildU2NetpCutout(context, source)
+                StickerStep.ML_INSTALL ->
+                    buildMlKitCutout(context, source, installIfMissing = true)
+                StickerStep.OFFLINE_CUTOUT -> buildOfflineCutout(source)
+                StickerStep.FALLBACK_SQUARE -> null
+            }
+            if (built != null) return built
+        }
         AppErrorLog.record(
             "饮食贴纸",
             "U2Netp/ML Kit 与离线抠图都判不出主体，本次降级" +
@@ -535,6 +564,11 @@ object FoodStickerGenerator {
                 foreground.width, foreground.height
             )
             val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            // ML 宽松门控：fg<8%/>98% 或最大连通域<50% 拒，转下一级
+            mlQualityRejectReason(alpha, foreground.width, foreground.height)?.let { reason ->
+                AppErrorLog.record("饮食贴纸", "$reason，转下一级", null)
+                return null
+            }
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -918,13 +952,27 @@ object FoodStickerGenerator {
         }
     }
 
-    /** 多道菜分不开回退整图共用的贴纸（文件名 _shared_ 标记），不再反复重抠。 */
-    fun isSharedFallbackFile(path: String?): Boolean =
-        !path.isNullOrBlank() && File(path).name.contains("_shared_")
+    /**
+     * 多道菜分不开回退整图共用的贴纸，不再反复重抠。
+     * 判定走 stickerKind 列（备份改名不失效），列为空才回退文件名前缀。
+     */
+    fun isSharedFallbackFile(storedKind: String?, path: String?): Boolean =
+        StickerKindCodec.isShared(storedKind, path)
 
-    /** 按 bbox/连通域分件得到的单道菜贴纸（文件名 _part_ 标记）。 */
-    fun isSplitFile(path: String?): Boolean =
-        !path.isNullOrBlank() && File(path).name.contains("_part_")
+    /** 按 bbox/连通域分件得到的单道菜贴纸（同上，列优先）。 */
+    fun isSplitFile(storedKind: String?, path: String?): Boolean =
+        StickerKindCodec.isSplit(storedKind, path)
+
+    /**
+     * 是否降级方图（可重抠）：kind 列有值直接判；列为空（旧记录/旧备份）
+     * 才走文件名前缀 + 无标记旧方图的像素判定（[isFallbackSquareFile]）。
+     */
+    fun isFallbackSquare(storedKind: String?, path: String?): Boolean =
+        if (!storedKind.isNullOrBlank()) {
+            StickerKindCodec.isFallbackSquare(storedKind, path)
+        } else {
+            isFallbackSquareFile(path)
+        }
 
     /**
      * 已落库贴纸是否带单侧直边切口（旧版 bbox 切掉半道菜的存量贴纸，
@@ -963,342 +1011,479 @@ object FoodStickerGenerator {
         }
     }
 
+    // ---------- ML Kit 状态机（决策见 MlKitStateMachine，这里只做 IO） ----------
+
+    private fun loadMlState(context: Context): MlKitState {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.contains(PREF_ML_EVER_SUCCEEDED) &&
+            !prefs.contains(PREF_ML_COOLDOWN_UNTIL) &&
+            !prefs.contains(PREF_ML_GMS_UNAVAILABLE_UNTIL)
+        ) {
+            // 旧冷却键迁移一次：17 → GMS 不可用到 failAt+24h；
+            // 其余 → 瞬时失败 1 次、冷却 failAt+60s（早过期则自然失效）。
+            val failAt = prefs.getLong(PREF_INSTALL_FAIL_AT, 0L)
+            if (failAt > 0L) {
+                val code = prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)
+                val migrated = if (code == MlKitCooldown.SERVICE_INVALID) {
+                    MlKitState(gmsUnavailableUntilMs = failAt + MlKitCooldown.GMS_UNAVAILABLE_MS)
+                } else {
+                    MlKitState(
+                        transientFailCount = 1,
+                        cooldownUntilMs = failAt + MlKitCooldown.backoffMs(1)
+                    )
+                }
+                saveMlState(context, migrated)
+                return migrated
+            }
+        }
+        return MlKitState(
+            everSucceeded = prefs.getBoolean(PREF_ML_EVER_SUCCEEDED, false),
+            gmsUnavailableUntilMs = prefs.getLong(PREF_ML_GMS_UNAVAILABLE_UNTIL, 0L),
+            transientFailCount = prefs.getInt(PREF_ML_TRANSIENT_FAIL_COUNT, 0),
+            cooldownUntilMs = prefs.getLong(PREF_ML_COOLDOWN_UNTIL, 0L)
+        )
+    }
+
+    private fun saveMlState(context: Context, state: MlKitState) {
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_ML_EVER_SUCCEEDED, state.everSucceeded)
+                .putBoolean(
+                    PREF_ML_GMS_UNAVAILABLE,
+                    state.gmsUnavailableUntilMs > System.currentTimeMillis()
+                )
+                .putLong(PREF_ML_GMS_UNAVAILABLE_UNTIL, state.gmsUnavailableUntilMs)
+                .putInt(PREF_ML_TRANSIENT_FAIL_COUNT, state.transientFailCount)
+                .putLong(PREF_ML_COOLDOWN_UNTIL, state.cooldownUntilMs)
+                .remove(PREF_INSTALL_FAIL_AT)
+                .remove(PREF_INSTALL_FAIL_CODE)
+                .apply()
+        }
+    }
+
     /**
-     * ML Kit 前景分割。任何失败（无 GMS、模型下不下来、服务异常、超时、
-     * 前景全透明）都返回 null 转离线抠图，并把原因记进可导出日志。
+     * ML Kit 前景分割。状态机入口决策：
+     * ever_succeeded 跳过 areModulesAvailable 直接 process；
+     * 仅 areModulesAvailable 明确 false 或 process code14 才 install；
+     * areModules 超时/其它失败不假设未下载、直接 process 定性；
+     * GMS 不可用（17）24h / 瞬时退避冷却期内跳过（无 GMS 每进程探活一次）。
+     * 任何失败返回 null 转下一级，原因进可导出日志。
      */
     private suspend fun segmentForeground(
         context: Context,
         source: Bitmap,
         installIfMissing: Boolean = true
     ): Bitmap? {
-        // 先用一个探活客户端查/装模型，装完关掉它、换全新客户端再分割：
-        // 模型不在时创建的客户端内部可能绑着未就绪的动态模块，
-        // 下载完成后复用旧客户端 process 仍可能失败。
-        val probe = createSegmenter() ?: return null
-        val ready = try {
-            ensureModuleInstalled(context, probe, installIfMissing)
-        } finally {
-            runCatching { probe.close() }
+        val now = System.currentTimeMillis()
+        val state = loadMlState(context)
+        val decision = MlKitStateMachine.decide(state, now, noGmsCooldownProbed.get())
+        when (decision) {
+            MlKitStateMachine.Decision.SKIP_GMS_UNAVAILABLE -> {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit GMS 不可用冷却中（还剩 " +
+                        "${(state.gmsUnavailableUntilMs - now) / 1000} 秒），本次转下一级",
+                    null
+                )
+                return null
+            }
+            MlKitStateMachine.Decision.SKIP_COOLDOWN -> {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 瞬时失败退避冷却中（连续失败 ${state.transientFailCount} 次，" +
+                        "还剩 ${(state.cooldownUntilMs - now) / 1000} 秒），本次转下一级",
+                    null
+                )
+                return null
+            }
+            MlKitStateMachine.Decision.PROCESS_DIRECTLY -> {
+                if (state.gmsUnavailableUntilMs > now) noGmsCooldownProbed.set(true)
+                return processWithRetry(context, source, installIfMissing)
+            }
+            MlKitStateMachine.Decision.CHECK_MODULES -> Unit
         }
-        if (!ready) return null
+        val probingThroughGms = state.gmsUnavailableUntilMs > now
+        if (probingThroughGms) noGmsCooldownProbed.set(true)
+        val check = checkModules(context)
+        val (nextState, action) = MlKitStateMachine.onModulesChecked(
+            state, check.available, check.errorCode, System.currentTimeMillis(),
+            refreshGmsUntil = !probingThroughGms
+        )
+        if (nextState != state) saveMlState(context, nextState)
+        return when (action) {
+            MlKitStateMachine.AfterCheck.SKIP -> {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "无 GMS（SERVICE_INVALID），24小时内跳过 ML Kit 直接转下一级",
+                    null
+                )
+                null
+            }
+            MlKitStateMachine.AfterCheck.PROCESS -> {
+                if (check.available == null && check.errorCode == null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "areModulesAvailable 超时 ${MODULE_CHECK_TIMEOUT_MS}ms，" +
+                            "不假设未下载，直接 process 定性",
+                        null
+                    )
+                }
+                processWithRetry(context, source, installIfMissing)
+            }
+            MlKitStateMachine.AfterCheck.INSTALL -> {
+                if (!installIfMissing) {
+                    AppErrorLog.record(
+                        "饮食贴纸", "ML Kit 模型未就绪，先用 U2Netp 离线抠图", null
+                    )
+                    null
+                } else if (installModule(context)) {
+                    processWithRetry(context, source, installIfMissing = false)
+                } else {
+                    null
+                }
+            }
+        }
+    }
 
-        for (attempt in 0..1) {
-            val segmenter = createSegmenter() ?: return null
-            try {
-                val result = withTimeoutOrNull(SEGMENT_TIMEOUT_MS) {
-                    suspendCancellableCoroutine { cont ->
-                        segmenter.process(InputImage.fromBitmap(source, 0))
-                            .addOnSuccessListener { r ->
-                                if (cont.isActive) cont.resume(r)
-                            }
-                            .addOnFailureListener { e ->
-                                if (cont.isActive) cont.resumeWithException(e)
-                            }
-                            .addOnCanceledListener {
-                                if (cont.isActive) cont.cancel()
-                            }
-                    }
-                }
-                if (result == null) {
-                    AppErrorLog.record(
-                        "饮食贴纸",
-                        "ML Kit 抠图超时 ${SEGMENT_TIMEOUT_MS}ms（attempt=$attempt），转离线抠图",
-                        null
-                    )
-                    return null
-                }
-                val foreground = result.foregroundBitmap
-                if (foreground == null || alphaBounds(foreground) == null) {
-                    AppErrorLog.record(
-                        "饮食贴纸",
-                        "ML Kit 没分出前景（foregroundBitmap=" +
-                            "${if (foreground == null) "null" else "全透明"}），转离线抠图",
-                        null
-                    )
-                    foreground?.recycle()
-                    return null
-                }
-                return foreground
+    private class ModuleCheck(val available: Boolean?, val errorCode: Int?)
+
+    /** areModulesAvailable 探活：true/false 明确结果；超时 available=null 且无错误码。 */
+    private suspend fun checkModules(context: Context): ModuleCheck {
+        val probe = createSegmenter() ?: return ModuleCheck(null, null)
+        try {
+            val client = try {
+                ModuleInstall.getClient(context)
+            } catch (e: Exception) {
+                val statusCode = (e as? ApiException)?.statusCode ?: -1
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "GMS 模块服务不可用：statusCode=$statusCode ${e.message}",
+                    if (statusCode == MlKitCooldown.SERVICE_INVALID) null else e
+                )
+                return ModuleCheck(null, statusCode)
+            }
+            return try {
+                val available = withTimeoutOrNull(MODULE_CHECK_TIMEOUT_MS) {
+                    client.areModulesAvailable(probe).awaitTask()
+                }?.areModulesAvailable()
+                ModuleCheck(available, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val code = (e as? MlKitException)?.errorCode
-                AppErrorLog.record(
-                    "饮食贴纸",
-                    "ML Kit 抠图失败 attempt=$attempt code=$code ${e.message}" +
-                        if (attempt == 0) "，1.5 秒后用新客户端重试一次" else "，转离线抠图",
-                    e
-                )
-                if (attempt == 1) return null
-                delay(1_500L)
-            } finally {
-                runCatching { segmenter.close() }
+                val statusCode = (e as? ApiException)?.statusCode ?: -1
+                if (statusCode != MlKitCooldown.SERVICE_INVALID) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "areModulesAvailable 失败（statusCode=$statusCode），" +
+                            "不假设未下载，直接 process 定性：${e.message}",
+                        e
+                    )
+                }
+                ModuleCheck(null, statusCode)
+            }
+        } finally {
+            runCatching { probe.close() }
+        }
+    }
+
+    private sealed interface ProcessOutcome {
+        class Success(val bitmap: Bitmap) : ProcessOutcome
+        class Failure(val code: Int?, val error: Exception) : ProcessOutcome
+        object Timeout : ProcessOutcome
+        object EmptyForeground : ProcessOutcome
+    }
+
+    /**
+     * process（含一次新客户端重试）：成功置 ever_succeeded；
+     * code14 且允许 install 时下载后重试一次；17 置 GMS 不可用；
+     * 其余/超时记瞬时退避。重试期间的中间失败不重复计数。
+     */
+    private suspend fun processWithRetry(
+        context: Context,
+        source: Bitmap,
+        installIfMissing: Boolean,
+        afterInstall: Boolean = false
+    ): Bitmap? {
+        for (attempt in 0..1) {
+            when (val outcome = processOnce(source)) {
+                is ProcessOutcome.Success -> {
+                    saveMlState(
+                        context,
+                        MlKitStateMachine.onProcessSuccess(loadMlState(context))
+                    )
+                    return outcome.bitmap
+                }
+                ProcessOutcome.EmptyForeground -> return null
+                ProcessOutcome.Timeout -> {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 抠图超时 ${SEGMENT_TIMEOUT_MS}ms，转下一级",
+                        null
+                    )
+                    saveMlState(
+                        context,
+                        MlKitStateMachine.onProcessFailure(
+                            loadMlState(context), null, System.currentTimeMillis()
+                        ).first
+                    )
+                    return null
+                }
+                is ProcessOutcome.Failure -> {
+                    val code = outcome.code
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 抠图失败 attempt=$attempt code=$code " +
+                            "${outcome.error.message}",
+                        if (code == MlKitCooldown.SERVICE_INVALID) null else outcome.error
+                    )
+                    if (code == MlKitCooldown.MODEL_NOT_DOWNLOADED &&
+                        installIfMissing && !afterInstall
+                    ) {
+                        // 仅 process code14（或 areModules 明确 false）才 install
+                        return if (installModule(context)) {
+                            processWithRetry(
+                                context, source,
+                                installIfMissing = false, afterInstall = true
+                            )
+                        } else {
+                            null
+                        }
+                    }
+                    val retryable = code != MlKitCooldown.SERVICE_INVALID &&
+                        code != MlKitCooldown.MODEL_NOT_DOWNLOADED
+                    if (attempt == 0 && retryable) {
+                        delay(1_500L)
+                        continue
+                    }
+                    saveMlState(
+                        context,
+                        MlKitStateMachine.onProcessFailure(
+                            loadMlState(context), code, System.currentTimeMillis()
+                        ).first
+                    )
+                    return null
+                }
             }
         }
         return null
     }
 
-    /**
-     * 确认分割模型已在本机：不在就经 ModuleInstallClient 显式请求下载，
-     * 等 InstallStatusListener 报 STATE_COMPLETED（installModules 的 Task
-     * 成功只代表请求被受理，不代表装完）。每步状态/错误码都进日志。
-     * 下载失败/超时记冷却，冷却期内直接返回 false 走离线抠图，
-     * 不让每张新图都等满下载超时。
-     */
-    private suspend fun ensureModuleInstalled(
-        context: Context,
-        segmenter: SubjectSegmenter,
-        installIfMissing: Boolean = true
-    ): Boolean {
-        // 先读冷却再探活：冷却期内直接转下一级。此前 areModulesAvailable
-        // 在冷却判断之前，无 GMS 机型每张图都先抛 SERVICE_INVALID 堆栈刷屏。
-        // 例外：无 GMS 冷却每进程探活一次，用户重新开启谷歌服务后
-        // 模型其实已可用，旧 24 小时冷却不该继续挡 ML Kit。
-        val cooldownLeft = installCooldownRemainingMs(context)
-        val cooldownCode = runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(PREF_INSTALL_FAIL_CODE, -1)
-        }.getOrDefault(-1)
-        val probeThroughCooldown = cooldownLeft > 0 &&
-            cooldownCode == STATUS_SERVICE_INVALID &&
-            noGmsCooldownProbed.compareAndSet(false, true)
-        if (cooldownLeft > 0 && !probeThroughCooldown) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            AppErrorLog.record(
-                "饮食贴纸",
-                "ML Kit 模型未就绪且下载冷却中（上次 state=" +
-                    "${prefs.getInt(PREF_INSTALL_FAIL_STATE, -1)} errorCode=" +
-                    "${prefs.getInt(PREF_INSTALL_FAIL_CODE, -1)}，冷却还剩 " +
-                    "${cooldownLeft / 1000} 秒），本次直接转下一级",
-                null
-            )
-            return false
-        }
-        val client = try {
-            ModuleInstall.getClient(context)
-        } catch (e: Exception) {
-            val statusCode = (e as? ApiException)?.statusCode ?: -1
-            AppErrorLog.record(
-                "饮食贴纸",
-                "GMS 模块服务不可用，转离线抠图：statusCode=$statusCode ${e.message}",
-                if (statusCode == STATUS_SERVICE_INVALID) null else e
-            )
-            if (!probeThroughCooldown) {
-                recordInstallFailure(context, state = -1, errorCode = statusCode)
-            }
-            return false
-        }
-
-        // areModulesAvailable 失败（GMS 异常/超时）不等于模型装不了：
-        // 记日志后继续走 installModules，由它的结果定性。
-        var available: Boolean? = null
+    private suspend fun processOnce(source: Bitmap): ProcessOutcome {
+        val segmenter = createSegmenter()
+            ?: return ProcessOutcome.Failure(null, IllegalStateException("ML Kit 客户端创建失败"))
         try {
-            available = withTimeoutOrNull(MODULE_CHECK_TIMEOUT_MS) {
-                client.areModulesAvailable(segmenter).awaitTask()
-            }?.areModulesAvailable()
-            if (available == null) {
+            val result = withTimeoutOrNull(SEGMENT_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    segmenter.process(InputImage.fromBitmap(source, 0))
+                        .addOnSuccessListener { r -> if (cont.isActive) cont.resume(r) }
+                        .addOnFailureListener { e ->
+                            if (cont.isActive) cont.resumeWithException(e)
+                        }
+                        .addOnCanceledListener { if (cont.isActive) cont.cancel() }
+                }
+            } ?: return ProcessOutcome.Timeout
+            val foreground = result.foregroundBitmap
+            if (foreground == null || alphaBounds(foreground) == null) {
                 AppErrorLog.record(
                     "饮食贴纸",
-                    "areModulesAvailable 超时 ${MODULE_CHECK_TIMEOUT_MS}ms，继续显式请求下载",
+                    "ML Kit 没分出前景（foregroundBitmap=" +
+                        "${if (foreground == null) "null" else "全透明"}），转下一级",
                     null
                 )
+                foreground?.recycle()
+                return ProcessOutcome.EmptyForeground
             }
+            return ProcessOutcome.Success(foreground)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val statusCode = (e as? ApiException)?.statusCode ?: -1
-            if (statusCode == STATUS_SERVICE_INVALID) {
-                // 无 GMS 设备级不可用：记长冷却、单行日志，不再请求下载。
-                // 冷却期探活仍无 GMS 时不刷新冷却起点，免得每开一次
-                // App 就把 24 小时重新起算。
-                if (!probeThroughCooldown) {
-                    recordInstallFailure(context, state = -2, errorCode = statusCode)
-                }
+            return ProcessOutcome.Failure((e as? MlKitException)?.errorCode, e)
+        } finally {
+            runCatching { segmenter.close() }
+        }
+    }
+
+    /**
+     * 显式请求 GMS 下载分割模型（单飞：并发只发一次，其余等锁后复查
+     * areModulesAvailable）。等 STATE_COMPLETED 才算装完；
+     * 超时/取消 unregisterListener 并记瞬时退避（不再无回调锁 3600s，
+     * 后台若下完，下一张图 areModulesAvailable/process 会自然恢复）。
+     */
+    private suspend fun installModule(context: Context): Boolean = installMutex.withLock {
+        val state = loadMlState(context)
+        val now = System.currentTimeMillis()
+        if (state.gmsUnavailableUntilMs > now || state.cooldownUntilMs > now) {
+            AppErrorLog.record("饮食贴纸", "ML Kit install 跳过：冷却中", null)
+            return@withLock false
+        }
+        // 等锁期间别人可能已下完：复查明确可用就不重复请求；
+        // 复查撞 SERVICE_INVALID 直接置 GMS 不可用，不再发下载请求。
+        val recheck = checkModules(context)
+        if (recheck.errorCode == MlKitCooldown.SERVICE_INVALID) {
+            saveMlState(
+                context,
+                MlKitStateMachine.onInstallFailure(
+                    state, MlKitCooldown.SERVICE_INVALID, System.currentTimeMillis()
+                )
+            )
+            return@withLock false
+        }
+        if (recheck.available == true) {
+            saveMlState(context, MlKitStateMachine.onInstallSuccess(state))
+            return@withLock true
+        }
+        val segmenter = createSegmenter() ?: return@withLock false
+        try {
+            val client = try {
+                ModuleInstall.getClient(context)
+            } catch (e: Exception) {
+                val statusCode = (e as? ApiException)?.statusCode ?: -1
+                saveMlState(
+                    context,
+                    MlKitStateMachine.onInstallFailure(state, statusCode, now)
+                )
                 AppErrorLog.record(
                     "饮食贴纸",
-                    "无 GMS（SERVICE_INVALID），24小时内跳过 ML Kit 直接离线抠图",
-                    null
+                    "GMS 模块服务不可用，下载请求未发出：statusCode=$statusCode ${e.message}",
+                    if (statusCode == MlKitCooldown.SERVICE_INVALID) null else e
                 )
-                return false
+                return@withLock false
             }
             AppErrorLog.record(
                 "饮食贴纸",
-                "areModulesAvailable 失败，继续显式请求下载：" +
-                    "statusCode=$statusCode ${e.message}",
-                e
+                "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下，" +
+                    "国内网络可能下不下来）",
+                null
             )
-        }
-        if (available == true) {
-            clearInstallFailure(context)
-            return true
-        }
-        if (!installIfMissing) {
-            // GMS 已响应只是模型没下：旧无 GMS 冷却作废，否则随后
-            // installIfMissing=true 回来时仍被冷却挡住、永远下不了。
-            if (available == false) clearInstallFailure(context)
-            // 快速探活模式：模型没就绪就先用 U2Netp，不等 GMS 下载，
-            // 也不记失败冷却（U2 判不出时还会以 installIfMissing=true 回来）。
-            AppErrorLog.record(
-                "饮食贴纸", "ML Kit 模型未就绪，先用 U2Netp 离线抠图", null
-            )
-            return false
-        }
-
-        AppErrorLog.record(
-            "饮食贴纸",
-            "ML Kit 分割模型未下载，显式请求 GMS 下载（侧载渠道不自动下，" +
-                "国内网络可能下不下来）",
-            null
-        )
-        val lastState = AtomicInteger(InstallState.STATE_UNKNOWN)
-        val lastErrorCode = AtomicInteger(0)
-        val lastProgressPct = AtomicInteger(-1)
-        val done = withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
-            suspendCancellableCoroutine<Boolean> { cont ->
-                val listener = object : InstallStatusListener {
-                    override fun onInstallStatusUpdated(
-                        update: ModuleInstallStatusUpdate
-                    ) {
-                        val state = update.installState
-                        val prevState = lastState.getAndSet(state)
-                        lastErrorCode.set(update.errorCode)
-                        val progress = update.progressInfo?.let { info ->
-                            if (info.totalBytesToDownload > 0) {
-                                (info.bytesDownloaded * 100 / info.totalBytesToDownload).toInt()
-                            } else {
-                                -1
+            val lastState = AtomicInteger(InstallState.STATE_UNKNOWN)
+            val lastErrorCode = AtomicInteger(0)
+            val lastProgressPct = AtomicInteger(-1)
+            var listenerRef: InstallStatusListener? = null
+            val done = try {
+                withTimeoutOrNull(MODULE_INSTALL_TIMEOUT_MS) {
+                    suspendCancellableCoroutine<Boolean> { cont ->
+                        val listener = object : InstallStatusListener {
+                            override fun onInstallStatusUpdated(
+                                update: ModuleInstallStatusUpdate
+                            ) {
+                                val installState = update.installState
+                                val prevState = lastState.getAndSet(installState)
+                                lastErrorCode.set(update.errorCode)
+                                val progress = update.progressInfo?.let { info ->
+                                    if (info.totalBytesToDownload > 0) {
+                                        (info.bytesDownloaded * 100 /
+                                            info.totalBytesToDownload).toInt()
+                                    } else {
+                                        -1
+                                    }
+                                } ?: -1
+                                val prevPct = lastProgressPct.getAndSet(progress)
+                                if (installState != prevState ||
+                                    (progress >= 0 && progress / 25 != prevPct / 25)
+                                ) {
+                                    AppErrorLog.record(
+                                        "饮食贴纸",
+                                        "ML Kit 模型下载状态 state=$installState" +
+                                            " errorCode=${update.errorCode} progress=$progress%",
+                                        null
+                                    )
+                                }
+                                when (installState) {
+                                    InstallState.STATE_COMPLETED -> {
+                                        client.unregisterListener(this)
+                                        AppErrorLog.record(
+                                            "饮食贴纸", "ML Kit 分割模型下载完成，开始抠图", null
+                                        )
+                                        if (cont.isActive) cont.resume(true)
+                                    }
+                                    InstallState.STATE_FAILED,
+                                    InstallState.STATE_CANCELED -> {
+                                        client.unregisterListener(this)
+                                        AppErrorLog.record(
+                                            "饮食贴纸",
+                                            "ML Kit 模型下载失败 state=$installState" +
+                                                " errorCode=${update.errorCode}，转下一级",
+                                            null
+                                        )
+                                        if (cont.isActive) cont.resume(false)
+                                    }
+                                    else -> Unit
+                                }
                             }
-                        } ?: -1
-                        val prevPct = lastProgressPct.getAndSet(progress)
-                        if (state != prevState ||
-                            (progress >= 0 && progress / 25 != prevPct / 25)
-                        ) {
-                            AppErrorLog.record(
-                                "饮食贴纸",
-                                "ML Kit 模型下载状态 state=$state" +
-                                    " errorCode=${update.errorCode} progress=$progress%",
-                                null
-                            )
                         }
-                        when (state) {
-                            InstallState.STATE_COMPLETED -> {
-                                client.unregisterListener(this)
-                                clearInstallFailure(context)
-                                AppErrorLog.record(
-                                    "饮食贴纸",
-                                    "ML Kit 分割模型下载完成，开始抠图",
-                                    null
-                                )
-                                if (cont.isActive) cont.resume(true)
+                        listenerRef = listener
+                        cont.invokeOnCancellation {
+                            runCatching { client.unregisterListener(listener) }
+                        }
+                        val request = ModuleInstallRequest.newBuilder()
+                            .addApi(segmenter)
+                            .setListener(listener)
+                            .build()
+                        client.installModules(request)
+                            .addOnSuccessListener { response ->
+                                if (response.areModulesAlreadyInstalled()) {
+                                    client.unregisterListener(listener)
+                                    AppErrorLog.record(
+                                        "饮食贴纸",
+                                        "installModules 回报模型已安装，开始抠图",
+                                        null
+                                    )
+                                    if (cont.isActive) cont.resume(true)
+                                } else {
+                                    AppErrorLog.record(
+                                        "饮食贴纸",
+                                        "installModules 请求已受理，等 STATE_COMPLETED",
+                                        null
+                                    )
+                                }
                             }
-                            InstallState.STATE_FAILED,
-                            InstallState.STATE_CANCELED -> {
-                                client.unregisterListener(this)
-                                recordInstallFailure(context, state, update.errorCode)
+                            .addOnFailureListener { e ->
+                                client.unregisterListener(listener)
+                                val statusCode = (e as? ApiException)?.statusCode ?: -1
+                                lastErrorCode.set(statusCode)
                                 AppErrorLog.record(
                                     "饮食贴纸",
-                                    "ML Kit 模型下载失败 state=$state" +
-                                        " errorCode=${update.errorCode}，转离线抠图",
-                                    null
+                                    "ML Kit 模型下载请求失败 statusCode=$statusCode" +
+                                        " ${e.message}，转下一级",
+                                    if (statusCode == MlKitCooldown.SERVICE_INVALID) null else e
                                 )
                                 if (cont.isActive) cont.resume(false)
                             }
-                            else -> Unit
-                        }
                     }
                 }
-                val request = ModuleInstallRequest.newBuilder()
-                    .addApi(segmenter)
-                    .setListener(listener)
-                    .build()
-                client.installModules(request)
-                    .addOnSuccessListener { response ->
-                        if (response.areModulesAlreadyInstalled()) {
-                            client.unregisterListener(listener)
-                            clearInstallFailure(context)
-                            AppErrorLog.record(
-                                "饮食贴纸",
-                                "installModules 回报模型已安装，开始抠图",
-                                null
-                            )
-                            if (cont.isActive) cont.resume(true)
-                        } else {
-                            AppErrorLog.record(
-                                "饮食贴纸",
-                                "installModules 请求已受理，等 STATE_COMPLETED",
-                                null
-                            )
-                        }
-                    }
-                    .addOnFailureListener { e ->
-                        client.unregisterListener(listener)
-                        val statusCode = (e as? ApiException)?.statusCode ?: -1
-                        recordInstallFailure(context, state = -2, errorCode = statusCode)
-                        AppErrorLog.record(
-                            "饮食贴纸",
-                            "ML Kit 模型下载请求失败 statusCode=$statusCode" +
-                                " ${e.message}，转离线抠图",
-                            if (statusCode == STATUS_SERVICE_INVALID) null else e
-                        )
-                        if (cont.isActive) cont.resume(false)
-                    }
-                // 不在协程取消/超时时 unregister：监听留着，下载在后台
-                // 继续，迟到的 STATE_COMPLETED 会清冷却，下一张图就能
-                // 走 ML Kit；终态时监听自己注销，不泄漏。
+            } finally {
+                // 超时/取消/终态后统一注销，不留悬挂监听
+                listenerRef?.let { runCatching { client.unregisterListener(it) } }
             }
+            if (done == true) {
+                saveMlState(
+                    context,
+                    MlKitStateMachine.onInstallSuccess(loadMlState(context))
+                )
+                true
+            } else {
+                val code = lastErrorCode.get().takeIf { it != 0 }
+                saveMlState(
+                    context,
+                    MlKitStateMachine.onInstallFailure(
+                        loadMlState(context), code, System.currentTimeMillis()
+                    )
+                )
+                if (done == null) {
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "ML Kit 模型下载超时 ${MODULE_INSTALL_TIMEOUT_MS}ms 未完成" +
+                            " lastState=${lastState.get()} errorCode=${lastErrorCode.get()}" +
+                            " progress=${lastProgressPct.get()}%，已注销监听并记退避冷却，" +
+                            "本次转下一级",
+                        null
+                    )
+                }
+                false
+            }
+        } finally {
+            runCatching { segmenter.close() }
         }
-        if (done == null) {
-            recordInstallFailure(context, lastState.get(), lastErrorCode.get())
-            AppErrorLog.record(
-                "饮食贴纸",
-                "ML Kit 模型下载超时 ${MODULE_INSTALL_TIMEOUT_MS}ms 未完成" +
-                    " lastState=${lastState.get()} errorCode=${lastErrorCode.get()}" +
-                    " progress=${lastProgressPct.get()}%，本次转离线抠图" +
-                    "（下载监听保留，后台下完会清冷却）",
-                null
-            )
-            return false
-        }
-        return done
-    }
-
-    private fun recordInstallFailure(context: Context, state: Int, errorCode: Int) {
-        runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putLong(PREF_INSTALL_FAIL_AT, System.currentTimeMillis())
-                .putInt(PREF_INSTALL_FAIL_STATE, state)
-                .putInt(PREF_INSTALL_FAIL_CODE, errorCode)
-                .apply()
-        }
-    }
-
-    private fun clearInstallFailure(context: Context) {
-        runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .remove(PREF_INSTALL_FAIL_AT)
-                .remove(PREF_INSTALL_FAIL_STATE)
-                .remove(PREF_INSTALL_FAIL_CODE)
-                .apply()
-        }
-    }
-
-    private fun installCooldownRemainingMs(context: Context): Long {
-        val failAt = runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getLong(PREF_INSTALL_FAIL_AT, 0L)
-        }.getOrDefault(0L)
-        if (failAt <= 0L) return 0L
-        val code = runCatching {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(PREF_INSTALL_FAIL_CODE, -1)
-        }.getOrDefault(-1)
-        val cooldown = if (code == STATUS_SERVICE_INVALID) {
-            NO_GMS_COOLDOWN_MS
-        } else {
-            INSTALL_FAILURE_COOLDOWN_MS
-        }
-        return (failAt + cooldown - System.currentTimeMillis()).coerceAtLeast(0L)
     }
 
     private suspend fun <T> Task<T>.awaitTask(): T =
