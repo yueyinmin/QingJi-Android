@@ -121,6 +121,8 @@ fun HomeScreen(
     onOpenTraining: () -> Unit = {},
     /** 点「自律管理」卡 → 进自律管理首页 */
     onOpenSelfDiscipline: () -> Unit = {},
+    /** P1-4：餐次卡「+ 添加」带 date+mealType 进记录 */
+    onAddToMeal: (java.time.LocalDate, String) -> Unit = { _, _ -> },
     /** 自律模块 VM：和模块内各页共用，首页只读主要目标和统计 */
     selfDisciplineVm: SelfDisciplineViewModel = viewModel(),
     /** 首页合并卡下半部运动消耗复用进展页数据源（统一账本 + 近 30 天有氧明细） */
@@ -598,10 +600,12 @@ fun HomeScreen(
 
         AppearItem(index = 2) {
             com.qingji.app.ui.screen.home.HomeFoodTimeline(
+                date = state.date,
                 logs = state.logs,
                 recognitionTasks = state.recognitionTasks,
                 onOpenMealDetail = onOpenMealDetail,
-                onOpenRecognitionTask = onOpenRecognitionTask
+                onOpenRecognitionTask = onOpenRecognitionTask,
+                onAddToMeal = onAddToMeal
             )
         }
         Spacer(Modifier.height(10.dp))
