@@ -173,7 +173,9 @@ class FastingService : Service() {
             planHours = settings.fastingPlanHours,
             eatStartMinute = settings.fastingEatStartMinute,
             eatEndMinute = settings.fastingEatEndMinute,
-            enabled = settings.fastingEnabled && isFastingDay
+            enabled = settings.fastingEnabled && isFastingDay,
+            endedUntilMillis = settings.fastingPlanEndedUntil,
+            nowMillis = now
         )
         return when {
             !status.enabled -> FastingNotifier.build(

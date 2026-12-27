@@ -135,6 +135,8 @@ internal fun TodaySummaryCard(
     fastingDays: String = "1,2,3,4,5,6,7",
     /** 自由断食开始时刻（0 = 没有）；首页状态条三态要用 */
     fastingFreeStart: Long = 0L,
+    /** 本段方案断食已被进食提前结束的截止时刻（0 = 没有） */
+    fastingPlanEndedUntil: Long = 0L,
     onOpenFasting: () -> Unit = {},
     /**
      * QJ-HOME-UX-V2：点击卡片非交互区打开「今日数据」。
@@ -325,7 +327,9 @@ internal fun TodaySummaryCard(
             planHours = fastingPlanHours,
             eatStartMinute = fastingEatStart,
             eatEndMinute = fastingEatEnd,
-            enabled = fastingEnabled && freeStart <= 0L   // 自由断食优先，方案状态让位
+            enabled = fastingEnabled && freeStart <= 0L,   // 自由断食优先，方案状态让位
+            endedUntilMillis = fastingPlanEndedUntil,
+            nowMillis = statusNow
         )
         val fastingDaySet = fastingDays.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
         val isFastingDay = com.qingji.app.domain.AppClock.today().dayOfWeek.value in fastingDaySet

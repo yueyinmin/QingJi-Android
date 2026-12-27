@@ -554,6 +554,7 @@ fun HomeScreen(
             fastingEatEnd = settings.fastingEatEndMinute,
             fastingDays = settings.fastingDays,
             fastingFreeStart = settings.fastingFreeStart,
+            fastingPlanEndedUntil = settings.fastingPlanEndedUntil,
             onOpenFasting = { onOpenFasting() },
             onOpenTodayData = { showTodayData = true }
         )

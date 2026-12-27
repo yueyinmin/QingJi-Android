@@ -129,10 +129,16 @@ class FastingRulesFreeTest {
             FastingRules.EatDecision.KEEP,
             FastingRules.onFoodLogged(start, now, start - hour)
         )
-        // 补记几小时前的餐（距今超 30 分钟）→ 不中断
+        // 几小时前在断食段内吃完、现在才补记 → 断食那时就破了，自动结束
+        // （2026-12-27 mulin：记录食物后仍继续断食不合理，删 30 分钟窗口）
+        assertEquals(
+            FastingRules.EatDecision.AUTO_END,
+            FastingRules.onFoodLogged(start, now, now - 3 * hour)
+        )
+        // 记未来餐（还没吃）→ 不中断
         assertEquals(
             FastingRules.EatDecision.KEEP,
-            FastingRules.onFoodLogged(start, now, now - 3 * hour)
+            FastingRules.onFoodLogged(start, now, now + hour)
         )
         // 预约中进食不取消预约；无断食不动作
         assertEquals(
@@ -143,5 +149,37 @@ class FastingRulesFreeTest {
             FastingRules.EatDecision.KEEP,
             FastingRules.onFoodLogged(0L, now, now)
         )
+    }
+
+    @Test
+    fun `方案断食段与提前结束`() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        fun at(day: Int, h: Int, m: Int = 0): Long =
+            java.time.LocalDate.of(2026, 12, day).atTime(h, m).atZone(zone)
+                .toInstant().toEpochMilli()
+        // 进食窗口 07:40-15:40；19:09 在断食段，段 = 今天 15:40 .. 明天 07:40
+        val seg = FastingRules.planFastingSegment(at(27, 19, 9), 460, 940, zone)
+        assertNotNull(seg)
+        assertEquals(at(27, 15, 40), seg!!.first)
+        assertEquals(at(28, 7, 40), seg.last)
+        // 进食窗口内没有断食段
+        assertNull(FastingRules.planFastingSegment(at(27, 12), 460, 940, zone))
+        // 跨零点进食窗口 22:00-06:00；12:00 断食段 = 今天 06:00 .. 今天 22:00
+        val cross = FastingRules.planFastingSegment(at(27, 12), 22 * 60, 6 * 60, zone)
+        assertEquals(at(27, 6), cross!!.first)
+        assertEquals(at(27, 22), cross.last)
+        // 本段已被进食提前结束：段内显示进食中，段尾后下一段照常断食
+        val ended = FastingRules.status(
+            now = java.time.LocalTime.of(19, 9), planHours = 16,
+            eatStartMinute = 460, eatEndMinute = 940, enabled = true,
+            endedUntilMillis = seg.last, nowMillis = at(27, 19, 9)
+        )
+        assertTrue(!ended.active)
+        val nextSeg = FastingRules.status(
+            now = java.time.LocalTime.of(19, 9), planHours = 16,
+            eatStartMinute = 460, eatEndMinute = 940, enabled = true,
+            endedUntilMillis = seg.last, nowMillis = at(28, 19, 9)
+        )
+        assertTrue(nextSeg.active)
     }
 }

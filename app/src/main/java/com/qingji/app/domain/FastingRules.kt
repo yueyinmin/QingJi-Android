@@ -60,7 +60,11 @@ object FastingRules {
         planHours: Int,
         eatStartMinute: Int,
         eatEndMinute: Int,
-        enabled: Boolean
+        enabled: Boolean,
+        // 本段方案断食已被进食提前结束的截止时刻（毫秒，0 = 没有）；
+        // nowMillis 在截止前时本段按「进食中」显示，下一段到点自动恢复。
+        endedUntilMillis: Long = 0L,
+        nowMillis: Long = 0L
     ): FastingStatus {
         val nowMinute = now.hour * 60 + now.minute
         val windowStart = eatStartMinute.coerceIn(0, 1439)
@@ -95,8 +99,8 @@ object FastingRules {
         } else {
             nowMinute in windowStart until windowEnd
         }
-        if (inWindow) {
-            // 正在进食窗口里：不算断食中，告诉你下一段断食几点开始
+        if (inWindow || (endedUntilMillis > 0L && nowMillis in 1 until endedUntilMillis)) {
+            // 正在进食窗口里（或本段已被记录进食提前结束）：不算断食中
             return FastingStatus(
                 enabled = true,
                 active = false,
@@ -186,10 +190,12 @@ object FastingRules {
     // ------------------------------------------------------------
     // 状态：无断食 / 预约中（开始在未来）/ 断食中。
     // 事件：一条饮食记录落库（拍照确认、手动记都汇聚落库副作用）。
-    // 转移：断食中 + 新鲜进食记录（进食时刻在断食开始之后、且距今
-    //   30 分钟内，拍照确认即此类）→ 自动结束并保存本段；
-    //   补记（进食时刻在断食开始之前，或距今超过 30 分钟的旧餐）
-    //   → 不中断，状态不变。预约中进食不取消预约。
+    // 转移：断食中 + 进食记录的进食时刻落在断食开始之后、现在之前
+    //   → 自动结束并保存本段。哪怕是几小时前吃完现在才补记，断食
+    //   在那一刻就已经破了，计时不该继续走（2026-12-27 mulin 反馈
+    //   记录食物后仍继续断食；旧 30 分钟新鲜窗口正是漏网原因）。
+    //   补记断食开始之前的旧餐、或记未来餐 → 不中断。
+    //   预约中进食不取消预约。
     // ============================================================
     enum class FastingState { NONE, SCHEDULED, ACTIVE }
     enum class EatDecision { KEEP, AUTO_END }
@@ -200,9 +206,6 @@ object FastingRules {
         else -> FastingState.ACTIVE
     }
 
-    /** 新鲜进食窗口：记录的进食时刻距今在此内视为「现在在吃」，非补记。 */
-    const val FRESH_EAT_WINDOW_MILLIS: Long = 30L * 60 * 1000
-
     fun onFoodLogged(
         freeStartMillis: Long,
         nowMillis: Long,
@@ -211,9 +214,41 @@ object FastingRules {
         if (fastingState(freeStartMillis, nowMillis) != FastingState.ACTIVE) {
             return EatDecision.KEEP
         }
-        val ateDuringFasting = logCreatedAtMillis >= freeStartMillis
-        val fresh = nowMillis - logCreatedAtMillis in 0..FRESH_EAT_WINDOW_MILLIS
-        return if (ateDuringFasting && fresh) EatDecision.AUTO_END else EatDecision.KEEP
+        val ateDuringFasting = logCreatedAtMillis in freeStartMillis..nowMillis
+        return if (ateDuringFasting) EatDecision.AUTO_END else EatDecision.KEEP
+    }
+
+    /**
+     * 当前方案断食段的起止时刻（毫秒）；现在不在断食段（进食窗口内）
+     * 返回 null。段尾 = 下一个进食窗口开始时刻，段头 = 上一个进食
+     * 窗口结束时刻，跨零点窗口同样成立。记录进食时用它判定这餐是否
+     * 落在本段内、以及提前结束要压到何时（段尾之后下一段照常）。
+     */
+    fun planFastingSegment(
+        nowMillis: Long,
+        eatStartMinute: Int,
+        eatEndMinute: Int,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): LongRange? {
+        val now = java.time.Instant.ofEpochMilli(nowMillis).atZone(zone)
+        val active = status(
+            now = now.toLocalTime(),
+            planHours = 16,
+            eatStartMinute = eatStartMinute,
+            eatEndMinute = eatEndMinute,
+            enabled = true
+        ).active
+        if (!active) return null
+        fun occurrence(minuteOfDay: Int, after: Boolean): Long {
+            val m = minuteOfDay.coerceIn(0, 1439)
+            var t = now.toLocalDate().atTime(m / 60, m % 60).atZone(zone)
+            if (after && t.toInstant().toEpochMilli() <= nowMillis) t = t.plusDays(1)
+            if (!after && t.toInstant().toEpochMilli() > nowMillis) t = t.minusDays(1)
+            return t.toInstant().toEpochMilli()
+        }
+        val segmentStart = occurrence(eatEndMinute, after = false)
+        val segmentEnd = occurrence(eatStartMinute, after = true)
+        return segmentStart..segmentEnd
     }
 
     /** 是否处于「预约」状态：开始时间在未来，还没真正开始断。 */

@@ -74,6 +74,8 @@ class FastingViewModel(app: Application) : AndroidViewModel(app) {
             // v1.0.3：生效周期 + 时段切换提醒；提醒排布走 Reminders.apply（settings 变化自动重算）
             com.qingji.app.data.prefs.SettingsStore.set(ctx, com.qingji.app.data.prefs.SettingsKeys.FASTING_DAYS, days)
             com.qingji.app.data.prefs.SettingsStore.set(ctx, com.qingji.app.data.prefs.SettingsKeys.FASTING_PHASE_ALERT, phaseAlert)
+            // 重新保存/开启方案 = 按新设置重新开始，清掉本段提前结束标记
+            com.qingji.app.data.prefs.SettingsStore.set(ctx, com.qingji.app.data.prefs.SettingsKeys.FASTING_PLAN_ENDED_UNTIL, 0L)
             // 用刚保存的值重排提醒（不等 Flow 回流）
             com.qingji.app.notify.Reminders.apply(
                 ctx,

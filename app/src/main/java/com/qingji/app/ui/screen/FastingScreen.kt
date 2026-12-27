@@ -84,7 +84,9 @@ fun FastingScreen(
         planHours = settings.fastingPlanHours,
         eatStartMinute = settings.fastingEatStartMinute,
         eatEndMinute = settings.fastingEatEndMinute,
-        enabled = settings.fastingEnabled && isFastingDay
+        enabled = settings.fastingEnabled && isFastingDay,
+        endedUntilMillis = settings.fastingPlanEndedUntil,
+        nowMillis = System.currentTimeMillis()
     )
 
     Column(

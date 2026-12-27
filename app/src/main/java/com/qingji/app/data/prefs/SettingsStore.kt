@@ -155,6 +155,8 @@ object SettingsKeys {
     val FASTING_ONGOING_NOTIFICATION = booleanPreferencesKey("fasting_ongoing_notification")
     /** 自由断食开始时刻（毫秒）；0 = 当前没有进行中的自由断食。放 DataStore 所以进程重启也能恢复 */
     val FASTING_FREE_START = longPreferencesKey("fasting_free_start")
+    /** 本段方案断食被进食提前结束的截止时刻（毫秒）；0 = 没有，段尾后自动失效 */
+    val FASTING_PLAN_ENDED_UNTIL = longPreferencesKey("fasting_plan_ended_until")
     /** 界面语言：zh 简体中文（默认）/ en English。只影响核心页文案，未翻译条目回落中文 */
     val UI_LANGUAGE = stringPreferencesKey("ui_language")
     /**
@@ -363,6 +365,8 @@ data class QingJiSettings(
     /** 断食常驻通知开关（前台服务显示计时）；自由断食开始时刻（0 = 未进行） */
     val fastingOngoingNotification: Boolean = false,
     val fastingFreeStart: Long = 0L,
+    /** 本段方案断食提前结束截止（毫秒，0 = 没有）；记录进食后写入，下一段照常 */
+    val fastingPlanEndedUntil: Long = 0L,
     /** 当前激活的 AI 服务 ID（0 = 未配置/待迁移）。 */
     val aiActiveProviderId: Int = 0,
     /** 已庆祝成就 id 串；null = 还没种子（与空串「种子过、当时一枚没解锁」严格区分）。 */
@@ -545,6 +549,7 @@ object SettingsStore {
                     fastingPhaseAlert = p[SettingsKeys.FASTING_PHASE_ALERT] ?: false,
                     fastingOngoingNotification = p[SettingsKeys.FASTING_ONGOING_NOTIFICATION] ?: false,
                     fastingFreeStart = p[SettingsKeys.FASTING_FREE_START] ?: 0L,
+                    fastingPlanEndedUntil = p[SettingsKeys.FASTING_PLAN_ENDED_UNTIL] ?: 0L,
                     aiActiveProviderId = p[SettingsKeys.AI_ACTIVE_PROVIDER_ID] ?: 0,
                     achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
                     guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE],

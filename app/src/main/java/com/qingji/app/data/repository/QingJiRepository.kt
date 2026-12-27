@@ -1487,18 +1487,40 @@ class QingJiRepository(
     }
 
     /**
-     * 轻断食中进食自动停止（2026-12-26 一块大洋）：状态机判定见
-     * FastingRules.onFoodLogged——新鲜进食（拍照确认等）自动结束并
-     * 保存本段，补记旧餐不中断。失败只记可导出日志，不拖垮记餐本身。
+     * 轻断食中进食自动停止：自由断食判定见 FastingRules.onFoodLogged
+     * （进食时刻落在断食段内即结束并保存，补记段前旧餐不中断）；
+     * 方案断食把本段提前结束压到段尾。失败只记可导出日志，不拖垮记餐。
      */
     private suspend fun maybeAutoEndFastingOnEat(log: FoodLog) {
         runCatching {
             val settings = SettingsStore.observe(context).first()
             val start = settings.fastingFreeStart
             val now = System.currentTimeMillis()
+            // 方案断食（16:8 等）：状态原本纯按时间窗口推导，记录进食
+            // 没有任何结束入口，吃了还显示断食中（2026-12-27 mulin 反馈）。
+            // 这餐落在当前断食段内就把本段提前结束压到段尾，下一段照常；
+            // 补记段外旧餐、记未来餐不影响。与自由断食互不排斥，两边都结。
+            if (settings.fastingEnabled) {
+                val isFastingDay = AppClock.today().dayOfWeek.value in
+                    settings.fastingDays.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+                val segment = if (isFastingDay) {
+                    com.qingji.app.domain.FastingRules.planFastingSegment(
+                        nowMillis = now,
+                        eatStartMinute = settings.fastingEatStartMinute,
+                        eatEndMinute = settings.fastingEatEndMinute,
+                        zone = AppClock.zone
+                    )
+                } else null
+                if (segment != null && log.createdAt in segment.first..now) {
+                    SettingsStore.set(
+                        context, SettingsKeys.FASTING_PLAN_ENDED_UNTIL, segment.last
+                    )
+                    com.qingji.app.notify.FastingService.sync(context)
+                }
+            }
             if (com.qingji.app.domain.FastingRules.onFoodLogged(start, now, log.createdAt) !=
                 com.qingji.app.domain.FastingRules.EatDecision.AUTO_END
-            ) return
+            ) return@runCatching
             val minutes = com.qingji.app.domain.FastingRules.freeElapsedMinutes(start, now)
             if (com.qingji.app.domain.FastingRules.freeEndIssue(minutes) == null) {
                 val zone = java.time.ZoneId.systemDefault()
