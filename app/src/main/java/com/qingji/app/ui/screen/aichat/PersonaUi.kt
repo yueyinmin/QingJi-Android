@@ -778,8 +778,8 @@ fun CustomPersonaEditorDialog(
                         fontSize = 13.sp, color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(com.qingji.app.ui.theme.SurfaceTranslucent)
-                            .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                            .background(com.qingji.app.ui.theme.CardWhite)
+                            .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                             .clickable { onPickImage() }
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                     )

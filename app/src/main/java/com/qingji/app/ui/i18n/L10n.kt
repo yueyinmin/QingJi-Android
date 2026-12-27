@@ -2234,6 +2234,7 @@ private val EN: Map<String, String> = mapOf(
     "篇" to "entries",
     "低" to "Low",
     "这天没有日记。点上面的「写一篇日记」，记下心情怎么样。" to "No entry this day. Tap Write a diary above to note your mood.",
+    "这天没有日记。点这里写一篇，记下心情怎么样。" to "No entry this day. Tap here to write one and note your mood.",
     "心情明细" to "Mood details",
     "这天还没写日记。" to "No entry written this day yet.",
     "（没写内容）" to "(no text)",

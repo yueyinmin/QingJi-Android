@@ -323,9 +323,10 @@ val functionalAlpha: Float
 
 /**
  * 中性半透明胶囊底：与浅色容器同一透明度口径（默认约 55%），但取
- * 中性 surface 而非主题浅色。同类小胶囊（复盘/回到今天等）按轻断食
- * 胶囊配色：此极浅半透底 + 深灰字 TextSecondary + 字色 22% 细描边，
- * 不用主题浅底+主题字（蓝主题下蓝底蓝字，2026-12-27 mulin）。
+ * 中性 surface 而非主题浅色。注意：右上同类小胶囊（复盘/回到今天等）已改用 CardWhite 与卡片
+ * 同底同透明度 + 字色 10% 极浅描边——本 token 约 55% 不透明，
+ * 比卡片（约 88–92%）透得多，叠深灰描边会发灰发暗（2026-12-27 工单）。
+ * 本 token 保留给确需更透的浅容器场景，胶囊不要再用。
  */
 val SurfaceTranslucent: Color
     get() = palette.surface.copy(alpha = containerAlpha(QingJiThemeState.cardAlpha))

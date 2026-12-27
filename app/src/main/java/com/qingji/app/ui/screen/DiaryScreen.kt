@@ -89,7 +89,7 @@ internal fun diaryTrainingLayerOnTop(trainingTab: Boolean, progress: Float): Boo
  */
 @Composable
 fun DiaryScreen(
-    onOpenEdit: (Long) -> Unit,
+    onOpenEdit: (Long, java.time.LocalDate?) -> Unit,
     onOpenWeight: () -> Unit = {},
     onOpenImage: () -> Unit = {},
     /** v3.2.4：悬浮栏第二颗换成食物库 */
@@ -125,7 +125,9 @@ fun DiaryScreen(
     trainingScrollState: ScrollState = rememberScrollState(),
     vm: DiaryViewModel = viewModel(),
     /** 日记隐私锁：Activity 作用域统一状态；不传则不启用（兼容旧调用）。 */
-    privacyVm: DiaryPrivacyViewModel? = null
+    privacyVm: DiaryPrivacyViewModel? = null,
+    diaryFocusDate: java.time.LocalDate? = null,
+    onDiaryFocusConsumed: () -> Unit = {}
 ) {
     val diaries by vm.diaries.collectAsState()
     val activityByDate by vm.activityByDate.collectAsState()
@@ -337,7 +339,9 @@ fun DiaryScreen(
                     onSelectFoodDate = { progressVm.selectDiaryDate(it) },
                     onShiftFoodDate = { progressVm.shiftDiaryDate(it) },
                     onFoodBackToToday = { progressVm.backToDiaryToday() },
-                    scrollState = scrollState
+                    scrollState = scrollState,
+                    focusDate = diaryFocusDate,
+                    onFocusConsumed = onDiaryFocusConsumed
                 )
             }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致
@@ -431,7 +435,9 @@ fun DiaryScreen(
                     onSelectFoodDate = { progressVm.selectDiaryDate(it) },
                     onShiftFoodDate = { progressVm.shiftDiaryDate(it) },
                     onFoodBackToToday = { progressVm.backToDiaryToday() },
-                    scrollState = scrollState
+                    scrollState = scrollState,
+                    focusDate = diaryFocusDate,
+                    onFocusConsumed = onDiaryFocusConsumed
                 )
             }
             // 右下角悬浮快捷按钮：两个 Tab 都显示，位置和其它页完全一致

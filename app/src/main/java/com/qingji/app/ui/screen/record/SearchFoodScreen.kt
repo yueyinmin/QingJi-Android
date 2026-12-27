@@ -52,7 +52,7 @@ import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.SurfaceTranslucent
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.WarnOrange
@@ -135,8 +135,8 @@ fun SearchFoodScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 // 同类胶囊统一轻断食配色：极浅半透底+深灰字+细描边
-                                .background(SurfaceTranslucent)
-                                .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                .background(CardWhite)
+                                .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                                 .clickable { vm.onKeywordChange(word) }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {

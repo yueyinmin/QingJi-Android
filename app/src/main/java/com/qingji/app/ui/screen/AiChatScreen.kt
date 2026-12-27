@@ -646,8 +646,8 @@ fun AiChatScreen(
                         color = TextSecondary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(com.qingji.app.ui.theme.SurfaceTranslucent)
-                            .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                            .background(com.qingji.app.ui.theme.CardWhite)
+                            .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                             .clickable { onOpenMemory() }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -761,8 +761,8 @@ fun AiChatScreen(
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                         .clip(RoundedCornerShape(999.dp))
                         // 复盘发送胶囊同轻断食配色：极浅半透底+深灰字+细描边
-                        .background(com.qingji.app.ui.theme.SurfaceTranslucent)
-                        .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                        .background(com.qingji.app.ui.theme.CardWhite)
+                        .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                         .clickable(enabled = !state.isRunning) {
                             sendNow(pendingReview, vm.autoClientMessageId(context))
                             vm.consumePendingReview()

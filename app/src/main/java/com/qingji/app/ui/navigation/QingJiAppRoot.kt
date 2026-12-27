@@ -424,6 +424,8 @@ fun QingJiAppRoot(
     val selfDisciplineVm: SelfDisciplineViewModel = viewModel()
     /** 日记页默认进「训练日记」（主人 2026-11-13 指定）；状态放 Root，切 Tab 回来不丢。 */
     var diaryTrainingTab by remember { mutableStateOf(true) }
+    /** 日记编辑保存的落库日期：回心情日记切到该日，消费后清空。 */
+    var diaryFocusDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
     // 每日打卡入口（记一笔与右下快捷列共用同一逻辑）：有目标进目标列表
     // （每条带「去打卡」），没目标先进自律管理首页建目标。
@@ -835,7 +837,7 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
                       ) {
                         DiaryScreen(
-                            onOpenEdit = { id -> navController.navigate(QingJiRoutes.diaryEdit(id)) },
+                            onOpenEdit = { id, date -> navController.navigate(QingJiRoutes.diaryEdit(id, date)) },
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenFoodLibrary = { navController.navigate(QingJiRoutes.FoodLibrary) },
@@ -865,7 +867,9 @@ fun QingJiAppRoot(
                             scrollState = tabScrollStates.getValue(QingJiTab.Diary),
                             trainingScrollState = diaryTrainingScrollState,
                             vm = diaryVm,
-                            privacyVm = diaryPrivacyVm
+                            privacyVm = diaryPrivacyVm,
+                            diaryFocusDate = diaryFocusDate,
+                            onDiaryFocusConsumed = { diaryFocusDate = null }
                         )
                       }
                     }
@@ -1082,13 +1086,23 @@ fun QingJiAppRoot(
                     }
                     composable(
                         route = QingJiRoutes.DiaryEdit,
-                        arguments = listOf(navArgument("diaryId") {
-                            type = NavType.LongType
-                            defaultValue = 0L
-                        })
+                        arguments = listOf(
+                            navArgument("diaryId") {
+                                type = NavType.LongType
+                                defaultValue = 0L
+                            },
+                            navArgument("date") {
+                                type = NavType.LongType
+                                defaultValue = -1L
+                            }
+                        )
                     ) { entry ->
                         DiaryEditScreen(
                             diaryId = entry.arguments?.getLong("diaryId") ?: 0L,
+                            initialDate = entry.arguments?.getLong("date")
+                                ?.takeIf { it >= 0 }
+                                ?.let { java.time.LocalDate.ofEpochDay(it) },
+                            onSaved = { diaryFocusDate = it },
                             onBack = { navController.popBackStack() },
                             privacyVm = diaryPrivacyVm
                         )

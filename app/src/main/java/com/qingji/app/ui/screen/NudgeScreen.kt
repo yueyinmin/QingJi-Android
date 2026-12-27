@@ -226,8 +226,8 @@ fun NudgeScreen(
                             color = TextSecondary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(com.qingji.app.ui.theme.SurfaceTranslucent)
-                                .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                                .background(com.qingji.app.ui.theme.CardWhite)
+                                .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                                 .clickable { vm.clearHistory() }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )

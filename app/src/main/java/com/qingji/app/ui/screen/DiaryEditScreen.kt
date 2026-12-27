@@ -48,6 +48,8 @@ import com.qingji.app.ui.components.HintBox
 import com.qingji.app.ui.components.LabeledTextField
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
+import com.qingji.app.ui.components.RecordDateChip
+import com.qingji.app.ui.components.RecordDateDialog
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.i18n.sNow
@@ -76,13 +78,18 @@ import java.time.LocalDate
 fun DiaryEditScreen(
     onBack: () -> Unit,
     diaryId: Long = 0L,
+    /** 新建时月历/查询选中的日期；编辑时以记录原日期为准。 */
+    initialDate: LocalDate? = null,
+    /** 保存成功回传落库日期，列表页据此切到该日（改期后不再停在旧日期）。 */
+    onSaved: (LocalDate) -> Unit = {},
     vm: DiaryEditViewModel = viewModel(),
     privacyVm: com.qingji.app.ui.viewmodel.DiaryPrivacyViewModel? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var dateText by remember { mutableStateOf(AppClock.today().toString()) }
+    var recordDate by remember(diaryId) { mutableStateOf(initialDate ?: AppClock.today()) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var rating by remember { mutableStateOf(3) }
     var mood by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
@@ -95,7 +102,7 @@ fun DiaryEditScreen(
         weightValue = vm.latestWeight()
         if (diaryId > 0) {
             vm.load(diaryId)?.let { old ->
-                dateText = old.date.toString()
+                recordDate = old.date
                 rating = old.rating.coerceIn(0, 5)
                 mood = old.mood
                 content = old.content
@@ -137,12 +144,9 @@ fun DiaryEditScreen(
                 Spacer(Modifier.height(14.dp))
     
                 SectionCard {
-                    LabeledTextField(
-                        label = s("日期（yyyy-MM-dd）"),
-                        value = dateText,
-                        onValueChange = { dateText = it },
-                        hint = "2026-11-07"
-                    )
+                    Text(text = s("日期"), fontSize = 13.sp, color = TextSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    RecordDateChip(date = recordDate, onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(14.dp))
                     Text(text = s("今天给自己打几分"), fontSize = 13.sp, color = TextSecondary)
                     Spacer(Modifier.height(8.dp))
@@ -272,12 +276,7 @@ fun DiaryEditScreen(
                 PrimaryButton(
                     text = s("保存日记"),
                     onClick = {
-                        val date = try {
-                            LocalDate.parse(dateText.trim())
-                        } catch (e: Exception) {
-                            errorText = sNow("日期格式不对，要写成 2026-11-07")
-                            return@PrimaryButton
-                        }
+                        val date = recordDate
                         errorText = ""
                         scope.launch {
                             vm.save(
@@ -292,6 +291,7 @@ fun DiaryEditScreen(
                                     updatedAt = System.currentTimeMillis()
                                 )
                             )
+                            onSaved(date)
                             onBack()
                         }
                     }
@@ -310,12 +310,9 @@ fun DiaryEditScreen(
             Spacer(Modifier.height(14.dp))
 
             SectionCard {
-                LabeledTextField(
-                    label = s("日期（yyyy-MM-dd）"),
-                    value = dateText,
-                    onValueChange = { dateText = it },
-                    hint = "2026-11-07"
-                )
+                Text(text = s("日期"), fontSize = 13.sp, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                RecordDateChip(date = recordDate, onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(14.dp))
                 Text(text = s("今天给自己打几分"), fontSize = 13.sp, color = TextSecondary)
                 Spacer(Modifier.height(8.dp))
@@ -445,12 +442,7 @@ fun DiaryEditScreen(
             PrimaryButton(
                 text = s("保存日记"),
                 onClick = {
-                    val date = try {
-                        LocalDate.parse(dateText.trim())
-                    } catch (e: Exception) {
-                        errorText = sNow("日期格式不对，要写成 2026-11-07")
-                        return@PrimaryButton
-                    }
+                    val date = recordDate
                     errorText = ""
                     scope.launch {
                         vm.save(
@@ -465,6 +457,7 @@ fun DiaryEditScreen(
                                 updatedAt = System.currentTimeMillis()
                             )
                         )
+                        onSaved(date)
                         onBack()
                     }
                 }
@@ -474,8 +467,14 @@ fun DiaryEditScreen(
         }
         }
     }
+    if (showDatePicker) {
+        RecordDateDialog(
+            initialDate = recordDate,
+            onDismiss = { showDatePicker = false },
+            onConfirm = { recordDate = it; showDatePicker = false }
+        )
+    }
 }
-
 
 /**
  * 心情选择（2026-12-19 mulin：写日记页只有打分、没有设心情的地方）。

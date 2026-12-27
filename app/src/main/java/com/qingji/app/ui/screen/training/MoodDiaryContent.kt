@@ -101,7 +101,7 @@ private fun Modifier.dateClickable(enabled: Boolean = true, onClick: () -> Unit)
 @Composable
 fun MoodDiaryContent(
     diaries: List<Diary>,
-    onOpenEdit: (Long) -> Unit,
+    onOpenEdit: (Long, LocalDate?) -> Unit,
     onRequestDelete: (Diary) -> Unit,
     /**
      * 与训练日记共用同一个月份状态（由 DiaryScreen 持有）。
@@ -130,12 +130,22 @@ fun MoodDiaryContent(
     onShiftFoodDate: (Long) -> Unit = {},
     onFoodBackToToday: () -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
+    /** 编辑保存回传的落库日期：切到该日（含跨月），消费后回调清空。 */
+    focusDate: LocalDate? = null,
+    onFocusConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var detailDate by remember { mutableStateOf<LocalDate?>(null) }
     // QJ 日记日期查询：点「日记记录」旁的日期弹首页同款月历，只显示该日记录
-    var queryDate by remember { mutableStateOf(com.qingji.app.domain.AppClock.today()) }
+    var queryDate by remember { mutableStateOf(focusDate ?: com.qingji.app.domain.AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    LaunchedEffect(focusDate) {
+        focusDate?.let {
+            queryDate = it
+            onMonthChange(YearMonth.from(it))
+            onFocusConsumed()
+        }
+    }
 
     // 一天可能写多篇，取当天最高的那次评分；未评分（0）不算心情记录，
     // 否则月历着色、本月篇数/平均/连续天数会被没评的心情日记污染。
@@ -176,7 +186,7 @@ fun MoodDiaryContent(
 
             // 写一篇日记放最上方：进心情日记先够得着写正文入口，
             // 与下方「记录心情」点选即存仍是两件事，不混在一个卡里。
-            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L) }
+            DiaryPrimaryButton(s("写一篇日记")) { onOpenEdit(0L, queryDate) }
             Spacer(Modifier.height(12.dp))
 
             // ---------- 月历（复用训练日历） ----------
@@ -212,7 +222,8 @@ fun MoodDiaryContent(
                     .background(com.qingji.app.ui.theme.CardWhite)
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 右侧留悬浮快捷列宽度（56dp），「更多」不被水滴/书本/相机列压住
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 56.dp)) {
                     Text(s("此刻的心情是？"), fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold, color = TextPrimary)
                     Spacer(Modifier.weight(1f))
@@ -359,14 +370,14 @@ fun MoodDiaryContent(
             DateFadeBox(queryDate) {
             val dayDiaries = diaries.filter { it.date == queryDate }
             if (dayDiaries.isEmpty()) {
-                SectionCard {
-                    Text(s("这天没有日记。点上面的「写一篇日记」，记下心情怎么样。"),
+                SectionCard(onClick = { onOpenEdit(0L, queryDate) }) {
+                    Text(s("这天没有日记。点这里写一篇，记下心情怎么样。"),
                         fontSize = TextSizes.Body, color = TextSecondary)
                 }
             } else {
                 dayDiaries.forEach { diary ->
                     SectionCard(
-                        onClick = { onOpenEdit(diary.id) },
+                        onClick = { onOpenEdit(diary.id, diary.date) },
                         contentPadding = Dimens.CardPaddingCompact
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -381,7 +392,7 @@ fun MoodDiaryContent(
                             Text(moodLabel(diary), fontSize = TextSizes.Caption, color = QingJiGreen)
                         }
                         ActivityTagRow(activityByDate[diary.date])
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(end = 56.dp), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { detailDate = diary.date }) {
                                 Text(s("明细"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
@@ -424,7 +435,7 @@ fun MoodDiaryContent(
                 if (sameDay.isEmpty()) {
                     Text(s("这天还没写日记。"), fontSize = TextSizes.Body, color = TextSecondary)
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { detailDate = null; onOpenEdit(0L) }) {
+                    Button(onClick = { detailDate = null; onOpenEdit(0L, date) }) {
                         Text(s("写一篇"), fontSize = TextSizes.Body)
                     }
                 } else {
@@ -438,7 +449,7 @@ fun MoodDiaryContent(
                             fontSize = TextSizes.Body, color = TextPrimary, lineHeight = 21.sp)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                            TextButton(onClick = { detailDate = null; onOpenEdit(d.id) }) {
+                            TextButton(onClick = { detailDate = null; onOpenEdit(d.id, d.date) }) {
                                 Text(s("编辑"), fontSize = TextSizes.Caption, color = QingJiGreen)
                             }
                             TextButton(onClick = { onRequestDelete(d); detailDate = null }) {

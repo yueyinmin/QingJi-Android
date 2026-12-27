@@ -38,6 +38,15 @@ class RecordContextRouteTest {
     }
 
     @Test
+    fun `日记编辑复用日期选择且路由带初始日期`() {
+        val diary = File("src/main/java/com/qingji/app/ui/screen/DiaryEditScreen.kt").readText()
+        assertTrue(diary.contains("RecordDateChip"))
+        assertTrue(diary.contains("RecordDateDialog"))
+        assertTrue(!diary.contains("日期（yyyy-MM-dd）"))
+        assertEquals("diary_edit/0?date=20000", QingJiRoutes.diaryEdit(0L, LocalDate.ofEpochDay(20000)))
+    }
+
+    @Test
     fun `体重可补历史日期且面板无重复入口`() {
         val weight = File("src/main/java/com/qingji/app/ui/screen/record/WeightScreen.kt").readText()
         assertTrue(weight.contains("RecordDateChip"))

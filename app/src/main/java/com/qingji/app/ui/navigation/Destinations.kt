@@ -81,9 +81,10 @@ object QingJiRoutes {
     const val AiNudge = "ai_nudge"
     /** M9 数据备份 / 导出 / 导入。 */
     const val Backup = "backup"
-    /** 0 = 新写一篇；大于 0 = 编辑已有那篇的 id。 */
-    const val DiaryEdit = "diary_edit/{diaryId}"
-    fun diaryEdit(diaryId: Long = 0L) = "diary_edit/$diaryId"
+    /** 0 = 新写一篇；大于 0 = 编辑已有那篇的 id。date = 新建默认日期（epochDay，-1 不带）。 */
+    const val DiaryEdit = "diary_edit/{diaryId}?date={date}"
+    fun diaryEdit(diaryId: Long = 0L, date: java.time.LocalDate? = null) =
+        "diary_edit/$diaryId?date=${date?.toEpochDay() ?: -1L}"
 
     /** 桌面小组件设置 */
     const val WidgetSettings = "widget_settings"

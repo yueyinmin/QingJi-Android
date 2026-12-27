@@ -71,7 +71,6 @@ import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
-import com.qingji.app.ui.theme.SurfaceTranslucent
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -442,7 +441,6 @@ fun HomeScreen(
                         // （组件默认 TextSecondary，不带主题蓝）+ 细描边。
                         modifier = Modifier.height(44.dp),
                         fontSize = 13.sp,
-                        backgroundColor = SurfaceTranslucent,
                         onClick = { vm.backToToday() }
                     )
                 }
@@ -457,7 +455,6 @@ fun HomeScreen(
                         text = s("复盘今日"),
                         modifier = Modifier.height(44.dp),
                         fontSize = 13.sp,
-                        backgroundColor = SurfaceTranslucent,
                         onClick = { onOpenDailyReview(state.date) }
                     )
                 }

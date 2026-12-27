@@ -342,8 +342,8 @@ fun WidgetSettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()
                     color = TextSecondary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(com.qingji.app.ui.theme.SurfaceTranslucent)
-                        .border(1.dp, TextSecondary.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
+                        .background(com.qingji.app.ui.theme.CardWhite)
+                        .border(1.dp, TextSecondary.copy(alpha = 0.10f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .clickable {
                             vm.setWidgetAlpha(100)
