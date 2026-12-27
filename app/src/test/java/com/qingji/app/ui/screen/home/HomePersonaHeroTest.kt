@@ -88,6 +88,18 @@ class HomePersonaHeroTest {
         }
     }
 
+    @Test fun healthPullOnlyArmedAfterAvatarGestureEnds() {
+        // 2026-12-27 mulin：下拉一次只出头像，再下拉才同步。
+        // 同一次长下拉拉满（未武装）不累积同步进度，松手武装后才累积。
+        assertFalse(shouldAccumulateHealthPull(armed = false, personaFraction = 1f, enabled = true))
+        assertTrue(shouldAccumulateHealthPull(armed = true, personaFraction = 1f, enabled = true))
+        assertFalse(shouldAccumulateHealthPull(armed = true, personaFraction = 0.5f, enabled = true))
+        assertFalse(shouldAccumulateHealthPull(armed = true, personaFraction = 1f, enabled = false))
+        assertTrue(healthPullArmedAfterGesture(1f))
+        assertFalse(healthPullArmedAfterGesture(0.5f))
+        assertFalse(healthPullArmedAfterGesture(0f))
+    }
+
     @Test fun pullSettleByVelocityThenFraction() {
         assertTrue(personaPullSettleExpanded(0.1f, 800f))
         assertFalse(personaPullSettleExpanded(0.9f, -800f))

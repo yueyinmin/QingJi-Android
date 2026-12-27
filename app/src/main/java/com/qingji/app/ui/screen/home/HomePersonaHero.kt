@@ -104,6 +104,19 @@ fun personaPullSettleExpanded(fraction: Float, velocityY: Float): Boolean = when
     else -> fraction >= 0.45f
 }
 
+/**
+ * 二段下拉同步的武装门（2026-12-27 mulin：下拉一次只出头像，
+ * 再下拉才同步）。同一次长下拉里头像层拉满后，剩余位移不能
+ * 直接累积同步进度，否则松手就误同步。武装只发生在一次手势
+ * 结束（松手/点手柄展开）且头像层已完全展开之后；收起即解除。
+ */
+fun healthPullArmedAfterGesture(personaFraction: Float): Boolean =
+    personaFraction >= 0.99f
+
+/** 只有已武装（头像先单独展开过一次）才累积二段同步进度。 */
+fun shouldAccumulateHealthPull(armed: Boolean, personaFraction: Float, enabled: Boolean): Boolean =
+    armed && enabled && personaFraction >= 0.99f
+
 /** 手柄胶囊随展开进度消失：进度过七成先淡完，不和大头像胶囊重名叠影。 */
 fun personaHandleAlpha(fraction: Float): Float =
     (1f - fraction.coerceIn(0f, 1f) * 1.4f).coerceIn(0f, 1f)
