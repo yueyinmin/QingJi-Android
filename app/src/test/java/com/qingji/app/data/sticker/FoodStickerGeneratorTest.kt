@@ -223,4 +223,49 @@ class FoodStickerGeneratorTest {
         assertTrue(card.width > card.height)
         assertTrue(card.width in 441..560)
     }
+
+    @Test
+    fun `填洞修复把被掏空的主体内部填回前景`() {
+        // 100x100 蒸笼边框（厚 8 的方框），内部蒸饺被判成背景
+        val alpha = IntArray(100 * 100)
+        for (y in 10 until 90) for (x in 10 until 90) {
+            if (x < 18 || x >= 82 || y < 18 || y >= 82) alpha[y * 100 + x] = 255
+        }
+        // 未修复的掏空掩码被包围盒填充率门控拦下
+        val hollowReason = FoodStickerGenerator.cutoutQualityRejectReason(alpha, 100, 100)
+        assertNotNull(hollowReason)
+        assertTrue(hollowReason!!.contains("包围盒填充"))
+        val repaired = FoodStickerGenerator.repairCutoutAlpha(alpha, 100, 100)
+        assertEquals(255, repaired[50 * 100 + 50])
+        // 外部背景不被填，外轮廓不变
+        assertEquals(0, repaired[0])
+        assertEquals(0, repaired[5 * 100 + 50])
+        // 修复后过门控
+        assertNull(FoodStickerGenerator.cutoutQualityRejectReason(repaired, 100, 100))
+    }
+
+    @Test
+    fun `填洞修复封住边框小缺口仍填回内部`() {
+        // 边框上边留 4px 缺口（闭运算半径 3 可封），内部仍应填回
+        val alpha = IntArray(100 * 100)
+        for (y in 10 until 90) for (x in 10 until 90) {
+            if (x < 18 || x >= 82 || y < 18 || y >= 82) alpha[y * 100 + x] = 255
+        }
+        for (y in 10 until 18) for (x in 48 until 52) alpha[y * 100 + x] = 0
+        val repaired = FoodStickerGenerator.repairCutoutAlpha(alpha, 100, 100)
+        assertEquals(255, repaired[50 * 100 + 50])
+        assertEquals(0, repaired[2 * 100 + 50])
+    }
+
+    @Test
+    fun `填洞修复不填主体外部凹口`() {
+        // U 形主体：凹口与图边连通，不是洞，不能糊上桌布补丁
+        val alpha = IntArray(100 * 100)
+        for (y in 20 until 80) for (x in 20 until 80) {
+            if (x < 35 || x >= 65 || y >= 65) alpha[y * 100 + x] = 255
+        }
+        val repaired = FoodStickerGenerator.repairCutoutAlpha(alpha, 100, 100)
+        assertEquals(0, repaired[40 * 100 + 50])
+        assertEquals(255, repaired[70 * 100 + 50])
+    }
 }

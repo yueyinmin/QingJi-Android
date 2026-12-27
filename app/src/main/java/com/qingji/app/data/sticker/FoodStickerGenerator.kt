@@ -354,10 +354,19 @@ object FoodStickerGenerator {
     )
 
     private suspend fun foregroundAlpha(context: Context, source: Bitmap): ForegroundAlpha? {
-        // U2Netp 模型已下载时优先：不依赖 GMS，结果稳定可预期
-        val u2Alpha = U2NetpSegmenter.foregroundAlpha(context, source)
-        if (u2Alpha != null) {
-            return ForegroundAlpha(source, u2Alpha, Kind.U2NETP, recycleBase = false)
+        // U2Netp 模型已下载时优先：不依赖 GMS，结果稳定可预期。
+        // 先填洞修复再过质量门控：浅色食物（蒸饺/米饭/汤面）常被
+        // U2Netp 判成背景、只剩碗沿，掏空掩码不能拿去连通域分件。
+        val u2Raw = U2NetpSegmenter.foregroundAlpha(context, source)
+        if (u2Raw != null) {
+            val u2Alpha = repairCutoutAlpha(u2Raw, source.width, source.height)
+            val reject = cutoutQualityRejectReason(u2Alpha, source.width, source.height)
+            if (reject == null) {
+                return ForegroundAlpha(source, u2Alpha, Kind.U2NETP, recycleBase = false)
+            }
+            AppErrorLog.record(
+                "饮食贴纸", "U2Netp 前景未过质量门控：$reject，分件转下一级", null
+            )
         }
         val mlForeground = segmentForeground(context, source)
         if (mlForeground != null) {
@@ -397,7 +406,10 @@ object FoodStickerGenerator {
             return null
         }
         return ForegroundAlpha(
-            scaled, mask.alpha, Kind.OFFLINE_CUTOUT, recycleBase = scaled !== source
+            scaled,
+            repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
+            Kind.OFFLINE_CUTOUT,
+            recycleBase = scaled !== source
         )
     }
 
@@ -514,7 +526,7 @@ object FoodStickerGenerator {
      * 抠图质量门控（2026-12-27 无 GMS 碎渣贴纸）：前景占比 7% 的零星
      * 青菜/肉渣曾被描白边落卡。三条硬门任一不过即放弃抠图、降级
      * 拍立得完整图——干净完整优先于硬抠：
-     * 前景占比 ≥25%、最大连通域占总前景 ≥70%、
+     * 前景占比 ≥25%、最大连通域占总前景 ≥70%、包围盒填充率 ≥38%、
      * 中心 40%×40% 区域前景覆盖 ≥35%。返回拒绝原因，null=通过。
      */
     internal fun cutoutQualityRejectReason(
@@ -525,7 +537,20 @@ object FoodStickerGenerator {
         val total = width * height
         if (width <= 0 || height <= 0 || foreground.size < total) return "掩码尺寸异常"
         var fgCount = 0
-        for (i in 0 until total) if (foreground[i]) fgCount++
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (i in 0 until total) {
+            if (!foreground[i]) continue
+            fgCount++
+            val x = i % width
+            val y = i / width
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+        }
         val fgRatio = fgCount.toFloat() / total
         if (fgRatio < 0.25f) return "前景占比过低 ${percent(fgRatio)}（<25%，疑似碎渣）"
         if (fgRatio > 0.92f) return "前景占比过高 ${percent(fgRatio)}（背景没去掉）"
@@ -558,6 +583,14 @@ object FoodStickerGenerator {
         if (largestShare < 0.70f) {
             return "最大连通域占比过低 ${percent(largestShare)}（<70%，前景碎片化）"
         }
+        // 包围盒填充率：蒸饺那类掏空掩码只剩蒸笼边框，前景占比和
+        // 连通域都能过关，但主体包围盒里大半是空洞。完整碗盘填充率
+        // 约 65% 以上；<38% 说明主体被掏空或只剩边框，降级完整图。
+        val bboxArea = (maxX - minX + 1).toFloat() * (maxY - minY + 1)
+        val extent = if (bboxArea > 0f) fgCount / bboxArea else 0f
+        if (extent < 0.38f) {
+            return "主体包围盒填充过低 ${percent(extent)}（<38%，疑似主体被掏空只剩边框）"
+        }
         val cx0 = width * 3 / 10
         val cx1 = width * 7 / 10
         val cy0 = height * 3 / 10
@@ -582,10 +615,132 @@ object FoodStickerGenerator {
         BooleanArray(width * height) { alpha.getOrElse(it) { 0 } > 128 }, width, height
     )
 
+
     /**
-     * 已落库贴纸是否稀疏碎渣（旧版低门槛离线抠图产物）：贴纸已裁到
-     * 主体包围盒，不透明覆盖率仍 <25% 说明只剩零星碎片。详情打开时
-     * 据此重抠，新门控下要么完整主体要么拍立得，不再产碎渣。
+     * 填洞修复（2026-12-27 无 GMS 蒸饺贴纸被掏空）：U2Netp/洪泛离线
+     * 抠图会把浅色食物（蒸饺、米饭、汤面、白盘）判成背景，只剩
+     * 蒸笼/碗沿边框描白边，看着像残骸。修法分两步：
+     * 1. 对二值掩码做闭运算（膨胀→腐蚀，半径约短边 1/64），虚拟
+     *    封住边框上的小缺口——只用它判断「洞是否被主体包围」，
+     *    不拿闭运算结果当最终轮廓，外轮廓和凹口保持原样，
+     *    不会把桌布补丁糊进贴纸；
+     * 2. 闭运算后仍与图边不连通的背景区就是主体内部的洞，
+     *    填回前景（原图像素本就在，蒸饺就回来了）。
+     * 填完再过 [cutoutQualityRejectReason]：缺口太大封不住的掏空
+     * 掩码会被包围盒填充率门控拦下，降级拍立得完整图。
+     */
+    internal fun repairCutoutAlpha(alpha: IntArray, width: Int, height: Int): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total) return alpha
+        val foreground = BooleanArray(total) { alpha[it] > 128 }
+        if (foreground.none { it }) return alpha
+        val radius = (min(width, height) / 64).coerceIn(3, 12)
+        val closed = erodeMask(dilateMask(foreground, width, height, radius), width, height, radius)
+        // 从图边洪泛标记外部背景；没被标记到的背景就是内部洞
+        val outside = BooleanArray(total)
+        val stack = IntArray(total)
+        var sp = 0
+        fun seed(index: Int) {
+            if (!closed[index] && !outside[index]) {
+                outside[index] = true
+                stack[sp++] = index
+            }
+        }
+        for (x in 0 until width) {
+            seed(x)
+            seed((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            seed(y * width)
+            seed(y * width + width - 1)
+        }
+        while (sp > 0) {
+            val index = stack[--sp]
+            val x = index % width
+            val y = index / width
+            if (x > 0) seed(index - 1)
+            if (x < width - 1) seed(index + 1)
+            if (y > 0) seed(index - width)
+            if (y < height - 1) seed(index + width)
+        }
+        val out = alpha.copyOf()
+        var filled = 0
+        for (i in 0 until total) {
+            if (!foreground[i] && !outside[i]) {
+                out[i] = 255
+                filled++
+            }
+        }
+        if (filled > 0) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "抠图填洞修复：内部空洞 ${percent(filled.toFloat() / total)} 已填回前景",
+                null
+            )
+        }
+        return out
+    }
+
+    /** 膨胀：半径内有前景即前景（积分图 O(n)，不随半径变慢）。 */
+    private fun dilateMask(
+        mask: BooleanArray, width: Int, height: Int, radius: Int
+    ): BooleanArray {
+        val integral = integralImage(mask, width, height)
+        return BooleanArray(width * height) { i ->
+            windowSum(integral, width, height, i % width, i / width, radius) > 0
+        }
+    }
+
+    /** 腐蚀：半径内全是前景才保留前景（图外按前景算，不啃贴边主体）。 */
+    private fun erodeMask(
+        mask: BooleanArray, width: Int, height: Int, radius: Int
+    ): BooleanArray {
+        val integral = integralImage(mask, width, height)
+        return BooleanArray(width * height) { i ->
+            val x = i % width
+            val y = i / width
+            val x0 = max(0, x - radius)
+            val x1 = min(width - 1, x + radius)
+            val y0 = max(0, y - radius)
+            val y1 = min(height - 1, y + radius)
+            windowSum(integral, width, height, x, y, radius) ==
+                (x1 - x0 + 1) * (y1 - y0 + 1)
+        }
+    }
+
+    private fun integralImage(mask: BooleanArray, width: Int, height: Int): IntArray {
+        val integral = IntArray((width + 1) * (height + 1))
+        for (y in 0 until height) {
+            var rowSum = 0
+            for (x in 0 until width) {
+                if (mask[y * width + x]) rowSum++
+                integral[(y + 1) * (width + 1) + x + 1] =
+                    integral[y * (width + 1) + x + 1] + rowSum
+            }
+        }
+        return integral
+    }
+
+    private fun windowSum(
+        integral: IntArray, width: Int, height: Int, x: Int, y: Int, radius: Int
+    ): Int {
+        val x0 = max(0, x - radius)
+        val x1 = min(width - 1, x + radius)
+        val y0 = max(0, y - radius)
+        val y1 = min(height - 1, y + radius)
+        val stride = width + 1
+        return integral[(y1 + 1) * stride + x1 + 1] -
+            integral[y0 * stride + x1 + 1] -
+            integral[(y1 + 1) * stride + x0] +
+            integral[y0 * stride + x0]
+    }
+
+    /**
+     * 已落库贴纸是否稀疏碎渣/被掏空（旧版低门槛离线抠图产物）：
+     * 贴纸已裁到主体包围盒，完整碗盘不透明覆盖率约 65% 以上；
+     * <42% 说明只剩零星碎片，或浅色食物被判背景、只剩蒸笼/碗沿
+     * 边框（2026-12-27 蒸饺）。详情打开时据此重抠，新链路先填洞
+     * 修复、再过包围盒填充率门控，要么完整主体要么拍立得。
      * 降级方图本身全不透明，不误判。
      */
     fun isSparseStickerFile(path: String?): Boolean {
@@ -604,7 +759,7 @@ object FoodStickerGenerator {
                 }
                 y += 2
             }
-            return total > 0 && opaque.toFloat() / total < 0.25f
+            return total > 0 && opaque.toFloat() / total < 0.42f
         } finally {
             bitmap.recycle()
         }
@@ -1175,8 +1330,25 @@ object FoodStickerGenerator {
             if (y < top) top = y
             if (y > bottom) bottom = y
         }
+        // 填洞修复先于门控：洪泛经渐变链漏进主体内部时，内部会被
+        // 判成背景只剩边框；封住漏口填回，再让门控判修得好不好。
+        val repaired = repairCutoutAlpha(
+            IntArray(total) { if (foreground[it]) 255 else 0 }, width, height
+        )
+        for (i in 0 until total) {
+            if (repaired[i] > 128 && !foreground[i]) {
+                foreground[i] = true
+                fgCount++
+                val x = i % width
+                val y = i / width
+                if (x < left) left = x
+                if (x > right) right = x
+                if (y < top) top = y
+                if (y > bottom) bottom = y
+            }
+        }
         val fgRatio = fgCount.toFloat() / total
-        // 质量门控：占比/连通域/中心覆盖任一不过降级拍立得，不出碎渣
+        // 质量门控：占比/连通域/包围盒填充/中心覆盖任一不过降级拍立得，不出碎渣
         cutoutQualityRejectReason(foreground, width, height)?.let { reason ->
             return OfflineMask(IntArray(0), fgRatio, reason)
         }
@@ -1238,9 +1410,11 @@ object FoodStickerGenerator {
      * 直边切口（只抠到半道菜）与 ML Kit 同口径不落卡、转下一级。
      */
     private fun buildU2NetpCutout(context: Context, source: Bitmap): BuiltSticker? {
-        val alpha = U2NetpSegmenter.foregroundAlpha(context, source) ?: return null
+        val rawAlpha = U2NetpSegmenter.foregroundAlpha(context, source) ?: return null
         val width = source.width
         val height = source.height
+        // 浅色食物被判背景时先填洞（蒸饺回蒸笼里），再过质量门控
+        val alpha = repairCutoutAlpha(rawAlpha, width, height)
         cutoutQualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
                 "饮食贴纸", "U2Netp 前景未过质量门控：$reason，转下一级", null
@@ -1289,9 +1463,12 @@ object FoodStickerGenerator {
                 )
                 return null
             }
+            // 洪泛漏进主体内部（渐变链）时同样填洞，封不住的过不了
+            // 包围盒填充率门控会在 offlineForegroundMask 里先被拦
+            val repairedAlpha = repairCutoutAlpha(mask.alpha, width, height)
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {
-                outPixels[i] = (mask.alpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)
+                outPixels[i] = (repairedAlpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)
             }
             val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
@@ -1304,8 +1481,8 @@ object FoodStickerGenerator {
                         null
                     )
                 }
-                val touch = foregroundEdgeTouch(mask.alpha, width, height)
-                val cutSide = straightCutSide(mask.alpha, width, height)
+                val touch = foregroundEdgeTouch(repairedAlpha, width, height)
+                val cutSide = straightCutSide(repairedAlpha, width, height)
                 if (sticker != null && cutSide != null && !touch.any) {
                     AppErrorLog.record(
                         "饮食贴纸",
