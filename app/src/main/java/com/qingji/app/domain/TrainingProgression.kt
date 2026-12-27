@@ -92,7 +92,9 @@ object TrainingProgression {
                 val high = targetReps + 2
                 when {
                     eff.size >= sets && minReps >= high -> ProgressionSuggestion(
-                        strategy, sets, low,
+                        strategy, sets,
+                        // 徒手没重量可加，到顶就继续加次数，不回区间下限
+                        if (baseWeight > 0.0) low else minReps + 1,
                         if (baseWeight > 0.0) roundHalf(baseWeight + inc) else 0.0,
                         ProgressionReason.DOUBLE_ADD_WEIGHT
                     )
