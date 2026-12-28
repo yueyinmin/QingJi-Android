@@ -603,6 +603,74 @@ object U2NetpSegmenter {
             (sharpened * 255f).toInt().coerceIn(0, 255)
         }
 
+    /** 滞后双阈值强前景种子：与旧下限同值，避免整图背景误触发。 */
+    internal const val HYSTERESIS_SEED = 0.30f
+
+    /** 滞后双阈值弱前景候选：只回收与种子连通的低概率碗沿/勺柄。 */
+    internal const val HYSTERESIS_LOW = 0.14f
+
+    /**
+     * 滞后双阈值（2026-12-28 白碗沿收口）：单段线性截断会把
+     * 低概率但与主体相连的白碗沿/反光勺柄在边缘压成 0。以
+     * [HYSTERESIS_SEED] 为种子 8 邻域连通扩展，只纳入
+     * >= [HYSTERESIS_LOW] 的像素，孤立的浅色桌布块不连通种子
+     * 仍置 0，所以不降全局阈值也不会整片渗入。
+     * 安全闸：全图无种子直接全 0（保住无主体门控）；连通前景
+     * 占比 >0.96，或相比仅用 [ALPHA_LOW] 时扩张像素暴增超过
+     * 35%（弱阈值把大面积浅色桌布连进来了），回退单段截断。
+     */
+    internal fun alphaFromOutputHysteresis(
+        raw: FloatArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || raw.size < total) {
+            return alphaFromOutput(raw)
+        }
+        val marked = BooleanArray(total)
+        val queue = IntArray(total)
+        var head = 0
+        var tail = 0
+        var baseline = 0
+        for (i in 0 until total) {
+            if (raw[i] >= ALPHA_LOW) baseline++
+            if (raw[i] >= HYSTERESIS_SEED) {
+                marked[i] = true
+                queue[tail++] = i
+            }
+        }
+        if (tail == 0) return IntArray(total)
+        var markedCount = tail
+        while (head < tail) {
+            val index = queue[head++]
+            val x = index % width
+            val y = index / width
+            for (dy in -1..1) for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val nx = x + dx
+                val ny = y + dy
+                if (nx !in 0 until width || ny !in 0 until height) continue
+                val n = ny * width + nx
+                if (!marked[n] && raw[n] >= HYSTERESIS_LOW) {
+                    marked[n] = true
+                    markedCount++
+                    queue[tail++] = n
+                }
+            }
+        }
+        if (markedCount > total * 0.96f ||
+            markedCount > baseline * 1.35f
+        ) {
+            return alphaFromOutput(raw)
+        }
+        return IntArray(total) { i ->
+            if (!marked[i]) 0 else {
+                val sharpened = ((raw[i] - HYSTERESIS_LOW) /
+                    (ALPHA_HIGH - HYSTERESIS_LOW)).coerceIn(0f, 1f)
+                (sharpened * 255f).toInt().coerceIn(0, 255)
+            }
+        }
+    }
+
     /**
      * 轻量形态学闭运算（3×3 膨胀→3×3 腐蚀，radius=1）：桥接碗沿小缺口
      * 与勺柄/碗身之间的细断裂，避免连通域清理把勺子当碎片删掉。
@@ -841,7 +909,8 @@ class U2NetpService : Service() {
             val raw = activeEngine.inferMask(input, isNchw = true)
             require(raw.size >= size * size) { "模型输出不完整" }
             val alpha = U2NetpSegmenter.morphologicalClose(
-                U2NetpSegmenter.alphaFromOutput(raw), size, size, radius = 1
+                U2NetpSegmenter.alphaFromOutputHysteresis(raw, size, size),
+                size, size, radius = 1
             )
             writeDiag(
                 diagPath, U2Stage.RUN_DONE, versionCode, modelSha,

@@ -365,4 +365,62 @@ class FoodStickerGeneratorTest {
         assertEquals(0, recovered[100 * w + 160])
         assertEquals(255, recovered[100 * w + 100])
     }
+
+    /** 200x200 椭圆碗（rx=70, ry=62），可选右侧内凹缺口与左上勺柄。 */
+    private fun ellipseBowl(notch: Boolean, spoon: Boolean): IntArray {
+        val w = 200
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val inBowl = dx * dx / (70.0 * 70.0) + dy * dy / (62.0 * 62.0) <= 1.0
+            val inNotch = dx > 30 && dy in 6..44 &&
+                (dx - 70) * (dx - 70) + (dy - 25) * (dy - 25) < 38 * 38
+            if (inBowl && !(notch && inNotch)) alpha[y * w + x] = 255
+            if (spoon && x in 18..52) {
+                val spoonY = 78 - (x - 18) * 55 / 100
+                if (kotlin.math.abs(y - spoonY) < 4) alpha[y * w + x] = 255
+            }
+        }
+        return alpha
+    }
+
+    @Test
+    fun `椭圆补全拉顺圆碗右侧内凹缺口`() {
+        val w = 200
+        val alpha = ellipseBowl(notch = true, spoon = false)
+        assertEquals(0, alpha[120 * w + 155]) // 缺口内原为空
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        assertEquals(255, completed[120 * w + 155]) // 缺口补齐
+        assertEquals(0, completed[0]) // 桌面不吞
+        // 完整椭圆（蒸笼式）填充量约 0，原样不变
+        val full = ellipseBowl(notch = false, spoon = false)
+        assertTrue(
+            FoodStickerGenerator.completeRoundBowlRim(full, w, w)
+                .contentEquals(full)
+        )
+    }
+
+    @Test
+    fun `椭圆补全保留伸出勺柄不裁切`() {
+        val w = 200
+        val alpha = ellipseBowl(notch = true, spoon = true)
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        assertEquals(255, completed[120 * w + 155]) // 缺口仍补齐
+        // 左上勺柄尖端在椭圆外，并集不裁剪
+        assertEquals(255, completed[77 * w + 20])
+        assertEquals(255, completed[70 * w + 35])
+    }
+
+    @Test
+    fun `细长物体不触发椭圆补全`() {
+        val w = 200
+        val alpha = IntArray(w * w)
+        // 长方形盘 160x40，长短轴比远超 1.45
+        for (y in 80 until 120) for (x in 20 until 180) {
+            alpha[y * w + x] = 255
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        assertTrue(completed.contentEquals(alpha))
+    }
 }

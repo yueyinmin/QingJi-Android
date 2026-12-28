@@ -58,6 +58,49 @@ class U2NetpSegmenterTest {
     }
 
     @Test
+    fun `滞后双阈值保留连通低概率碗沿`() {
+        // 24x24：强种子块 0.35，右侧紧邻弱区 0.16（白碗沿概率）
+        val w = 24
+        val raw = FloatArray(w * w) { 0.05f }
+        for (y in 4..17) for (x in 4..17) raw[y * w + x] = 0.35f
+        for (y in 4..17) for (x in 18..19) raw[y * w + x] = 0.16f
+        val alpha = U2NetpSegmenter.alphaFromOutputHysteresis(raw, w, w)
+        assertTrue(alpha[10 * w + 10] > 0)
+        // 单段截断下 0.16 会被压成 0，连通弱区被保留
+        assertTrue(alpha[10 * w + 18] > 0)
+        assertEquals(0, alpha[0])
+    }
+
+    @Test
+    fun `滞后双阈值丢弃孤立低概率桌布块`() {
+        val w = 24
+        val raw = FloatArray(w * w) { 0.05f }
+        for (y in 4..17) for (x in 4..13) raw[y * w + x] = 0.35f
+        // 与种子隔一列背景的孤立弱块（浅色桌布），不连通种子
+        for (y in 4..17) for (x in 16..19) raw[y * w + x] = 0.16f
+        val alpha = U2NetpSegmenter.alphaFromOutputHysteresis(raw, w, w)
+        assertTrue(alpha[10 * w + 8] > 0)
+        assertEquals(0, alpha[10 * w + 17])
+    }
+
+    @Test
+    fun `滞后双阈值无种子全零且大面积连通回退`() {
+        // 全图低于种子 0.30：无主体，全 0 不拉雾
+        val fog = U2NetpSegmenter.alphaFromOutputHysteresis(
+            FloatArray(16 * 16) { 0.29f }, 16, 16
+        )
+        assertTrue(fog.all { it == 0 })
+        // 大面积 0.15 连通种子：扩张超 35% 安全闸，回退单段截断
+        val w = 40
+        val raw = FloatArray(w * w) { 0.05f }
+        for (y in 10..29) for (x in 10..29) raw[y * w + x] = 0.15f
+        for (y in 15..24) for (x in 15..24) raw[y * w + x] = 0.9f
+        val alpha = U2NetpSegmenter.alphaFromOutputHysteresis(raw, w, w)
+        assertTrue(alpha.contentEquals(U2NetpSegmenter.alphaFromOutput(raw)))
+        assertEquals(0, alpha[12 * w + 12])
+    }
+
+    @Test
     fun `闭运算桥接一像素断裂`() {
         // 9x9：两块 3x3 前景中间隔 1 列，闭运算后断口被桥接
         val alpha = IntArray(81) { i ->

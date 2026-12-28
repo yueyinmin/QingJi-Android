@@ -428,9 +428,11 @@ object FoodStickerGenerator {
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            return recoverLightRim(
-                repairCutoutAlpha(rawAlpha, source.width, source.height),
-                sourcePixels, source.width, source.height
+            return completeRoundBowlRim(
+                recoverLightRim(
+                    repairCutoutAlpha(rawAlpha, source.width, source.height),
+                    sourcePixels, source.width, source.height
+                ), source.width, source.height
             )
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
@@ -454,8 +456,10 @@ object FoodStickerGenerator {
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val u2Alpha = recoverLightRim(
-                u2Cleaned, sourcePixels, source.width, source.height
+            val u2Alpha = completeRoundBowlRim(
+                recoverLightRim(
+                    u2Cleaned, sourcePixels, source.width, source.height
+                ), source.width, source.height
             )
             val reject = u2QualityRejectReason(u2Alpha, source.width, source.height)
             if (reject == null) {
@@ -481,9 +485,11 @@ object FoodStickerGenerator {
         }
         return ForegroundAlpha(
             scaled,
-            recoverLightRim(
-                repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
-                pixels, scaled.width, scaled.height
+            completeRoundBowlRim(
+                recoverLightRim(
+                    repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
+                    pixels, scaled.width, scaled.height
+                ), scaled.width, scaled.height
             ),
             Kind.OFFLINE_CUTOUT,
             recycleBase = scaled !== source
@@ -624,9 +630,11 @@ object FoodStickerGenerator {
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val alpha = recoverLightRim(
-                repairCutoutAlpha(rawAlpha, source.width, source.height),
-                sourcePixels, source.width, source.height
+            val alpha = completeRoundBowlRim(
+                recoverLightRim(
+                    repairCutoutAlpha(rawAlpha, source.width, source.height),
+                    sourcePixels, source.width, source.height
+                ), source.width, source.height
             )
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
@@ -992,6 +1000,144 @@ object FoodStickerGenerator {
             "饮食贴纸",
             "浅色碗沿回收：补回前景 ${percent(added.toFloat() / fgCount)}" +
                 "（上限距离 ${maxDist}px）",
+            null
+        )
+        return out
+    }
+
+    /**
+     * 门控椭圆并集补全（2026-12-28 白碗沿收口）：recoverLightRim
+     * 按颜色相似度向外生长，白碗沿与浅色桌面/反光阴影几乎同色时
+     * 仍会留下内凹缺口（牛肉盖浇饭右侧 3–4 点钟位置）。这里对
+     * 最大连通域用二阶矩（PCA 协方差）拟合带旋转角的椭圆，
+     * 只做并集不裁剪：椭圆外的勺柄等突出物原样保留。
+     * 二阶矩对完整椭圆恰好还原半轴（var = r²/4），蒸笼这类已
+     * 完整的圆盘拟合填充量约 0，不变形不膨胀；勺柄质量占比小，
+     * 对中心/半轴的拉偏远小于外接矩形拟合。
+     * 门控全部满足才补：长短轴比 1.0..1.45（排除长条/方盘）、
+     * 原前景落在椭圆内比例 >=80%、椭圆面积被原前景覆盖 >=82%
+     *（主体本来就是完整度很高的圆碗，只有小缺口）、新增填充
+     * <= 原前景 12%、椭圆在图外面积 <=15%。
+     */
+    internal fun completeRoundBowlRim(
+        alpha: IntArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total) return alpha
+        // 最大连通域（4 邻域，alpha>=128 为前景）
+        val label = IntArray(total) { -1 }
+        val stack = IntArray(total)
+        var largestId = -1
+        var largestSize = 0
+        var nextId = 0
+        var fgCount = 0
+        for (start in 0 until total) {
+            if (alpha[start] < 128) continue
+            fgCount++
+            if (label[start] >= 0) continue
+            var size = 0
+            var sp = 0
+            label[start] = nextId
+            stack[sp++] = start
+            while (sp > 0) {
+                val index = stack[--sp]
+                size++
+                val x = index % width
+                val y = index / width
+                fun visit(n: Int) {
+                    if (alpha[n] >= 128 && label[n] < 0) {
+                        label[n] = nextId
+                        stack[sp++] = n
+                    }
+                }
+                if (x > 0) visit(index - 1)
+                if (x < width - 1) visit(index + 1)
+                if (y > 0) visit(index - width)
+                if (y < height - 1) visit(index + width)
+            }
+            if (size > largestSize) {
+                largestSize = size
+                largestId = nextId
+            }
+            nextId++
+        }
+        if (largestId < 0 || largestSize < total * 0.05f) return alpha
+        // 最大连通域二阶矩拟合椭圆
+        var sumX = 0.0
+        var sumY = 0.0
+        for (i in 0 until total) {
+            if (label[i] != largestId) continue
+            sumX += i % width
+            sumY += i / width
+        }
+        val cx = sumX / largestSize
+        val cy = sumY / largestSize
+        var vxx = 0.0
+        var vyy = 0.0
+        var vxy = 0.0
+        for (i in 0 until total) {
+            if (label[i] != largestId) continue
+            val dx = i % width - cx
+            val dy = i / width - cy
+            vxx += dx * dx
+            vyy += dy * dy
+            vxy += dx * dy
+        }
+        vxx /= largestSize
+        vyy /= largestSize
+        vxy /= largestSize
+        val halfTrace = (vxx + vyy) / 2.0
+        val disc = sqrt(
+            max(0.0, halfTrace * halfTrace - (vxx * vyy - vxy * vxy))
+        )
+        val lambda1 = halfTrace + disc
+        val lambda2 = halfTrace - disc
+        if (lambda2 <= 0.0) return alpha
+        val rx = 2.0 * sqrt(lambda1)
+        val ry = 2.0 * sqrt(lambda2)
+        if (rx / ry !in 1.0..1.45) return alpha
+        val theta = 0.5 * kotlin.math.atan2(2.0 * vxy, vxx - vyy)
+        val cosT = cos(theta)
+        val sinT = sin(theta)
+        var ellipsePixels = 0
+        var fgInside = 0
+        var fillCount = 0
+        for (y in 0 until height) for (x in 0 until width) {
+            val dx = x - cx
+            val dy = y - cy
+            val u = dx * cosT + dy * sinT
+            val v = -dx * sinT + dy * cosT
+            if (u * u / (rx * rx) + v * v / (ry * ry) <= 1.0) {
+                ellipsePixels++
+                if (alpha[y * width + x] >= 128) fgInside++ else fillCount++
+            }
+        }
+        if (ellipsePixels == 0) return alpha
+        // 椭圆大面积超出画布（主体被图边裁掉）不补
+        val ellipseArea = Math.PI * rx * ry
+        if (ellipsePixels < ellipseArea * 0.85) return alpha
+        if (fgInside < fgCount * 0.80f) return alpha
+        if (fgInside < ellipsePixels * 0.82f) return alpha
+        if (fillCount == 0 || fillCount > fgCount * 0.12f) return alpha
+        val out = alpha.copyOf()
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (alpha[i] >= 128) continue
+            val dx = x - cx
+            val dy = y - cy
+            val u = dx * cosT + dy * sinT
+            val v = -dx * sinT + dy * cosT
+            val q = u * u / (rx * rx) + v * v / (ry * ry)
+            if (q <= 1.0) {
+                // 边缘 1px 羽化，避免锯齿硬边；只升不降（并集）
+                val filled = if (q > 0.98) 180 else 255
+                if (filled > out[i]) out[i] = filled
+            }
+        }
+        AppErrorLog.record(
+            "饮食贴纸",
+            "椭圆补全圆碗缺口：填充前景 ${percent(fillCount.toFloat() / fgCount)}" +
+                "（轴比 ${"%.2f".format(rx / ry)}）",
             null
         )
         return out
@@ -1966,7 +2112,10 @@ object FoodStickerGenerator {
         )
         val sourcePixels = IntArray(width * height)
         source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
-        val alpha = recoverLightRim(cleanedAlpha, sourcePixels, width, height)
+        val alpha = completeRoundBowlRim(
+            recoverLightRim(cleanedAlpha, sourcePixels, width, height),
+            width, height
+        )
         u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
                 "饮食贴纸", "U2Netp 前景未过质量门控：$reason，转下一级", null
@@ -2015,8 +2164,11 @@ object FoodStickerGenerator {
             }
             // 洪泛漏进主体内部（渐变链）时同样填洞，封不住的过不了
             // 包围盒填充率门控会在 offlineForegroundMask 里先被拦
-            val repairedAlpha = recoverLightRim(
-                repairCutoutAlpha(mask.alpha, width, height), pixels, width, height
+            val repairedAlpha = completeRoundBowlRim(
+                recoverLightRim(
+                    repairCutoutAlpha(mask.alpha, width, height),
+                    pixels, width, height
+                ), width, height
             )
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {
