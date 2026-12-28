@@ -38,7 +38,10 @@ import kotlinx.coroutines.withContext
  * FoodStickerGenerator 的 bakeOutline 参数）；样式不在生成时决定，
  * 而是渲染时统一变换：先把烘焙白边剥掉拿到主体，再按当前档位
  * 重描/加阴影/不描。这样切换设置后旧贴纸立刻全档生效，
- * 不用重抠、不用改库。细白档就是烘焙原样，走原图直显快路。
+ * 不用重抠、不用改库。细白档也剥边重描（2026-12-28 白边
+ * 锯齿）：旧烘焙边是硬 alpha 台阶，直显就是锯齿；剥掉后
+ * 超采样重描，存量贴纸不用重抠也平滑。拍立得方图例外，
+ * 细白档保持白卡原样。
  */
 enum class StickerOutlineStyle(val key: String, val label: String) {
     NONE("none", "无描边"),
@@ -210,7 +213,8 @@ internal fun stickerAlphaBounds(pixels: IntArray, width: Int, height: Int): IntA
 
 /**
  * 把一张烘焙细白边的贴纸按 [style] 渲染成新 Bitmap。
- * 细白档原样返回 [source]（调用方一般走 AsyncImage 快路，不进这里）。
+ * 细白档剥掉旧烘焙边超采样重描同宽细白（治存量锯齿），
+ * 拍立得方图（近全不透明）细白档原样返回保白卡。
  * [themeArgb] 只在主题色档用，传当前主题主色。
  */
 internal fun renderStickerBitmap(
@@ -218,11 +222,15 @@ internal fun renderStickerBitmap(
     style: StickerOutlineStyle,
     themeArgb: Int
 ): Bitmap {
-    if (style == StickerOutlineStyle.THIN_WHITE) return source
     val width = source.width
     val height = source.height
     val pixels = IntArray(width * height)
     source.getPixels(pixels, 0, width, 0, 0, width, height)
+    if (style == StickerOutlineStyle.THIN_WHITE) {
+        // 拍立得方图近全不透明，细白档保持白卡原样，不剥成描边
+        val opaque = pixels.count { ((it ushr 24) and 0xFF) > 16 }
+        if (opaque.toFloat() / pixels.size >= 0.9f) return source
+    }
     val stripped = stripBakedWhiteOutline(pixels, width, height)
     val bounds = stickerAlphaBounds(stripped, width, height) ?: return source
     val subjectW = bounds[2] - bounds[0]
@@ -243,10 +251,14 @@ internal fun renderStickerBitmap(
         StickerOutlineStyle.NONE -> max(1, (longEdge * 0.008f).toInt())
         else -> stickerOutlineWidthPx(style, longEdge)
     }
-    val out = Bitmap.createBitmap(
-        subjectW + pad * 2, subjectH + pad * 2, Bitmap.Config.ARGB_8888
-    )
-    val canvas = Canvas(out)
+    val outW = subjectW + pad * 2
+    val outH = subjectH + pad * 2
+    // 2 倍超采样绘制再缩回（白边锯齿）：偏移叠画的硬台阶在
+    // 缩回时变成抗锯齿过渡。阴影档已有模糊，保持 1 倍。
+    val ss = if (style == StickerOutlineStyle.SHADOW) 1 else 2
+    val big = Bitmap.createBitmap(outW * ss, outH * ss, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(big)
+    if (ss > 1) canvas.scale(ss.toFloat(), ss.toFloat())
     when (style) {
         StickerOutlineStyle.NONE -> Unit
         StickerOutlineStyle.SHADOW -> {
@@ -269,7 +281,7 @@ internal fun renderStickerBitmap(
             val silhouette = Paint(Paint.FILTER_BITMAP_FLAG).apply {
                 colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
             }
-            val steps = 32
+            val steps = 48
             for (i in 0 until steps) {
                 val angle = 2.0 * Math.PI * i / steps
                 val dx = pad + (cos(angle) * pad).toFloat()
@@ -282,6 +294,9 @@ internal fun renderStickerBitmap(
         subject, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG)
     )
     subject.recycle()
+    if (ss == 1) return big
+    val out = Bitmap.createScaledBitmap(big, outW, outH, true)
+    if (out !== big) big.recycle()
     return out
 }
 
@@ -321,16 +336,8 @@ fun StickerOutlineImage(
 ) {
     val settings = LocalAppSettings.current
     val style = styleOverride ?: StickerOutlineStyle.fromKey(settings.stickerOutlineStyle)
-    if (style == StickerOutlineStyle.THIN_WHITE) {
-        // 烘焙原样就是细白：原图直显，Coil 缓存照旧，零处理开销
-        AsyncImage(
-            model = file,
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Fit,
-            modifier = modifier
-        )
-        return
-    }
+    // 细白档也走渲染缓存：剥旧烘焙锯齿边、超采样重描；
+    // 处理中/失败先显原图，不留空白（见下方回落）。
     val themeArgb = QingJiGreen.toArgb()
     val cacheKey = remember(file.absolutePath, style, themeArgb) {
         StickerOutlineCache.key(file, style, themeArgb)

@@ -2523,19 +2523,22 @@ object FoodStickerGenerator {
     /**
      * 白描边：把主体剪影染白后沿一圈方向偏移叠画（膨胀），原图盖在正中。
      * 描边宽约长边的 1.6%，512 图约 8px，和参考贴纸的白边同量级。
+     * 2 倍超采样绘制再缩回（2026-12-28 白边锯齿）：掩码 alpha 是
+     * 硬边、偏移叠画把台阶原样放大成锯齿白边；超采样后缩回，
+     * 白边外沿和主体边缘都带一圈抗锯齿过渡，不再是像素台阶。
      */
     internal fun addWhiteOutline(subject: Bitmap): Bitmap {
         val border = max(4, (max(subject.width, subject.height) * 0.016f).toInt())
-        val out = Bitmap.createBitmap(
-            subject.width + border * 2,
-            subject.height + border * 2,
-            Bitmap.Config.ARGB_8888
-        )
-        val canvas = Canvas(out)
+        val outW = subject.width + border * 2
+        val outH = subject.height + border * 2
+        val ss = 2
+        val big = Bitmap.createBitmap(outW * ss, outH * ss, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(big)
+        canvas.scale(ss.toFloat(), ss.toFloat())
         val silhouette = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
         }
-        val steps = 24
+        val steps = 48
         for (i in 0 until steps) {
             val angle = 2.0 * Math.PI * i / steps
             val dx = border + (cos(angle) * border).toFloat()
@@ -2543,6 +2546,8 @@ object FoodStickerGenerator {
             canvas.drawBitmap(subject, dx, dy, silhouette)
         }
         canvas.drawBitmap(subject, border.toFloat(), border.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+        val out = Bitmap.createScaledBitmap(big, outW, outH, true)
+        if (out !== big) big.recycle()
         return out
     }
 
