@@ -618,7 +618,16 @@ fun AiChatScreen(
     androidx.compose.runtime.LaunchedEffect(aiFallbackPending) {
         if (aiFallbackPending) {
             aiFallbackPending = false
-            startAiTranscribe(autoFallback = true)
+            // 服务商无转写接口（NONE）不录音白等，直接提示手打
+            val route = com.qingji.app.data.repository.QingJiRepository(appContext)
+                .speechRoute()
+            if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                    systemAvailable = false, allServicesFailed = true,
+                    speechRoute = route
+                )
+            ) startAiTranscribe(autoFallback = true)
+            else voiceHint =
+                sNow("当前 AI 服务商没有语音转写接口，请直接手打，或换一个服务商。")
         }
     }
 

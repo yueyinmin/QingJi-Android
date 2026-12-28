@@ -397,6 +397,78 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun downgradeFields_bothMentioned_dropsBothAtOnce() {
+        val dropping = OpenAiCompatibleProvider.downgradeFields(
+            code = 422,
+            errorBody = "unsupported response_format and stream_options",
+            includeFormat = true,
+            includeUsage = true,
+            attempt = 0,
+            modelNotExist = false
+        )
+        assertEquals(setOf("response_format", "stream_options"), dropping)
+        // 只降级重发一次：第二趟不再降级
+        assertTrue(
+            OpenAiCompatibleProvider.downgradeFields(
+                422, "unsupported response_format", true, true, 1, false
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun stream_bothFieldsRejected_oneResendWithoutBoth() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody(
+                    """{"error":{"message":"unknown field response_format stream_options"}}"""
+                )
+        )
+        val sse = """
+            data: {"choices":[{"delta":{"content":"降级成功"},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+        """.trimIndent()
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(sse)
+        )
+        val events = OpenAiCompatibleProvider().stream(
+            simpleRequest().copy(forceJsonObject = true, maxHttpAttempts = 2)
+        ).toList()
+        assertEquals(
+            listOf("降级成功"),
+            events.filterIsInstance<AiStreamEvent.TextDelta>().map { it.text }
+        )
+        // 只重发一趟，第二趟两个字段都不带
+        assertEquals(2, server.requestCount)
+        val first = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        val second = JSONObject(server.takeRequest(2, TimeUnit.SECONDS)!!.body.readUtf8())
+        assertTrue(first.has("response_format") && first.has("stream_options"))
+        assertFalse(second.has("response_format"))
+        assertFalse(second.has("stream_options"))
+    }
+
+    @Test
+    fun stream_httpBudgetExhausted_noDowngradeResend() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400)
+                .setBody(
+                    """{"error":{"message":"unknown field response_format stream_options"}}"""
+                )
+        )
+        // 共享预算只剩 1 趟（截断重试预留口径）：不再降级重发
+        val result = runCatching {
+            OpenAiCompatibleProvider().stream(
+                simpleRequest().copy(forceJsonObject = true, maxHttpAttempts = 1)
+            ).toList()
+        }
+        assertTrue(result.isFailure)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun generate_inputOutputTokenFields_parseAndSumTotal() = runTest {
         // Anthropic 风格网关：input_tokens/output_tokens 且不给 total
         server.enqueue(

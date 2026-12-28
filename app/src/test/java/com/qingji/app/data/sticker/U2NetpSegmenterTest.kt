@@ -178,11 +178,21 @@ class U2NetpSegmenterTest {
     }
 
     @Test
-    fun `Native崩溃残留标记1小时熔断`() {
+    fun `Native崩溃残留标记短窗口判定`() {
         val now = 1_000_000_000_000L
-        assertTrue(U2NetpSegmenter.crashBreakerActive(now - 60_000, now))
-        assertFalse(U2NetpSegmenter.crashBreakerActive(now - 2L * 60 * 60 * 1000, now))
+        assertTrue(U2NetpSegmenter.crashBreakerActive(now - 10_000, now))
+        assertFalse(U2NetpSegmenter.crashBreakerActive(now - 60_000, now))
         assertFalse(U2NetpSegmenter.crashBreakerActive(0, now))
+    }
+
+    @Test
+    fun `U2单次超时不冷却连续两次才短退避`() {
+        // 超时与 Native 崩溃拆分：单次超时不写持久熔断、不冷却，
+        // 同餐其余菜照常试；连续 >=2 次才内存短退避 30 秒
+        assertEquals(0L, U2NetpSegmenter.timeoutCooldownMs(0))
+        assertEquals(0L, U2NetpSegmenter.timeoutCooldownMs(1))
+        assertEquals(30_000L, U2NetpSegmenter.timeoutCooldownMs(2))
+        assertEquals(30_000L, U2NetpSegmenter.timeoutCooldownMs(5))
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.aichat
 
 import android.speech.SpeechRecognizer
+import com.qingji.app.data.local.entity.SpeechRoute
 import com.qingji.app.ui.components.AiTranscribeFallbackRules
 import com.qingji.app.ui.components.VoiceLevelRules
 import com.qingji.app.ui.components.VoiceRecognitionRules
@@ -251,6 +252,25 @@ class VoiceRecognitionAvailabilityTest {
             systemAvailable = false, allServicesFailed = false))
         assertTrue(AiTranscribeFallbackRules.shouldAutoTranscribe(
             systemAvailable = true, allServicesFailed = true))
+        // 服务商无转写接口（NONE）绝不回退云端，直接提示手打
+        assertFalse(
+            AiTranscribeFallbackRules.shouldAutoTranscribe(
+                systemAvailable = true, allServicesFailed = true,
+                speechRoute = SpeechRoute.NONE
+            )
+        )
+        assertFalse(
+            AiTranscribeFallbackRules.shouldAutoTranscribe(
+                systemAvailable = false, allServicesFailed = false,
+                speechRoute = null
+            )
+        )
+        assertTrue(
+            AiTranscribeFallbackRules.shouldAutoTranscribe(
+                systemAvailable = true, allServicesFailed = true,
+                speechRoute = SpeechRoute.TRANSCRIPTION
+            )
+        )
         assertTrue(AiTranscribeFallbackRules.shouldShowHint(false))
         assertFalse(AiTranscribeFallbackRules.shouldShowHint(true))
 

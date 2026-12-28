@@ -195,7 +195,7 @@ class StickerStateTest {
     }
 
     @Test
-    fun `熔断绑定版本与模型升级重置崩溃停用超时1小时`() {
+    fun `熔断绑定版本与模型升级重置崩溃停用超时只短冷却`() {
         val crash = U2DiagMarker.Breaker(158, "sha", U2Stage.RUN_START, "crash", now)
         assertEquals(
             U2DiagMarker.Availability.INCOMPATIBLE_DISABLED,
@@ -210,14 +210,15 @@ class StickerStateTest {
             U2DiagMarker.Availability.AVAILABLE,
             U2DiagMarker.availability(crash, 158, "other", now)
         )
+        // 存量 timeout 记录只短冷却 30 秒，不再锁死离线引擎 1 小时
         val timeout = crash.copy(reason = "timeout")
         assertEquals(
             U2DiagMarker.Availability.TIMEOUT_COOLDOWN,
-            U2DiagMarker.availability(timeout, 158, "sha", now + 60_000)
+            U2DiagMarker.availability(timeout, 158, "sha", now + 10_000)
         )
         assertEquals(
             U2DiagMarker.Availability.AVAILABLE,
-            U2DiagMarker.availability(timeout, 158, "sha", now + 3_700_000)
+            U2DiagMarker.availability(timeout, 158, "sha", now + 60_000)
         )
         assertEquals(crash, U2DiagMarker.parseBreaker(crash.format()))
     }

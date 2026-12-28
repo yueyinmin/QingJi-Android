@@ -92,7 +92,8 @@ class OpenAiCompatibleProvider(
             allowFallback = includeFormat,
             responseFormatKey = formatKey,
             imageCount = imageCount,
-            requestOnHttpAttempt = request.onHttpAttempt
+            requestOnHttpAttempt = request.onHttpAttempt,
+            maxHttpAttempts = request.maxHttpAttempts
         )
         val parsed = parseResponse(http.body, requireJson = request.forceJsonObject)
         AppErrorLog.record(
@@ -206,6 +207,7 @@ class OpenAiCompatibleProvider(
             var sentWithFormat = false
 
             var attempt = 0
+            var httpAttempts = 0
             while (true) {
                 // 每趟重试显式复位流状态：上一趟的 [DONE]/finish/错误/usage
                 // 不能带进降级重发，否则 EOF 判定会把半截流误判成功。
@@ -224,6 +226,7 @@ class OpenAiCompatibleProvider(
                 // 真实 HTTP 诊断计数：每次尝试（含降级重发）发出前记一次；
                 // 请求级与构造级回调只触发其一，防双计数。
                 (request.onHttpAttempt ?: onHttpAttempt)?.invoke()
+                httpAttempts++
                 val httpRequest = Request.Builder()
                     .url(endpoint(request.config))
                     .addHeader("Authorization", "Bearer ${request.key}")
@@ -231,33 +234,39 @@ class OpenAiCompatibleProvider(
                     .post(body.toRequestBody(JSON_MEDIA))
                     .build()
                 activeCall = client.newCall(httpRequest)
-                var retryDropping: String? = null
+                var retryDropping: Set<String> = emptySet()
                 withContext(Dispatchers.IO) {
                 activeCall!!.execute().use { response ->
                     if (response.code !in 200..299) {
                         val errorBody = response.body?.string().orEmpty()
                         // 400/422 降级：还没发出任何 delta，整请求重发不会
-                        // 重复内容。先丢 response_format，再丢 stream_options，
-                        // 各自按 (baseUrl,model) 记忆，下次直接不带。
-                        val dropping = downgradeField(
+                        // 重复内容。错误同时点名 response_format 与
+                        // stream_options 时一次全丢、只重发一趟，各自按
+                        // (baseUrl,model) 记忆，下次直接不带。共享预算
+                        // 已用完（截断重试预留）时不再降级重发。
+                        val budgetLeft = request.maxHttpAttempts
+                            ?.let { httpAttempts < it } ?: true
+                        val dropping = if (budgetLeft) downgradeFields(
                             code = response.code,
                             errorBody = errorBody,
                             includeFormat = includeFormat,
                             includeUsage = includeUsage,
                             attempt = attempt,
                             modelNotExist = isModelNotExist(errorBody)
-                        )
-                        if (dropping != null) {
-                            if (dropping == "response_format") {
+                        ) else emptySet()
+                        if (dropping.isNotEmpty()) {
+                            if ("response_format" in dropping) {
                                 rememberResponseFormatUnsupported(usageKey, errorBody)
                                 onResponseFormatFallback(model)
-                            } else {
+                            }
+                            if ("stream_options" in dropping) {
                                 streamOptionsUnsupported.add(usageKey)
                             }
                             AppErrorLog.record(
                                 "AI流式降级",
                                 "model=" + model + " code=" + response.code +
-                                    " 服务商不认 " + dropping + "，降级不带该字段重发"
+                                    " 服务商不认 " + dropping.joinToString("+") +
+                                    "，降级不带该字段重发"
                             )
                             retryDropping = dropping
                             return@use
@@ -379,9 +388,10 @@ class OpenAiCompatibleProvider(
                     completeToolCalls(accumulators) { trySend(it) }
                 }
                 }
-                val dropping = retryDropping ?: break
-                if (dropping == "response_format") includeFormat = false
-                else includeUsage = false
+                val dropping = retryDropping
+                if (dropping.isEmpty()) break
+                if ("response_format" in dropping) includeFormat = false
+                if ("stream_options" in dropping) includeUsage = false
                 attempt++
             }
 
@@ -698,7 +708,8 @@ class OpenAiCompatibleProvider(
         allowFallback: Boolean,
         responseFormatKey: String? = null,
         imageCount: Int = 0,
-        requestOnHttpAttempt: (suspend () -> Unit)? = null
+        requestOnHttpAttempt: (suspend () -> Unit)? = null,
+        maxHttpAttempts: Int? = null
     ): HttpResult {
         var result = post(config, key, bodyJson, requestOnHttpAttempt)
         var sentWithFormat = JSONObject(bodyJson).has("response_format")
@@ -707,6 +718,7 @@ class OpenAiCompatibleProvider(
         // 降级重试只会再吃一个 400、白等一轮，必须直接归类报错。
         // 400/422 都降级（部分服务商对未知字段回 422）。
         if ((result.code == 400 || result.code == 422) && allowFallback &&
+            (maxHttpAttempts == null || maxHttpAttempts >= 2) &&
             !isModelNotExist(result.body) && sentWithFormat &&
             downgradeField(result.code, result.body, true, false, 0, false) == "response_format"
         ) {
@@ -1168,20 +1180,22 @@ class OpenAiCompatibleProvider(
             support != ResponseFormatSupport.UNSUPPORTED
 
         /**
-         * 流式 400/422 时先丢哪个字段（纯逻辑可单测）：错误点名谁丢谁；
-         * 没点名先丢 response_format，下一趟还 400/422 再丢 stream_options。
-         * 模型不存在不是字段问题，不降级。
+         * 流式 400/422 时丢哪些字段（纯逻辑可单测）：错误点名谁丢谁，
+         * 同时点名两个就一次全丢、只重发一趟；通用字段错误没点名时
+         * 两个可选字段一起丢（丢了只少 JSON 约束与 usage 统计），
+         * 不再先丢一个、再吃一个 400 丢另一个。只降级重发一次，
+         * 与截断重试共享预算。模型不存在不是字段问题，不降级。
          */
-        internal fun downgradeField(
+        internal fun downgradeFields(
             code: Int,
             errorBody: String,
             includeFormat: Boolean,
             includeUsage: Boolean,
             attempt: Int,
             modelNotExist: Boolean
-        ): String? {
-            if (code != 400 && code != 422) return null
-            if (modelNotExist || attempt >= 2) return null
+        ): Set<String> {
+            if (code != 400 && code != 422) return emptySet()
+            if (modelNotExist || attempt >= 1) return emptySet()
             val mentionsFormat = errorBody.contains("response_format") ||
                 errorBody.contains("json_object")
             val mentionsUsage = errorBody.contains("stream_options") ||
@@ -1191,15 +1205,31 @@ class OpenAiCompatibleProvider(
                 "unknown parameter", "unrecognized parameter", "unsupported parameter",
                 "invalid parameter", "未知字段", "不支持的参数"
             ).any { errorBody.contains(it, ignoreCase = true) }
-            return when {
-                includeFormat && mentionsFormat -> "response_format"
-                includeUsage && mentionsUsage -> "stream_options"
-                // 没点名字段的 400 多半是业务错误（多图不支持/图片过大等），
-                // 降级重发只会吞掉错误分类、再吃一轮请求；仅通用字段错误才猜。
-                genericFieldError && includeFormat -> "response_format"
-                genericFieldError && includeUsage && attempt > 0 -> "stream_options"
-                else -> null
+            val dropping = mutableSetOf<String>()
+            if (includeFormat && mentionsFormat) dropping += "response_format"
+            if (includeUsage && mentionsUsage) dropping += "stream_options"
+            if (dropping.isNotEmpty()) return dropping
+            // 没点名字段的 400 多半是业务错误（多图不支持/图片过大等），
+            // 降级重发只会吞掉错误分类、再吃一轮请求；仅通用字段错误才猜。
+            if (genericFieldError) {
+                if (includeFormat) dropping += "response_format"
+                if (includeUsage) dropping += "stream_options"
             }
+            return dropping
+        }
+
+        /** 兼容旧调用/旧单测：单字段版取 [downgradeFields] 第一个。 */
+        internal fun downgradeField(
+            code: Int,
+            errorBody: String,
+            includeFormat: Boolean,
+            includeUsage: Boolean,
+            attempt: Int,
+            modelNotExist: Boolean
+        ): String? {
+            return downgradeFields(
+                code, errorBody, includeFormat, includeUsage, attempt, modelNotExist
+            ).firstOrNull()
         }
 
         /** 流式整通电话总时限（秒）。 */

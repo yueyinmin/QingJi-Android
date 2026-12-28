@@ -2503,6 +2503,7 @@ private val EN: Map<String, String> = mapOf(
     "语音转写失败" to "Transcription failed",
     "。可以再说一遍，或直接在下面手打" to ". Try speaking again, or type below",
     "当前手机没有可用的系统语音识别服务，你可以直接输入文字。" to "No system speech recognition on this phone; you can type instead.",
+    "当前 AI 服务商没有语音转写接口，请直接手打，或换一个服务商。" to "Your AI provider has no speech transcription — please type instead, or switch providers.",
     "已在设置里选云端转写：录音发给你配置的 AI 服务商转成文字，会消耗 AI 调用额度；食物拆解也使用 AI。" to "Cloud transcription is selected in settings: recordings go to your AI provider as text and use AI quota; food breakdown also uses AI.",
     "说话转文字由手机系统完成，通常不消耗 AI 额度；食物拆解才使用 AI。" to "Speech-to-text runs on the phone and usually uses no AI quota; only food breakdown uses AI.",
     "🎤 点击开始说话" to "🎤 Tap to talk",

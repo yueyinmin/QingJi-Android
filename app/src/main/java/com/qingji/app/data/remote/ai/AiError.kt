@@ -179,3 +179,21 @@ sealed class AiError(
         retryable = false
     )
 }
+
+/**
+ * 是否推进 ModelGateway 连续失败冷却：只认真实网络断连、超时、限流、
+ * 5xx 服务不可用、流式中断与鉴权失败。参数兼容 400/422 降级后成功
+ * 本就走 reportSuccess；降级仍失败的 Configuration（字段/业务 400）
+ * 也不计数，免得把正常模型误打入冷却。JSON 解析、能力、额度、
+ * 取消等同样不计数。
+ */
+val AiError.countsTowardGatewayCooldown: Boolean
+    get() = when (this) {
+        is AiError.Network,
+        is AiError.Timeout,
+        is AiError.RateLimited,
+        is AiError.ModelUnavailable,
+        is AiError.StreamInterrupted,
+        is AiError.InvalidApiKey -> true
+        else -> false
+    }

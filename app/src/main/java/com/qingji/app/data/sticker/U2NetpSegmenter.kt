@@ -243,8 +243,10 @@ object U2NetpSegmenter {
 
     private data class IsolatedResult(
         val alpha320: IntArray?,
-        /** 子进程 Native 崩溃/超时：保留熔断标记，1 小时内不再试。 */
-        val diedOrTimeout: Boolean,
+        /** 子进程 Native 崩溃/Binder 断开：写绑定版本熔断标记。 */
+        val died: Boolean = false,
+        /** IPC/推理超时：不写持久熔断，只走内存短退避。 */
+        val timedOut: Boolean = false,
         /** 子进程分段耗时（建会话/推理/后处理），失败时为 0。 */
         val sessionMs: Long = 0,
         val inferMs: Long = 0,
@@ -293,11 +295,33 @@ object U2NetpSegmenter {
         }
     }
 
+    // 连续超时内存短退避：单次超时不冷却（同餐其余菜照常试），
+    // 连续 >=2 次才短退避 30 秒；成功一次清零。不落盘，进程重启即重置。
+    @Volatile private var consecutiveTimeouts = 0
+    @Volatile private var timeoutCooldownUntilMs = 0L
+
+    /** 纯逻辑可单测：连续超时次数 → 退避时长。 */
+    internal fun timeoutCooldownMs(consecutiveTimeouts: Int): Long =
+        if (consecutiveTimeouts >= 2) 30_000L else 0L
+
+    private fun noteTimeout() {
+        consecutiveTimeouts++
+        val cooldown = timeoutCooldownMs(consecutiveTimeouts)
+        if (cooldown > 0) {
+            timeoutCooldownUntilMs = System.currentTimeMillis() + cooldown
+        }
+    }
+
+    private fun noteSuccess() {
+        consecutiveTimeouts = 0
+        timeoutCooldownUntilMs = 0L
+    }
+
     /**
      * 前景 alpha（0..255，与 [source] 同尺寸）；模型没下/校验不过/
      * 前景占比异常/推理失败/子进程崩溃都返回 null，调用方继续降级。
-     * 熔断绑定 versionCode+modelSha：Native 崩溃判不兼容停用（升级重置），
-     * 超时只熔断 1 小时。
+     * 熔断绑定 versionCode+modelSha：Native 崩溃判不兼容停用（升级重置）；
+     * 超时不写持久熔断，连续超时才内存短退避 30 秒。
      */
     fun foregroundAlpha(context: Context, source: Bitmap): IntArray? {
         if (!U2NetpModel.isDownloaded(context)) return null
@@ -349,6 +373,14 @@ object U2NetpSegmenter {
                 }
                 verifiedPath = model.absolutePath
             }
+            if (System.currentTimeMillis() < timeoutCooldownUntilMs) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 连续超时短退避中（连续 $consecutiveTimeouts 次），转下一级降级",
+                    null
+                )
+                return@synchronized null
+            }
             val totalStartNs = System.nanoTime()
             val (input, letterbox) = prepareInput(source)
             val prepareMs = (System.nanoTime() - totalStartNs) / 1_000_000
@@ -358,6 +390,7 @@ object U2NetpSegmenter {
             )
             val ipcMs = (System.nanoTime() - ipcStartNs) / 1_000_000
             val alpha320 = result.alpha320 ?: return@synchronized null
+            noteSuccess()
             // letterbox 内容区裁回，再放大到原图（保比例，不拉伸主体）
             val cropped = cropLetterboxAlpha(alpha320, INPUT_SIZE, letterbox)
             if (!foregroundRatioOk(cropped)) {
@@ -420,7 +453,7 @@ object U2NetpSegmenter {
         return normalizeInputHwc(pixels) to box
     }
 
-    /** 子进程崩溃/超时：读诊断标记进可导出日志，并写绑定版本的熔断记录。 */
+    /** 子进程 Native 崩溃：读诊断标记进可导出日志，并写绑定版本的熔断记录。超时不走这里。 */
     private fun recordBreaker(context: Context, versionCode: Long, reason: String) {
         val diagText = runCatching { diagFile(context).readText() }.getOrNull()
         val diag = U2DiagMarker.parse(diagText)
@@ -524,16 +557,25 @@ object U2NetpSegmenter {
             )
             if (!bound) {
                 AppErrorLog.record("饮食贴纸", "U2Netp 子进程服务绑定失败，转下一级降级", null)
-                return IsolatedResult(null, diedOrTimeout = false)
+                return IsolatedResult(null)
             }
             val finished = latch.await(INFER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             if (!finished) {
-                recordBreaker(context, versionCode, reason = "timeout")
-                return IsolatedResult(null, diedOrTimeout = true)
+                // 超时 ≠ 崩溃：机器短暂卡顿不该把离线引擎锁死 1 小时。
+                // 不写持久熔断，只记日志并计入内存连续超时短退避，
+                // 当前菜转下一级，同餐其余菜照常试。
+                noteTimeout()
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "U2Netp 子进程推理超时（${INFER_TIMEOUT_MS}ms），不写熔断、" +
+                        "转下一级降级（连续超时 ${consecutiveTimeouts} 次）",
+                    null
+                )
+                return IsolatedResult(null, timedOut = true)
             }
             if (died.get() && reply.get() == null) {
                 recordBreaker(context, versionCode, reason = "crash")
-                return IsolatedResult(null, diedOrTimeout = true)
+                return IsolatedResult(null, died = true)
             }
             val data = reply.get()
             if (data?.getBoolean(KEY_SUCCESS) != true) {
@@ -542,18 +584,17 @@ object U2NetpSegmenter {
                     "U2Netp 子进程抠图失败，转下一级降级：${data?.getString(KEY_ERROR)}",
                     null
                 )
-                return IsolatedResult(null, diedOrTimeout = false)
+                return IsolatedResult(null)
             }
             val raw = outputFile.readBytes()
             if (raw.size < INPUT_SIZE * INPUT_SIZE) {
                 AppErrorLog.record(
                     "饮食贴纸", "U2Netp 子进程输出不完整（${raw.size} 字节），转下一级降级", null
                 )
-                return IsolatedResult(null, diedOrTimeout = false)
+                return IsolatedResult(null)
             }
             return IsolatedResult(
                 IntArray(INPUT_SIZE * INPUT_SIZE) { raw[it].toInt() and 0xFF },
-                diedOrTimeout = false,
                 sessionMs = data.getLong(KEY_TIMING_SESSION_MS),
                 inferMs = data.getLong(KEY_TIMING_INFER_MS),
                 postMs = data.getLong(KEY_TIMING_POST_MS)
@@ -563,7 +604,7 @@ object U2NetpSegmenter {
             AppErrorLog.record(
                 "饮食贴纸", "U2Netp 隔离推理失败，转下一级降级：${e.message}", e
             )
-            return IsolatedResult(null, diedOrTimeout = false)
+            return IsolatedResult(null)
         } finally {
             if (bound) runCatching { context.unbindService(connection) }
             runCatching { inputFile.delete() }

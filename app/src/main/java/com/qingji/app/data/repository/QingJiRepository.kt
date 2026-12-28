@@ -15,6 +15,7 @@ import com.qingji.app.data.local.entity.toUserFood
 import com.qingji.app.data.local.dao.DailySummary
 import com.qingji.app.data.local.dao.MealSummary
 import com.qingji.app.data.local.entity.AiConfig
+import com.qingji.app.data.local.entity.capabilities
 import com.qingji.app.data.local.entity.BodyMeasure
 import com.qingji.app.data.local.entity.Diary
 import com.qingji.app.data.local.entity.ExerciseLog
@@ -37,6 +38,7 @@ import com.qingji.app.ai.model.ModelRequirement
 import com.qingji.app.data.remote.ai.UnsupportedCapability
 import com.qingji.app.data.remote.ai.AiContentPart
 import com.qingji.app.data.remote.ai.AiError
+import com.qingji.app.data.remote.ai.countsTowardGatewayCooldown
 import com.qingji.app.data.remote.ai.AiMessage
 import com.qingji.app.data.remote.ai.AiPrompts
 import com.qingji.app.data.remote.ai.AiProvider
@@ -128,6 +130,9 @@ class QingJiRepository(
     /** 标准库 id 从 100001 起，用户库 id 从 1 起，用这个数字区分来源，永不撞号。 */
     companion object {
         const val CATALOG_ID_START = 100001L
+
+        /** 单次逻辑识别真实 HTTP 总尝试上限（降级+截断+快失败共享）。 */
+        const val MAX_RECOGNITION_HTTP_ATTEMPTS = 2
 
         /**
          * v1.5.7 贴纸后台生成作用域：进程级共享，Repository 实例随界面创建销毁，
@@ -387,7 +392,11 @@ class QingJiRepository(
     ): RecognitionAttempt {
         var lastFailure: RecognitionAttempt.Failure? = null
         var currentMaxTokens = maxTokens
+        // 共享重试预算：字段降级重发与截断/快失败重试合并计数，
+        // 单次逻辑识别真实 HTTP 总尝试封顶 2，不再叠加连发 3–4 趟。
+        var httpAttemptsUsed = 0
         for (attempt in 0 until 2) {
+            if (httpAttemptsUsed >= MAX_RECOGNITION_HTTP_ATTEMPTS) break
             // 取消发生在重试/截断翻倍之间时，不再发起下一次请求
             currentCoroutineContext().ensureActive()
             val attemptStartMs = System.currentTimeMillis()
@@ -402,7 +411,12 @@ class QingJiRepository(
                         forceJsonObject = forceJsonObject,
                         disableThinking = true,
                         deepRecognition = deepRecognition,
-                        onHttpAttempt = { recordAiHttpAttempt() }
+                        onHttpAttempt = {
+                            httpAttemptsUsed++
+                            recordAiHttpAttempt()
+                        },
+                        maxHttpAttempts =
+                            MAX_RECOGNITION_HTTP_ATTEMPTS - httpAttemptsUsed
                     )
                 )
                 // 识别类调用的 usage 此前只进计时日志就丢了，这里落库供
@@ -425,7 +439,9 @@ class QingJiRepository(
                 if (response.finishReason == "length") {
                     // 截断多半是思考耗尽预算：自动以翻倍上限重试一次再报错
                     // （封顶 8192，glm-4v 钳 1024，与聊天/refine/analyze 同口径）。
-                    if (attempt == 0) {
+                    if (attempt == 0 &&
+                        httpAttemptsUsed < MAX_RECOGNITION_HTTP_ATTEMPTS
+                    ) {
                         val model = if (userMessage.parts.any { it is AiContentPart.ImageBase64 }) {
                             config.effectiveVisionModel()
                         } else {
@@ -458,6 +474,7 @@ class QingJiRepository(
                 val fastFailure = e is AiError.Network || e is AiError.ModelUnavailable
                 val elapsedMs = System.currentTimeMillis() - attemptStartMs
                 if (attempt == 0 && fastFailure &&
+                    httpAttemptsUsed < MAX_RECOGNITION_HTTP_ATTEMPTS &&
                     AiTokenBudget.shouldRetryFastFailure(elapsedMs)
                 ) continue
                 return failure
@@ -546,7 +563,11 @@ class QingJiRepository(
                 }
                 is RecognitionAttempt.Failure -> {
                     val error = attempt.error
-                    modelGateway.reportFailure(endpoint.configId)
+                    // 参数兼容 400/422 等不推进冷却（降级成功本就走
+                    // reportSuccess）；只认网络/超时/限流/5xx/鉴权。
+                    if (error.countsTowardGatewayCooldown) {
+                        modelGateway.reportFailure(endpoint.configId)
+                    }
                     lastFailure = error
                     // V4：多图能力首次探测（UNKNOWN）返回可靠的结构化「不支持多图」错误时，
                     // 记录 UNSUPPORTED 并切换备用候选；普通 400/格式/体积/鉴权错误不在此列。
@@ -618,13 +639,15 @@ class QingJiRepository(
                 // 用户取消：立即终止，不切换候选
                 throw e
             } catch (e: AiError) {
-                modelGateway.reportFailure(endpoint.configId)
+                if (e.countsTowardGatewayCooldown) {
+                    modelGateway.reportFailure(endpoint.configId)
+                }
                 lastError = e
                 // V3：结构化类型判断；不切换时原样抛出保留错误类型
                 if (!isSwitchableFailure(e)) throw e
             } catch (e: Exception) {
-                modelGateway.reportFailure(endpoint.configId)
-                // 未预期异常不当作可切换，避免带着错误语义去试下一个模型
+                // 未预期异常不当作可切换、也不推进冷却，避免带着错误
+                // 语义去试下一个模型或误锁正常模型
                 throw AiError.Unknown(e.message?.take(120).orEmpty())
             }
         }
@@ -694,9 +717,21 @@ class QingJiRepository(
      */
     private suspend fun generateWithTruncationRetry(request: AiRequest): AiResponse {
         currentCoroutineContext().ensureActive()
-        val first = aiProvider.generate(request)
+        // 与识别同口径共享预算：降级重发已用掉 2 趟时不再截断重试。
+        var httpAttemptsUsed = 0
+        val budgeted = request.copy(
+            onHttpAttempt = {
+                httpAttemptsUsed++
+                request.onHttpAttempt?.invoke()
+            },
+            maxHttpAttempts = MAX_RECOGNITION_HTTP_ATTEMPTS
+        )
+        val first = aiProvider.generate(budgeted)
         recordGenerateUsage(request, first)
         if (first.finishReason != "length") return first
+        if (httpAttemptsUsed >= MAX_RECOGNITION_HTTP_ATTEMPTS) {
+            throw AiTokenBudget.truncationError()
+        }
         // 截断后准备重试前若已取消，不再发第二次请求
         currentCoroutineContext().ensureActive()
         val model = if (request.messages.any { message ->
@@ -708,8 +743,9 @@ class QingJiRepository(
             request.config.textModel
         }
         val retry = aiProvider.generate(
-            request.copy(
-                maxTokens = AiTokenBudget.truncationRetryMaxTokens(request.maxTokens, model)
+            budgeted.copy(
+                maxTokens = AiTokenBudget.truncationRetryMaxTokens(request.maxTokens, model),
+                maxHttpAttempts = MAX_RECOGNITION_HTTP_ATTEMPTS - httpAttemptsUsed
             )
         )
         recordGenerateUsage(request, retry)
@@ -2476,6 +2512,14 @@ class QingJiRepository(
      * 语音转写走用户配置的 AI 服务商（录音不落盘）。
      * 与识别共用配置闸门和单日上限；成功记一次 ai 调用。
      */
+    /**
+     * 当前激活配置的语音转写路线（无配置返回 null）。系统语音失败
+     * 准备回退云端前先查：NONE（如 MiniMax/Kimi）直接提示手打，
+     * 不录音、不发无效转写请求白等。
+     */
+    suspend fun speechRoute(): com.qingji.app.data.local.entity.SpeechRoute? =
+        getAiConfig()?.capabilities()?.speechRoute
+
     suspend fun transcribeSpeech(wav: ByteArray): String {
         val config = ensureAiAvailable(AppClock.today())
         val key = getActiveApiKey()
@@ -2619,6 +2663,10 @@ class QingJiRepository(
     }
 
     private suspend fun correctWithLocalFood(result: AiRecognitionResult, requestId: String = ""): AiRecognitionResult {
+        // 顺序锁定（勿调换）：① AiRecognitionSanitizer 先做调味料并入
+        // 主菜与密度合理性修正 → ② 食物库匹配覆盖 → ③ v1.3.10 宏量
+        // 全 0 回填 → ④ NutritionSanity 最终护栏。调换会重复补全或
+        // 让库覆盖绕过密度修正。
         val sanitized = com.qingji.app.data.remote.ai.AiRecognitionSanitizer.sanitize(result)
         val corrections = try {
             SettingsStore.observe(context).first().aiNameCorrections

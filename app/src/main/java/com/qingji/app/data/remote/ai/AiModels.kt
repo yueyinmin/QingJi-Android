@@ -104,7 +104,13 @@ data class AiRequest(
      * 真实 HTTP 请求发出前回调（每次尝试都调，含重试/降级重发）。
      * 日限的真实 HTTP 计数靠它，与逻辑调用计数分开；不设则不计。
      */
-    val onHttpAttempt: (suspend () -> Unit)? = null
+    val onHttpAttempt: (suspend () -> Unit)? = null,
+    /**
+     * 本次 generate/stream 允许的真实 HTTP 尝试上限（含字段降级重发）。
+     * 识别链路与截断/快失败重试共享总预算时由调用方传剩余次数，
+     * 避免降级+截断叠加连发 3–4 趟；null = 不限（聊天等旧口径）。
+     */
+    val maxHttpAttempts: Int? = null
 )
 
 /** Token 统计。供应商不返回时字段保持 null，不伪造 0。 */

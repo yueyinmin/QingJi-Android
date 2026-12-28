@@ -199,7 +199,14 @@ fun VoiceRecordScreen(
     androidx.compose.runtime.LaunchedEffect(aiFallbackPending) {
         if (aiFallbackPending) {
             aiFallbackPending = false
-            startAiTranscribe(autoFallback = true)
+            // 服务商无转写接口（NONE）不录音白等，直接提示手打
+            val route = QingJiRepository(context).speechRoute()
+            if (AiTranscribeFallbackRules.shouldAutoTranscribe(
+                    systemAvailable = false, allServicesFailed = true,
+                    speechRoute = route
+                )
+            ) startAiTranscribe(autoFallback = true)
+            else errorText = sNow("当前 AI 服务商没有语音转写接口，请直接手打，或换一个服务商。")
         }
     }
 
@@ -215,8 +222,16 @@ fun VoiceRecordScreen(
         }
         if (voiceEngine == "cloud") {
             // 用户在设置里选了云端转写（同 AI 管家），直接录音转写，
-            // 不再先试系统语音失败一轮。
-            startAiTranscribe()
+            // 不再先试系统语音失败一轮。服务商无转写接口时不录音白等。
+            scope.launch {
+                val route = QingJiRepository(context).speechRoute()
+                if (route == null ||
+                    route == com.qingji.app.data.local.entity.SpeechRoute.NONE
+                ) {
+                    errorText =
+                        sNow("当前 AI 服务商没有语音转写接口，请直接手打，或换一个服务商。")
+                } else startAiTranscribe()
+            }
             return
         }
         if (AiTranscribeFallbackRules.shouldAutoTranscribe(

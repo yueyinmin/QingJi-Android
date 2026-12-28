@@ -286,8 +286,13 @@ data class U2Diag(
 object U2DiagMarker {
     const val DIAG_FILE_NAME = "u2netp_diag.txt"
     const val BREAKER_FILE_NAME = "u2netp_isolated_crash.marker"
-    /** 超时熔断时长；Native 崩溃（未 RUN_DONE）判不兼容、升级/删模型才重置。 */
-    const val TIMEOUT_BREAKER_MS = 60L * 60 * 1000
+    /**
+     * 旧版超时熔断记录的冷却时长：单次推理超时不再写持久熔断
+     * （见 U2NetpSegmenter 内存短退避），存量 timeout 记录也只
+     * 冷却 30 秒就放行，不再把离线引擎锁死 1 小时。Native 崩溃
+     * （未 RUN_DONE）判不兼容、升级/删模型才重置，不受此影响。
+     */
+    const val TIMEOUT_BREAKER_MS = 30_000L
 
     fun format(diag: U2Diag): String = buildString {
         appendLine("stage=${diag.stage?.name ?: ""}")
@@ -361,7 +366,7 @@ object U2DiagMarker {
     /**
      * 当前 versionCode+modelSha 下 U2 是否可用：熔断记录对不上当前
      * 版本/模型（已升级/换模型）视为重置；crash 且未 RUN_DONE =
-     * 不兼容停用（直到升级）；timeout 只熔断 1 小时。
+     * 不兼容停用（直到升级）；timeout 只短冷却 30 秒（存量记录）。
      */
     fun availability(
         breaker: Breaker?,

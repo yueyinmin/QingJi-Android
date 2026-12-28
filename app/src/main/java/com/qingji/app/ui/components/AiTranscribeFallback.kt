@@ -29,6 +29,20 @@ object AiTranscribeFallbackRules {
     fun shouldAutoTranscribe(systemAvailable: Boolean, allServicesFailed: Boolean): Boolean =
         !systemAvailable || allServicesFailed
 
+    /**
+     * 带服务商转写路线的判定：当前服务商无转写接口
+     * （SpeechRoute.NONE，如 MiniMax/Kimi）时绝不回退云端——
+     * 录了也转不了，直接提示手打/换服务商，不白等。路线未知
+     * （没配置）同样不回退，配置问题在转写入口另有提示。
+     */
+    fun shouldAutoTranscribe(
+        systemAvailable: Boolean,
+        allServicesFailed: Boolean,
+        speechRoute: com.qingji.app.data.local.entity.SpeechRoute?
+    ): Boolean = speechRoute != null &&
+        speechRoute != com.qingji.app.data.local.entity.SpeechRoute.NONE &&
+        shouldAutoTranscribe(systemAvailable, allServicesFailed)
+
     /** 提示行只在用户没选过「以后不再提示」时出现。 */
     fun shouldShowHint(hintDismissedForever: Boolean): Boolean = !hintDismissedForever
 }

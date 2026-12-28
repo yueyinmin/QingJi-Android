@@ -1,5 +1,7 @@
 package com.qingji.app.ai.model
 
+import com.qingji.app.data.remote.ai.AiError
+import com.qingji.app.data.remote.ai.countsTowardGatewayCooldown
 import com.qingji.app.domain.AiDailyLimit
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -25,5 +27,18 @@ class ModelGatewaySharedCooldownTest {
         recognition.reportFailure(42)
         assertTrue(recognition.isCoolingDown(42))
         assertTrue(chat.isCoolingDown(42))
+    }
+
+    @Test
+    fun onlyRealFailuresCountTowardCooldown() {
+        // 参数兼容 400/422（Configuration）不推进冷却，降级成功更不计
+        assertFalse(AiError.Configuration("unknown field").countsTowardGatewayCooldown)
+        assertFalse(AiError.InvalidResponse("bad json").countsTowardGatewayCooldown)
+        assertFalse(AiError.Cancelled().countsTowardGatewayCooldown)
+        assertTrue(AiError.Network().countsTowardGatewayCooldown)
+        assertTrue(AiError.Timeout().countsTowardGatewayCooldown)
+        assertTrue(AiError.RateLimited().countsTowardGatewayCooldown)
+        assertTrue(AiError.ModelUnavailable().countsTowardGatewayCooldown)
+        assertTrue(AiError.InvalidApiKey().countsTowardGatewayCooldown)
     }
 }
