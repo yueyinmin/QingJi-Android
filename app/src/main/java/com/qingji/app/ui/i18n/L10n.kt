@@ -24,6 +24,14 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.7 饮食日历 ----------
+    "拍立得" to "Polaroid",
+    "贴纸" to "Sticker",
+    "饮食日历显示模式" to "Food calendar display mode",
+    "切换到拍立得模式" to "Switch to polaroid mode",
+    "切换到贴纸模式" to "Switch to sticker mode",
+    "关闭拍立得预览" to "Close polaroid preview",
+    "点图片看今日小票" to "Tap the photo to view today's receipt",
+    "餐食拍立得预览" to "Meal polaroid preview",
     // ---------- U2Netp 离线抠图模型状态 ----------
     "离线抠图模型" to "Offline cutout model",
     "已下载可用。ML Kit 就绪时优先用它，否则用离线神经引擎抠图（不依赖谷歌服务）" to "Downloaded and available. ML Kit is used first when ready; otherwise the offline neural engine cuts out stickers (no Google services needed)",

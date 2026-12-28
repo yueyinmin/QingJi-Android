@@ -1245,6 +1245,9 @@ fun QingJiAppRoot(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
                                 navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "calendar"))
+                            },
+                            onOpenReceipt = { date ->
+                                navController.navigate(QingJiRoutes.foodReceipt(date))
                             }
                         )
                       }

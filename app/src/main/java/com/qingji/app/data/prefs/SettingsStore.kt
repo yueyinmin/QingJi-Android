@@ -258,6 +258,17 @@ object SettingsKeys {
     /** 悬浮列锚点横向百分比 0..100；-1=从未拖过，用默认右下位置。 */
     val FLOATING_QUICK_X_PERCENT = intPreferencesKey("floating_quick_x_percent")
     val WEEKLY_AUTO_BACKUP = booleanPreferencesKey("weekly_auto_backup")
+    /** 饮食日历显示模式 polaroid/sticker；本机偏好，不进 Room、不进备份。 */
+    val FOOD_CALENDAR_DISPLAY_MODE = stringPreferencesKey("food_calendar_display_mode")
+}
+
+/** 饮食日历格子渲染形态：默认拍立得照片墙，可切回贴纸。 */
+enum class FoodCalendarDisplayMode(val key: String) {
+    POLAROID("polaroid"), STICKER("sticker");
+    companion object {
+        fun fromKey(key: String?): FoodCalendarDisplayMode =
+            entries.firstOrNull { it.key == key } ?: POLAROID
+    }
 }
 
 /** 一次性读出的完整设置快照，给界面和 ViewModel 用。 */
@@ -420,7 +431,9 @@ data class QingJiSettings(
     val floatingQuickExpanded: Boolean = true,
     /** -1 表示从未保存过悬浮位置（默认右下）；>=0 时按百分比恢复锚点。 */
     val floatingQuickXPercent: Int = -1,
-    val weeklyAutoBackup: Boolean = true
+    val weeklyAutoBackup: Boolean = true,
+    /** 饮食日历模式，默认拍立得；非法存值读取时回落拍立得。 */
+    val foodCalendarDisplayMode: FoodCalendarDisplayMode = FoodCalendarDisplayMode.POLAROID
 ) {
     /**
      * 悬浮快捷列实际显示的 id 集合；没选过默认三颗，未知 id 直接忽略。
@@ -604,7 +617,9 @@ object SettingsStore {
                     floatingQuickExpanded = p[SettingsKeys.FLOATING_QUICK_EXPANDED] ?: true,
                     floatingQuickXPercent = (p[SettingsKeys.FLOATING_QUICK_X_PERCENT] ?: -1)
                         .coerceIn(-1, 100),
-                    weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true
+                    weeklyAutoBackup = p[SettingsKeys.WEEKLY_AUTO_BACKUP] ?: true,
+                    foodCalendarDisplayMode = FoodCalendarDisplayMode.fromKey(
+                        p[SettingsKeys.FOOD_CALENDAR_DISPLAY_MODE])
                 )
             }
 
