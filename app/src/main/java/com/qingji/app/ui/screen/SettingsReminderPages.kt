@@ -677,7 +677,7 @@ private fun ReminderTimeSection(
                     u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
                         .AVAILABLE && downloaded ->
                         s("已下载可用。ML Kit 就绪时优先用它，否则用离线神经引擎抠图（不依赖谷歌服务）")
-                    else -> s("下载后贴纸可真离线抠图，不依赖谷歌服务")
+                    else -> s("下载后贴纸可本地 LiteRT 离线抠图，无需谷歌服务")
                 },
                 fontSize = 14.sp, color = TextPrimary
             )
@@ -754,7 +754,7 @@ private fun ReminderTimeSection(
                 onDismiss = { confirmDownload = false }
             ) {
                 Text(
-                    text = s("将下载约 4.6MB 的 U2Netp 模型到本机，之后贴纸抠图不依赖谷歌服务、不联网。"),
+                    text = s("将下载约 2.4MB 的 U2Netp 模型到本机，之后贴纸抠图走本地 LiteRT、无需谷歌服务、不联网。"),
                     fontSize = 13.sp, color = TextSecondary
                 )
             }

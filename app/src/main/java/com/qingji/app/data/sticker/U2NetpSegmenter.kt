@@ -19,9 +19,6 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import com.qingji.app.util.AppErrorLog
 import java.io.File
 import java.io.FileOutputStream
@@ -29,7 +26,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -45,30 +41,44 @@ import kotlinx.coroutines.withContext
  * 为什么需要它：ML Kit 主体分割只有 unbundled 版，模型必须经 GMS 下载，
  * 无 GMS / 国内下不下来的手机只能走洪泛离线抠图（白盘白食物易判不出）
  * 或拍立得兜底。U2Netp 是 Apache-2.0 的轻量显著性分割模型（4.6MB），
- * 经 ONNX Runtime 在本地推理，不依赖 GMS、不联网、不耗 AI 额度。
+ * W11（2026-12-28 mulin 定先不动 GMS）：推理后端由 ONNX Runtime 换成
+ * 纯本地 LiteRT 1.4.1（非 play-services 版），ML Kit 主路原样保留；
+ * 本引擎只接离线降级位，不依赖 GMS、不联网、不耗 AI 额度。旧 ORT
+ * 在 realme/Android 36 首次推理 Native SIGABRT 且原生库约 19.3MB，
+ * LiteRT arm64 库约 4.3MB 且已核 16KB 页对齐（p_align=0x4000）。
  *
  * 模型不进 APK（主包保持轻量）：用户在设置 → 主题与外观 → 离线抠图模型
  * 里确认后按需下载到 filesDir/models，SHA-256 校验通过才启用，
- * 设置里可删除释放空间。下载源依次试国内镜像、Hugging Face、rembg
- * 官方 GitHub Release，任一源哈希对上即停；全失败明说并记可导出日志。
+ * 设置里可删除释放空间。下载源依次试国内镜像、Hugging Face，
+ * 任一源哈希对上即停；全失败明说并记可导出日志。
  *
- * 推理口径与 rembg / U2Net 官方一致：缩到 320×320，按全图最大像素值
- * 归一后用 ImageNet mean/std 标准化，输出 d1 做 min-max 拉伸成 alpha。
+ * 推理口径与 rembg / U2Net 官方一致：letterbox 缩进 320×320，按全图
+ * 最大像素值归一后用 ImageNet mean/std 标准化，输出 d0 概率做固定
+ * 阈值软截断成 alpha（不做 min-max 拉伸）。
  */
 object U2NetpModel {
 
-    const val MODEL_FILE_NAME = "u2netp.onnx"
-    const val MODEL_SIZE_BYTES = 4_574_861L
+    const val MODEL_FILE_NAME = "u2netp_d0_320_fp16.tflite"
+    const val MODEL_SIZE_BYTES = 2_378_688L
 
-    /** rembg 官方 u2netp.onnx 的 SHA-256（多源核对一致）。 */
+    /** 旧 ONNX 模型文件名：换引擎后顺手清掉，不留孤儿占空间。 */
+    const val LEGACY_MODEL_FILE_NAME = "u2netp.onnx"
+
+    /**
+     * U2Netp d0 FP16 `.tflite` 的 SHA-256。来源：rembg 发布的 plain
+     * u2netp 权重（Apache-2.0）经 Clearstate 剪枝 d0 并转 TFLite，
+     * 托管于 Hugging Face thetechgeekko/latent-android-models；
+     * 2026-12-28 本地下载实测大小/哈希与模型卡一致，LiteRT 宿主
+     * 推理实测输入 NHWC [1,320,320,3]、输出 [1,320,320,1] 已过
+     * sigmoid，合成图中心/角落掩码正确。内容靠哈希把关，源只影响速度。
+     */
     const val MODEL_SHA256 =
-        "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+        "357bd5214d6725efd88dc1578de5308f8a80c6df63ac3f35c2021e955f4a4bc5"
 
-    /** 下载源：国内镜像优先，官方源兜底；内容靠哈希把关，源只影响速度。 */
+    /** 下载源：国内镜像优先，Hugging Face 兜底。 */
     val DOWNLOAD_URLS = listOf(
-        "https://hf-mirror.com/nfa04/u2netp-onnx/resolve/main/u2netp.onnx",
-        "https://huggingface.co/nfa04/u2netp-onnx/resolve/main/u2netp.onnx",
-        "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
+        "https://hf-mirror.com/thetechgeekko/latent-android-models/resolve/main/u2netp_d0_320_fp16.tflite",
+        "https://huggingface.co/thetechgeekko/latent-android-models/resolve/main/u2netp_d0_320_fp16.tflite"
     )
 
     fun modelFile(context: Context): File =
@@ -183,6 +193,9 @@ object U2NetpModel {
         runCatching { File(modelFile(context).parentFile, "u2netp_inferring.marker").delete() }
         runCatching { File(modelFile(context).parentFile, U2DiagMarker.BREAKER_FILE_NAME).delete() }
         runCatching { File(context.filesDir, U2DiagMarker.DIAG_FILE_NAME).delete() }
+        runCatching {
+            File(modelFile(context).parentFile, LEGACY_MODEL_FILE_NAME).delete()
+        }
         val file = modelFile(context)
         val deleted = !file.exists() || file.delete()
         if (deleted) {
@@ -203,7 +216,7 @@ object U2NetpModel {
  *
  * 因此推理整体隔离到独立进程 `:u2netp`（[U2NetpService]）：主进程只做
  * 纯 Kotlin 预处理、把 320×320 输入写临时文件，经 Messenger 交给子进程；
- * 子进程跑 ONNX Runtime 并把 alpha 写回文件。Native 再崩也只死子进程，
+ * 子进程跑 LiteRT 并把 alpha 写回文件。Native 再崩也只死子进程，
  * 主进程收到 Binder 断开后记可导出日志、熔断 1 小时并转下一级降级
  * （ML Kit → 洪泛离线 → 拍立得），识别与记录保存不受影响。
  * 子进程会话同时改保守配置（单线程/顺序执行/基础优化/关内存模式与
@@ -387,7 +400,7 @@ object U2NetpSegmenter {
                 "主进程已隔离保护；诊断标记 stage=${diag?.stage} " +
                 "versionCode=${diag?.versionCode} modelSha=${diag?.modelSha} " +
                 "soc=${diag?.soc} fingerprint=${diag?.fingerprint} " +
-                "ortVersion=${diag?.ortVersion} pid=${diag?.pid}",
+                "runtimeVersion=${diag?.runtimeVersion} pid=${diag?.pid}",
             null
         )
         runCatching {
@@ -597,12 +610,12 @@ object U2NetpSegmenter {
 
 /**
  * U2Netp 推理子进程服务（Manifest `android:process=":u2netp"`）。
- * 只做一件事：读主进程写好的输入文件，跑 ONNX Runtime，把 alpha
+ * 只做一件事：读主进程写好的输入文件，跑 LiteRT，把 alpha
  * 写回输出文件并回话。Native 崩溃只带走这个进程。
  *
  * 诊断：每阶段往 filesDir/u2netp_diag.txt 写标记
  * （LOAD_LIB→GET_ENV→CREATE_SESSION→RUN_START→RUN_DONE，附
- * versionCode/modelSha/SoC/fingerprint/ortVersion/pid），主进程
+ * versionCode/modelSha/SoC/fingerprint/runtimeVersion/pid），主进程
  * Binder 断开时读入可导出日志，崩在哪一步不用猜。
  *
  * 会话生命周期：sessionLock 串行化建/跑/关；推理运行中 onDestroy
@@ -703,7 +716,7 @@ class U2NetpService : Service() {
         stage: U2Stage,
         versionCode: Long,
         modelSha: String,
-        ortVersion: String
+        runtimeVersion: String
     ) {
         if (diagPath.isNullOrBlank()) return
         runCatching {
@@ -721,7 +734,7 @@ class U2NetpService : Service() {
                             Build.HARDWARE ?: ""
                         },
                         fingerprint = Build.FINGERPRINT ?: "",
-                        ortVersion = ortVersion,
+                        runtimeVersion = runtimeVersion,
                         pid = Process.myPid(),
                         atMs = System.currentTimeMillis()
                     )
@@ -745,52 +758,45 @@ class U2NetpService : Service() {
             val input = FloatArray(size * size * 3)
             ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder()).asFloatBuffer().get(input)
 
-            writeDiag(diagPath, U2Stage.LOAD_LIB, versionCode, modelSha, ortVersion)
-            val env = OrtEnvironment.getEnvironment()
-            if (ortVersion.isEmpty()) {
-                ortVersion = runCatching {
-                    env.javaClass.getMethod("getVersion").invoke(env) as? String
-                }.getOrNull() ?: "unknown"
-            }
-            writeDiag(diagPath, U2Stage.GET_ENV, versionCode, modelSha, ortVersion)
-            val activeSession = session?.takeIf { sessionModelPath == modelPath }
+            // W11 LiteRT 后端：阶段标记与旧 ORT 版同名（LOAD_LIB→GET_ENV→
+            // CREATE_SESSION→RUN_START→RUN_DONE），熔断/日志口径不变；
+            // runtimeVersion 写 litert:1.4.1，旧 ortVersion 标记仍可解析。
+            writeDiag(
+                diagPath, U2Stage.LOAD_LIB, versionCode, modelSha,
+                LiteRtCutoutEngine.RUNTIME_VERSION
+            )
+            writeDiag(
+                diagPath, U2Stage.GET_ENV, versionCode, modelSha,
+                LiteRtCutoutEngine.RUNTIME_VERSION
+            )
+            val activeEngine = engine?.takeIf { engineModelPath == modelPath }
                 ?: run {
                     closeSessionLocked()
                     writeDiag(
-                        diagPath, U2Stage.CREATE_SESSION, versionCode, modelSha, ortVersion
+                        diagPath, U2Stage.CREATE_SESSION, versionCode, modelSha,
+                        LiteRtCutoutEngine.RUNTIME_VERSION
                     )
-                    // 保守会话配置：实机 Native SIGABRT 后先降并发与优化强度，
-                    // 抠图是后台逐张生成，慢一点可接受，崩进程不可接受。
-                    val options = OrtSession.SessionOptions().apply {
-                        setIntraOpNumThreads(1)
-                        setInterOpNumThreads(1)
-                        setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
-                        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
-                        setMemoryPatternOptimization(false)
-                        setCPUArenaAllocator(false)
-                    }
-                    env.createSession(modelPath, options).also {
-                        session = it
-                        sessionModelPath = modelPath
+                    // 保守配置在 LiteRtCutoutEngine 内：CPU 2 线程、不开 GPU。
+                    LiteRtCutoutEngine(File(modelPath)).also {
+                        require(it.inputSize == size) {
+                            "模型输入边长 ${it.inputSize} 与预处理 $size 不一致"
+                        }
+                        engine = it
+                        engineModelPath = modelPath
                     }
                 }
-            val inputName = activeSession.inputNames.first()
-            writeDiag(diagPath, U2Stage.RUN_START, versionCode, modelSha, ortVersion)
-            val alpha = OnnxTensor.createTensor(
-                env, FloatBuffer.wrap(input),
-                longArrayOf(1, 3, size.toLong(), size.toLong())
-            ).use { tensor ->
-                activeSession.run(mapOf(inputName to tensor)).use { output ->
-                    val tensorOut = output[0] as? OnnxTensor
-                        ?: throw IllegalStateException("模型输出不是张量")
-                    val buffer = tensorOut.floatBuffer
-                    val raw = FloatArray(size * size)
-                    require(buffer.remaining() >= raw.size) { "模型输出不完整" }
-                    buffer.get(raw)
-                    U2NetpSegmenter.alphaFromOutput(raw)
-                }
-            }
-            writeDiag(diagPath, U2Stage.RUN_DONE, versionCode, modelSha, ortVersion)
+            writeDiag(
+                diagPath, U2Stage.RUN_START, versionCode, modelSha,
+                activeEngine.runtimeVersion
+            )
+            // 预处理产出 NCHW，引擎按模型张量排布自动转置（本模型 NHWC）。
+            val raw = activeEngine.inferMask(input, isNchw = true)
+            require(raw.size >= size * size) { "模型输出不完整" }
+            val alpha = U2NetpSegmenter.alphaFromOutput(raw)
+            writeDiag(
+                diagPath, U2Stage.RUN_DONE, versionCode, modelSha,
+                activeEngine.runtimeVersion
+            )
             alpha
         } finally {
             running = false
@@ -800,17 +806,16 @@ class U2NetpService : Service() {
     companion object {
         private const val IDLE_STOP_MS = 60_000L
         private val sessionLock = Any()
-        private var session: OrtSession? = null
-        private var sessionModelPath: String? = null
+        private var engine: LocalCutoutEngine? = null
+        private var engineModelPath: String? = null
         private var running = false
         private var closePending = false
-        private var ortVersion = ""
 
         /** 调用方须持有 sessionLock 且确认不在运行中（或就在运行线程内）。 */
         private fun closeSessionLocked() {
-            runCatching { session?.close() }
-            session = null
-            sessionModelPath = null
+            runCatching { engine?.close() }
+            engine = null
+            engineModelPath = null
         }
     }
 }

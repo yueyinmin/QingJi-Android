@@ -160,9 +160,11 @@ android {
         // 包精简（2026-12-26 审计）：界面只有中英文，库里几十种语言的
         // 字符串资源不进包；系统语言非中英时回退英文/默认，不影响功能。
         resConfigs("zh", "en")
-        // APK 瘦身（2026-12-27 QJ-APK-SLIM-ARM64-V1）：只打 arm64-v8a。
-        // ONNX Runtime 的 armeabi-v7a 原生库压缩后约 6.4MB，32 位老机
-        // 已极少且装不了本包；GMS/ML Kit 依赖保留不动，保稳定。
+        // APK 瘦身（2026-12-27 QJ-APK-SLIM-ARM64-V1）：只打 arm64-v8a，
+        // 32 位老机已极少且装不了本包；GMS/ML Kit 依赖保留不动，保稳定。
+        // W11（2026-12-28）：离线抠图推理换纯本地 LiteRT 1.4.1，
+        // arm64 原生库约 4.3MB（旧 ONNX Runtime 约 19.3MB），且已核
+        // ELF LOAD 段 p_align=0x4000，满足 Android 15/16 16KB 页对齐。
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -225,6 +227,12 @@ android {
         unitTests {
             isIncludeAndroidResources = true
         }
+    }
+
+    // .tflite 模型不压缩（日后若打进 assets 可 mmap 零拷贝加载；
+    // 当前模型仍按需下载到私有目录，此项只是预留口径）。
+    androidResources {
+        noCompress += listOf("tflite")
     }
 
     packaging {
@@ -310,7 +318,10 @@ dependencies {
     implementation(libs.play.services.base)
     // 重力贴纸堆物理引擎 dyn4j（纯 Java BSD-3 无依赖），不手搓碰撞
     implementation(libs.dyn4j)
-    implementation(libs.onnxruntime.android) // U2Netp 离线抠图推理；模型按需下载不进包
+    // W11：纯本地 LiteRT（严禁 play-services-litert，那个依赖 GMS）；
+    // litert-api 显式声明，避免运行时 InterpreterFactoryImpl 找不到类。
+    implementation(libs.litert)
+    implementation(libs.litert.api)
 
     // 桌面小组件（M8）：Jetpack Glance，Compose 风格写 RemoteViews
     implementation(libs.androidx.glance.appwidget)

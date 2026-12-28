@@ -54,10 +54,36 @@ class U2NetpSegmenterTest {
     }
 
     @Test
-    fun `模型常量与官方文件一致`() {
-        assertEquals(4_574_861L, U2NetpModel.MODEL_SIZE_BYTES)
-        assertEquals(64, U2NetpModel.MODEL_SHA256.length)
+    fun `模型常量与LiteRT文件一致`() {
+        // W11：U2Netp d0 FP16 .tflite，2026-12-28 下载实测大小/哈希
+        assertEquals("u2netp_d0_320_fp16.tflite", U2NetpModel.MODEL_FILE_NAME)
+        assertEquals(2_378_688L, U2NetpModel.MODEL_SIZE_BYTES)
+        assertEquals(
+            "357bd5214d6725efd88dc1578de5308f8a80c6df63ac3f35c2021e955f4a4bc5",
+            U2NetpModel.MODEL_SHA256
+        )
         assertTrue(U2NetpModel.DOWNLOAD_URLS.size >= 2)
+        assertTrue(U2NetpModel.DOWNLOAD_URLS.all { it.endsWith(".tflite") })
+        assertEquals("litert:1.4.1", LiteRtCutoutEngine.RUNTIME_VERSION)
+    }
+
+    @Test
+    fun `CHW转HWC逐像素对齐`() {
+        // plane=2：R=[1,2] G=[3,4] B=[5,6] → 像素0=(1,3,5) 像素1=(2,4,6)
+        val hwc = CutoutTensorOps.chwToHwc(floatArrayOf(1f, 2f, 3f, 4f, 5f, 6f), plane = 2)
+        assertTrue(hwc.contentEquals(floatArrayOf(1f, 3f, 5f, 2f, 4f, 6f)))
+        val back = CutoutTensorOps.hwcToChw(hwc, plane = 2)
+        assertTrue(back.contentEquals(floatArrayOf(1f, 2f, 3f, 4f, 5f, 6f)))
+    }
+
+    @Test
+    fun `logits输出自动sigmoid概率不重复压`() {
+        val logits = CutoutTensorOps.sigmoidIfLogits(floatArrayOf(-20f, 0f, 20f))
+        assertEquals(0f, logits[0], 0.001f)
+        assertEquals(0.5f, logits[1], 0.001f)
+        assertEquals(1f, logits[2], 0.001f)
+        val probs = floatArrayOf(0.1f, 0.9f)
+        assertTrue(CutoutTensorOps.sigmoidIfLogits(probs).contentEquals(probs))
     }
 
     @Test

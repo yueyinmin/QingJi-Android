@@ -178,11 +178,17 @@ class StickerStateTest {
     fun `诊断标记格式化解析往返`() {
         val diag = U2Diag(
             stage = U2Stage.CREATE_SESSION, versionCode = 158, modelSha = "abc",
-            soc = "SM8650", fingerprint = "fp/1", ortVersion = "1.23.2", pid = 42, atMs = now
+            soc = "SM8650", fingerprint = "fp/1", runtimeVersion = "litert:1.4.1", pid = 42, atMs = now
         )
         assertEquals(diag, U2DiagMarker.parse(U2DiagMarker.format(diag)))
         assertNull(U2DiagMarker.parse(null))
         assertNull(U2DiagMarker.parse(""))
+        // W11 前旧标记写 ortVersion=，换引擎后仍能解析进日志
+        val legacy = U2DiagMarker.parse(
+            "stage=RUN_START\nversionCode=158\nmodelSha=old\nortVersion=1.23.2\npid=7\natMs=$now"
+        )
+        assertEquals("1.23.2", legacy?.runtimeVersion)
+        assertEquals(U2Stage.RUN_START, legacy?.stage)
     }
 
     @Test

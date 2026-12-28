@@ -154,12 +154,16 @@ seated-row, squat, standing-quad-stretch, tricep-pushdown
   页同步列出。子集化为 Modified Version，字体部分仍以 OFL 1.1 分发，
   与轻记 GPL-3.0 并存。
 
-## 六、离线抠图（U2Netp + ONNX Runtime）
+## 六、离线抠图（U2Netp + LiteRT）
 
-- **ONNX Runtime**（Microsoft，https://github.com/microsoft/onnxruntime）：
-  MIT License。轻记以官方 Android AAR 形式打包推理运行时（只留
-  arm64-v8a），用于本地运行 U2Netp 抠图模型。
+- **LiteRT**（Google，https://github.com/google-ai-edge/LiteRT）：
+  Apache License 2.0。轻记以官方独立 AAR
+  `com.google.ai.edge.litert:litert:1.4.1`（及 `litert-api`）形式
+  打包推理运行时（只留 arm64-v8a），不依赖 Google Play 服务，
+  用于本地运行 U2Netp 抠图模型。
 - **U2Netp 模型**（U²-Net，https://github.com/xuebinqin/U-2-Net）：
-  Apache License 2.0。模型文件（约 4.6MB）不打包进 APK，用户在
-  设置中确认后按需下载到本机私有目录，SHA-256 校验通过才启用，
-  可随时删除。下载源为 rembg 官方发布文件及其镜像，内容以哈希为准。
+  Apache License 2.0。模型为 rembg 发布的 plain u2netp 权重经
+  Clearstate 剪枝 d0 并转换为 FP16 `.tflite`（约 2.4MB，
+  https://huggingface.co/thetechgeekko/latent-android-models ），
+  不打包进 APK，用户在设置中确认后按需下载到本机私有目录，
+  SHA-256 校验通过才启用，可随时删除。内容以哈希为准。

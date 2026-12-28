@@ -242,7 +242,7 @@ object StickerKindCodec {
 
 // ---------------------------------------------------------------- 降级顺序
 
-/** 贴纸降级链一步。顺序：ML 已就绪 → U2 → ML 下载 → 离线洪泛 → 拍立得。 */
+/** 贴纸降级链一步。顺序：ML 已就绪 → 本地 LiteRT（U2NETP）→ ML 下载 → 离线洪泛 → 拍立得。GMS/ML Kit 口径不动，无 GMS 时 ML 两步自然跳过直走本地引擎。 */
 enum class StickerStep { ML_READY, U2NETP, ML_INSTALL, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
 object StickerFallbackOrder {
@@ -266,7 +266,8 @@ data class U2Diag(
     val modelSha: String = "",
     val soc: String = "",
     val fingerprint: String = "",
-    val ortVersion: String = "",
+    /** 推理运行时标识（W11 起 litert:1.4.1；旧标记 ortVersion 兼容解析）。 */
+    val runtimeVersion: String = "",
     val pid: Int = 0,
     val atMs: Long = 0L
 )
@@ -283,7 +284,7 @@ object U2DiagMarker {
         appendLine("modelSha=${diag.modelSha}")
         appendLine("soc=${diag.soc}")
         appendLine("fingerprint=${diag.fingerprint}")
-        appendLine("ortVersion=${diag.ortVersion}")
+        appendLine("runtimeVersion=${diag.runtimeVersion}")
         appendLine("pid=${diag.pid}")
         appendLine("atMs=${diag.atMs}")
     }
@@ -303,7 +304,7 @@ object U2DiagMarker {
             modelSha = map["modelSha"] ?: "",
             soc = map["soc"] ?: "",
             fingerprint = map["fingerprint"] ?: "",
-            ortVersion = map["ortVersion"] ?: "",
+            runtimeVersion = map["runtimeVersion"] ?: map["ortVersion"] ?: "",
             pid = map["pid"]?.toIntOrNull() ?: 0,
             atMs = map["atMs"]?.toLongOrNull() ?: 0L
         )

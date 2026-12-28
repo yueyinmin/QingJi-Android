@@ -359,7 +359,7 @@
                 android:value="fasting timer" />
         </service>
 
-        <!-- U2Netp 离线抠图推理隔离进程：ONNX Runtime Native 崩溃只带走
+        <!-- U2Netp 离线抠图推理隔离进程：LiteRT Native 崩溃只带走
              子进程，主进程收到 Binder 断开后降级 ML Kit/离线/拍立得，
              不再整 App 闪退（2026-12-27 realme 实机 SIGABRT）。 -->
         <service

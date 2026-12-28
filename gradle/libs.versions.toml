@@ -25,7 +25,7 @@ mockWebServer = "4.12.0"               # AI Provider 契约测试用的本地假
 zxing = "3.5.3"                        # 扫条码：纯 Java 解码，约 0.5MB（ML Kit 会让 APK 涨到 40MB，已弃用）
 glance = "1.1.1"
 mlkitSubjectSegmentation = "16.0.0-beta1"
-onnxruntime = "1.23.2"  # U2Netp 真离线抠图推理（模型按需下载不进包；运行时只留 arm64-v8a，见 app/build.gradle.kts abiFilters）
+litert = "1.4.1"  # W11 纯本地 LiteRT 离线抠图（非 play-services 版、不依赖 GMS；arm64 .so 已核 16KB 页对齐 p_align=0x4000；模型按需下载不进包）
 playServicesBase = "18.4.0"  # ModuleInstallClient 显式请求下载 ML Kit 模型（非 Play 渠道不自动下）  # 饮食贴纸抠图：unbundled，模型经 GMS 动态下载，APK 约 +200KB；无 GMS 降级方图
 # Baseline Profile（v1.5.6 D批性能P1）：插件与 Macrobenchmark 同版本线 1.3.3，
 # 与 AGP 8.9.1 / Gradle 8.11.1 / Kotlin 2.0.21 同期兼容（官方要求 AGP>=8.0）。
@@ -78,7 +78,8 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 play-services-mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
 play-services-base = { group = "com.google.android.gms", name = "play-services-base", version.ref = "playServicesBase" }
 dyn4j = { group = "org.dyn4j", name = "dyn4j", version = "5.0.2" }
-onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
+litert-api = { group = "com.google.ai.edge.litert", name = "litert-api", version.ref = "litert" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 # Baseline Profile：app 内安装器（非 Play 渠道靠它在首次启动把 profile 交给 ART）

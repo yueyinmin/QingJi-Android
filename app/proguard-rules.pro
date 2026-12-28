@@ -45,3 +45,7 @@
     public static int d(...);
     public static int i(...);
 }
+
+# W11 LiteRT 纯本地推理：Interpreter 经反射建工厂，R8 不能改名
+-keep class org.tensorflow.lite.** { *; }
+-keep class com.google.ai.edge.litert.** { *; }
