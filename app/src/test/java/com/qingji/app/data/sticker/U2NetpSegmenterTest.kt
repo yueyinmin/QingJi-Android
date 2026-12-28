@@ -28,6 +28,25 @@ class U2NetpSegmenterTest {
     }
 
     @Test
+    fun `预处理直出NHWC与NCHW逐像素等价`() {
+        // 提速：预处理直出 NHWC 省子进程转置，数值必须与旧
+        // NCHW 版逐像素一致，只是排布不同
+        val size = U2NetpSegmenter.INPUT_SIZE
+        val pixels = IntArray(size * size) { i ->
+            Color.rgb(i % 256, (i / 256) % 256, (i * 7) % 256)
+        }
+        val chw = U2NetpSegmenter.normalizeInput(pixels)
+        val hwc = U2NetpSegmenter.normalizeInputHwc(pixels)
+        assertEquals(chw.size, hwc.size)
+        val plane = size * size
+        for (i in intArrayOf(0, 1, 12345, plane - 1)) {
+            assertEquals(chw[i], hwc[i * 3], 0.0001f)
+            assertEquals(chw[plane + i], hwc[i * 3 + 1], 0.0001f)
+            assertEquals(chw[plane * 2 + i], hwc[i * 3 + 2], 0.0001f)
+        }
+    }
+
+    @Test
     fun `输出固定阈值软截断不做min-max拉伸`() {
         val alpha = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.2f, 0.6f, 1.0f))
         assertEquals(0, alpha[0])

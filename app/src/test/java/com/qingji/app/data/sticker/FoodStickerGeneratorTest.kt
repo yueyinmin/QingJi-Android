@@ -3,6 +3,7 @@ package com.qingji.app.data.sticker
 import android.graphics.Bitmap
 import android.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -345,6 +346,16 @@ class FoodStickerGeneratorTest {
         val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
         assertEquals(255, recovered[100 * w + 161]) // 红边补回
         assertEquals(0, recovered[100 * w + 172]) // 木桌不吞
+    }
+
+    @Test
+    fun `暖棕木桌不算红碗沿正红边算`() {
+        // 2026-12-28 止血：木桌 RGB(180,115,80) 旧门槛误判红边，
+        // 碗沿回收借它一路吃进桌面；收紧后必须为 false
+        assertFalse(FoodStickerGenerator.isRedRimColor(Color.rgb(180, 115, 80)))
+        assertFalse(FoodStickerGenerator.isRedRimColor(Color.rgb(190, 150, 110)))
+        assertTrue(FoodStickerGenerator.isRedRimColor(Color.rgb(210, 60, 45)))
+        assertTrue(FoodStickerGenerator.isRedRimColor(Color.rgb(230, 90, 50)))
     }
 
     @Test

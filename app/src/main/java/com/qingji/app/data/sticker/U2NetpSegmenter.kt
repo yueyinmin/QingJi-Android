@@ -244,9 +244,16 @@ object U2NetpSegmenter {
     private data class IsolatedResult(
         val alpha320: IntArray?,
         /** 子进程 Native 崩溃/超时：保留熔断标记，1 小时内不再试。 */
-        val diedOrTimeout: Boolean
+        val diedOrTimeout: Boolean,
+        /** 子进程分段耗时（建会话/推理/后处理），失败时为 0。 */
+        val sessionMs: Long = 0,
+        val inferMs: Long = 0,
+        val postMs: Long = 0
     )
 
+    internal const val KEY_TIMING_SESSION_MS = "timingSessionMs"
+    internal const val KEY_TIMING_INFER_MS = "timingInferMs"
+    internal const val KEY_TIMING_POST_MS = "timingPostMs"
     internal const val KEY_DIAG_PATH = "diagPath"
     internal const val KEY_VERSION_CODE = "versionCode"
     internal const val KEY_MODEL_SHA = "modelSha"
@@ -342,10 +349,14 @@ object U2NetpSegmenter {
                 }
                 verifiedPath = model.absolutePath
             }
+            val totalStartNs = System.nanoTime()
             val (input, letterbox) = prepareInput(source)
+            val prepareMs = (System.nanoTime() - totalStartNs) / 1_000_000
+            val ipcStartNs = System.nanoTime()
             val result = runIsolated(
                 context.applicationContext, model, input, versionCode
             )
+            val ipcMs = (System.nanoTime() - ipcStartNs) / 1_000_000
             val alpha320 = result.alpha320 ?: return@synchronized null
             // letterbox 内容区裁回，再放大到原图（保比例，不拉伸主体）
             val cropped = cropLetterboxAlpha(alpha320, INPUT_SIZE, letterbox)
@@ -357,7 +368,24 @@ object U2NetpSegmenter {
                 )
                 return@synchronized null
             }
-            upscaleAlpha(cropped, letterbox.scaledW, letterbox.scaledH, source.width, source.height)
+            val upscaleStartNs = System.nanoTime()
+            val alpha = upscaleAlpha(
+                cropped, letterbox.scaledW, letterbox.scaledH, source.width, source.height
+            )
+            // 分段耗时进可导出日志（搜「U2耗时」）：ML Kit 是系统常驻
+            // 管线，U2 慢在哪一段（冷启动建会话/推理/IPC/后处理）
+            // 靠这行实测，不靠猜。session>0 说明本张经历了冷启动。
+            AppErrorLog.record(
+                "饮食贴纸",
+                "U2耗时 prepare=${prepareMs}ms ipc=${ipcMs}ms " +
+                    "session=${result.sessionMs}ms infer=${result.inferMs}ms " +
+                    "post=${result.postMs}ms " +
+                    "upscale=${(System.nanoTime() - upscaleStartNs) / 1_000_000}ms " +
+                    "total=${(System.nanoTime() - totalStartNs) / 1_000_000}ms " +
+                    "src=${source.width}x${source.height}",
+                null
+            )
+            alpha
         }
     }
 
@@ -387,7 +415,9 @@ object U2NetpSegmenter {
         val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
         canvasBitmap.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
         canvasBitmap.recycle()
-        return normalizeInput(pixels) to box
+        // 直出 NHWC：本模型张量就是 NHWC，旧版产 NCHW 再在子进程
+        // 里整幅转置（320×320×3），每张白跑一遍。
+        return normalizeInputHwc(pixels) to box
     }
 
     /** 子进程崩溃/超时：读诊断标记进可导出日志，并写绑定版本的熔断记录。 */
@@ -482,7 +512,7 @@ object U2NetpSegmenter {
             val bytes = ByteBuffer.allocate(input.size * 4).order(ByteOrder.nativeOrder())
             bytes.asFloatBuffer().put(input)
             inputFile.writeBytes(bytes.array())
-            // 先 start 再 bind：子进程会话空闲 60 秒自停保活，
+            // 先 start 再 bind：子进程会话空闲 180 秒自停保活，
             // 连续抠图不用反复建会话；后台启动被拒时退回纯 bind。
             runCatching {
                 context.startService(Intent(context, U2NetpService::class.java))
@@ -523,7 +553,10 @@ object U2NetpSegmenter {
             }
             return IsolatedResult(
                 IntArray(INPUT_SIZE * INPUT_SIZE) { raw[it].toInt() and 0xFF },
-                diedOrTimeout = false
+                diedOrTimeout = false,
+                sessionMs = data.getLong(KEY_TIMING_SESSION_MS),
+                inferMs = data.getLong(KEY_TIMING_INFER_MS),
+                postMs = data.getLong(KEY_TIMING_POST_MS)
             )
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
@@ -557,13 +590,7 @@ object U2NetpSegmenter {
         return IntArray(outPixels.size) { Color.alpha(outPixels[it]) }
     }
 
-    /**
-     * U2Net 官方预处理：像素先除以全图最大值，再 (x-mean)/std，
-     * 通道顺序 RGB、NCHW 排布。[pixels] 须为 320×320。
-     */
-    internal fun normalizeInput(pixels: IntArray): FloatArray {
-        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
-        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+    private fun maxPixelValue(pixels: IntArray): Float {
         var maxValue = 1f
         for (p in pixels) {
             val r = Color.red(p).toFloat()
@@ -573,6 +600,19 @@ object U2NetpSegmenter {
             if (g > maxValue) maxValue = g
             if (b > maxValue) maxValue = b
         }
+        return maxValue
+    }
+
+    /**
+     * U2Net 官方预处理：像素先除以全图最大值，再 (x-mean)/std，
+     * 通道顺序 RGB、NCHW 排布。[pixels] 须为 320×320。
+     * 生产路径已改直出 NHWC 的 [normalizeInputHwc]，本函数保留
+     * 作等价对照与单测基准。
+     */
+    internal fun normalizeInput(pixels: IntArray): FloatArray {
+        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
+        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+        val maxValue = maxPixelValue(pixels)
         val plane = INPUT_SIZE * INPUT_SIZE
         val out = FloatArray(plane * 3)
         for (i in pixels.indices) {
@@ -580,6 +620,26 @@ object U2NetpSegmenter {
             out[i] = (Color.red(p) / maxValue - mean[0]) / std[0]
             out[plane + i] = (Color.green(p) / maxValue - mean[1]) / std[1]
             out[plane * 2 + i] = (Color.blue(p) / maxValue - mean[2]) / std[2]
+        }
+        return out
+    }
+
+    /**
+     * 同 [normalizeInput] 归一口径，直出 NHWC 逐像素 RGB 排布
+     * （2026-12-28 提速）：本模型输入张量是 NHWC，预处理直接按
+     * NHWC 写，子进程不再做 CHW→HWC 整幅转置。引擎仍按模型
+     * 张量排布兜底转置，换 NCHW 模型也不会出错。
+     */
+    internal fun normalizeInputHwc(pixels: IntArray): FloatArray {
+        val mean = floatArrayOf(0.485f, 0.456f, 0.406f)
+        val std = floatArrayOf(0.229f, 0.224f, 0.225f)
+        val maxValue = maxPixelValue(pixels)
+        val out = FloatArray(pixels.size * 3)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            out[i * 3] = (Color.red(p) / maxValue - mean[0]) / std[0]
+            out[i * 3 + 1] = (Color.green(p) / maxValue - mean[1]) / std[1]
+            out[i * 3 + 2] = (Color.blue(p) / maxValue - mean[2]) / std[2]
         }
         return out
     }
@@ -736,8 +796,9 @@ object U2NetpSegmenter {
  *
  * 会话生命周期：sessionLock 串行化建/跑/关；推理运行中 onDestroy
  * 不 close 运行中 session（主进程超时 unbind 曾可能关掉正在 run 的
- * session 触发 Native 崩），改标记待关、跑完再关；空闲 60 秒自停
- * （主进程 start+bind 保活，连续抠图复用会话）。
+ * session 触发 Native 崩），改标记待关、跑完再关；空闲 180 秒自停
+ * （主进程 start+bind 保活，连续抠图复用会话；旧 60 秒太短，
+ * 隔一分钟记下一餐就要冷启动子进程+重建 Interpreter）。
  */
 class U2NetpService : Service() {
 
@@ -799,9 +860,14 @@ class U2NetpService : Service() {
             val modelPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_MODEL_PATH))
             val inputPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_INPUT_PATH))
             val outputPath = requireNotNull(data.getString(U2NetpSegmenter.KEY_OUTPUT_PATH))
-            val alpha = infer(modelPath, File(inputPath), diagPath, versionCode, modelSha)
-            File(outputPath).writeBytes(ByteArray(alpha.size) { alpha[it].toByte() })
+            val timed = infer(modelPath, File(inputPath), diagPath, versionCode, modelSha)
+            File(outputPath).writeBytes(
+                ByteArray(timed.alpha.size) { timed.alpha[it].toByte() }
+            )
             result.putBoolean(U2NetpSegmenter.KEY_SUCCESS, true)
+            result.putLong(U2NetpSegmenter.KEY_TIMING_SESSION_MS, timed.sessionMs)
+            result.putLong(U2NetpSegmenter.KEY_TIMING_INFER_MS, timed.inferMs)
+            result.putLong(U2NetpSegmenter.KEY_TIMING_POST_MS, timed.postMs)
         } catch (e: Exception) {
             synchronized(sessionLock) {
                 if (!running) closeSessionLocked() else closePending = true
@@ -859,13 +925,20 @@ class U2NetpService : Service() {
         }
     }
 
+    private class TimedAlpha(
+        val alpha: IntArray,
+        val sessionMs: Long,
+        val inferMs: Long,
+        val postMs: Long
+    )
+
     private fun infer(
         modelPath: String,
         inputFile: File,
         diagPath: String?,
         versionCode: Long,
         modelSha: String
-    ): IntArray = synchronized(sessionLock) {
+    ): TimedAlpha = synchronized(sessionLock) {
         running = true
         try {
             val size = U2NetpSegmenter.INPUT_SIZE
@@ -885,6 +958,7 @@ class U2NetpService : Service() {
                 diagPath, U2Stage.GET_ENV, versionCode, modelSha,
                 LiteRtCutoutEngine.RUNTIME_VERSION
             )
+            val sessionStartNs = System.nanoTime()
             val activeEngine = engine?.takeIf { engineModelPath == modelPath }
                 ?: run {
                     closeSessionLocked()
@@ -892,7 +966,7 @@ class U2NetpService : Service() {
                         diagPath, U2Stage.CREATE_SESSION, versionCode, modelSha,
                         LiteRtCutoutEngine.RUNTIME_VERSION
                     )
-                    // 保守配置在 LiteRtCutoutEngine 内：CPU 2 线程、不开 GPU。
+                    // 保守配置在 LiteRtCutoutEngine 内：CPU 最高 4 线程、不开 GPU。
                     LiteRtCutoutEngine(File(modelPath)).also {
                         require(it.inputSize == size) {
                             "模型输入边长 ${it.inputSize} 与预处理 $size 不一致"
@@ -901,29 +975,36 @@ class U2NetpService : Service() {
                         engineModelPath = modelPath
                     }
                 }
+            val sessionMs = (System.nanoTime() - sessionStartNs) / 1_000_000
             writeDiag(
                 diagPath, U2Stage.RUN_START, versionCode, modelSha,
                 activeEngine.runtimeVersion
             )
-            // 预处理产出 NCHW，引擎按模型张量排布自动转置（本模型 NHWC）。
-            val raw = activeEngine.inferMask(input, isNchw = true)
+            // 预处理直出 NHWC 与本模型张量一致，不再整幅转置；
+            // 引擎仍按张量排布兜底，换模型排布不同会自动转。
+            val inferStartNs = System.nanoTime()
+            val raw = activeEngine.inferMask(input, isNchw = false)
+            val inferMs = (System.nanoTime() - inferStartNs) / 1_000_000
             require(raw.size >= size * size) { "模型输出不完整" }
+            val postStartNs = System.nanoTime()
             val alpha = U2NetpSegmenter.morphologicalClose(
                 U2NetpSegmenter.alphaFromOutputHysteresis(raw, size, size),
                 size, size, radius = 1
             )
+            val postMs = (System.nanoTime() - postStartNs) / 1_000_000
             writeDiag(
                 diagPath, U2Stage.RUN_DONE, versionCode, modelSha,
                 activeEngine.runtimeVersion
             )
-            alpha
+            TimedAlpha(alpha, sessionMs, inferMs, postMs)
         } finally {
             running = false
         }
     }
 
     companion object {
-        private const val IDLE_STOP_MS = 60_000L
+        // 180 秒：连续记餐/详情重抠间隔常超 60 秒，旧值每张冷启动。
+        private const val IDLE_STOP_MS = 180_000L
         private val sessionLock = Any()
         private var engine: LocalCutoutEngine? = null
         private var engineModelPath: String? = null

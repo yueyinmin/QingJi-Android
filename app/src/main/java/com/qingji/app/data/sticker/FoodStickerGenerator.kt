@@ -423,18 +423,12 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，分件转下一级", null)
                 return null
             }
-            // ML 路此前不走填洞/碗沿回收，浅色餐具外沿被判背景时
-            // 与 U2/洪泛同口径修复（2026-12-28 白碗红边被吃掉一截）。
-            val sourcePixels = IntArray(source.width * source.height)
-            source.getPixels(
-                sourcePixels, 0, source.width, 0, 0, source.width, source.height
-            )
-            return completeRoundBowlRim(
-                recoverLightRim(
-                    repairCutoutAlpha(rawAlpha, source.width, source.height),
-                    sourcePixels, source.width, source.height
-                ), sourcePixels, source.width, source.height
-            )
+            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收
+            // （2026-12-28 提速+止血）：那三件是大图多遍扫描，
+            // 拖慢原本飞快的 ML Kit，且颜色区域生长会把暖棕木桌
+            // 误判红碗沿往外吃。回收三件套只留给 U2/洪泛离线路径，
+            // ML 原生边缘不向外扩张。
+            return repairCutoutAlpha(rawAlpha, source.width, source.height)
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
@@ -624,19 +618,14 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，转下一级", null)
                 return null
             }
-            // 与 U2/洪泛同口径：先填洞，再回收被判背景的浅色碗沿
-            //（2026-12-28 白碗红边外沿被吃、左侧直边切）。回收区
-            // 像素只能从原图取，ML 前景图背景区 RGB 不可信。
+            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收
+            // （2026-12-28 提速+止血，理由同 mlKitAlpha）：回收
+            // 三件套只留给 U2/洪泛离线路径。
             val sourcePixels = IntArray(source.width * source.height)
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val alpha = completeRoundBowlRim(
-                recoverLightRim(
-                    repairCutoutAlpha(rawAlpha, source.width, source.height),
-                    sourcePixels, source.width, source.height
-                ), sourcePixels, source.width, source.height
-            )
+            val alpha = repairCutoutAlpha(rawAlpha, source.width, source.height)
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -1010,8 +999,7 @@ object FoodStickerGenerator {
     private class BowlFit(
         val cx: Double, val cy: Double,
         val rx: Double, val ry: Double,
-        val fgCount: Int, val largestSize: Int,
-        val label: IntArray, val largestId: Int
+        val fgCount: Int, val largestSize: Int
     ) {
         fun q(x: Int, y: Int): Double {
             val dx = x - cx
@@ -1030,28 +1018,41 @@ object FoodStickerGenerator {
     private fun fitRoundBowl(alpha: IntArray, width: Int, height: Int): BowlFit? {
         val total = width * height
         if (width <= 0 || height <= 0 || alpha.size < total) return null
-        val label = IntArray(total) { -1 }
+        // 单遍累加（2026-12-28 提速）：连通域 DFS 时顺手累
+        // sumX/sumY/sumX2/sumY2，方差用 E[x²]-cx² 算，不再为
+        // 求中心和方差各扫一遍大图（旧版一共三遍全图扫描）。
+        val seen = BooleanArray(total)
         val stack = IntArray(total)
-        var largestId = -1
         var largestSize = 0
-        var nextId = 0
+        var largestSumX = 0L
+        var largestSumY = 0L
+        var largestSumX2 = 0L
+        var largestSumY2 = 0L
         var fgCount = 0
         for (start in 0 until total) {
             if (alpha[start] < 128) continue
             fgCount++
-            if (label[start] >= 0) continue
+            if (seen[start]) continue
             var size = 0
+            var sumX = 0L
+            var sumY = 0L
+            var sumX2 = 0L
+            var sumY2 = 0L
             var sp = 0
-            label[start] = nextId
+            seen[start] = true
             stack[sp++] = start
             while (sp > 0) {
                 val index = stack[--sp]
                 size++
                 val x = index % width
                 val y = index / width
+                sumX += x
+                sumY += y
+                sumX2 += x.toLong() * x
+                sumY2 += y.toLong() * y
                 fun visit(n: Int) {
-                    if (alpha[n] >= 128 && label[n] < 0) {
-                        label[n] = nextId
+                    if (alpha[n] >= 128 && !seen[n]) {
+                        seen[n] = true
                         stack[sp++] = n
                     }
                 }
@@ -1062,36 +1063,22 @@ object FoodStickerGenerator {
             }
             if (size > largestSize) {
                 largestSize = size
-                largestId = nextId
+                largestSumX = sumX
+                largestSumY = sumY
+                largestSumX2 = sumX2
+                largestSumY2 = sumY2
             }
-            nextId++
         }
-        if (largestId < 0 || largestSize < total * 0.05f) return null
-        var sumX = 0.0
-        var sumY = 0.0
-        for (i in 0 until total) {
-            if (label[i] != largestId) continue
-            sumX += i % width
-            sumY += i / width
-        }
-        val cx = sumX / largestSize
-        val cy = sumY / largestSize
-        var vxx = 0.0
-        var vyy = 0.0
-        for (i in 0 until total) {
-            if (label[i] != largestId) continue
-            val dx = i % width - cx
-            val dy = i / width - cy
-            vxx += dx * dx
-            vyy += dy * dy
-        }
-        vxx /= largestSize
-        vyy /= largestSize
+        if (largestSize < total * 0.05f) return null
+        val cx = largestSumX.toDouble() / largestSize
+        val cy = largestSumY.toDouble() / largestSize
+        val vxx = largestSumX2.toDouble() / largestSize - cx * cx
+        val vyy = largestSumY2.toDouble() / largestSize - cy * cy
         if (vxx <= 0.0 || vyy <= 0.0) return null
         val rx = 2.0 * sqrt(vxx)
         val ry = 2.0 * sqrt(vyy)
         if (max(rx, ry) / min(rx, ry) !in 1.0..1.45) return null
-        return BowlFit(cx, cy, rx, ry, fgCount, largestSize, label, largestId)
+        return BowlFit(cx, cy, rx, ry, fgCount, largestSize)
     }
 
     /**
@@ -1115,10 +1102,16 @@ object FoodStickerGenerator {
             pixels.size < total
         ) return alpha
         val fit = fitRoundBowl(alpha, width, height) ?: return alpha
+        // 只扫椭圆包围盒（2026-12-28 提速）：盒外 q 必 >1，
+        // 旧版两遍全图扫描在大图上白跑。
+        val boxX0 = max(0, (fit.cx - fit.rx).toInt() - 1)
+        val boxX1 = min(width - 1, (fit.cx + fit.rx).toInt() + 1)
+        val boxY0 = max(0, (fit.cy - fit.ry).toInt() - 1)
+        val boxY1 = min(height - 1, (fit.cy + fit.ry).toInt() + 1)
         var ellipsePixels = 0
         var fgInside = 0
         var fillCount = 0
-        for (y in 0 until height) for (x in 0 until width) {
+        for (y in boxY0..boxY1) for (x in boxX0..boxX1) {
             if (fit.q(x, y) <= 1.0) {
                 ellipsePixels++
                 val i = y * width + x
@@ -1126,16 +1119,19 @@ object FoodStickerGenerator {
                 else if (isLightTablewareColor(pixels[i])) fillCount++
             }
         }
-        if (ellipsePixels == 0) return trimTableIngress(alpha, pixels, width, height)
+        // fit 直接传给 trim 复用，不再对同一张大图重跑连通域拟合
+        if (ellipsePixels == 0) {
+            return trimTableIngress(alpha, pixels, width, height, fit)
+        }
         // 椭圆大面积超出画布（主体被图边裁掉）不补，只回收桌面
         val ellipseArea = Math.PI * fit.rx * fit.ry
         val canFill = ellipsePixels >= ellipseArea * 0.85 &&
             fgInside >= fit.fgCount * 0.80f &&
             fgInside >= ellipsePixels * 0.82f &&
             fillCount in 1..(fit.fgCount * 0.12f).toInt()
-        if (!canFill) return trimTableIngress(alpha, pixels, width, height)
+        if (!canFill) return trimTableIngress(alpha, pixels, width, height, fit)
         val out = alpha.copyOf()
-        for (y in 0 until height) for (x in 0 until width) {
+        for (y in boxY0..boxY1) for (x in boxX0..boxX1) {
             val i = y * width + x
             if (alpha[i] >= 128 || !isLightTablewareColor(pixels[i])) continue
             val q = fit.q(x, y)
@@ -1151,7 +1147,8 @@ object FoodStickerGenerator {
                 "（轴比 ${"%.2f".format(max(fit.rx, fit.ry) / min(fit.rx, fit.ry))}）",
             null
         )
-        return trimTableIngress(out, pixels, width, height)
+        // 传填充前的 fit：填充不该撑大椭圆，trim 按原碗形回收
+        return trimTableIngress(out, pixels, width, height, fit)
     }
 
     /**
@@ -1171,27 +1168,29 @@ object FoodStickerGenerator {
      * 4. 回收面积占前景 2%..45%，超了判定口径失真、整体不动。
      * 勺柄是金属灰、与桌面色距大，不会被回收。
      */
-    internal fun trimTableIngress(
-        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    private fun trimTableIngress(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int,
+        precomputedFit: BowlFit? = null
     ): IntArray {
         val total = width * height
         if (width <= 0 || height <= 0 || alpha.size < total ||
             pixels.size < total
         ) return alpha
-        val fit = fitRoundBowl(alpha, width, height) ?: return alpha
-        // 图边主导色（桌面样本）：边框像素按 32 级分桶
-        val bucketCount = HashMap<Int, Int>()
-        val bucketSum = HashMap<Int, LongArray>()
+        val fit = precomputedFit ?: fitRoundBowl(alpha, width, height)
+            ?: return alpha
+        // 图边主导色（桌面样本）：边框像素按 32 级分桶。
+        // 定长数组分桶（8×8×8），不用 HashMap 装箱（提速）。
+        val bucketCount = IntArray(512)
+        val bucketSum = LongArray(512 * 3)
         var borderCount = 0
         fun sampleBorder(i: Int) {
             val c = pixels[i]
             val key = ((Color.red(c) shr 5) shl 6) or
                 ((Color.green(c) shr 5) shl 3) or (Color.blue(c) shr 5)
-            bucketCount[key] = (bucketCount[key] ?: 0) + 1
-            val sum = bucketSum.getOrPut(key) { LongArray(3) }
-            sum[0] += Color.red(c)
-            sum[1] += Color.green(c)
-            sum[2] += Color.blue(c)
+            bucketCount[key]++
+            bucketSum[key * 3] += Color.red(c)
+            bucketSum[key * 3 + 1] += Color.green(c)
+            bucketSum[key * 3 + 2] += Color.blue(c)
             borderCount++
         }
         for (x in 0 until width) {
@@ -1202,13 +1201,19 @@ object FoodStickerGenerator {
             sampleBorder(y * width)
             sampleBorder(y * width + width - 1)
         }
-        val dominant = bucketCount.maxByOrNull { it.value } ?: return alpha
-        if (dominant.value < borderCount * 0.30f) return alpha
-        val sum = bucketSum[dominant.key]!!
+        var dominantKey = -1
+        var dominantCount = 0
+        for (key in bucketCount.indices) {
+            if (bucketCount[key] > dominantCount) {
+                dominantCount = bucketCount[key]
+                dominantKey = key
+            }
+        }
+        if (dominantKey < 0 || dominantCount < borderCount * 0.30f) return alpha
         val bgColor = Color.rgb(
-            (sum[0] / dominant.value).toInt(),
-            (sum[1] / dominant.value).toInt(),
-            (sum[2] / dominant.value).toInt()
+            (bucketSum[dominantKey * 3] / dominantCount).toInt(),
+            (bucketSum[dominantKey * 3 + 1] / dominantCount).toInt(),
+            (bucketSum[dominantKey * 3 + 2] / dominantCount).toInt()
         )
         // 完整碗沿环门控：浅色/红边像素在外圈 8 方位至少占 7 个
         val sectors = BooleanArray(8)
@@ -1231,9 +1236,10 @@ object FoodStickerGenerator {
             }
         }
         if (sectors.count { it } < 7) return alpha
-        // 候选：外圈、桌面色、非餐具色的前景像素
+        // 候选：外圈、桌面色、非餐具色的前景像素。
+        // 候选必是前景，只扫前景包围盒（提速），盒外无候选。
         val candidate = BooleanArray(total)
-        for (y in 0 until height) for (x in 0 until width) {
+        for (y in minY..maxY) for (x in minX..maxX) {
             val i = y * width + x
             if (alpha[i] < 128 || isLightTablewareColor(pixels[i])) continue
             if (fit.q(x, y) <= 0.58) continue
@@ -1243,17 +1249,19 @@ object FoodStickerGenerator {
         val remove = BooleanArray(total)
         val seen = BooleanArray(total)
         val stack = IntArray(total)
+        // 连通块成员记进复用缓冲，不用 mutableList 装箱（提速）
+        val component = IntArray(total)
         var removed = 0
         for (start in 0 until total) {
             if (!candidate[start] || seen[start]) continue
-            val component = mutableListOf<Int>()
+            var componentSize = 0
             var touchesBox = false
             var sp = 0
             seen[start] = true
             stack[sp++] = start
             while (sp > 0) {
                 val index = stack[--sp]
-                component.add(index)
+                component[componentSize++] = index
                 val x = index % width
                 val y = index / width
                 if (x == minX || x == maxX || y == minY || y == maxY) {
@@ -1271,19 +1279,26 @@ object FoodStickerGenerator {
                 if (y < height - 1) visit(index + width)
             }
             if (touchesBox) {
-                for (index in component) remove[index] = true
-                removed += component.size
+                for (k in 0 until componentSize) remove[component[k]] = true
+                removed += componentSize
             }
         }
         if (removed < fit.fgCount * 0.02f || removed > fit.fgCount * 0.45f) {
             return alpha
         }
         val out = alpha.copyOf()
-        for (i in 0 until total) {
+        // 只扫前景包围盒外扩 8px：remove 必在盒内，半透明雾气
+        // 只可能贴着前景边缘，盒外远处不用扫（提速）。
+        val scanX0 = max(0, minX - 8)
+        val scanX1 = min(width - 1, maxX + 8)
+        val scanY0 = max(0, minY - 8)
+        val scanY1 = min(height - 1, maxY + 8)
+        for (y in scanY0..scanY1) for (x in scanX0..scanX1) {
+            val i = y * width + x
             if (remove[i]) out[i] = 0
             // 半透明边缘的桌面色雾气一并清掉，免得描边包住木纹边
             else if (out[i] in 1..127 && !isLightTablewareColor(pixels[i]) &&
-                fit.q(i % width, i / width) > 0.58 &&
+                fit.q(x, y) > 0.58 &&
                 colorDistance(pixels[i], bgColor) <= 32.0
             ) out[i] = 0
         }
@@ -1307,13 +1322,19 @@ object FoodStickerGenerator {
         return isRedRimColor(color)
     }
 
-    /** 红橙搪瓷边（白碗红边那一圈）。 */
+    /**
+     * 红橙搪瓷边（白碗红边那一圈）。门槛收紧（2026-12-28 止血）：
+     * 暖棕木桌（如 RGB 180,115,80）旧门槛 r-g>=50 也能过，
+     * 被当红边一路往外吃；正红/橘红碗沿红绿差陡得多，
+     * 要求 r-g/r-b 都 >=80 且 g 不超过 r 的 55%。
+     */
     internal fun isRedRimColor(color: Int): Boolean {
         val r = Color.red(color)
         val g = Color.green(color)
         val b = Color.blue(color)
         val lum = 0.299 * r + 0.587 * g + 0.114 * b
-        return r >= 140 && r - g >= 50 && r - b >= 50 && lum >= 90.0
+        return r >= 150 && r - g >= 80 && r - b >= 80 &&
+            g <= r * 0.55 && lum >= 90.0
     }
 
     /** 膨胀：半径内有前景即前景（积分图 O(n)，不随半径变慢）。 */

@@ -16,14 +16,17 @@ import java.nio.channels.FileChannel
  * ML Kit 主路（GMS）按 mulin 2026-12-28 口径原样不动，本引擎只接
  * 原 ONNX Runtime 的离线降级位。
  *
- * 保守配置：CPU、2 线程、不开 GPU delegate（厂商 OpenCL 驱动在
- * Android 36 上有崩溃史，抠图是后台逐张生成，慢一点可接受）。
+ * 保守配置：CPU、最高 4 线程、不开 GPU delegate（厂商 OpenCL 驱动在
+ * Android 36 上有崩溃史）。旧版只开 2 线程是 U2 比 ML Kit 慢的主因
+ * 之一（2026-12-28 提速）：U2Netp 是逐像素卷积，4 线程在大小核
+ * 机型上仍留一半核心给前台，子进程隔离与熔断不变。输入/输出
+ * ByteBuffer 建引擎时分配一次复用，不再每张图重新 allocateDirect。
  * 输入/输出张量 shape 现读：NHWC/NCHW 自动转置，logits 自动 sigmoid。
  * 只在 `:u2netp` 子进程里实例化，Native 崩溃不带走主进程。
  */
 class LiteRtCutoutEngine(
     modelFile: File,
-    threads: Int = 2
+    threads: Int = minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
 ) : LocalCutoutEngine {
 
     override val runtimeVersion: String = RUNTIME_VERSION
@@ -32,6 +35,10 @@ class LiteRtCutoutEngine(
     override val inputSize: Int
     private val expectsNchw: Boolean
     private val outputCount: Int
+    // 复用缓冲：inferMask 由子进程 sessionLock 串行调用，Interpreter
+    // 本身也不支持并发 run，复用安全；每张图省两次 direct 分配。
+    private val inputBuffer: ByteBuffer
+    private val outputBuffer: ByteBuffer
 
     init {
         val options = Interpreter.Options().apply {
@@ -51,6 +58,12 @@ class LiteRtCutoutEngine(
         require(outputCount >= inputSize * inputSize) {
             "模型输出不完整：${outShape.contentToString()}"
         }
+        inputBuffer = ByteBuffer
+            .allocateDirect(inputSize * inputSize * 3 * 4)
+            .order(ByteOrder.nativeOrder())
+        outputBuffer = ByteBuffer
+            .allocateDirect(outputCount * 4)
+            .order(ByteOrder.nativeOrder())
     }
 
     override fun inferMask(
@@ -67,15 +80,10 @@ class LiteRtCutoutEngine(
             isNchw -> CutoutTensorOps.chwToHwc(rgbNormalized, plane)
             else -> CutoutTensorOps.hwcToChw(rgbNormalized, plane)
         }
-        val inputBuffer = ByteBuffer
-            .allocateDirect(plane * 3 * 4)
-            .order(ByteOrder.nativeOrder())
+        inputBuffer.clear()
         inputBuffer.asFloatBuffer().put(ordered, 0, plane * 3)
         inputBuffer.rewind()
-
-        val outputBuffer = ByteBuffer
-            .allocateDirect(outputCount * 4)
-            .order(ByteOrder.nativeOrder())
+        outputBuffer.clear()
         interpreter.run(inputBuffer, outputBuffer)
         outputBuffer.rewind()
 

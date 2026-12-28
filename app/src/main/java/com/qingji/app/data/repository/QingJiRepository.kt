@@ -1637,13 +1637,15 @@ class QingJiRepository(
     }
 
     /**
-     * 旧算法版本真抠图贴纸（后处理已升级，详情打开时重抠一次）。
-     * v4 起含 ML Kit/洪泛：浅色碗沿回收三条引擎都改了，
-     * 只重抠 U2 会漏掉 ML 抠的白碗（2026-12-28 真机）。
+     * 旧算法版本离线真抠图贴纸（后处理已升级，详情打开时重抠一次）。
+     * 只认 U2NETP/OFFLINE_CUTOUT，不含 ML_KIT（2026-12-28 提速
+     * +止血）：ML 路已摘掉碗沿回收三件套、只填内部洞，旧 ML
+     * 贴纸本来就抠得干净，自动重抠只会白跑一遍还可能被颜色
+     * 生长污染；离线路径的后处理升级才需要存量重抠。
      */
     private fun isOutdatedSticker(log: FoodLog): Boolean =
         com.qingji.app.data.sticker.StickerKindCodec.baseKind(log.stickerKind) in
-            setOf("ML_KIT", "U2NETP", "OFFLINE_CUTOUT") &&
+            setOf("U2NETP", "OFFLINE_CUTOUT") &&
             log.stickerAlgoVer <
             com.qingji.app.data.sticker.StickerKindCodec.CURRENT_ALGO_VER &&
             !log.stickerPath.isNullOrBlank()
