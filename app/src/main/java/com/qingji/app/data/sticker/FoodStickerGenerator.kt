@@ -1014,7 +1014,7 @@ object FoodStickerGenerator {
     }
 
     /** 最大连通域二阶矩拟合的圆碗椭圆（轴对齐）。 */
-    private class BowlFit(
+    internal class BowlFit(
         val cx: Double, val cy: Double,
         val rx: Double, val ry: Double,
         val fgCount: Int, val largestSize: Int
