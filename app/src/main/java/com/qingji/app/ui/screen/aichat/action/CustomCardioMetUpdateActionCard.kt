@@ -82,7 +82,7 @@ fun CustomCardioMetUpdateActionCard(
             Spacer(Modifier.height(4.dp))
             Row {
                 Text(
-                    if (clear) sNow("✓ 已选择清除动作级 MET") else sNow("清除动作级 MET"),
+                    if (clear) sNow("已选择清除动作级 MET") else sNow("清除动作级 MET"),
                     fontSize = 12.sp,
                     color = if (clear) QingJiGreenDark else TextSecondary,
                     modifier = Modifier.clickable { clear = !clear }
@@ -96,7 +96,7 @@ fun CustomCardioMetUpdateActionCard(
             }
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text(sNow("✓ MET 已更新，后续训练采用新参数"), fontSize = 12.sp, color = QingJiGreenDark)
+                Text(sNow("MET 已更新，后续训练采用新参数"), fontSize = 12.sp, color = QingJiGreenDark)
             } else if (!decidable) {
                 Text(
                     sNow(com.qingji.app.ai.proposal.ProposalUiRules.label(proposal.status)) +

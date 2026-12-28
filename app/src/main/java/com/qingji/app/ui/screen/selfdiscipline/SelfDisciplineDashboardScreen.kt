@@ -289,7 +289,7 @@ fun SelfDisciplineDashboardScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        s("历史记录 ›"),
+                        s("历史记录"),
                         fontSize = TextSizes.Caption,
                         color = QingJiGreen,
                         modifier = Modifier

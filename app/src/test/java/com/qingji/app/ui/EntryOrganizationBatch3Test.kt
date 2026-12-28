@@ -67,10 +67,9 @@ class EntryOrganizationBatch3Test {
     @Test
     fun `页首说明一行 语言页保留真信息`() {
         listOf(
-            "选首页显示哪些模块", "选右下角显示哪几颗，三页一起生效",
-            "底栏与页面切换方式", "页面与进度条动效分开控制",
+            "三页一起生效",
             "决定「今天」从几点开始算", "只改显示，数据仍存公斤",
-            "周条、月历与周统计的起始日", "关掉「进度条动效」后全部静态",
+            "周条与月历起始日", "关掉「进度条动效」后全部静态",
             "改过两次的菜，下次按你的份量校准", "还没有数据，改两次同类菜后开始",
             // 界面语言后半句是真信息，保留
             "切换后立即生效，未翻译的条目仍显示中文"
@@ -103,7 +102,7 @@ class EntryOrganizationBatch3Test {
             "进展页近 7 天一句话小结", "餐次卡底部比例条",
             "按含水量自动记一笔饮水", "首页右上角显示实测 FPS"
         ).forEach { assertTrue("开关说明缺 $it", settings.contains(it)) }
-        listOf("打开后所有提醒都不响", "通知栏显示断食计时（无声）", "喝够目标当天不再提醒")
+        listOf("通知栏显示断食计时（无声）", "达标后当天不再提醒")
             .forEach { assertTrue("开关说明缺 $it", reminder.contains(it)) }
         assertTrue(widget.contains("关掉后桌面显示「已隐藏」"))
         // 首页布局三条 + 快捷按钮十三条：标题已说清，说明删空
@@ -149,7 +148,7 @@ class EntryOrganizationBatch3Test {
         assertTrue(agents.contains("入口行副标题 ≤20 字"))
         assertTrue(agents.contains("二级页页首说明 ≤26 字"))
         listOf(
-            "授权、同步与数据来源", "选右下角显示哪几颗，三页一起生效",
+            "授权、同步与数据来源", "三页一起生效",
             "三项加起来要是 100%", "小米/华为/OPPO 需开自启动，否则可能不提醒",
             "没反应就长按桌面空白处添加"
         ).forEach { assertTrue("英文表缺 $it", l10n.contains("\"$it\" to")) }

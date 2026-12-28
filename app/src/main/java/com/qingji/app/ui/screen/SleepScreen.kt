@@ -172,7 +172,7 @@ fun SleepScreen(
         PageTopBar(
             title = s("睡眠记录"),
             onBack = onBack,
-            actionText = s("✏ 记录"),
+            actionText = s("记录"),
             onAction = { openNew() }
         )
         if (privacyVm != null) {
@@ -484,7 +484,7 @@ private fun CoreSleepDashboard(
             )
             Spacer(Modifier.height(10.dp))
             Button(onClick = onNew, modifier = Modifier.fillMaxWidth()) {
-                Text(s("✏ 记录昨晚睡眠"), fontSize = TextSizes.Body)
+                Text(s("记录昨晚睡眠"), fontSize = TextSizes.Body)
             }
             return@SectionCard
         }
@@ -669,7 +669,7 @@ private fun SleepDurationCard(night: SleepRecordEntity?, onEdit: (SleepRecordEnt
                 fontWeight = FontWeight.SemiBold, color = TextPrimary)
             if (night != null) {
                 Spacer(Modifier.weight(1f))
-                Text(s("✏ 编辑"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                Text(s("编辑"), fontSize = TextSizes.Caption, color = QingJiGreen,
                     modifier = Modifier.clickable { onEdit(night) })
             }
         }
@@ -801,7 +801,7 @@ private fun SleepDiaryWeekCard(
                     Text(s("记录"), fontSize = TextSizes.Caption, color = QingJiGreen,
                         modifier = Modifier.clickable { onNew(date) }.padding(6.dp))
                 } else {
-                    Text(s("✏ 编辑"), fontSize = TextSizes.Caption, color = QingJiGreen,
+                    Text(s("编辑"), fontSize = TextSizes.Caption, color = QingJiGreen,
                         modifier = Modifier.clickable { onEdit(dayRecords.first()) }.padding(6.dp))
                 }
             }

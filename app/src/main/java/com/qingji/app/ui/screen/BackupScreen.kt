@@ -1,4 +1,9 @@
 package com.qingji.app.ui.screen
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
@@ -191,19 +196,19 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = s("✅ 包含：全部记录、饮食/日记/进度照片、AI 对话与长期记忆"),
+                    text = s("包含：全部记录、饮食/日记/进度照片、AI 对话与长期记忆"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
                 Text(
-                    text = s("❌ 不包含：设置项、AI 聊天图片、AI Key（换机后重新设置）"),
+                    text = s("不包含：设置项、AI 聊天图片、AI Key（换机后重新设置）"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
                 )
                 Text(
-                    text = s("系统云备份已关闭，记录不会自动上传。换机直传只带记录与照片，AI 对话与 Key 不走；卸载重装请用上面的备份包恢复。"),
+                    text = s("系统云备份已关闭，不会自动上传。卸载重装用备份包恢复。"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp
@@ -230,7 +235,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = s("带图片，换手机用这个。含 AI 对话与长期记忆，分享前确认接收方能看。"),
+                    text = s("含 AI 对话与长期记忆，分享前确认接收方。"),
                     fontSize = 12.sp,
                     color = QingJiGreenDark,
                     lineHeight = 16.sp
@@ -249,7 +254,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                             color = TextPrimary
                         )
                         Text(
-                            text = s("每周自动存一份到 Download/QingJi，只留最近 4 份，手动导出的不会被删"),
+                            text = s("存 Download/QingJi，留最近 4 份"),
                             fontSize = 12.sp,
                             color = TextSecondary,
                             lineHeight = 16.sp
@@ -279,10 +284,9 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
-                    Text(
-                        text = if (showCsv) "⌄" else "›",
-                        fontSize = 16.sp,
-                        color = TextSecondary
+                    Icon(
+                        if (showCsv) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp)
                     )
                 }
                 if (showCsv) {
@@ -538,10 +542,9 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.SemiBold,
                         color = TextPrimary
                     )
-                    Text(
-                        text = if (showNotes) "⌄" else "›",
-                        fontSize = 16.sp,
-                        color = TextSecondary
+                    Icon(
+                        if (showNotes) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp)
                     )
                 }
                 if (showNotes) {

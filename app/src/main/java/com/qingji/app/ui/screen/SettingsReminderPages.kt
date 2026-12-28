@@ -198,7 +198,7 @@ internal fun ThemeSettingsPage(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = (if (selected) "✓ " else "") + s(style.label),
+                                text = s(style.label),
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 color = if (selected) QingJiGreenDark else TextPrimary,
@@ -456,7 +456,7 @@ internal fun ReminderPage(
         SectionCard(contentPadding = 0.dp) {
             SwitchRow(
                 title = s("禁用所有通知"),
-                subtitle = s("打开后所有提醒都不响"),
+                subtitle = "",
                 checked = allDisabled
             ) { onSetAllDisabled(it) }
         }
@@ -547,7 +547,7 @@ internal fun ReminderPage(
         ReminderTimeSection(
             title = s("断食提醒"),
             switchTitle = s("轻断食提醒"),
-            subtitle = s("每天到点提醒开始 / 结束断食"),
+            subtitle = "",
             checked = settings.fastingReminder,
             onSwitch = onSetFastingSwitch,
             hour = settings.fastStartHour,
@@ -574,7 +574,7 @@ internal fun ReminderPage(
         ReminderTimeSection(
             title = s("热量提醒"),
             switchTitle = s("热量提醒"),
-            subtitle = s("当天还没记饮食才提醒，记了就不烦你"),
+            subtitle = s("记了当天就不提醒"),
             checked = settings.kcalReminder,
             onSwitch = onSetKcalSwitch,
             hour = settings.kcalReminderHour,
@@ -588,7 +588,7 @@ internal fun ReminderPage(
         ReminderTimeSection(
             title = s("喝水提醒"),
             switchTitle = s("喝水提醒"),
-            subtitle = s("喝够目标当天不再提醒"),
+            subtitle = s("达标后当天不再提醒"),
             checked = settings.waterReminder,
             onSwitch = onSetWaterSwitch,
             hour = settings.waterReminderHour,
@@ -676,7 +676,7 @@ private fun ReminderTimeSection(
                         s("离线抠图暂时停用，稍后自动恢复")
                     u2Status == com.qingji.app.data.sticker.U2NetpSegmenter.Status
                         .AVAILABLE && downloaded ->
-                        s("已下载可用。ML Kit 就绪时优先用它，否则用离线神经引擎抠图（不依赖谷歌服务）")
+                        s("已下载，无谷歌服务时自动启用")
                     else -> s("下载后贴纸可本地 LiteRT 离线抠图，无需谷歌服务")
                 },
                 fontSize = 14.sp, color = TextPrimary
@@ -745,7 +745,7 @@ private fun ReminderTimeSection(
                         u2Status =
                             com.qingji.app.data.sticker.U2NetpSegmenter.status(context)
                         message = if (result.isSuccess) {
-                            com.qingji.app.ui.i18n.sNow("下载完成。ML Kit 就绪时优先用它，否则用离线神经引擎抠图")
+                            com.qingji.app.ui.i18n.sNow("下载完成，无谷歌服务时自动启用")
                         } else {
                             com.qingji.app.ui.i18n.sNow("下载失败，已记入日志，可换网络后重试")
                         }

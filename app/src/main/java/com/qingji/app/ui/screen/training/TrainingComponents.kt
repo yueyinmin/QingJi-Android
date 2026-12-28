@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.training
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.CheckCircle
 
 import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.QingJiLazyColumn
@@ -631,10 +634,11 @@ fun SetEditorCard(
                 )
                 // v1.4 健康体系：完成勾选。点了变绿，同时自动开始组间休息倒计时。
                 Box(modifier = Modifier.width(32.dp), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (set.completed) "✓" else "○",
-                        fontSize = 18.sp,
-                        color = if (set.completed) QingJiGreen else TextSecondary,
+                    Icon(
+                        imageVector = if (set.completed) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = s("完成"),
+                        tint = if (set.completed) QingJiGreen else TextSecondary,
+                        modifier = Modifier.size(22.dp),
                         modifier = Modifier.clickable {
                             val becomingCompleted = !set.completed
                             // 勾完一组 Confirm 触感；取消勾选不震（不滥用）
@@ -1112,7 +1116,7 @@ fun ExercisePickerSheet(
                                 fontSize = TextSizes.Tiny, color = TextSecondary
                             )
                         }
-                        if (o.favorite) Text("★", fontSize = 14.sp, color = QingJiGreen)
+                        if (o.favorite) Icon(Icons.Filled.Star, contentDescription = s("收藏"), tint = QingJiGreen, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

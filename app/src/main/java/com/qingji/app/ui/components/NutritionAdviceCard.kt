@@ -95,7 +95,7 @@ fun NutritionAdviceCard(
 
         Spacer(Modifier.height(8.dp))
         Text(
-            text = s("让管家展开说说 ›"),
+            text = s("让管家展开说说"),
             fontSize = TextSizes.Caption,
             color = QingJiGreenDark,
             modifier = Modifier.clickable { onOpenAi() }

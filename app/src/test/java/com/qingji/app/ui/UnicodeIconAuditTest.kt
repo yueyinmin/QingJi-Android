@@ -75,4 +75,24 @@ class UnicodeIconAuditTest {
             )
         }
     }
+
+    @Test
+    fun `界面符号图标清零食物心情星级评分保留`() {
+        // 2026-12-29 UI 审计 P1：✓✏⚠✅🎉♡♥🎤 等符号不再充当图标，
+        // 换矢量 Icon 或删前缀；食物 emoji 兜底、心情 emoji、星级评分 ★
+        // （DiaryEdit/MoodDiary 评分内容）与小组件预览的 ‹ › 是定版保留。
+        val banned = listOf("✓", "✏", "⚠", "✅", "🎉", "♡", "♥", "🎤", "🎙", "❌", "✦", "▾", "⋮", "⌄", "＋")
+        val allow = setOf("WidgetSettingsScreen.kt")
+        File("src/main/java/com/qingji/app/ui").walkTopDown()
+            .filter { it.extension == "kt" && it.name !in allow }
+            .forEach { file ->
+                file.readLines().forEach { line ->
+                    val t = line.trim()
+                    if (t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) return@forEach
+                    banned.forEach { bad ->
+                        assertFalse("${file.name} 仍有符号图标 $bad: $t", line.contains(bad))
+                    }
+                }
+            }
+    }
 }

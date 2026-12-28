@@ -1,4 +1,8 @@
 package com.qingji.app.ui.screen.training
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.QingJiLazyColumn
@@ -195,12 +199,13 @@ fun ExerciseLibraryScreen(
                                     fontSize = TextSizes.Tiny, color = TextSecondary
                                 )
                             }
-                            Text(
-                                if (e.isFavorite) "★" else "☆",
-                                fontSize = 20.sp,
-                                color = if (e.isFavorite) QingJiGreen else TextSecondary,
+                            Icon(
+                                imageVector = if (e.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = s("收藏"),
+                                tint = if (e.isFavorite) QingJiGreen else TextSecondary,
                                 modifier = Modifier
                                     .padding(start = 8.dp)
+                                    .size(24.dp)
                                     .clickable { vm.toggleFavorite(e.uuid, !e.isFavorite) }
                             )
                         }

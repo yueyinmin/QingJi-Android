@@ -1,4 +1,11 @@
 package com.qingji.app.ui.screen.training
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.QingJiLazyColumn
@@ -584,7 +591,7 @@ fun TrainingPlanScreen(
                         .padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (savedCopyStrategy == strategy) "● " else "○ ", color = QingJiGreen)
+                    Icon(if (savedCopyStrategy == strategy) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = QingJiGreen, modifier = Modifier.size(18.dp))
                     Text(s(label), fontSize = TextSizes.Body, color = TextPrimary)
                 }
             }
@@ -636,7 +643,7 @@ fun TrainingPlanScreen(
                                 fontSize = TextSizes.Body, color = TextPrimary,
                                 modifier = Modifier.weight(3f)
                             )
-                            Text("›", fontSize = 18.sp, color = QingJiGreen)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = QingJiGreen, modifier = Modifier.size(20.dp))
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -725,8 +732,7 @@ fun TrainingPlanScreen(
                                     Spacer(Modifier.width(10.dp))
                                     Text(exerciseDisplayName(e.name, e.englishName), fontSize = TextSizes.Body,
                                         color = TextPrimary, modifier = Modifier.weight(1f))
-                                    Text(if (checked) "✓" else "＋", fontSize = 16.sp,
-                                        color = if (checked) QingJiGreen else TextSecondary)
+                                    Icon(if (checked) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, tint = if (checked) QingJiGreen else TextSecondary, modifier = Modifier.size(20.dp))
                                 }
                                 if (checked) {
                                     Spacer(Modifier.height(6.dp))

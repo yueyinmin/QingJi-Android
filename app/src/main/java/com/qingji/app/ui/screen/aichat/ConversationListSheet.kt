@@ -73,7 +73,7 @@ fun ConversationListSheet(
     var checkedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     AppBottomSheet(
         title = s("历史会话"),
-        subtitle = s("点一条切过去；右边的「⋮」可改名或删除"),
+        subtitle = s("点一条切过去；右边的更多按钮可改名或删除"),
         onDismiss = onDismiss
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

@@ -366,13 +366,13 @@ private fun OmniFoodDetailSection(detail: com.qingji.app.domain.OmniFoodDetail) 
         if (detail.issueFlags.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             Text(
-                text = s("⚠ 这份样本有 ") + (detail.issueFlags.size).toString() + s(" 处数据异常（配料重量对不上等），热量仅供参考。"),
+                text = s("这份样本有 ") + (detail.issueFlags.size).toString() + s(" 处数据异常（配料重量对不上等），热量仅供参考。"),
                 fontSize = 11.sp,
                 color = WarnOrange
             )
         } else {
             Spacer(Modifier.height(8.dp))
-            Text(text = s("✓ 样本校验：未发现异常"), fontSize = 11.sp, color = NormalGreen)
+            Text(text = s("样本校验：未发现异常"), fontSize = 11.sp, color = NormalGreen)
         }
     }
 }

@@ -1184,7 +1184,7 @@ fun RecordDateRow(date: LocalDate, onClick: () -> Unit) {
         Text(text = s("记到哪一天"), fontSize = 13.sp, color = TextSecondary)
         Spacer(Modifier.weight(1f))
         Text(
-            text = "$label ›",
+            text = label,
             fontSize = 13.sp,
             color = QingJiGreenDark,
             fontWeight = FontWeight.Medium,

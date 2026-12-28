@@ -123,7 +123,7 @@ fun CustomExerciseActionCard(
 
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text(s("✓ 已成功添加到我的自定义") + s(if (isStrength) "力量动作" else "有氧动作") + s("库"), fontSize = 12.sp, color = QingJiGreenDark)
+                Text(s("已成功添加到我的自定义") + s(if (isStrength) "力量动作" else "有氧动作") + s("库"), fontSize = 12.sp, color = QingJiGreenDark)
             } else if (!decidable) {
                 Text(
                     sNow(ProposalUiRules.label(proposal.status)) + sNow("，这张卡不再处理；想改的话重新跟管家说一句"),

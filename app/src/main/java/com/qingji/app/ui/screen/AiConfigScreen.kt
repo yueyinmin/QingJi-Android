@@ -307,7 +307,7 @@ fun AiConfigScreen(
                     Text(
                         sNow(
                             when (guideStep) {
-                                0 -> "第 1 步：点下面的「＋ 添加 AI 服务」，展开新增服务表单。"
+                                0 -> "第 1 步：点下面的「添加 AI 服务」，展开新增服务表单。"
                                 1 -> "第 2 步：选你的服务商，接口地址和模型名会自动填好；" +
                                     "服务名称只是给自己看的备注名，随便起。"
                                 else -> "第 3 步：把服务商后台复制的 API Key 粘贴进来，" +
@@ -457,7 +457,7 @@ fun AiConfigScreen(
             Spacer(Modifier.height(12.dp))
 
             // ---------- 添加按钮 ----------
-            PrimaryButton(text = sNow("＋ 添加 AI 服务"), onClick = { openEditor(null, true) })
+            PrimaryButton(text = sNow("添加 AI 服务"), onClick = { openEditor(null, true) })
             Spacer(Modifier.height(6.dp))
             Text(sNow("不知道 Key 怎么填？看填写引导"), fontSize = 13.sp, color = QingJiGreenDark,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
@@ -582,7 +582,7 @@ fun AiConfigScreen(
                                 )
                                 isTesting = false
                                 result.fold(
-                                    onSuccess = { message = "✅ $it"; isError = false },
+                                    onSuccess = { message = it; isError = false },
                                     onFailure = {
                                         com.qingji.app.util.AppErrorLog.record(
                                             context, "AI服务配置/图片测试", it.message, it
@@ -626,7 +626,7 @@ fun AiConfigScreen(
                                         val result = vm.test(buildConfig(), keyInput)
                                         isTesting = false
                                         result.fold(
-                                            onSuccess = { message = "✅ $it"; isError = false },
+                                            onSuccess = { message = it; isError = false },
                                             onFailure = {
                                                 com.qingji.app.util.AppErrorLog.record(
                                                     context, "AI服务配置/连接测试", it.message, it

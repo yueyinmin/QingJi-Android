@@ -1,4 +1,8 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.QingJiLazyColumn
 
@@ -239,11 +243,7 @@ private fun BrandDishRow(
             modifier = Modifier.size(30.dp).clip(CircleShape).clickable { onFavorite() },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = if (food.favorite) "♥" else "♡",
-                fontSize = 17.sp,
-                color = if (food.favorite) QingJiGreen else TextSecondary
-            )
+            Icon(imageVector = if (food.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = s("收藏"), tint = if (food.favorite) QingJiGreen else TextSecondary, modifier = Modifier.size(20.dp))
         }
     }
     Spacer(Modifier.height(6.dp))

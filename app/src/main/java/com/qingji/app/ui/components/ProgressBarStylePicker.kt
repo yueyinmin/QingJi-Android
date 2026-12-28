@@ -1,4 +1,8 @@
 package com.qingji.app.ui.components
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.Icons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,7 +75,7 @@ fun ProgressBarStylePicker(
                         )
                     }
                     if (selected) {
-                        Text("✓", fontSize = 17.sp, color = QingJiGreenDark)
+                        Icon(Icons.Filled.Check, contentDescription = s("已选"), tint = QingJiGreenDark, modifier = Modifier.size(20.dp))
                     }
                 }
                 Spacer(Modifier.height(10.dp))

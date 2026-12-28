@@ -355,7 +355,7 @@ internal fun NotesCard() {
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = if (expanded) s("收起") else s("展开") + " ›",
+                text = if (expanded) s("收起") else s("展开"),
                 fontSize = 12.sp,
                 color = QingJiGreenDark
             )

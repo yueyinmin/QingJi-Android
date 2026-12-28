@@ -1,4 +1,10 @@
 package com.qingji.app.ui.screen.training
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.QingJiLazyColumn
@@ -290,7 +296,7 @@ fun CustomPlanEditor(
                             ).joinToString(" · ")
                             if (detail.isNotBlank()) Text(detail, fontSize = TextSizes.Tiny, color = TextSecondary)
                         }
-                        Text(if (checked) "✓" else "＋", fontSize = 16.sp,
+                        Icon(if (checked) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp),
                             color = if (checked) QingJiGreen else TextSecondary)
                     }
                     if (checked) {
@@ -400,7 +406,7 @@ fun CustomPlanEditor(
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (copyStrategy == strategy) "● " else "○ ", color = QingJiGreen)
+                            Icon(if (copyStrategy == strategy) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked, contentDescription = null, tint = QingJiGreen, modifier = Modifier.size(18.dp))
                             Text(s(label), fontSize = TextSizes.Body, color = TextPrimary)
                         }
                     }

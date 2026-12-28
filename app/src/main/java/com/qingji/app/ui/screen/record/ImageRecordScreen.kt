@@ -566,7 +566,7 @@ fun ImageRecordScreen(
                                 val now = com.qingji.app.domain.AppClock.now()
                                 val day = if (recordDate == com.qingji.app.domain.AppClock.today()) sNow("今日")
                                     else "${recordDate.monthValue}/${recordDate.dayOfMonth}"
-                                "$day ${"%02d:%02d".format(now.hour, now.minute)} ▾"
+                                "$day ${"%02d:%02d".format(now.hour, now.minute)}"
                             }
                             Box(
                                 Modifier.clip(RoundedCornerShape(10.dp))

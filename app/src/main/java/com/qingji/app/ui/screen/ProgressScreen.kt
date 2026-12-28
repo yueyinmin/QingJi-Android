@@ -252,7 +252,7 @@ fun ProgressScreen(
             // 与首页右上「复盘今日」同轻断食胶囊配色：极浅中性半透底
             // + 深灰字（组件默认）+ 细描边，不再主题浅底蓝/绿字
             com.qingji.app.ui.components.QingJiCapsuleButton(
-                text = "✦ " + s("复盘本周"),
+                text = s("复盘本周"),
                 fontSize = 11.sp,
                 onClick = onOpenWeeklyReview
             )

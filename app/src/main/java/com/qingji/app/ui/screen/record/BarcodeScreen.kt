@@ -250,7 +250,7 @@ fun BarcodeScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = if (editNutrition) s("✏️ 正在修改营养数据") else s("数据不对？可点下方修改后再记"),
+                        text = if (editNutrition) s("正在修改营养数据") else s("数据不对？可点下方修改后再记"),
                         fontSize = 12.sp,
                         color = com.qingji.app.ui.theme.QingJiGreen,
                         modifier = Modifier.clickable { editNutrition = !editNutrition }

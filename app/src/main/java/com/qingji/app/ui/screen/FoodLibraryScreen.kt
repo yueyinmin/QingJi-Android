@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.components.QingJiLazyColumn
@@ -495,7 +497,7 @@ fun FoodLibraryScreen(
                     .filter { it.favorite && matchesFood(it) }
                     .distinctBy { it.name }
                 if (favorites.isEmpty()) {
-                    HintBox(text = s("点列表右边的 ♡ 收藏；右下角的心形可以只看收藏"))
+                    HintBox(text = s("点列表右边的爱心收藏；右下角爱心只看收藏"))
                 } else {
                     favorites.forEach { food ->
                         LibraryFoodRow(
@@ -690,11 +692,7 @@ private fun LibraryFoodRow(
                 .clickable { onFavorite() },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = if (favorite) "♥" else "♡",
-                fontSize = 17.sp,
-                color = if (favorite) QingJiGreen else TextSecondary
-            )
+            Icon(imageVector = if (favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = s("收藏"), tint = if (favorite) QingJiGreen else TextSecondary, modifier = Modifier.size(20.dp))
         }
         if (onQuickAdd != null) {
             Spacer(Modifier.width(4.dp))

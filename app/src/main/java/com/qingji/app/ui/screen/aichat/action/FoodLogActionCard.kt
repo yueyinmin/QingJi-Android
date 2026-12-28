@@ -168,7 +168,7 @@ fun FoodLogActionCard(
             error?.let { Text(it, fontSize = 11.sp, color = androidx.compose.ui.graphics.Color(0xFFD64545)) }
             Spacer(Modifier.height(10.dp))
             if (executed) {
-                Text(s("✓ 已记录到") + s(MealRules.label(mealType)) + s("，可在首页查看"), fontSize = 12.sp, color = QingJiGreenDark)
+                Text(s("已记录到") + s(MealRules.label(mealType)) + s("，可在首页查看"), fontSize = 12.sp, color = QingJiGreenDark)
             } else if (!decidable) {
                 Text(
                     s(ProposalUiRules.label(proposal.status)) + s("，这张卡不再记录；想记的话重新跟管家说一句"),

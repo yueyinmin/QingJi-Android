@@ -228,7 +228,7 @@ fun FoodLogGroupCard(
                             )
                             if (item.decidable) {
                                 Text(
-                                    if (editingId == item.proposalId) s("收起") else s("编辑") + " ›",
+                                    if (editingId == item.proposalId) s("收起") else s("编辑"),
                                     fontSize = 11.sp, color = QingJiGreenDark,
                                     modifier = Modifier.clip(RoundedCornerShape(999.dp))
                                         .background(QingJiGreenLight)

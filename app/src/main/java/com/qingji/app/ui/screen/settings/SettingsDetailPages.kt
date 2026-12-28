@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.settings
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.s
@@ -204,7 +207,7 @@ fun OptionDetailPage(
                         }
                     }
                     if (selected) {
-                        Text(text = "✓", fontSize = 17.sp, color = QingJiGreen)
+                        Icon(Icons.Filled.Check, contentDescription = s("已选"), tint = QingJiGreen, modifier = Modifier.size(20.dp))
                     }
                 }
                 if (index < options.lastIndex) RowDivider()

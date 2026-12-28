@@ -160,7 +160,7 @@ private fun GridView(
                                 .clickable { onToggle(photo.id) }
                         )
                         Text(
-                            text = if (checked) "✓ ${photo.date}" else photo.date.toString(),
+                            text = photo.date.toString(),
                             fontSize = 10.sp,
                             color = if (checked) Color(0xFF7BE0B6) else Color(0xFFBDBDBD),
                             modifier = Modifier.padding(top = 3.dp)

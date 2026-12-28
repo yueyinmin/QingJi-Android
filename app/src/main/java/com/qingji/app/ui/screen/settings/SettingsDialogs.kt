@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen.settings
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.components.QingJiSearchBar
@@ -132,7 +133,7 @@ fun SettingIconRow(
                 .weight(1f)
                 .padding(start = 12.dp)
         )
-        Text(text = "›", fontSize = 20.sp, color = TextSecondary.copy(alpha = 0.6f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = TextSecondary.copy(alpha = 0.6f), modifier = Modifier.size(20.dp))
     }
 }
 

@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.progress
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
@@ -109,13 +112,15 @@ fun <T> DayQueryDiaryCard(
                     .clickable { showDatePicker = true }
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-            Text(
-                text = "›", fontSize = 22.sp,
-                color = if (isToday) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = s("后一天"),
+                tint = if (isToday) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable(enabled = !isToday) { onShiftDate(1) }
                     .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .size(24.dp)
             )
             Spacer(Modifier.weight(1f))
             if (dayTotalKcal != null) {

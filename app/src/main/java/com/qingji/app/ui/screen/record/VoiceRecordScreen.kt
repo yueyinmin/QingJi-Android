@@ -387,7 +387,7 @@ fun VoiceRecordScreen(
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = s("🎤 点击开始说话"),
+                                text = s("点击开始说话"),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = TextPrimary

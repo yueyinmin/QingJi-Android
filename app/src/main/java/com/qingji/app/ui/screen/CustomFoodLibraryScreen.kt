@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
 
 import com.qingji.app.ui.components.QingJiLazyColumn
 
@@ -174,7 +176,7 @@ fun CustomFoodLibraryScreen(
             ) {
                 Text(text = s("共 ") + userFoods.size + s("个自定义食物"), fontSize = 11.sp, color = TextSecondary, modifier = Modifier.weight(1f))
                 Text(
-                    text = if (sortByPinyin) s("按拼音 ▾") else s("按时间 ▾"),
+                    text = if (sortByPinyin) s("按拼音") else s("按时间"),
                     fontSize = 12.sp, color = QingJiGreen,
                     modifier = Modifier.clickable { sortByPinyin = !sortByPinyin }.padding(4.dp)
                 )
@@ -363,8 +365,7 @@ private fun CustomFoodRow(
             }
             // 收藏
             Box(Modifier.size(32.dp).clip(CircleShape).clickable { onFavorite() }, contentAlignment = Alignment.Center) {
-                Text(text = if (food.favorite) "♥" else "♡", fontSize = 17.sp,
-                    color = if (food.favorite) QingJiGreen else TextSecondary)
+                Icon(imageVector = if (food.favorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = s("收藏"), tint = if (food.favorite) QingJiGreen else TextSecondary, modifier = Modifier.size(20.dp))
             }
             // 编辑
             Icon(Icons.Filled.Edit, contentDescription = s("编辑"), tint = TextSecondary,

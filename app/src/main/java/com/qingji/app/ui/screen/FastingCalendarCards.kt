@@ -1,4 +1,8 @@
 package com.qingji.app.ui.screen
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,14 +85,15 @@ internal fun FastingCalendarCard(
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
-            Text(
-                text = "›",
-                fontSize = 18.sp,
-                color = if (month < maxMonth) QingJiGreenDark else TextSecondary.copy(alpha = 0.3f),
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = s("下个月"),
+                tint = if (month < maxMonth) QingJiGreenDark else TextSecondary.copy(alpha = 0.3f),
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(enabled = month < maxMonth) { month = month.plusMonths(1) }
                     .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .size(22.dp)
             )
         }
 

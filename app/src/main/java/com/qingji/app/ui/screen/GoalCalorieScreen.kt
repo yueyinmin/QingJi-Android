@@ -632,7 +632,7 @@ fun GoalCalorieScreen(
                 val macroSum = pPct + cPct + fPct
                 Text(
                     text = s("当前合计 ") + "$macroSum%" +
-                        if (macroSum == 100) " ✓" else s("（需要调整到 100）"),
+                        if (macroSum == 100) "" else s("（需要调整到 100）"),
                     fontSize = 12.sp,
                     color = if (macroSum == 100) QingJiGreen else Color(0xFFD64545)
                 )

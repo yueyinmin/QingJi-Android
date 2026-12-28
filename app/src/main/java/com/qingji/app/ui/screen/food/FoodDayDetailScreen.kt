@@ -1,4 +1,7 @@
 package com.qingji.app.ui.screen.food
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
@@ -122,7 +125,7 @@ fun FoodDayDetailScreen(
             onAction = { showDateWheel = true }
         )
         Text(
-            text = s("看小票") + " ›",
+            text = s("看小票"),
             fontSize = 13.sp,
             color = QingJiGreenDark,
             modifier = Modifier
@@ -260,10 +263,11 @@ private fun DateSwitchRow(
                 .clickable(enabled = canGoNext) { onNext() },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                "›",
-                fontSize = 18.sp,
-                color = if (canGoNext) QingJiGreenDark else TextSecondary
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = s("后一天"),
+                tint = if (canGoNext) QingJiGreenDark else TextSecondary,
+                modifier = Modifier.size(20.dp)
             )
         }
     }

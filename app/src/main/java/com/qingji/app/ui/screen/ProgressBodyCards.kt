@@ -594,7 +594,7 @@ internal fun BodyMeasureDialog(
                         .pressable { onPickPhoto() },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = s("＋ 选进度照片（可不选）"), fontSize = 13.sp, color = TextSecondary)
+                    Text(text = s("选进度照片（可不选）"), fontSize = 13.sp, color = TextSecondary)
                 }
             } else {
                 Box(

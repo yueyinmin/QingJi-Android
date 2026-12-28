@@ -634,7 +634,7 @@ fun SettingsScreen(
 
             DialogKind.CAT_HOME_LAYOUT -> ToggleDetailPage(
                 title = s("首页布局"),
-                subtitle = s("选首页显示哪些模块"),
+                subtitle = "",
                 items = listOf(
                     ToggleItem(s("AI 分析按钮"), "", settings.showAiAnalysis) { vm.setShowAiAnalysis(it) },
                     ToggleItem(s("饮水卡"), "", settings.showWaterCard) { vm.setShowWaterCard(it) },
@@ -712,7 +712,7 @@ fun SettingsScreen(
             // 首页/进展/日记三页共用同一列、一起生效。
             DialogKind.QUICK_ACTIONS -> ToggleDetailPage(
                 title = s("快捷按钮显示"),
-                subtitle = s("选右下角显示哪几颗，三页一起生效"),
+                subtitle = s("三页一起生效"),
                 items = listOf(
                     ToggleItem(s("记录喝水"), "",
                         com.qingji.app.data.prefs.QuickActionIds.WATER in settings.quickActionVisibleIds) {
@@ -772,7 +772,7 @@ fun SettingsScreen(
 
             DialogKind.CAT_NAVIGATION -> ToggleDetailPage(
                 title = s("导航设置"),
-                subtitle = s("底栏与页面切换方式"),
+                subtitle = "",
                 items = listOf(
                     ToggleItem(s("悬浮底栏"), s("关掉切回经典通栏底栏"), settings.floatingBottomBar) { vm.setFloatingBottomBar(it) },
                     ToggleItem(s("显示进展 Tab"), s("体重曲线、围度、饮水、运动"), settings.showProgressTab) { vm.setTabVisible("progress", it) },
@@ -785,7 +785,7 @@ fun SettingsScreen(
 
             DialogKind.CAT_MOTION -> ToggleDetailPage(
                 title = s("动效与性能"),
-                subtitle = s("页面与进度条动效分开控制"),
+                subtitle = "",
                 items = listOf(
                     ToggleItem(s("页面切换动画"), s("关掉只留淡入淡出，老机器更稳"), settings.pageTransition) { vm.setPageTransition(it) },
                     ToggleItem(s("进度条动效"), s("关掉可以省一点点电"), settings.progressAnimation) { vm.setProgressAnimation(it) },
@@ -838,7 +838,7 @@ fun SettingsScreen(
                                     animationEnabled = settings.waterCupAnimation && selected, style = style
                                 )
                                 Text(
-                                    (if (selected) "✓ " else "") + s(style.label),
+                                    s(style.label),
                                     fontSize = 13.sp,
                                     color = if (selected) QingJiGreenDark else TextPrimary,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -938,7 +938,7 @@ fun SettingsScreen(
                 title = s("诊断包"), subtitle = s("日志、版本、设备，不含 Key"),
                 items = emptyList(),
                 extra = {
-                    Text(s("出问题时导出诊断包发回来，能看到错误日志和最近崩溃记录；不含 API Key 和你的记录内容。"),
+                    Text(s("含日志与崩溃记录，不含 Key 和记录内容。"),
                         fontSize = 13.sp, color = TextSecondary)
                     // 与关于页「故障排查」共用同一导出入口：有进度、结果、分享与另存，
                     // 不再点击后丢弃结果无反馈（2026-12-26 mulin 报没反应且不在一起）。
@@ -1084,7 +1084,7 @@ fun SettingsScreen(
             )
 
             DialogKind.WEEK_START -> OptionDetailPage(
-                title = s("每周开始"), subtitle = s("周条、月历与周统计的起始日"),
+                title = s("每周开始"), subtitle = s("周条与月历起始日"),
                 options = listOf(
                     OptionItem("1", s("周一")),
                     OptionItem("7", s("周日"))

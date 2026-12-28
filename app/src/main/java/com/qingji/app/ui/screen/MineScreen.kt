@@ -1,4 +1,6 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Star
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
@@ -599,10 +601,11 @@ private fun AchievementDialog(
                             .padding(vertical = 6.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (item.unlocked) "★" else "○",
-                                fontSize = 14.sp,
-                                color = if (item.unlocked) Color(0xFFF5A623) else TextSecondary
+                            Icon(
+                                imageVector = if (item.unlocked) Icons.Filled.Star else Icons.Outlined.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (item.unlocked) Color(0xFFF5A623) else TextSecondary,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = s(item.title),

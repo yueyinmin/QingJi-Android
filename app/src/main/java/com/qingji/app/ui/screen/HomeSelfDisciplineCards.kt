@@ -48,7 +48,7 @@ internal fun SelfDisciplineQuickCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s("今日自律"), fontSize = TextSizes.CardTitle, fontWeight = FontWeight.SemiBold,
                 color = TextPrimary, modifier = Modifier.weight(1f))
-            Text(s("查看全部 ›"), fontSize = TextSizes.Caption, color = QingJiGreen,
+            Text(s("查看全部"), fontSize = TextSizes.Caption, color = QingJiGreen,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(cornerRadius = 8.dp) { onOpen() }
                     .padding(horizontal = 6.dp, vertical = 4.dp))
         }

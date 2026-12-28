@@ -1,4 +1,5 @@
 package com.qingji.app.ui.components
+import androidx.compose.material.icons.filled.ExpandMore
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -141,11 +142,7 @@ fun MonthPickerSheet(
                             color = TextPrimary
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = "▾",
-                            fontSize = 12.sp,
-                            color = TextSecondary
-                        )
+                        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
 

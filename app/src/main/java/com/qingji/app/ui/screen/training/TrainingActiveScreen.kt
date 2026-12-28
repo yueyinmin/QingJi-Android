@@ -531,7 +531,7 @@ fun TrainingActiveScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(s("全部动作") + " ›", fontSize = TextSizes.Body,
+                        Text(s("全部动作"), fontSize = TextSizes.Body,
                             fontWeight = FontWeight.SemiBold, color = CardWhite, maxLines = 1)
                     }
                     Row(
@@ -575,7 +575,7 @@ fun TrainingActiveScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = (if (chip.added) "✓ " else "+ ") + com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(chip.option.name),
+                                    text = com.qingji.app.ui.i18n.exerciseSnapshotDisplayName(chip.option.name),
                                     fontSize = TextSizes.Body,
                                     color = if (chip.added) TextSecondary else QingJiGreen,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis

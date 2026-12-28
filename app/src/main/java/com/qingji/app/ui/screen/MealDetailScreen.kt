@@ -533,7 +533,7 @@ fun MealDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = s("🎙 长按说话修改"),
+                    text = s("长按说话修改"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = QingJiGreenDark
@@ -549,7 +549,7 @@ fun MealDetailScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = s("✏️ 文字修改"),
+                    text = s("文字修改"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = Color.White

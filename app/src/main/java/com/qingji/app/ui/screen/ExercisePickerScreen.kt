@@ -281,7 +281,7 @@ fun ExercisePickerScreen(
                                     Spacer(Modifier.width(10.dp))
                                 }
                                 Text(exerciseDisplayName(a.name, a.englishName), fontSize = 13.sp, color = TextPrimary, modifier = Modifier.weight(1f))
-                                Text(s("记组数 ›"), fontSize = 11.sp, color = QingJiGreen)
+                                Text(s("记组数"), fontSize = 11.sp, color = QingJiGreen)
                             }
                             Spacer(Modifier.height(4.dp))
                         }

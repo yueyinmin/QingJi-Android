@@ -119,7 +119,7 @@ fun MilestoneTimeline(currentDays: Int, modifier: Modifier = Modifier) {
         ThinProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(6.dp))
         Text(
-            if (currentDays >= MILESTONES.last()) s("已达成全部里程碑 🎉")
+            if (currentDays >= MILESTONES.last()) s("已达成全部里程碑")
             else s("下一个里程碑：") + (next) + s(" 天（还差 ") + (next - currentDays) + s(" 天）"),
             fontSize = TextSizes.Tiny, color = TextSecondary
         )
@@ -430,7 +430,7 @@ fun EditableChips(
         Spacer(Modifier.height(8.dp))
         if (!showInput) {
             Text(
-                text = "＋ " + s(addLabel),
+                text = s(addLabel),
                 fontSize = TextSizes.Caption,
                 color = QingJiGreen,
                 modifier = Modifier

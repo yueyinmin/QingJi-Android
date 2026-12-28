@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 import com.qingji.app.ui.i18n.sNow
@@ -326,7 +327,7 @@ fun ExerciseConfirmScreen(
                     color = TextSecondary,
                     modifier = Modifier.weight(1f)
                 )
-                Text(text = "›", fontSize = 18.sp, color = DividerColor)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = DividerColor, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(10.dp))
             // 统一训练体系 §8：保存防重——保存中禁用按钮，杜绝双击创建两条运动记录/账本

@@ -97,7 +97,7 @@ fun ActionCard(
                 }
             } else if (executed) {
                 Spacer(Modifier.height(10.dp))
-                Text(s("✓ 已执行"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = QingJiGreenDark)
+                Text(s("已执行"), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = QingJiGreenDark)
             }
         }
     }

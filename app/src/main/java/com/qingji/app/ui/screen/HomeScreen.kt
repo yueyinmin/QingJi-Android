@@ -578,7 +578,7 @@ fun HomeScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = s("全部") + " ›",
+                    text = s("全部"),
                     fontSize = 14.sp,
                     color = TextSecondary,
                     modifier = Modifier

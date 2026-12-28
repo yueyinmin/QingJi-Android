@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen
+import androidx.compose.material.icons.filled.Mic
 
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
@@ -1074,11 +1075,11 @@ internal fun RecognitionPlaceholderRow(
                     .background(QingJiGreenLight),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = if (task.kind == "VOICE") "🎤" else s("文"),
-                    fontSize = 15.sp,
-                    color = TextPrimary
-                )
+                if (task.kind == "VOICE") {
+                    Icon(Icons.Filled.Mic, contentDescription = s("语音识别"), tint = QingJiGreenDark, modifier = Modifier.size(20.dp))
+                } else {
+                    Text(text = s("文"), fontSize = 15.sp, color = TextPrimary)
+                }
             }
             Spacer(Modifier.size(10.dp))
         }
