@@ -31,8 +31,8 @@ class U2NetpSegmenterTest {
     fun `输出固定阈值软截断不做min-max拉伸`() {
         val alpha = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.2f, 0.6f, 1.0f))
         assertEquals(0, alpha[0])
-        // (0.6-0.30)/0.55*255 ≈ 139；固定阈值不随全图极值漂移
-        assertEquals(139, alpha[1])
+        // (0.6-0.20)/0.52*255 ≈ 196；固定阈值不随全图极值漂移
+        assertEquals(196, alpha[1])
         assertEquals(255, alpha[2])
     }
 
@@ -42,7 +42,36 @@ class U2NetpSegmenterTest {
         val alpha = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.1f + it * 0.005f })
         assertTrue(alpha.all { it == 0 })
         val flat = U2NetpSegmenter.alphaFromOutput(FloatArray(16) { 0.5f })
-        assertTrue(flat.all { it == 92 })
+        assertTrue(flat.all { it == 147 })
+    }
+
+    @Test
+    fun `低对比碗边被救回且全低仍全透明`() {
+        // 白碗沿概率约 0.25：旧下限 0.30 压成 0，新下限 0.20 救回
+        val rim = U2NetpSegmenter.alphaFromOutput(floatArrayOf(0.25f))
+        assertTrue(rim[0] > 0)
+        // 全图 0.10..0.18 无主体：仍全 0，不恢复 min-max 拉雾
+        val fog = U2NetpSegmenter.alphaFromOutput(
+            FloatArray(16) { 0.10f + it * (0.08f / 15f) }
+        )
+        assertTrue(fog.all { it == 0 })
+    }
+
+    @Test
+    fun `闭运算桥接一像素断裂`() {
+        // 9x9：两块 3x3 前景中间隔 1 列，闭运算后断口被桥接
+        val alpha = IntArray(81) { i ->
+            val x = i % 9; val y = i / 9
+            if (y in 3..5 && (x in 1..2 || x in 4..5)) 255 else 0
+        }
+        val closed = U2NetpSegmenter.morphologicalClose(alpha, 9, 9, radius = 1)
+        assertEquals(255, closed[4 * 9 + 3])
+        // 全前景铺满时安全闸回退原图，不扩张
+        val full = IntArray(25) { 255 }
+        assertTrue(
+            U2NetpSegmenter.morphologicalClose(full, 5, 5, radius = 1)
+                .contentEquals(full)
+        )
     }
 
     @Test

@@ -130,6 +130,19 @@ object FoodStickerGenerator {
     enum class Kind { U2NETP, ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
     /**
+     * ML Kit 当前是否可能跑通（状态机非跳过档）。离线模型下载引导
+     * 用它判定「ML 不可用才弹」，有 GMS 正常用户不被打扰。
+     */
+    fun mlKitMayRun(context: Context): Boolean {
+        val decision = MlKitStateMachine.decide(
+            loadMlState(context), System.currentTimeMillis(),
+            noGmsCooldownProbed.get()
+        )
+        return decision != MlKitStateMachine.Decision.SKIP_GMS_UNAVAILABLE &&
+            decision != MlKitStateMachine.Decision.SKIP_COOLDOWN
+    }
+
+    /**
      * [shared] = 一图多道菜实在分不开、回退整图共用一张（文件名带 _shared_ 标记，
      * 调用方据此不在每次打开详情时反复重抠）；[split] = 按 bbox 裁切或连通域
      * 分件得到的单道菜贴纸（文件名带 _part_ 标记）。

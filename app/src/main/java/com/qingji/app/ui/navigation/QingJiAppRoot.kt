@@ -260,6 +260,64 @@ fun QingJiAppRoot(
     val scope = rememberCoroutineScope()
     val appRepo = remember { com.qingji.app.data.repository.QingJiRepository(context) }
 
+    // 离线抠图模型首次下载引导（工单 C）：ML Kit 不可用且模型未下时
+    // 贴纸降级方图后弹出；确认下载成功自动重抠触发的那张图。
+    val offlinePrompt by com.qingji.app.data.sticker.OfflineCutoutPrompt
+        .state.collectAsState()
+    var offlineDownloading by remember { mutableStateOf(false) }
+    var offlineProgress by remember { mutableIntStateOf(0) }
+    offlinePrompt?.let { prompt ->
+        com.qingji.app.ui.components.AppDialog(
+            title = com.qingji.app.ui.i18n.s("下载离线抠图模型"),
+            confirmText = com.qingji.app.ui.i18n.s("下载并抠图"),
+            dismissText = com.qingji.app.ui.i18n.s("暂不"),
+            confirmEnabled = !offlineDownloading,
+            onConfirm = {
+                if (!offlineDownloading) {
+                    offlineDownloading = true
+                    offlineProgress = 0
+                    scope.launch {
+                        val result = com.qingji.app.data.sticker.U2NetpModel
+                            .download(context) { offlineProgress = it }
+                        offlineDownloading = false
+                        com.qingji.app.data.sticker.OfflineCutoutPrompt.consume()
+                        if (result.isSuccess) {
+                            android.widget.Toast.makeText(
+                                context,
+                                com.qingji.app.ui.i18n.sNow("下载完成，正在重新抠图"),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                            appRepo.recutStickerAfterModelDownload(prompt.logId)
+                        } else {
+                            android.widget.Toast.makeText(
+                                context,
+                                com.qingji.app.ui.i18n.sNow(
+                                    "下载失败，已保留原图，可稍后在设置重试"
+                                ),
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            },
+            onDismiss = {
+                if (!offlineDownloading) {
+                    com.qingji.app.data.sticker.OfflineCutoutPrompt.dismiss(context)
+                }
+            }
+        ) {
+            androidx.compose.material3.Text(
+                text = if (offlineDownloading) {
+                    com.qingji.app.ui.i18n.s("正在下载") + " $offlineProgress%"
+                } else {
+                    com.qingji.app.ui.i18n.s(
+                        "当前无法使用谷歌抠图服务。下载约 2.4MB 的本地模型后即可离线完整抠图，仅需下载一次，图片不上传，可随时在设置里删除。"
+                    )
+                }
+            )
+        }
+    }
+
     // ============================================================
     // 一级页面左右滑动切换（UI-NAV-006）
     // ------------------------------------------------------------

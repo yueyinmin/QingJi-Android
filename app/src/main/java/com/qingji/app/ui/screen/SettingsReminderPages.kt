@@ -683,7 +683,7 @@ private fun ReminderTimeSection(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = s("模型约 4.6MB，下载后存在本机，可随时删除"),
+                text = s("模型约 2.4MB，下载后存在本机，可随时删除"),
                 fontSize = 12.sp, color = TextSecondary
             )
             if (downloading) {

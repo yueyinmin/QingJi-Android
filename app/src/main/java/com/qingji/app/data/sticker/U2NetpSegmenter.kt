@@ -586,15 +586,63 @@ object U2NetpSegmenter {
 
     /**
      * 输出 d1（已过 sigmoid）固定阈值软截断成 0..255 alpha：
-     * 低于 0.30 压到 0、0.85 以上拉满，中间线性过渡。
+     * 低于 0.20 压到 0、0.72 以上拉满，中间线性过渡。
      * 不再 min-max 拉伸——全图无主体时拉伸会把背景雾气硬拉成前景，
      * 固定阈值下无主体就是全透明，门控能正确判不出。
      */
+    /** 软截断下限：白碗沿/浅色桌面/反光勺柄的概率常落在 0.18..0.30，
+     * 旧下限 0.30 把它们整段压成 0 造成边缘残缺（2026-12-28 工单 A）。 */
+    internal const val ALPHA_LOW = 0.20f
+    /** 软截断上限：0.72 以上拉满，中间线性过渡（旧 0.85 太钝）。 */
+    internal const val ALPHA_HIGH = 0.72f
+
     internal fun alphaFromOutput(raw: FloatArray): IntArray =
         IntArray(raw.size) { i ->
-            val sharpened = ((raw[i] - 0.30f) / 0.55f).coerceIn(0f, 1f)
+            val sharpened =
+                ((raw[i] - ALPHA_LOW) / (ALPHA_HIGH - ALPHA_LOW)).coerceIn(0f, 1f)
             (sharpened * 255f).toInt().coerceIn(0, 255)
         }
+
+    /**
+     * 轻量形态学闭运算（3×3 膨胀→3×3 腐蚀，radius=1）：桥接碗沿小缺口
+     * 与勺柄/碗身之间的细断裂，避免连通域清理把勺子当碎片删掉。
+     * 在模型输出网格（320×320）上做，纯 Kotlin 可单测。
+     * 安全闸：闭运算后前景占比 >0.96（背景被大面积吞掉）则回退原 alpha。
+     */
+    internal fun morphologicalClose(
+        alpha: IntArray, width: Int, height: Int, radius: Int = 1
+    ): IntArray {
+        if (radius <= 0 || width <= 0 || height <= 0 || alpha.size < width * height) {
+            return alpha
+        }
+        val dilated = IntArray(width * height)
+        for (y in 0 until height) for (x in 0 until width) {
+            var m = 0
+            for (dy in -radius..radius) for (dx in -radius..radius) {
+                val nx = x + dx; val ny = y + dy
+                if (nx in 0 until width && ny in 0 until height) {
+                    val v = alpha[ny * width + nx]
+                    if (v > m) m = v
+                }
+            }
+            dilated[y * width + x] = m
+        }
+        val closed = IntArray(width * height)
+        for (y in 0 until height) for (x in 0 until width) {
+            var m = 255
+            for (dy in -radius..radius) for (dx in -radius..radius) {
+                val nx = x + dx; val ny = y + dy
+                if (nx in 0 until width && ny in 0 until height) {
+                    val v = dilated[ny * width + nx]
+                    if (v < m) m = v
+                }
+            }
+            closed[y * width + x] = m
+        }
+        // 背景扩张安全闸：前景几乎铺满整图说明闭运算吞了背景，回退。
+        if (foregroundRatio(closed) > 0.96f) return alpha
+        return closed
+    }
 
     internal fun foregroundRatio(alpha: IntArray): Float {
         if (alpha.isEmpty()) return 0f
@@ -792,7 +840,9 @@ class U2NetpService : Service() {
             // 预处理产出 NCHW，引擎按模型张量排布自动转置（本模型 NHWC）。
             val raw = activeEngine.inferMask(input, isNchw = true)
             require(raw.size >= size * size) { "模型输出不完整" }
-            val alpha = U2NetpSegmenter.alphaFromOutput(raw)
+            val alpha = U2NetpSegmenter.morphologicalClose(
+                U2NetpSegmenter.alphaFromOutput(raw), size, size, radius = 1
+            )
             writeDiag(
                 diagPath, U2Stage.RUN_DONE, versionCode, modelSha,
                 activeEngine.runtimeVersion

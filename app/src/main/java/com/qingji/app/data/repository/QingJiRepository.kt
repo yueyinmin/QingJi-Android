@@ -1622,6 +1622,29 @@ class QingJiRepository(
     }
 
     /**
+     * 离线模型下载引导确认并下载成功后调用：对触发引导的那张图
+     * 强制重抠，完整贴纸替换拍立得方图（工单 C 闭环）。
+     */
+    fun recutStickerAfterModelDownload(logId: Long) {
+        stickerScope.launch {
+            val log = runCatching { db.foodLogDao().findById(logId) }.getOrNull()
+                ?: return@launch
+            com.qingji.app.util.AppErrorLog.record(
+                "离线抠图模型", "模型下载完成，自动重抠 logId=$logId", null
+            )
+            scheduleStickerGeneration(log, forceResplit = true)
+        }
+    }
+
+    /** 旧算法版本 U2 贴纸（后处理已升级，详情打开时重抠一次）。 */
+    private fun isOutdatedU2Sticker(log: FoodLog): Boolean =
+        com.qingji.app.data.sticker.StickerKindCodec.baseKind(log.stickerKind) ==
+            "U2NETP" &&
+            log.stickerAlgoVer <
+            com.qingji.app.data.sticker.StickerKindCodec.CURRENT_ALGO_VER &&
+            !log.stickerPath.isNullOrBlank()
+
+    /**
      * 详情页打开时按需重抠：旧记录一图多道菜共用同一张整图贴纸的，
      * 整组分件换成各自贴纸。不强制迁移、不扫全库，只处理正在看的这一餐；
      * 全组无贴纸的历史餐仍不补生成（原口径不变）；已标记 _shared_
@@ -1641,7 +1664,8 @@ class QingJiRepository(
             .filter { group ->
                 group.size > 1 || group.any {
                     generator.isEdgeCutStickerFile(it.stickerPath) ||
-                        generator.isSparseStickerFile(it.stickerPath)
+                        generator.isSparseStickerFile(it.stickerPath) ||
+                        isOutdatedU2Sticker(it)
                 }
             }
             .forEach { group ->
@@ -1662,6 +1686,8 @@ class QingJiRepository(
                     present.any { generator.isEdgeCutStickerFile(it) } -> true
                     // 旧版低门槛离线抠图的稀疏碎渣贴纸，重抠走质量门控
                     present.any { generator.isSparseStickerFile(it) } -> true
+                    // 旧后处理（algoVer<3）U2 贴纸边缘残缺，重抠走新阈值+闭运算
+                    group.any { isOutdatedU2Sticker(it) } -> true
                     else -> false
                 }
                 if (!needsResplit) return@forEach
@@ -1732,6 +1758,9 @@ class QingJiRepository(
                 com.qingji.app.util.AppErrorLog.record(
                     "饮食贴纸", "贴纸重抠仍降级方图 logId=$logId，保留旧方图待下次重试", null
                 )
+                com.qingji.app.data.sticker.OfflineCutoutPrompt.maybeRequest(
+                    context, logId, imagePath, generator.mlKitMayRun(context)
+                )
                 return
             }
             val updated = runCatching {
@@ -1749,7 +1778,14 @@ class QingJiRepository(
                 "贴纸生成完成 logId=$logId kind=${result.kind} split=${result.split}",
                 null
             )
-            if (!isSquare) sweepSquareStickers(excludeLogId = logId)
+            if (!isSquare) {
+                sweepSquareStickers(excludeLogId = logId)
+            } else {
+                // 降级方图且 ML 不可用/模型未下：引导一键下载，下载完自动重抠
+                com.qingji.app.data.sticker.OfflineCutoutPrompt.maybeRequest(
+                    context, logId, imagePath, generator.mlKitMayRun(context)
+                )
+            }
             return
         }
 
@@ -1825,7 +1861,13 @@ class QingJiRepository(
                 "kinds=${results.values.map { it.kind }.distinct()}",
             null
         )
-        if (anyNonSquare) sweepSquareStickers(excludeLogId = logId)
+        if (anyNonSquare) {
+            sweepSquareStickers(excludeLogId = logId)
+        } else {
+            com.qingji.app.data.sticker.OfflineCutoutPrompt.maybeRequest(
+                context, logId, imagePath, generator.mlKitMayRun(context)
+            )
+        }
     }
 
     /**

@@ -196,7 +196,7 @@ fun mlQualityRejectReason(alpha: IntArray, width: Int, height: Int): String? {
 object StickerKindCodec {
 
     /** 当前抠图算法版本：门控/后处理大改时 +1，旧贴纸可据此判定重抠。 */
-    const val CURRENT_ALGO_VER = 2
+    const val CURRENT_ALGO_VER = 3
 
     fun encode(kindName: String, shared: Boolean, split: Boolean): String = when {
         shared -> "${kindName}_SHARED"
