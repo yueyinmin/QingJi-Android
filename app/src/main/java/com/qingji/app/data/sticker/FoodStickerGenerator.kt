@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -432,7 +433,7 @@ object FoodStickerGenerator {
                 recoverLightRim(
                     repairCutoutAlpha(rawAlpha, source.width, source.height),
                     sourcePixels, source.width, source.height
-                ), source.width, source.height
+                ), sourcePixels, source.width, source.height
             )
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
@@ -459,7 +460,7 @@ object FoodStickerGenerator {
             val u2Alpha = completeRoundBowlRim(
                 recoverLightRim(
                     u2Cleaned, sourcePixels, source.width, source.height
-                ), source.width, source.height
+                ), sourcePixels, source.width, source.height
             )
             val reject = u2QualityRejectReason(u2Alpha, source.width, source.height)
             if (reject == null) {
@@ -489,7 +490,7 @@ object FoodStickerGenerator {
                 recoverLightRim(
                     repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
                     pixels, scaled.width, scaled.height
-                ), scaled.width, scaled.height
+                ), pixels, scaled.width, scaled.height
             ),
             Kind.OFFLINE_CUTOUT,
             recycleBase = scaled !== source
@@ -634,7 +635,7 @@ object FoodStickerGenerator {
                 recoverLightRim(
                     repairCutoutAlpha(rawAlpha, source.width, source.height),
                     sourcePixels, source.width, source.height
-                ), source.width, source.height
+                ), sourcePixels, source.width, source.height
             )
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
@@ -1005,27 +1006,30 @@ object FoodStickerGenerator {
         return out
     }
 
+    /** 最大连通域二阶矩拟合的圆碗椭圆（轴对齐）。 */
+    private class BowlFit(
+        val cx: Double, val cy: Double,
+        val rx: Double, val ry: Double,
+        val fgCount: Int, val largestSize: Int,
+        val label: IntArray, val largestId: Int
+    ) {
+        fun q(x: Int, y: Int): Double {
+            val dx = x - cx
+            val dy = y - cy
+            return dx * dx / (rx * rx) + dy * dy / (ry * ry)
+        }
+    }
+
     /**
-     * 门控椭圆并集补全（2026-12-28 白碗沿收口）：recoverLightRim
-     * 按颜色相似度向外生长，白碗沿与浅色桌面/反光阴影几乎同色时
-     * 仍会留下内凹缺口（牛肉盖浇饭右侧 3–4 点钟位置）。这里对
-     * 最大连通域用二阶矩拟合轴对齐椭圆（俯拍/微斜拍足够；
-     * 缺口本身不对称，带旋转角拟合会被缺口带偏角度），
-     * 只做并集不裁剪：椭圆外的勺柄等突出物原样保留。
-     * 二阶矩对完整椭圆恰好还原半轴（var = r²/4），蒸笼这类已
-     * 完整的圆盘拟合填充量约 0，不变形不膨胀；勺柄质量占比小，
-     * 对中心/半轴的拉偏远小于外接矩形拟合。
-     * 门控全部满足才补：长短轴比 1.0..1.45（排除长条/方盘）、
-     * 原前景落在椭圆内比例 >=80%、椭圆面积被原前景覆盖 >=82%
-     *（主体本来就是完整度很高的圆碗，只有小缺口）、新增填充
-     * <= 原前景 12%、椭圆在图外面积 <=15%。
+     * 最大连通域拟合圆碗椭圆；连通域太小或长短轴比超 1.45
+     * （长条/方盘）返回 null。二阶矩对完整椭圆恰好还原半轴
+     * （var = r²/4），勺柄质量占比小，对中心/半轴的拉偏远小于
+     * 外接矩形拟合；缺口不对称，带旋转角拟合会被缺口带偏，
+     * 俯拍/微斜拍用轴对齐足够。
      */
-    internal fun completeRoundBowlRim(
-        alpha: IntArray, width: Int, height: Int
-    ): IntArray {
+    private fun fitRoundBowl(alpha: IntArray, width: Int, height: Int): BowlFit? {
         val total = width * height
-        if (width <= 0 || height <= 0 || alpha.size < total) return alpha
-        // 最大连通域（4 邻域，alpha>=128 为前景）
+        if (width <= 0 || height <= 0 || alpha.size < total) return null
         val label = IntArray(total) { -1 }
         val stack = IntArray(total)
         var largestId = -1
@@ -1062,8 +1066,7 @@ object FoodStickerGenerator {
             }
             nextId++
         }
-        if (largestId < 0 || largestSize < total * 0.05f) return alpha
-        // 最大连通域二阶矩拟合椭圆
+        if (largestId < 0 || largestSize < total * 0.05f) return null
         var sumX = 0.0
         var sumY = 0.0
         for (i in 0 until total) {
@@ -1084,35 +1087,58 @@ object FoodStickerGenerator {
         }
         vxx /= largestSize
         vyy /= largestSize
-        if (vxx <= 0.0 || vyy <= 0.0) return alpha
+        if (vxx <= 0.0 || vyy <= 0.0) return null
         val rx = 2.0 * sqrt(vxx)
         val ry = 2.0 * sqrt(vyy)
-        if (max(rx, ry) / min(rx, ry) !in 1.0..1.45) return alpha
+        if (max(rx, ry) / min(rx, ry) !in 1.0..1.45) return null
+        return BowlFit(cx, cy, rx, ry, fgCount, largestSize, label, largestId)
+    }
+
+    /**
+     * 门控椭圆并集补全（2026-12-28 白碗沿收口）：recoverLightRim
+     * 按颜色相似度向外生长，白碗沿与浅色桌面/反光阴影几乎同色时
+     * 仍会留下内凹缺口（牛肉盖浇饭右侧 3–4 点钟位置）。只做并集
+     * 不裁剪：椭圆外的勺柄等突出物原样保留。门控全部满足才补：
+     * 原前景落在椭圆内比例 >=80%、椭圆面积被原前景覆盖 >=82%
+     *（主体本来就是完整度很高的圆碗，只有小缺口）、新增填充
+     * <= 原前景 12%、椭圆在图外面积 <=15%。
+     * 填充只认浅色餐具色（白/米瓷面、红搪瓷边）：2026-12-28
+     * 真机桌布渗入，拟合椭圆被桌面掩码撑大后，椭圆内的木桌
+     * 也被一并填成前景、贴纸带整片木纹。木桌色缺口不填，
+     * 填完再走 [trimTableIngress] 把已渗入的桌面回收掉。
+     */
+    internal fun completeRoundBowlRim(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total ||
+            pixels.size < total
+        ) return alpha
+        val fit = fitRoundBowl(alpha, width, height) ?: return alpha
         var ellipsePixels = 0
         var fgInside = 0
         var fillCount = 0
         for (y in 0 until height) for (x in 0 until width) {
-            val dx = x - cx
-            val dy = y - cy
-            if (dx * dx / (rx * rx) + dy * dy / (ry * ry) <= 1.0) {
+            if (fit.q(x, y) <= 1.0) {
                 ellipsePixels++
-                if (alpha[y * width + x] >= 128) fgInside++ else fillCount++
+                val i = y * width + x
+                if (alpha[i] >= 128) fgInside++
+                else if (isLightTablewareColor(pixels[i])) fillCount++
             }
         }
-        if (ellipsePixels == 0) return alpha
-        // 椭圆大面积超出画布（主体被图边裁掉）不补
-        val ellipseArea = Math.PI * rx * ry
-        if (ellipsePixels < ellipseArea * 0.85) return alpha
-        if (fgInside < fgCount * 0.80f) return alpha
-        if (fgInside < ellipsePixels * 0.82f) return alpha
-        if (fillCount == 0 || fillCount > fgCount * 0.12f) return alpha
+        if (ellipsePixels == 0) return trimTableIngress(alpha, pixels, width, height)
+        // 椭圆大面积超出画布（主体被图边裁掉）不补，只回收桌面
+        val ellipseArea = Math.PI * fit.rx * fit.ry
+        val canFill = ellipsePixels >= ellipseArea * 0.85 &&
+            fgInside >= fit.fgCount * 0.80f &&
+            fgInside >= ellipsePixels * 0.82f &&
+            fillCount in 1..(fit.fgCount * 0.12f).toInt()
+        if (!canFill) return trimTableIngress(alpha, pixels, width, height)
         val out = alpha.copyOf()
         for (y in 0 until height) for (x in 0 until width) {
             val i = y * width + x
-            if (alpha[i] >= 128) continue
-            val dx = x - cx
-            val dy = y - cy
-            val q = dx * dx / (rx * rx) + dy * dy / (ry * ry)
+            if (alpha[i] >= 128 || !isLightTablewareColor(pixels[i])) continue
+            val q = fit.q(x, y)
             if (q <= 1.0) {
                 // 边缘 1px 羽化，避免锯齿硬边；只升不降（并集）
                 val filled = if (q > 0.98) 180 else 255
@@ -1121,8 +1147,150 @@ object FoodStickerGenerator {
         }
         AppErrorLog.record(
             "饮食贴纸",
-            "椭圆补全圆碗缺口：填充前景 ${percent(fillCount.toFloat() / fgCount)}" +
-                "（轴比 ${"%.2f".format(max(rx, ry) / min(rx, ry))}）",
+            "椭圆补全圆碗缺口：填充前景 ${percent(fillCount.toFloat() / fit.fgCount)}" +
+                "（轴比 ${"%.2f".format(max(fit.rx, fit.ry) / min(fit.rx, fit.ry))}）",
+            null
+        )
+        return trimTableIngress(out, pixels, width, height)
+    }
+
+    /**
+     * 桌布渗入回收（2026-12-28 真机：牛肉盖浇饭贴纸带整片木桌、
+     * 左右直边，碗沿外一圈木纹被当主体）。根因是引擎掩码本身
+     * 把碗周桌面判成前景，填洞/回收/椭圆补全都只做并集，
+     * 没人把渗入的桌面拿掉。回收口径四重门控，缺一不动：
+     * 1. 图边主导色就是桌面色（边框像素分桶取最大桶，占比
+     *    >=30%），候选像素与它色距 <=32 且不是浅色餐具色
+     *    （白桌布与白碗同色时不回收，宁缺勿错杀碗沿）；
+     * 2. 浅色/红边碗沿在拟合椭圆外圈 8 个方位至少占 7 个
+     *    （完整圆碗才回收；蒸笼竹壁不是浅色、白色底盘只占
+     *    下半圈，不会误回收竹壁）；
+     * 3. 候选只在椭圆归一化半径 q>0.58 的外圈（拟合半径被
+     *    渗入桌面撑大，碗沿 q 约 0.6、食物在更里面），且候选
+     *    连通块必须贴着前景包围盒边缘（碗内食物色块不贴边）；
+     * 4. 回收面积占前景 2%..45%，超了判定口径失真、整体不动。
+     * 勺柄是金属灰、与桌面色距大，不会被回收。
+     */
+    internal fun trimTableIngress(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total ||
+            pixels.size < total
+        ) return alpha
+        val fit = fitRoundBowl(alpha, width, height) ?: return alpha
+        // 图边主导色（桌面样本）：边框像素按 32 级分桶
+        val bucketCount = HashMap<Int, Int>()
+        val bucketSum = HashMap<Int, LongArray>()
+        var borderCount = 0
+        fun sampleBorder(i: Int) {
+            val c = pixels[i]
+            val key = ((Color.red(c) shr 5) shl 6) or
+                ((Color.green(c) shr 5) shl 3) or (Color.blue(c) shr 5)
+            bucketCount[key] = (bucketCount[key] ?: 0) + 1
+            val sum = bucketSum.getOrPut(key) { LongArray(3) }
+            sum[0] += Color.red(c)
+            sum[1] += Color.green(c)
+            sum[2] += Color.blue(c)
+            borderCount++
+        }
+        for (x in 0 until width) {
+            sampleBorder(x)
+            sampleBorder((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            sampleBorder(y * width)
+            sampleBorder(y * width + width - 1)
+        }
+        val dominant = bucketCount.maxByOrNull { it.value } ?: return alpha
+        if (dominant.value < borderCount * 0.30f) return alpha
+        val sum = bucketSum[dominant.key]!!
+        val bgColor = Color.rgb(
+            (sum[0] / dominant.value).toInt(),
+            (sum[1] / dominant.value).toInt(),
+            (sum[2] / dominant.value).toInt()
+        )
+        // 完整碗沿环门控：浅色/红边像素在外圈 8 方位至少占 7 个
+        val sectors = BooleanArray(8)
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (alpha[i] < 128) continue
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+            if (isLightTablewareColor(pixels[i]) && fit.q(x, y) in 0.45..1.05) {
+                val angle = atan2((y - fit.cy) / fit.ry, (x - fit.cx) / fit.rx)
+                val sector = ((angle + Math.PI) / (Math.PI / 4)).toInt()
+                    .coerceIn(0, 7)
+                sectors[sector] = true
+            }
+        }
+        if (sectors.count { it } < 7) return alpha
+        // 候选：外圈、桌面色、非餐具色的前景像素
+        val candidate = BooleanArray(total)
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (alpha[i] < 128 || isLightTablewareColor(pixels[i])) continue
+            if (fit.q(x, y) <= 0.58) continue
+            if (colorDistance(pixels[i], bgColor) <= 32.0) candidate[i] = true
+        }
+        // 只回收贴着前景包围盒边缘的候选连通块
+        val remove = BooleanArray(total)
+        val seen = BooleanArray(total)
+        val stack = IntArray(total)
+        var removed = 0
+        for (start in 0 until total) {
+            if (!candidate[start] || seen[start]) continue
+            val component = mutableListOf<Int>()
+            var touchesBox = false
+            var sp = 0
+            seen[start] = true
+            stack[sp++] = start
+            while (sp > 0) {
+                val index = stack[--sp]
+                component.add(index)
+                val x = index % width
+                val y = index / width
+                if (x == minX || x == maxX || y == minY || y == maxY) {
+                    touchesBox = true
+                }
+                fun visit(n: Int) {
+                    if (candidate[n] && !seen[n]) {
+                        seen[n] = true
+                        stack[sp++] = n
+                    }
+                }
+                if (x > 0) visit(index - 1)
+                if (x < width - 1) visit(index + 1)
+                if (y > 0) visit(index - width)
+                if (y < height - 1) visit(index + width)
+            }
+            if (touchesBox) {
+                for (index in component) remove[index] = true
+                removed += component.size
+            }
+        }
+        if (removed < fit.fgCount * 0.02f || removed > fit.fgCount * 0.45f) {
+            return alpha
+        }
+        val out = alpha.copyOf()
+        for (i in 0 until total) {
+            if (remove[i]) out[i] = 0
+            // 半透明边缘的桌面色雾气一并清掉，免得描边包住木纹边
+            else if (out[i] in 1..127 && !isLightTablewareColor(pixels[i]) &&
+                fit.q(i % width, i / width) > 0.58 &&
+                colorDistance(pixels[i], bgColor) <= 32.0
+            ) out[i] = 0
+        }
+        AppErrorLog.record(
+            "饮食贴纸",
+            "桌布渗入回收：移除前景 ${percent(removed.toFloat() / fit.fgCount)}" +
+                "（图边背景色 #${"%06X".format(bgColor and 0xFFFFFF)}）",
             null
         )
         return out
@@ -2099,7 +2267,7 @@ object FoodStickerGenerator {
         source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
         val alpha = completeRoundBowlRim(
             recoverLightRim(cleanedAlpha, sourcePixels, width, height),
-            width, height
+            sourcePixels, width, height
         )
         u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
@@ -2153,7 +2321,7 @@ object FoodStickerGenerator {
                 recoverLightRim(
                     repairCutoutAlpha(mask.alpha, width, height),
                     pixels, width, height
-                ), width, height
+                ), pixels, width, height
             )
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {

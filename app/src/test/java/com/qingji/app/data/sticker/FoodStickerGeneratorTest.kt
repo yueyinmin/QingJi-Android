@@ -390,13 +390,13 @@ class FoodStickerGeneratorTest {
         val w = 200
         val alpha = ellipseBowl(notch = true, spoon = false)
         assertEquals(0, alpha[120 * w + 155]) // 缺口内原为空
-        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, whitePixels(w), w, w)
         assertEquals(255, completed[120 * w + 155]) // 缺口补齐
         assertEquals(0, completed[0]) // 桌面不吞
         // 完整椭圆（蒸笼式）填充量约 0，原样不变
         val full = ellipseBowl(notch = false, spoon = false)
         assertTrue(
-            FoodStickerGenerator.completeRoundBowlRim(full, w, w)
+            FoodStickerGenerator.completeRoundBowlRim(full, whitePixels(w), w, w)
                 .contentEquals(full)
         )
     }
@@ -405,7 +405,7 @@ class FoodStickerGeneratorTest {
     fun `椭圆补全保留伸出勺柄不裁切`() {
         val w = 200
         val alpha = ellipseBowl(notch = true, spoon = true)
-        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, whitePixels(w), w, w)
         assertEquals(255, completed[120 * w + 155]) // 缺口仍补齐
         // 左上勺柄尖端在椭圆外，并集不裁剪
         assertEquals(255, completed[77 * w + 20])
@@ -420,7 +420,77 @@ class FoodStickerGeneratorTest {
         for (y in 80 until 120) for (x in 20 until 180) {
             alpha[y * w + x] = 255
         }
-        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, w, w)
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, whitePixels(w), w, w)
+        assertTrue(completed.contentEquals(alpha))
+    }
+
+    private fun whitePixels(w: Int): IntArray =
+        IntArray(w * w) { Color.rgb(245, 242, 238) }
+
+    @Test
+    fun `椭圆补全不填木桌色缺口`() {
+        // 缺口处是木桌色（不是被吃掉的白碗沿），不许填成前景
+        val w = 200
+        val alpha = ellipseBowl(notch = true, spoon = false)
+        val pixels = IntArray(w * w) { Color.rgb(190, 150, 110) }
+        for (i in alpha.indices) {
+            if (alpha[i] > 0) pixels[i] = Color.rgb(245, 242, 238)
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, w)
+        assertEquals(0, completed[120 * w + 155])
+    }
+
+    @Test
+    fun `木桌整片渗入能回收且碗沿食物勺柄保留`() {
+        // 2026-12-28 真机：掩码是带直边的矩形，碗外一圈木桌全进贴纸
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(190, 150, 110) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val inBowl = dx * dx / (70.0 * 70.0) + dy * dy / (62.0 * 62.0) <= 1.0
+            val inFood = dx * dx / (50.0 * 50.0) + dy * dy / (42.0 * 42.0) <= 1.0
+            when {
+                inFood -> pixels[y * w + x] = Color.rgb(120, 70, 40)
+                inBowl -> pixels[y * w + x] = Color.rgb(245, 242, 238)
+            }
+            if (x in 24..176 && y in 34..176) alpha[y * w + x] = 255
+            // 左上金属勺柄伸出碗外
+            if (x in 18..60 && kotlin.math.abs(y - (80 - (x - 18) * 55 / 100)) < 4) {
+                pixels[y * w + x] = Color.rgb(160, 165, 170)
+                alpha[y * w + x] = 255
+            }
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, w)
+        assertEquals(0, completed[170 * w + 100]) // 碗下木桌回收
+        assertEquals(0, completed[170 * w + 30]) // 左下木桌角回收
+        assertEquals(0, completed[100 * w + 175]) // 右侧木桌回收
+        assertEquals(255, completed[100 * w + 168]) // 白碗沿保留
+        assertEquals(255, completed[100 * w + 100]) // 食物保留
+        assertEquals(255, completed[79 * w + 20]) // 勺柄保留
+    }
+
+    @Test
+    fun `蒸笼竹壁不被桌布回收误伤`() {
+        // 竹壁是木色，但图边背景是深色桌面、碗沿环门控也不成立
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(45, 38, 32) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val q = dx * dx / (70.0 * 70.0) + dy * dy / (62.0 * 62.0)
+            if (q <= 1.0) {
+                alpha[y * w + x] = 255
+                pixels[y * w + x] = if (q > 0.55) {
+                    Color.rgb(190, 150, 95)
+                } else {
+                    Color.rgb(210, 200, 180)
+                }
+            }
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, w)
         assertTrue(completed.contentEquals(alpha))
     }
 }

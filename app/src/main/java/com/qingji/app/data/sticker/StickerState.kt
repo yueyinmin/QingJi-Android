@@ -198,7 +198,8 @@ object StickerKindCodec {
     /** 当前抠图算法版本：门控/后处理大改时 +1，旧贴纸可据此判定重抠。 */
     // v4（2026-12-28）：浅色餐具外沿回收 + ML 路补填洞，旧贴纸详情打开重抠。
     // v5（2026-12-28）：滞后双阈值 + 门控椭圆并集补全，白碗右侧缺口收口。
-    const val CURRENT_ALGO_VER = 5
+    // v6（2026-12-28）：椭圆填充只认餐具色 + 桌布渗入回收，木桌不进贴纸。
+    const val CURRENT_ALGO_VER = 6
 
     fun encode(kindName: String, shared: Boolean, split: Boolean): String = when {
         shared -> "${kindName}_SHARED"
