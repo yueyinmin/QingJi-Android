@@ -193,7 +193,7 @@ class ExerciseEntryRoutingTest {
     @Test
     fun lowConfidenceFoodIsVerifiable() {
         val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        assertTrue("待核对芯片点击后应进明细", cards.contains("lowConfidence") && cards.contains("onOpenDetail()"))
+        assertTrue("待核对芯片点击后应进明细", cards.contains("lowConfidence") && cards.contains("onOpenDetail(log.id)"))
 
         val detail = sourceOf("app/src/main/java/com/qingji/app/ui/screen/MealDetailScreen.kt")
         assertTrue("明细页待核对整行进核对", detail.contains("needsVerify") && detail.contains("onVerify(log)"))
