@@ -45,6 +45,21 @@ class RecognitionWaitingStageTest {
     }
 
     @Test
+    fun glowStopsSortedAndBrightArcMovesWithAngle() {
+        val at0 = waitingGlowStops(0f)
+        val at180 = waitingGlowStops(180f)
+        for (stops in listOf(at0, at180)) {
+            assertTrue(stops.all { it.first in 0f..1f })
+            assertEquals(stops.map { it.first }.sorted(), stops.map { it.first })
+            assertTrue(stops.any { it.second.alpha > 0.5f })
+        }
+        // 亮弧随角度平移：0 度与 180 度时最亮色标位置不同
+        val bright0 = at0.maxByOrNull { it.second.alpha }!!.first
+        val bright180 = at180.maxByOrNull { it.second.alpha }!!.first
+        assertTrue(kotlin.math.abs(bright180 - bright0) > 0.3f)
+    }
+
+    @Test
     fun reviveOnOpenOnlyForOrphanActiveTasks() {
         val revive = com.qingji.app.notify.RecognitionExecutor::shouldReviveOnOpen
         // 排队/运行但本进程没人执行（提交丢失、进程被杀）→ 打开页面复活

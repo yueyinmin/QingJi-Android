@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen.record
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -9,7 +10,13 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,13 +49,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -70,6 +82,52 @@ import kotlinx.coroutines.withTimeoutOrNull
  * （与相机页同类覆盖层口径），不是页面容器白底。
  */
 private val OverlayChipWhite = Color(0xFFFFFFFF)
+
+/**
+ * 外圈流光的 sweep 色标：亮弧只占一小段，其余透明；角度平移色标位置
+ * 让亮弧绕圈走，不旋转描边框本身（方框转起来四角会晃）。
+ */
+internal fun waitingGlowStops(angleDegrees: Float): List<Pair<Float, Color>> {
+    val shift = ((angleDegrees % 360f) + 360f) % 360f / 360f
+    val base = listOf(
+        0f to Color.Transparent,
+        0.40f to Color.Transparent,
+        0.50f to QingJiGreen.copy(alpha = 0.60f),
+        0.57f to Color.White.copy(alpha = 0.50f),
+        0.66f to Color.Transparent,
+        1f to Color.Transparent
+    )
+    val shifted = base.map { ((it.first + shift) % 1f) to it.second }
+    return (shifted + listOf(0f to Color.Transparent, 1f to Color.Transparent))
+        .sortedBy { it.first }
+}
+
+/**
+ * 卡片外圈极慢速流光描边：1.75dp 细边，只画边框不盖内容；
+ * 下方垫一圈极淡底环，静态帧也有边界。角度在 draw 阶段读，
+ * 动画只失效绘制层、不重组整页。
+ */
+private fun Modifier.waitingGlowRing(angle: () -> Float): Modifier = drawBehind {
+    val stroke = 1.75.dp.toPx()
+    val inset = stroke / 2f
+    val topLeft = Offset(inset, inset)
+    val ringSize = Size(size.width - stroke, size.height - stroke)
+    val corner = CornerRadius(28.dp.toPx())
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.14f),
+        topLeft = topLeft,
+        size = ringSize,
+        cornerRadius = corner,
+        style = Stroke(stroke)
+    )
+    drawRoundRect(
+        brush = Brush.sweepGradient(colorStops = waitingGlowStops(angle()).toTypedArray()),
+        topLeft = topLeft,
+        size = ringSize,
+        cornerRadius = corner,
+        style = Stroke(stroke)
+    )
+}
 
 /**
  * 等待阶段文案（中文原文为键，展示时走 s()）。
@@ -95,7 +153,7 @@ internal fun recognitionElapsedSeconds(task: RecognitionTaskEntity, nowMs: Long)
  *
  * 没识别出来之前：原图强模糊打底（Android 12 以下 blur 不生效，靠压暗兜底，
  * 不引第三方模糊库）；抠图与识别并行跑，贴纸好了先浮现在模糊图上面，
- * 带一道光扫过。识别完成自动切回候选卡页（调用方按状态切换）。
+ * 卡片外圈一圈慢速流光描边。识别完成自动切回候选卡页（调用方按状态切换）。
  *
  * 这页是可选项不是锁：「先离开，后台继续识别」回首页，任务照常在后台跑，
  * 完成发通知、首页占位行待确认；「取消识别」走既有取消链路（代次保护）。
@@ -109,6 +167,35 @@ fun RecognitionWaitingView(
     onCancel: () -> Unit
 ) {
     val context = LocalContext.current
+    // 状态栏与模糊背景一体：本页全屏模糊图贴到屏幕顶边（调用方直接 return
+    // 本页、外层无 Scaffold 截断 inset），进页把系统栏设透明 + 白色图标，
+    // 不再露桃橙横切色带；离页恢复进页前颜色与图标明暗，不影响其他页。
+    // 文字/语音任务没有模糊图，不强制白图标，免得压浅色底看不见。
+    val view = LocalView.current
+    val hasPhoto = remember(task.imagePathsJson) {
+        RecognitionImagePaths.decode(task.imagePathsJson).isNotEmpty()
+    }
+    DisposableEffect(view, hasPhoto) {
+        if (!hasPhoto) return@DisposableEffect onDispose { }
+        val window = (view.context as? android.app.Activity)?.window
+        val controller = window?.let {
+            androidx.core.view.WindowInsetsControllerCompat(it, it.decorView)
+        }
+        val prevStatus = controller?.isAppearanceLightStatusBars
+        val prevNav = controller?.isAppearanceLightNavigationBars
+        val prevStatusColor = window?.statusBarColor
+        val prevNavColor = window?.navigationBarColor
+        window?.statusBarColor = android.graphics.Color.TRANSPARENT
+        window?.navigationBarColor = android.graphics.Color.TRANSPARENT
+        controller?.isAppearanceLightStatusBars = false
+        controller?.isAppearanceLightNavigationBars = false
+        onDispose {
+            if (prevStatus != null) controller?.isAppearanceLightStatusBars = prevStatus
+            if (prevNav != null) controller?.isAppearanceLightNavigationBars = prevNav
+            if (prevStatusColor != null) window?.statusBarColor = prevStatusColor
+            if (prevNavColor != null) window?.navigationBarColor = prevNavColor
+        }
+    }
     val imageFile = remember(task.imagePathsJson) {
         RecognitionImagePaths.decode(task.imagePathsJson).firstOrNull()?.let { ref ->
             File(ref.archivePath).takeIf { it.exists() }
@@ -149,15 +236,17 @@ fun RecognitionWaitingView(
         }
     }
 
-    val sweep = rememberInfiniteTransition(label = "stickerSweep")
-    val sweepProgress by sweep.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
+    // 外圈流光：约 4.5 秒慢转一圈，柔和不抢眼；旧斜向扫光已删，
+    // 照片/贴纸表面不再有白光条盖住食物。
+    val glow = rememberInfiniteTransition(label = "waitingGlow")
+    val glowAngle by glow.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = LinearEasing),
+            animation = tween(4500, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "stickerSweepProgress"
+        label = "waitingGlowAngle"
     )
     val breathe = rememberInfiniteTransition(label = "waitingBreathe")
     val breatheScale by breathe.animateFloat(
@@ -202,10 +291,19 @@ fun RecognitionWaitingView(
                     .graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }
                     .blur(56.dp)
             )
+            // 纵向平滑暗渐变压住模糊图，顶边与状态栏同色无断层。
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.36f),
+                                Color.Black.copy(alpha = 0.18f),
+                                Color.Black.copy(alpha = 0.42f)
+                            )
+                        )
+                    )
             )
         }
 
@@ -222,14 +320,14 @@ fun RecognitionWaitingView(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(OverlayChipWhite.copy(alpha = 0.88f))
+                        .background(Color.Black.copy(alpha = 0.28f))
                         .clickable { onLeave() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = s("先离开，后台继续识别"),
-                        tint = Color(0xFF22301F),
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -246,6 +344,9 @@ fun RecognitionWaitingView(
                 if (sticker != null) {
                     // 纸面感：白纸背卡 + 投影 + 微倾，贴纸贴在纸上；
                     // 落位动画驱动整张纸（位移/倾角/缩放/淡入），落稳后只剩呼吸。
+                    // 方图兜底本身就是带白卡底的拍立得，不再白框套白框；
+                    // 异形贴纸保留白纸背卡承接落位纸感。流光只走外圈描边。
+                    val squareFallback = sticker.name.startsWith("sticker_sq_")
                     Box(
                         modifier = Modifier
                             .size(248.dp)
@@ -261,33 +362,20 @@ fun RecognitionWaitingView(
                                 shape = RoundedCornerShape(28.dp)
                                 clip = false
                             }
-                            .background(OverlayChipWhite, RoundedCornerShape(28.dp))
-                            .padding(14.dp)
+                            .then(
+                                if (squareFallback) Modifier
+                                else Modifier.background(
+                                    OverlayChipWhite, RoundedCornerShape(28.dp)
+                                )
+                            )
+                            .waitingGlowRing { glowAngle }
+                            .then(if (squareFallback) Modifier else Modifier.padding(14.dp))
                     ) {
                         AsyncImage(
                             model = sticker,
                             contentDescription = s("食物贴纸"),
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
-                        )
-                        // 一道光扫过贴纸（只动绘制层，不重组整页）。
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(20.dp))
-                                .graphicsLayer {
-                                    translationX = (sweepProgress - 0.5f) * size.width
-                                }
-                                .rotate(18f)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(
-                                            Color.Transparent,
-                                            Color.White.copy(alpha = 0.35f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
                         )
                     }
                 } else if (imageFile != null) {
@@ -297,6 +385,7 @@ fun RecognitionWaitingView(
                         modifier = Modifier
                             .size(248.dp)
                             .background(OverlayChipWhite, RoundedCornerShape(28.dp))
+                            .waitingGlowRing { glowAngle }
                             .padding(14.dp)
                     ) {
                         AsyncImage(
@@ -333,7 +422,8 @@ fun RecognitionWaitingView(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(OverlayChipWhite.copy(alpha = 0.92f))
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(50))
                     .padding(horizontal = 16.dp, vertical = 9.dp)
             ) {
                 Box(
@@ -344,17 +434,31 @@ fun RecognitionWaitingView(
                         .graphicsLayer { alpha = 0.45f + (breatheScale - 1f) * 12f }
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = s(stageKey),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF22301F)
-                )
+                // 阶段文案切换淡入淡出 + 极轻上移，不硬跳。
+                AnimatedContent(
+                    targetState = stageKey,
+                    transitionSpec = {
+                        val shift = with(density) { 4.dp.roundToPx() }
+                        (fadeIn(tween(300)) + slideInVertically(tween(300)) { shift })
+                            .togetherWith(
+                                fadeOut(tween(200)) +
+                                    slideOutVertically(tween(200)) { -shift }
+                            )
+                    },
+                    label = "waitingStage"
+                ) { key ->
+                    Text(
+                        text = s(key),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = s("已等待") + " ${elapsed}s",
                     fontSize = 12.sp,
-                    color = Color(0xFF5A6B57)
+                    color = Color.White.copy(alpha = 0.72f)
                 )
             }
 
@@ -374,9 +478,9 @@ fun RecognitionWaitingView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(OverlayChipWhite)
+                    .background(OverlayChipWhite.copy(alpha = 0.90f))
                     .clickable { onLeave() },
                 contentAlignment = Alignment.Center
             ) {
