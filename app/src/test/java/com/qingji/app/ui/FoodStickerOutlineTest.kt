@@ -2,6 +2,7 @@ package com.qingji.app.ui
 
 import com.qingji.app.ui.components.StickerOutlineStyle
 import com.qingji.app.ui.components.isNearWhitePixel
+import com.qingji.app.ui.components.smoothStickerSilhouette
 import com.qingji.app.ui.components.stickerAlphaBounds
 import com.qingji.app.ui.components.stickerOutlineWidthPx
 import com.qingji.app.ui.components.stickerSquareBorderDp
@@ -115,6 +116,47 @@ class FoodStickerOutlineTest {
         assertEquals(transparent, out[14 * 100 + 50])
         assertEquals(0xFFFDFDF8.toInt(), out[16 * 100 + 50])
         assertEquals(0xFFFDFDF8.toInt(), out[50 * 100 + 50])
+    }
+
+    /** 圆盘 alpha：中心 (100,100) 半径 60，200×200。 */
+    private fun discAlpha(size: Int = 200, radius: Int = 60): IntArray {
+        val c = size / 2
+        return IntArray(size * size) { i ->
+            val x = i % size
+            val y = i / size
+            val dx = x - c
+            val dy = y - c
+            if (dx * dx + dy * dy <= radius * radius) 255 else 0
+        }
+    }
+
+    @Test
+    fun smoothSilhouetteRemovesIsolatedSpecksAndBurrs() {
+        val size = 200
+        val alpha = discAlpha(size)
+        // 孤立 5×5 碎点（主体外）和 4px 宽凸毛刺（右缘伸出 10px）
+        for (y in 28 until 33) for (x in 178 until 183) alpha[y * size + x] = 255
+        for (y in 98 until 102) for (x in 160 until 170) alpha[y * size + x] = 255
+        val smooth = smoothStickerSilhouette(alpha, size, size, radius = 4)
+        // 碎点归零、毛刺尖端切掉，主体核心仍满 alpha
+        assertEquals(0, smooth[30 * size + 180])
+        assertEquals(0, smooth[100 * size + 165])
+        assertEquals(255, smooth[100 * size + 100])
+        assertEquals(255, smooth[100 * size + 157])
+    }
+
+    @Test
+    fun smoothSilhouetteKeepsCleanDiscShape() {
+        val size = 200
+        val alpha = discAlpha(size)
+        val smooth = smoothStickerSilhouette(alpha, size, size, radius = 4)
+        val before = alpha.count { it >= 128 }
+        val after = smooth.count { it >= 128 }
+        // 完整圆盘平滑后面积不明显缩水/膨胀，中心与边缘位置不漂移
+        assertTrue(after.toFloat() / before in 0.97f..1.03f)
+        assertEquals(255, smooth[100 * size + 100])
+        assertEquals(255, smooth[100 * size + 157])
+        assertEquals(0, smooth[100 * size + 163])
     }
 
     @Test

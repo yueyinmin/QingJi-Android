@@ -212,6 +212,131 @@ internal fun stickerAlphaBounds(pixels: IntArray, width: Int, height: Int): IntA
 }
 
 /**
+ * 贴纸剪影平滑（2026-12-28 白边毛刺）：抠图掩码边缘常带 1–6px 的
+ * 细小毛刺、凸耳朵和孤立碎点，白描边沿剪影膨胀会把它们原样放大
+ * 成锯齿。描边前先把 alpha 剪影平滑一遍：可分离盒子模糊
+ * （水平+垂直）跑 2 遍近似高斯，孤立碎点/细毛刺被平均拉到阈值
+ * 以下消失，小凹缺被拉平；再重新阈值化并带 1px 抗锯齿过渡，
+ * 轮廓呈顺滑的模切贴纸边。只动 alpha 形状，不碰任何颜色规则，
+ * 存量贴纸靠渲染层（及缓存键版本）直接生效，不用重抠。
+ *
+ * [radius] 由调用方按主体长边算：`(长边 * 0.008).coerceIn(3, 8)`。
+ * [threshold] 默认 128 给描边剪影用；裁主体碎渣时传更低的阈值
+ * （如 92）让裁切轮廓比描边剪影略外扩一圈，细勺柄不被啃细。
+ * 安全保护：原图无前景、或平滑后前景面积异常（消失/暴涨）时
+ * 回退原 alpha，绝不把主体平滑没了。
+ */
+internal fun smoothStickerSilhouette(
+    alpha: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int,
+    threshold: Int = 128
+): IntArray {
+    if (width <= 0 || height <= 0 || alpha.size < width * height || radius <= 0) {
+        return alpha
+    }
+    val originalForeground = alpha.count { it >= 128 }
+    if (originalForeground == 0) return alpha
+    var blurred = alpha
+    repeat(2) { blurred = boxBlurAlpha(blurred, width, height, radius) }
+    val out = IntArray(width * height)
+    for (i in out.indices) {
+        out[i] = ((blurred[i] - (threshold - 18)) * 255 / 36).coerceIn(0, 255)
+    }
+    val smoothedForeground = out.count { it >= 128 }
+    if (smoothedForeground == 0 ||
+        smoothedForeground < originalForeground / 2 ||
+        smoothedForeground > originalForeground * 8 / 5
+    ) {
+        return alpha
+    }
+    return out
+}
+
+/**
+ * 可分离盒子模糊一遍（水平 1D + 垂直 1D），滑动窗口 O(n)。
+ * 画布外按透明（0）算且除数恒为窗口宽：贴边碎点同样被拉低，
+ * 直边轮廓的阈值交点仍落在原边缘附近，不整体缩水。
+ */
+private fun boxBlurAlpha(
+    src: IntArray,
+    width: Int,
+    height: Int,
+    radius: Int
+): IntArray {
+    val window = radius * 2 + 1
+    val horizontal = IntArray(width * height)
+    for (y in 0 until height) {
+        val row = y * width
+        var sum = 0
+        for (x in 0..min(radius, width - 1)) sum += src[row + x]
+        for (x in 0 until width) {
+            horizontal[row + x] = (sum + window / 2) / window
+            if (x - radius >= 0) sum -= src[row + x - radius]
+            if (x + radius + 1 < width) sum += src[row + x + radius + 1]
+        }
+    }
+    val out = IntArray(width * height)
+    for (x in 0 until width) {
+        var sum = 0
+        for (y in 0..min(radius, height - 1)) sum += horizontal[y * width + x]
+        for (y in 0 until height) {
+            out[y * width + x] = (sum + window / 2) / window
+            if (y - radius >= 0) sum -= horizontal[(y - radius) * width + x]
+            if (y + radius + 1 < height) sum += horizontal[(y + radius + 1) * width + x]
+        }
+    }
+    return out
+}
+
+/**
+ * 主体像素按平滑剪影轻裁：孤立碎点和毛刺尖端（平滑后 alpha 低）
+ * 被切掉，主体内部与细勺柄（裁切阈值更低、轮廓略外扩）原样保留。
+ * 返回新像素阵列，RGB 不动、只压 alpha。
+ */
+internal fun trimSubjectToSilhouette(
+    subjectPixels: IntArray,
+    width: Int,
+    height: Int
+): IntArray {
+    if (width <= 0 || height <= 0 || subjectPixels.size < width * height) {
+        return subjectPixels
+    }
+    val alpha = IntArray(width * height) {
+        (subjectPixels[it] ushr 24) and 0xFF
+    }
+    val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
+    val clip = smoothStickerSilhouette(alpha, width, height, radius, threshold = 92)
+    if (clip === alpha) return subjectPixels
+    val out = subjectPixels.copyOf()
+    for (i in out.indices) {
+        val a = min(alpha[i], clip[i])
+        out[i] = if (a <= 0) 0 else (a shl 24) or (out[i] and 0x00FFFFFF)
+    }
+    return out
+}
+
+/** 平滑剪影的纯色 mask 图（白 + 平滑 alpha），描边/阴影膨胀的输入。 */
+internal fun smoothSilhouetteBitmap(
+    subjectPixels: IntArray,
+    width: Int,
+    height: Int
+): Bitmap {
+    val alpha = IntArray(width * height) {
+        (subjectPixels[it] ushr 24) and 0xFF
+    }
+    val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
+    val smooth = smoothStickerSilhouette(alpha, width, height, radius)
+    val maskPixels = IntArray(width * height) {
+        (smooth[it] shl 24) or 0x00FFFFFF
+    }
+    val mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    mask.setPixels(maskPixels, 0, width, 0, 0, width, height)
+    return mask
+}
+
+/**
  * 把一张烘焙细白边的贴纸按 [style] 渲染成新 Bitmap。
  * 细白档剥掉旧烘焙边超采样重描同宽细白（治存量锯齿），
  * 拍立得方图（近全不透明）细白档原样返回保白卡。
@@ -242,8 +367,12 @@ internal fun renderStickerBitmap(
             subjectPixels, y * subjectW, subjectW
         )
     }
+    // 描边剪影先平滑去毛刺（存量贴纸不用重抠），主体轻裁孤立碎渣；
+    // 拍立得方图已在上面细白档原样返回，其余档剥边后主体同口径平滑。
+    val trimmedPixels = trimSubjectToSilhouette(subjectPixels, subjectW, subjectH)
     val subject = Bitmap.createBitmap(subjectW, subjectH, Bitmap.Config.ARGB_8888)
-    subject.setPixels(subjectPixels, 0, subjectW, 0, 0, subjectW, subjectH)
+    subject.setPixels(trimmedPixels, 0, subjectW, 0, 0, subjectW, subjectH)
+    val mask = smoothSilhouetteBitmap(subjectPixels, subjectW, subjectH)
 
     val longEdge = max(subjectW, subjectH)
     val pad = when (style) {
@@ -269,10 +398,10 @@ internal fun renderStickerBitmap(
                 )
                 maskFilter = BlurMaskFilter(pad * 0.7f, BlurMaskFilter.Blur.NORMAL)
             }
-            canvas.drawBitmap(subject, pad.toFloat(), pad + pad * 0.45f, shadowPaint)
+            canvas.drawBitmap(mask, pad.toFloat(), pad + pad * 0.45f, shadowPaint)
         }
         else -> {
-            // 与生成器同法：剪影染描边色沿一圈偏移叠画（膨胀），主体盖正中
+            // 与生成器同法：平滑剪影染描边色沿一圈偏移叠画（膨胀），主体盖正中
             val color = if (style == StickerOutlineStyle.THEME) {
                 themeArgb
             } else {
@@ -286,7 +415,7 @@ internal fun renderStickerBitmap(
                 val angle = 2.0 * Math.PI * i / steps
                 val dx = pad + (cos(angle) * pad).toFloat()
                 val dy = pad + (sin(angle) * pad).toFloat()
-                canvas.drawBitmap(subject, dx, dy, silhouette)
+                canvas.drawBitmap(mask, dx, dy, silhouette)
             }
         }
     }
@@ -294,6 +423,7 @@ internal fun renderStickerBitmap(
         subject, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG)
     )
     subject.recycle()
+    mask.recycle()
     if (ss == 1) return big
     val out = Bitmap.createScaledBitmap(big, outW, outH, true)
     if (out !== big) big.recycle()
@@ -312,8 +442,11 @@ private object StickerOutlineCache {
     }
 
     fun key(file: File, style: StickerOutlineStyle, themeArgb: Int): String =
+        // smooth2：剪影平滑去毛刺上线，旧缓存渲染作废，存量贴纸
+        // 装包后立刻按平滑轮廓重渲，不用清数据、不用重抠。
         "${file.absolutePath}|${file.lastModified()}|${file.length()}|${style.key}" +
-            if (style == StickerOutlineStyle.THEME) "|$themeArgb" else ""
+            (if (style == StickerOutlineStyle.THEME) "|$themeArgb" else "") +
+            "|smooth2"
 
     fun get(key: String): Bitmap? = cache.get(key)
 

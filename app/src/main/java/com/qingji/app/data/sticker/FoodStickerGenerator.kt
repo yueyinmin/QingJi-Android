@@ -28,6 +28,8 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.qingji.app.data.local.PhotoDirs
 import com.qingji.app.domain.ImageSizeCalculator
+import com.qingji.app.ui.components.smoothSilhouetteBitmap
+import com.qingji.app.ui.components.trimSubjectToSilhouette
 import com.qingji.app.util.AppErrorLog
 import java.io.File
 import java.io.FileOutputStream
@@ -2709,11 +2711,27 @@ object FoodStickerGenerator {
      * 2 倍超采样绘制再缩回（2026-12-28 白边锯齿）：掩码 alpha 是
      * 硬边、偏移叠画把台阶原样放大成锯齿白边；超采样后缩回，
      * 白边外沿和主体边缘都带一圈抗锯齿过渡，不再是像素台阶。
+     * 描边剪影先平滑去毛刺（同日白边毛刺，与渲染层
+     * smoothStickerSilhouette 同一口径）：掩码边缘的细小毛刺和
+     * 孤立碎点不再被白边放大成小耳朵，主体轻裁碎渣后盖正中。
      */
     internal fun addWhiteOutline(subject: Bitmap): Bitmap {
         val border = max(4, (max(subject.width, subject.height) * 0.016f).toInt())
         val outW = subject.width + border * 2
         val outH = subject.height + border * 2
+        val subjectPixels = IntArray(subject.width * subject.height)
+        subject.getPixels(
+            subjectPixels, 0, subject.width, 0, 0, subject.width, subject.height
+        )
+        val trimmedPixels =
+            trimSubjectToSilhouette(subjectPixels, subject.width, subject.height)
+        val trimmed = Bitmap.createBitmap(
+            subject.width, subject.height, Bitmap.Config.ARGB_8888
+        )
+        trimmed.setPixels(
+            trimmedPixels, 0, subject.width, 0, 0, subject.width, subject.height
+        )
+        val mask = smoothSilhouetteBitmap(subjectPixels, subject.width, subject.height)
         val ss = 2
         val big = Bitmap.createBitmap(outW * ss, outH * ss, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(big)
@@ -2726,9 +2744,11 @@ object FoodStickerGenerator {
             val angle = 2.0 * Math.PI * i / steps
             val dx = border + (cos(angle) * border).toFloat()
             val dy = border + (sin(angle) * border).toFloat()
-            canvas.drawBitmap(subject, dx, dy, silhouette)
+            canvas.drawBitmap(mask, dx, dy, silhouette)
         }
-        canvas.drawBitmap(subject, border.toFloat(), border.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawBitmap(trimmed, border.toFloat(), border.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+        trimmed.recycle()
+        mask.recycle()
         val out = Bitmap.createScaledBitmap(big, outW, outH, true)
         if (out !== big) big.recycle()
         return out
