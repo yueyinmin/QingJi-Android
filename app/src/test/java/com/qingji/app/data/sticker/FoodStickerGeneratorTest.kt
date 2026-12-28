@@ -559,4 +559,69 @@ class FoodStickerGeneratorTest {
         assertEquals(255, completed[158 * w + 100]) // 白盘保留
         assertEquals(255, completed[100 * w + 100]) // 蒸饺保留
     }
+
+    @Test
+    fun `碗沿回收不顺渐变桌面爬行`() {
+        // 2026-12-28 无 GMS 蒸饺光晕：桌面光照渐变，每步色距都
+        // 很小，只看单步回收会顺渐变爬进桌面；锚点色闸必须停住
+        val w = 200
+        val pixels = IntArray(w * w)
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val d = kotlin.math.sqrt((dx * dx + dy * dy).toDouble())
+            val i = y * w + x
+            when {
+                d <= 45 -> {
+                    pixels[i] = Color.rgb(245, 242, 238)
+                    alpha[i] = 255
+                }
+                else -> {
+                    // 半径越大桌面越暗越暖，逐像素渐变
+                    val t = ((d - 45) / 55).coerceIn(0.0, 1.0)
+                    pixels[i] = Color.rgb(
+                        (240 - 35 * t).toInt(),
+                        (235 - 50 * t).toInt(),
+                        (225 - 65 * t).toInt()
+                    )
+                }
+            }
+        }
+        val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
+        assertEquals(255, recovered[100 * w + 140]) // 白盘保留
+        assertEquals(0, recovered[100 * w + 185]) // 渐变桌面远端不吞
+        assertEquals(0, recovered[100 * w + 175])
+    }
+
+    @Test
+    fun `椭圆拟合失败时蒸笼光晕仍回收`() {
+        // 蒸笼长短轴比超 1.45 拟合失败，旧链路整段跳过回收，
+        // 无 GMS 时 U2 掩码带的一圈浅米桌面原样落卡
+        val w = 240
+        val h = 200
+        val pixels = IntArray(w * h)
+        val alpha = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - 120
+            val dy = y - 100
+            val i = y * w + x
+            // 桌面带横向光照渐变，图边色与主体边桌面色差大
+            pixels[i] = Color.rgb(205 + x / 12, 188 + x / 16, 168 + x / 20)
+            val qHalo = dx * dx / (100.0 * 100.0) + dy * dy / (62.0 * 62.0)
+            val qSteamer = dx * dx / (86.0 * 86.0) + dy * dy / (52.0 * 52.0)
+            if (qHalo <= 1.0) alpha[i] = 255
+            when {
+                qSteamer <= 0.4 -> pixels[i] = Color.rgb(210, 200, 180)
+                qSteamer <= 1.0 && dy > 30 -> pixels[i] = Color.rgb(245, 242, 238)
+                qSteamer <= 1.0 -> pixels[i] = Color.rgb(190, 150, 95)
+            }
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, h)
+        assertEquals(0, completed[100 * w + 216]) // 右侧光晕回收
+        assertEquals(0, completed[44 * w + 120]) // 上方光晕回收
+        assertEquals(255, completed[100 * w + 200]) // 竹壁保留
+        assertEquals(255, completed[148 * w + 120]) // 白盘保留
+        assertEquals(255, completed[100 * w + 120]) // 蒸饺保留
+    }
 }

@@ -60,6 +60,6 @@ class OfflineCutoutPromptTest {
 
     @Test
     fun `算法版本已升到5`() {
-        assertEquals(8, StickerKindCodec.CURRENT_ALGO_VER)
+        assertEquals(9, StickerKindCodec.CURRENT_ALGO_VER)
     }
 }

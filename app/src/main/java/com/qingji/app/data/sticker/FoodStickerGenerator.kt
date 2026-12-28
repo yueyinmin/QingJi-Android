@@ -946,8 +946,15 @@ object FoodStickerGenerator {
         // 一律不回收；白碗沿与米色桌面色距大，不受影响。白桌布
         // 与白碗同色时宁可不回收，也不吞桌布。
         val borderColor = borderDominantColor(pixels, width, height)
-        val maxDist = (min(width, height) / 12).coerceIn(6, 64)
+        val maxDist = (min(width, height) / 16).coerceIn(6, 48)
         val dist = IntArray(total) { -1 }
+        // 锚点色（2026-12-28 无 GMS 蒸饺光晕）：只看单步色距时，
+        // 渐变桌面每步都只差一点点，回收会顺着渐变一路爬进桌面，
+        // 图边主导色闸也拦不住主体边上被光照亮的那圈桌面。候选
+        // 还必须与出发种子（前景边界像素）的颜色接近，爬得越远
+        // 与锚点色差越大、自然停住；白盘种子到浅米桌面色距约 45，
+        // 阈值 32 把桌面挡在外面，阴影里的白碗沿仍能补回。
+        val anchorColor = IntArray(total)
         val queue = IntArray(total)
         var head = 0
         var tail = 0
@@ -960,6 +967,7 @@ object FoodStickerGenerator {
                 (y < height - 1 && alpha[i + width] <= 128)
             if (boundary) {
                 dist[i] = 0
+                anchorColor[i] = pixels[i]
                 queue[tail++] = i
             }
         }
@@ -984,7 +992,11 @@ object FoodStickerGenerator {
                 if (!rimTransition &&
                     colorDistance(pixels[n], pixels[index]) > 42.0
                 ) return
+                if (!rimTransition &&
+                    colorDistance(pixels[n], anchorColor[index]) > 32.0
+                ) return
                 dist[n] = dist[index] + 1
+                anchorColor[n] = anchorColor[index]
                 out[n] = 255
                 added++
                 queue[tail++] = n
@@ -1119,7 +1131,11 @@ object FoodStickerGenerator {
         if (width <= 0 || height <= 0 || alpha.size < total ||
             pixels.size < total
         ) return alpha
-        val fit = fitRoundBowl(alpha, width, height) ?: return alpha
+        // 拟合失败（蒸笼长短轴比超 1.45 等）也不能整段跳过回收：
+        // 无 GMS 蒸饺光晕正是拟合失败时没人回收桌面。转桌布回收，
+        // 它内部再兜底到不依赖椭圆的外圈光晕回收。
+        val fit = fitRoundBowl(alpha, width, height)
+            ?: return trimTableIngress(alpha, pixels, width, height)
         // 只扫椭圆包围盒（2026-12-28 提速）：盒外 q 必 >1，
         // 旧版两遍全图扫描在大图上白跑。
         val boxX0 = max(0, (fit.cx - fit.rx).toInt() - 1)
@@ -1197,8 +1213,17 @@ object FoodStickerGenerator {
             pixels.size < total
         ) return alpha
         val fit = precomputedFit ?: fitRoundBowl(alpha, width, height)
-            ?: return alpha
-        val bgColor = borderDominantColor(pixels, width, height) ?: return alpha
+            ?: return trimBorderHalo(alpha, pixels, width, height)
+        val bgColor = borderDominantColor(pixels, width, height)
+        // 主体外侧紧邻一圈的桌面色（2026-12-28 无 GMS 蒸饺光晕）：
+        // 实拍桌面有光照渐变，主体边上那圈浅米色与图边主导色
+        // 色距常超 32，只认图边色就漏掉光晕。外侧邻圈色板就是
+        // 光晕本身的颜色，候选与色板接近也算桌面；白盘与色板
+        // 色距约 45、竹壁约 46，不会被误回收。
+        val exteriorPalette = exteriorTablePalette(alpha, pixels, width, height)
+        if (bgColor == null && exteriorPalette.isEmpty()) {
+            return trimBorderHalo(alpha, pixels, width, height)
+        }
         // 完整碗沿环门控：浅色/红边像素在外圈 8 方位至少占 7 个
         val sectors = BooleanArray(8)
         var minX = width
@@ -1220,18 +1245,23 @@ object FoodStickerGenerator {
             }
         }
         val sectorCount = sectors.count { it }
-        if (sectorCount < 2) return alpha
+        if (sectorCount < 2) return trimBorderHalo(alpha, pixels, width, height)
         val maxRemovedRatio = if (sectorCount >= 7) 0.45f else 0.35f
         // 候选：外圈、与图边桌面色接近的前景像素。浅米色桌面
         // 本身算「浅色餐具色」，旧口径把浅色像素全排除，蒸饺
         // 那圈浅色桌面永远回收不掉；浅色候选额外要求暖色差
         // （spread>=28），白盘白碗是中性色、色差小，不误杀。
         fun isTableColor(color: Int): Boolean {
-            if (colorDistance(color, bgColor) > 32.0) return false
+            val nearBorder = bgColor != null &&
+                colorDistance(color, bgColor) <= 32.0
+            val nearExterior = exteriorPalette.any {
+                colorDistance(color, it) <= 32.0
+            }
+            if (!nearBorder && !nearExterior) return false
             if (!isLightTablewareColor(color)) return true
             val spread = max(max(Color.red(color), Color.green(color)), Color.blue(color)) -
                 min(min(Color.red(color), Color.green(color)), Color.blue(color))
-            return spread >= 28
+            return spread >= 22
         }
         // 候选必是前景，只扫前景包围盒（提速），盒外无候选。
         val candidate = BooleanArray(total)
@@ -1279,8 +1309,13 @@ object FoodStickerGenerator {
                 removed += componentSize
             }
         }
-        if (removed < fit.fgCount * 0.02f || removed > fit.fgCount * maxRemovedRatio) {
-            return alpha
+        // 薄光晕回收量可能不到前景 2%，旧下限会整圈放过；薄的
+        // 交给外圈光晕回收按连通性处理，超上限同样转它（自带
+        // 面积帽），不再原样落卡。
+        if (removed < fit.fgCount * 0.005f ||
+            removed > fit.fgCount * maxRemovedRatio
+        ) {
+            return trimBorderHalo(alpha, pixels, width, height)
         }
         val out = alpha.copyOf()
         // 只扫前景包围盒外扩 8px：remove 必在盒内，半透明雾气
@@ -1300,7 +1335,155 @@ object FoodStickerGenerator {
         AppErrorLog.record(
             "饮食贴纸",
             "桌布渗入回收：移除前景 ${percent(removed.toFloat() / fit.fgCount)}" +
-                "（图边背景色 #${"%06X".format(bgColor and 0xFFFFFF)}）",
+                "（桌面样本 #${"%06X".format((bgColor ?: exteriorPalette.firstOrNull() ?: 0) and 0xFFFFFF)}）",
+            null
+        )
+        return out
+    }
+
+    /**
+     * 主体外侧邻圈桌面色板：透明像素里紧贴前景的那一圈，基本
+     * 就是主体周围的桌面（光晕外侧同色）。按 32 级分桶取占比
+     * >=8% 的前 3 桶平均色；只收亮度 >=80 的桶，深色邻菜/阴影
+     * 不进色板，免得把邻菜颜色当桌面回收主体。
+     */
+    private fun exteriorTablePalette(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    ): List<Int> {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total ||
+            pixels.size < total
+        ) return emptyList()
+        val bucketCount = IntArray(512)
+        val bucketSum = LongArray(512 * 3)
+        var ringCount = 0
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (alpha[i] >= 128) continue
+            val nearFg = (x > 0 && alpha[i - 1] >= 128) ||
+                (x < width - 1 && alpha[i + 1] >= 128) ||
+                (y > 0 && alpha[i - width] >= 128) ||
+                (y < height - 1 && alpha[i + width] >= 128)
+            if (!nearFg) continue
+            val c = pixels[i]
+            val key = ((Color.red(c) shr 5) shl 6) or
+                ((Color.green(c) shr 5) shl 3) or (Color.blue(c) shr 5)
+            bucketCount[key]++
+            bucketSum[key * 3] += Color.red(c)
+            bucketSum[key * 3 + 1] += Color.green(c)
+            bucketSum[key * 3 + 2] += Color.blue(c)
+            ringCount++
+        }
+        if (ringCount == 0) return emptyList()
+        return bucketCount.indices
+            .filter { bucketCount[it] >= ringCount * 0.08f }
+            .sortedByDescending { bucketCount[it] }
+            .take(3)
+            .map { key ->
+                Color.rgb(
+                    (bucketSum[key * 3] / bucketCount[key]).toInt(),
+                    (bucketSum[key * 3 + 1] / bucketCount[key]).toInt(),
+                    (bucketSum[key * 3 + 2] / bucketCount[key]).toInt()
+                )
+            }
+            .filter { color ->
+                0.299 * Color.red(color) + 0.587 * Color.green(color) +
+                    0.114 * Color.blue(color) >= 80.0
+            }
+    }
+
+    /**
+     * 外圈光晕回收（2026-12-28 无 GMS 蒸饺）：不依赖椭圆拟合与
+     * 碗沿方位门控的兜底。蒸笼长短轴比常超 1.45、拟合失败，
+     * 旧链路整段跳过回收，U2 掩码带的一圈浅米桌面原样落卡。
+     * 从图边透明区向内泛洪，只删与外侧桌面色板接近、且深度
+     * 在外圈带宽内的前景像素：主体内部食物/竹壁不与外侧连通
+     * 或色距大，白瓷（高亮中性）单独保护，红边不删。回收超
+     * 前景 40% 判定口径失真、整体回退。
+     */
+    internal fun trimBorderHalo(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total ||
+            pixels.size < total
+        ) return alpha
+        val palette = exteriorTablePalette(alpha, pixels, width, height)
+        if (palette.isEmpty()) return alpha
+        var fgCount = 0
+        for (i in 0 until total) if (alpha[i] >= 128) fgCount++
+        if (fgCount == 0) return alpha
+        fun isHaloColor(color: Int): Boolean {
+            if (isRedRimColor(color)) return false
+            val dist = palette.minOf { colorDistance(color, it) }
+            if (dist > 30.0) return false
+            val r = Color.red(color)
+            val g = Color.green(color)
+            val b = Color.blue(color)
+            val lum = 0.299 * r + 0.587 * g + 0.114 * b
+            val spread = max(max(r, g), b) - min(min(r, g), b)
+            // 白瓷盘/碗沿高亮中性，无条件保护：白桌布与白盘
+            // 同色时宁可留一圈光晕，也不啃盘沿（完整白椭圆
+            // 贴纸不能被外圈回收削掉一圈）。
+            if (lum >= 228.0 && spread <= 20) return false
+            return spread >= 18 || dist <= 16.0
+        }
+        val band = (min(width, height) / 16).coerceIn(8, 48)
+        val depth = IntArray(total) { -1 }
+        val queue = IntArray(total)
+        var head = 0
+        var tail = 0
+        fun seed(i: Int) {
+            if (depth[i] >= 0 || alpha[i] >= 128) return
+            depth[i] = 0
+            queue[tail++] = i
+        }
+        for (x in 0 until width) {
+            seed(x)
+            seed((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            seed(y * width)
+            seed(y * width + width - 1)
+        }
+        val remove = BooleanArray(total)
+        var removed = 0
+        while (head < tail) {
+            val index = queue[head++]
+            val x = index % width
+            val y = index / width
+            fun visit(n: Int) {
+                if (depth[n] >= 0) return
+                if (alpha[n] < 128) {
+                    depth[n] = 0
+                    queue[tail++] = n
+                    return
+                }
+                if (depth[index] >= band) return
+                if (!isHaloColor(pixels[n])) return
+                depth[n] = depth[index] + 1
+                remove[n] = true
+                removed++
+                queue[tail++] = n
+            }
+            if (x > 0) visit(index - 1)
+            if (x < width - 1) visit(index + 1)
+            if (y > 0) visit(index - width)
+            if (y < height - 1) visit(index + width)
+        }
+        if (removed == 0 || removed > fgCount * 0.40f) return alpha
+        val out = alpha.copyOf()
+        for (i in 0 until total) {
+            if (remove[i]) out[i] = 0
+            // 半透明桌面色雾边一并清，免得描边包住光晕残边
+            else if (out[i] in 1..127 && depth[i] >= 0 &&
+                isHaloColor(pixels[i])
+            ) out[i] = 0
+        }
+        AppErrorLog.record(
+            "饮食贴纸",
+            "外圈光晕回收：移除前景 ${percent(removed.toFloat() / fgCount)}" +
+                "（带宽 ${band}px）",
             null
         )
         return out
