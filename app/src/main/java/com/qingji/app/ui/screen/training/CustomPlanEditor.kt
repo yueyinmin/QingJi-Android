@@ -296,8 +296,7 @@ fun CustomPlanEditor(
                             ).joinToString(" · ")
                             if (detail.isNotBlank()) Text(detail, fontSize = TextSizes.Tiny, color = TextSecondary)
                         }
-                        Icon(if (checked) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp),
-                            color = if (checked) QingJiGreen else TextSecondary)
+                        Icon(if (checked) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, tint = if (checked) QingJiGreen else TextSecondary, modifier = Modifier.size(20.dp))
                     }
                     if (checked) {
                         Spacer(Modifier.height(6.dp))

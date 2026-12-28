@@ -638,8 +638,7 @@ fun SetEditorCard(
                         imageVector = if (set.completed) Icons.Filled.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                         contentDescription = s("完成"),
                         tint = if (set.completed) QingJiGreen else TextSecondary,
-                        modifier = Modifier.size(22.dp),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.size(22.dp).clickable {
                             val becomingCompleted = !set.completed
                             // 勾完一组 Confirm 触感；取消勾选不震（不滥用）
                             if (becomingCompleted) haptic(HapticLevel.Confirm)
