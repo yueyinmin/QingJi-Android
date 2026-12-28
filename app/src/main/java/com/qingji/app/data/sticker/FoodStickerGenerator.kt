@@ -1009,7 +1009,8 @@ object FoodStickerGenerator {
      * 门控椭圆并集补全（2026-12-28 白碗沿收口）：recoverLightRim
      * 按颜色相似度向外生长，白碗沿与浅色桌面/反光阴影几乎同色时
      * 仍会留下内凹缺口（牛肉盖浇饭右侧 3–4 点钟位置）。这里对
-     * 最大连通域用二阶矩（PCA 协方差）拟合带旋转角的椭圆，
+     * 最大连通域用二阶矩拟合轴对齐椭圆（俯拍/微斜拍足够；
+     * 缺口本身不对称，带旋转角拟合会被缺口带偏角度），
      * 只做并集不裁剪：椭圆外的勺柄等突出物原样保留。
      * 二阶矩对完整椭圆恰好还原半轴（var = r²/4），蒸笼这类已
      * 完整的圆盘拟合填充量约 0，不变形不膨胀；勺柄质量占比小，
@@ -1074,40 +1075,26 @@ object FoodStickerGenerator {
         val cy = sumY / largestSize
         var vxx = 0.0
         var vyy = 0.0
-        var vxy = 0.0
         for (i in 0 until total) {
             if (label[i] != largestId) continue
             val dx = i % width - cx
             val dy = i / width - cy
             vxx += dx * dx
             vyy += dy * dy
-            vxy += dx * dy
         }
         vxx /= largestSize
         vyy /= largestSize
-        vxy /= largestSize
-        val halfTrace = (vxx + vyy) / 2.0
-        val disc = sqrt(
-            max(0.0, halfTrace * halfTrace - (vxx * vyy - vxy * vxy))
-        )
-        val lambda1 = halfTrace + disc
-        val lambda2 = halfTrace - disc
-        if (lambda2 <= 0.0) return alpha
-        val rx = 2.0 * sqrt(lambda1)
-        val ry = 2.0 * sqrt(lambda2)
-        if (rx / ry !in 1.0..1.45) return alpha
-        val theta = 0.5 * kotlin.math.atan2(2.0 * vxy, vxx - vyy)
-        val cosT = cos(theta)
-        val sinT = sin(theta)
+        if (vxx <= 0.0 || vyy <= 0.0) return alpha
+        val rx = 2.0 * sqrt(vxx)
+        val ry = 2.0 * sqrt(vyy)
+        if (max(rx, ry) / min(rx, ry) !in 1.0..1.45) return alpha
         var ellipsePixels = 0
         var fgInside = 0
         var fillCount = 0
         for (y in 0 until height) for (x in 0 until width) {
             val dx = x - cx
             val dy = y - cy
-            val u = dx * cosT + dy * sinT
-            val v = -dx * sinT + dy * cosT
-            if (u * u / (rx * rx) + v * v / (ry * ry) <= 1.0) {
+            if (dx * dx / (rx * rx) + dy * dy / (ry * ry) <= 1.0) {
                 ellipsePixels++
                 if (alpha[y * width + x] >= 128) fgInside++ else fillCount++
             }
@@ -1125,9 +1112,7 @@ object FoodStickerGenerator {
             if (alpha[i] >= 128) continue
             val dx = x - cx
             val dy = y - cy
-            val u = dx * cosT + dy * sinT
-            val v = -dx * sinT + dy * cosT
-            val q = u * u / (rx * rx) + v * v / (ry * ry)
+            val q = dx * dx / (rx * rx) + dy * dy / (ry * ry)
             if (q <= 1.0) {
                 // 边缘 1px 羽化，避免锯齿硬边；只升不降（并集）
                 val filled = if (q > 0.98) 180 else 255
@@ -1137,7 +1122,7 @@ object FoodStickerGenerator {
         AppErrorLog.record(
             "饮食贴纸",
             "椭圆补全圆碗缺口：填充前景 ${percent(fillCount.toFloat() / fgCount)}" +
-                "（轴比 ${"%.2f".format(rx / ry)}）",
+                "（轴比 ${"%.2f".format(max(rx, ry) / min(rx, ry))}）",
             null
         )
         return out
