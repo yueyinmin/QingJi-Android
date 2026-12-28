@@ -1636,10 +1636,14 @@ class QingJiRepository(
         }
     }
 
-    /** 旧算法版本 U2 贴纸（后处理已升级，详情打开时重抠一次）。 */
-    private fun isOutdatedU2Sticker(log: FoodLog): Boolean =
-        com.qingji.app.data.sticker.StickerKindCodec.baseKind(log.stickerKind) ==
-            "U2NETP" &&
+    /**
+     * 旧算法版本真抠图贴纸（后处理已升级，详情打开时重抠一次）。
+     * v4 起含 ML Kit/洪泛：浅色碗沿回收三条引擎都改了，
+     * 只重抠 U2 会漏掉 ML 抠的白碗（2026-12-28 真机）。
+     */
+    private fun isOutdatedSticker(log: FoodLog): Boolean =
+        com.qingji.app.data.sticker.StickerKindCodec.baseKind(log.stickerKind) in
+            setOf("ML_KIT", "U2NETP", "OFFLINE_CUTOUT") &&
             log.stickerAlgoVer <
             com.qingji.app.data.sticker.StickerKindCodec.CURRENT_ALGO_VER &&
             !log.stickerPath.isNullOrBlank()
@@ -1665,7 +1669,7 @@ class QingJiRepository(
                 group.size > 1 || group.any {
                     generator.isEdgeCutStickerFile(it.stickerPath) ||
                         generator.isSparseStickerFile(it.stickerPath) ||
-                        isOutdatedU2Sticker(it)
+                        isOutdatedSticker(it)
                 }
             }
             .forEach { group ->
@@ -1686,8 +1690,8 @@ class QingJiRepository(
                     present.any { generator.isEdgeCutStickerFile(it) } -> true
                     // 旧版低门槛离线抠图的稀疏碎渣贴纸，重抠走质量门控
                     present.any { generator.isSparseStickerFile(it) } -> true
-                    // 旧后处理（algoVer<3）U2 贴纸边缘残缺，重抠走新阈值+闭运算
-                    group.any { isOutdatedU2Sticker(it) } -> true
+                    // 旧后处理贴纸边缘残缺（含浅色碗沿被吃），重抠走新后处理
+                    group.any { isOutdatedSticker(it) } -> true
                     else -> false
                 }
                 if (!needsResplit) return@forEach

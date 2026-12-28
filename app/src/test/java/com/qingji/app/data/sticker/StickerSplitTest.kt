@@ -210,8 +210,14 @@ class StickerSplitTest {
 
         val sliver = IntArray(w * h)
         rect(sliver, w, 30, 30, 170, 170)
-        rect(sliver, w, 190, 90, w, 110) // 邻菜探进右缘一小条
+        rect(sliver, w, 190, 90, w, 110) // 邻菜探进右缘一小条（10%）
         assertFalse(foregroundEdgeTouch(sliver, w, h).any)
+
+        // 浅色碗沿被判背景时贴边段只剩食物（15%），也要触发扩框
+        val lightRimCut = IntArray(w * h)
+        rect(lightRimCut, w, 30, 30, 170, 170)
+        rect(lightRimCut, w, 0, 70, 60, 100)
+        assertTrue(foregroundEdgeTouch(lightRimCut, w, h).left)
     }
 
     @Test
@@ -253,6 +259,15 @@ class StickerSplitTest {
         val box = IntArray(w * h)
         rect(box, w, 40, 50, 160, 150)
         assertNull(straightCutSide(box, w, h))
+
+        // 带勺子的碗被竖切：直边只占 45% 的行，也要识别（旧 62% 漏判）
+        val spoonBowl = IntArray(w * h)
+        for (y in 20..180) {
+            val left = if (y in 55..144) 30 else 30 + kotlin.math.abs(y - 100)
+            val right = 170 - kotlin.math.abs(y - 100) / 2
+            for (x in left..right) spoonBowl[y * w + x] = 255
+        }
+        assertEquals(StickerSide.LEFT, straightCutSide(spoonBowl, w, h))
     }
 
     @Test

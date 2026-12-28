@@ -417,12 +417,21 @@ object FoodStickerGenerator {
                 pixels, 0, mlForeground.width, 0, 0,
                 mlForeground.width, mlForeground.height
             )
-            val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
-            mlQualityRejectReason(alpha, source.width, source.height)?.let { reason ->
+            val rawAlpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            mlQualityRejectReason(rawAlpha, source.width, source.height)?.let { reason ->
                 AppErrorLog.record("饮食贴纸", "$reason，分件转下一级", null)
                 return null
             }
-            return alpha
+            // ML 路此前不走填洞/碗沿回收，浅色餐具外沿被判背景时
+            // 与 U2/洪泛同口径修复（2026-12-28 白碗红边被吃掉一截）。
+            val sourcePixels = IntArray(source.width * source.height)
+            source.getPixels(
+                sourcePixels, 0, source.width, 0, 0, source.width, source.height
+            )
+            return recoverLightRim(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                sourcePixels, source.width, source.height
+            )
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
@@ -437,9 +446,16 @@ object FoodStickerGenerator {
         }
         val u2Raw = U2NetpSegmenter.foregroundAlpha(context, source)
         if (u2Raw != null) {
-            val u2Alpha = cleanCutoutAlpha(
+            val u2Cleaned = cleanCutoutAlpha(
                 repairCutoutAlpha(u2Raw, source.width, source.height),
                 source.width, source.height, keepShareOfLargest = 0.08f
+            )
+            val sourcePixels = IntArray(source.width * source.height)
+            source.getPixels(
+                sourcePixels, 0, source.width, 0, 0, source.width, source.height
+            )
+            val u2Alpha = recoverLightRim(
+                u2Cleaned, sourcePixels, source.width, source.height
             )
             val reject = u2QualityRejectReason(u2Alpha, source.width, source.height)
             if (reject == null) {
@@ -465,7 +481,10 @@ object FoodStickerGenerator {
         }
         return ForegroundAlpha(
             scaled,
-            repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
+            recoverLightRim(
+                repairCutoutAlpha(mask.alpha, scaled.width, scaled.height),
+                pixels, scaled.width, scaled.height
+            ),
             Kind.OFFLINE_CUTOUT,
             recycleBase = scaled !== source
         )
@@ -576,17 +595,39 @@ object FoodStickerGenerator {
         val foreground = segmentForeground(context, source, installIfMissing)
             ?: return null
         try {
+            if (foreground.width != source.width ||
+                foreground.height != source.height
+            ) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "ML Kit 前景尺寸 ${foreground.width}x${foreground.height} " +
+                        "与原图 ${source.width}x${source.height} 不一致，转下一级",
+                    null
+                )
+                return null
+            }
             val pixels = IntArray(foreground.width * foreground.height)
             foreground.getPixels(
                 pixels, 0, foreground.width, 0, 0,
                 foreground.width, foreground.height
             )
-            val alpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
+            val rawAlpha = IntArray(pixels.size) { Color.alpha(pixels[it]) }
             // ML 宽松门控：fg<8%/>98% 或最大连通域<50% 拒，转下一级
-            mlQualityRejectReason(alpha, foreground.width, foreground.height)?.let { reason ->
+            mlQualityRejectReason(rawAlpha, foreground.width, foreground.height)?.let { reason ->
                 AppErrorLog.record("饮食贴纸", "$reason，转下一级", null)
                 return null
             }
+            // 与 U2/洪泛同口径：先填洞，再回收被判背景的浅色碗沿
+            //（2026-12-28 白碗红边外沿被吃、左侧直边切）。回收区
+            // 像素只能从原图取，ML 前景图背景区 RGB 不可信。
+            val sourcePixels = IntArray(source.width * source.height)
+            source.getPixels(
+                sourcePixels, 0, source.width, 0, 0, source.width, source.height
+            )
+            val alpha = recoverLightRim(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                sourcePixels, source.width, source.height
+            )
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -599,7 +640,20 @@ object FoodStickerGenerator {
                 )
                 return null
             }
-            val sticker = buildCutoutSticker(foreground) ?: return null
+            val outPixels = IntArray(sourcePixels.size) { i ->
+                (alpha[i].coerceIn(0, 255) shl 24) or (sourcePixels[i] and 0x00FFFFFF)
+            }
+            val repairedForeground = Bitmap.createBitmap(
+                source.width, source.height, Bitmap.Config.ARGB_8888
+            )
+            repairedForeground.setPixels(
+                outPixels, 0, source.width, 0, 0, source.width, source.height
+            )
+            val sticker = try {
+                buildCutoutSticker(repairedForeground)
+            } finally {
+                repairedForeground.recycle()
+            } ?: return null
             return BuiltSticker(sticker, Kind.ML_KIT, touch)
         } finally {
             if (foreground !== source) foreground.recycle()
@@ -846,6 +900,121 @@ object FoodStickerGenerator {
             )
         }
         return out
+    }
+
+
+    /**
+     * 浅色餐具外沿回收（2026-12-28 真机：白碗红边、包子蒸笼已正常，
+     * 牛肉盖浇饭碗右半外沿被吃掉、只剩内壁，左侧还带直边）。
+     * 根因：填洞只能救「被主体包围」的浅色区，碗外沿与桌面同为
+     * 浅色、和背景连通，ML Kit/U2/洪泛都会把外沿判成背景，
+     * 轮廓在碗沿中间断开。修法是在填洞之后做一次有界区域生长：
+     * 从已有前景边界出发，只吞与相邻前景颜色接近、且本身是浅色
+     * 中性（白/米瓷）或红橙搪瓷边的像素，步数封顶短边 1/12，
+     * 吞到桌面阴影/木纹（色距或饱和度超限）自然停。
+     * 三道闸防漏进桌面：前景里浅色餐具像素占比 <3% 不启动
+     *（深色碗配白桌布不误吞桌布）；单步色距 ≤42；回收面积
+     * 超过原前景 60% 判定泄漏、整体回退原掩码（空碗厚沿可达五成）。
+     */
+    internal fun recoverLightRim(
+        alpha: IntArray, pixels: IntArray, width: Int, height: Int
+    ): IntArray {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total ||
+            pixels.size < total
+        ) return alpha
+        var fgCount = 0
+        var lightFg = 0
+        for (i in 0 until total) {
+            if (alpha[i] > 128) {
+                fgCount++
+                if (isLightTablewareColor(pixels[i])) lightFg++
+            }
+        }
+        if (fgCount == 0 || fgCount > total * 0.92f) return alpha
+        if (lightFg < fgCount * 0.03f) return alpha
+        val maxDist = (min(width, height) / 12).coerceIn(6, 64)
+        val dist = IntArray(total) { -1 }
+        val queue = IntArray(total)
+        var head = 0
+        var tail = 0
+        for (y in 0 until height) for (x in 0 until width) {
+            val i = y * width + x
+            if (alpha[i] <= 128) continue
+            val boundary = (x > 0 && alpha[i - 1] <= 128) ||
+                (x < width - 1 && alpha[i + 1] <= 128) ||
+                (y > 0 && alpha[i - width] <= 128) ||
+                (y < height - 1 && alpha[i + width] <= 128)
+            if (boundary) {
+                dist[i] = 0
+                queue[tail++] = i
+            }
+        }
+        val out = alpha.copyOf()
+        var added = 0
+        while (head < tail) {
+            val index = queue[head++]
+            if (dist[index] >= maxDist) continue
+            val x = index % width
+            val y = index / width
+            fun visit(n: Int) {
+                if (dist[n] >= 0 || alpha[n] > 128) return
+                if (!isLightTablewareColor(pixels[n])) return
+                // 白瓷内壁到红搪瓷边的色距天然大，单步色距会把红边
+                // 挡在外面；只放行「浅色餐具 → 红边」这一种跳变，
+                // 红边 → 白桌布仍被色距挡住，不会借红边漏进桌面。
+                val rimTransition = isRedRimColor(pixels[n]) &&
+                    isLightTablewareColor(pixels[index])
+                if (!rimTransition &&
+                    colorDistance(pixels[n], pixels[index]) > 42.0
+                ) return
+                dist[n] = dist[index] + 1
+                out[n] = 255
+                added++
+                queue[tail++] = n
+            }
+            if (x > 0) visit(index - 1)
+            if (x < width - 1) visit(index + 1)
+            if (y > 0) visit(index - width)
+            if (y < height - 1) visit(index + width)
+        }
+        if (added == 0) return alpha
+        if (added > fgCount * 0.60f) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "浅色碗沿回收面积 ${percent(added.toFloat() / fgCount)} " +
+                    "超过前景 60%，疑似漏进桌面，回退原掩码",
+                null
+            )
+            return alpha
+        }
+        AppErrorLog.record(
+            "饮食贴纸",
+            "浅色碗沿回收：补回前景 ${percent(added.toFloat() / fgCount)}" +
+                "（上限距离 ${maxDist}px）",
+            null
+        )
+        return out
+    }
+
+    /** 浅色中性瓷面（白/米/浅灰）或红橙搪瓷边；木纹桌面两类都不算。 */
+    internal fun isLightTablewareColor(color: Int): Boolean {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        val lum = 0.299 * r + 0.587 * g + 0.114 * b
+        val spread = max(max(r, g), b) - min(min(r, g), b)
+        if (lum >= 150.0 && spread <= 48) return true
+        return isRedRimColor(color)
+    }
+
+    /** 红橙搪瓷边（白碗红边那一圈）。 */
+    internal fun isRedRimColor(color: Int): Boolean {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        val lum = 0.299 * r + 0.587 * g + 0.114 * b
+        return r >= 140 && r - g >= 50 && r - b >= 50 && lum >= 90.0
     }
 
     /** 膨胀：半径内有前景即前景（积分图 O(n)，不随半径变慢）。 */
@@ -1791,10 +1960,13 @@ object FoodStickerGenerator {
         val height = source.height
         // 浅色食物被判背景时先填洞（蒸饺回蒸笼里），清分离碎片，
         // 再过 U2 语义门控
-        val alpha = cleanCutoutAlpha(
+        val cleanedAlpha = cleanCutoutAlpha(
             repairCutoutAlpha(rawAlpha, width, height),
             width, height, keepShareOfLargest = 0.20f
         )
+        val sourcePixels = IntArray(width * height)
+        source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
+        val alpha = recoverLightRim(cleanedAlpha, sourcePixels, width, height)
         u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
                 "饮食贴纸", "U2Netp 前景未过质量门控：$reason，转下一级", null
@@ -1811,10 +1983,8 @@ object FoodStickerGenerator {
             )
             return null
         }
-        val pixels = IntArray(width * height)
-        source.getPixels(pixels, 0, width, 0, 0, width, height)
         val outPixels = IntArray(width * height) { i ->
-            (alpha[i].coerceIn(0, 255) shl 24) or (pixels[i] and 0x00FFFFFF)
+            (alpha[i].coerceIn(0, 255) shl 24) or (sourcePixels[i] and 0x00FFFFFF)
         }
         val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
@@ -1845,7 +2015,9 @@ object FoodStickerGenerator {
             }
             // 洪泛漏进主体内部（渐变链）时同样填洞，封不住的过不了
             // 包围盒填充率门控会在 offlineForegroundMask 里先被拦
-            val repairedAlpha = repairCutoutAlpha(mask.alpha, width, height)
+            val repairedAlpha = recoverLightRim(
+                repairCutoutAlpha(mask.alpha, width, height), pixels, width, height
+            )
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {
                 outPixels[i] = (repairedAlpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)

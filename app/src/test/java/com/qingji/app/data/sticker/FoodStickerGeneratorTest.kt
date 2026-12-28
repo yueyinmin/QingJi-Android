@@ -290,4 +290,79 @@ class FoodStickerGeneratorTest {
         assertEquals(0, repaired[40 * 100 + 50])
         assertEquals(255, repaired[70 * 100 + 50])
     }
+
+    @Test
+    fun `浅色碗沿被判背景能回收且不漏进木桌`() {
+        // 200x200 木桌，白碗外径 67、食物半径 45，前景只到内壁 55，
+        // 外沿 55..67 被判背景（2026-12-28 牛肉盖浇饭白碗）
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(150, 105, 65) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val d2 = dx * dx + dy * dy
+            when {
+                d2 <= 45 * 45 -> {
+                    pixels[y * w + x] = Color.rgb(120, 70, 40)
+                    alpha[y * w + x] = 255
+                }
+                d2 <= 67 * 67 -> {
+                    pixels[y * w + x] = Color.rgb(245, 242, 238)
+                    if (d2 <= 55 * 55) alpha[y * w + x] = 255
+                }
+            }
+        }
+        val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
+        assertEquals(255, recovered[100 * w + 166]) // 右侧外沿补回
+        assertEquals(255, recovered[100 * w + 34]) // 左侧外沿补回
+        assertEquals(0, recovered[100 * w + 178]) // 木桌不吞
+        assertEquals(0, recovered[0])
+    }
+
+    @Test
+    fun `红搪瓷边能跨过白内壁回收`() {
+        // 白内壁前景到 55，红边 55..63 被判背景，桌外木纹
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(150, 105, 65) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val d2 = dx * dx + dy * dy
+            when {
+                d2 <= 45 * 45 -> {
+                    pixels[y * w + x] = Color.rgb(90, 140, 60)
+                    alpha[y * w + x] = 255
+                }
+                d2 <= 55 * 55 -> {
+                    pixels[y * w + x] = Color.rgb(245, 242, 238)
+                    alpha[y * w + x] = 255
+                }
+                d2 <= 63 * 63 -> pixels[y * w + x] = Color.rgb(210, 60, 45)
+            }
+        }
+        val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
+        assertEquals(255, recovered[100 * w + 161]) // 红边补回
+        assertEquals(0, recovered[100 * w + 172]) // 木桌不吞
+    }
+
+    @Test
+    fun `深色碗配白桌布不误吞桌布`() {
+        // 前景无浅色餐具像素，回收不启动
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(245, 242, 238) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            if (dx * dx + dy * dy <= 50 * 50) {
+                pixels[y * w + x] = Color.rgb(60, 50, 45)
+                alpha[y * w + x] = 255
+            }
+        }
+        val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
+        assertEquals(0, recovered[100 * w + 160])
+        assertEquals(255, recovered[100 * w + 100])
+    }
 }

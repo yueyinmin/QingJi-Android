@@ -308,14 +308,16 @@ data class EdgeTouch(
  * 检测前景是否贴住裁切框边缘：某条边上前景像素占比 ≥ [minRatio] 判贴边。
  * bbox 准确时外扩留边后前景不该碰边；碰边且占比大，说明框把菜切掉了一截
  * （2026-12-27 牛肉炊饭贴纸右半被 bbox 竖切，右缘笔直）。
- * 邻菜探进框内一小条占比通常远低于阈值，不会误触发扩框。
+ * 阈值 2026-12-28 由 20% 降到 12%：浅色碗沿被判背景时贴边段只剩
+ * 食物部分，占比常在 12%–20% 之间，旧阈值不触发扩框、直边落卡。
+ * 邻菜探进框内一小条占比通常远低于 12%，不会误触发扩框。
  */
 fun foregroundEdgeTouch(
     alpha: IntArray,
     width: Int,
     height: Int,
     alphaThreshold: Int = 16,
-    minRatio: Float = 0.2f
+    minRatio: Float = 0.12f
 ): EdgeTouch {
     if (width <= 0 || height <= 0 || alpha.size < width * height) return EdgeTouch()
     var leftCount = 0
@@ -341,10 +343,11 @@ fun foregroundEdgeTouch(
 enum class StickerSide { LEFT, TOP, RIGHT, BOTTOM }
 
 /**
- * 已生成贴纸是否带「直边切口」：恰好一侧的 alpha 边界在 ≥62% 的行/列上
+ * 已生成贴纸是否带「直边切口」：恰好一侧的 alpha 边界在 ≥40% 的行/列上
  * 落在同一坐标（笔直竖/横切），其余侧是自然轮廓。
- * 正常抠图轮廓弯曲不会命中；包装盒等矩形物多侧笔直也不命中（不误判重抠）；
- * 只有 bbox 切掉半道菜时才会出现单侧笔直切口。
+ * 正常抠图轮廓弯曲不会命中（完整圆盘同坐标占比约两成）；包装盒等
+ * 矩形物多侧笔直也不命中（不误判重抠）。阈值 2026-12-28 由 62%
+ * 降到 40%：带勺子的碗直边只占四成行，旧阈值漏判、直边贴纸不重抠。
  */
 fun straightCutSide(
     alpha: IntArray,
@@ -399,16 +402,16 @@ fun straightCutSide(
         return best.toFloat() / bounds.size
     }
     val candidates = ArrayList<StickerSide>()
-    if (leftBounds.size >= height * 0.45f && straightRatio(leftBounds) >= 0.62f) {
+    if (leftBounds.size >= height * 0.45f && straightRatio(leftBounds) >= 0.40f) {
         candidates += StickerSide.LEFT
     }
-    if (rightBounds.size >= height * 0.45f && straightRatio(rightBounds) >= 0.62f) {
+    if (rightBounds.size >= height * 0.45f && straightRatio(rightBounds) >= 0.40f) {
         candidates += StickerSide.RIGHT
     }
-    if (topBounds.size >= width * 0.45f && straightRatio(topBounds) >= 0.62f) {
+    if (topBounds.size >= width * 0.45f && straightRatio(topBounds) >= 0.40f) {
         candidates += StickerSide.TOP
     }
-    if (bottomBounds.size >= width * 0.45f && straightRatio(bottomBounds) >= 0.62f) {
+    if (bottomBounds.size >= width * 0.45f && straightRatio(bottomBounds) >= 0.40f) {
         candidates += StickerSide.BOTTOM
     }
     return candidates.singleOrNull()
