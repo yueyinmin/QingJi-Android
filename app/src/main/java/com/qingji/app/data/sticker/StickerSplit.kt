@@ -419,3 +419,194 @@ fun straightCutSide(
 
 fun regionsCoincide(a: NormalizedRegion, b: NormalizedRegion): Boolean =
     abs(a.centerX - b.centerX) < 0.02f && abs(a.centerY - b.centerY) < 0.02f
+
+/**
+ * 描边前清理孤立碎块（2026-12-28 浮空弧条/小圆环）：回收逻辑
+ * 咬断碗沿后会留下脱离主体的细弧条与小碎点，白描边沿剪影
+ * 膨胀会把每块残渣单独勾成一圈白边。保留最大主连通域与
+ * 面积 >= 最大域 [keepShareOfLargest] 的块（真双拼的第二块
+ * 通常 >=25%，更不会被误删），其余核心像素 alpha 清零。
+ * 只动 alpha 形状，不碰任何颜色规则；生成端与渲染层共用，
+ * 存量贴纸靠渲染层直接生效。回收量异常（>前景 35%）时
+ * 回退原 alpha，宁留碎点不毁主体。
+ */
+fun pruneSmallComponents(
+    alpha: IntArray,
+    width: Int,
+    height: Int,
+    keepShareOfLargest: Float = 0.08f
+): IntArray {
+    val total = width * height
+    if (width <= 0 || height <= 0 || alpha.size < total) return alpha
+    val labeling = connectedComponents(alpha, width, height, alphaThreshold = 128)
+    if (labeling.components.size <= 1) return alpha
+    val largest = labeling.components.maxOf { it.areaPx }
+    val foreground = labeling.components.sumOf { it.areaPx }
+    if (largest <= 0 || foreground <= 0) return alpha
+    val keep = BooleanArray(labeling.components.size) {
+        labeling.components[it].areaPx >= largest * keepShareOfLargest
+    }
+    if (keep.all { it }) return alpha
+    var removed = 0
+    for (component in labeling.components) {
+        if (!keep[component.id]) removed += component.areaPx
+    }
+    if (removed > foreground * 0.35f) return alpha
+    val out = alpha.copyOf()
+    for (i in 0 until total) {
+        val id = labeling.label[i]
+        if (id >= 0 && !keep[id]) out[i] = 0
+    }
+    return out
+}
+
+/** 可分离二值腐蚀（水平+垂直滑动窗口），画布外按背景算。 */
+private fun erodeBinary(
+    foreground: BooleanArray,
+    width: Int,
+    height: Int,
+    radius: Int
+): BooleanArray {
+    val window = radius * 2 + 1
+    val horizontal = BooleanArray(width * height)
+    for (y in 0 until height) {
+        val row = y * width
+        var sum = 0
+        for (x in 0..min(radius, width - 1)) if (foreground[row + x]) sum++
+        for (x in 0 until width) {
+            horizontal[row + x] = sum >= window
+            if (x - radius >= 0 && foreground[row + x - radius]) sum--
+            if (x + radius + 1 < width && foreground[row + x + radius + 1]) sum++
+        }
+    }
+    val out = BooleanArray(width * height)
+    for (x in 0 until width) {
+        var sum = 0
+        for (y in 0..min(radius, height - 1)) if (horizontal[y * width + x]) sum++
+        for (y in 0 until height) {
+            out[y * width + x] = sum >= window
+            if (y - radius >= 0 && horizontal[(y - radius) * width + x]) sum--
+            if (y + radius + 1 < height && horizontal[(y + radius + 1) * width + x]) sum++
+        }
+    }
+    return out
+}
+
+/**
+ * 几何圆/椭圆硬裁（2026-12-28 同色碎渣与伸出勺柄）：与碗沿
+ * 同色的灰渣、黑点、勺柄靠 RGB 色差永远切不干净，改用形状：
+ * 先腐蚀剥掉细长勺柄与窄颈粘连的碎渣（只用于拟合，不动原图
+ * 内部细节），对核心主体最大连通域做二阶矩椭圆拟合；门控
+ * 全部满足（长短轴比 1.0..1.35、椭圆内前景填充率 >=80%、
+ * 前景 >=78% 落在椭圆内、裁掉量 <=22%）才把椭圆外 alpha
+ * 清零。非圆菜（烤虾串/生菜叶/杯饮）门控不过、原样返回，
+ * 绝不硬切圆。无改动时返回入参本身，调用方据此记日志。
+ */
+fun geometricRoundCrop(alpha: IntArray, width: Int, height: Int): IntArray {
+    val total = width * height
+    if (width <= 0 || height <= 0 || alpha.size < total) return alpha
+    val foreground = BooleanArray(total) { alpha[it] > 128 }
+    val foregroundCount = foreground.count { it }
+    if (foregroundCount < total * 0.05f) return alpha
+    val radius = (min(width, height) / 64).coerceIn(2, 6)
+    val eroded = erodeBinary(foreground, width, height, radius)
+    val erodedAlpha = IntArray(total) { if (eroded[it]) 255 else 0 }
+    val labeling = connectedComponents(erodedAlpha, width, height, alphaThreshold = 128)
+    val core = labeling.components.maxByOrNull { it.areaPx } ?: return alpha
+    if (core.areaPx < foregroundCount * 0.35f) return alpha
+    var sumX = 0L
+    var sumY = 0L
+    var sumX2 = 0L
+    var sumY2 = 0L
+    for (y in core.top until core.bottom) for (x in core.left until core.right) {
+        if (labeling.label[y * width + x] != core.id) continue
+        sumX += x
+        sumY += y
+        sumX2 += x.toLong() * x
+        sumY2 += y.toLong() * y
+    }
+    val cx = sumX.toDouble() / core.areaPx
+    val cy = sumY.toDouble() / core.areaPx
+    val varX = sumX2.toDouble() / core.areaPx - cx * cx
+    val varY = sumY2.toDouble() / core.areaPx - cy * cy
+    if (varX <= 0.0 || varY <= 0.0) return alpha
+    // 腐蚀把半轴各缩了 radius，拟合时加回；再放宽 1% 防啃碗沿
+    val rx = (2.0 * kotlin.math.sqrt(varX) + radius) * 1.01
+    val ry = (2.0 * kotlin.math.sqrt(varY) + radius) * 1.01
+    if (max(rx, ry) / min(rx, ry) !in 1.0..1.35) return alpha
+    fun q(x: Int, y: Int): Double {
+        val dx = x - cx
+        val dy = y - cy
+        return dx * dx / (rx * rx) + dy * dy / (ry * ry)
+    }
+    var inside = 0
+    var ellipsePixels = 0
+    val boxX0 = max(0, (cx - rx).toInt() - 1)
+    val boxX1 = min(width - 1, (cx + rx).toInt() + 1)
+    val boxY0 = max(0, (cy - ry).toInt() - 1)
+    val boxY1 = min(height - 1, (cy + ry).toInt() + 1)
+    for (y in boxY0..boxY1) for (x in boxX0..boxX1) {
+        if (q(x, y) <= 1.0) {
+            ellipsePixels++
+            if (foreground[y * width + x]) inside++
+        }
+    }
+    if (ellipsePixels == 0) return alpha
+    if (inside < ellipsePixels * 0.80f) return alpha
+    if (inside < foregroundCount * 0.78f) return alpha
+    val removed = foregroundCount - inside
+    if (removed == 0 || removed > foregroundCount * 0.22f) return alpha
+    val out = alpha.copyOf()
+    for (y in 0 until height) for (x in 0 until width) {
+        val i = y * width + x
+        if (out[i] <= 0) continue
+        val value = q(x, y)
+        when {
+            value > 1.0 -> out[i] = 0
+            value > 0.98 && out[i] > 200 -> out[i] = 200
+        }
+    }
+    return out
+}
+
+/**
+ * 整图 mask 按 bbox 裁件时选主体连通域：以 bbox 中心为准，
+ * 中心落在某块内就取那块，否则取质心离中心最近的显著块；
+ * 再保留质心在 bbox 内且面积 >= 主块 25% 的真双拼/散块。
+ * 邻菜被 bbox 竖切一半探进框内时，它既不含中心、质心也
+ * 多半在框外，不会被选进来。选不出返回空集，调用方回退
+ * 单件重抠。
+ */
+fun selectDishComponentIds(
+    labeling: ComponentLabeling,
+    centerX: Float,
+    centerY: Float,
+    boxLeft: Float,
+    boxTop: Float,
+    boxRight: Float,
+    boxBottom: Float
+): Set<Int> {
+    if (labeling.components.isEmpty()) return emptySet()
+    val largest = labeling.components.maxOf { it.areaPx }
+    val significant = labeling.components.filter { it.areaPx >= largest * 0.02f }
+    if (significant.isEmpty()) return emptySet()
+    val primary = significant.firstOrNull { component ->
+        centerX >= component.left && centerX < component.right &&
+            centerY >= component.top && centerY < component.bottom
+    } ?: significant.minByOrNull { component ->
+        val dx = component.centroidX - centerX
+        val dy = component.centroidY - centerY
+        dx * dx + dy * dy
+    } ?: return emptySet()
+    val result = mutableSetOf(primary.id)
+    for (component in significant) {
+        if (component.id == primary.id) continue
+        if (component.areaPx >= primary.areaPx * 0.25f &&
+            component.centroidX in boxLeft..boxRight &&
+            component.centroidY in boxTop..boxBottom
+        ) {
+            result += component.id
+        }
+    }
+    return result
+}

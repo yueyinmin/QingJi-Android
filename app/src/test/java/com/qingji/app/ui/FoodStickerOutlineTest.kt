@@ -50,7 +50,7 @@ class FoodStickerOutlineTest {
     fun outlineWidthsScaleWithStyle() {
         assertEquals(0, stickerOutlineWidthPx(StickerOutlineStyle.NONE, 512))
         assertEquals(0, stickerOutlineWidthPx(StickerOutlineStyle.SHADOW, 512))
-        assertEquals(8, stickerOutlineWidthPx(StickerOutlineStyle.THIN_WHITE, 512))
+        assertEquals(16, stickerOutlineWidthPx(StickerOutlineStyle.THIN_WHITE, 512))
         assertTrue(
             stickerOutlineWidthPx(StickerOutlineStyle.THICK_WHITE, 512) >
                 stickerOutlineWidthPx(StickerOutlineStyle.THEME, 512)

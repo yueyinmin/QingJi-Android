@@ -130,6 +130,43 @@ object FoodStickerGenerator {
     /** install 单飞锁：并发贴纸只发一次 GMS 下载请求，其余等结果后复查。 */
     private val installMutex = Mutex()
 
+    /**
+     * 整图 alpha mask 缓存（2026-12-28 预览抠好了拆图却变方图）：
+     * 识别等待页整图抠出的干净前景按原图路径缓存，落库分件时
+     * 直接按 bbox 裁这份 mask，不再逐道重抠——逐道重抠叠加
+     * 超时/冷却/质量门，整餐会跌成拍立得方图。只留最近几张、
+     * 10 分钟过期，内存里一份 1024 长边 alpha 约 3MB。
+     */
+    private class WholeMask(
+        val alpha: IntArray,
+        val kind: Kind,
+        val width: Int,
+        val height: Int,
+        val atMs: Long
+    )
+
+    private val wholeMaskCache = LinkedHashMap<String, WholeMask>()
+
+    @Synchronized
+    private fun cacheWholeMask(imagePath: String, mask: WholeMask) {
+        wholeMaskCache[imagePath] = mask
+        while (wholeMaskCache.size > 4) {
+            wholeMaskCache.remove(wholeMaskCache.keys.first())
+        }
+    }
+
+    @Synchronized
+    private fun cachedWholeMask(imagePath: String, width: Int, height: Int): WholeMask? {
+        val mask = wholeMaskCache[imagePath] ?: return null
+        if (System.currentTimeMillis() - mask.atMs > 10 * 60_000L ||
+            mask.width != width || mask.height != height
+        ) {
+            wholeMaskCache.remove(imagePath)
+            return null
+        }
+        return mask
+    }
+
     enum class Kind { U2NETP, ML_KIT, OFFLINE_CUTOUT, FALLBACK_SQUARE }
 
     /**
@@ -183,7 +220,33 @@ object FoodStickerGenerator {
                 val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
                     ?: throw IllegalStateException("原图打不开，无法生成贴纸")
                 try {
-                    generateFromSource(context, source, outputDir, marker = "")
+                    val built = buildStickerBitmap(
+                        context, source, regionCropFallback = false
+                    )
+                    // 整图 mask 缓存：落库分件直接裁这份，不逐道重抠
+                    built.maskAlpha?.let { mask ->
+                        val alpha = if (built.maskWidth == source.width &&
+                            built.maskHeight == source.height
+                        ) {
+                            mask
+                        } else {
+                            resampleAlpha(
+                                mask, built.maskWidth, built.maskHeight,
+                                source.width, source.height
+                            )
+                        }
+                        cacheWholeMask(
+                            imagePath,
+                            WholeMask(
+                                alpha, built.kind, source.width, source.height,
+                                System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    Result(
+                        savePng(context, built.bitmap, outputDir, built.kind, ""),
+                        built.kind
+                    )
                 } finally {
                     source.recycle()
                 }
@@ -216,7 +279,7 @@ object FoodStickerGenerator {
                 val source = decodeUpright(imagePath, INPUT_MAX_EDGE)
                     ?: throw IllegalStateException("原图打不开，无法生成贴纸")
                 try {
-                    generatePerDishFromSource(context, source, dishes, outputDir)
+                    generatePerDishFromSource(context, source, dishes, outputDir, imagePath)
                 } finally {
                     source.recycle()
                 }
@@ -234,7 +297,8 @@ object FoodStickerGenerator {
         context: Context,
         source: Bitmap,
         dishes: List<DishInput>,
-        outputDir: File?
+        outputDir: File?,
+        imagePath: String
     ): Map<Long, Result> {
         if (dishes.size == 1) {
             val region = dishes[0].region
@@ -246,11 +310,56 @@ object FoodStickerGenerator {
             return mapOf(dishes[0].key to result)
         }
 
-        // 1) bbox 齐全且不重叠：逐道裁切抠图
+        // 1) bbox 齐全且不重叠：优先裁整图 mask 分件（等待页
+        // 预览已抠好的那份优先，其次现场整图抠一次），不再逐道
+        // 重抠——逐道重抠叠加超时/冷却/质量门，整餐跌成方图
+        // （2026-12-28 真机）。单道裁切异常只回退那一道重抠。
         if (NormalizedRegion.usableForSplit(dishes.map { it.region })) {
+            val cached = cachedWholeMask(imagePath, source.width, source.height)
+            val foreground = if (cached == null) {
+                foregroundAlpha(context, source)
+            } else {
+                null
+            }
+            try {
+                val base = foreground?.base ?: source
+                val wholeAlpha = cached?.alpha ?: foreground?.alpha
+                val wholeKind = cached?.kind ?: foreground?.kind
+                if (wholeAlpha != null && wholeKind != null) {
+                    if (cached == null && foreground != null &&
+                        base.width == source.width && base.height == source.height
+                    ) {
+                        cacheWholeMask(
+                            imagePath,
+                            WholeMask(
+                                wholeAlpha, wholeKind, source.width,
+                                source.height, System.currentTimeMillis()
+                            )
+                        )
+                    }
+                    AppErrorLog.record(
+                        "饮食贴纸",
+                        "一图 ${dishes.size} 道菜按 bbox 裁整图 mask 分件" +
+                            "（kind=$wholeKind，缓存=${cached != null}）",
+                        null
+                    )
+                    val results = LinkedHashMap<Long, Result>()
+                    for (dish in dishes) {
+                        results[dish.key] = buildFromWholeMask(
+                            context, base, wholeAlpha, wholeKind,
+                            dish.region!!, outputDir
+                        ) ?: generateFromRegion(
+                            context, source, dish.region, outputDir
+                        )
+                    }
+                    return results
+                }
+            } finally {
+                if (foreground?.recycleBase == true) foreground.base.recycle()
+            }
             AppErrorLog.record(
                 "饮食贴纸",
-                "一图 ${dishes.size} 道菜按识别 bbox 分件裁切抠图",
+                "一图 ${dishes.size} 道菜整图 mask 不可用，按识别 bbox 逐道裁切抠图",
                 null
             )
             return dishes.associate { dish ->
@@ -430,10 +539,174 @@ object FoodStickerGenerator {
             // 原本干净的掩码误裁掉一截（真机日志 ML 成功后紧跟
             // 光晕回收移除前景 20%/34%）。桌面回收三件套只留
             // U2NETP/OFFLINE_CUTOUT，ML 保持原生边缘。
-            return repairCutoutAlpha(rawAlpha, source.width, source.height)
+            return finalizeCutoutAlpha(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                source.width, source.height
+            )
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
+    }
+
+
+    /**
+     * 抠图 alpha 收口（所有引擎共用，纯形状不动颜色）：
+     * 先清孤立碎块/浮空弧条，再对规则圆碗做几何椭圆硬裁
+     * （切同色碎渣与伸出勺柄，非圆菜门控不过原样保留），
+     * 硬裁可能 sever 出新碎条，最后再清一遍碎块。
+     * ML 路也走这里：它不是颜色回收，不会咬碎 ML 原生边缘。
+     */
+    internal fun finalizeCutoutAlpha(
+        alpha: IntArray, width: Int, height: Int
+    ): IntArray {
+        val pruned = pruneSmallComponents(alpha, width, height)
+        val cropped = geometricRoundCrop(pruned, width, height)
+        if (cropped !== pruned) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "几何圆裁：圆碗椭圆外碎渣/勺柄已清" +
+                    "（前景 ${pruned.count { it > 128 }}→${cropped.count { it > 128 }}）",
+                null
+            )
+        }
+        return pruneSmallComponents(cropped, width, height)
+    }
+
+    /**
+     * 回收防碎回退闸门：桌布/光晕回收若把完整主体咬断成
+     * 更多显著连通块（脱离主体的弧条就是这么来的），整体
+     * 回退回收前 alpha——宁留一点浅底边，不碎成弧条泡泡。
+     */
+    internal fun guardAgainstFragmentation(
+        before: IntArray, after: IntArray, width: Int, height: Int
+    ): IntArray {
+        if (before === after) return after
+        fun significantCount(alpha: IntArray): Int {
+            val labeling = connectedComponents(alpha, width, height, 128)
+            if (labeling.components.isEmpty()) return 0
+            val largest = labeling.components.maxOf { it.areaPx }
+            return labeling.components.count { it.areaPx >= largest * 0.02f }
+        }
+        val beforeCount = significantCount(before)
+        val afterCount = significantCount(after)
+        if (afterCount > beforeCount + 1) {
+            AppErrorLog.record(
+                "饮食贴纸",
+                "回收后连通块 $beforeCount→$afterCount，疑似咬断主体，回退原掩码",
+                null
+            )
+            return before
+        }
+        return after
+    }
+
+    /** alpha 最近邻重采样（离线 mask 512 与原图 1024 对齐缓存用）。 */
+    private fun resampleAlpha(
+        alpha: IntArray, fromW: Int, fromH: Int, toW: Int, toH: Int
+    ): IntArray {
+        if (fromW <= 0 || fromH <= 0 || alpha.size < fromW * fromH) {
+            return IntArray(toW * toH)
+        }
+        return IntArray(toW * toH) { i ->
+            val x = (i % toW) * fromW / toW
+            val y = (i / toW) * fromH / toH
+            alpha[y * fromW + x]
+        }
+    }
+
+    /**
+     * 整图 mask 按 bbox 裁一道菜的贴纸：裁切框外扩留边，
+     * 主体按 bbox 中心选连通域（邻菜被竖切一半探进框内
+     * 不会被选进来），收口后过质量检查；裁切异常返回
+     * null，调用方只回退这一道单件重抠，不连坐整餐。
+     * 前景贴裁切边说明 bbox 切了菜，扩框再裁一次（整图
+     * mask 里菜是完整的，扩框就能拿全，不用重抠）。
+     */
+    private fun buildFromWholeMask(
+        context: Context,
+        base: Bitmap,
+        wholeAlpha: IntArray,
+        kind: Kind,
+        region: NormalizedRegion,
+        outputDir: File?
+    ): Result? {
+        if (wholeAlpha.size < base.width * base.height) return null
+        for (padRatio in listOf(0.12f, 0.40f)) {
+            val padded = region.padded(padRatio)
+            val left = (padded.left * base.width).toInt()
+                .coerceIn(0, base.width - 1)
+            val top = (padded.top * base.height).toInt()
+                .coerceIn(0, base.height - 1)
+            val right = (padded.right * base.width).toInt()
+                .coerceIn(left + 1, base.width)
+            val bottom = (padded.bottom * base.height).toInt()
+                .coerceIn(top + 1, base.height)
+            val cropW = right - left
+            val cropH = bottom - top
+            val cropAlpha = IntArray(cropW * cropH)
+            for (y in 0 until cropH) {
+                System.arraycopy(
+                    wholeAlpha, (top + y) * base.width + left,
+                    cropAlpha, y * cropW, cropW
+                )
+            }
+            val labeling = connectedComponents(cropAlpha, cropW, cropH, 128)
+            val ids = selectDishComponentIds(
+                labeling,
+                centerX = region.centerX * base.width - left,
+                centerY = region.centerY * base.height - top,
+                boxLeft = region.left * base.width - left,
+                boxTop = region.top * base.height - top,
+                boxRight = region.right * base.width - left,
+                boxBottom = region.bottom * base.height - top
+            )
+            if (ids.isEmpty()) continue
+            val masked = IntArray(cropW * cropH) {
+                if (labeling.label[it] in ids) cropAlpha[it] else 0
+            }
+            val finalAlpha = finalizeCutoutAlpha(masked, cropW, cropH)
+            val fgCount = finalAlpha.count { it > 128 }
+            if (fgCount < cropW * cropH * 0.06f) continue
+            val touch = foregroundEdgeTouch(finalAlpha, cropW, cropH)
+            val atImageEdge = left == 0 || top == 0 ||
+                right == base.width || bottom == base.height
+            if (touch.any && !atImageEdge && padRatio < 0.40f) {
+                AppErrorLog.record(
+                    "饮食贴纸",
+                    "整图 mask 裁件前景贴${touch}边，扩框再裁（不重抠）",
+                    null
+                )
+                continue
+            }
+            val crop = Bitmap.createBitmap(base, left, top, cropW, cropH)
+            try {
+                val pixels = IntArray(cropW * cropH)
+                crop.getPixels(pixels, 0, cropW, 0, 0, cropW, cropH)
+                val outPixels = IntArray(cropW * cropH) { i ->
+                    (finalAlpha[i].coerceIn(0, 255) shl 24) or
+                        (pixels[i] and 0x00FFFFFF)
+                }
+                val foreground = Bitmap.createBitmap(
+                    cropW, cropH, Bitmap.Config.ARGB_8888
+                )
+                foreground.setPixels(outPixels, 0, cropW, 0, 0, cropW, cropH)
+                val sticker = try {
+                    buildCutoutSticker(foreground)
+                } finally {
+                    foreground.recycle()
+                } ?: continue
+                return Result(
+                    savePng(context, sticker, outputDir, kind, "part_"),
+                    kind, split = true
+                )
+            } finally {
+                if (crop !== base) crop.recycle()
+            }
+        }
+        AppErrorLog.record(
+            "饮食贴纸", "整图 mask 裁件异常，该道回退单件重抠", null
+        )
+        return null
     }
 
     private suspend fun foregroundAlpha(context: Context, source: Bitmap): ForegroundAlpha? {
@@ -504,11 +777,14 @@ object FoodStickerGenerator {
         val height = base.height
         val pixels = IntArray(width * height)
         base.getPixels(pixels, 0, width, 0, 0, width, height)
+        val maskedAlpha = IntArray(width * height) {
+            if (labeling.label[it] in componentIds) alpha[it] else 0
+        }
+        val finalAlpha = finalizeCutoutAlpha(maskedAlpha, width, height)
         val outPixels = IntArray(width * height)
         for (i in pixels.indices) {
-            if (labeling.label[i] in componentIds) {
-                outPixels[i] = (alpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)
-            }
+            outPixels[i] =
+                (finalAlpha[i].coerceIn(0, 255) shl 24) or (pixels[i] and 0x00FFFFFF)
         }
         val foreground = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         foreground.setPixels(outPixels, 0, width, 0, 0, width, height)
@@ -541,7 +817,11 @@ object FoodStickerGenerator {
     private class BuiltSticker(
         val bitmap: Bitmap,
         val kind: Kind,
-        val edgeTouch: EdgeTouch
+        val edgeTouch: EdgeTouch,
+        /** 整图 alpha mask（供等待页预览后落库分件复用）；降级图为 null。 */
+        val maskAlpha: IntArray? = null,
+        val maskWidth: Int = 0,
+        val maskHeight: Int = 0
     )
 
     private suspend fun buildStickerBitmap(
@@ -626,7 +906,10 @@ object FoodStickerGenerator {
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val alpha = repairCutoutAlpha(rawAlpha, source.width, source.height)
+            val alpha = finalizeCutoutAlpha(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                source.width, source.height
+            )
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -653,7 +936,11 @@ object FoodStickerGenerator {
             } finally {
                 repairedForeground.recycle()
             } ?: return null
-            return BuiltSticker(sticker, Kind.ML_KIT, touch)
+            return BuiltSticker(
+                sticker, Kind.ML_KIT, touch,
+                maskAlpha = alpha,
+                maskWidth = source.width, maskHeight = source.height
+            )
         } finally {
             if (foreground !== source) foreground.recycle()
         }
@@ -1350,7 +1637,7 @@ object FoodStickerGenerator {
                 "（桌面样本 #${"%06X".format((bgColor ?: exteriorPalette.firstOrNull() ?: 0) and 0xFFFFFF)}）",
             null
         )
-        return out
+        return guardAgainstFragmentation(alpha, out, width, height)
     }
 
     /**
@@ -1498,7 +1785,7 @@ object FoodStickerGenerator {
                 "（带宽 ${band}px）",
             null
         )
-        return out
+        return guardAgainstFragmentation(alpha, out, width, height)
     }
 
     /**
@@ -2519,9 +2806,11 @@ object FoodStickerGenerator {
         )
         val sourcePixels = IntArray(width * height)
         source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
-        val alpha = completeRoundBowlRim(
-            recoverLightRim(cleanedAlpha, sourcePixels, width, height),
-            sourcePixels, width, height
+        val alpha = finalizeCutoutAlpha(
+            completeRoundBowlRim(
+                recoverLightRim(cleanedAlpha, sourcePixels, width, height),
+                sourcePixels, width, height
+            ), width, height
         )
         u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
@@ -2547,7 +2836,10 @@ object FoodStickerGenerator {
         try {
             val sticker = buildCutoutSticker(foreground) ?: return null
             AppErrorLog.record("饮食贴纸", "U2Netp 离线抠图完成", null)
-            return BuiltSticker(sticker, Kind.U2NETP, touch)
+            return BuiltSticker(
+                sticker, Kind.U2NETP, touch,
+                maskAlpha = alpha, maskWidth = width, maskHeight = height
+            )
         } finally {
             foreground.recycle()
         }
@@ -2571,11 +2863,13 @@ object FoodStickerGenerator {
             }
             // 洪泛漏进主体内部（渐变链）时同样填洞，封不住的过不了
             // 包围盒填充率门控会在 offlineForegroundMask 里先被拦
-            val repairedAlpha = completeRoundBowlRim(
-                recoverLightRim(
-                    repairCutoutAlpha(mask.alpha, width, height),
-                    pixels, width, height
-                ), pixels, width, height
+            val repairedAlpha = finalizeCutoutAlpha(
+                completeRoundBowlRim(
+                    recoverLightRim(
+                        repairCutoutAlpha(mask.alpha, width, height),
+                        pixels, width, height
+                    ), pixels, width, height
+                ), width, height
             )
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {
@@ -2603,7 +2897,13 @@ object FoodStickerGenerator {
                     sticker.recycle()
                     return null
                 }
-                return sticker?.let { BuiltSticker(it, Kind.OFFLINE_CUTOUT, touch) }
+                return sticker?.let {
+                    BuiltSticker(
+                        it, Kind.OFFLINE_CUTOUT, touch,
+                        maskAlpha = repairedAlpha,
+                        maskWidth = width, maskHeight = height
+                    )
+                }
             } finally {
                 foreground.recycle()
             }
@@ -2717,7 +3017,8 @@ object FoodStickerGenerator {
 
     /**
      * 白描边：把主体剪影染白后沿一圈方向偏移叠画（膨胀），原图盖在正中。
-     * 描边宽约长边的 1.6%，512 图约 8px，和参考贴纸的白边同量级。
+     * 描边宽约长边的 3.2%，512 图约 16px（2026-12-28 加粗模切边：
+     * 细边压不住轮廓微小凹凸，粗边配合剪影平滑呈饱满模切感）。
      * 2 倍超采样绘制再缩回（2026-12-28 白边锯齿）：掩码 alpha 是
      * 硬边、偏移叠画把台阶原样放大成锯齿白边；超采样后缩回，
      * 白边外沿和主体边缘都带一圈抗锯齿过渡，不再是像素台阶。
@@ -2726,7 +3027,7 @@ object FoodStickerGenerator {
      * 孤立碎点不再被白边放大成小耳朵，主体轻裁碎渣后盖正中。
      */
     internal fun addWhiteOutline(subject: Bitmap): Bitmap {
-        val border = max(4, (max(subject.width, subject.height) * 0.016f).toInt())
+        val border = max(8, (max(subject.width, subject.height) * 0.032f).toInt())
         val outW = subject.width + border * 2
         val outH = subject.height + border * 2
         val subjectPixels = IntArray(subject.width * subject.height)

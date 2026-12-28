@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.qingji.app.data.sticker.pruneSmallComponents
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.util.AppErrorLog
@@ -60,12 +61,15 @@ enum class StickerOutlineStyle(val key: String, val label: String) {
 /** 描边宽占主体长边的比例；无描边/阴影为 0（阴影另算留白）。 */
 internal fun stickerOutlineFraction(style: StickerOutlineStyle): Float = when (style) {
     StickerOutlineStyle.NONE, StickerOutlineStyle.SHADOW -> 0f
-    StickerOutlineStyle.THIN_WHITE -> 0.016f
-    StickerOutlineStyle.THICK_WHITE -> 0.04f
-    StickerOutlineStyle.THEME -> 0.028f
+    // 细白加粗到 3.2%（2026-12-28 模切边）：旧 1.6% 细边
+    // 压不住轮廓微小凹凸，粗边配合剪影平滑呈饱满模切感；
+    // 与生成器烘焙口径一致，粗白/主题色同步上调保持档差。
+    StickerOutlineStyle.THIN_WHITE -> 0.032f
+    StickerOutlineStyle.THICK_WHITE -> 0.055f
+    StickerOutlineStyle.THEME -> 0.04f
 }
 
-/** 描边宽（px）：按主体长边比例，至少 2px 才看得见。 */
+/** 描边宽（px）：按主体长边比例，至少 2px；512 主体细白约 16px。 */
 internal fun stickerOutlineWidthPx(style: StickerOutlineStyle, longEdgePx: Int): Int {
     val fraction = stickerOutlineFraction(style)
     if (fraction <= 0f || longEdgePx <= 0) return 0
@@ -103,7 +107,7 @@ internal fun isNearWhitePixel(pixel: Int): Boolean {
  * （将来若改无烘焙生成）直接原样返回，不误吃食物边缘。
  *
  * 剥法：从透明区（及画布外）向内洪泛，只穿近白色像素，且深度封顶——
- * 抠图白边约长边 1.6%，封顶 2.5% 只多剥一点抗锯齿边，白色食物
+ * 抠图白边约长边 3.2%（旧贴纸 1.6%），封顶 4.2% 只多剥一点抗锯齿边，白色食物
  * （米饭/蛋清）连着白边也最多被啃掉这点深度；降级方图白环约 5.9%
  * 且几乎全图不透明，单独放宽到 7%。
  */
@@ -136,7 +140,7 @@ internal fun stripBakedWhiteOutline(pixels: IntArray, width: Int, height: Int): 
     val maxDepth = if (squareLike) {
         max(6, (longEdge * 0.07f).toInt())
     } else {
-        max(5, (longEdge * 0.025f).toInt())
+        max(5, (longEdge * 0.042f).toInt())
     }
 
     // BFS：depth -1 未访；透明像素深度 0 作种子，画布外等同透明，
@@ -303,12 +307,13 @@ internal fun trimSubjectToSilhouette(
     if (width <= 0 || height <= 0 || subjectPixels.size < width * height) {
         return subjectPixels
     }
-    val alpha = IntArray(width * height) {
+    val rawAlpha = IntArray(width * height) {
         (subjectPixels[it] ushr 24) and 0xFF
     }
+    // 先清孤立碎块/浮空弧条（存量贴纸渲染层治），再平滑轻裁
+    val alpha = pruneSmallComponents(rawAlpha, width, height)
     val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
     val clip = smoothStickerSilhouette(alpha, width, height, radius, threshold = 92)
-    if (clip === alpha) return subjectPixels
     val out = subjectPixels.copyOf()
     for (i in out.indices) {
         val a = min(alpha[i], clip[i])
@@ -323,9 +328,10 @@ internal fun smoothSilhouetteBitmap(
     width: Int,
     height: Int
 ): Bitmap {
-    val alpha = IntArray(width * height) {
+    val rawAlpha = IntArray(width * height) {
         (subjectPixels[it] ushr 24) and 0xFF
     }
+    val alpha = pruneSmallComponents(rawAlpha, width, height)
     val radius = (max(width, height) * 0.008f).toInt().coerceIn(3, 8)
     val smooth = smoothStickerSilhouette(alpha, width, height, radius)
     val maskPixels = IntArray(width * height) {
@@ -442,11 +448,11 @@ private object StickerOutlineCache {
     }
 
     fun key(file: File, style: StickerOutlineStyle, themeArgb: Int): String =
-        // smooth2：剪影平滑去毛刺上线，旧缓存渲染作废，存量贴纸
-        // 装包后立刻按平滑轮廓重渲，不用清数据、不用重抠。
+        // smooth3：去碎块+加粗模切边上线，旧缓存渲染作废，
+        // 存量贴纸装包后立刻按新轮廓重渲，不用清数据、不用重抠。
         "${file.absolutePath}|${file.lastModified()}|${file.length()}|${style.key}" +
             (if (style == StickerOutlineStyle.THEME) "|$themeArgb" else "") +
-            "|smooth2"
+            "|smooth3"
 
     fun get(key: String): Bitmap? = cache.get(key)
 
@@ -554,8 +560,8 @@ private fun buildStickerPreviewSample(): Bitmap {
         size / 2f - 4f, size * 0.08f, size / 2f + 34f, size * 0.24f, leaf
     )
     canvas.restore()
-    // 烘焙细白边：同生成器口径（长边 1.6%）
-    val border = max(2, (size * 0.016f).toInt())
+    // 烘焙细白边：同生成器口径（长边 3.2%）
+    val border = max(2, (size * 0.032f).toInt())
     val out = Bitmap.createBitmap(size + border * 2, size + border * 2, Bitmap.Config.ARGB_8888)
     val outCanvas = Canvas(out)
     val silhouette = Paint(Paint.FILTER_BITMAP_FLAG).apply {

@@ -658,4 +658,94 @@ class FoodStickerGeneratorTest {
         assertEquals(255, noFallback[100 * w + 216])
         assertEquals(alpha.count { it >= 128 }, noFallback.count { it >= 128 })
     }
+
+    @Test
+    fun `几何圆裁切同色碎渣与勺柄`() {
+        // 圆盘主体 + 3 点钟粘连同色碎渣 + 12 点钟细勺柄：
+        // 色差切不掉，几何椭圆硬裁必须清掉，圆盘完整保留
+        val w = 200
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            if (dx * dx + dy * dy <= 60 * 60) alpha[y * w + x] = 255
+            val bx = x - 162
+            if (bx * bx + dy * dy <= 10 * 10) alpha[y * w + x] = 255
+            if (x in 98..102 && y in 10..45) alpha[y * w + x] = 255
+        }
+        val cropped = com.qingji.app.data.sticker.geometricRoundCrop(alpha, w, w)
+        assertEquals(0, cropped[100 * w + 170]) // 碎渣尖端清掉
+        assertEquals(0, cropped[15 * w + 100]) // 勺柄清掉
+        assertEquals(255, cropped[100 * w + 100]) // 圆盘中心保留
+        assertEquals(255, cropped[100 * w + 155]) // 碗沿保留
+        assertEquals(255, cropped[45 * w + 100])
+    }
+
+    @Test
+    fun `非圆主体不触发几何硬裁`() {
+        // 长椭圆（烤虾串/生菜叶类）长短轴比超门控，原样返回
+        val w = 240
+        val h = 160
+        val alpha = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = (x - 120) / 90.0
+            val dy = (y - 80) / 35.0
+            if (dx * dx + dy * dy <= 1.0) alpha[y * w + x] = 255
+        }
+        val cropped = com.qingji.app.data.sticker.geometricRoundCrop(alpha, w, h)
+        assertEquals(alpha.count { it > 128 }, cropped.count { it > 128 })
+        assertEquals(255, cropped[80 * w + 205])
+    }
+
+    @Test
+    fun `描边前清理孤立碎点与浮空弧条`() {
+        // 主圆盘 + 外圈 10 个 5x5 碎点 + 2 条脱离主体的弧条
+        val w = 220
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 110
+            val dy = y - 110
+            val d2 = dx * dx + dy * dy
+            if (d2 <= 55 * 55) alpha[y * w + x] = 255
+            // 浮空弧条：半径 68 的细环带右半
+            if (d2 in 66 * 66..69 * 69 && x > 110 && y > 110) alpha[y * w + x] = 255
+            if (d2 in 66 * 66..69 * 69 && x < 110 && y < 110) alpha[y * w + x] = 255
+        }
+        for (k in 0 until 10) {
+            val cx = 15 + k * 21
+            for (y in 8 until 13) for (x in cx until cx + 5) {
+                alpha[y * w + x] = 255
+            }
+        }
+        val pruned = com.qingji.app.data.sticker.pruneSmallComponents(alpha, w, w)
+        assertEquals(255, pruned[110 * w + 110]) // 主圆盘保留
+        assertEquals(0, pruned[10 * w + 17]) // 碎点清掉
+        assertEquals(0, pruned[158 * w + 158]) // 右下弧条清掉
+        assertEquals(0, pruned[62 * w + 62]) // 左上弧条清掉
+    }
+
+    @Test
+    fun `完整白盘光晕回收不裂成多块`() {
+        // 白盘 + 一圈浅米光晕：回收后主体仍是一整块，
+        // 防碎闸门不许把盘沿咬断成孤立连通域
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(214, 196, 172) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val d2 = dx * dx + dy * dy
+            if (d2 <= 62 * 62) alpha[y * w + x] = 255
+            if (d2 <= 52 * 52) pixels[y * w + x] = Color.rgb(246, 244, 240)
+        }
+        val trimmed = FoodStickerGenerator.trimBorderHalo(alpha, pixels, w, w)
+        val labeling = com.qingji.app.data.sticker.connectedComponents(
+            trimmed, w, w, 128
+        )
+        val largest = labeling.components.maxOf { it.areaPx }
+        val significant = labeling.components.count { it.areaPx >= largest * 0.02f }
+        assertEquals(1, significant)
+        assertEquals(255, trimmed[100 * w + 100])
+        assertEquals(255, trimmed[100 * w + 148]) // 白盘沿保留
+    }
 }

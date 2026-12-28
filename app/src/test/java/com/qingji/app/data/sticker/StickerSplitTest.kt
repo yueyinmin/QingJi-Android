@@ -281,4 +281,23 @@ class StickerSplitTest {
             assignComponentsToDishes(connectedComponents(alpha, 100, 100), listOf(100.0))
         )
     }
+
+    @Test
+    fun `整图mask裁件按中心选主体不带邻菜半边`() {
+        // 蘸料小碟在框中心，邻菜蒸笼被竖切一半探进框左侧：
+        // 选主体必须取小碟，不把半个蒸笼带进贴纸
+        val w = 200
+        val alpha = IntArray(w * w)
+        rect(alpha, w, 0, 40, 55, 160)
+        rect(alpha, w, 85, 85, 125, 125)
+        val labeling = connectedComponents(alpha, w, w, 128)
+        val ids = selectDishComponentIds(
+            labeling,
+            centerX = 105f, centerY = 105f,
+            boxLeft = 60f, boxTop = 60f, boxRight = 150f, boxBottom = 150f
+        )
+        assertEquals(1, ids.size)
+        val kept = labeling.components.single { it.id in ids }
+        assertEquals(85, kept.left)
+    }
 }
