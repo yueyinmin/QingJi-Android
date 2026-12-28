@@ -195,17 +195,18 @@ class OpenAiStreamFallbackTest {
                 attempt = 0, modelNotExist = false
             )
         )
-        // 通用字段错误先丢 response_format，下一趟再丢 stream_options
+        // 通用字段错误两个可选字段一次全丢、只重发一趟，不再逐个试
         assertEquals(
-            "response_format",
-            OpenAiCompatibleProvider.downgradeField(
+            setOf("response_format", "stream_options"),
+            OpenAiCompatibleProvider.downgradeFields(
                 422, "unknown field",
                 includeFormat = true, includeUsage = true,
                 attempt = 0, modelNotExist = false
             )
         )
+        // 已降级重发过一趟就不再降级（与截断重试共享预算）
         assertEquals(
-            "stream_options",
+            null,
             OpenAiCompatibleProvider.downgradeField(
                 400, "unknown parameter",
                 includeFormat = false, includeUsage = true,

@@ -458,13 +458,12 @@ class OpenAiCompatibleProviderTest {
                     """{"error":{"message":"unknown field response_format stream_options"}}"""
                 )
         )
-        // 共享预算只剩 1 趟（截断重试预留口径）：不再降级重发
-        val result = runCatching {
-            OpenAiCompatibleProvider().stream(
-                simpleRequest().copy(forceJsonObject = true, maxHttpAttempts = 1)
-            ).toList()
-        }
-        assertTrue(result.isFailure)
+        // 共享预算只剩 1 趟（截断重试预留口径）：不再降级重发，
+        // 错误以 Failed 事件交付
+        val events = OpenAiCompatibleProvider().stream(
+            simpleRequest().copy(forceJsonObject = true, maxHttpAttempts = 1)
+        ).toList()
+        assertTrue(events.any { it is AiStreamEvent.Failed })
         assertEquals(1, server.requestCount)
     }
 
