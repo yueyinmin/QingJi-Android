@@ -425,19 +425,12 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，分件转下一级", null)
                 return null
             }
-            // ML 路不挂碗沿回收/椭圆补全（2026-12-28 提速+止血）：
-            // 颜色区域生长会把暖棕木桌误判红碗沿往外吃。只留
-            // 填内部洞 + 桌布渗入回收：回收只删与图边桌面色接近、
-            // 贴包围盒边缘的外圈像素，不向外扩张（蒸饺真机 ML
-            // 掩码带一圈浅米色桌面，不回收就原样落卡）。
-            val sourcePixels = IntArray(source.width * source.height)
-            source.getPixels(
-                sourcePixels, 0, source.width, 0, 0, source.width, source.height
-            )
-            return trimTableIngress(
-                repairCutoutAlpha(rawAlpha, source.width, source.height),
-                sourcePixels, source.width, source.height
-            )
+            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收/
+            // 外圈光晕回收（2026-12-28 止血）：颜色规则会把 ML
+            // 原本干净的掩码误裁掉一截（真机日志 ML 成功后紧跟
+            // 光晕回收移除前景 20%/34%）。桌面回收三件套只留
+            // U2NETP/OFFLINE_CUTOUT，ML 保持原生边缘。
+            return repairCutoutAlpha(rawAlpha, source.width, source.height)
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
@@ -627,16 +620,13 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，转下一级", null)
                 return null
             }
-            // ML 路只填内部洞 + 桌布渗入回收，不挂碗沿回收/椭圆
-            // 补全（2026-12-28 提速+止血，理由同 mlKitAlpha）。
+            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收/
+            // 外圈光晕回收（理由同 mlKitAlpha）。
             val sourcePixels = IntArray(source.width * source.height)
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val alpha = trimTableIngress(
-                repairCutoutAlpha(rawAlpha, source.width, source.height),
-                sourcePixels, source.width, source.height
-            )
+            val alpha = repairCutoutAlpha(rawAlpha, source.width, source.height)
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -1208,14 +1198,22 @@ object FoodStickerGenerator {
      */
     internal fun trimTableIngress(
         alpha: IntArray, pixels: IntArray, width: Int, height: Int,
-        precomputedFit: BowlFit? = null
+        precomputedFit: BowlFit? = null,
+        // 防御性收口：false 时早退分支直接原样返回，绝不穿透进
+        // trimBorderHalo。离线/U2 路保持默认 true；ML 路已整体
+        // 摘掉本函数，不再调用。
+        allowBorderHaloFallback: Boolean = true
     ): IntArray {
         val total = width * height
         if (width <= 0 || height <= 0 || alpha.size < total ||
             pixels.size < total
         ) return alpha
         val fit = precomputedFit ?: fitRoundBowl(alpha, width, height)
-            ?: return trimBorderHalo(alpha, pixels, width, height)
+            ?: return if (allowBorderHaloFallback) {
+                trimBorderHalo(alpha, pixels, width, height)
+            } else {
+                alpha
+            }
         val bgColor = borderDominantColor(pixels, width, height)
         // 主体外侧紧邻一圈的桌面色（2026-12-28 无 GMS 蒸饺光晕）：
         // 实拍桌面有光照渐变，主体边上那圈浅米色与图边主导色
@@ -1224,7 +1222,11 @@ object FoodStickerGenerator {
         // 色距约 45、竹壁约 46，不会被误回收。
         val exteriorPalette = exteriorTablePalette(alpha, pixels, width, height)
         if (bgColor == null && exteriorPalette.isEmpty()) {
-            return trimBorderHalo(alpha, pixels, width, height)
+            return if (allowBorderHaloFallback) {
+                trimBorderHalo(alpha, pixels, width, height)
+            } else {
+                alpha
+            }
         }
         // 完整碗沿环门控：浅色/红边像素在外圈 8 方位至少占 7 个
         val sectors = BooleanArray(8)
@@ -1247,7 +1249,11 @@ object FoodStickerGenerator {
             }
         }
         val sectorCount = sectors.count { it }
-        if (sectorCount < 2) return trimBorderHalo(alpha, pixels, width, height)
+        if (sectorCount < 2) return if (allowBorderHaloFallback) {
+                trimBorderHalo(alpha, pixels, width, height)
+            } else {
+                alpha
+            }
         val maxRemovedRatio = if (sectorCount >= 7) 0.45f else 0.35f
         // 候选：外圈、与图边桌面色接近的前景像素。浅米色桌面
         // 本身算「浅色餐具色」，旧口径把浅色像素全排除，蒸饺
@@ -1317,7 +1323,11 @@ object FoodStickerGenerator {
         if (removed < fit.fgCount * 0.005f ||
             removed > fit.fgCount * maxRemovedRatio
         ) {
-            return trimBorderHalo(alpha, pixels, width, height)
+            return if (allowBorderHaloFallback) {
+                trimBorderHalo(alpha, pixels, width, height)
+            } else {
+                alpha
+            }
         }
         val out = alpha.copyOf()
         // 只扫前景包围盒外扩 8px：remove 必在盒内，半透明雾气

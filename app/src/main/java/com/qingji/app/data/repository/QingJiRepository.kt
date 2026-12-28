@@ -67,7 +67,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
@@ -140,11 +139,68 @@ class QingJiRepository(
         private val stickerInFlight = mutableSetOf<Long>()
 
         /**
-         * 贴纸生成串行锁：一图多道菜确认全部时多条记录同时调度，
-         * 旧代码各跑各的——并发请求 GMS 下载模型、并发分割、生成多份
-         * 重复贴纸。串行后后到的任务能复用先完成的那份真抠图。
+         * 贴纸生成串行门：一图多道菜确认全部时多条记录同时调度，
+         * 并发请求 GMS 下载/分割会互相拖超时，生成必须串行。
+         * 但普通 Mutex 是 FIFO：覆盖安装后详情打开一次性排队 20 组
+         * 历史重抠，新拍餐食被堵在队尾几分钟、叠加负载还引发
+         * ML/U2 超时（2026-12-28 真机日志）。改为优先级门：
+         * 新餐/用户触发优先，详情历史重抠排队尾；同级 FIFO。
          */
-        private val stickerMutex = Mutex()
+        private class StickerTurn(val priority: Boolean) {
+            val granted = kotlinx.coroutines.CompletableDeferred<Unit>()
+            var handedOff = false
+        }
+        private val stickerTurnQueue = mutableListOf<StickerTurn>()
+        private var stickerTurnRunning = false
+
+        private suspend fun acquireStickerTurn(priority: Boolean) {
+            val turn = StickerTurn(priority)
+            synchronized(stickerTurnQueue) {
+                if (!stickerTurnRunning && stickerTurnQueue.isEmpty()) {
+                    stickerTurnRunning = true
+                    turn.handedOff = true
+                    return
+                }
+                stickerTurnQueue.add(turn)
+            }
+            try {
+                turn.granted.await()
+            } catch (e: CancellationException) {
+                // 排队中被取消：摘出队列；若恰好已被交接（running
+                // 归我），必须转交下一个，免得门永久卡死。
+                val mustHandOff = synchronized(stickerTurnQueue) {
+                    if (stickerTurnQueue.remove(turn)) {
+                        false
+                    } else {
+                        turn.handedOff
+                    }
+                }
+                if (mustHandOff) releaseStickerTurn()
+                throw e
+            }
+        }
+
+        private fun releaseStickerTurn() {
+            synchronized(stickerTurnQueue) {
+                val next = stickerTurnQueue.firstOrNull { it.priority }
+                    ?: stickerTurnQueue.firstOrNull()
+                if (next == null) {
+                    stickerTurnRunning = false
+                } else {
+                    stickerTurnQueue.remove(next)
+                    next.handedOff = true
+                    next.granted.complete(Unit)
+                }
+            }
+        }
+
+        /**
+         * 详情历史重抠在途上限（排队+生成中）：打开含多条旧记录的
+         * 页面不再一次性堆 20 组。超限本次不入队、也不记已试，
+         * 下次打开详情再排；新餐不受此限且走优先队。
+         */
+        private const val DETAIL_RESPLIT_MAX_PENDING = 4
+        private var detailResplitPending = 0
 
         /** 详情按需重抠已试过的同图组（imagePath|logIds），防反复打开详情循环重抠。 */
         private val stickerResplitAttempted = mutableSetOf<String>()
@@ -158,7 +214,10 @@ class QingJiRepository(
             val logIds: MutableSet<Long> = mutableSetOf(),
             var forceResplit: Boolean = false,
             var started: Boolean = false,
-            var job: kotlinx.coroutines.Job? = null
+            var job: kotlinx.coroutines.Job? = null,
+            // 批次里只要混入一次新餐/用户触发就不是纯详情重抠，
+            // 合并不能把新餐降级到队尾。
+            var detailOnly: Boolean = true
         )
         private val stickerBatches = mutableMapOf<String, StickerBatch>()
         private const val STICKER_BATCH_DEBOUNCE_MS = 300L
@@ -1572,14 +1631,32 @@ class QingJiRepository(
      * - 同一张原图多道菜：整组分件（bbox 裁切 → 连通域 → 整图共用回退），
      *   每道菜各自一张贴纸，不再复用兄弟记录的整图贴纸；
      *   分不开回退的共用贴纸带 _shared_ 标记，不反复重抠；
-     * - 生成串行执行（stickerMutex），一图多道菜不并发请求 GMS 下载；
+     * - 生成串行执行（优先级门），一图多道菜不并发请求 GMS 下载，
+     *   新餐优先于详情历史重抠；
      * - 生成期间记录被删：回写 0 行，删掉刚生成的贴纸文件不留孤儿；
      * - 生成失败：stickerPath 保持原样，原因已由生成器记可导出日志。
      * [forceResplit] 详情页按需重抠旧共用贴纸时传 true。
      */
-    private fun scheduleStickerGeneration(log: FoodLog, forceResplit: Boolean = false) {
-        val imagePath = log.imagePath?.takeIf { it.isNotBlank() } ?: return
-        if (log.id <= 0L) return
+    /**
+     * [detailResplit]=true 为详情打开的历史重抠：低优先 + 在途上限，
+     * 超限返回 false（调用方不要记已试，下次打开详情再排）。
+     * 其余（新餐落库、模型下载后重抠等用户触发）优先执行。
+     */
+    private fun scheduleStickerGeneration(
+        log: FoodLog,
+        forceResplit: Boolean = false,
+        detailResplit: Boolean = false
+    ): Boolean {
+        val imagePath = log.imagePath?.takeIf { it.isNotBlank() } ?: return false
+        if (log.id <= 0L) return false
+        if (detailResplit) {
+            synchronized(stickerTurnQueue) {
+                if (detailResplitPending >= DETAIL_RESPLIT_MAX_PENDING) {
+                    return false
+                }
+                detailResplitPending++
+            }
+        }
         synchronized(stickerBatches) {
             var batch = stickerBatches[imagePath]
             if (batch == null || batch.started) {
@@ -1588,37 +1665,61 @@ class QingJiRepository(
                 batch = StickerBatch()
                 stickerBatches[imagePath] = batch
             }
-            if (!batch.logIds.add(log.id) && !forceResplit) return
+            if (!batch.logIds.add(log.id) && !forceResplit) {
+                if (detailResplit) {
+                    synchronized(stickerTurnQueue) { detailResplitPending-- }
+                }
+                return true
+            }
             batch.forceResplit = batch.forceResplit || forceResplit
+            batch.detailOnly = batch.detailOnly && detailResplit
             batch.job?.cancel()
             val currentBatch = batch
             currentBatch.job = stickerScope.launch {
-                kotlinx.coroutines.delay(STICKER_BATCH_DEBOUNCE_MS)
-                val (logId, force) = synchronized(stickerBatches) {
-                    currentBatch.started = true
-                    if (stickerBatches[imagePath] === currentBatch) {
-                        stickerBatches.remove(imagePath)
-                    }
-                    (currentBatch.logIds.minOrNull() ?: log.id) to currentBatch.forceResplit
-                }
-                synchronized(stickerInFlight) {
-                    if (!stickerInFlight.add(logId)) return@launch
-                }
                 try {
-                    // 整组判定在 generateStickerFor 内按 imagePath 重读同图记录，
-                    // 攒批只需带一个代表 logId + force 标记。
-                    stickerMutex.withLock { generateStickerFor(logId, force) }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    com.qingji.app.util.AppErrorLog.record(
-                        "饮食贴纸", "贴纸回写失败 logId=$logId：${e.message}", e
-                    )
+                    kotlinx.coroutines.delay(STICKER_BATCH_DEBOUNCE_MS)
+                    val (logId, force) = synchronized(stickerBatches) {
+                        currentBatch.started = true
+                        if (stickerBatches[imagePath] === currentBatch) {
+                            stickerBatches.remove(imagePath)
+                        }
+                        (currentBatch.logIds.minOrNull() ?: log.id) to
+                            currentBatch.forceResplit
+                    }
+                    synchronized(stickerInFlight) {
+                        if (!stickerInFlight.add(logId)) return@launch
+                    }
+                    try {
+                        // 整组判定在 generateStickerFor 内按 imagePath 重读
+                        // 同图记录，攒批只需带代表 logId + force 标记。
+                        // 详情历史重抠低优先，新餐插到队首先跑。
+                        acquireStickerTurn(priority = !currentBatch.detailOnly)
+                        try {
+                            generateStickerFor(logId, force)
+                        } finally {
+                            releaseStickerTurn()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        com.qingji.app.util.AppErrorLog.record(
+                            "饮食贴纸", "贴纸回写失败 logId=$logId：${e.message}", e
+                        )
+                    } finally {
+                        synchronized(stickerInFlight) {
+                            stickerInFlight.remove(logId)
+                        }
+                    }
                 } finally {
-                    synchronized(stickerInFlight) { stickerInFlight.remove(logId) }
+                    if (detailResplit) {
+                        synchronized(stickerTurnQueue) {
+                            detailResplitPending--
+                        }
+                    }
                 }
             }
         }
+        return true
     }
 
     /**
@@ -1706,14 +1807,22 @@ class QingJiRepository(
                 val attemptKey = group.first().imagePath + "|" +
                     group.map { it.id }.sorted().joinToString(",")
                 synchronized(stickerResplitAttempted) {
-                    if (!stickerResplitAttempted.add(attemptKey)) return@forEach
+                    if (attemptKey in stickerResplitAttempted) return@forEach
+                }
+                // 低优先 + 在途上限：超限不入队也不记已试，下次
+                // 打开详情再排，不一次性堆满队列堵新餐。
+                val accepted = scheduleStickerGeneration(
+                    group.first(), forceResplit = true, detailResplit = true
+                )
+                if (!accepted) return@forEach
+                synchronized(stickerResplitAttempted) {
+                    stickerResplitAttempted.add(attemptKey)
                 }
                 com.qingji.app.util.AppErrorLog.record(
                     "饮食贴纸",
                     "详情打开按需重抠同图 ${group.size} 道菜贴纸 logIds=${group.map { it.id }}",
                     null
                 )
-                scheduleStickerGeneration(group.first(), forceResplit = true)
             }
     }
 

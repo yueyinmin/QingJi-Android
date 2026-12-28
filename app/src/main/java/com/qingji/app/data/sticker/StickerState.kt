@@ -26,11 +26,18 @@ object MlKitCooldown {
     const val MODEL_NOT_DOWNLOADED = 14
     const val GMS_UNAVAILABLE_MS = 24L * 60 * 60 * 1000
 
-    /** 指数退避：60s → 180s → 600s 封顶（废除旧「无回调锁 3600s」）。 */
+    /**
+     * 退避阶梯：首次瞬时失败/超时不冷却（0s）→ 15s → 60s → 180s 封顶。
+     * 旧口径首次就锁 60s，真机单次 ML 超时连坐同餐其余菜品整批跳过
+     * ML/U2 直掉方图（2026-12-28 日志）；首次只让当前菜转下一级，
+     * 连续失败才逐步拉长。SERVICE_INVALID/MODEL_NOT_DOWNLOADED
+     * 独立逻辑不动。
+     */
     fun backoffMs(failCount: Int): Long = when {
-        failCount <= 1 -> 60_000L
-        failCount == 2 -> 180_000L
-        else -> 600_000L
+        failCount <= 1 -> 0L
+        failCount == 2 -> 15_000L
+        failCount == 3 -> 60_000L
+        else -> 180_000L
     }
 }
 

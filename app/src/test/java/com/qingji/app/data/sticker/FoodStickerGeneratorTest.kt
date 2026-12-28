@@ -624,4 +624,38 @@ class FoodStickerGeneratorTest {
         assertEquals(255, completed[148 * w + 120]) // 白盘保留
         assertEquals(255, completed[100 * w + 120]) // 蒸饺保留
     }
+
+    @Test
+    fun `桌布回收关兜底时拟合失败不穿透光晕回收`() {
+        // ML 路已摘掉桌布回收；防御开关关时早退分支必须原样返回，
+        // 不能穿透进 trimBorderHalo 误裁前景（2026-12-28 真机日志
+        // ML 成功后紧跟光晕回收移除前景 20%/34%）。
+        val w = 240
+        val h = 200
+        val pixels = IntArray(w * h)
+        val alpha = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = x - 120
+            val dy = y - 100
+            val i = y * w + x
+            pixels[i] = Color.rgb(205 + x / 12, 188 + x / 16, 168 + x / 20)
+            val qHalo = dx * dx / (100.0 * 100.0) + dy * dy / (62.0 * 62.0)
+            val qSteamer = dx * dx / (86.0 * 86.0) + dy * dy / (52.0 * 52.0)
+            if (qHalo <= 1.0) alpha[i] = 255
+            when {
+                qSteamer <= 0.4 -> pixels[i] = Color.rgb(210, 200, 180)
+                qSteamer <= 1.0 && dy > 30 -> pixels[i] = Color.rgb(245, 242, 238)
+                qSteamer <= 1.0 -> pixels[i] = Color.rgb(190, 150, 95)
+            }
+        }
+        // 默认（离线/U2 路）：拟合失败转光晕回收，光晕被拿掉
+        val withFallback = FoodStickerGenerator.trimTableIngress(alpha, pixels, w, h)
+        assertEquals(0, withFallback[100 * w + 216])
+        // 关兜底：原样返回，光晕像素不动、前景一像素不裁
+        val noFallback = FoodStickerGenerator.trimTableIngress(
+            alpha, pixels, w, h, allowBorderHaloFallback = false
+        )
+        assertEquals(255, noFallback[100 * w + 216])
+        assertEquals(alpha.count { it >= 128 }, noFallback.count { it >= 128 })
+    }
 }

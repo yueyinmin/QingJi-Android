@@ -15,11 +15,13 @@ class StickerStateTest {
     // ---------- MlKitCooldown / MlKitStateMachine ----------
 
     @Test
-    fun `退避60-180-600封顶`() {
-        assertEquals(60_000L, MlKitCooldown.backoffMs(1))
-        assertEquals(180_000L, MlKitCooldown.backoffMs(2))
-        assertEquals(600_000L, MlKitCooldown.backoffMs(3))
-        assertEquals(600_000L, MlKitCooldown.backoffMs(9))
+    fun `退避首次不冷却15-60-180封顶`() {
+        // 首次瞬时失败/超时不全局冷却，同餐其余菜不连坐
+        assertEquals(0L, MlKitCooldown.backoffMs(1))
+        assertEquals(15_000L, MlKitCooldown.backoffMs(2))
+        assertEquals(60_000L, MlKitCooldown.backoffMs(3))
+        assertEquals(180_000L, MlKitCooldown.backoffMs(4))
+        assertEquals(180_000L, MlKitCooldown.backoffMs(9))
     }
 
     @Test
@@ -91,11 +93,12 @@ class StickerStateTest {
         val transient = MlKitStateMachine.onInstallFailure(s, 8, now)
         assertEquals(0L, transient.gmsUnavailableUntilMs)
         assertEquals(1, transient.transientFailCount)
-        assertEquals(now + 60_000L, transient.cooldownUntilMs)
-        // install 超时（无错误码）同样退避，不锁 3600s
+        // 首次失败不冷却：同餐其余菜照常试 ML，不连坐
+        assertEquals(now, transient.cooldownUntilMs)
+        // install 超时（无错误码）第二次失败退避 15s，不锁 3600s
         val timeout = MlKitStateMachine.onInstallFailure(transient, null, now)
         assertEquals(2, timeout.transientFailCount)
-        assertEquals(now + 180_000L, timeout.cooldownUntilMs)
+        assertEquals(now + 15_000L, timeout.cooldownUntilMs)
     }
 
     @Test
