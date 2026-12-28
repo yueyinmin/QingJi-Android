@@ -159,9 +159,11 @@ fun MealDetailScreen(
     // 详情内修改单条；verifying=true 时是「待核对」流程，确认后清掉低置信标记
     var editingLog by remember { mutableStateOf<FoodLog?>(null) }
     var verifying by remember { mutableStateOf(false) }
-    // 左滑删除（复用首页 SwipeToRevealDelete）：全局唯一展开项 + 二次确认
-    var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }
+    // 删除只在详情页操作（2026-12-28 mulin 定）：列表不再左滑删，
+    // 手一滑整条没了太折腾；点行内「删除」或大图垃圾桶，二次
+    // 确认后删，删完底部留撤销条。
     var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
+    val undoDeleted by vm.undoDeleted.collectAsState()
 
     // 系统语音识别：长按「说话」时调起，把识别到的文字塞进重新识别的输入框
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -432,7 +434,7 @@ fun MealDetailScreen(
                         color = TextSecondary
                     )
                 } else {
-                    // 同首页餐卡：逐条成卡（2026-12-22 改回原来），逐道修改/左滑删照常。
+                    // 逐条成卡：点行修改，行内「删除」走二次确认+撤销。
                     val firstLogId = listLogs.first().id
                     listLogs.forEach { log ->
                         if (log.id != firstLogId) {
@@ -442,24 +444,15 @@ fun MealDetailScreen(
                         // 删掉已展开的第一条后，下一条会继承 Revealed 锚点状态，
                         // 粉色删除胶囊随收回动画残影在剩余行上（真机视频根因）。
                         androidx.compose.runtime.key(log.id) {
-                        com.qingji.app.ui.components.SwipeToRevealDelete(
-                            onDelete = { pendingDeleteLog = log },
-                            isRevealed = expandedFoodLogId == log.id,
-                            onRevealChanged = { reveal ->
-                                expandedFoodLogId = if (reveal) log.id else null
-                            },
-                            softStyle = true,
-                            cornerRadius = Dimens.ItemCorner
-                        ) {
                             FoodLogRow(
                                 log = log,
                                 onEdit = { editingLog = log; verifying = false },
+                                onDelete = { pendingDeleteLog = log },
                                 onVerify = { verifyLog ->
                                     editingLog = verifyLog
                                     verifying = true
                                 }
                             )
-                        }
                         } // key(log.id)
                         } // listLogs.forEach
                 }
@@ -475,17 +468,47 @@ fun MealDetailScreen(
                     onDismissRequest = { pendingDeleteLog = null },
                     shape = RoundedCornerShape(18.dp),
                     title = { Text(s("删除这条食物记录？")) },
-                    text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删除后不可恢复。")) },
+                    text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删完可以撤销。")) },
                     confirmButton = {
                         TextButton(onClick = {
                             vm.deleteLog(target.id)
                             pendingDeleteLog = null
-                            if (expandedFoodLogId == target.id) expandedFoodLogId = null
                         }) { Text(s("删除"), color = Color(0xFFD64545)) }
                     },
                     dismissButton = {
                         TextButton(onClick = { pendingDeleteLog = null }) { Text(s("取消")) }
                     }
+                )
+            }
+        }
+
+        // ---------- 删除撤销条：删完留 8 秒，点撤销原样恢复 ----------
+        undoDeleted?.let { deleted ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF2B2B2B))
+                    .padding(horizontal = Dimens.ScreenPadding, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = s("已删除「") +
+                        deleted.log.foodName.ifBlank { s("未命名食物") } + s("」"),
+                    fontSize = 13.sp,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = s("撤销"),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF8FE3A8),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { vm.undoDelete() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
         }
@@ -1069,6 +1092,7 @@ private fun MealSummaryCard(
 private fun FoodLogRow(
     log: FoodLog,
     onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onVerify: (FoodLog) -> Unit
 ) {
     // 待核对整行进核对修改，保存后清低置信标记、提示消失；右侧「修改」入口保留。
@@ -1136,14 +1160,24 @@ private fun FoodLogRow(
                 fontSize = 13.sp,
                 color = TextPrimary
             )
-            Text(
-                text = s("修改"),
-                fontSize = 11.sp,
-                color = QingJiGreenDark,
-                modifier = Modifier
-                    .clickable { onEdit() }
-                    .padding(vertical = 2.dp)
-            )
+            Row {
+                Text(
+                    text = s("修改"),
+                    fontSize = 11.sp,
+                    color = QingJiGreenDark,
+                    modifier = Modifier
+                        .clickable { onEdit() }
+                        .padding(vertical = 2.dp, horizontal = 4.dp)
+                )
+                Text(
+                    text = s("删除"),
+                    fontSize = 11.sp,
+                    color = Color(0xFFD64545),
+                    modifier = Modifier
+                        .clickable { onDelete() }
+                        .padding(vertical = 2.dp, horizontal = 4.dp)
+                )
+            }
         }
     }
 }

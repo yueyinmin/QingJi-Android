@@ -18,8 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -163,8 +161,8 @@ fun FoodReceiptScreen(
     val sorted = logs.sortedBy { it.createdAt }
     val lang = LocalUiLang.current
     val settings = LocalAppSettings.current
-    var editMode by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<FoodLog?>(null) }
+    // 删除只进详情页操作（2026-12-28 mulin 定）：小票不再有
+    // 编辑删菜模式，点格子一律进详情，删完带撤销。
     // 吐纸动画：同一日期只播一次（rememberSaveable 跨详情返回保留），
     // 周条切到新日期才重播；关页面动画/系统动画缩放为 0 时直接落位无声。
     val printProgress = remember { Animatable(1f) }
@@ -305,23 +303,6 @@ fun FoodReceiptScreen(
             onBack = onBack,
             actionContent = {
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                // 编辑铅笔：进编辑模式，点格子删菜（二次确认）；再点退出
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (editMode) PaperInk else PaperColor)
-                        .border(1.dp, PaperMuted.copy(alpha = 0.25f), CircleShape)
-                        .clickable { editMode = !editMode },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = s("编辑"),
-                        tint = if (editMode) PaperColor else PaperInk,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
                 // 右上角导出：整张小票存成图片并分享
                 Box(
                     modifier = Modifier
@@ -554,11 +535,9 @@ fun FoodReceiptScreen(
                                                 log.stickerKind, log.stickerPath, rowIndex * 2 + colIndex
                                             ),
                                             lang = lang,
-                                            editMode = editMode,
                                             modifier = Modifier.weight(1f),
                                             onClick = {
-                                                if (editMode) pendingDelete = log
-                                                else onOpenMealDetail(log.date, log.mealType, log.id)
+                                                onOpenMealDetail(log.date, log.mealType, log.id)
                                             }
                                         )
                                     }
@@ -584,26 +563,6 @@ fun FoodReceiptScreen(
         }
     }
 
-    pendingDelete?.let { target ->
-        AppDialog(
-            title = "删除这条食物记录？",
-            confirmText = "删除",
-            dismissText = "取消",
-            onConfirm = {
-                scope.launch {
-                    runCatching { repo.deleteFoodLog(target.id) }
-                        .onFailure { e -> AppErrorLog.record("小票删菜", e.message ?: "", e) }
-                }
-                pendingDelete = null
-            },
-            onDismiss = { pendingDelete = null }
-        ) {
-            Text(
-                text = s("「") + target.displayName(lang) + s("」删除后不可恢复。"),
-                fontSize = 13.sp, color = TextSecondary
-            )
-        }
-    }
     // 导出确认：先说清存到哪、还会打开分享，点了确认才真导出。
     // AppDialog 内部对标题/按钮走 s()，这里传中文原文即可，正文自己走 s()。
     if (showExportConfirm) {
@@ -679,12 +638,11 @@ internal fun polaroidRotationDeg(stickerKind: String?, stickerPath: String?, ind
     return if (index % 2 == 0) -2f else 2f
 }
 
-/** 双列网格一格：贴纸居中浮在点阵纸上，菜名 + 热量，编辑模式右上删除角标。 */
+/** 双列网格一格：贴纸居中浮在点阵纸上，菜名 + 热量，点进详情。 */
 @Composable
 private fun ReceiptGridItem(
     log: FoodLog,
     lang: String,
-    editMode: Boolean,
     polaroidRotation: Float = 0f,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -711,19 +669,6 @@ private fun ReceiptGridItem(
                 text = s(MealRules.label(log.mealType)) + " · ${log.kcal.roundToInt()} kcal",
                 fontSize = 12.sp, color = PaperMuted
             )
-        }
-        if (editMode) {
-            Box(
-                modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
-                    .clip(CircleShape).background(Color(0xFFD64545))
-                    .clickable { onClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.Close, contentDescription = s("删除"),
-                    tint = Color.White, modifier = Modifier.size(14.dp)
-                )
-            }
         }
     }
 }

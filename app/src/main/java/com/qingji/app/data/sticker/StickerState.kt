@@ -199,7 +199,7 @@ object StickerKindCodec {
     // v4（2026-12-28）：浅色餐具外沿回收 + ML 路补填洞，旧贴纸详情打开重抠。
     // v5（2026-12-28）：滞后双阈值 + 门控椭圆并集补全，白碗右侧缺口收口。
     // v6（2026-12-28）：椭圆填充只认餐具色 + 桌布渗入回收，木桌不进贴纸。
-    const val CURRENT_ALGO_VER = 6
+    const val CURRENT_ALGO_VER = 7
 
     fun encode(kindName: String, shared: Boolean, split: Boolean): String = when {
         shared -> "${kindName}_SHARED"

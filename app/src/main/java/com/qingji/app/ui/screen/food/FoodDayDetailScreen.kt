@@ -178,8 +178,7 @@ fun FoodDayDetailScreen(
                     MealCard(
                         type = type,
                         items = items,
-                        onDelete = { id -> vm.deleteLog(id) },
-                        onOpenDetail = { onOpenMealDetail(date, type, -1L) },
+                        onOpenDetail = { logId -> onOpenMealDetail(date, type, logId) },
                         expanded = expanded,
                         onToggleExpand = { mealExpanded = mealExpanded + (key to !expanded) }
                     )

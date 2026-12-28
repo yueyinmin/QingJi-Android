@@ -2078,27 +2078,54 @@ class QingJiRepository(
         }
     }
 
+    /** 详情页删一条后留给「撤销」的快照：记录本体 + 自动计入的饮水。 */
+    data class DeletedFoodLog(val log: FoodLog, val waterLog: WaterLog?)
+
     /**
      * 删除单条饮食记录。返回是否真的删到了记录（0 行 = 记录已不存在）。
-     * QJ-FOOD-LOG-SWIPE-DELETE-UX-V2：把结果往上传，VM 可给轻量失败提示；
      * 依赖 Room Flow 自动刷新列表，不另建第二套刷新机制。
      */
     suspend fun deleteFoodLog(id: Long): Boolean {
+        val deleted = deleteFoodLogForUndo(id) ?: return false
+        purgeDeletedFoodLogFiles(deleted)
+        return true
+    }
+
+    /**
+     * 详情页删除（可撤销）：只删库行，原图/贴纸文件先留着，
+     * 撤销窗口内 [restoreDeletedFoodLog] 原样恢复（同 id、同图）；
+     * 窗口过了调用方再 [purgeDeletedFoodLogFiles] 清文件。
+     * 进程在窗口内被杀只会多留一张无引用图，不会丢记录本体之外的东西。
+     */
+    suspend fun deleteFoodLogForUndo(id: Long): DeletedFoodLog? {
         val before = runCatching { db.foodLogDao().findById(id) }.getOrNull()
-        val imagePath = before?.imagePath
-        val deleted = db.foodLogDao().deleteByIdCount(id)
-        if (deleted > 0) {
-            // 自动计入的饮水跟着餐食一起删，不留无主饮水
-            runCatching { db.waterLogDao().deleteByFoodLogId(id) }
-            // A2：删记录后安全删图（仍被消息/提案/其他记录引用则保留）
-            ImageLifecycle.deleteIfUnreferenced(
-                context, imagePath, db, com.qingji.app.data.local.ai.AiDatabase.get(context)
-            )
-            // v1.5.7：删餐连带删贴纸（多道菜共用同一贴纸时引用清零才真删）
-            deleteStickerIfUnreferenced(before?.stickerPath)
-            refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+            ?: return null
+        val water = runCatching { db.waterLogDao().findByFoodLogId(id) }.getOrNull()
+        if (db.foodLogDao().deleteByIdCount(id) <= 0) return null
+        // 自动计入的饮水跟着餐食一起删，不留无主饮水（撤销时一并恢复）
+        runCatching { db.waterLogDao().deleteByFoodLogId(id) }
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        return DeletedFoodLog(before, water)
+    }
+
+    /** 撤销删除：记录与自动饮水原样写回（insert REPLACE，同 id）。 */
+    suspend fun restoreDeletedFoodLog(deleted: DeletedFoodLog) {
+        db.foodLogDao().insert(deleted.log)
+        deleted.waterLog?.let { runCatching { db.waterLogDao().insert(it) } }
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    }
+
+    /** 撤销窗口结束：原图/贴纸无引用才真删（同图多菜共用时保留）。 */
+    suspend fun purgeDeletedFoodLogFiles(deleted: DeletedFoodLog) {
+        // 记录已被撤销恢复时不许清它的图
+        if (runCatching { db.foodLogDao().findById(deleted.log.id) }.getOrNull() != null) {
+            return
         }
-        return deleted > 0
+        ImageLifecycle.deleteIfUnreferenced(
+            context, deleted.log.imagePath, db,
+            com.qingji.app.data.local.ai.AiDatabase.get(context)
+        )
+        deleteStickerIfUnreferenced(deleted.log.stickerPath)
     }
 
     // ---------- 用餐详情 ----------

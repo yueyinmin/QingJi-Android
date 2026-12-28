@@ -504,4 +504,59 @@ class FoodStickerGeneratorTest {
         val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, w)
         assertTrue(completed.contentEquals(alpha))
     }
+
+    @Test
+    fun `浅米色桌面不被碗沿回收吞掉`() {
+        // 2026-12-28 蒸饺真机：浅米色桌面本身算浅色餐具色，
+        // 回收顺着白盘长进桌面，贴纸带一圈桌面光晕
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(215, 195, 175) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val d2 = dx * dx + dy * dy
+            when {
+                d2 <= 45 * 45 -> {
+                    pixels[y * w + x] = Color.rgb(190, 150, 95)
+                    alpha[y * w + x] = 255
+                }
+                d2 <= 55 * 55 -> {
+                    pixels[y * w + x] = Color.rgb(245, 242, 238)
+                    alpha[y * w + x] = 255
+                }
+            }
+        }
+        val recovered = FoodStickerGenerator.recoverLightRim(alpha, pixels, w, w)
+        assertEquals(255, recovered[100 * w + 152]) // 白盘保留
+        assertEquals(0, recovered[100 * w + 162]) // 浅米桌面不吞
+        assertEquals(0, recovered[100 * w + 185])
+    }
+
+    @Test
+    fun `蒸笼浅米桌面光晕能回收且竹壁白盘保留`() {
+        // 掩码把蒸笼外一圈浅米桌面也判成前景；竹壁不是浅色、
+        // 白盘只占下半圈，旧 7 方位门控回收不掉
+        val w = 200
+        val pixels = IntArray(w * w) { Color.rgb(215, 195, 175) }
+        val alpha = IntArray(w * w)
+        for (y in 0 until w) for (x in 0 until w) {
+            val dx = x - 100
+            val dy = y - 100
+            val qHalo = dx * dx / (85.0 * 85.0) + dy * dy / (70.0 * 70.0)
+            val qSteamer = dx * dx / (70.0 * 70.0) + dy * dy / (62.0 * 62.0)
+            if (qHalo <= 1.0) alpha[y * w + x] = 255
+            when {
+                qSteamer <= 0.45 -> pixels[y * w + x] = Color.rgb(210, 200, 180)
+                qSteamer <= 1.0 && dy > 38 -> pixels[y * w + x] = Color.rgb(245, 242, 238)
+                qSteamer <= 1.0 -> pixels[y * w + x] = Color.rgb(190, 150, 95)
+            }
+        }
+        val completed = FoodStickerGenerator.completeRoundBowlRim(alpha, pixels, w, w)
+        assertEquals(0, completed[100 * w + 182]) // 右侧桌面光晕回收
+        assertEquals(0, completed[32 * w + 100]) // 上方桌面光晕回收
+        assertEquals(255, completed[100 * w + 166]) // 竹壁保留
+        assertEquals(255, completed[158 * w + 100]) // 白盘保留
+        assertEquals(255, completed[100 * w + 100]) // 蒸饺保留
+    }
 }

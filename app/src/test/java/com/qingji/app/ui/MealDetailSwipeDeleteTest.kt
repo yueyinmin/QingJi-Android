@@ -6,8 +6,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 餐详情食物行（2026-12-13 mulin 反馈）：三大营养素不再换行到下一行，
- * 去掉常驻 × 删除钮，改复用首页左滑删除 + 二次确认。沿用静态源码断言惯例。
+ * 餐详情食物行：三大营养素不再换行到下一行。删除只在详情页
+ * 操作（2026-12-28 mulin 定）：不再左滑删，行内明确「删除」+
+ * 二次确认，删完留撤销。沿用静态源码断言惯例。
  */
 class MealDetailSwipeDeleteTest {
 
@@ -26,10 +27,11 @@ class MealDetailSwipeDeleteTest {
     }
 
     @Test
-    fun `餐详情复用首页左滑删除且二次确认`() {
-        assertTrue("应复用 SwipeToRevealDelete", detail.contains("SwipeToRevealDelete("))
-        assertTrue("应为首页 softStyle", detail.contains("softStyle = true"))
+    fun `餐详情明确删除二次确认且删完可撤销`() {
+        assertFalse("详情不再左滑删", detail.contains("SwipeToRevealDelete("))
         assertTrue("删除应先弹二次确认", detail.contains("pendingDeleteLog"))
+        assertTrue("行内应有明确删除入口", detail.contains("onDelete = { pendingDeleteLog = log }"))
+        assertTrue("删完应留撤销条", detail.contains("vm.undoDelete()"))
         assertFalse("不应再有常驻 × 删除钮", detail.contains("text = \"×\", "))
     }
 
@@ -53,10 +55,9 @@ class MealDetailSwipeDeleteTest {
     }
 
     @Test
-    fun `删除已展开条目后剩余行不继承展开锚点残影`() {
-        // 真机视频：删第一条（已左滑展开）后，剩余行短暂残留粉色删除胶囊。
-        // 根因是 forEachIndexed 无 key 按下标复用槽位，下一条继承 Revealed
-        // 锚点再动画收回。必须与首页一致用 log.id 作稳定组合身份。
+    fun `食物行以log id作稳定组合身份`() {
+        // forEachIndexed 无 key 按下标复用槽位，删行后剩余行会串状态；
+        // 必须用 log.id 作稳定组合身份。
         assertTrue("食物行应以 log.id 作 key", detail.contains("key(log.id)"))
         assertFalse("不应再用下标身份遍历食物行", detail.contains("state.logs.forEachIndexed"))
     }

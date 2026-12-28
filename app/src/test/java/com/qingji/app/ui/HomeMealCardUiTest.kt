@@ -31,14 +31,13 @@ class HomeMealCardUiTest {
     }
 
     @Test
-    fun `餐次卡每条食物左滑露出删除并二次确认`() {
+    fun `餐次卡不再左滑删点行进详情`() {
+        // 2026-12-28 mulin 定：删除只进详情页操作（带撤销），
+        // 餐卡手一滑整条删掉太折腾
         val source = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
-        assertTrue(source.contains("SwipeToRevealDelete("))
-        assertTrue(source.contains("onDelete = { pendingDeleteLog = log }"))
-        assertFalse(source.contains("IconButton("))
-        assertTrue(source.contains("pendingDeleteLog = log"))
-        assertTrue(source.contains("删除这条食物记录？"))
-        assertTrue(source.contains("onDelete(target.id)"))
+        assertFalse(source.contains("SwipeToRevealDelete("))
+        assertFalse(source.contains("pendingDeleteLog"))
+        assertTrue(source.contains(".pressable { onOpenDetail(log.id) }"))
     }
 
     @Test
@@ -68,24 +67,21 @@ class HomeMealCardUiTest {
         assertTrue(timeline.contains("MealRules.ALL.forEach"))
         assertTrue(timeline.contains(".clickable { onAddToMeal(date, type) }"))
         assertTrue(home.contains("onAddToMeal = onAddToMeal"))
-        // 左滑删除的唯一展开态改由餐详情父级持有，逐条受控下发
-        assertTrue(detail.contains("var expandedFoodLogId by remember { mutableStateOf<Long?>(null) }"))
-        assertTrue(detail.contains("isRevealed = expandedFoodLogId == log.id"))
-        assertTrue(detail.contains("expandedFoodLogId = if (reveal) log.id else null"))
-        // MealCard 组件仍保留受控接口，接收并下传给每条食物
-        assertTrue(cards.contains("expandedFoodLogId: Long? = null"))
-        assertTrue(cards.contains("isRevealed = expandedFoodLogId == log.id"))
-        assertTrue(cards.contains("onExpandedFoodLogIdChange(if (reveal) log.id else null)"))
+        // 2026-12-28 起饮食记录全线无左滑删：详情行内明确删除+撤销，
+        // MealCard 点行带 id 进详情
+        assertFalse(detail.contains("SwipeToRevealDelete("))
+        assertTrue(detail.contains("vm.undoDelete()"))
+        assertFalse(cards.contains("expandedFoodLogId"))
+        assertTrue(cards.contains("onOpenDetail: (Long) -> Unit"))
     }
 
     @Test
-    fun `V2 删除后清理展开状态且失败可提示`() {
-        val cards = sourceOf("app/src/main/java/com/qingji/app/ui/screen/HomeCards.kt")
+    fun `V2 删除走撤销快照且失败可提示`() {
         val vm = sourceOf("app/src/main/java/com/qingji/app/ui/viewmodel/HomeViewModel.kt")
         val repo = sourceOf("app/src/main/java/com/qingji/app/data/repository/QingJiRepository.kt")
-        // 删除确认后清理展开 id
-        assertTrue(cards.contains("if (expandedFoodLogId == target.id) onExpandedFoodLogIdChange(null)"))
-        // Repository 返回删除结果，VM 失败发事件
+        // 详情删除留撤销快照，窗口内不删图
+        assertTrue(repo.contains("suspend fun deleteFoodLogForUndo(id: Long): DeletedFoodLog?"))
+        assertTrue(repo.contains("suspend fun restoreDeletedFoodLog(deleted: DeletedFoodLog)"))
         assertTrue(repo.contains("suspend fun deleteFoodLog(id: Long): Boolean"))
         assertTrue(vm.contains("val deleteFailed"))
         assertTrue(vm.contains("if (!ok) _deleteFailed.tryEmit(Unit)"))
@@ -103,8 +99,8 @@ class HomeMealCardUiTest {
         // 图标与文字横排居中：44dp 行高下竖排会溢出胶囊裁切文字
         assertTrue(source.contains("horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center"))
         assertTrue(source.contains("verticalAlignment = Alignment.CenterVertically"))
-        // 圆角跟随主题 Token，不再写死 8dp
-        assertTrue(cards.contains("cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner"))
+        // 食物行内层卡圆角跟随主题 Token，不再写死 8dp
+        assertTrue(cards.contains("RoundedCornerShape(com.qingji.app.ui.theme.Dimens.ItemCorner)"))
         assertFalse("不应再写死 cornerRadius = 8.dp", cards.contains("cornerRadius = 8.dp"))
     }
 

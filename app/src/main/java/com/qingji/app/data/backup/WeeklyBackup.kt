@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -25,8 +26,29 @@ import java.util.concurrent.TimeUnit
  */
 object WeeklyBackupScheduler {
     const val WORK_NAME = "weekly_auto_backup"
+    const val CATCH_UP_WORK_NAME = "weekly_auto_backup_catch_up"
     const val KEEP_AUTO_BACKUPS = 4
     const val AUTO_PREFIX = "qingji-auto-backup-"
+    private const val PREFS = "weekly_backup"
+    private const val KEY_LAST_SUCCESS_MS = "last_success_ms"
+    const val INTERVAL_MS = 7L * 24 * 60 * 60 * 1000
+
+    /**
+     * 是否该补备一次：从没成功备过、或距上次成功已超一周。
+     * 默认开只排周期任务的话，首次备份要等周期到点，记录丢了
+     * 最难受——启动时发现欠账就立刻补一次（纯函数可测）。
+     */
+    fun isCatchUpDue(lastSuccessMs: Long, nowMs: Long): Boolean =
+        lastSuccessMs <= 0L || nowMs - lastSuccessMs >= INTERVAL_MS
+
+    fun lastSuccessMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_SUCCESS_MS, 0L)
+
+    fun markSuccess(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putLong(KEY_LAST_SUCCESS_MS, nowMs).apply()
+    }
 
     fun autoFileName(date: LocalDate): String = "$AUTO_PREFIX$date.qjbackup"
 
@@ -40,7 +62,24 @@ object WeeklyBackupScheduler {
         val wm = WorkManager.getInstance(context.applicationContext)
         if (!enabled) {
             wm.cancelUniqueWork(WORK_NAME)
+            wm.cancelUniqueWork(CATCH_UP_WORK_NAME)
             return
+        }
+        // 欠账补备：默认开的用户装上/升级后不用等满一周，
+        // 没备过或超一周没成功，启动即排一次（KEEP 防重复排）。
+        if (isCatchUpDue(lastSuccessMs(context), System.currentTimeMillis())) {
+            val catchUp = OneTimeWorkRequestBuilder<WeeklyBackupWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiresBatteryNotLow(true)
+                        .build()
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.HOURS)
+                .build()
+            wm.enqueueUniqueWork(
+                CATCH_UP_WORK_NAME,
+                androidx.work.ExistingWorkPolicy.KEEP, catchUp
+            )
         }
         val request = PeriodicWorkRequestBuilder<WeeklyBackupWorker>(7, TimeUnit.DAYS)
             .setConstraints(
@@ -92,6 +131,7 @@ class WeeklyBackupWorker(
                 )
             }
             pruneOldAutoBackups(ctx)
+            WeeklyBackupScheduler.markSuccess(ctx)
             Result.success()
         } catch (e: Exception) {
             AppErrorLog.record(ctx, "每周自动备份", e.message, e)

@@ -1,6 +1,8 @@
 package com.qingji.app.data.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -33,6 +35,21 @@ class WeeklyBackupTest {
         assertEquals(
             emptyList<String>(),
             WeeklyBackupScheduler.pruneTargets(names.take(4))
+        )
+    }
+
+    @Test
+    fun catchUpDueWhenNeverBackedUpOrOverdue() {
+        val now = 1_800_000_000_000L
+        // 默认开但从没成功备过：启动即补，不等满一周
+        assertTrue(WeeklyBackupScheduler.isCatchUpDue(0L, now))
+        assertTrue(
+            WeeklyBackupScheduler.isCatchUpDue(
+                now - WeeklyBackupScheduler.INTERVAL_MS, now
+            )
+        )
+        assertFalse(
+            WeeklyBackupScheduler.isCatchUpDue(now - 60_000L, now)
         )
     }
 }

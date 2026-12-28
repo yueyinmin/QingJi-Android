@@ -21,7 +21,7 @@ import java.time.LocalDate
 /**
  * 饮食日详情页的数据管家（QJ-RECORD-INPUT-UNIFIED-V3 / B5）。
  *
- * 只做三件事：绑定日期、按 date 查当天全部饮食记录、删除单条。
+ * 只做两件事：绑定日期、按 date 查当天全部饮食记录。删除只在餐详情页操作（带撤销）。
  * 分组与汇总交给 [com.qingji.app.domain.FoodDayGrouping]（纯函数、可单测），
  * 页面只负责把结果画出来 —— 与首页同一套分组/汇总口径。
  *
@@ -56,10 +56,6 @@ class FoodDayDetailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateLog(log: com.qingji.app.data.local.entity.FoodLog) {
         viewModelScope.launch { repo.updateFoodLog(log) }
-    }
-
-    fun deleteLog(id: Long) {
-        viewModelScope.launch { repo.deleteFoodLog(id) }
     }
 
     /** 推荐食物加入自定义食物库；同名返回 false，界面据此提示。 */

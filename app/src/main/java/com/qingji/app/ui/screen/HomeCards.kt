@@ -37,11 +37,8 @@ import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,6 +72,7 @@ import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.components.WaterCup
 import com.qingji.app.ui.i18n.s
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MacroCarb
@@ -659,8 +657,8 @@ internal fun MealCard(
     /** 识别占位任务：餐卡内嵌占位行，未确认不计小计/统计。 */
     recognitionTasks: List<RecognitionTaskEntity> = emptyList(),
     onOpenRecognitionTask: (String) -> Unit = {},
-    onDelete: (Long) -> Unit,
-    onOpenDetail: () -> Unit,
+    // 删除只在详情页操作：这里点行带 id 进详情，不再左滑删
+    onOpenDetail: (Long) -> Unit,
     /** P1-4：「+ 添加」带当前日期+餐次进记录页 */
     onAdd: () -> Unit = {},
     /** 是否在这一餐底部显示蛋白/碳水/脂肪的比例条（首页显示设置里可关） */
@@ -668,9 +666,6 @@ internal fun MealCard(
     /** 折叠态由外层按「日期+餐次」管理，切换日期不串状态 */
     expanded: Boolean = true,
     onToggleExpand: () -> Unit = {},
-    /** QJ-FOOD-LOG-SWIPE-V2：首页全局唯一的删除展开项 id（父级提升，跨餐次统一管理） */
-    expandedFoodLogId: Long? = null,
-    onExpandedFoodLogIdChange: (Long?) -> Unit = {},
     /** 日期切换时父级递增，用于清空本卡内部状态 */
     dateKey: String = ""
 ) {
@@ -678,13 +673,10 @@ internal fun MealCard(
     var expandedFoods by remember { mutableStateOf(false) }
     // F 阶段：点菜式摘要 chip 定位到对应食物行。用 id 而不是名字，重名菜不会串位。
     var selectedFoodId by remember { mutableStateOf<Long?>(null) }
-    // 删除二次确认弹窗（点删除按钮后弹，确认后才真删）。
-    var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
     // 日期切换时清掉本卡内部状态，避免串日期残留。
     LaunchedEffect(dateKey) {
         expandedFoods = false
         selectedFoodId = null
-        pendingDeleteLog = null
     }
     val foodIds = items.map { it.id }
     val rowRequesters = remember(foodIds) {
@@ -788,7 +780,7 @@ internal fun MealCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .pressable { onOpenDetail() }
+                            .pressable { onOpenDetail(-1L) }
                             .padding(vertical = 4.dp)
                     ) {
                         Text(
@@ -855,7 +847,7 @@ internal fun MealCard(
                                 else OutlineVariantColor,
                                 RoundedCornerShape(999.dp)
                             )
-                            .pressable { onOpenDetail() }
+                            .pressable { onOpenDetail(log.id) }
                             .padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
                         Text(
@@ -922,22 +914,9 @@ internal fun MealCard(
                 // 会出现"多条同时展开"或残留动画。用 log.id 作 key，折叠态增删
                 // 只影响真正变化的条目；分隔线改按首条 id 判断，不再依赖 index。
                 androidx.compose.runtime.key(log.id) {
-                // 左滑删除（QJ-FOOD-LOG-SWIPE-ENGINE-V4）：左滑露出、右滑收回。
-                // 手势引擎已换成 AnchoredDraggable，横纵仲裁交给 Foundation：
-                // 竖滑交还父级整页滚动，横滑进入锚点拖动，松手按过半/速度吸附。
-                // 常驻图标太拥挤已废弃；父级 expandedFoodLogId 是全局唯一展开态。
-                com.qingji.app.ui.components.SwipeToRevealDelete(
-                    onDelete = { pendingDeleteLog = log },
-                    // 受控展开：只有当前 id 匹配才展开，右滑新条目时父级换 id，旧项自动收回。
-                    isRevealed = expandedFoodLogId == log.id,
-                    onRevealChanged = { reveal ->
-                        onExpandedFoodLogIdChange(if (reveal) log.id else null)
-                    },
-                    softStyle = true,
-                    // V3：圆角跟随卡片体系（Dimens.ItemCorner），不再写死 8dp
-                    cornerRadius = com.qingji.app.ui.theme.Dimens.ItemCorner
-                ) {
-                // 食物行是餐卡内的次级卡（Swipe 容器铺 CardWhite 底）：内容必须留
+                // 不再左滑删除（2026-12-28 mulin 定）：想改一项手一滑
+                // 整条删掉太折腾，删除只进详情页操作（带撤销）。
+                // 食物行是餐卡内的次级卡（自铺 CardWhite 底）：内容必须留
                 // 内边距，否则缩略图和文字贴着内层卡边缘。以前外层卡不透明时
                 // 内层底色和外层同色看不出来，自定义背景+卡片透明后内层卡显形，
                 // 贴边就很明显（2026-12-20 mulin 截图）。口径同自定义食物行 12/10，
@@ -945,7 +924,9 @@ internal fun MealCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .pressable { onOpenDetail() }
+                        .clip(RoundedCornerShape(com.qingji.app.ui.theme.Dimens.ItemCorner))
+                        .background(CardWhite)
+                        .pressable { onOpenDetail(log.id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .then(
                             if (selectedFoodId == log.id) {
@@ -980,7 +961,6 @@ internal fun MealCard(
                         modifier = Modifier.padding(start = 8.dp)
                     )
                 }
-                }   // SwipeToRevealDelete content 结束
                 Spacer(Modifier.height(8.dp))
                 }   // key(log.id) 结束
                 }   // shownFoods.forEach 结束
@@ -1001,27 +981,6 @@ internal fun MealCard(
         }
         }   // if (expanded) 结束：收起态不显示食物明细
 
-
-        pendingDeleteLog?.let { target ->
-            AlertDialog(
-                onDismissRequest = { pendingDeleteLog = null },
-                containerColor = SurfaceElevated,
-                shape = RoundedCornerShape(18.dp),
-                title = { Text(s("删除这条食物记录？")) },
-                text = { Text(s("「") + target.foodName.ifBlank { s("未命名食物") } + s("」删除后不可恢复。")) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        onDelete(target.id)
-                        pendingDeleteLog = null
-                        // 删除后清理全局展开状态，避免已删记录的 id 残留。
-                        if (expandedFoodLogId == target.id) onExpandedFoodLogIdChange(null)
-                    }) { Text(s("删除"), color = Color(0xFFD64545)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteLog = null }) { Text(s("取消")) }
-                }
-            )
-        }
 
         // 营养素比例条：收起/展开都保留，一眼看出这一餐是碳水多、还是蛋白多
         if (showMacro && items.isNotEmpty()) {

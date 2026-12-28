@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -98,8 +99,42 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         repo.ensureStickersForDetail(logs)
     }
 
+    /** 刚删掉、还能撤销的那条（详情页底部撤销条读它）。 */
+    private val _undoDeleted =
+        MutableStateFlow<QingJiRepository.DeletedFoodLog?>(null)
+    val undoDeleted: StateFlow<QingJiRepository.DeletedFoodLog?> =
+        _undoDeleted.asStateFlow()
+    private var undoJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * 详情页删除：删完留 8 秒撤销窗口，窗口内图片文件不删，
+     * 点撤销原样恢复；窗口过了才清图。又删下一条时先把上一条
+     * 结清（清图），撤销条只留最新一条。
+     */
     fun deleteLog(id: Long) {
-        viewModelScope.launch { repo.deleteFoodLog(id) }
+        viewModelScope.launch {
+            _undoDeleted.value?.let { repo.purgeDeletedFoodLogFiles(it) }
+            undoJob?.cancel()
+            val deleted = repo.deleteFoodLogForUndo(id) ?: run {
+                _undoDeleted.value = null
+                return@launch
+            }
+            _undoDeleted.value = deleted
+            undoJob = viewModelScope.launch {
+                kotlinx.coroutines.delay(8_000L)
+                if (_undoDeleted.value == deleted) {
+                    _undoDeleted.value = null
+                    repo.purgeDeletedFoodLogFiles(deleted)
+                }
+            }
+        }
+    }
+
+    fun undoDelete() {
+        val deleted = _undoDeleted.value ?: return
+        undoJob?.cancel()
+        _undoDeleted.value = null
+        viewModelScope.launch { repo.restoreDeletedFoodLog(deleted) }
     }
 
     /** 详情页修改单条：名称/份量，营养素由界面按份量比例联动后一并写入。 */

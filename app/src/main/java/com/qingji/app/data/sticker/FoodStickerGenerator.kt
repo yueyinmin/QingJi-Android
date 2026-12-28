@@ -423,12 +423,19 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，分件转下一级", null)
                 return null
             }
-            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收
-            // （2026-12-28 提速+止血）：那三件是大图多遍扫描，
-            // 拖慢原本飞快的 ML Kit，且颜色区域生长会把暖棕木桌
-            // 误判红碗沿往外吃。回收三件套只留给 U2/洪泛离线路径，
-            // ML 原生边缘不向外扩张。
-            return repairCutoutAlpha(rawAlpha, source.width, source.height)
+            // ML 路不挂碗沿回收/椭圆补全（2026-12-28 提速+止血）：
+            // 颜色区域生长会把暖棕木桌误判红碗沿往外吃。只留
+            // 填内部洞 + 桌布渗入回收：回收只删与图边桌面色接近、
+            // 贴包围盒边缘的外圈像素，不向外扩张（蒸饺真机 ML
+            // 掩码带一圈浅米色桌面，不回收就原样落卡）。
+            val sourcePixels = IntArray(source.width * source.height)
+            source.getPixels(
+                sourcePixels, 0, source.width, 0, 0, source.width, source.height
+            )
+            return trimTableIngress(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                sourcePixels, source.width, source.height
+            )
         } finally {
             if (mlForeground !== source) mlForeground.recycle()
         }
@@ -618,14 +625,16 @@ object FoodStickerGenerator {
                 AppErrorLog.record("饮食贴纸", "$reason，转下一级", null)
                 return null
             }
-            // ML 路只填内部洞，不挂碗沿回收/椭圆补全/桌布回收
-            // （2026-12-28 提速+止血，理由同 mlKitAlpha）：回收
-            // 三件套只留给 U2/洪泛离线路径。
+            // ML 路只填内部洞 + 桌布渗入回收，不挂碗沿回收/椭圆
+            // 补全（2026-12-28 提速+止血，理由同 mlKitAlpha）。
             val sourcePixels = IntArray(source.width * source.height)
             source.getPixels(
                 sourcePixels, 0, source.width, 0, 0, source.width, source.height
             )
-            val alpha = repairCutoutAlpha(rawAlpha, source.width, source.height)
+            val alpha = trimTableIngress(
+                repairCutoutAlpha(rawAlpha, source.width, source.height),
+                sourcePixels, source.width, source.height
+            )
             val touch = foregroundEdgeTouch(alpha, foreground.width, foreground.height)
             // 整图抠图本身切掉半道菜时切口笔直但不在图缘（贴边的是
             // bbox 切菜，靠扩框修）；不在图缘的直边切口不落卡，转下一级。
@@ -931,6 +940,12 @@ object FoodStickerGenerator {
         }
         if (fgCount == 0 || fgCount > total * 0.92f) return alpha
         if (lightFg < fgCount * 0.03f) return alpha
+        // 图边主导色就是桌面样本（2026-12-28 蒸饺真机）：浅米色
+        // 桌面本身也算「浅色餐具色」，不设这道闸，回收会顺着白盘
+        // 一路长进桌面、贴纸带一圈桌面光晕。与桌面色接近的像素
+        // 一律不回收；白碗沿与米色桌面色距大，不受影响。白桌布
+        // 与白碗同色时宁可不回收，也不吞桌布。
+        val borderColor = borderDominantColor(pixels, width, height)
         val maxDist = (min(width, height) / 12).coerceIn(6, 64)
         val dist = IntArray(total) { -1 }
         val queue = IntArray(total)
@@ -958,6 +973,9 @@ object FoodStickerGenerator {
             fun visit(n: Int) {
                 if (dist[n] >= 0 || alpha[n] > 128) return
                 if (!isLightTablewareColor(pixels[n])) return
+                if (borderColor != null &&
+                    colorDistance(pixels[n], borderColor) <= 32.0
+                ) return
                 // 白瓷内壁到红搪瓷边的色距天然大，单步色距会把红边
                 // 挡在外面；只放行「浅色餐具 → 红边」这一种跳变，
                 // 红边 → 白桌布仍被色距挡住，不会借红边漏进桌面。
@@ -1159,16 +1177,18 @@ object FoodStickerGenerator {
      * 1. 图边主导色就是桌面色（边框像素分桶取最大桶，占比
      *    >=30%），候选像素与它色距 <=32 且不是浅色餐具色
      *    （白桌布与白碗同色时不回收，宁缺勿错杀碗沿）；
-     * 2. 浅色/红边碗沿在拟合椭圆外圈 8 个方位至少占 7 个
-     *    （完整圆碗才回收；蒸笼竹壁不是浅色、白色底盘只占
-     *    下半圈，不会误回收竹壁）；
+     * 2. 浅色/红边碗沿在拟合椭圆外圈 8 个方位至少占 2 个
+     *    （蒸笼竹壁不是浅色、只有白色底盘占下半圈，旧门控
+     *    要求 7 个方位，蒸饺贴纸带一圈浅米色桌面回收不掉；
+     *    方位不满 7 个时回收上限收紧到前景 35%，竹壁与桌面
+     *    色距大、本来就不是候选，不会被误回收）；
      * 3. 候选只在椭圆归一化半径 q>0.58 的外圈（拟合半径被
      *    渗入桌面撑大，碗沿 q 约 0.6、食物在更里面），且候选
      *    连通块必须贴着前景包围盒边缘（碗内食物色块不贴边）；
      * 4. 回收面积占前景 2%..45%，超了判定口径失真、整体不动。
      * 勺柄是金属灰、与桌面色距大，不会被回收。
      */
-    private fun trimTableIngress(
+    internal fun trimTableIngress(
         alpha: IntArray, pixels: IntArray, width: Int, height: Int,
         precomputedFit: BowlFit? = null
     ): IntArray {
@@ -1178,43 +1198,7 @@ object FoodStickerGenerator {
         ) return alpha
         val fit = precomputedFit ?: fitRoundBowl(alpha, width, height)
             ?: return alpha
-        // 图边主导色（桌面样本）：边框像素按 32 级分桶。
-        // 定长数组分桶（8×8×8），不用 HashMap 装箱（提速）。
-        val bucketCount = IntArray(512)
-        val bucketSum = LongArray(512 * 3)
-        var borderCount = 0
-        fun sampleBorder(i: Int) {
-            val c = pixels[i]
-            val key = ((Color.red(c) shr 5) shl 6) or
-                ((Color.green(c) shr 5) shl 3) or (Color.blue(c) shr 5)
-            bucketCount[key]++
-            bucketSum[key * 3] += Color.red(c)
-            bucketSum[key * 3 + 1] += Color.green(c)
-            bucketSum[key * 3 + 2] += Color.blue(c)
-            borderCount++
-        }
-        for (x in 0 until width) {
-            sampleBorder(x)
-            sampleBorder((height - 1) * width + x)
-        }
-        for (y in 0 until height) {
-            sampleBorder(y * width)
-            sampleBorder(y * width + width - 1)
-        }
-        var dominantKey = -1
-        var dominantCount = 0
-        for (key in bucketCount.indices) {
-            if (bucketCount[key] > dominantCount) {
-                dominantCount = bucketCount[key]
-                dominantKey = key
-            }
-        }
-        if (dominantKey < 0 || dominantCount < borderCount * 0.30f) return alpha
-        val bgColor = Color.rgb(
-            (bucketSum[dominantKey * 3] / dominantCount).toInt(),
-            (bucketSum[dominantKey * 3 + 1] / dominantCount).toInt(),
-            (bucketSum[dominantKey * 3 + 2] / dominantCount).toInt()
-        )
+        val bgColor = borderDominantColor(pixels, width, height) ?: return alpha
         // 完整碗沿环门控：浅色/红边像素在外圈 8 方位至少占 7 个
         val sectors = BooleanArray(8)
         var minX = width
@@ -1235,15 +1219,27 @@ object FoodStickerGenerator {
                 sectors[sector] = true
             }
         }
-        if (sectors.count { it } < 7) return alpha
-        // 候选：外圈、桌面色、非餐具色的前景像素。
+        val sectorCount = sectors.count { it }
+        if (sectorCount < 2) return alpha
+        val maxRemovedRatio = if (sectorCount >= 7) 0.45f else 0.35f
+        // 候选：外圈、与图边桌面色接近的前景像素。浅米色桌面
+        // 本身算「浅色餐具色」，旧口径把浅色像素全排除，蒸饺
+        // 那圈浅色桌面永远回收不掉；浅色候选额外要求暖色差
+        // （spread>=28），白盘白碗是中性色、色差小，不误杀。
+        fun isTableColor(color: Int): Boolean {
+            if (colorDistance(color, bgColor) > 32.0) return false
+            if (!isLightTablewareColor(color)) return true
+            val spread = max(max(Color.red(color), Color.green(color)), Color.blue(color)) -
+                min(min(Color.red(color), Color.green(color)), Color.blue(color))
+            return spread >= 28
+        }
         // 候选必是前景，只扫前景包围盒（提速），盒外无候选。
         val candidate = BooleanArray(total)
         for (y in minY..maxY) for (x in minX..maxX) {
             val i = y * width + x
-            if (alpha[i] < 128 || isLightTablewareColor(pixels[i])) continue
+            if (alpha[i] < 128) continue
             if (fit.q(x, y) <= 0.58) continue
-            if (colorDistance(pixels[i], bgColor) <= 32.0) candidate[i] = true
+            if (isTableColor(pixels[i])) candidate[i] = true
         }
         // 只回收贴着前景包围盒边缘的候选连通块
         val remove = BooleanArray(total)
@@ -1283,7 +1279,7 @@ object FoodStickerGenerator {
                 removed += componentSize
             }
         }
-        if (removed < fit.fgCount * 0.02f || removed > fit.fgCount * 0.45f) {
+        if (removed < fit.fgCount * 0.02f || removed > fit.fgCount * maxRemovedRatio) {
             return alpha
         }
         val out = alpha.copyOf()
@@ -1297,9 +1293,8 @@ object FoodStickerGenerator {
             val i = y * width + x
             if (remove[i]) out[i] = 0
             // 半透明边缘的桌面色雾气一并清掉，免得描边包住木纹边
-            else if (out[i] in 1..127 && !isLightTablewareColor(pixels[i]) &&
-                fit.q(x, y) > 0.58 &&
-                colorDistance(pixels[i], bgColor) <= 32.0
+            else if (out[i] in 1..127 && fit.q(x, y) > 0.58 &&
+                isTableColor(pixels[i])
             ) out[i] = 0
         }
         AppErrorLog.record(
@@ -1309,6 +1304,49 @@ object FoodStickerGenerator {
             null
         )
         return out
+    }
+
+    /**
+     * 图边主导色（桌面样本）：边框像素按 32 级分桶取最大桶，
+     * 占比 <30% 说明图边不是整片桌面，返回 null 不猜。
+     * 定长数组分桶（8×8×8），不用 HashMap 装箱（提速）。
+     */
+    private fun borderDominantColor(pixels: IntArray, width: Int, height: Int): Int? {
+        val bucketCount = IntArray(512)
+        val bucketSum = LongArray(512 * 3)
+        var borderCount = 0
+        fun sampleBorder(i: Int) {
+            val c = pixels[i]
+            val key = ((Color.red(c) shr 5) shl 6) or
+                ((Color.green(c) shr 5) shl 3) or (Color.blue(c) shr 5)
+            bucketCount[key]++
+            bucketSum[key * 3] += Color.red(c)
+            bucketSum[key * 3 + 1] += Color.green(c)
+            bucketSum[key * 3 + 2] += Color.blue(c)
+            borderCount++
+        }
+        for (x in 0 until width) {
+            sampleBorder(x)
+            sampleBorder((height - 1) * width + x)
+        }
+        for (y in 0 until height) {
+            sampleBorder(y * width)
+            sampleBorder(y * width + width - 1)
+        }
+        var dominantKey = -1
+        var dominantCount = 0
+        for (key in bucketCount.indices) {
+            if (bucketCount[key] > dominantCount) {
+                dominantCount = bucketCount[key]
+                dominantKey = key
+            }
+        }
+        if (dominantKey < 0 || dominantCount < borderCount * 0.30f) return null
+        return Color.rgb(
+            (bucketSum[dominantKey * 3] / dominantCount).toInt(),
+            (bucketSum[dominantKey * 3 + 1] / dominantCount).toInt(),
+            (bucketSum[dominantKey * 3 + 2] / dominantCount).toInt()
+        )
     }
 
     /** 浅色中性瓷面（白/米/浅灰）或红橙搪瓷边；木纹桌面两类都不算。 */
