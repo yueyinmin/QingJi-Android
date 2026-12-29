@@ -185,7 +185,7 @@ internal fun PolaroidCard(
     val source = remember(log.id, log.imagePath, log.stickerPath, log.stickerKind) { resolvePolaroidSource(log) }
     val shape = RoundedCornerShape(if (expanded) 10.dp else 4.dp)
     val pad = if (expanded) 14.dp else 3.dp
-    val bottomPad = if (expanded) 56.dp else 9.dp
+    val bottomPad = if (expanded) 14.dp else 9.dp
     Column(
         modifier = modifier
             .shadow(
@@ -225,7 +225,7 @@ internal fun PolaroidCard(
             } else {
                 Text(
                     text = FoodIcon.emoji(log.foodName),
-                    fontSize = if (expanded) 96.sp else 20.sp,
+                    fontSize = if (expanded) 72.sp else 18.sp,
                     textAlign = TextAlign.Center
                 )
             }

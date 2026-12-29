@@ -4,6 +4,8 @@ import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.screen.PolaroidSource
 import com.qingji.app.ui.screen.calendarGrowthSpec
+import com.qingji.app.ui.screen.calendarOverflowBadgeCount
+import com.qingji.app.ui.screen.calendarSelectionOutlineWidthDp
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
@@ -154,7 +156,8 @@ class FoodCalendarPolaroidTest {
         assertEquals(190L, first.delayMs)
         assertTrue(first.riseDp <= 8f)
         assertTrue(first.initialScale in 0.9f..0.95f)
-        val last = calendarGrowthSpec(5, 6, true, 1f, PolaroidSource.Sticker("/tmp/a.png"))!!
+        val last = calendarGrowthSpec(5, 6, true, 1f, PolaroidSource.Photo("/tmp/a.jpg"))!!
+        assertTrue(last.delayMs + last.durationMs <= 700L)
         assertEquals(316L, last.delayMs)
         assertNotNull(calendarGrowthSpec(2, 3, true, 0.5f, PolaroidSource.Photo("/tmp/a.jpg")))
     }
@@ -164,6 +167,8 @@ class FoodCalendarPolaroidTest {
         assertNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.MinimalIcon))
         assertNull(calendarGrowthSpec(0, 0, false, 1f, PolaroidSource.Photo("/tmp/a.jpg")))
         assertNull(calendarGrowthSpec(0, 0, true, 0f, PolaroidSource.Photo("/tmp/a.jpg")))
+        // 历史抠图兼容源静态落位，不裸露也不参与生长
+        assertNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.Sticker("/tmp/a.png")))
     }
 
     @Test
@@ -178,4 +183,16 @@ class FoodCalendarPolaroidTest {
             assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Photo("/p.jpg")) in -2.5f..2.5f)
         }
     }
+    @Test
+    fun overflowBadgeAndSelectionOutlineAreLowNoiseSingleLayer() {
+        assertNull(calendarOverflowBadgeCount(0))
+        assertNull(calendarOverflowBadgeCount(3))
+        assertEquals(4, calendarOverflowBadgeCount(4))
+        assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, true), 0f)
+        assertEquals(1.5f, calendarSelectionOutlineWidthDp(true, false), 0f)
+        assertEquals(1f, calendarSelectionOutlineWidthDp(false, true), 0f)
+        assertEquals(0f, calendarSelectionOutlineWidthDp(false, false), 0f)
+    }
+
 }
+

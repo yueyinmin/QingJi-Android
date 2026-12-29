@@ -68,7 +68,6 @@ import com.qingji.app.ui.i18n.LocalUiLang
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.Dimens
 import com.qingji.app.ui.theme.QingJiGreen
-import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.SurfaceElevated
 import com.qingji.app.ui.theme.SurfaceVariant
 import com.qingji.app.ui.theme.TextPrimary
@@ -133,7 +132,8 @@ internal fun calendarGrowthSpec(
     source: PolaroidSource
 ): CalendarGrowthSpec? {
     if (!pageTransition || animatorDurationScale == 0f) return null
-    if (source == PolaroidSource.MinimalIcon) return null
+    // 极简图标与历史抠图兼容源都静态落位，只有原图拍立得参与自生长。
+    if (source !is PolaroidSource.Photo) return null
     val stagger = ((row.coerceAtLeast(0) + col.coerceAtLeast(0)) * 18L).coerceAtMost(126L)
     return CalendarGrowthSpec(
         delayMs = 190L + stagger,
@@ -142,6 +142,17 @@ internal fun calendarGrowthSpec(
         initialScale = 0.92f,
         initialAlpha = 0.25f
     )
+}
+
+/** 计数角标只在超过叠层上限时出现，格内不常驻高噪数字章。 */
+internal fun calendarOverflowBadgeCount(totalCount: Int): Int? =
+    totalCount.takeIf { it > 3 }
+
+/** 选中/今天只画单层克制边框：选中略粗，今天细一档，不再双框叠加。 */
+internal fun calendarSelectionOutlineWidthDp(isSelected: Boolean, isToday: Boolean): Float = when {
+    isSelected -> 1.5f
+    isToday -> 1f
+    else -> 0f
 }
 
 /**
@@ -443,7 +454,7 @@ private fun FoodCalendarMixedCell(
     onClick: () -> Unit
 ) {
     val summary = remember(logs) { buildDayPolaroidSummary(logs) }
-    val oval = RoundedCornerShape(percent = 50)
+    val emptyDayShape = RoundedCornerShape(14.dp)
     val context = LocalContext.current
     val animatorScale = remember(context) {
         runCatching {
@@ -499,12 +510,13 @@ private fun FoodCalendarMixedCell(
             .clickable(enabled = !isFuture) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        // 有素材日隐藏灰椭圆占位底框；无素材日保留原底色。
+        // 有素材日隐藏空日骨架；无素材日只留浅灰圆角与日期数字。
         if (summary.showDayOval) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(oval)
+                    .padding(2.dp)
+                    .clip(emptyDayShape)
                     .background(
                         if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f)
                         else SurfaceVariant
@@ -573,10 +585,9 @@ private fun FoodCalendarMixedCell(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 4.dp, end = 4.dp)
-                    .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                    .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
                     .clip(CircleShape)
-                    .background(SurfaceElevated)
-                    .border(1.dp, QingJiGreen.copy(alpha = 0.55f), CircleShape)
+                    .background(SurfaceElevated.copy(alpha = 0.92f))
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -584,27 +595,27 @@ private fun FoodCalendarMixedCell(
                     text = date.dayOfMonth.toString(),
                     fontSize = 9.sp, lineHeight = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    color = QingJiGreenDark,
+                    color = TextSecondary,
                     textAlign = TextAlign.Center
                 )
             }
         }
-        summary.overflowBadgeCount?.let { count ->
+        calendarOverflowBadgeCount(summary.totalCount)?.let { count ->
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(bottom = 4.dp, end = 4.dp)
-                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                    .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
                     .clip(CircleShape)
-                    .background(QingJiGreen)
+                    .background(SurfaceElevated.copy(alpha = 0.92f))
                     .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = count.toString(),
-                    fontSize = 9.sp, lineHeight = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    fontSize = 8.sp, lineHeight = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextSecondary,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )
@@ -613,25 +624,16 @@ private fun FoodCalendarMixedCell(
         // 选中/今天描边最后画，压在叠层、日期与数量角标之上；
         // 外扩圆角收在格内，不被邻格裁切。选中+今天双层区分。
         if (isSelected || isToday) {
-            val outline = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(1.dp)
                     .border(
-                        width = if (isSelected) 2.dp else 1.5.dp,
-                        color = if (isSelected) QingJiGreen else QingJiGreen.copy(alpha = 0.65f),
-                        shape = outline
+                        width = calendarSelectionOutlineWidthDp(isSelected, isToday).dp,
+                        color = QingJiGreen.copy(alpha = if (isSelected) 0.85f else 0.55f),
+                        shape = RoundedCornerShape(16.dp)
                     )
             )
-            if (isSelected && isToday) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(4.dp)
-                        .border(1.dp, QingJiGreen.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
-                )
-            }
         }
     }
 }
