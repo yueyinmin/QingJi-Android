@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 37,
-    "identityHash": "neckcm37pendingroomhash",
+    "identityHash": "69bfe3c967db18f50588d9a989e140d3",
     "entities": [
       {
         "tableName": "user_profile",
@@ -4157,6 +4157,7 @@
             "columnNames": [
               "requestId"
             ],
+            "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_recognition_task_requestId` ON `${TABLE_NAME}` (`requestId`)"
           },
           {
@@ -4167,6 +4168,7 @@
               "mealType",
               "createdAt"
             ],
+            "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_recognition_task_mealDate_mealType_createdAt` ON `${TABLE_NAME}` (`mealDate`, `mealType`, `createdAt`)"
           },
           {
@@ -4176,6 +4178,7 @@
               "executionStatus",
               "createdAt"
             ],
+            "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_recognition_task_executionStatus_createdAt` ON `${TABLE_NAME}` (`executionStatus`, `createdAt`)"
           }
         ],
@@ -4255,6 +4258,7 @@
               "generation",
               "candidateIndex"
             ],
+            "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_recognition_candidate_taskId_generation_candidateIndex` ON `${TABLE_NAME}` (`taskId`, `generation`, `candidateIndex`)"
           },
           {
@@ -4263,6 +4267,7 @@
             "columnNames": [
               "taskId"
             ],
+            "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_recognition_candidate_taskId` ON `${TABLE_NAME}` (`taskId`)"
           },
           {
@@ -4271,6 +4276,7 @@
             "columnNames": [
               "foodLogId"
             ],
+            "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_recognition_candidate_foodLogId` ON `${TABLE_NAME}` (`foodLogId`)"
           }
         ],
@@ -4338,9 +4344,11 @@
             "columnNames": [
               "startDate"
             ],
+            "orders": [],
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_cycle_period_startDate` ON `${TABLE_NAME}` (`startDate`)"
           }
-        ]
+        ],
+        "foreignKeys": []
       },
       {
         "tableName": "cycle_day_log",
@@ -4394,13 +4402,14 @@
             "date"
           ]
         },
-        "indices": []
+        "indices": [],
+        "foreignKeys": []
       }
     ],
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'sticker35pendingroomhash000000')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '69bfe3c967db18f50588d9a989e140d3')"
     ]
   }
 }

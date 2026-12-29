@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "3fd89378e07cd8b7813c617d5ba4d79f",
+    "identityHash": "609f4778c541011bdca2393b71609c4d",
     "entities": [
       {
         "tableName": "ai_conversation",
@@ -973,7 +973,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3fd89378e07cd8b7813c617d5ba4d79f')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '609f4778c541011bdca2393b71609c4d')"
     ]
   }
 }
