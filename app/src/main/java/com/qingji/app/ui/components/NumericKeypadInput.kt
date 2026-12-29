@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.app.ui.i18n.s
 import com.qingji.app.domain.input.NumericEmptyPolicy
 import com.qingji.app.domain.input.NumericInputState
 import com.qingji.app.ui.theme.PageBackground
@@ -210,7 +211,7 @@ private fun NumericKeypadInputImpl(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.Backspace,
-                                    contentDescription = "退格",
+                                    contentDescription = s("退格"),
                                     tint = TextPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )

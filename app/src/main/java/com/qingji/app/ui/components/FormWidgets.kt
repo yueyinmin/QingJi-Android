@@ -97,7 +97,7 @@ fun PageTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = s("返回"),
                     tint = TextPrimary,
                     modifier = Modifier.size(20.dp)
                 )

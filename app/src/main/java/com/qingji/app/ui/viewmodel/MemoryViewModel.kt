@@ -3,6 +3,7 @@ package com.qingji.app.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ai.memory.MemoryManager
 import com.qingji.app.data.ai.MemoryStore
 import com.qingji.app.data.ai.RoomMemoryStore
@@ -83,7 +84,7 @@ class MemoryViewModel private constructor(
         viewModelScope.launch {
             AiMemoryPrefs.setEnabled(getApplication(), category, enabled)
             _uiState.update {
-                it.copy(message = if (enabled) "以后会记住${category.label}类内容" else "以后不再自动记住${category.label}类内容")
+                it.copy(message = (if (enabled) sNow("以后会记住") else sNow("以后不再自动记住")) + sNow(category.label) + sNow("类内容"))
             }
         }
     }
@@ -93,7 +94,7 @@ class MemoryViewModel private constructor(
         viewModelScope.launch {
             val ok = runCatching { MemoryManager.confirm(store, record, now()) }.getOrDefault(false)
             _uiState.update {
-                it.copy(message = if (ok) "已确认为事实" else "这条不是 AI 推断，无法确认")
+                it.copy(message = if (ok) sNow("已确认为事实") else sNow("这条不是 AI 推断，无法确认"))
             }
         }
     }
@@ -104,9 +105,9 @@ class MemoryViewModel private constructor(
             _uiState.update {
                 it.copy(
                     message = when {
-                        ok -> "已改好"
-                        newContent.trim().length < MemoryManager.MIN_CONTENT_CHARS -> "内容太短，至少两个字"
-                        else -> "已经有同样内容的记忆了"
+                        ok -> sNow("已改好")
+                        newContent.trim().length < MemoryManager.MIN_CONTENT_CHARS -> sNow("内容太短，至少两个字")
+                        else -> sNow("已经有同样内容的记忆了")
                     }
                 )
             }
@@ -116,14 +117,14 @@ class MemoryViewModel private constructor(
     fun invalidate(record: MemoryRecord) {
         viewModelScope.launch {
             runCatching { MemoryManager.invalidate(store, record, now()) }
-            _uiState.update { it.copy(message = "已标记失效，不会再进入回答") }
+            _uiState.update { it.copy(message = sNow("已标记失效，不会再进入回答")) }
         }
     }
 
     fun delete(record: MemoryRecord) {
         viewModelScope.launch {
             runCatching { MemoryManager.delete(store, record) }
-            _uiState.update { it.copy(message = "已删除这条记忆，饮食/体重/训练记录不受影响") }
+            _uiState.update { it.copy(message = sNow("已删除这条记忆，饮食/体重/训练记录不受影响")) }
         }
     }
 

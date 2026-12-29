@@ -77,7 +77,7 @@ internal fun WaterNumberKeypad(
                             )
                             "back" -> Icon(
                                 Icons.AutoMirrored.Filled.Backspace,
-                                contentDescription = "退格",
+                                contentDescription = s("退格"),
                                 tint = TextPrimary,
                                 modifier = Modifier.size(20.dp)
                             )

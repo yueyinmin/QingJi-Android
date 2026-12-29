@@ -3,6 +3,7 @@ package com.qingji.app.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.ai.nudge.NudgeManager
 import com.qingji.app.ai.nudge.NudgePolicySource
 import com.qingji.app.ai.nudge.RepositoryNudgeFactsSource
@@ -74,7 +75,7 @@ class NudgeViewModel private constructor(
         viewModelScope.launch {
             NudgePrefs.setEnabled(getApplication(), enabled)
             _uiState.update {
-                it.copy(message = if (enabled) "已开启管家提醒" else "已关闭，之后不会再出现提醒卡片")
+                it.copy(message = if (enabled) sNow("已开启管家提醒") else sNow("已关闭，之后不会再出现提醒卡片"))
             }
         }
     }
@@ -93,21 +94,21 @@ class NudgeViewModel private constructor(
     fun setSilentWindow(startMinute: Int, endMinute: Int) {
         viewModelScope.launch {
             NudgePrefs.setSilentWindow(getApplication(), startMinute, endMinute)
-            _uiState.update { it.copy(message = "静默时段已更新") }
+            _uiState.update { it.copy(message = sNow("静默时段已更新")) }
         }
     }
 
     fun deleteRecord(record: NudgeRecord) {
         viewModelScope.launch {
             runCatching { manager.delete(record.id) }
-            _uiState.update { it.copy(message = "已删除这条记录") }
+            _uiState.update { it.copy(message = sNow("已删除这条记录")) }
         }
     }
 
     fun clearHistory() {
         viewModelScope.launch {
             runCatching { manager.clearHistory() }
-            _uiState.update { it.copy(message = "历史已清空，提醒设置不变") }
+            _uiState.update { it.copy(message = sNow("历史已清空，提醒设置不变")) }
         }
     }
 

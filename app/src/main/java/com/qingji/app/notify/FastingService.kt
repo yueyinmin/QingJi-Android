@@ -15,6 +15,7 @@ import com.qingji.app.data.prefs.QingJiSettings
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FastingRules
+import com.qingji.app.ui.i18n.sNow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.LocalTime
@@ -74,7 +75,7 @@ class FastingService : Service() {
         val notification = if (settings != null) {
             buildNotification(settings)
         } else {
-            FastingNotifier.build(this, "轻断食", "正在准备断食计时", System.currentTimeMillis(), false)
+            FastingNotifier.build(this, sNow("轻断食"), sNow("正在准备断食计时"), System.currentTimeMillis(), false)
         }
         val started = try {
             ServiceCompat.startForeground(
@@ -145,8 +146,8 @@ class FastingService : Service() {
             if (FastingRules.freeIsScheduled(settings.fastingFreeStart, now)) {
                 return FastingNotifier.build(
                     this,
-                    "断食预约中",
-                    FastingRules.freeScheduleLabel(settings.fastingFreeStart, now) + " · 到点自动开始",
+                    sNow("断食预约中"),
+                    FastingRules.freeScheduleLabel(settings.fastingFreeStart, now) + sNow(" · 到点自动开始"),
                     now,
                     chronometer = false
                 )
@@ -155,8 +156,8 @@ class FastingService : Service() {
             val phase = FastingRules.phase(minutes / 60.0).first
             return FastingNotifier.build(
                 this,
-                "自由断食 · $phase",
-                "${FastingRules.freeDurationLabel(minutes)} · 点开可以结束并保存",
+                sNow("自由断食 · ") + phase,
+                FastingRules.freeDurationLabel(minutes) + sNow(" · 点开可以结束并保存"),
                 settings.fastingFreeStart,
                 chronometer = true
             )
@@ -179,24 +180,24 @@ class FastingService : Service() {
         )
         return when {
             !status.enabled -> FastingNotifier.build(
-                this, "轻断食未开启", "点开可以选方案，或直接开始自由断食", now, false
+                this, sNow("轻断食未开启"), sNow("点开可以选方案，或直接开始自由断食"), now, false
             )
             status.active -> {
                 // 计时起点 = 现在 - 已断食分钟数，Chronometer 从那一刻开始走
                 val startAt = now - status.elapsedMinutes * 60_000L
                 FastingNotifier.build(
                     this,
-                    "断食中 · ${FastingRules.planLabel(status.planHours)}",
-                    "还差 ${FastingRules.durationLabel(status.remainMinutes)} 到进食时间 · 点开看详情",
+                    sNow("断食中 · ") + FastingRules.planLabel(status.planHours),
+                    sNow("还差 ") + FastingRules.durationLabel(status.remainMinutes) + sNow(" 到进食时间 · 点开看详情"),
                     startAt,
                     chronometer = true
                 )
             }
             else -> FastingNotifier.build(
                 this,
-                "今天进食窗口",
-                "${FastingRules.minuteLabel(status.eatStartMinute)} - " +
-                    "${FastingRules.minuteLabel(status.eatEndMinute)} · 之后进入断食",
+                sNow("今天进食窗口"),
+                FastingRules.minuteLabel(status.eatStartMinute) + " - " +
+                    FastingRules.minuteLabel(status.eatEndMinute) + sNow(" · 之后进入断食"),
                 now,
                 chronometer = false
             )
