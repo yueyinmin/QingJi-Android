@@ -171,13 +171,15 @@ class RecognitionErrorClassificationTest {
     }
 
     @Test
-    fun `HTTP403映射Configuration不切换`() = runBlocking {
+    fun `HTTP403映射InvalidApiKey不切换`() = runBlocking {
         saveConfigs(config(1, serverA), config(2, serverB))
         serverA.enqueue(MockResponse().setResponseCode(403).setBody("""{"error":"forbidden"}"""))
         serverB.enqueue(MockResponse().setBody(okBody()))
 
         val result = repo().recognizeText("米饭", date)
-        assertFailure(result, AiError.Configuration::class)
+        // 403 是 Key 无权限/配对问题（v1.5.9 真机日志三类区分），
+        // 归 InvalidApiKey 而非笼统 Configuration；仍不切换备用。
+        assertFailure(result, AiError.InvalidApiKey::class)
         assertEquals(1, serverA.requestCount)
         assertEquals(0, serverB.requestCount)
         assertNoBusinessWrites()

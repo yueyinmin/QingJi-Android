@@ -57,7 +57,7 @@ object SecretRedactor {
     private val accountIdPattern = Regex(
         "(?i)\\b(account[_-]?id|accountid|user[_-]?id|userid|tenant[_-]?id|" +
             "project[_-]?id|org[_-]?id|organization[_-]?id|uid)\\b" +
-            "\\s*[=:]\\s*[\"']?[^\\s\"'&,;)]+"
+            "[\"\']?\\s*[=:]\\s*[\"']?[^\\s\"'&,;)]+"
     )
 
     /** 「账号 1234567890」这类中文标签 + 纯数字账号。 */
