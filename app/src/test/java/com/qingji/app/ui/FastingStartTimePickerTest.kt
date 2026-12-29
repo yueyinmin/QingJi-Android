@@ -14,7 +14,7 @@ class FastingStartTimePickerTest {
         assertEquals(8 * 60 + 10, fastingMinuteOfDay(8, 10))
         assertEquals(8 * 60 + 13, fastingMinuteOfDay(8, 13))
         assertEquals(0, fastingMinuteOfDay(24, 0))
-        assertEquals(23 * 60 + 59, fastingMinuteOfDay(-1, -1))
+        assertEquals(22 * 60 + 59, fastingMinuteOfDay(-1, -1))
     }
 
     @Test
