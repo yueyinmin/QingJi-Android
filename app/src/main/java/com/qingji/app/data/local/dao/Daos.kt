@@ -341,6 +341,13 @@ interface WaterLogDao {
     @Update
     suspend fun update(log: WaterLog)
 
+    @Query("SELECT * FROM water_log WHERE id = :id")
+    suspend fun findById(id: Long): WaterLog?
+
+    /** 单条饮水删除（v1.5.9 可逆）：返回删掉的行数。 */
+    @Query("DELETE FROM water_log WHERE id = :id")
+    suspend fun deleteById(id: Long): Int
+
     /** 整餐挪日期时，自动计入的饮水跟着挪到同一天。 */
     @Query("UPDATE water_log SET date = :newDate WHERE foodLogId IN (:foodLogIds)")
     suspend fun moveByFoodLogIds(foodLogIds: List<Long>, newDate: LocalDate)
@@ -560,6 +567,13 @@ interface FastingLogDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun save(log: FastingLog)
+
+    @Query("SELECT * FROM fasting_log WHERE date = :date LIMIT 1")
+    suspend fun findByDate(date: LocalDate): FastingLog?
+
+    /** 单条断食删除（v1.5.9 可逆，一天一条按日期删）：返回行数。 */
+    @Query("DELETE FROM fasting_log WHERE date = :date")
+    suspend fun deleteByDate(date: LocalDate): Int
 
     @Query("SELECT * FROM fasting_log ORDER BY date DESC")
     suspend fun findAll(): List<FastingLog>

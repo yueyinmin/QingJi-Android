@@ -13,6 +13,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.FastingRules
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -55,6 +56,37 @@ class FastingViewModel(app: Application) : AndroidViewModel(app) {
     /** 当前时刻，每 30 秒刷一次，倒计时才会走 */
     var now by androidx.compose.runtime.mutableStateOf(AppClock.now().toLocalTime())
         private set
+
+    // 单条断食可逆编辑（v1.5.9）：改/删/撤销，连续天数与历史读同一 Flow。
+    private val _undoFasting =
+        kotlinx.coroutines.flow.MutableStateFlow<com.qingji.app.data.local.entity.FastingLog?>(null)
+    val undoFasting: kotlinx.coroutines.flow.StateFlow<com.qingji.app.data.local.entity.FastingLog?> =
+        _undoFasting.asStateFlow()
+    private var undoJob: kotlinx.coroutines.Job? = null
+
+    fun updateFastingLog(log: com.qingji.app.data.local.entity.FastingLog) {
+        viewModelScope.launch { repo.saveFasting(log) }
+    }
+
+    fun deleteFastingLog(log: com.qingji.app.data.local.entity.FastingLog) {
+        viewModelScope.launch {
+            undoJob?.cancel()
+            _undoFasting.value = repo.deleteFasting(log.date)
+            if (_undoFasting.value != null) {
+                undoJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(8_000L)
+                    _undoFasting.value = null
+                }
+            }
+        }
+    }
+
+    fun undoDeleteFasting() {
+        val deleted = _undoFasting.value ?: return
+        undoJob?.cancel()
+        _undoFasting.value = null
+        viewModelScope.launch { repo.restoreFasting(deleted) }
+    }
 
     fun tick() {
         // P1-05：断食倒计时按业务时区

@@ -125,14 +125,8 @@ object NutritionMatch {
         // 混入大量油/肉的异常值（如 Omni 清炒菠菜 42.6g/100g、459 千卡），
         // 同名重复时不能靠候选顺序胜过正常条目（清炒菠菜 55 千卡/脂肪 3g）。
         if (per != null) {
-            val b0 = coreName(dbName)
-            val pureVegCooking = listOf("清炒", "凉拌", "白灼", "蒜蓉", "清蒸")
-                .any { b0.startsWith(it) }
-            val hasProteinFood = listOf(
-                "肉", "鸡", "鸭", "鱼", "虾", "蛋", "豆腐", "豆干", "香干",
-                "火腿", "肠", "猪", "牛", "羊", "鹌鹑", "豆泡", "素鸡", "腐竹"
-            ).any { b0.contains(it) }
-            if (pureVegCooking && !hasProteinFood && per.fat > 12.0) {
+            // 中英同口径：英文别名候选（Stir-fried spinach）同样降权。
+            if (isPureVegLightDish(dbName) && per.fat > 12.0) {
                 base -= ((per.fat - 12.0).toInt()).coerceIn(8, 40)
             }
         }
@@ -284,6 +278,50 @@ object NutritionMatch {
             macroTooLarge(catalog.carb, modelCarb)
     }
 
+    // 清淡做法词（中英双语，唯一维护处）：普通「清炒」也算清淡
+    // （v1.5.9 数据 P1，此前 lightCooking 只含少油/过水等修饰，
+    // 普通清炒估算会被库里高值条目抬高）；英文别名（Omni 条目
+    // aliases 即英文名，如 "Stir-fried spinach"）同口径判定，
+    // 不能绕过纯素异常过滤。
+    private val LIGHT_COOKING_ZH = listOf(
+        "清炒", "少油", "过水", "白灼", "清淡", "水煮", "无油", "凉拌", "清蒸", "蒜蓉"
+    )
+    private val LIGHT_COOKING_EN = listOf(
+        "stir-fried", "stir fried", "blanched", "steamed", "boiled",
+        "low-oil", "less oil", "lightly"
+    )
+    private val PROTEIN_FOOD_ZH = listOf(
+        "肉", "鸡", "鸭", "鱼", "虾", "蛋", "豆腐", "豆干", "香干",
+        "火腿", "肠", "猪", "牛", "羊", "鹌鹑", "豆泡", "素鸡", "腐竹"
+    )
+    private val PROTEIN_FOOD_EN = listOf(
+        "meat", "chicken", "duck", "fish", "shrimp", "egg", "tofu",
+        "ham", "sausage", "pork", "beef", "lamb", "quail"
+    )
+
+    /** 清淡做法判定（中英）：库覆盖保留估算与异常筛选共用。 */
+    fun isLightCooking(name: String): Boolean {
+        val n = coreName(name)
+        return LIGHT_COOKING_ZH.any { n.contains(it) } ||
+            LIGHT_COOKING_EN.any { n.contains(it) }
+    }
+
+    /** 纯素清淡菜（无肉蛋豆制品）：数值异常判定对象，中英同口径。 */
+    fun isPureVegLightDish(name: String): Boolean {
+        val n = coreName(name)
+        if (!isLightCooking(n)) return false
+        return PROTEIN_FOOD_ZH.none { n.contains(it) } &&
+            PROTEIN_FOOD_EN.none { n.contains(it) }
+    }
+
+    /**
+     * 纯素清炒类高值异常条目：脂肪 >12g 或热量 >180 千卡/100g。
+     * AI 匹配直接排除（plausibleCandidate），手动搜索降权+标注，
+     * 不删条目、不盲改数值（逐组校库待维护者确认）。
+     */
+    fun isSuspectLightEntry(name: String, per: Per100g): Boolean =
+        isPureVegLightDish(name) && (per.fat > 12.0 || per.kcal > 180.0)
+
     /**
      * 食物库质量筛选（2026-12-26 GPT 审查接续）：名字再像，数值本身不可能的
      * 条目也不许胜出。此前只有降权惩罚，唯一候选时分数仍过线，坏条目
@@ -303,15 +341,7 @@ object NutritionMatch {
             "椰子", "奶酪", "芝士", "培根", "肥肉", "五花", "牛油果", "巧克力", "酥"
         ).any { b.contains(it) }
         if (!highFatOk && (per.fat > 45.0 || per.kcal > 700.0)) return false
-        val pureVegCooking = listOf("清炒", "凉拌", "白灼", "蒜蓉", "清蒸", "少油")
-            .any { b.contains(it) }
-        val hasProteinFood = listOf(
-            "肉", "鸡", "鸭", "鱼", "虾", "蛋", "豆腐", "豆干", "香干",
-            "火腿", "肠", "猪", "牛", "羊", "鹌鹑", "豆泡", "素鸡", "腐竹"
-        ).any { b.contains(it) }
-        if (pureVegCooking && !hasProteinFood && (per.fat > 12.0 || per.kcal > 180.0)) {
-            return false
-        }
+        if (isSuspectLightEntry(dbName, per)) return false
         return true
     }
 

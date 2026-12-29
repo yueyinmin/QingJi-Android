@@ -3,6 +3,12 @@ package com.qingji.app.ui.screen.record
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,6 +82,12 @@ fun WeightScreen(
     // P1-4：可补记历史日期（保存接口本就支持任意日期，旧 UI 写死今天）
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    // 单条体重可逆编辑（v1.5.9）：历史列表点行回填表单改，删走二次确认+撤销。
+    val historyLogs by vm.logs.collectAsState()
+    val undoWeight by vm.undoWeight.collectAsState()
+    var pendingDeleteWeight by remember {
+        mutableStateOf<com.qingji.app.data.local.entity.WeightLog?>(null)
+    }
 
     // 进页面时读一次「上一次记的体重」，用来做 ±5kg 判断
     LaunchedEffect(Unit) {
@@ -167,8 +179,83 @@ fun WeightScreen(
                 } ?: s("还没有体重记录，记下第一条后进展页就会出现曲线。")
             )
 
+            Spacer(Modifier.height(12.dp))
+            SectionCard {
+                Text(
+                    text = s("历史记录"),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Spacer(Modifier.height(8.dp))
+                if (historyLogs.isEmpty()) {
+                    Text(
+                        text = s("还没有体重记录"),
+                        fontSize = 13.sp,
+                        color = TextSecondary
+                    )
+                } else {
+                    historyLogs.take(10).forEach { log ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    // 点行回填表单：改完保存即覆盖该日一条。
+                                    recordDate = log.date
+                                    weightText = WeightUnit.format(log.weightKg, unit)
+                                    fatText = log.bodyFat?.toString() ?: ""
+                                    note = log.note ?: ""
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = log.date.toString(),
+                                fontSize = 13.sp,
+                                color = TextSecondary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = WeightUnit.formatWithSymbol(log.weightKg, unit),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary
+                            )
+                            Spacer(Modifier.height(0.dp))
+                            Text(
+                                text = s("删除"),
+                                fontSize = 13.sp,
+                                color = androidx.compose.ui.graphics.Color(0xFFD64545),
+                                modifier = Modifier
+                                    .clickable { pendingDeleteWeight = log }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                undoWeight?.let { deleted ->
+                    Spacer(Modifier.height(8.dp))
+                    com.qingji.app.ui.components.UndoDeleteBar(
+                        message = s("已删除体重记录") + " " + deleted.date.toString(),
+                        onUndo = { vm.undoDelete() }
+                    )
+                }
+            }
+
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    pendingDeleteWeight?.let { log ->
+        com.qingji.app.ui.components.DeleteRecordConfirmDialog(
+            title = "删除这条体重记录？",
+            message = "删完可以撤销。",
+            onConfirm = {
+                vm.delete(log)
+                pendingDeleteWeight = null
+            },
+            onDismiss = { pendingDeleteWeight = null }
+        )
     }
 
     // ---------- ±5kg 二次确认 ----------

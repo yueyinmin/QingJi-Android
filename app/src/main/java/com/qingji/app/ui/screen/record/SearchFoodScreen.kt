@@ -394,6 +394,21 @@ private fun SearchResultRow(food: Food, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = foodDisplayName(food.name, food.nameEn), fontSize = 15.sp, color = TextPrimary)
+            // 纯素清炒高值异常条目：不隐藏、不改值，标注让用户核对再选。
+            val suspectLight = com.qingji.app.domain.NutritionMatch.isSuspectLightEntry(
+                food.name,
+                com.qingji.app.domain.Per100g(
+                    food.kcalPer100g, food.proteinPer100g,
+                    food.carbPer100g, food.fatPer100g
+                )
+            )
+            if (suspectLight) {
+                Text(
+                    text = s("数值待核对"),
+                    fontSize = 11.sp,
+                    color = WarnOrange
+                )
+            }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = buildString {

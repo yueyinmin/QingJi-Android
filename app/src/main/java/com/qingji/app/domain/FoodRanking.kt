@@ -15,8 +15,17 @@ object FoodRanking {
      * @param recentCounts 食物名 → 最近 30 天出现次数
      * 排序规则：次数多的在前；次数相同保持原来的字母序（调用方传进来的顺序）。
      */
-    fun <T> rank(items: List<T>, nameOf: (T) -> String, recentCounts: Map<String, Int>): List<T> =
-        items.sortedByDescending { recentCounts[nameOf(it).trim()] ?: 0 }
+    fun <T> rank(
+        items: List<T>,
+        nameOf: (T) -> String,
+        recentCounts: Map<String, Int>,
+        // 纯素清炒高值异常条目降权：常吃置顶也不能把异常条目顶到
+        // 同名正常条目前面（手动搜索仍可选中，界面标注数值待核对）。
+        suspectOf: (T) -> Boolean = { false }
+    ): List<T> =
+        items.sortedByDescending {
+            (recentCounts[nameOf(it).trim()] ?: 0) - if (suspectOf(it)) 1000 else 0
+        }
 
     /** 从最近 30 天的饮食流水里统计次数，返回「食物名 → 次数」。 */
     fun countRecent(recentFoodNames: List<String>): Map<String, Int> {

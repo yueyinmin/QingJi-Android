@@ -356,4 +356,61 @@ class AiRecognitionQualityTest {
         assertTrue(features.contains("fence=true"))
         assertTrue(features.contains("hasBrace=true"))
     }
+
+    @Test
+    fun `估算塞label_per100冒充label被拒`() {
+        // v1.5.9：source=estimate 但 label_per100 有值，旧版任一>0 即判
+        // label 跳过库校正；双条件门禁后必须降 estimate 并用估算值。
+        val json = """{"meal_type":"lunch","items":[{"name":"清炒菠菜","grams":200,"kcal":110,"protein_g":5.6,"carb_g":8,"fat_g":6,"confidence":0.9,"nutrition_source":"estimate","label_per100":{"energy_kj":1920,"protein_g":9.9,"carb_g":10.4,"fat_g":42.6},"net_grams":200}],"advice":"","need_clarify":false}"""
+        val item = AiRecognitionParser.parse(json).items[0]
+        assertEquals("estimate", item.nutritionSource)
+        assertEquals(110.0, item.kcal, 0.01)
+        assertTrue(item.confidence <= 0.59)
+    }
+
+    @Test
+    fun `真label缺失宏量保持未知不填0冒充`() {
+        // 标签只读到能量+蛋白，碳水/脂肪字段缺失（非印了0）：
+        // 判 label、确定性折算能量与蛋白，缺失项标未知待补。
+        val json = """{"meal_type":"snack","items":[{"name":"蛋白棒","grams":60,"kcal":0,"protein_g":0,"carb_g":0,"fat_g":0,"confidence":0.9,"nutrition_source":"label","label_per100":{"energy_kj":1500,"protein_g":30},"net_grams":60}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(json)
+        val item = result.items[0]
+        assertEquals("label", item.nutritionSource)
+        assertTrue(item.nutritionUnknown)
+        assertEquals(1500 / 4.184 * 0.6, item.kcal, 1.0)
+        assertEquals(18.0, item.proteinG, 0.01)
+        assertTrue(result.advice.contains("保持未知"))
+    }
+
+    @Test
+    fun `真label完整不标未知且超上限只标suspect不改印刷值`() {
+        val ok = """{"meal_type":"snack","items":[{"name":"蛋白棒","grams":60,"kcal":0,"protein_g":0,"carb_g":0,"fat_g":0,"confidence":0.9,"nutrition_source":"label","label_per100":{"energy_kj":1500,"protein_g":30,"carb_g":40,"fat_g":10},"net_grams":60}],"advice":"","need_clarify":false}"""
+        assertFalse(AiRecognitionParser.parse(ok).items[0].nutritionUnknown)
+        // 每100克能量折算 >900 千卡：印刷值保留，只压置信度标待核对。
+        val over = """{"meal_type":"snack","items":[{"name":"神秘油膏","grams":100,"kcal":0,"protein_g":0,"carb_g":0,"fat_g":0,"confidence":0.9,"nutrition_source":"label","label_per100":{"energy_kj":4200,"protein_g":10,"carb_g":10,"fat_g":90},"net_grams":100}],"advice":"","need_clarify":false}"""
+        val result = AiRecognitionParser.parse(over)
+        val item = result.items[0]
+        assertEquals("label", item.nutritionSource)
+        assertTrue(item.kcal > 900.0)
+        assertTrue(item.confidence <= 0.3)
+        assertTrue(result.advice.contains("印刷值保留"))
+    }
+
+    @Test
+    fun `label不被调味料并入或原料降级污染`() {
+        val label = AiFoodItem(
+            name = "鸡蛋", nameEn = "", amountText = "", grams = 100.0,
+            kcal = 144.0, proteinG = 13.0, carbG = 3.0, fatG = 9.0,
+            confidence = 0.9, nutritionSource = "label"
+        )
+        val main = AiFoodItem(
+            name = "鸡蛋炒饭", nameEn = "", amountText = "", grams = 300.0,
+            kcal = 450.0, proteinG = 12.0, carbG = 60.0, fatG = 15.0,
+            confidence = 0.8, nutritionSource = "estimate"
+        )
+        val out = AiRecognitionSanitizer.sanitize(
+            AiRecognitionResult("lunch", listOf(label, main), 594.0, "", false)
+        )
+        assertEquals("label", out.items.first { it.name == "鸡蛋" }.nutritionSource)
+    }
 }

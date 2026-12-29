@@ -59,9 +59,14 @@ object AiRecognitionSanitizer {
 
         val seasoningIndexes = result.items.indices.filter { i ->
             val item = result.items[i]
-            item.name.trim() in SEASONINGS && item.grams <= 30.0
+            item.name.trim() in SEASONINGS && item.grams <= 30.0 &&
+                // 标签条目是印刷值：不并入主菜、也不被调味料并入污染。
+                !item.nutritionSource.equals("label", true)
         }.toSet()
-        val mainIndex = result.items.indices.firstOrNull { it !in seasoningIndexes }
+        val mainIndex = result.items.indices.firstOrNull {
+            it !in seasoningIndexes &&
+                !result.items[it].nutritionSource.equals("label", true)
+        }
         var items = result.items
 
         if (seasoningIndexes.isNotEmpty() && mainIndex != null) {
@@ -90,6 +95,8 @@ object AiRecognitionSanitizer {
         items = items.map { item ->
             val name = item.name.trim()
             val looksIngredient = name in RAW_INGREDIENTS && item.grams < 80.0
+            // 标签条目不因名字像原料被降级成 estimate（印刷值身份保留）。
+            if (item.nutritionSource.equals("label", true)) return@map item
             val containedByMain = mainNames.any { other ->
                 other != name && (other.contains(name) || name.contains(other))
             }

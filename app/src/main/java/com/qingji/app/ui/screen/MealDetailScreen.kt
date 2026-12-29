@@ -164,6 +164,10 @@ fun MealDetailScreen(
     // 确认后删，删完底部留撤销条。
     var pendingDeleteLog by remember { mutableStateOf<FoodLog?>(null) }
     val undoDeleted by vm.undoDeleted.collectAsState()
+    // 整餐替换明示+撤销（v1.5.9）：重新识别替换同日同餐次全部记录，
+    // 大于下方点选批，动手前明示范围，替换后留撤销条。
+    var confirmRefineReplace by remember { mutableStateOf(false) }
+    val undoReplaced by vm.undoReplaced.collectAsState()
 
     // 系统语音识别：长按「说话」时调起，把识别到的文字塞进重新识别的输入框
     val voiceLauncher = rememberLauncherForActivityResult(
@@ -513,6 +517,13 @@ fun MealDetailScreen(
             }
         }
 
+        undoReplaced?.let { snapshot ->
+            com.qingji.app.ui.components.UndoDeleteBar(
+                message = s("已重新识别并替换这一餐"),
+                onUndo = { vm.undoReplace() }
+            )
+        }
+
         // ---------- 底部：长按说话 / 文字修改 ----------
         Row(
             modifier = Modifier
@@ -617,6 +628,18 @@ fun MealDetailScreen(
                 refineNote = ""
             },
             onRetry = {
+                // 先明示整餐替换范围，确认后才真正识别替换。
+                confirmRefineReplace = true
+            },
+            onDismiss = { showRefine = false }
+        )
+    }
+    if (confirmRefineReplace) {
+        com.qingji.app.ui.components.AppDialog(
+            title = "重新识别这一餐？",
+            confirmText = "继续",
+            onConfirm = {
+                confirmRefineReplace = false
                 showRefine = false
                 scope.launch {
                     // 识别成功就把这一餐整体换成新结果；失败一定要说话，
@@ -649,8 +672,16 @@ fun MealDetailScreen(
                     }
                 }
             },
-            onDismiss = { showRefine = false }
-        )
+            dismissText = "取消",
+            onDismiss = { confirmRefineReplace = false }
+        ) {
+            Text(
+                text = s("重新识别会替换这一餐全部 ") + state.logs.size.toString() +
+                    s(" 条记录，不只是下方点选的几道。替换后可以撤销，识别失败或结果为空会保留原餐。"),
+                fontSize = 14.sp,
+                color = TextPrimary
+            )
+        }
     }
 }
 

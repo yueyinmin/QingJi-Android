@@ -41,7 +41,16 @@ class SearchFoodViewModel(app: Application) : AndroidViewModel(app) {
     ) { keyword, recentNames, _ -> keyword to recentNames }
         .mapLatest { (keyword, recentNames) ->
             val base = repo.searchFood(keyword.trim())
-            FoodRanking.rank(base, { it.name }, FoodRanking.countRecent(recentNames))
+            FoodRanking.rank(
+                base, { it.name }, FoodRanking.countRecent(recentNames)
+            ) { food ->
+                val per = com.qingji.app.domain.Per100g(
+                    food.kcalPer100g, food.proteinPer100g,
+                    food.carbPer100g, food.fatPer100g
+                )
+                com.qingji.app.domain.NutritionMatch.isSuspectLightEntry(food.name, per) ||
+                    com.qingji.app.domain.NutritionMatch.isSuspectLightEntry(food.nameEn, per)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

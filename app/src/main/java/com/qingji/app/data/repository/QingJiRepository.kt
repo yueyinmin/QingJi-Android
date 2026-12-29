@@ -917,6 +917,10 @@ class QingJiRepository(
     }
 
     suspend fun saveWeight(log: WeightLog) {
+        // 单条编辑校验：非法体重/体脂不写库（界面已拦，这里兜底）。
+        if (!com.qingji.app.domain.RecordEditRules.isValidWeightKg(log.weightKg) ||
+            !com.qingji.app.domain.RecordEditRules.isValidBodyFat(log.bodyFat)
+        ) return
         db.weightLogDao().save(log)
         com.qingji.app.healthconnect.HealthConnectWriteBack.weight(context, log)
         db.usageStatDao().increment(log.date, "weight")
@@ -934,6 +938,13 @@ class QingJiRepository(
         refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT,
             com.qingji.app.widget.WidgetTarget.BODY_DATA))
         return true
+    }
+
+    /** 体重删除撤销：快照原样写回（同日期 REPLACE），走势/统计随 Flow 刷新。 */
+    suspend fun restoreWeight(log: WeightLog) {
+        db.weightLogDao().save(log)
+        refreshHook(context, setOf(com.qingji.app.widget.WidgetTarget.WEIGHT,
+            com.qingji.app.widget.WidgetTarget.BODY_DATA))
     }
 
     // ---------- 进展页：身体维度 / 进度照片 / 运动 / 饮水区间 ----------
@@ -1477,6 +1488,30 @@ class QingJiRepository(
         db.fastingLogDao().observeRange(from, to)
 
     suspend fun saveFasting(log: com.qingji.app.data.local.entity.FastingLog) {
+        // 单条编辑校验：计划/实际/进食窗口非法不写库。
+        val rules = com.qingji.app.domain.RecordEditRules
+        if (!rules.isValidFastingPlanHours(log.planHours) ||
+            !rules.isValidFastingActualMinutes(log.actualMinutes) ||
+            // 自由断食起止可跨午夜（结束分钟 < 开始分钟合法），只查范围；
+            // 方案断食进食窗口须开始早于结束。
+            log.eatStartMinute !in 0..1439 || log.eatEndMinute !in 0..1439 ||
+            (!log.freeMode && !rules.isValidEatWindow(log.eatStartMinute, log.eatEndMinute))
+        ) return
+        db.fastingLogDao().save(log)
+    }
+
+    /** 单条断食删除（可撤销）：返回快照供撤销写回，无记录返回 null。 */
+    suspend fun deleteFasting(
+        date: LocalDate
+    ): com.qingji.app.data.local.entity.FastingLog? {
+        val before = runCatching { db.fastingLogDao().findByDate(date) }.getOrNull()
+            ?: return null
+        if (db.fastingLogDao().deleteByDate(date) <= 0) return null
+        return before
+    }
+
+    /** 断食删除撤销：快照原样写回，连续天数/历史随 Flow 刷新。 */
+    suspend fun restoreFasting(log: com.qingji.app.data.local.entity.FastingLog) {
         db.fastingLogDao().save(log)
     }
 
@@ -1525,6 +1560,18 @@ class QingJiRepository(
                                 it.nameEn.lowercase().startsWith(normalized) -> 1
                             else -> 2
                         }
+                    },
+                    // 纯素清炒高值异常条目降权：同名正常条目排前面，
+                    // 异常条目仍可搜到（搜索页标注数值待核对），不删不改值。
+                    {
+                        if (NutritionMatch.isSuspectLightEntry(
+                                it.name,
+                                Per100g(it.kcalPer100g, it.proteinPer100g, it.carbPer100g, it.fatPer100g)
+                            ) || NutritionMatch.isSuspectLightEntry(
+                                it.nameEn,
+                                Per100g(it.kcalPer100g, it.proteinPer100g, it.carbPer100g, it.fatPer100g)
+                            )
+                        ) 1 else 0
                     },
                     { it.name }
                 )
@@ -2375,19 +2422,34 @@ class QingJiRepository(
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
+    /** 整餐替换撤销快照：旧记录 + 旧自动饮水 + 新记录 id。 */
+    data class ReplacedMeal(
+        val date: LocalDate,
+        val mealType: String,
+        val oldLogs: List<FoodLog>,
+        val oldWaters: List<WaterLog>,
+        val newIds: List<Long>
+    )
+
     /**
-     * 重新识别后整体替换这一餐。
-     * 用事务保证「先删后插」不会中途失败留下半餐数据。
+     * 重新识别后整体替换这一餐（可撤销，v1.5.9 数据 P1）。
+     * 范围明示：替换同日同餐次全部记录（大于详情下方点选批），
+     * 调用方须先向用户明示并在替换后留撤销条。撤销窗口内旧原图/
+     * 贴纸不删（本函数不清文件，窗口结束调用方 purge），撤销原样
+     * 恢复旧记录与自动饮水。用事务保证「先删后插」不留半餐。
      */
-    suspend fun replaceMeal(date: LocalDate, mealType: String, logs: List<FoodLog>) {
+    suspend fun replaceMealForUndo(
+        date: LocalDate,
+        mealType: String,
+        logs: List<FoodLog>
+    ): ReplacedMeal {
         val oldLogs = runCatching {
             db.foodLogDao().findByMeal(date, mealType)
         }.getOrDefault(emptyList())
-        val oldPaths = oldLogs.mapNotNull { it.imagePath }
-        val oldStickerPaths = oldLogs.mapNotNull { it.stickerPath }
-        val oldIds = runCatching {
-            db.foodLogDao().findByMeal(date, mealType).map { it.id }
-        }.getOrDefault(emptyList())
+        val oldIds = oldLogs.map { it.id }
+        val oldWaters = oldIds.mapNotNull { id ->
+            runCatching { db.waterLogDao().findByFoodLogId(id) }.getOrNull()
+        }
         val newIds = db.withTransaction {
             db.foodLogDao().deleteByMeal(date, mealType)
             if (oldIds.isNotEmpty()) db.waterLogDao().deleteByFoodLogIds(oldIds)
@@ -2395,13 +2457,43 @@ class QingJiRepository(
         }
         // 重新识别替换出的新餐食同样走自动饮水（开关关着时内部直接返回）
         logs.zip(newIds).forEach { (log, id) -> maybeAutoWaterForFood(log.copy(id = id)) }
-        // v1.5.7：替换出的新餐食同样后台生成贴纸（旧贴纸随旧记录清理）
+        // v1.5.7：替换出的新餐食同样后台生成贴纸（旧贴纸窗口内保留）
         logs.zip(newIds).forEach { (log, id) -> scheduleStickerGeneration(log.copy(id = id)) }
-        // A2：重新识别替换后清理旧图（新记录仍引用或消息/提案引用则保留）
-        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
-        oldPaths.distinct().forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
-        oldStickerPaths.distinct().forEach { deleteStickerIfUnreferenced(it) }
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        return ReplacedMeal(date, mealType, oldLogs, oldWaters, newIds)
+    }
+
+    /** 撤销整餐替换：删新记录及其自动饮水，旧记录/旧饮水原样写回。 */
+    suspend fun restoreReplacedMeal(snapshot: ReplacedMeal) {
+        db.withTransaction {
+            if (snapshot.newIds.isNotEmpty()) {
+                db.waterLogDao().deleteByFoodLogIds(snapshot.newIds)
+                snapshot.newIds.forEach { db.foodLogDao().deleteById(it) }
+            }
+            if (snapshot.oldLogs.isNotEmpty()) db.foodLogDao().insertAll(snapshot.oldLogs)
+            snapshot.oldWaters.forEach { db.waterLogDao().insert(it) }
+        }
+        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    }
+
+    /** 撤销窗口结束：旧原图/贴纸无引用才真删（新记录仍引用则保留）。 */
+    suspend fun purgeReplacedMealFiles(snapshot: ReplacedMeal) {
+        // 已撤销恢复（旧记录在库）不许清它的图。
+        val restored = snapshot.oldLogs.any { old ->
+            runCatching { db.foodLogDao().findById(old.id) }.getOrNull() != null
+        }
+        if (restored) return
+        val aiDb = com.qingji.app.data.local.ai.AiDatabase.get(context)
+        snapshot.oldLogs.mapNotNull { it.imagePath }.distinct()
+            .forEach { ImageLifecycle.deleteIfUnreferenced(context, it, db, aiDb) }
+        snapshot.oldLogs.mapNotNull { it.stickerPath }.distinct()
+            .forEach { deleteStickerIfUnreferenced(it) }
+    }
+
+    /** 整体替换这一餐（无撤销，旧文件立即清理）：保留兼容入口。 */
+    suspend fun replaceMeal(date: LocalDate, mealType: String, logs: List<FoodLog>) {
+        val snapshot = replaceMealForUndo(date, mealType, logs)
+        purgeReplacedMealFiles(snapshot)
     }
 
     /**
@@ -2563,6 +2655,36 @@ class QingJiRepository(
             .toInstant().toEpochMilli()
         db.waterLogDao().insert(WaterLog(date = date, ml = ml, createdAt = createdAt))
         db.usageStatDao().increment(date, "water")
+        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+    }
+
+    /**
+     * 单条饮水改量（v1.5.9 可逆）：只改 ml，日期/时刻/来源餐食关联
+     * 不动；自动计入的饮水改量后与餐食脱钩属用户手动修正，删餐仍
+     * 按 foodLogId 同步删除。非法 ml 拒绝，返回是否写成功。
+     * 饮水总量/剩余统计读同一 Flow，自动同步。
+     */
+    suspend fun updateWaterLog(id: Long, ml: Int): Boolean {
+        if (!com.qingji.app.domain.RecordEditRules.isValidWaterMl(ml)) return false
+        val before = runCatching { db.waterLogDao().findById(id) }.getOrNull()
+            ?: return false
+        db.waterLogDao().update(before.copy(ml = ml))
+        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        return true
+    }
+
+    /** 单条饮水删除（可撤销）：返回快照供撤销写回，无记录返回 null。 */
+    suspend fun deleteWaterLog(id: Long): WaterLog? {
+        val before = runCatching { db.waterLogDao().findById(id) }.getOrNull()
+            ?: return null
+        if (db.waterLogDao().deleteById(id) <= 0) return null
+        com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
+        return before
+    }
+
+    /** 饮水删除撤销：快照原样写回（同 id REPLACE）。 */
+    suspend fun restoreWaterLog(log: WaterLog) {
+        db.waterLogDao().insert(log)
         com.qingji.app.widget.WidgetRefresher.refresh(context, setOf(com.qingji.app.widget.WidgetTarget.OVERVIEW))
     }
 
@@ -2868,11 +2990,11 @@ class QingJiRepository(
             // 普通 pick，干/生条目仍可能抢走熟重查询；这里真正接上。
             val hit = if (item.nutritionSource.equals("label", true)) null
                 else NutritionMatch.pickStateAware(item.name, candidates)
-            // 少油/过水/白灼等清淡做法：库里普通炒菜条目会把模型已按清淡
-            // 估算的值抬高（2026-12-26 四段日志：模型 80~95 千卡，库覆盖成
-            // 145）。清淡修饰且库值明显高于估算时保留估算，不整份覆盖。
-            val lightCooking = listOf("少油", "过水", "白灼", "清淡", "水煮", "无油")
-                .any { item.name.contains(it) }
+            // 清淡做法（含普通「清炒」，v1.5.9 扩围；此前只认少油/过水
+            // 等修饰，普通清炒估算被库高值条目抬高）：库值明显高于
+            // 模型清淡估算时保留估算，不整份覆盖。中英判定走
+            // NutritionMatch.isLightCooking 唯一入口。
+            val lightCooking = NutritionMatch.isLightCooking(item.name)
             val estimatePer100 = if (grams > 0) item.kcal / grams * 100 else 0.0
             // 库覆盖偏差熔断：折算值与模型原值差 >1.8x/<0.45x 多半是
             // 干态/生重密度错配（炒腐竹被干腐竹覆盖翻2.26倍），保留估算。

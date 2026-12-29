@@ -219,7 +219,10 @@ internal fun FastingCalendarCard(
 
 
 @Composable
-internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>) {
+internal fun HistoryCard(
+    logs: List<com.qingji.app.data.local.entity.FastingLog>,
+    onEdit: (com.qingji.app.data.local.entity.FastingLog) -> Unit = {}
+) {
     SectionCard {
         Text(text = s("历史记录"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
         Spacer(Modifier.height(10.dp))
@@ -232,6 +235,7 @@ internal fun HistoryCard(logs: List<com.qingji.app.data.local.entity.FastingLog>
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable { onEdit(log) }
                         .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {

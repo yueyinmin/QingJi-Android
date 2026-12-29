@@ -60,6 +60,14 @@ fun FastingScreen(
         )
     }
     var showSettings by remember { mutableStateOf(false) }
+    // 单条断食可逆编辑（v1.5.9）：历史行点开改/删，删完撤销条 8 秒。
+    var editingFasting by remember {
+        mutableStateOf<com.qingji.app.data.local.entity.FastingLog?>(null)
+    }
+    var pendingDeleteFasting by remember {
+        mutableStateOf<com.qingji.app.data.local.entity.FastingLog?>(null)
+    }
+    val undoFasting by vm.undoFasting.collectAsState()
 
     // 自由断食：自定义开始时间（复用运动模块的日期+时分三列滚轮）
     var showFreeStartPicker by remember { mutableStateOf(false) }
@@ -160,7 +168,14 @@ fun FastingScreen(
             FastingCalendarCard(logs = yearLogs, today = AppClock.today())
             Spacer(Modifier.height(Dimens.Gap))
 
-            HistoryCard(historyLogs)
+            HistoryCard(historyLogs, onEdit = { editingFasting = it })
+            undoFasting?.let { deleted ->
+                Spacer(Modifier.height(Dimens.Gap))
+                com.qingji.app.ui.components.UndoDeleteBar(
+                    message = s("已删除断食记录") + " " + deleted.date.toString(),
+                    onUndo = { vm.undoDeleteFasting() }
+                )
+            }
             Spacer(Modifier.height(Dimens.Gap))
             NotesCard()
 
@@ -181,6 +196,32 @@ fun FastingScreen(
                 )
             },
             onDismiss = { showFreeStartPicker = false }
+        )
+    }
+
+    editingFasting?.let { log ->
+        com.qingji.app.ui.components.FastingLogEditDialog(
+            log = log,
+            onSave = {
+                vm.updateFastingLog(it)
+                editingFasting = null
+            },
+            onDelete = {
+                pendingDeleteFasting = log
+                editingFasting = null
+            },
+            onDismiss = { editingFasting = null }
+        )
+    }
+    pendingDeleteFasting?.let { log ->
+        com.qingji.app.ui.components.DeleteRecordConfirmDialog(
+            title = "删除这条断食记录？",
+            message = "删完可以撤销。",
+            onConfirm = {
+                vm.deleteFastingLog(log)
+                pendingDeleteFasting = null
+            },
+            onDismiss = { pendingDeleteFasting = null }
         )
     }
 

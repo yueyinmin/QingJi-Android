@@ -325,6 +325,14 @@ fun HomeScreen(
     // 点水杯弹出的三级：先选做什么 → 首页设置 / 今日详情
     var showCupMenu by remember { mutableStateOf(false) }
     var showCupDetail by remember { mutableStateOf(false) }
+    // 单条饮水可逆编辑（v1.5.9）：点行改量/删，删完撤销条 8 秒。
+    var editingWater by remember {
+        mutableStateOf<com.qingji.app.data.local.entity.WaterLog?>(null)
+    }
+    var pendingDeleteWater by remember {
+        mutableStateOf<com.qingji.app.data.local.entity.WaterLog?>(null)
+    }
+    val undoWater by vm.undoWater.collectAsState()
     // QJ-HOME-UX-V2：今日数据弹窗（点击「今日剩余」卡片非交互区打开）
     var showTodayData by remember { mutableStateOf(false) }
 
@@ -781,6 +789,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .background(SurfaceVariant)
+                            .clickable { editingWater = log }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -801,7 +810,40 @@ fun HomeScreen(
                     Spacer(Modifier.height(4.dp))
                 }
             }
+            undoWater?.let { deleted ->
+                Spacer(Modifier.height(8.dp))
+                com.qingji.app.ui.components.UndoDeleteBar(
+                    message = s("已删除饮水记录") + " ${deleted.ml} ml",
+                    onUndo = { vm.undoDeleteWater() }
+                )
+            }
         }
+    }
+
+    editingWater?.let { log ->
+        com.qingji.app.ui.components.WaterLogEditDialog(
+            log = log,
+            onSave = { ml ->
+                vm.updateWater(log.id, ml)
+                editingWater = null
+            },
+            onDelete = {
+                pendingDeleteWater = log
+                editingWater = null
+            },
+            onDismiss = { editingWater = null }
+        )
+    }
+    pendingDeleteWater?.let { log ->
+        com.qingji.app.ui.components.DeleteRecordConfirmDialog(
+            title = "删除这条饮水记录？",
+            message = "删完可以撤销。",
+            onConfirm = {
+                vm.deleteWater(log.id)
+                pendingDeleteWater = null
+            },
+            onDismiss = { pendingDeleteWater = null }
+        )
     }
 
     // ---------- QJ-HOME-UX-V2：今日数据（点击「今日剩余」卡片非交互区打开） ----------

@@ -234,6 +234,37 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.addWater(ml, date, time) }
     }
 
+    // 单条饮水可逆编辑（v1.5.9）：改量/删除/撤销，口径同餐食详情。
+    private val _undoWater =
+        kotlinx.coroutines.flow.MutableStateFlow<com.qingji.app.data.local.entity.WaterLog?>(null)
+    val undoWater: kotlinx.coroutines.flow.StateFlow<com.qingji.app.data.local.entity.WaterLog?> =
+        _undoWater.asStateFlow()
+    private var undoWaterJob: kotlinx.coroutines.Job? = null
+
+    fun updateWater(id: Long, ml: Int) {
+        viewModelScope.launch { repo.updateWaterLog(id, ml) }
+    }
+
+    fun deleteWater(id: Long) {
+        viewModelScope.launch {
+            undoWaterJob?.cancel()
+            _undoWater.value = repo.deleteWaterLog(id)
+            if (_undoWater.value != null) {
+                undoWaterJob = viewModelScope.launch {
+                    kotlinx.coroutines.delay(8_000L)
+                    _undoWater.value = null
+                }
+            }
+        }
+    }
+
+    fun undoDeleteWater() {
+        val deleted = _undoWater.value ?: return
+        undoWaterJob?.cancel()
+        _undoWater.value = null
+        viewModelScope.launch { repo.restoreWaterLog(deleted) }
+    }
+
     fun updateLog(log: com.qingji.app.data.local.entity.FoodLog) {
         viewModelScope.launch { repo.updateFoodLog(log) }
     }

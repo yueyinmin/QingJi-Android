@@ -292,4 +292,32 @@ class NutritionMatchTest {
             "牛肉饭", "牛肉盖饭", 300.0, 450.0, 15.0,
             Per100g(150.0, 5.0, 21.7, 4.3), modelCarb = 65.0))
     }
+
+    @Test
+    fun 普通清炒算清淡且英文别名不绕过纯素异常过滤() {
+        // v1.5.9：普通清炒扩入清淡判定（库覆盖保留估算共用入口）。
+        assertTrue(NutritionMatch.isLightCooking("清炒菠菜"))
+        assertTrue(NutritionMatch.isLightCooking("Stir-fried spinach"))
+        assertFalse(NutritionMatch.isLightCooking("红烧肉"))
+        // Omni 英文别名候选：异常高值同样排除，不因英文名绕过。
+        val badEn = listOf("Stir-fried spinach" to Per100g(458.9, 9.9, 10.4, 42.6))
+        assertNull(NutritionMatch.pick("Stir-fried spinach", badEn))
+        assertTrue(NutritionMatch.isSuspectLightEntry(
+            "Stir-fried spinach", Per100g(458.9, 9.9, 10.4, 42.6)))
+        // 含肉蛋英文名不误伤。
+        assertFalse(NutritionMatch.isSuspectLightEntry(
+            "Stir-fried quail eggs", Per100g(244.4, 5.1, 5.4, 22.8)))
+        assertFalse(NutritionMatch.isSuspectLightEntry(
+            "清炒鹌鹑蛋", Per100g(244.4, 5.1, 5.4, 22.8)))
+    }
+
+    @Test
+    fun 手动搜索高值清炒降权() {
+        val normal = "清炒菠菜" to Per100g(55.0, 2.8, 4.0, 3.0)
+        val suspect = "清炒菠菜" to Per100g(458.9, 9.9, 10.4, 42.6)
+        val ranked = FoodRanking.rank(
+            listOf(suspect, normal), { it.first }, mapOf("清炒菠菜" to 5)
+        ) { NutritionMatch.isSuspectLightEntry(it.first, it.second) }
+        assertEquals(55.0, ranked.first().second.kcal, 0.01)
+    }
 }

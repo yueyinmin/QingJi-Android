@@ -137,6 +137,20 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.restoreDeletedFoodLog(deleted) }
     }
 
+    /** 整餐替换撤销快照（重新识别后底部撤销条读它，留 8 秒）。 */
+    private val _undoReplaced =
+        MutableStateFlow<QingJiRepository.ReplacedMeal?>(null)
+    val undoReplaced: StateFlow<QingJiRepository.ReplacedMeal?> =
+        _undoReplaced.asStateFlow()
+    private var undoReplacedJob: kotlinx.coroutines.Job? = null
+
+    fun undoReplace() {
+        val snapshot = _undoReplaced.value ?: return
+        undoReplacedJob?.cancel()
+        _undoReplaced.value = null
+        viewModelScope.launch { repo.restoreReplacedMeal(snapshot) }
+    }
+
     /** 详情页修改单条：名称/份量，营养素由界面按份量比例联动后一并写入。 */
     fun updateLog(log: FoodLog) {
         viewModelScope.launch { repo.updateFoodLog(log) }
@@ -253,7 +267,19 @@ class MealDetailViewModel(app: Application) : AndroidViewModel(app) {
                 createdAt = now
             )
         }
-        repo.replaceMeal(date, mealType, logs)
+        // 整餐替换留撤销快照：旧记录/旧自动饮水/原图贴纸窗口内不删，
+        // 8 秒内可撤销原样恢复，窗口过后才清旧文件。
+        _undoReplaced.value?.let { repo.purgeReplacedMealFiles(it) }
+        undoReplacedJob?.cancel()
+        val snapshot = repo.replaceMealForUndo(date, mealType, logs)
+        _undoReplaced.value = snapshot
+        undoReplacedJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(8_000L)
+            if (_undoReplaced.value == snapshot) {
+                _undoReplaced.value = null
+                repo.purgeReplacedMealFiles(snapshot)
+            }
+        }
         _mealType.value = mealType
         return Result.success(Unit)
     }

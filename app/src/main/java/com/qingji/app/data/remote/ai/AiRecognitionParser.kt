@@ -43,9 +43,10 @@ object AiRecognitionParser {
             if (name.isEmpty()) continue
 
             val rawGrams = item.optDouble("grams", -1.0)
-            val nutritionUnknown = !hasNumber(item, "kcal") || !hasNumber(item, "protein_g") ||
+            // 估算口径的未知判定；真标签在下方按 label_per100 字段齐全度重判，
+            // 顶层 kcal/宏量（提示词允许标签条目填 0）不参与标签未知判定。
+            val estimateUnknown = !hasNumber(item, "kcal") || !hasNumber(item, "protein_g") ||
                 !hasNumber(item, "carb_g") || !hasNumber(item, "fat_g")
-            if (nutritionUnknown) notes.add("「$name」营养字段不完整，已标记为待补")
             val rawKcal = item.optDouble("kcal", 0.0)
             if (rawGrams <= 0.0) notes.add("「$name」没有份量，已按常见份量估算，请核对")
             // 饭前饭后差量：本地校验 eaten=before-after，grams 以差量为准，
@@ -71,29 +72,56 @@ object AiRecognitionParser {
                 item.optDouble("confidence", if (rawGrams <= 0.0) 0.4 else 0.5)
             )
             if (rawGrams <= 0.0) confidence = minOf(confidence, 0.4)
-            // catalog/label 都不采信 AI 自报：label 必须带 label_per100 照抄证据
-            // （下方 hasLabelPer100 才置 label），否则模型把估算自报 label 就能
-            // 跳过食物库校正与 NutritionSanity 纠正（冬瓜炒鸭肉 18 千卡类）。
+            // catalog 不采信 AI 自报；label 双条件门禁（v1.5.9 数据 P1）：
+            // 必须 nutrition_source=="label" 且带 label_per100 照抄证据才判
+            // label。旧版任一 label_per100>0 即判 label，模型把估算塞进
+            // label_per100（source 仍 estimate）也能跳过食物库校正与
+            // NutritionSanity 纠正（冬瓜炒鸭肉 18 千卡类）；反过来只自报
+            // label、无照抄数值同样降 estimate。
             var nutritionSource = "estimate"
-            if (nutritionSource == "estimate") confidence = minOf(confidence, 0.59)
-            if (nutritionUnknown) confidence = minOf(confidence, 0.45)
+            val claimedLabel = item.optString("nutrition_source", "")
+                .trim().equals("label", ignoreCase = true)
 
             // 包装营养标签确定性提取：模型只负责照抄每100克数值与净含量，
             // 千焦→千卡（÷4.184）与整包折算一律本地算，覆盖模型自己算的总量。
             // 同一张标签识别三次结果不一致，一大半是模型每次现算现编，这里掐掉。
             val labelObj = item.optJSONObject("label_per100")
+            fun labelHas(key: String): Boolean =
+                labelObj != null && hasNumber(labelObj, key)
             val labelKj = labelObj?.optDouble("energy_kj", 0.0)?.takeIf { it.isFinite() && it > 0 } ?: 0.0
             val labelProtein = labelObj?.optDouble("protein_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
             val labelCarb = labelObj?.optDouble("carb_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
             val labelFat = labelObj?.optDouble("fat_g", 0.0)?.takeIf { it.isFinite() && it >= 0 } ?: 0.0
-            val hasLabelPer100 = labelKj > 0.0 || labelProtein > 0.0 || labelCarb > 0.0 || labelFat > 0.0
+            // 照抄证据：能量千焦 >0，或至少两项宏量以数值形式出现且
+            // 合计 >0。单项宏量（如只塞一个 fat_g）证据太弱，不判 label。
+            val labelMacroPresent = listOf("protein_g", "carb_g", "fat_g")
+                .count { labelHas(it) }
+            val hasLabelEvidence = labelObj != null &&
+                (labelKj > 0.0 ||
+                    (labelMacroPresent >= 2 &&
+                        labelProtein + labelCarb + labelFat > 0.0))
+            val isLabel = claimedLabel && hasLabelEvidence
+            // 标签缺失宏量保持未知：字段没出现（区别于印了 0）就标
+            // nutritionUnknown 待补，数值占位 0 不冒充印刷值，也不许
+            // 下游食物库回填（correctWithLocalFood 对 label 全程跳过）。
+            val labelMacroMissing = isLabel &&
+                !(labelHas("protein_g") && labelHas("carb_g") && labelHas("fat_g"))
+            val nutritionUnknown = if (isLabel) labelMacroMissing else estimateUnknown
+            if (nutritionUnknown) {
+                notes.add(
+                    if (labelMacroMissing) "「$name」包装标签宏量没读全，缺失项保持未知，请对照包装补齐"
+                    else "「$name」营养字段不完整，已标记为待补"
+                )
+            }
+            if (!isLabel) confidence = minOf(confidence, 0.59)
+            if (nutritionUnknown) confidence = minOf(confidence, 0.45)
             val netGrams = item.optDouble("net_grams", 0.0).takeIf { it.isFinite() && it > 0 } ?: 0.0
             var labelKcal: Double? = null
             var labelProteinTotal: Double? = null
             var labelCarbTotal: Double? = null
             var labelFatTotal: Double? = null
             var labelGrams: Double? = null
-            if (hasLabelPer100) {
+            if (isLabel) {
                 nutritionSource = "label"
                 // 净含量图上没印就不编：按每100克展示，标待核对让用户改份量。
                 labelGrams = if (netGrams > 0.0) AiResultRules.saneGrams(netGrams) else 100.0
@@ -107,9 +135,20 @@ object AiRecognitionParser {
                     confidence = minOf(confidence, 0.5)
                     notes.add("「$name」包装上没识别到净含量，先按每100克算，请核对实际份量")
                 }
+                // 超物理上限只标 suspect、不改印刷值：照抄值原样保留
+                // （下方 kcal 不走 saneKcal 上限压回），用户对照包装核对；
+                // 保存闸门按 suspect/未知口径拦截，不静默改数落库。
+                val labelKcalPer100 = (labelKcal ?: 0.0) / scale
+                val labelMacroPer100 = labelProtein + labelCarb + labelFat
+                if (labelKcalPer100 > AiResultRules.MAX_KCAL_PER_100G ||
+                    labelMacroPer100 > 105.0
+                ) {
+                    confidence = minOf(confidence, AiResultRules.SUSPECT_CONFIDENCE)
+                    notes.add("「$name」标签数值超出物理上限，已按印刷值保留并标记待核对")
+                }
             }
 
-            val overKcal = rawKcal.isFinite() && rawGrams > 0.0 &&
+            val overKcal = !isLabel && rawKcal.isFinite() && rawGrams > 0.0 &&
                 rawKcal / rawGrams * 100.0 > AiResultRules.MAX_KCAL_PER_100G
             if (overKcal) {
                 confidence = minOf(confidence, AiResultRules.SUSPECT_CONFIDENCE)
@@ -124,7 +163,9 @@ object AiRecognitionParser {
             }
             val effectiveGrams = labelGrams ?: grams
             val fatG = AiResultRules.saneMacro(labelFatTotal ?: (item.optDouble("fat_g", 0.0) * nutritionScale))
-            val cookingAudit = AiResultRules.auditCookingFat(name, effectiveGrams, fatG)
+            // 标签脂肪是印刷值，低脂不按烹饪方式语义报警。
+            val cookingAudit = if (isLabel) AiResultRules.NutritionAudit(true)
+                else AiResultRules.auditCookingFat(name, effectiveGrams, fatG)
             if (!cookingAudit.ok) {
                 confidence = minOf(confidence, AiResultRules.SUSPECT_CONFIDENCE)
                 notes.add(cookingAudit.note)
@@ -139,7 +180,13 @@ object AiRecognitionParser {
                     nameEn = item.optString("name_en", "").trim(),
                     amountText = item.optString("amount_text", ""),
                     grams = effectiveGrams,
-                    kcal = AiResultRules.saneKcal(labelKcal ?: (rawKcal * nutritionScale), effectiveGrams),
+                    // 标签确定性折算不被上限压回（超限只标 suspect，见上）；
+                    // 估算仍走 saneKcal 物理上限。
+                    kcal = if (labelKcal != null) {
+                        kotlin.math.round(labelKcal * 10 + 1e-9) / 10.0
+                    } else {
+                        AiResultRules.saneKcal(rawKcal * nutritionScale, effectiveGrams)
+                    },
                     proteinG = AiResultRules.saneMacro(labelProteinTotal ?: (item.optDouble("protein_g", 0.0) * nutritionScale)),
                     carbG = AiResultRules.saneMacro(labelCarbTotal ?: (item.optDouble("carb_g", 0.0) * nutritionScale)),
                     fatG = fatG,
