@@ -41,16 +41,13 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `AI管家语音界面拉不起来时走应用内识别兜底且不覆盖草稿`() {
+    fun `AI管家语音默认AI转写且不覆盖草稿`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
         )
-        assertTrue(
-            "缺少应用内语音识别兜底",
-            "InAppVoiceRecognizer" in screen &&
-                "SpeechRecognizer.isRecognitionAvailable" in screen
-        )
+        assertTrue("点语音先查 API Key 与转写路线", "speechTranscribeGate()" in screen)
+        assertFalse("管家页不再走系统识别", "InAppVoiceRecognizer" in screen)
         assertFalse(
             "语音失败不得把错误文案写进输入框覆盖用户草稿",
             "onInputChange(sNow(\"这台设备没有语音识别" in screen
@@ -181,72 +178,37 @@ class VoiceRecognitionAvailabilityTest {
     }
 
     @Test
-    fun `语音记录页与AI管家同识别方式 云端设置直接转写`() {
-        // 2026-12-21 真机：管家语音可以、记录里不行。根因记录页不读
-        // voiceEngine 设置，选了云端仍硬走系统语音；且自动兜底在识别
-        // 回调里直接开录音抢麦克风，partial 开着与管家口径也不一致。
+    fun `语音记录页与AI管家都默认AI转写`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
-        assertTrue("记录页须读 voiceEngine 设置", "voiceEngine" in screen)
-        assertTrue(
-            "选云端须直接 AI 转写",
-            "voiceEngine == \"cloud\"" in screen
-        )
-        assertTrue(
-            "自动兜底须延到组合外，同 AI 管家 aiFallbackPending",
-            "aiFallbackPending" in screen
-        )
-        assertTrue(
-            "partial 口径与 AI 管家一致关掉",
-            "partialResults = false" in screen
-        )
+        assertTrue("记录页点语音先查 API Key 与转写路线", "speechTranscribeGate()" in screen)
+        assertFalse("记录页不再走系统识别", "InAppVoiceRecognizer" in screen)
+        assertTrue("保留手动输入", "也可以直接在这里打字" in screen)
+        assertTrue("保留用户点拆解确认", "用 AI 拆成食物条目" in screen)
     }
 
     @Test
-    fun `语音记录页系统识别优先 无系统语音自动AI转写且保留录音权限`() {
+    fun `语音记录页默认AI转写且保留录音权限`() {
         val screen = readSource(
             "src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/record/VoiceRecordScreen.kt"
         )
-        assertTrue("主按钮应走系统 InAppVoiceRecognizer", "InAppVoiceRecognizer" in screen)
-        assertTrue("AI 转写走自动切换，不再有漂浮入口", "ProviderVoiceRecorder" in screen &&
-            "transcribeSpeech" in screen && "AiTranscribeFallbackDialog" in screen &&
-            "使用 AI 转写（" !in screen)
-        assertFalse(
-            "系统语音界面入口直接去掉只走 RecognitionService（真我查得到处理者却拉不起界面）",
-            "launchSystemVoice" in screen || "改用系统语音输入界面" in screen ||
-                "hasSystemVoiceUi" in screen
-        )
-        assertTrue(
-            "主路径不得默认调用服务商转写",
-            screen.indexOf("fun startListening()") < screen.indexOf("InAppVoiceRecognizer(")
-        )
+        assertTrue("AI 转写录音与耗额度提示保留", "ProviderVoiceRecorder" in screen &&
+            "transcribeSpeech" in screen && "AiTranscribeFallbackDialog" in screen)
+        assertFalse("记录页不再走系统识别", "InAppVoiceRecognizer" in screen)
         val manifest = readSource(
             "src/main/AndroidManifest.xml",
             "app/src/main/AndroidManifest.xml"
         )
-        assertTrue(
-            "应用内识别保留 RECORD_AUDIO 声明（按需申请）",
-            "android.permission.RECORD_AUDIO" in manifest
-        )
-        val helper = readSource(
-            "src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt",
-            "app/src/main/java/com/qingji/app/ui/components/VoiceRecognition.kt"
-        )
-        assertTrue(
-            "应枚举全部已注册识别服务并逐个尝试",
-            "queryIntentServices" in helper &&
-                "createSpeechRecognizer(appContext, it)" in helper
-        )
+        assertTrue("保留 RECORD_AUDIO 声明（按需申请）",
+            "android.permission.RECORD_AUDIO" in manifest)
     }
 
     @Test
-    fun `无系统语音才自动AI转写 提示可不再提示 两页无漂浮入口`() {
-        // 判定：有系统语音且没全失败 -> 不自动走 AI（不耗额度）；
-        // 没系统语音 / 全部候选失败 -> 自动改 AI 转写。
-        assertFalse(AiTranscribeFallbackRules.shouldAutoTranscribe(
+    fun `默认AI转写 提示可不再提示 两页无漂浮入口`() {
+        assertTrue(AiTranscribeFallbackRules.shouldAutoTranscribe(
             systemAvailable = true, allServicesFailed = false))
         assertTrue(AiTranscribeFallbackRules.shouldAutoTranscribe(
             systemAvailable = false, allServicesFailed = false))
@@ -278,7 +240,7 @@ class VoiceRecognitionAvailabilityTest {
             "src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt",
             "app/src/main/java/com/qingji/app/ui/screen/AiChatScreen.kt"
         )
-        assertTrue("AI管家自动切换须弹独立弹窗", "AiTranscribeFallbackDialog" in chat &&
+        assertTrue("AI管家默认转写须弹独立弹窗", "AiTranscribeFallbackDialog" in chat &&
             "AI_TRANSCRIBE_FALLBACK_HINT_DISMISSED" in chat)
         assertFalse("AI管家不得再有漂浮的 AI 转写入口",
             "使用 AI 转写（会消耗 AI 调用额度）→" in chat)

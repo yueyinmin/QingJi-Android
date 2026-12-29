@@ -573,7 +573,7 @@ private fun CapabilityContent() {
         CaliberRow(
             title = s("费用"),
             body = s("调用消耗的是你自己账号的额度，轻记不卖额度、不代扣费。") +
-                s("系统语音识别不耗 AI 额度；没有系统语音时改用 AI 转写会先提示。")
+                s("语音默认使用 AI 转写，会消耗 AI 调用额度；没有 API Key 时会先提示去填写，也可以手动输入。")
         )
     }
     Spacer(Modifier.height(20.dp))

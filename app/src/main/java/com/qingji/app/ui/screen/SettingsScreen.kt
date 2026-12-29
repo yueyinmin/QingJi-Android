@@ -340,7 +340,7 @@ fun SettingsScreen(
                 EntryDest.Dlg(DialogKind.RECOGNITION)),
             EntryRow(s("通知与提醒"), s("称重 / 断食 / 热量 / 饮水提醒"), Icons.Filled.Notifications, SettingsIconPurple,
                 EntryDest.Dlg(DialogKind.REMINDERS)),
-            EntryRow(s("语音"), s("手机原生识别，免 Key"), Icons.Filled.Mic, SettingsIconGreen,
+            EntryRow(s("语音"), s("默认 AI 转写，需要 API Key"), Icons.Filled.Mic, SettingsIconGreen,
                 EntryDest.Dlg(DialogKind.VOICE)),
             EntryRow(s("界面语言"), "简体中文 / English", Icons.Filled.Language, SettingsIconBlue,
                 EntryDest.Dlg(DialogKind.UI_LANG)),
@@ -943,7 +943,7 @@ fun SettingsScreen(
             )
 
             DialogKind.VOICE -> ToggleDetailPage(
-                title = s("语音"), subtitle = s("手机原生免 Key，云端保留"),
+                title = s("语音"), subtitle = s("默认 AI 转写，需要 API Key"),
                 items = listOf(
                     ToggleItem(s("停顿自动发送"), s("AI 管家识别完直接发送"), settings.voiceAutoSend) {
                         vm.setVoiceAutoSend(it)
@@ -951,23 +951,10 @@ fun SettingsScreen(
                 ),
                 extra = {
                     DetailGroupTitle(s("语音识别"))
-                    val nativeAvailable = android.speech.SpeechRecognizer.isRecognitionAvailable(context)
                     Text(
-                        if (nativeAvailable) s("手机原生识别可用，免 Key") else s("这台手机没有系统语音服务，将自动改云端转写"),
+                        s("语音默认使用 AI 转写，会消耗 AI 调用额度。还没有 API Key 时，去 设置 → AI 服务配置 填一个；也可以直接手动输入。"),
                         fontSize = 12.sp, color = TextSecondary
                     )
-                    listOf(
-                        "native" to s("手机原生（免 Key，实时预览）"),
-                        "cloud" to s("云端 AI 转写（耗额度）")
-                    ).forEach { (key, label) ->
-                        val selected = settings.voiceEngine == key
-                        Row(modifier = Modifier.fillMaxWidth().clickableNoRipple { vm.setVoiceEngine(key) }
-                            .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, fontSize = 14.sp,
-                                color = if (selected) QingJiGreenDark else TextPrimary, modifier = Modifier.weight(1f))
-                            if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = com.qingji.app.ui.theme.QingJiGreen, modifier = Modifier.size(20.dp))
-                        }
-                    }
                 },
                 onBack = { dialog = null }, useSheet = false
             )

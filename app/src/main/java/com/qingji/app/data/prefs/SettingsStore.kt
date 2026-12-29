@@ -420,7 +420,7 @@ data class QingJiSettings(
     val backgroundCardDark: Int = 92,
     /** 全局毛玻璃：开=卡片半透明透背景，关=卡片实心（弹窗始终不透）。 */
     val backgroundGlass: Boolean = true,
-    val voiceEngine: String = "native",
+    val voiceEngine: String = "cloud",
     val voiceAutoSend: Boolean = false,
     /** 贴纸描边样式 key，默认细白（烘焙原样）；非法值读取时回落细白。 */
     val stickerOutlineStyle: String =
@@ -605,7 +605,7 @@ object SettingsStore {
                     backgroundCardDark = (p[SettingsKeys.BACKGROUND_CARD_DARK] ?: 92)
                         .coerceIn(40, 100),
                     backgroundGlass = p[SettingsKeys.BACKGROUND_GLASS] ?: true,
-                    voiceEngine = p[SettingsKeys.VOICE_ENGINE]?.takeIf { it == "cloud" } ?: "native",
+                    voiceEngine = "cloud", // 语音默认只用 AI 转写，旧 native 存值归一化
                     voiceAutoSend = p[SettingsKeys.VOICE_AUTO_SEND] ?: false,
                     stickerOutlineStyle = com.qingji.app.ui.components
                         .StickerOutlineStyle.fromKey(p[SettingsKeys.STICKER_OUTLINE_STYLE]).key,

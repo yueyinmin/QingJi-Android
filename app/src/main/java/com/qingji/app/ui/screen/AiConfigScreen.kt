@@ -105,7 +105,7 @@ private val presets = listOf(
     ),
     Preset(
         "Kimi", "https://api.moonshot.cn/v1", "kimi-k2.6", "kimi-k2.6",
-        hint = "kimi-k2.6 文本+识图，识别自动关思考；旧 moonshot-v1 系列已下线不要再填；Kimi 无语音转写接口，语音输入会兜底系统语音/手打"
+        hint = "kimi-k2.6 文本+识图，识别自动关思考；旧 moonshot-v1 系列已下线不要再填；Kimi 无语音转写接口，语音输入请手动输入或换支持转写的服务商"
     ),
     Preset(
         "智谱", "https://open.bigmodel.cn/api/paas/v4", "glm-5.3-flash", "glm-5.3-flash",
@@ -114,7 +114,7 @@ private val presets = listOf(
     ),
     Preset(
         "MiniMax", "https://api.minimax.cn/v1", "MiniMax-M3.1-Flash", "MiniMax-M3.1-Flash",
-        hint = "MiniMax-M3.1-Flash 文本+识图，模型名大小写敏感照抄；思考不能关，识别自动传 reasoning_effort=low（不传默认 max 会超时）；无语音转写，语音兜底系统语音/手打；国际站把地址改成 api.minimax.io",
+        hint = "MiniMax-M3.1-Flash 文本+识图，模型名大小写敏感照抄；思考不能关，识别自动传 reasoning_effort=low（不传默认 max 会超时）；无语音转写，语音输入请手动输入或换支持转写的服务商；国际站把地址改成 api.minimax.io",
         timeoutSec = 120
     ),
     Preset(
@@ -679,7 +679,7 @@ fun AiConfigScreen(
                     sNow("」是文本/视觉模型，不能语音转写，照填会报错。") +
                     if (caps.effectiveSpeechModel.isNotBlank())
                         sNow("清空后按服务商默认转写模型 ") + caps.effectiveSpeechModel + sNow(" 走。")
-                    else sNow("当前服务商没有默认转写模型，语音会兜底系统语音/手打。"),
+                    else sNow("当前服务商没有默认转写模型，语音输入请手动输入或换支持转写的服务商。"),
                 fontSize = 13.sp, color = TextSecondary
             )
             Spacer(Modifier.height(10.dp))

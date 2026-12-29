@@ -35,13 +35,18 @@ class SpeechTranscriberPolicyTest {
     }
 
     @Test
-    fun `无转写路线不自动走云转写`() {
+    fun `语音闸门覆盖无Key无接口与正常转写`() {
         val rules = com.qingji.app.ui.components.AiTranscribeFallbackRules
-        val none = com.qingji.app.data.local.entity.SpeechRoute.NONE
-        val ok = com.qingji.app.data.local.entity.SpeechRoute.TRANSCRIPTION
-        assertFalse(rules.shouldAutoTranscribe(false, true, none))
-        assertFalse(rules.shouldAutoTranscribe(false, true, null))
-        assertTrue(rules.shouldAutoTranscribe(false, false, ok))
-        assertFalse("系统语音可用时不耗 AI 额度", rules.shouldAutoTranscribe(true, false, ok))
+        assertEquals("NO_API_KEY", rules.gate(false, true, false,
+            com.qingji.app.data.local.entity.SpeechRoute.TRANSCRIPTION).name)
+        assertEquals("NO_API_KEY", rules.gate(true, true, false,
+            com.qingji.app.data.local.entity.SpeechRoute.TRANSCRIPTION).name)
+        assertEquals("NO_TRANSCRIPTION_ROUTE", rules.gate(true, true, true,
+            com.qingji.app.data.local.entity.SpeechRoute.NONE).name)
+        assertEquals("READY", rules.gate(true, true, true,
+            com.qingji.app.data.local.entity.SpeechRoute.TRANSCRIPTION).name)
+        assertTrue(rules.gateMessageKey(
+            com.qingji.app.ui.components.VoiceTranscribeGate.NO_API_KEY
+        ).contains("没有 API Key"))
     }
 }

@@ -2750,6 +2750,17 @@ class QingJiRepository(
     suspend fun speechRoute(): com.qingji.app.data.local.entity.SpeechRoute? =
         getAiConfig()?.capabilities()?.speechRoute
 
+    /** 点语音先查闸门：无 Key/无转写接口不录音、不白等。 */
+    suspend fun speechTranscribeGate(): com.qingji.app.ui.components.VoiceTranscribeGate {
+        val config = getAiConfig()
+        return com.qingji.app.ui.components.AiTranscribeFallbackRules.gate(
+            hasConfig = config != null,
+            enabled = config?.enabled == true,
+            hasApiKey = config != null && hasApiKey(config.id),
+            speechRoute = config?.capabilities()?.speechRoute
+        )
+    }
+
     suspend fun transcribeSpeech(wav: ByteArray): String {
         val config = ensureAiAvailable(AppClock.today())
         val key = getActiveApiKey()
