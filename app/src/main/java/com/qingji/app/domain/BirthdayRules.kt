@@ -19,8 +19,8 @@ object BirthdayRules {
     fun initialDate(existing: LocalDate?, today: LocalDate): LocalDate {
         val range = yearRange(today)
         val base = existing ?: today.minusYears(30)
+        if (base.isAfter(today)) return today
         return base.withYear(base.year.coerceIn(range.first, range.last))
-            .let { if (it.isAfter(today)) today else it }
     }
 
     /** 滚轮三列拼日期：非法组合（2月30日）或未来/超龄返回 null，确定按钮置灰。 */

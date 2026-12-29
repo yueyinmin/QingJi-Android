@@ -139,7 +139,9 @@ class HomeMealCardUiTest {
         assertTrue(color.contains("DeleteActionBg: Color get() = if (isDark) Color(0xFFC93A34) else Color(0xFFD64545)"))
         // 食物行缩略图走贴纸共用件（与首页时间轴/日历同一件），槽位 44dp；
         // 不再在餐卡里裸写 44dp 方图 clip 12dp 圆角的旧内联实现
-        assertTrue(source.contains("FoodStickerThumb(log = log, sizeDp = 44)"))
+        // v1.5.9 P2 日级 morph：缩略图带 sharedSource 修饰，字面量随之更新
+        assertTrue(source.contains("sizeDp = 44,") &&
+            source.contains("foodStickerSharedElement(log.id, source = sharedSource)"))
         assertFalse(source.contains("Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))"))
         // 共用件内三形态同槽同中心：外槽 sizeDp，贴纸/方图同为 contentDp
         // 边长（方图白描边圆角贴纸化），无图 emoji 同槽占位

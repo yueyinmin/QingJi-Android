@@ -75,8 +75,11 @@ class P2UiArchitectureTest {
         val bad = mutableListOf<String>()
         File(mainRoot(), "ui").walkTopDown().filter { it.extension == "kt" }.forEach { f ->
             f.readLines().forEachIndexed { i, line ->
-                if ("background(androidx.compose.ui.graphics.Color." in line ||
-                    "containerColor = androidx.compose.ui.graphics.Color." in line
+                // 只拦白/黑容器绕过；Transparent 与语义色（如过敏原红）不在此列
+                if ("background(androidx.compose.ui.graphics.Color.White" in line ||
+                    "background(androidx.compose.ui.graphics.Color.Black" in line ||
+                    "containerColor = androidx.compose.ui.graphics.Color.White" in line ||
+                    "containerColor = androidx.compose.ui.graphics.Color.Black" in line
                 ) bad.add("${f.name}:${i + 1}")
             }
         }

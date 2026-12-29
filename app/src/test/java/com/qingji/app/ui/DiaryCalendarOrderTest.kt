@@ -95,7 +95,9 @@ class DiaryCalendarOrderTest {
                 // 大字版 emoji 缩到 20dp、普通 24dp，均按 dp 定尺寸；
                 // 旧断言字面量 "24.dp.toSp()" 与新写法 "24.dp).toSp()" 脱节而误报。
                 components.contains("20.dp else 24.dp).toSp()") &&
-                !components.contains("s(\"上个月\")"))
+                // v1.5.9 P2：箭头改矢量 NavArrowButton，上/下个月只作无障碍描述
+                components.contains("NavArrowButton") &&
+                components.contains("contentDescription = s(\"上个月\")"))
     }
 
     @Test
