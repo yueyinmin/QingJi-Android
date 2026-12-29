@@ -602,8 +602,10 @@ class OpenAiCompatibleProviderTest {
         val failed = events.filterIsInstance<AiStreamEvent.Failed>()
 
         assertEquals(1, failed.size)
-        assertTrue(failed[0].error is AiError.InvalidResponse)
-        assertTrue(failed[0].error.message?.contains("model not found") == true)
+        // v1.5.9：流内 error 与 HTTP 同步分类，model not found 归
+        // ModelNotFound 以便网关切备用，不再一律 InvalidResponse
+        assertTrue(failed[0].error is AiError.ModelNotFound)
+        assertTrue(failed[0].error.message?.contains("可能填错") == true)
     }
 
     @Test

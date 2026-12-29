@@ -597,7 +597,7 @@ class QingJiRepository(
                         candidates.size > 1
                     ) {
                         modelNotFoundNotice =
-                            sNow("⚠ 首选模型可能填错了，已改用备用模型") +
+                            sNow("首选模型可能填错了，已改用备用模型") +
                                 " ${candidates[1].modelFor(requirements)}" +
                                 sNow("识别，请去设置核对首选模型名")
                     }

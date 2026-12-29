@@ -40,7 +40,7 @@ class AiBoundaryStaticTest {
         val sanitizer = body.indexOf("AiRecognitionSanitizer.sanitize")
         val match = body.indexOf("NutritionMatch.pickStateAware")
         val backfill = body.indexOf("val backfilled")
-        val sanity = body.indexOf("val guarded")
+        val sanity = body.indexOf("val guarded =")
         assertTrue(
             "顺序须 Sanitizer($sanitizer) -> 库匹配($match) -> 回填($backfill) -> 护栏($sanity)",
             sanitizer in 0 until match && match < backfill && backfill < sanity
