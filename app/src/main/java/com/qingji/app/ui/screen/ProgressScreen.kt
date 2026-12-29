@@ -220,7 +220,7 @@ fun ProgressScreen(
     val progress = if (bodyGoal.computable) bodyGoal.progress else 0f
     val remain = bodyGoal.remaining
 
-    // v11：卡片管理——右上角按钮弹层里调顺序/显隐（参考吃有数）。
+    // v11：卡片管理——右上角弹层调整卡片顺序与显隐。
     // TASK-07-A：顺序 / 显隐的解析逻辑搬到 domain/ProgressCardCatalog，这里只拿结果。
     // 语义不变：空串 = 默认顺序 / 全显示；未知 ID 丢弃；新卡自动补到末尾。
     // 「身体数据」卡固定最上，不在目录里，也不进管理列表。
@@ -256,7 +256,7 @@ fun ProgressScreen(
                 fontSize = 11.sp,
                 onClick = onOpenWeeklyReview
             )
-            // v11：管理卡片入口——弹层里调进展页各卡片的顺序与显隐（参考吃有数）
+            // v11：管理卡片入口——在弹层中调整进展页卡片顺序与显隐
             IconButton(onClick = { showCardManager = true }, modifier = Modifier.size(Dimens.HeaderActionSize)) {
                 Icon(
                     imageVector = Icons.Outlined.Tune,

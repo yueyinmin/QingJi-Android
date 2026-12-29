@@ -173,7 +173,7 @@ class AppUpdateStore(context: Context) {
 
 object AppUpdater {
 
-    // 主源 GitHub API；国内连不上时依次试镜像上的 update.json（Eta 同款镜像思路）。
+    // 主源 GitHub API；国内不可达时依次回退镜像 update.json。
     private val GITHUB_API =
         "https://api.github.com/repos/yueyinmin/QingJi-Android/releases/latest"
     private const val RAW_UPDATE_JSON =

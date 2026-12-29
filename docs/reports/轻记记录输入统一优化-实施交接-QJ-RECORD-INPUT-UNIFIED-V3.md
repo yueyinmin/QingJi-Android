@@ -143,7 +143,7 @@ java.io.WinNTFileSystem.delete0 (Native Method)
   → org.jetbrains.kotlin.compilerRunner.GradleKotlinCompilerWork.compileInProcess
 ```
 
-线程栈显示该删除调用持续 18 分钟没有推进，CPU 占用接近 0。手工删除 `app/build/kotlin/compileDebugKotlin` 后重试一次，仍在 `compileDebugKotlin` 阶段卡住。按用户指令已停止重试，未再启动第三次编译。期间机器上还有另一个项目（`C:\Users\22109\dev\yuni-android`）的 Gradle 构建在并发占用资源。
+线程栈显示该删除调用持续 18 分钟没有推进，CPU 占用接近 0。手工删除 `app/build/kotlin/compileDebugKotlin` 后重试一次，仍在 `compileDebugKotlin` 阶段卡住。按用户指令已停止重试，未再启动第三次编译。期间本机存在另一独立工程的 Gradle 构建进程并发占用资源。
 
 ### 4.2 历史基线（未受本轮改动影响，仅供参考）
 

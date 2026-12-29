@@ -51,7 +51,7 @@ sealed interface AgentEvent {
     data object Cancelled : AgentEvent
 
     /**
-     * 给 UI 的一行动态（头像下状态，mulin 2026-12-19 定：像 Muse 一样显示当前在做什么）。
+     * 给 UI 的一行动态（头像下方展示当前执行阶段，mulin 2026-12-19 定）。
      * 文案只由真实事件驱动：没执行工具就不会出现「查记录中」，
      * 工具名只映射成用户能懂的记录类别，不暴露内部工具名。
      * Completed 返回空，由调用方在收尾时清掉状态行。

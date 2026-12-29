@@ -169,7 +169,7 @@ fun FoodLibraryScreen(
             .background(ScreenBackground)
     ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        // 顶部标题栏：返回 / 居中标题 / 搜索（参考吃有数）
+        // 顶部标题栏：返回 / 居中标题 / 搜索
         // 顶部仿 AI 页：无白色整行遮罩，返回/搜索是浮在背景上的圆钮，标题居中。
         Row(
             modifier = Modifier

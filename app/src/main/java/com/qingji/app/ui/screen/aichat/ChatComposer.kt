@@ -62,7 +62,7 @@ import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 
 /**
- * 输入框（仿 Muse 参考视频的变高方式）：
+ * 输入框（自适应多行高度扩展）：
  * · 单行时一条线排开：左边加号、中间输入、右边语音 + 圆形发送；
  * · 文字超出单行宽度（或手动换行）时，输入区升到上方整宽变高，
  *   加号沉到左下、语音和发送沉到右下，容器高度带弹簧动画平滑长高；
