@@ -1,8 +1,7 @@
 package com.qingji.app.ui.screen
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.rememberQingJiHaptics
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.theme.foodStickerSharedElement
@@ -109,6 +109,38 @@ internal fun foodMonthStats(
         meals = meals,
         mealsPerDay = meals.toDouble() / elapsedDays,
         kcalPerDay = (logs.sumOf { it.kcal } / elapsedDays).roundToInt()
+    )
+}
+
+/** 日历自生长规格：首载/切月后格内微升，不再从上方长距离掉落。 */
+internal data class CalendarGrowthSpec(
+    val delayMs: Long,
+    val durationMs: Int,
+    val riseDp: Float,
+    val initialScale: Float,
+    val initialAlpha: Float
+)
+
+/**
+ * 自生长门控（纯函数）：避开四 Tab 180ms 转场，行列错峰封顶；
+ * 极简/坏图降级不参与，应用内关动画或系统动画缩放为 0 时静态落位。
+ */
+internal fun calendarGrowthSpec(
+    row: Int,
+    col: Int,
+    pageTransition: Boolean,
+    animatorDurationScale: Float,
+    source: PolaroidSource
+): CalendarGrowthSpec? {
+    if (!pageTransition || animatorDurationScale == 0f) return null
+    if (source == PolaroidSource.MinimalIcon) return null
+    val stagger = ((row.coerceAtLeast(0) + col.coerceAtLeast(0)) * 18L).coerceAtMost(126L)
+    return CalendarGrowthSpec(
+        delayMs = 190L + stagger,
+        durationMs = 360,
+        riseDp = 6f,
+        initialScale = 0.92f,
+        initialAlpha = 0.25f
     )
 }
 
@@ -412,21 +444,47 @@ private fun FoodCalendarMixedCell(
 ) {
     val summary = remember(logs) { buildDayPolaroidSummary(logs) }
     val oval = RoundedCornerShape(percent = 50)
-    val dropEnabled = LocalAppSettings.current.pageTransition
-    val dropProgress = remember(summary.layers.map { it.log.id }, dropReplayKey, date.year, date.monthValue) {
-        Animatable(if (dropEnabled && logs.isNotEmpty()) 0f else 1f)
+    val context = LocalContext.current
+    val animatorScale = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
     }
-    LaunchedEffect(dropProgress) {
-        if (dropEnabled && logs.isNotEmpty() && dropProgress.value < 1f) {
-            kotlinx.coroutines.delay(((dropRow + dropCol) * 30L).coerceAtMost(240L))
-            dropProgress.animateTo(
+    val pageTransition = LocalAppSettings.current.pageTransition
+    val usableLayerIds = remember(summary.layers) {
+        summary.layers.filter { layer ->
+            when (val source = layer.source) {
+                is PolaroidSource.Sticker -> isUsableCalendarImage(source.path)
+                is PolaroidSource.Photo -> isUsableCalendarImage(source.path)
+                PolaroidSource.MinimalIcon -> false
+            }
+        }.map { it.log.id }.toSet()
+    }
+    val growthSpec = summary.layers.firstNotNullOfOrNull { layer ->
+        if (layer.log.id !in usableLayerIds) null else
+            calendarGrowthSpec(dropRow, dropCol, pageTransition, animatorScale, layer.source)
+    }
+    val growthProgress = remember(
+        summary.layers.map { it.log.id }, dropReplayKey, date.year, date.monthValue, growthSpec
+    ) {
+        Animatable(if (growthSpec != null) 0f else 1f)
+    }
+    LaunchedEffect(growthProgress, growthSpec) {
+        if (growthSpec != null && growthProgress.value < 1f) {
+            // 先等四 Tab 180ms 转场结束，再逐格微升，避免首帧与切页抢主线程。
+            kotlinx.coroutines.delay(growthSpec.delayMs)
+            growthProgress.animateTo(
                 1f,
-                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                tween(growthSpec.durationMs, easing = com.qingji.app.ui.theme.Motion.decelerate)
             )
         }
     }
     val density = LocalDensity.current
-    val dropDistancePx = with(density) { (72 + dropRow * 28).dp.toPx() }
+    val risePx = with(density) { (growthSpec?.riseDp ?: 0f).dp.toPx() }
     val cellDesc = if (logs.isEmpty()) {
         date.toString()
     } else {
@@ -467,24 +525,26 @@ private fun FoodCalendarMixedCell(
         }
         if (summary.layers.isNotEmpty()) {
             val layerWidth = (maxWidth * 0.84f).coerceIn(28.dp, 40.dp)
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    val p = dropProgress.value
-                    translationY = (1f - p) * -dropDistancePx
-                    alpha = (p * 2.2f).coerceIn(0f, 1f)
-                    val scale = 0.94f + 0.06f * p.coerceIn(0f, 1f)
-                    scaleX = scale
-                    scaleY = scale
-                },
-                contentAlignment = Alignment.Center
-            ) {
+            Box(contentAlignment = Alignment.Center) {
                 summary.layers.asReversed().forEachIndexed { revIndex, layer ->
                     val slot = summary.layers.size - 1 - revIndex
                     val (offsetX, offsetY) = mixedLayerOffsetDp(slot, summary.layers.size)
+                    val participates = growthSpec != null &&
+                        layer.log.id in usableLayerIds
                     val layerModifier = Modifier
                         .offset(x = offsetX.dp, y = offsetY.dp)
                         .graphicsLayer {
                             rotationZ = mixedLayerRotationDeg(layer.log.id, slot, layer.source)
+                            if (participates) {
+                                val p = growthProgress.value.coerceIn(0f, 1f)
+                                translationY = (1f - p) * risePx
+                                alpha = growthSpec!!.initialAlpha +
+                                    (1f - growthSpec.initialAlpha) * p
+                                val scale = growthSpec.initialScale +
+                                    (1f - growthSpec.initialScale) * p
+                                scaleX = scale
+                                scaleY = scale
+                            }
                         }
                     when (layer.source) {
                         is PolaroidSource.Sticker -> FoodStickerThumb(

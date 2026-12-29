@@ -94,6 +94,15 @@ internal fun resolvePolaroidSource(
     }
 }
 
+/** 坏图判定：文件存在但图片头解不出尺寸时按极简态处理，不参与自生长。 */
+internal fun isUsableCalendarImage(path: String): Boolean {
+    val file = File(path)
+    if (!file.isFile || file.length() <= 0L) return false
+    val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(path, options)
+    return options.outWidth > 0 && options.outHeight > 0
+}
+
 internal data class DayMixedLayer(
     val log: FoodLog,
     val source: PolaroidSource

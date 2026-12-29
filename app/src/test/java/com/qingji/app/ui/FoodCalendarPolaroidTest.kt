@@ -3,6 +3,7 @@ package com.qingji.app.ui
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.screen.PolaroidSource
+import com.qingji.app.ui.screen.calendarGrowthSpec
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
 import com.qingji.app.ui.screen.mixedLayerOffsetDp
@@ -11,6 +12,7 @@ import com.qingji.app.ui.screen.resolvePolaroidSource
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -137,6 +139,25 @@ class FoodCalendarPolaroidTest {
         val summary = buildDayPolaroidSummary(logs) { true }
         assertEquals(listOf(1L, 2L, 3L), summary.visibleLogs.map { it.id })
         assertEquals(4, summary.overflowBadgeCount)
+    }
+
+    @Test
+    fun calendarGrowthAvoidsTabTransitionAndCapsStagger() {
+        val first = calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.Photo("/tmp/a.jpg"))!!
+        assertTrue(first.delayMs > 180L)
+        assertEquals(190L, first.delayMs)
+        assertTrue(first.riseDp <= 8f)
+        assertTrue(first.initialScale in 0.9f..0.95f)
+        val last = calendarGrowthSpec(5, 6, true, 1f, PolaroidSource.Sticker("/tmp/a.png"))!!
+        assertEquals(316L, last.delayMs)
+        assertNotNull(calendarGrowthSpec(2, 3, true, 0.5f, PolaroidSource.Photo("/tmp/a.jpg")))
+    }
+
+    @Test
+    fun calendarGrowthSkipsMinimalAndReducedMotion() {
+        assertNull(calendarGrowthSpec(0, 0, true, 1f, PolaroidSource.MinimalIcon))
+        assertNull(calendarGrowthSpec(0, 0, false, 1f, PolaroidSource.Photo("/tmp/a.jpg")))
+        assertNull(calendarGrowthSpec(0, 0, true, 0f, PolaroidSource.Photo("/tmp/a.jpg")))
     }
 
     @Test
