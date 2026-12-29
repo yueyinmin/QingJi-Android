@@ -235,7 +235,7 @@ class AiChatViewModelTest {
 
         vm.send("今天训练怎么样？")
         assertTrue(vm.uiState.value.messages.last().isError)
-        assertTrue(vm.uiState.value.messages.last().text.contains("AI 管家暂时没回复成功"))
+        assertTrue(vm.uiState.value.messages.last().text.contains("AI 服务异常，请稍后重试"))
         assertFalse(vm.uiState.value.messages.last().text.contains("network down"))
 
         vm.retry()
