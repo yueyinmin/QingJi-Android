@@ -110,18 +110,22 @@ class FoodCalendarPolaroidTest {
     }
 
     @Test
-    fun mixedLayersPreferTrueStickerThenPolaroidThenMinimal() {
+    fun polaroidPrefersOriginalThenIconStickerOnlyCompat() {
         val sticker = log(1, "/img/a.jpg", stickerPath = "/sticker/a.png", stickerKind = "ML_KIT")
         val photo = log(2, "/img/b.jpg")
         val fallback = log(3, null, stickerPath = "/sticker/sq.png", stickerKind = "FALLBACK_SQUARE")
         val minimal = log(4, null)
-        assertEquals(PolaroidSource.Sticker("/sticker/a.png"), resolvePolaroidSource(sticker) { true })
+        // 有原图优先原图拍立得，抠图白边不再套白框
+        assertEquals(PolaroidSource.Photo("/img/a.jpg"), resolvePolaroidSource(sticker) { true })
         assertEquals(PolaroidSource.Photo("/img/b.jpg"), resolvePolaroidSource(photo) { true })
         assertEquals(PolaroidSource.Photo("/sticker/sq.png"), resolvePolaroidSource(fallback) { true })
         assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(minimal) { true })
+        // 只有历史真抠图、无原图：图标拍立得，不退化旧抠图
+        val stickerOnly = log(5, null, stickerPath = "/sticker/only.png", stickerKind = "ML_KIT")
+        assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(stickerOnly) { true })
         val summary = buildDayPolaroidSummary(listOf(sticker, photo, fallback, minimal)) { true }
         assertEquals(
-            listOf("Sticker", "Photo", "Photo"),
+            listOf("Photo", "Photo", "Photo"),
             summary.layers.map { it.source.javaClass.simpleName }
         )
         assertEquals(false, summary.showDayOval)
@@ -129,7 +133,7 @@ class FoodCalendarPolaroidTest {
     }
 
     @Test
-    fun sameNameAndSameImageDifferentStickersAreKept() {
+    fun sameImageDedupedSameNameIconMealsAreKept() {
         val logs = listOf(
             log(1, "/img/a.jpg", stickerPath = "/sticker/1.png", stickerKind = "ML_KIT_PART", foodName = "水煮蛋"),
             log(2, "/img/a.jpg", stickerPath = "/sticker/2.png", stickerKind = "ML_KIT_PART", foodName = "水煮蛋"),
@@ -137,7 +141,9 @@ class FoodCalendarPolaroidTest {
             log(4, null, foodName = "水煮蛋")
         )
         val summary = buildDayPolaroidSummary(logs) { true }
-        assertEquals(listOf(1L, 2L, 3L), summary.visibleLogs.map { it.id })
+        // 同一原图只叠一张拍立得；同名无图餐各自图标拍立得保留
+        assertEquals(listOf(1L, 3L, 4L), summary.visibleLogs.map { it.id })
+        assertEquals(4, summary.totalCount)
         assertEquals(4, summary.overflowBadgeCount)
     }
 
@@ -168,7 +174,7 @@ class FoodCalendarPolaroidTest {
             assertEquals(0f, offsets.sumOf { it.second.toDouble() }.toFloat(), 0.001f)
         }
         for (id in 1L..50L) {
-            assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Sticker("/s.png")) in -1.5f..1.5f)
+            assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Sticker("/s.png")) in -2.5f..2.5f)
             assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Photo("/p.jpg")) in -2.5f..2.5f)
         }
     }

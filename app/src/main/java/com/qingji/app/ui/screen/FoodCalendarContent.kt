@@ -546,12 +546,9 @@ private fun FoodCalendarMixedCell(
                                 scaleY = scale
                             }
                         }
+                    // 格内统一拍立得形态：原图/图标/历史兼容同框，不再贴纸裸叠。
                     when (layer.source) {
-                        is PolaroidSource.Sticker -> FoodStickerThumb(
-                            log = layer.log,
-                            sizeDp = layerWidth.value.roundToInt() + 4,
-                            modifier = layerModifier
-                        )
+                        is PolaroidSource.Sticker,
                         is PolaroidSource.Photo,
                         PolaroidSource.MinimalIcon -> PolaroidCard(
                             log = layer.log,

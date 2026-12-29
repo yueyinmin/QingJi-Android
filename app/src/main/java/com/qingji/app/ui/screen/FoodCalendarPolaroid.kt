@@ -67,10 +67,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 饮食日历单一混排层素材：
- * - 真抠图贴纸：透明轮廓；
- * - 原图/兜底方图：拍立得卡；
- * - 无可用图片：极简拍立得。
+ * 饮食日历拍立得素材收口：
+ * - 原图优先进拍立得；
+ * - 无原图用食物图标进拍立得；
+ * - 历史抠图只作兼容回退，不再白框套白边。
  */
 internal sealed interface PolaroidSource {
     data class Sticker(val path: String) : PolaroidSource
@@ -87,9 +87,11 @@ internal fun resolvePolaroidSource(
     val fallbackSquare = sticker != null &&
         com.qingji.app.data.sticker.StickerKindCodec.isFallbackSquare(log.stickerKind, sticker)
     return when {
-        sticker != null && !fallbackSquare -> PolaroidSource.Sticker(sticker)
+        // 原图优先：有原图就用原图拍立得，抠图白描边不再套进白框。
         image != null -> PolaroidSource.Photo(image)
-        sticker != null -> PolaroidSource.Photo(sticker)
+        // 兜底方图本质是完整图，作原图兼容。
+        sticker != null && fallbackSquare -> PolaroidSource.Photo(sticker)
+        // 无原图（含只有历史真抠图）用图标拍立得，不全量退化旧抠图。
         else -> PolaroidSource.MinimalIcon
     }
 }
@@ -122,8 +124,8 @@ internal fun buildDayPolaroidSummary(
     fileExists: (String) -> Boolean = { File(it).exists() }
 ): DayPolaroidSummary {
     val sorted = logs.sortedWith(compareBy<FoodLog> { it.createdAt }.thenBy { it.id })
-    // 只合并真重复素材：同一真贴纸文件、同一原图拍立得、同一兜底方图。
-    // 同图分出的不同真贴纸、不同餐同名/同 emoji 都保留，不能消失。
+    // 只合并真重复素材：同一原图拍立得只叠一次。
+    // 不同餐同名/同 emoji 的图标拍立得都保留，不能消失。
     val seen = mutableSetOf<String>()
     val layers = sorted.mapNotNull { log ->
         val source = resolvePolaroidSource(log, fileExists)
@@ -150,11 +152,11 @@ internal fun polaroidCellRotationDeg(logId: Long, slotIndex: Int): Float {
     return -3f + seed * 0.5f
 }
 
-/** 混排层倾角收敛：真贴纸更稳，拍立得保留轻微手帐感，防跨格穿模。 */
+/** 拍立得层倾角统一：轻微手帐感，防跨格穿模。 */
 internal fun mixedLayerRotationDeg(logId: Long, slotIndex: Int, source: PolaroidSource): Float {
     val base = polaroidCellRotationDeg(logId, slotIndex)
     return when (source) {
-        is PolaroidSource.Sticker -> base * 0.45f
+        is PolaroidSource.Sticker -> base * 0.8f
         is PolaroidSource.Photo -> base * 0.8f
         PolaroidSource.MinimalIcon -> base * 0.65f
     }
@@ -206,13 +208,7 @@ internal fun PolaroidCard(
                 .background(SurfaceSelected),
             contentAlignment = Alignment.Center
         ) {
-            if (source is PolaroidSource.Sticker && !photoFailed) {
-                com.qingji.app.ui.components.StickerOutlineImage(
-                    file = File(source.path),
-                    contentDescription = log.displayName(lang),
-                    modifier = Modifier.fillMaxSize().padding(if (expanded) 18.dp else 2.dp)
-                )
-            } else if (source is PolaroidSource.Photo && !photoFailed) {
+            if (source is PolaroidSource.Photo && !photoFailed) {
                 val context = LocalContext.current
                 AsyncImage(
                     model = ImageRequest.Builder(context)
