@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -73,7 +74,7 @@ fun ProgressPhotoGallery(
                     .fillMaxSize()
                     // 全屏弹窗 decorFitsSystemWindows=false 必须自补安全区，
                     // 否则顶栏压状态栏、底部对比按钮压导航栏（v1.5.9 P2）。
-                    .androidx.compose.foundation.layout.systemBarsPadding()
+                    .systemBarsPadding()
                     .padding(16.dp)
             ) {
                 // ---------- 顶栏 ----------
