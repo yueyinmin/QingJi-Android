@@ -349,7 +349,7 @@ private fun CustomFoodRow(
                     if (risky) {
                         Spacer(Modifier.width(5.dp))
                         Text(s("含过敏原"), fontSize = 9.sp, color = Color.White,
-                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)) // 过敏原红徽章语义色，深浅同.padding(horizontal = 4.dp, vertical = 1.dp))
+                            modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)).padding(horizontal = 4.dp, vertical = 1.dp))
                     }
                 }
                 Spacer(Modifier.height(2.dp))
