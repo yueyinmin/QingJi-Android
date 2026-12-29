@@ -905,7 +905,12 @@ class AiChatViewModel private constructor(
             )
         }
         val hasImage = pendingImageBase64 != null || pendingImagePath.isNotBlank()
-        val generatedList = structured.ifEmpty {
+        // 结构化提案只剩一部分时不能直接采用：按用户清单补齐缺菜，
+        // 已有卡数值与正文逐项估算对齐。真机曾正文声称 4 张、只落 1 张饭，
+        // 且正文 150g、卡上 120g，就是这里 structured 非空便跳过兜底。
+        val reconciledStructured = com.qingji.app.domain.ai.AiActionCardGenerator
+            .reconcileFoodCards(question, result.answer, structured, lastAssistantAnswer())
+        val generatedList = reconciledStructured.ifEmpty {
             // 带图优先从模型回答逐项提取菜名份量营养一菜一卡：正文认对了
             // 「一个馒头约80g、一盒香菇炖鸡约200g、几片午餐肉约50g」，
             // 卡就必须跟正文一致。旧顺序先切用户原话，把「今日吃了这些」
@@ -990,6 +995,10 @@ class AiChatViewModel private constructor(
         }
         // A1：饮食候选绑定本次任务图片（结构化/regex/图片兜底三路统一注入；多菜同图共用，引用保护删图）
         val taskImagePath = pendingImagePath
+        val expectedFoodCount = maxOf(
+            com.qingji.app.domain.ai.AiActionCardGenerator.foodListFromQuestion(question).size,
+            com.qingji.app.domain.ai.AiActionCardGenerator.claimedCandidateCount(result.answer) ?: 0
+        )
         var createdCount = 0
         generatedList.forEachIndexed { index, rawGenerated ->
             val generated = enrichFromFoodLibrary(rawGenerated)
@@ -1001,7 +1010,7 @@ class AiChatViewModel private constructor(
             val messageId = UUID.randomUUID().toString()
             val proposalId = "action-$messageId"
             runCatching {
-                manager.createProposal(
+                val created = manager.createProposal(
                     id = proposalId,
                     proposalType = generated.proposalType,
                     title = generated.payload.title,
@@ -1012,6 +1021,11 @@ class AiChatViewModel private constructor(
                     targetRecordId = generated.targetRecordId,
                     baseVersion = generated.baseVersion
                 )
+                // 新候选卡只能是待确认。id 冲突复用到已执行提案时宁可明示失败，
+                // 也不能把旧终态冒充本轮新卡，更不能跳过用户确认直接入账。
+                check(created.status == com.qingji.app.ai.proposal.ProposalStatus.PENDING) {
+                    "candidate card was not pending: ${created.status}"
+                }
                 store.appendAssistantMessage(
                     messageId,
                     conversationId,
@@ -1044,6 +1058,26 @@ class AiChatViewModel private constructor(
                 conversationId,
                 result.copy(
                     answer = sNow("候选卡生成了但没能保存下来，我就不装作记好了。你可以再发一次，或在首页记一笔里手动记录。"),
+                    conclusions = emptyList(),
+                    warnings = emptyList(),
+                    toolExecutions = emptyList()
+                )
+            )
+        } else if (createdCount < maxOf(generatedList.size, expectedFoodCount)) {
+            val missing = maxOf(generatedList.size, expectedFoodCount) - createdCount
+            com.qingji.app.util.AppErrorLog.record(
+                "AI管家/候选卡缺失",
+                "partial cards: expected=${maxOf(generatedList.size, expectedFoodCount)} " +
+                    "created=$createdCount missing=$missing proposals=${result.proposals.size} " +
+                    "dropped=${dropReasons.joinToString(",")}"
+            )
+            store.appendAssistantMessage(
+                UUID.randomUUID().toString(),
+                conversationId,
+                result.copy(
+                    answer = sNow("这次只生成了 ") + createdCount +
+                        sNow(" 张候选卡，还有 ") + missing +
+                        sNow(" 张没能生成，我就不装作都记好了。已生成的请逐张确认；缺的那几道可以再发一次，或在首页记一笔里手动记录。"),
                     conclusions = emptyList(),
                     warnings = emptyList(),
                     toolExecutions = emptyList()

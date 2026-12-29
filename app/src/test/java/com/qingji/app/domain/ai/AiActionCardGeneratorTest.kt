@@ -414,6 +414,42 @@ class AiActionCardGeneratorTest {
     }
 
     @Test
+    fun partialStructuredFourDishesAreCompletedAndAlignedWithAnswer() {
+        // 真机截图原句：一碗饭被剥成单字「饭」曾让整表作废；结构化又只剩
+        // 一张 120g 的饭，正文却声称 4 张、米饭 150g。必须补齐且数值同源。
+        val q = "今天中午吃了一碗饭，土豆丝、蒸蛋，还有一个玉米炒排骨吧"
+        val answer = "米饭一碗150g约175千卡，土豆丝一盘约150千卡，蒸蛋一份约120千卡，" +
+            "玉米炒排骨一盘约400千卡。已生成 4 张候选卡片（一菜一卡），请逐张确认后再写入。"
+        assertEquals(
+            listOf("米饭", "土豆丝", "蒸蛋", "玉米炒排骨"),
+            AiActionCardGenerator.foodListFromQuestion(q)
+        )
+        assertEquals(4, AiActionCardGenerator.claimedCandidateCount(answer))
+        val partial = listOfNotNull(
+            AiActionCardGenerator.fromStructured(
+                q,
+                StructuredProposal(
+                    type = "FOOD_LOG_ADD", foodName = "饭", grams = 120.0, kcal = 175.0,
+                    proteinG = 4.0, carbG = 38.0, fatG = 2.0, mealType = "lunch"
+                ),
+                proposedActions = setOf("FOOD_LOG_ADD")
+            )
+        )
+        val cards = AiActionCardGenerator.reconcileFoodCards(q, answer, partial)
+        assertEquals(4, cards.size)
+        assertEquals(
+            listOf("米饭", "土豆丝", "蒸蛋", "玉米炒排骨"),
+            cards.map { JSONObject(it.afterJson).getString("foodName") }
+        )
+        assertEquals(150.0, JSONObject(cards[0].afterJson).getDouble("grams"), 0.001)
+        assertEquals(175.0, JSONObject(cards[0].afterJson).getDouble("kcal"), 0.001)
+        assertEquals(150.0, JSONObject(cards[1].afterJson).getDouble("kcal"), 0.001)
+        assertEquals(120.0, JSONObject(cards[2].afterJson).getDouble("kcal"), 0.001)
+        assertEquals(400.0, JSONObject(cards[3].afterJson).getDouble("kcal"), 0.001)
+        assertTrue(cards.all { it.payload.status == "PENDING" })
+    }
+
+    @Test
     fun mealKeywordsCoverColloquial() {
         assertEquals("breakfast", AiActionCardGenerator.mealForQuestion("早上吃了鸡蛋"))
         assertEquals("lunch", AiActionCardGenerator.mealForQuestion("中午吃了米饭"))

@@ -795,7 +795,7 @@ object AiActionCardGenerator {
                 s = s.removePrefix(quantity.value).trim()
             }
             s = s.replace(Regex("\\d+(?:\\.\\d+)?\\s*(克|g|kcal|千卡)$", RegexOption.IGNORE_CASE), "").trim()
-            s.trimEnd('呢', '啊', '呀')
+            normalizeFoodListName(s.trimEnd('呢', '啊', '呀', '吧'))
         }
         if (names.any { !isPlausibleFoodName(it) || it.length < 2 }) return emptyList()
         // 裸清单至少一段带份量说法才算报菜名：「蘑菇炖豆花加三片午餐肉，还有半个
@@ -805,6 +805,111 @@ object AiActionCardGenerator {
         if (quantitySegments == 0 && !hasWriteIntent(question)) return emptyList()
         if (quantitySegments == 0 && names.any { it.length > 8 }) return emptyList()
         return names.distinct()
+    }
+
+    /** 单字主食归一化：一碗饭不能因只剩「饭」让整张多菜清单作废。 */
+    internal fun normalizeFoodListName(name: String): String = when (name.trim()) {
+        "饭" -> "米饭"
+        "面" -> "面条"
+        "粥" -> "白粥"
+        "饼" -> "饼类"
+        else -> name.trim()
+    }
+
+    /** 正文明确声称的候选卡数量；只用于数量对齐与缺失明示，不凭话术造卡。 */
+    internal fun claimedCandidateCount(answer: String): Int? {
+        val match = Regex("(\\d+|[一二两三四五六七八九十])\\s*张(?:候选)?卡").find(answer)
+            ?: return null
+        val raw = match.groupValues[1]
+        return raw.toIntOrNull() ?: mapOf(
+            "一" to 1, "二" to 2, "两" to 2, "三" to 3, "四" to 4, "五" to 5,
+            "六" to 6, "七" to 7, "八" to 8, "九" to 9, "十" to 10
+        )[raw]
+    }
+
+    /**
+     * 结构化 proposals 可能被截断、被门控丢弃或模型只给一部分。只要用户清单
+     * 能确认多道菜，就用正文逐项数值补齐缺卡，并把已有卡的份量/热量对齐正文，
+     * 避免正文说米饭 150g、卡上却漂移成 120g。补不出的由调用方明示缺失。
+     */
+    internal fun reconcileFoodCards(
+        question: String,
+        answer: String,
+        structured: List<Generated>,
+        contextAnswer: String = ""
+    ): List<Generated> {
+        if (structured.isEmpty()) return structured
+        val expectedNames = foodListFromQuestion(question)
+        val fallback = if (expectedNames.size >= 2) {
+            generateFoodList(question, answer, contextAnswer)
+        } else emptyList()
+        val allNames = (expectedNames + structured.map {
+            normalizeFoodListName(JSONObject(it.afterJson).optString("foodName"))
+        }).distinct()
+        fun align(card: Generated): Generated {
+            val after = runCatching { JSONObject(card.afterJson) }.getOrNull() ?: return card
+            val rawName = after.optString("foodName")
+            val name = normalizeFoodListName(rawName)
+            var nutrition = nutritionFromAnswer(answer, name, allNames)
+            if (nutrition == AnswerNutrition() && rawName.isNotBlank() && rawName != name) {
+                nutrition = nutritionFromAnswer(answer, rawName, allNames + rawName)
+            }
+            val oldGrams = after.optDouble("grams", 0.0)
+            val newGrams = nutrition.grams ?: oldGrams
+            val ratio = if (oldGrams > 0 && newGrams > 0) newGrams / oldGrams else 1.0
+            after.put("foodName", name)
+            if (nutrition.grams != null) after.put("grams", nutrition.grams)
+            if (nutrition.kcal != null) after.put("kcal", round1(nutrition.kcal))
+            fun macro(field: String, explicit: Double?) {
+                when {
+                    explicit != null -> after.put(field, round1(explicit))
+                    ratio != 1.0 && after.has(field) ->
+                        after.put(field, round1(after.optDouble(field, 0.0) * ratio))
+                }
+            }
+            macro("proteinG", nutrition.proteinG)
+            macro("carbG", nutrition.carbG)
+            macro("fatG", nutrition.fatG)
+            val defaulted = after.optJSONArray("defaultedFields")
+            if (defaulted != null) {
+                val kept = (0 until defaulted.length()).map { defaulted.optString(it) }
+                    .filter { field ->
+                        when (field) {
+                            "grams" -> nutrition.grams == null
+                            "kcal" -> nutrition.kcal == null
+                            "proteinG" -> nutrition.proteinG == null
+                            "carbG" -> nutrition.carbG == null
+                            "fatG" -> nutrition.fatG == null
+                            else -> true
+                        }
+                    }
+                after.put("defaultedFields", JSONArray(kept))
+                after.put("needsReview", kept.isNotEmpty())
+            }
+            return card.copy(
+                payload = card.payload.copy(
+                    title = if (rawName.isBlank()) card.payload.title else card.payload.title.replace(rawName, name),
+                    payloadJson = runCatching {
+                        JSONObject(card.payload.payloadJson).put("foodName", name).toString()
+                    }.getOrDefault(card.payload.payloadJson)
+                ),
+                targetRecordId = if (rawName.isBlank()) card.targetRecordId else card.targetRecordId.replace(rawName, name),
+                afterJson = after.toString()
+            )
+        }
+        val aligned = structured.map(::align)
+        if (expectedNames.size < 2) return aligned
+        val byName = aligned.associateBy {
+            normalizeFoodListName(JSONObject(it.afterJson).optString("foodName"))
+        }
+        val fallbackByName = fallback.associateBy {
+            normalizeFoodListName(JSONObject(it.afterJson).optString("foodName"))
+        }
+        val ordered = expectedNames.mapNotNull { byName[it] ?: fallbackByName[it] }
+        val extras = aligned.filter {
+            normalizeFoodListName(JSONObject(it.afterJson).optString("foodName")) !in expectedNames
+        }
+        return ordered + extras
     }
 
     /** 模型回答里逐项给出的营养：克数/千卡/蛋白/碳水/脂肪，缺哪项哪项为 null。 */
