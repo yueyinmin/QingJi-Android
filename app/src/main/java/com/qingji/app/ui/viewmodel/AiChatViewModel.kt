@@ -42,6 +42,7 @@ import com.qingji.app.domain.ai.persona.PersonaSnapshot
 import com.qingji.app.domain.ai.persona.PersonaStyleProfile
 import com.qingji.app.domain.ai.persona.PersonaStyleSettings
 import com.qingji.app.data.remote.ai.AiError
+import com.qingji.app.data.remote.ai.countsTowardGatewayCooldown
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
 import com.qingji.app.data.repository.HealthRepository
 import com.qingji.app.data.repository.QingJiRepository
@@ -2257,7 +2258,10 @@ class AiChatViewModel private constructor(
 
     /** 换一个服务商还可能成功的错误；工具/参数/权限错误换谁都没用。 */
     private fun isRetryableOnAnotherEndpoint(e: Throwable): Boolean = when (e) {
+        // v1.5.9：404 模型不存在切备用（与识别网关同口径）；
+        // 401/403 换的是另一个配置的 Key，不在同渠道盲目重试。
         is AiError.Network, is AiError.Timeout, is AiError.RateLimited, is AiError.ModelUnavailable,
+        is AiError.ModelNotFound,
         is AiError.StreamInterrupted, is AiError.InvalidApiKey, is AiError.InsufficientBalance -> true
         is AiError -> e.retryable
         else -> false
@@ -2288,7 +2292,10 @@ class AiChatViewModel private constructor(
                 throw e
             } catch (e: Throwable) {
                 com.qingji.app.util.AppErrorLog.record("AI管家/候选模型", e.message, e)
-                modelGateway.reportFailure(candidate.configId)
+                // 冷却口径与识别网关一致：参数兼容 400/422 等不推进冷却
+                if ((e as? AiError)?.countsTowardGatewayCooldown != false) {
+                    modelGateway.reportFailure(candidate.configId)
+                }
                 lastError = e
                 // 已经吐出文本再换模型会重复输出同一段答案，不如如实报错让用户重试
                 if (emitted || !isRetryableOnAnotherEndpoint(e)) throw e

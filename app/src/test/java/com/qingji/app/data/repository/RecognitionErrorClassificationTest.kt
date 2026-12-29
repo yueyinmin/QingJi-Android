@@ -184,20 +184,34 @@ class RecognitionErrorClassificationTest {
     }
 
     @Test
-    fun `HTTP404映射Configuration不切换`() = runBlocking {
+    fun `HTTP404切备用成功并明示首选可能填错`() = runBlocking {
         saveConfigs(config(1, serverA), config(2, serverB))
         serverA.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"model not found"}"""))
         serverB.enqueue(MockResponse().setBody(okBody()))
 
         val result = repo().recognizeText("米饭", date)
-        assertFailure(result, AiError.Configuration::class)
+        assertTrue("404 应切备用成功：${result.exceptionOrNull()?.message}", result.isSuccess)
         assertEquals(1, serverA.requestCount)
-        assertEquals(0, serverB.requestCount)
+        assertEquals("备用应被调用一次", 1, serverB.requestCount)
+        val advice = result.getOrThrow().advice
+        assertTrue("候选卡须明示首选可能填错：$advice", advice.contains("首选模型可能填错"))
+        assertTrue("须明示最终备用模型：$advice", advice.contains("model-2"))
+    }
+
+    @Test
+    fun `HTTP404无备用映射ModelNotFound`() = runBlocking {
+        saveConfigs(config(1, serverA))
+        serverA.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":"model not found"}"""))
+
+        val result = repo().recognizeText("米饭", date)
+        val error = assertFailure(result, AiError.ModelNotFound::class)
+        assertEquals("model-1", (error as AiError.ModelNotFound).model)
+        assertEquals(1, serverA.requestCount)
         assertNoBusinessWrites()
     }
 
     @Test
-    fun `硅基流动400code20012归类模型不存在不切换`() = runBlocking {
+    fun `硅基流动400code20012归类模型不存在并切备用`() = runBlocking {
         saveConfigs(config(1, serverA), config(2, serverB))
         serverA.enqueue(
             MockResponse().setResponseCode(400)
@@ -206,15 +220,13 @@ class RecognitionErrorClassificationTest {
         serverB.enqueue(MockResponse().setBody(okBody()))
 
         val result = repo().recognizeText("米饭", date)
-        val error = assertFailure(result, AiError.Configuration::class)
-        assertTrue(
-            "文案要直说模型不存在并提示全名：${error.message}",
-            error.message.orEmpty().contains("不存在") &&
-                error.message.orEmpty().contains("zai-org/GLM-5.3-Flash")
-        )
+        assertTrue("20012 应切备用成功：${result.exceptionOrNull()?.message}", result.isSuccess)
         assertEquals(1, serverA.requestCount)
-        assertEquals(0, serverB.requestCount)
-        assertNoBusinessWrites()
+        assertEquals(1, serverB.requestCount)
+        assertTrue(
+            "候选卡须明示首选可能填错：${result.getOrThrow().advice}",
+            result.getOrThrow().advice.contains("首选模型可能填错")
+        )
     }
 
     @Test

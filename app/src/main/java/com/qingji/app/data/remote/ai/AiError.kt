@@ -28,6 +28,23 @@ sealed class AiError(
         retryable = false
     )
 
+    /**
+     * v1.5.9：首选模型不存在（HTTP 404，或硅基流动 400+code 20012 这类
+     * 结构化「model not found」）。与普通 Configuration 分开，是因为
+     * 换一个备用候选还可能成功：网关应切备用并明示首选可能填错，
+     * 而不是整单失败。retryable=true 只表示「可换候选」，同候选
+     * 原样重发没有意义，识别层不会同候选重试它。
+     */
+    class ModelNotFound(val model: String, detail: String = "") : AiError(
+        code = "MODEL_NOT_FOUND",
+        message = buildString {
+            append("模型 ").append(model.ifBlank { "（未填）" })
+            append(" 不存在或未开通，首选模型可能填错了，请核对模型名拼写和大小写")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 160))
+        },
+        retryable = true
+    )
+
     class Network(cause: Throwable? = null, detail: String = "") : AiError(
         code = "NETWORK",
         message = if (detail.isBlank()) "连不上 AI 服务，请检查网络"
@@ -194,6 +211,28 @@ val AiError.countsTowardGatewayCooldown: Boolean
         is AiError.RateLimited,
         is AiError.ModelUnavailable,
         is AiError.StreamInterrupted,
-        is AiError.InvalidApiKey -> true
+        is AiError.InvalidApiKey,
+        // 模型名填错不会自愈：连续两次后把该候选排到后面，
+        // 免得每次识别都先撞一次 404、白等一趟再切备用。
+        is AiError.ModelNotFound -> true
         else -> false
     }
+
+/**
+ * 解析 Retry-After 头（v1.5.9 智谱 429 实证补齐）：
+ * - 纯数字 = 秒数（智谱/OpenAI 常见）；
+ * - HTTP-date（RFC 1123）= 到该时刻的秒数，部分网关只回日期格式，
+ *   此前 toLongOrNull 解析失败直接丢弃，退避信息就没了。
+ * 结果钳到 0..3600 秒；解析不了返回 null，不编造退避时长。
+ */
+internal fun parseRetryAfterSec(header: String?, nowMs: Long = System.currentTimeMillis()): Long? {
+    val raw = header?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    raw.toLongOrNull()?.let { return it.coerceIn(0L, 3600L) }
+    val instant = runCatching {
+        java.time.ZonedDateTime.parse(
+            raw, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+        ).toInstant().toEpochMilli()
+    }.getOrNull() ?: return null
+    return ((instant - nowMs + 999) / 1000).coerceIn(0L, 3600L)
+}

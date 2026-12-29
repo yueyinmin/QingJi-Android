@@ -26,7 +26,8 @@ object AiTestResultClassifier {
         return when {
             "超时" in message || "timeout" in m -> Category.TIMEOUT
             "key" in m && ("无效" in message || "过期" in message || "invalid" in m) -> Category.INVALID_KEY
-            "模型不存在" in message || "404" in message -> Category.MODEL_MISSING
+            "模型不存在" in message || "不存在或未开通" in message ||
+                "可能填错" in message || "404" in message -> Category.MODEL_MISSING
             "额度" in message || "余额" in message || "限流" in message ||
                 "429" in message || "402" in message || "quota" in m -> Category.QUOTA
             "连不上" in message || "网络" in message || "socket" in m ||

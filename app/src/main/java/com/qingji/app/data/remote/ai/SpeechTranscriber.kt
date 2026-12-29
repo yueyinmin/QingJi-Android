@@ -108,13 +108,33 @@ object SpeechTranscriber {
         return base
     }
 
-    /** 执行转写请求：网络异常重试一次，失败日志带服务商/模型/地址/音频大小。 */
+    /**
+     * v1.5.9 弱网退避策略（纯函数可单测）：
+     * - 快失败（DNS/连接被拒/连接重置，还没等到服务端处理）最多
+     *   共 3 趟，退避 600ms -> 1800ms 再加随机抖动，避免弱网下
+     *   两趟紧挨着一起撞断；
+     * - 读超时不重试：已经等满 readTimeout，服务端可能已处理并
+     *   计费，重发只会再白等一轮且可能双倍扣额度；
+     * - HTTP 错误（429/401/5xx）不在同 Key 重试，429 尤其不能
+     *   同 Key 深挖限流，由上层提示稍后再试/换服务商。
+     */
+    internal fun shouldRetryTranscribe(error: java.io.IOException, attempt: Int): Boolean =
+        attempt < MAX_TRANSCRIBE_ATTEMPTS - 1 &&
+            error !is java.net.SocketTimeoutException &&
+            error !is java.io.InterruptedIOException
+
+    internal fun transcribeBackoffMs(attempt: Int, jitterMs: Long = 0): Long =
+        600L * (if (attempt <= 0) 1 else 3) + jitterMs.coerceIn(0, 250)
+
+    internal const val MAX_TRANSCRIBE_ATTEMPTS = 3
+
+    /** 执行转写请求：快失败按退避重试，失败日志带服务商/模型/地址/音频大小。 */
     private suspend fun executeWithRetry(
         client: OkHttpClient, request: Request, provider: String,
         model: String, base: String, wavBytes: Int
     ): String = withContext(Dispatchers.IO) {
         var lastError: java.io.IOException? = null
-        repeat(2) { attempt ->
+        repeat(MAX_TRANSCRIBE_ATTEMPTS) { attempt ->
             try {
                 return@withContext client.newCall(request).execute().use { resp ->
                     val text = resp.body?.string().orEmpty()
@@ -137,19 +157,27 @@ object SpeechTranscriber {
                 lastError = e
                 com.qingji.app.util.AppErrorLog.record(
                     "语音识别/服务商转写",
-                    "网络失败(${attempt + 1}/2) 服务商 $provider 模型 $model 地址 $base " +
+                    "网络失败(${attempt + 1}/$MAX_TRANSCRIBE_ATTEMPTS) 服务商 $provider 模型 $model 地址 $base " +
                         "音频 ${wavBytes}B ${e.javaClass.simpleName}: ${e.message}", e
                 )
-                if (attempt == 0) Thread.sleep(800)
+                if (!shouldRetryTranscribe(e, attempt)) {
+                    lastError = e
+                    return@withContext throwTranscribeIo(e)
+                }
+                Thread.sleep(
+                    transcribeBackoffMs(attempt, (0L..250L).random())
+                )
             }
         }
-        val e = lastError
+        throwTranscribeIo(lastError)
+    }
+
+    private fun throwTranscribeIo(e: java.io.IOException?): Nothing =
         throw IllegalStateException(
             if (e is java.net.SocketTimeoutException)
                 "语音转写失败：服务商响应超时，检查网络后重试，也可以直接手打"
             else "语音转写失败：连不上服务商（${e?.message ?: "网络错误"}），检查网络后重试，也可以直接手打"
         )
-    }
 
     private fun multipart(
         url: String, key: String, wav: ByteArray, model: String?, provider: String

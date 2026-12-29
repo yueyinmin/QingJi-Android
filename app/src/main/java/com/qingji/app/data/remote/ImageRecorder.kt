@@ -108,7 +108,10 @@ object ImageRecorder {
         val height: Int,
         val bytes: Int,
         /** 本地留档文件字节数（archive=false 时为 0）。 */
-        val archiveBytes: Int = 0
+        val archiveBytes: Int = 0,
+        /** v1.5.9 Trace：压缩耗时与是否按 EXIF 摆正过方向（只记数值/布尔）。 */
+        val compressMs: Long = -1,
+        val exifRotated: Boolean = false
     )
 
     /** 给系统相机用的临时文件，放在 cache 里，用完系统会自动回收。 */
@@ -373,6 +376,7 @@ object ImageRecorder {
         archiveQuality: Int = ARCHIVE_JPEG_QUALITY,
         openStream: () -> InputStream?
     ): Result<ImageResult> {
+        val compressStartMs = System.currentTimeMillis()
         val bitmaps = mutableListOf<Bitmap>()
         return try {
             // 先验文件头：非图片/损坏文件直接失败，绝不回退原字节直传
@@ -473,7 +477,10 @@ object ImageRecorder {
                     width = target.width,
                     height = target.height,
                     bytes = bytes.size,
-                    archiveBytes = archiveBytes
+                    archiveBytes = archiveBytes,
+                    compressMs = System.currentTimeMillis() - compressStartMs,
+                    exifRotated = orientation != ExifInterface.ORIENTATION_NORMAL &&
+                        orientation != ExifInterface.ORIENTATION_UNDEFINED
                 )
             )
         } catch (e: OutOfMemoryError) {

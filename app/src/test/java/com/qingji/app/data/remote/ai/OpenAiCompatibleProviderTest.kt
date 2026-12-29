@@ -198,6 +198,54 @@ class OpenAiCompatibleProviderTest {
     }
 
     @Test
+    fun generate_404_throwsModelNotFound() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(404)
+                .setBody("""{"error":{"code":"model_not_found","message":"model not found"}}""")
+        )
+        try {
+            OpenAiCompatibleProvider().generate(simpleRequest())
+            fail("Expected AiError.ModelNotFound")
+        } catch (e: AiError.ModelNotFound) {
+            assertEquals("MODEL_NOT_FOUND", e.code)
+            assertEquals("text-model", e.model)
+            assertTrue("可换备用候选", e.retryable)
+            assertTrue(e.message.orEmpty().contains("可能填错"))
+        }
+    }
+
+    @Test
+    fun stream_429_failedRateLimitedWithRetryAfter() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(429)
+                .setHeader("Retry-After", "9")
+                .setBody("""{"error":{"code":"1302","message":"rate limit"}}""")
+        )
+        val events = OpenAiCompatibleProvider().stream(simpleRequest()).toList()
+        val failed = events.filterIsInstance<AiStreamEvent.Failed>().single()
+        val error = failed.error
+        assertTrue("流式 429 应映射 RateLimited：$error", error is AiError.RateLimited)
+        assertEquals(9L, (error as AiError.RateLimited).retryAfterSec)
+    }
+
+    @Test
+    fun stream_sseErrorEvent_classifiedLikeHttp() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"error\":{\"code\":\"429\",\"message\":\"too many requests\"}}\n\n"
+                )
+        )
+        val events = OpenAiCompatibleProvider().stream(simpleRequest()).toList()
+        val failed = events.filterIsInstance<AiStreamEvent.Failed>().single()
+        assertTrue(
+            "SSE error 429 应映射 RateLimited：${failed.error}",
+            failed.error is AiError.RateLimited
+        )
+    }
+
+    @Test
     fun generate_5xx_throwsModelUnavailable() = runTest {
         server.enqueue(MockResponse().setResponseCode(503).setBody("service unavailable"))
 

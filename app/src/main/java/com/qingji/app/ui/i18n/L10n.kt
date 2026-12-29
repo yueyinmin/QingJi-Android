@@ -3455,6 +3455,8 @@ private val EN: Map<String, String> = mapOf(
     "请求超时" to "Request timed out",
     "API Key 无效" to "Invalid API key",
     "模型不存在" to "Model not found",
+    "⚠ 首选模型可能填错了，已改用备用模型" to "⚠ Your primary model name may be wrong; used the backup model ",
+    "识别，请去设置核对首选模型名" to " instead. Please check the primary model name in Settings.",
     "额度不足或限流" to "Quota exhausted or rate limited",
     "服务端异常" to "Server error",
     "返回数据格式异常" to "Malformed response data",

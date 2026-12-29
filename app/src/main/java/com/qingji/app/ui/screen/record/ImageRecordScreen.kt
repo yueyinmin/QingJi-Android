@@ -179,6 +179,11 @@ fun ImageRecordScreen(
                     com.qingji.app.data.remote.RecognitionPerf.stage(perfId, "decode_compress", "bytes=${source.length()}")
                     ImageRecorder.compressFileToBase64(context, source).fold(
                         onSuccess = { result ->
+                            // v1.5.9 Trace 字段：压缩耗时/EXIF 摆正只记数值进可导出日志
+                            com.qingji.app.data.remote.RecognitionPerf.stage(
+                                perfId, "compress_done",
+                                "compressMs=${result.compressMs} exifRotated=${result.exifRotated} bytes=${result.bytes}"
+                            )
                             if (InAppCameraRules.canAddPhoto(photos.size, scanMode == ScanMode.BEFORE_AFTER)) {
                                 photos.add(result)
                                 imageInfo = photos.firstOrNull()

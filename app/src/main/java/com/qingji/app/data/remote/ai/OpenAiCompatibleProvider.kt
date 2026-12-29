@@ -274,7 +274,7 @@ class OpenAiCompatibleProvider(
                         throw mapHttpError(
                             HttpResult(
                                 response.code, errorBody,
-                                retryAfterSec = response.header("Retry-After")?.toLongOrNull()
+                                retryAfterSec = parseRetryAfterSec(response.header("Retry-After"))
                             ),
                             model = model,
                             hasImage = request.messages.hasImagePart(),
@@ -315,12 +315,18 @@ class OpenAiCompatibleProvider(
                         }
 
                         if (event.has("error")) {
-                            val detail = event.optJSONObject("error")?.optString("message")
+                            val errorObj = event.optJSONObject("error")
+                            val detail = errorObj?.optString("message")
                                 ?: event.optString("error")
-                            // 阶段 K：流式错误同样来自上游，脱敏后再展示。
+                            // v1.5.9：流内 error 事件也要同步分类——智谱等
+                            // 服务商限流/模型不存在可能以 200+SSE error 回，
+                            // 此前一律 InvalidResponse，429 不切备用、
+                            // 404 不切备用，网关分类在流式侧是断的。
                             // 记下错误走统一 Failed 出口，不再 Failed 后又发 Completed。
-                            streamError = AiError.InvalidResponse(
-                                SecretRedactor.redact(detail, 120)
+                            streamError = classifyStreamError(
+                                code = errorObj?.optString("code").orEmpty(),
+                                detail = detail,
+                                model = model
                             )
                             break
                         }
@@ -575,7 +581,9 @@ class OpenAiCompatibleProvider(
     /** 临时性错误不标记为永久不支持（批次 A：UNKNOWN ≠ UNSUPPORTED）。 */
     private fun isTemporary(e: AiError): Boolean = when (e) {
         is AiError.Network, is AiError.Timeout, is AiError.RateLimited,
-        is AiError.StreamInterrupted, is AiError.Unknown, is AiError.ImageTooLarge -> true
+        is AiError.StreamInterrupted, is AiError.Unknown, is AiError.ImageTooLarge,
+        // 模型名填错不等于不支持图片，不能把视觉能力标成永久 UNSUPPORTED
+        is AiError.ModelNotFound -> true
         else -> false
     }
 
@@ -794,7 +802,7 @@ class OpenAiCompatibleProvider(
                                 HttpResult(
                                     code = it.code,
                                     body = body,
-                                    retryAfterSec = it.header("Retry-After")?.toLongOrNull()
+                                    retryAfterSec = parseRetryAfterSec(it.header("Retry-After"))
                                 )
                             )
                         }
@@ -970,6 +978,24 @@ class OpenAiCompatibleProvider(
             "model_not_found" in lower || "model not found" in lower
     }
 
+    /**
+     * 流内 SSE error 事件分类，与 [mapHttpError] 同口径：
+     * 429/限流文案 -> RateLimited（可切备用，不在同 Key 深挖）；
+     * model not found -> ModelNotFound（可切备用并明示）；
+     * 其余保持 InvalidResponse。detail 先脱敏再进 message。
+     */
+    internal fun classifyStreamError(code: String, detail: String, model: String): AiError {
+        val lower = detail.lowercase()
+        return when {
+            code == "429" || "rate limit" in lower || "rate_limit" in lower ||
+                "too many requests" in lower || "速率限制" in detail || "限流" in detail ->
+                AiError.RateLimited(null)
+            isModelNotExist(detail) || code == "404" ->
+                AiError.ModelNotFound(model, "服务端：${SecretRedactor.redact(detail, 120)}")
+            else -> AiError.InvalidResponse(SecretRedactor.redact(detail, 120))
+        }
+    }
+
     private fun mapHttpError(
         result: HttpResult,
         model: String = "",
@@ -984,9 +1010,9 @@ class OpenAiCompatibleProvider(
         // 此前落进通用「请求参数错误」，用户看不出是模型名填错；
         // 图片请求还会先被图片分类器误判。模型名问题优先于图片分类。
         if (isModelNotExist(result.body)) {
-            return AiError.Configuration(
-                "模型 $model 不存在，请核对模型名拼写和大小写" +
-                    "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
+            return AiError.ModelNotFound(
+                model,
+                "硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash。服务端：$detail"
             )
         }
         // V4：图片请求的 400 先做结构化分类，避免把所有 400 当成多图能力不足，
@@ -1017,8 +1043,11 @@ class OpenAiCompatibleProvider(
                 "API Key 无效，或该 Key 没有模型 $model 的使用权限$modelHint。服务端：$detail"
             )
             402 -> AiError.InsufficientBalance()
-            404 -> AiError.Configuration(
-                "模型 $model 不存在或未开通，请核对模型名拼写（智谱原生多模态填 glm-5.3-flash）。服务端：$detail"
+            // v1.5.9：404 是首选模型可能填错，归 ModelNotFound 让网关
+            // 切备用并明示，不再归 Configuration 整单失败。
+            404 -> AiError.ModelNotFound(
+                model,
+                "智谱原生多模态填 glm-5.3-flash。服务端：$detail"
             )
             408 -> AiError.Timeout()
             413 -> AiError.ImageTooLarge(detail)

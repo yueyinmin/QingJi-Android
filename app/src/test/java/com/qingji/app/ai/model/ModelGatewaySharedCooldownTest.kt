@@ -40,5 +40,7 @@ class ModelGatewaySharedCooldownTest {
         assertTrue(AiError.RateLimited().countsTowardGatewayCooldown)
         assertTrue(AiError.ModelUnavailable().countsTowardGatewayCooldown)
         assertTrue(AiError.InvalidApiKey().countsTowardGatewayCooldown)
+        // 404 模型填错不会自愈，连续失败后排到候选后面
+        assertTrue(AiError.ModelNotFound("glm-x").countsTowardGatewayCooldown)
     }
 }

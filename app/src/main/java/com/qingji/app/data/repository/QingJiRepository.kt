@@ -47,6 +47,8 @@ import com.qingji.app.data.remote.ai.AiRequest
 import com.qingji.app.data.remote.ai.AiResponse
 import com.qingji.app.data.remote.ai.AiTokenBudget
 import com.qingji.app.data.remote.ai.OpenAiCompatibleProvider
+import com.qingji.app.data.remote.ai.RecognitionTrace
+import com.qingji.app.ui.i18n.sNow
 import com.qingji.app.domain.AiResultRules
 import com.qingji.app.domain.FoodRefinePatch
 import com.qingji.app.domain.FoodRefinePatchParser
@@ -495,7 +497,8 @@ class QingJiRepository(
      *
      * 约束（工单 V2）：
      * - 只替换"用哪个 config/key 发请求"，不改识别任务/候选卡/正式写入流程；
-     * - 候选切换只发生在网络/超时/限流/模型不可用等可切换错误，401/403/404/JSON 解析失败不切换；
+     * - 候选切换只发生在网络/超时/限流/模型不可用/模型不存在(404)等可切换错误，
+     *   401/403/JSON 解析失败不切换（v1.5.9：404 切备用并明示首选可能填错）；
      * - 用户取消（CancellationException）立即透传，不切换；
      * - 单候选内部的截断重试与快速失败重试完全沿用 [recognizeWithOneProvider]。
      */
@@ -508,11 +511,13 @@ class QingJiRepository(
         forceJsonObject: Boolean,
         requestId: String = "",
         maxTokens: Int? = null,
-        deepRecognition: Boolean = false
+        deepRecognition: Boolean = false,
+        trace: RecognitionTrace? = null
     ): Result<AiRecognitionResult> {
         val configs = getAiConfigs().filter { it.id > 0 }
         if (configs.isEmpty()) {
             val detail = "还没配置 AI 服务，去 设置 → AI 服务配置 填一次"
+            trace?.let { it.parseStatus = "CONFIGURATION"; emitRecognitionTrace(it) }
             return Result.failure(AiException(detail, AiError.Configuration(detail)))
         }
         val keys = configs.associate { it.id to getApiKeyFor(it.id) }
@@ -526,6 +531,7 @@ class QingJiRepository(
         val candidates = when (decision) {
             is com.qingji.app.ai.model.RouteDecision.Unavailable -> {
                 val error = routeUnavailableError(decision)
+                trace?.let { it.parseStatus = error.code; emitRecognitionTrace(it) }
                 return Result.failure(AiException(error.message ?: error.code, error))
             }
             is com.qingji.app.ai.model.RouteDecision.Available -> decision.candidates
@@ -533,7 +539,10 @@ class QingJiRepository(
         val configById = ordered.associateBy { it.id }
 
         var lastFailure: AiError? = null
-        for (endpoint in candidates) {
+        // v1.5.9：首选 404 后切备用成功时，候选卡 advice 明示，
+        // 不静默烧备用额度；attempts/finalModel 进脱敏 Trace。
+        var modelNotFoundNotice: String? = null
+        for ((candidateIndex, endpoint) in candidates.withIndex()) {
             // 取消发生在候选切换间隙时不再请求下一个模型
             currentCoroutineContext().ensureActive()
             val config = configById[endpoint.configId] ?: continue
@@ -542,8 +551,10 @@ class QingJiRepository(
             if (todayAiCalls() >= config.dailyLimit) {
                 // 额度是配置级全局闸门，不是模型能力问题：直接返回，不再换候选
                 val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动搜索和拍照都还能用"
+                trace?.let { it.parseStatus = "QUOTA_EXCEEDED"; emitRecognitionTrace(it) }
                 return Result.failure(AiException(msg, AiError.QuotaExceeded(msg)))
             }
+            val attemptStartMs = System.currentTimeMillis()
             when (val attempt = recognizeWithOneProvider(
                 config = config,
                 key = key,
@@ -559,10 +570,37 @@ class QingJiRepository(
                     // 取消发生在响应返回后、记账前：按取消处理，不计额度/不报成功
                     currentCoroutineContext().ensureActive()
                     modelGateway.reportSuccess(endpoint, requirements)
-                    return Result.success(attempt.value)
+                    val finalModel = endpoint.modelFor(requirements)
+                    trace?.let {
+                        it.recordAttempt(
+                            finalModel, "OK",
+                            System.currentTimeMillis() - attemptStartMs
+                        )
+                        it.finalModel = finalModel
+                        it.fallbackUsed = candidateIndex > 0
+                        it.parseStatus = "ok"
+                    }
+                    val notice = modelNotFoundNotice
+                    val value = if (notice == null) attempt.value else attempt.value.copy(
+                        advice = listOf(attempt.value.advice.trim(), notice)
+                            .filter { it.isNotBlank() }.joinToString("\n")
+                    )
+                    return Result.success(value)
                 }
                 is RecognitionAttempt.Failure -> {
                     val error = attempt.error
+                    trace?.recordAttempt(
+                        endpoint.modelFor(requirements), error.code,
+                        System.currentTimeMillis() - attemptStartMs
+                    )
+                    if (error is AiError.ModelNotFound && candidateIndex == 0 &&
+                        candidates.size > 1
+                    ) {
+                        modelNotFoundNotice =
+                            sNow("⚠ 首选模型可能填错了，已改用备用模型") +
+                                " ${candidates[1].modelFor(requirements)}" +
+                                sNow("识别，请去设置核对首选模型名")
+                    }
                     // 参数兼容 400/422 等不推进冷却（降级成功本就走
                     // reportSuccess）；只认网络/超时/限流/5xx/鉴权。
                     if (error.countsTowardGatewayCooldown) {
@@ -578,15 +616,24 @@ class QingJiRepository(
                             val priorState = endpoint.capabilities.stateOf(requirement)
                             modelGateway.reportUnsupported(endpoint, requirement)
                             if (priorState == CapabilityState.UNKNOWN) continue
+                            trace?.let { it.parseStatus = error.code; emitRecognitionTrace(it) }
                             return Result.failure(error.toLegacy())
                         }
                     }
                     // V3：按稳定 AiError 类型判断是否换候选，不再匹配异常消息关键字
-                    if (!isSwitchableFailure(error)) return Result.failure(error.toLegacy())
+                    if (!isSwitchableFailure(error)) {
+                        trace?.let { it.parseStatus = error.code; emitRecognitionTrace(it) }
+                        return Result.failure(error.toLegacy())
+                    }
                 }
             }
         }
         val failure = lastFailure ?: AiError.Configuration("没有可用模型满足本次识别要求")
+        trace?.let {
+            it.parseStatus = failure.code
+            it.fallbackUsed = it.attempts.size > 1
+            emitRecognitionTrace(it)
+        }
         if (failure is AiError.CapabilityUnsupported &&
             failure.capability == UnsupportedCapability.MULTI_IMAGE_INPUT
         ) {
@@ -605,6 +652,19 @@ class QingJiRepository(
         requirements: Set<com.qingji.app.ai.model.ModelRequirement>,
         request: AiRequest
     ): AiResponse {
+        // v1.5.9：修正链同样记脱敏 Trace（只记长度/模型/错误码）
+        val trace = RecognitionTrace(
+            entry = "refine",
+            inputSize = request.messages.sumOf { m ->
+                m.parts.sumOf { part ->
+                    when (part) {
+                        is AiContentPart.Text -> part.text.length
+                        is AiContentPart.ImageBase64 -> part.base64.length
+                        else -> 0
+                    }
+                }
+            }
+        )
         val configs = getAiConfigs().filter { it.id > 0 }
         if (configs.isEmpty()) throw AiError.Configuration("还没配置 AI 服务，去 设置 → AI 服务配置 填一次")
         val keys = configs.associate { it.id to getApiKeyFor(it.id) }
@@ -621,37 +681,66 @@ class QingJiRepository(
         }
         val configById = ordered.associateBy { it.id }
         var lastError: AiError? = null
-        for (endpoint in candidates) {
+        for ((candidateIndex, endpoint) in candidates.withIndex()) {
             currentCoroutineContext().ensureActive()
             val config = configById[endpoint.configId] ?: continue
             if (todayAiCalls() >= config.dailyLimit) {
                 val msg = "今天的 AI 调用已达上限 ${config.dailyLimit} 次，手动修改仍然可用"
                 throw AiError.QuotaExceeded(msg)
             }
+            val attemptStartMs = System.currentTimeMillis()
             try {
                 val response = generateWithTruncationRetry(
                     request.copy(config = config, key = keys[config.id].orEmpty())
                 )
                 currentCoroutineContext().ensureActive()
                 modelGateway.reportSuccess(endpoint, requirements)
+                trace.recordAttempt(
+                    endpoint.modelFor(requirements), "OK",
+                    System.currentTimeMillis() - attemptStartMs
+                )
+                trace.finalModel = endpoint.modelFor(requirements)
+                trace.fallbackUsed = candidateIndex > 0
+                trace.parseStatus = "ok"
+                emitRecognitionTrace(trace)
                 return response
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // 用户取消：立即终止，不切换候选
                 throw e
             } catch (e: AiError) {
+                trace.recordAttempt(
+                    endpoint.modelFor(requirements), e.code,
+                    System.currentTimeMillis() - attemptStartMs
+                )
                 if (e.countsTowardGatewayCooldown) {
                     modelGateway.reportFailure(endpoint.configId)
                 }
                 lastError = e
                 // V3：结构化类型判断；不切换时原样抛出保留错误类型
-                if (!isSwitchableFailure(e)) throw e
+                if (!isSwitchableFailure(e)) {
+                    trace.parseStatus = e.code
+                    trace.fallbackUsed = candidateIndex > 0
+                    emitRecognitionTrace(trace)
+                    throw e
+                }
             } catch (e: Exception) {
                 // 未预期异常不当作可切换、也不推进冷却，避免带着错误
                 // 语义去试下一个模型或误锁正常模型
                 throw AiError.Unknown(e.message?.take(120).orEmpty())
             }
         }
-        throw lastError ?: AiError.Configuration("没有可用模型满足本次修正要求")
+        val failure = lastError ?: AiError.Configuration("没有可用模型满足本次修正要求")
+        trace.parseStatus = failure.code
+        trace.fallbackUsed = trace.attempts.size > 1
+        emitRecognitionTrace(trace)
+        throw failure
+    }
+
+    /** 脱敏 Trace 落可导出日志，与「识别落卡四段」同 requestId 对照。 */
+    private fun emitRecognitionTrace(trace: RecognitionTrace) {
+        if (trace.markEmitted()) {
+            com.qingji.app.util.AppErrorLog.record("识别Trace", trace.format())
+        }
     }
 
     /**
@@ -675,14 +764,17 @@ class QingJiRepository(
     /**
      * V3：是否允许把这次失败切换到下一个候选模型。
      * 依据稳定 [AiError] 类型，不再解析异常消息关键字：
-     * - 可切换：网络断连 / 超时(含 HTTP 408) / 限流 429 / 5xx 服务不可用 / 流式中断
-     * - 不切换：401/403/404/400 配置与认证、余额不足、JSON 解析失败、图片过大、取消、未知
+     * - 可切换：网络断连 / 超时(含 HTTP 408) / 限流 429 / 5xx 服务不可用 /
+     *   流式中断 / 模型不存在 404（v1.5.9，切备用并明示首选可能填错）
+     * - 不切换：401/403/400 配置与认证（同渠道重试无意义）、余额不足、
+     *   JSON 解析失败、图片过大、取消、未知
      */
     private fun isSwitchableFailure(error: AiError): Boolean = when (error) {
         is AiError.Network,
         is AiError.Timeout,
         is AiError.RateLimited,
         is AiError.ModelUnavailable,
+        is AiError.ModelNotFound,
         is AiError.StreamInterrupted -> true
         is AiError.Configuration,
         is AiError.InvalidApiKey,
@@ -2345,6 +2437,7 @@ class QingJiRepository(
         val userText = if (extraRule.isBlank()) description else
             description + "\n\n【用户确认的口味与做法，优先级最高，必须按此估算】\n" + extraRule
         // V2：重新拆解是纯文字任务，经网关按 TEXT+JSON_OUTPUT 选候选
+        val trace = RecognitionTrace("refine-meal", userText.length)
         val result = recognizeViaGateway(
             date = date,
             requirements = com.qingji.app.ai.model.ModelGateway.FOOD_TEXT,
@@ -2356,12 +2449,13 @@ class QingJiRepository(
             // 与文字识别同口径按输入长度给预算，短描述不再一律 4096 喂长思考。
             maxTokens = AiTokenBudget.textRecognitionMaxTokens(
                 description.trim().length + extraRule.trim().length
-            )
+            ),
+            trace = trace
         )
         if (result.isSuccess) {
             currentCoroutineContext().ensureActive()
             db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
-            return Result.success(correctWithLocalFood(result.getOrThrow()))
+            return Result.success(correctWithLocalFood(result.getOrThrow(), trace = trace))
         }
         return result
     }
@@ -2662,12 +2756,19 @@ class QingJiRepository(
         return if (gate.canSave) corrected else null
     }
 
-    private suspend fun correctWithLocalFood(result: AiRecognitionResult, requestId: String = ""): AiRecognitionResult {
+    private suspend fun correctWithLocalFood(result: AiRecognitionResult, requestId: String = "", trace: RecognitionTrace? = null): AiRecognitionResult {
         // 顺序锁定（勿调换）：① AiRecognitionSanitizer 先做调味料并入
         // 主菜与密度合理性修正 → ② 食物库匹配覆盖 → ③ v1.3.10 宏量
         // 全 0 回填 → ④ NutritionSanity 最终护栏。调换会重复补全或
         // 让库覆盖绕过密度修正。
         val sanitized = com.qingji.app.data.remote.ai.AiRecognitionSanitizer.sanitize(result)
+        trace?.let {
+            val changed = sanitized.items.count { item ->
+                val orig = result.items.firstOrNull { o -> o.name == item.name }
+                orig == null || orig.kcal != item.kcal || orig.grams != item.grams
+            } + (result.items.size - sanitized.items.size).coerceAtLeast(0)
+            it.sanitizerChanges = "changed=$changed/${result.items.size}"
+        }
         val corrections = try {
             SettingsStore.observe(context).first().aiNameCorrections
         } catch (e: Exception) {
@@ -2747,6 +2848,14 @@ class QingJiRepository(
                 renamed.copy(items = guardedEmpty, totalKcal = guardedEmpty.sumOf { it.kcal })
             )
             logRecognitionFourStage(result, renamed, emptyList(), audited)
+            trace?.let {
+                it.matchSummary = "catalog=0 label=" +
+                    audited.items.count { i -> i.nutritionSource.equals("label", true) } +
+                    " estimate=" + audited.items.count { i ->
+                        !i.nutritionSource.equals("label", true)
+                    }
+                emitRecognitionTrace(it)
+            }
             return audited
         }
 
@@ -2820,6 +2929,9 @@ class QingJiRepository(
         // 对这些条目按「精确名（含别名）」回查一次库，命中就用库宏量按克数折算；
         // 查不到 / 库里本身是真实 0（白酒、无糖茶）就保持原样，不编数。
         val backfilled = items.mapIndexed { index, item ->
+            // v1.5.9 边界核查：包装标签照抄值不被食物库覆盖，宏量
+            // 回填同样跳过 label（缺失保持未知，不借库值冒充标签值）。
+            if (item.nutritionSource.equals("label", true)) return@mapIndexed item
             if (!(item.kcal > 0 && item.proteinG <= 0 && item.carbG <= 0 && item.fatG <= 0)) {
                 return@mapIndexed item
             }
@@ -2866,6 +2978,18 @@ class QingJiRepository(
             renamed.copy(items = guarded, totalKcal = guarded.sumOf { it.kcal })
         )
         logRecognitionFourStage(result, renamed, hitDescs, audited)
+        trace?.let {
+            it.matchSummary = "catalog=" +
+                audited.items.count { i -> i.nutritionSource == "catalog" } +
+                " label=" + audited.items.count { i ->
+                    i.nutritionSource.equals("label", true)
+                } +
+                " estimate=" + audited.items.count { i ->
+                    i.nutritionSource != "catalog" &&
+                        !i.nutritionSource.equals("label", true)
+                }
+            emitRecognitionTrace(it)
+        }
         return audited
     }
 
@@ -2958,6 +3082,7 @@ class QingJiRepository(
 
         val rule = AiPrompts.SYSTEM_PROMPT + "\n\n用户偏好（仅调整体验与记录习惯，不得覆盖上面的硬规则、数据真实性与输出契约）：\n" + buildRecognitionRules()
         // V2：经 ModelGateway 按 TEXT+JSON_OUTPUT 选候选，不再固定用单一 Provider 配置
+        val trace = RecognitionTrace("text", input.length, requestId)
         val result = recognizeViaGateway(
             date = date,
             requirements = com.qingji.app.ai.model.ModelGateway.FOOD_TEXT,
@@ -2968,13 +3093,14 @@ class QingJiRepository(
             requestId = requestId,
             // 按输入长度给预算：短句封顶 2048，避免思考模型把 4096 全耗在
             // 长思考上；长菜单 4096，截断仍有翻倍重试兜底。
-            maxTokens = AiTokenBudget.textRecognitionMaxTokens(input.trim().length)
+            maxTokens = AiTokenBudget.textRecognitionMaxTokens(input.trim().length),
+            trace = trace
         )
         if (result.isSuccess) {
             // 取消发生在成功返回后、记账前：按取消处理，不计额度
             currentCoroutineContext().ensureActive()
             db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
-            return Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
+            return Result.success(correctWithLocalFood(result.getOrThrow(), requestId, trace))
         }
         return result
     }
@@ -3072,6 +3198,9 @@ class QingJiRepository(
             } else {
                 com.qingji.app.ai.model.ModelGateway.FOOD_VISION
             }
+            val trace = RecognitionTrace(
+                "image", base64Images.sumOf { it.length }, requestId
+            )
             val result = recognizeViaGateway(
                 date = date,
                 requirements = requirements,
@@ -3096,12 +3225,13 @@ class QingJiRepository(
                 forceJsonObject = true,
                 requestId = requestId,
                 maxTokens = AiTokenBudget.DEFAULT_MAX_TOKENS,
-                deepRecognition = deepRecognition
+                deepRecognition = deepRecognition,
+                trace = trace
             )
             if (result.isSuccess) {
                 currentCoroutineContext().ensureActive()
                 db.usageStatDao().increment(com.qingji.app.domain.AiDailyLimit.callDate(), com.qingji.app.domain.AiDailyLimit.LOGICAL_TYPE)
-                Result.success(correctWithLocalFood(result.getOrThrow(), requestId))
+                Result.success(correctWithLocalFood(result.getOrThrow(), requestId, trace))
             } else {
                 result
             }
