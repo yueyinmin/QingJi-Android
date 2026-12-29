@@ -502,7 +502,12 @@ private fun erodeBinary(
  * 清零。非圆菜（烤虾串/生菜叶/杯饮）门控不过、原样返回，
  * 绝不硬切圆。无改动时返回入参本身，调用方据此记日志。
  */
-fun geometricRoundCrop(alpha: IntArray, width: Int, height: Int): IntArray {
+fun geometricRoundCrop(
+    alpha: IntArray,
+    width: Int,
+    height: Int,
+    offlineStrict: Boolean = false
+): IntArray {
     val total = width * height
     if (width <= 0 || height <= 0 || alpha.size < total) return alpha
     val foreground = BooleanArray(total) { alpha[it] > 128 }
@@ -534,6 +539,11 @@ fun geometricRoundCrop(alpha: IntArray, width: Int, height: Int): IntArray {
     val rx = (2.0 * kotlin.math.sqrt(varX) + radius) * 1.01
     val ry = (2.0 * kotlin.math.sqrt(varY) + radius) * 1.01
     if (max(rx, ry) / min(rx, ry) !in 1.0..1.35) return alpha
+    // 离线 U2/洪泛路收紧（2026-12-29 砂锅虾粥真机）：深色砂锅
+    // 被判背景时只剩粥面竖椭圆，几何硬裁会把它收成蛋形。
+    // 俯拍圆碗/蒸笼应横宽或近圆；明显竖长椭圆不硬裁，交给
+    // 离线质量门控决定降级拍立得。ML 路不传此开关，口径不变。
+    if (offlineStrict && ry > rx * 1.08) return alpha
     fun q(x: Int, y: Int): Double {
         val dx = x - cx
         val dy = y - cy

@@ -237,7 +237,9 @@ object StickerKindCodec {
     // v5（2026-12-28）：滞后双阈值 + 门控椭圆并集补全，白碗右侧缺口收口。
     // v6（2026-12-28）：椭圆填充只认餐具色 + 桌布渗入回收，木桌不进贴纸。
     // v9（2026-12-28）：无 GMS 蒸饺光晕回收（锚点色闸+外侧色板+拟合失败兜底）。
-    const val CURRENT_ALGO_VER = 9
+    // v10（2026-12-29）：离线竖蛋形误抠门控，深色砂锅只剩粥面时降级完整图；
+    // 旧 U2/离线贴纸开详情重抠一次，ML 旧贴纸仍不自动重抠。
+    const val CURRENT_ALGO_VER = 10
 
     fun encode(kindName: String, shared: Boolean, split: Boolean): String = when {
         shared -> "${kindName}_SHARED"

@@ -389,7 +389,8 @@ object FoodStickerGenerator {
                     val results = LinkedHashMap<Long, Result>()
                     dishes.forEachIndexed { index, dish ->
                         val sticker = buildMaskedSticker(
-                            foreground.base, foreground.alpha, labeling, assignment[index]
+                            foreground.base, foreground.alpha, labeling, assignment[index],
+                            foreground.kind
                         )
                         results[dish.key] = if (sticker != null) {
                             Result(
@@ -559,10 +560,13 @@ object FoodStickerGenerator {
      * ML 路也走这里：它不是颜色回收，不会咬碎 ML 原生边缘。
      */
     internal fun finalizeCutoutAlpha(
-        alpha: IntArray, width: Int, height: Int
+        alpha: IntArray,
+        width: Int,
+        height: Int,
+        offlineStrict: Boolean = false
     ): IntArray {
         val pruned = pruneSmallComponents(alpha, width, height)
-        val cropped = geometricRoundCrop(pruned, width, height)
+        val cropped = geometricRoundCrop(pruned, width, height, offlineStrict)
         if (cropped !== pruned) {
             AppErrorLog.record(
                 "饮食贴纸",
@@ -666,7 +670,7 @@ object FoodStickerGenerator {
             val masked = IntArray(cropW * cropH) {
                 if (labeling.label[it] in ids) cropAlpha[it] else 0
             }
-            val finalAlpha = finalizeCutoutAlpha(masked, cropW, cropH)
+            val finalAlpha = finalizeCutoutAlpha(masked, cropW, cropH, offlineStrict = kind != Kind.ML_KIT)
             val fgCount = finalAlpha.count { it > 128 }
             if (fgCount < cropW * cropH * 0.06f) continue
             val touch = foregroundEdgeTouch(finalAlpha, cropW, cropH)
@@ -773,7 +777,8 @@ object FoodStickerGenerator {
         base: Bitmap,
         alpha: IntArray,
         labeling: ComponentLabeling,
-        componentIds: Set<Int>
+        componentIds: Set<Int>,
+        kind: Kind
     ): Bitmap? {
         val width = base.width
         val height = base.height
@@ -782,7 +787,7 @@ object FoodStickerGenerator {
         val maskedAlpha = IntArray(width * height) {
             if (labeling.label[it] in componentIds) alpha[it] else 0
         }
-        val finalAlpha = finalizeCutoutAlpha(maskedAlpha, width, height)
+        val finalAlpha = finalizeCutoutAlpha(maskedAlpha, width, height, offlineStrict = kind != Kind.ML_KIT)
         val outPixels = IntArray(width * height)
         for (i in pixels.indices) {
             outPixels[i] =
@@ -1063,13 +1068,61 @@ object FoodStickerGenerator {
         alpha: IntArray,
         width: Int,
         height: Int
-    ): String? = cutoutQualityRejectReason(
-        alpha, width, height,
-        minFgRatio = 0.10f,
-        minLargestShare = 0.60f,
-        minExtent = 0.30f,
-        minCenterRatio = 0.20f
-    )
+    ): String? = offlineEggRejectReason(alpha, width, height)
+        ?: cutoutQualityRejectReason(
+            alpha, width, height,
+            minFgRatio = 0.10f,
+            minLargestShare = 0.60f,
+            minExtent = 0.30f,
+            minCenterRatio = 0.20f
+        )
+
+    /**
+     * 离线竖蛋形误抠门控（2026-12-29 砂锅虾粥真机，关 ML Kit）：
+     * 深色砂锅占满画面时 U2 只认浅色粥面，mask 成为大面积
+     * 竖椭圆，勺子侵入再留 notch，白描边贴着椭圆走成蛋形。
+     * 这种 mask 不是完整主体，宁降级拍立得完整图保留砂锅，
+     * 不要怪贴纸。只挂 U2/洪泛离线，ML 路不走这里。
+     * 蒸饺蒸笼等横宽主体包围盒高宽比低，不受影响。
+     */
+    internal fun offlineEggRejectReason(
+        alpha: IntArray,
+        width: Int,
+        height: Int
+    ): String? {
+        val total = width * height
+        if (width <= 0 || height <= 0 || alpha.size < total) return null
+        var fg = 0
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+        for (i in 0 until total) {
+            if (alpha[i] <= 128) continue
+            fg++
+            val x = i % width
+            val y = i / width
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            if (y > maxY) maxY = y
+        }
+        if (fg == 0 || maxX < 0) return null
+        val fgRatio = fg.toFloat() / total
+        val boxW = maxX - minX + 1
+        val boxH = maxY - minY + 1
+        val extent = fg.toFloat() / (boxW.toFloat() * boxH)
+        val verticalEgg = fgRatio >= 0.42f &&
+            boxH >= boxW * 1.12f &&
+            boxW >= width * 0.72f &&
+            boxH >= height * 0.68f &&
+            extent >= 0.68f
+        return if (verticalEgg) {
+            "前景呈大面积竖椭圆（占比 ${percent(fgRatio)}），疑似深色容器被判背景只剩食物表面"
+        } else {
+            null
+        }
+    }
 
     /**
      * 清掉 U2Netp 掩码里的分离碎片（桌面杂物、文字、阴影被判前景的
@@ -2825,7 +2878,7 @@ object FoodStickerGenerator {
             completeRoundBowlRim(
                 recoverLightRim(cleanedAlpha, sourcePixels, width, height),
                 sourcePixels, width, height
-            ), width, height
+            ), width, height, offlineStrict = true
         )
         u2QualityRejectReason(alpha, width, height)?.let { reason ->
             AppErrorLog.record(
@@ -2884,8 +2937,15 @@ object FoodStickerGenerator {
                         repairCutoutAlpha(mask.alpha, width, height),
                         pixels, width, height
                     ), pixels, width, height
-                ), width, height
+                ), width, height, offlineStrict = true
             )
+            offlineEggRejectReason(repairedAlpha, width, height)?.let { reason ->
+                AppErrorLog.record(
+                    "饮食贴纸", "离线抠图前景未过质量门控：$reason，降级整图", null
+                )
+                if (scaled !== source) scaled.recycle()
+                return null
+            }
             val outPixels = IntArray(width * height)
             for (i in pixels.indices) {
                 outPixels[i] = (repairedAlpha[i] shl 24) or (pixels[i] and 0x00FFFFFF)

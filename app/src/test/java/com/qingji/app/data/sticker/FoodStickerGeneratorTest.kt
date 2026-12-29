@@ -748,4 +748,61 @@ class FoodStickerGeneratorTest {
         assertEquals(255, trimmed[100 * w + 100])
         assertEquals(255, trimmed[100 * w + 148]) // 白盘沿保留
     }
+
+    @Test
+    fun `离线深色砂锅竖椭圆粥面判质量不过降级完整图`() {
+        // 砂锅虾粥真机形态：深色锅体被判背景，只剩占满画面的
+        // 竖椭圆粥面，右侧勺子侵入留 notch。离线门控必须拒绝，
+        // 降级拍立得保留砂锅，不能落蛋形贴纸。
+        val w = 300
+        val h = 400
+        val alpha = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = (x - 150) / 118.0
+            val dy = (y - 200) / 150.0
+            if (dx * dx + dy * dy <= 1.0) alpha[y * w + x] = 255
+            // 右侧勺子侵入缺口
+            val sx = (x - 282) / 34.0
+            val sy = (y - 215) / 58.0
+            if (sx * sx + sy * sy <= 1.0) alpha[y * w + x] = 0
+        }
+        assertNotNull(FoodStickerGenerator.offlineEggRejectReason(alpha, w, h))
+        assertNotNull(FoodStickerGenerator.u2QualityRejectReason(alpha, w, h))
+        // 离线严格几何裁不把竖椭圆再收成蛋形；原样交给质量门控
+        val cropped = com.qingji.app.data.sticker.geometricRoundCrop(
+            alpha, w, h, offlineStrict = true
+        )
+        assertEquals(alpha.count { it > 128 }, cropped.count { it > 128 })
+    }
+
+    @Test
+    fun `横宽蒸笼与真圆碗不受离线竖蛋门控影响`() {
+        // 蒸饺干净样板形态：横宽椭圆蒸笼/白盘，包围盒高宽比低
+        val w = 320
+        val h = 240
+        val steamer = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val dx = (x - 160) / 128.0
+            val dy = (y - 120) / 82.0
+            if (dx * dx + dy * dy <= 1.0) steamer[y * w + x] = 255
+        }
+        assertNull(FoodStickerGenerator.offlineEggRejectReason(steamer, w, h))
+        assertNull(FoodStickerGenerator.u2QualityRejectReason(steamer, w, h))
+
+        // 真圆碗加勺柄碎渣：离线严格模式仍可几何硬裁
+        val s = 200
+        val bowl = IntArray(s * s)
+        for (y in 0 until s) for (x in 0 until s) {
+            val dx = x - 100
+            val dy = y - 100
+            if (dx * dx + dy * dy <= 60 * 60) bowl[y * s + x] = 255
+            if (x in 98..102 && y in 10..45) bowl[y * s + x] = 255
+        }
+        val cropped = com.qingji.app.data.sticker.geometricRoundCrop(
+            bowl, s, s, offlineStrict = true
+        )
+        assertEquals(0, cropped[15 * s + 100])
+        assertEquals(255, cropped[100 * s + 155])
+        assertNull(FoodStickerGenerator.offlineEggRejectReason(bowl, s, s))
+    }
 }
