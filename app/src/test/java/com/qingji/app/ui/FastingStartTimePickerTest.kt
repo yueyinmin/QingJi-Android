@@ -41,4 +41,18 @@ class FastingStartTimePickerTest {
         assertTrue(src.contains("endMinute - 30"))
         assertTrue(src.contains("endMinute + 30"))
     }
+
+    @Test
+    fun mainScreenUsesMoreMenuAndSeparateHistory() {
+        val src = listOf(
+            java.io.File("app/src/main/java/com/qingji/app/ui/screen/FastingScreen.kt"),
+            java.io.File("src/main/java/com/qingji/app/ui/screen/FastingScreen.kt")
+        ).first { it.exists() }.readText()
+        assertTrue(src.contains("AppDropdownMenu"))
+        assertTrue(src.contains("showHistory"))
+        assertTrue(src.contains("showNotes"))
+        // 历史长列表只在独立页出现一次，主屏不再直接挂 HistoryCard/NotesCard
+        assertEquals(1, src.split("HistoryCard(").size - 1)
+        assertTrue(src.contains("NotesCard(expandedInitially = true)"))
+    }
 }

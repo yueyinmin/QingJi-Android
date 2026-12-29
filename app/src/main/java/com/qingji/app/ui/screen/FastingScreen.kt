@@ -3,6 +3,16 @@ package com.qingji.app.ui.screen
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +70,9 @@ fun FastingScreen(
         )
     }
     var showSettings by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    var showNotes by remember { mutableStateOf(false) }
     // 单条断食可逆编辑（v1.5.9）：历史行点开改/删，删完撤销条 8 秒。
     var editingFasting by remember {
         mutableStateOf<com.qingji.app.data.local.entity.FastingLog?>(null)
@@ -102,11 +115,57 @@ fun FastingScreen(
             .fillMaxSize()
             .background(ScreenBackground)
     ) {
+        if (showHistory) {
+            PageTopBar(title = s("历史记录"), onBack = { showHistory = false })
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .qingJiVerticalScrollWithEdgeFade()
+                    .padding(horizontal = Dimens.ScreenPadding)
+            ) {
+                Spacer(Modifier.height(Dimens.Gap))
+                HistoryCard(historyLogs, onEdit = { editingFasting = it }, limit = Int.MAX_VALUE)
+                undoFasting?.let { deleted ->
+                    Spacer(Modifier.height(Dimens.Gap))
+                    com.qingji.app.ui.components.UndoDeleteBar(
+                        message = s("已删除断食记录") + " " + deleted.date.toString(),
+                        onUndo = { vm.undoDeleteFasting() }
+                    )
+                }
+                Spacer(Modifier.height(Dimens.FabSpace))
+            }
+        } else {
         PageTopBar(
             title = s("轻断食"),
             onBack = onBack,
-            actionText = s("设置"),
-            onAction = { showSettings = true }
+            actionContent = {
+                Box {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = s("更多"),
+                        tint = com.qingji.app.ui.theme.TextPrimary,
+                        modifier = Modifier.size(40.dp).clip(CircleShape)
+                            .clickable { menuOpen = true }.padding(8.dp)
+                    )
+                    com.qingji.app.ui.components.AppDropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false }
+                    ) {
+                        com.qingji.app.ui.components.AppDropdownMenuItem(
+                            text = { Text(s("轻断食设置")) },
+                            onClick = { menuOpen = false; showSettings = true }
+                        )
+                        com.qingji.app.ui.components.AppDropdownMenuItem(
+                            text = { Text(s("历史记录")) },
+                            onClick = { menuOpen = false; showHistory = true }
+                        )
+                        com.qingji.app.ui.components.AppDropdownMenuItem(
+                            text = { Text(s("断食期间注意事项")) },
+                            onClick = { menuOpen = false; showNotes = true }
+                        )
+                    }
+                }
+            }
         )
 
         Column(
@@ -168,18 +227,21 @@ fun FastingScreen(
             FastingCalendarCard(logs = yearLogs, today = AppClock.today())
             Spacer(Modifier.height(Dimens.Gap))
 
-            HistoryCard(historyLogs, onEdit = { editingFasting = it })
-            undoFasting?.let { deleted ->
-                Spacer(Modifier.height(Dimens.Gap))
-                com.qingji.app.ui.components.UndoDeleteBar(
-                    message = s("已删除断食记录") + " " + deleted.date.toString(),
-                    onUndo = { vm.undoDeleteFasting() }
-                )
-            }
-            Spacer(Modifier.height(Dimens.Gap))
-            NotesCard()
-
             Spacer(Modifier.height(Dimens.FabSpace))
+        }
+        }
+    }
+
+    if (showNotes) {
+        com.qingji.app.ui.components.AppDialog(
+            title = s("断食期间注意事项"),
+            confirmText = s("确定"),
+            onConfirm = { showNotes = false },
+            onDismiss = { showNotes = false }
+        ) {
+            Column(modifier = Modifier.qingJiVerticalScrollWithEdgeFade()) {
+                NotesCard(expandedInitially = true)
+            }
         }
     }
 

@@ -327,7 +327,7 @@ internal fun FastingPlanCard(
 
 
 @Composable
-internal fun NotesCard() {
+internal fun NotesCard(expandedInitially: Boolean = false) {
     val notes = listOf(
         s("充分补水") to s("优先喝白水；无糖茶、黑咖啡也可以，别喝含糖饮料。"),
         s("关注电解质") to s("头晕乏力可少量补点海盐或电解质；仍不适就结束断食。"),
@@ -339,7 +339,7 @@ internal fun NotesCard() {
 
     // 注意事项默认折叠在页尾（2026-12-19 顺序调整）：标题行点开才看全文，
     // 不再一进页面就占一大张卡把重点顶走。
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(expandedInitially) }
     SectionCard {
         Row(
             verticalAlignment = Alignment.CenterVertically,

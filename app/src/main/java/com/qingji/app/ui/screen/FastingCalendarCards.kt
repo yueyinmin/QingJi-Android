@@ -218,7 +218,8 @@ internal fun FastingCalendarCard(
 @Composable
 internal fun HistoryCard(
     logs: List<com.qingji.app.data.local.entity.FastingLog>,
-    onEdit: (com.qingji.app.data.local.entity.FastingLog) -> Unit = {}
+    onEdit: (com.qingji.app.data.local.entity.FastingLog) -> Unit = {},
+    limit: Int = 10
 ) {
     SectionCard {
         Text(text = s("历史记录"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
@@ -227,7 +228,7 @@ internal fun HistoryCard(
             Text(text = s("还没有记录，保存一次方案就会开始记。"), fontSize = 13.sp, color = TextSecondary)
         } else {
             val today = AppClock.today()
-            logs.sortedByDescending { it.date }.take(10).forEach { log ->
+            logs.sortedByDescending { it.date }.take(limit).forEach { log ->
                 val isToday = log.date == today
                 Row(
                     modifier = Modifier
