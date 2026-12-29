@@ -72,10 +72,10 @@ internal fun aiBaseUrlChangeWarnings(
         val oldUrl = currentById[cfg.id]?.baseUrl?.let { norm(it) }?.takeIf { it.isNotEmpty() }
         val name = cfg.displayName.ifBlank { cfg.provider }
         if (oldUrl != null) {
-            sNow("⚠️ AI 服务地址将变更（") + name + sNow("）：") + oldUrl + " → " + newUrl +
+            sNow("AI 服务地址将变更（") + name + sNow("）：") + oldUrl + " → " + newUrl +
                 sNow("。覆盖导入后填入的 API Key 和健康数据会发送到新地址，请确认这是你信任的服务商；不认识就不要导入、不要填 Key。")
         } else {
-            sNow("⚠️ 这份备份将把 AI 服务地址设为（") + name + sNow("）：") + newUrl +
+            sNow("这份备份将把 AI 服务地址设为（") + name + sNow("）：") + newUrl +
                 sNow("。填入的 API Key 和健康数据会发送到该地址，请确认这是你信任的服务商；不认识就不要填 Key。")
         }
     }
