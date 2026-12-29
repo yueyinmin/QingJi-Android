@@ -71,23 +71,48 @@ def main() -> int:
             ).fetchone()
             assert row is not None, f"food_id {fid} 不存在"
             assert row["name"] == name, (fid, row["name"], name)
-            if abs(row["energy_kcal"] - kcal) < 0.01 and abs(row["fat"] - fat) < 0.01:
-                print(f"跳过（已校）{name}")
-                continue
-            assert abs(row["energy_kcal"] - old_kcal) < 1.0, (
-                f"{name} 原值 {row['energy_kcal']} 与审计 {old_kcal} 对不上，不写库"
-            )
-            note = NOTE.format(old=round(old_kcal), basis=basis)
-            source_note = row["source_note"] or ""
-            if "清炒校库" not in source_note:
-                source_note = f"{source_note} | {note}" if source_note else note
-            db.execute(
-                "UPDATE food_catalog SET energy_kcal=?, protein=?, fat=?, carbs=?, "
-                "source_note=? WHERE food_id=?",
-                (kcal, protein, fat, carbs, source_note, fid),
-            )
-            changed += 1
-            print(f"校正 {name}: {old_kcal} -> {kcal} 千卡/100g（{basis}）")
+            already = abs(row["energy_kcal"] - kcal) < 0.01 and abs(row["fat"] - fat) < 0.01
+            if not already:
+                assert abs(row["energy_kcal"] - old_kcal) < 1.0, (
+                    f"{name} 原值 {row['energy_kcal']} 与审计 {old_kcal} 对不上，不写库"
+                )
+                note = NOTE.format(old=round(old_kcal), basis=basis)
+                source_note = row["source_note"] or ""
+                if "清炒校库" not in source_note:
+                    source_note = f"{source_note} | {note}" if source_note else note
+                db.execute(
+                    "UPDATE food_catalog SET energy_kcal=?, protein=?, fat=?, carbs=?, "
+                    "source_note=? WHERE food_id=?",
+                    (kcal, protein, fat, carbs, source_note, fid),
+                )
+                changed += 1
+                print(f"校正 {name}: {old_kcal} -> {kcal} 千卡/100g（{basis}）")
+            # 同步 Omni 细账 food_nutrition：主表与细账 per_100g 逐条一致是
+            # FoodCatalogReviewMarksTest 的不变量，食物详情也读细账；
+            # 只改主表会让详情仍显示虚高原值。整份量按 reference_weight_g 折算，
+            # 原虚高值保留在主表 source_note 留痕。
+            ent = db.execute(
+                "SELECT food_id FROM food_entity WHERE name_cn=?", (name,)
+            ).fetchone()
+            if ent is not None:
+                nut = db.execute(
+                    "SELECT reference_weight_g FROM food_nutrition WHERE food_id=?",
+                    (ent[0],),
+                ).fetchone()
+                if nut is not None:
+                    ref = nut[0]
+                    db.execute(
+                        "UPDATE food_nutrition SET energy_kcal_per_100g=?, "
+                        "protein_per_100g=?, fat_per_100g=?, carbohydrates_per_100g=?, "
+                        "energy_kcal=?, protein_g=?, fat_g=?, carbohydrates_g=?, "
+                        "energy_kj_original=? WHERE food_id=?",
+                        (
+                            kcal, protein, fat, carbs,
+                            kcal * ref / 100.0, protein * ref / 100.0,
+                            fat * ref / 100.0, carbs * ref / 100.0,
+                            kcal * ref / 100.0 * 4.184, ent[0],
+                        ),
+                    )
         db.commit()
         # 校后自检：纯素清炒不得再有 >180 千卡或脂肪 >12g（C 组含肉蛋豆除外）
         bad = db.execute(
