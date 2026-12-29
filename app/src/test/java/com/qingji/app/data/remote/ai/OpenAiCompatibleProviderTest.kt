@@ -32,6 +32,7 @@ class OpenAiCompatibleProviderTest {
 
     @Before
     fun setUp() {
+        AiRateLimitGuard.clearForTest()
         server = MockWebServer()
         server.start()
     }
@@ -997,5 +998,73 @@ class OpenAiCompatibleProviderTest {
         assertTrue(AiError.RateLimited(30).message.orEmpty().contains("限流"))
         assertTrue(AiError.RateLimited(30).message.orEmpty().contains("30"))
         assertTrue(AiError.InvalidApiKey().message.orEmpty().contains("配对"))
+    }
+    @Test
+    fun rateLimitedMessageKeepsStatusCodeAndRetryAfter() {
+        val e = AiError.RateLimited(
+            retryAfterSec = 42, httpStatus = 429, providerCode = "1302"
+        )
+        val msg = e.message.orEmpty()
+        assertTrue(msg.contains("HTTP 429"))
+        assertTrue(msg.contains("1302"))
+        assertTrue(msg.contains("42"))
+        // 额度耗尽明示查额度，不说稍后再试
+        val quota = AiError.InsufficientBalance("HTTP 429，服务商错误码 1113")
+        assertTrue(quota.message.orEmpty().contains("查额度"))
+        assertTrue(quota.message.orEmpty().contains("1113"))
+        assertFalse(quota.retryable)
+    }
+
+    @Test
+    fun quotaExhaustedNotMisreportedAsRateLimit() {
+        val provider = OpenAiCompatibleProvider()
+        assertTrue(provider.isQuotaExhausted("1113", "余额不足"))
+        assertTrue(provider.isQuotaExhausted("", "insufficient_quota"))
+        assertFalse(provider.isQuotaExhausted("1302", "调用太频繁"))
+        assertEquals(
+            "1302",
+            provider.extractProviderCode("{\"error\":{\"code\":\"1302\",\"message\":\"x\"}}")
+        )
+        val streamQuota = provider.classifyStreamError("1113", "余额不足", "glm-5.3-flash")
+        assertTrue(streamQuota is AiError.InsufficientBalance)
+    }
+
+    @Test
+    fun rateLimitGuardBlocksRepeatWithinCooldown() {
+        val now = 1_000_000L
+        assertEquals(0L, AiRateLimitGuard.remainingSec("https://x/v1", "glm-5.3-flash", now))
+        AiRateLimitGuard.mark("https://x/v1/", "GLM-5.3-Flash", 90, now)
+        assertEquals(90L, AiRateLimitGuard.remainingSec("https://x/v1", "glm-5.3-flash", now))
+        assertEquals(
+            30L,
+            AiRateLimitGuard.remainingSec("https://x/v1", "glm-5.3-flash", now + 60_000)
+        )
+        assertEquals(
+            0L,
+            AiRateLimitGuard.remainingSec("https://x/v1", "glm-5.3-flash", now + 91_000)
+        )
+        // 其它模型不受影响（备用候选可走）
+        assertEquals(0L, AiRateLimitGuard.remainingSec("https://x/v1", "other", now))
+        AiRateLimitGuard.clearForTest()
+    }
+
+    @Test
+    fun testConnection429CooldownBlocksSecondClickWithoutHttp() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(429)
+                .setHeader("Retry-After", "120")
+                .setBody("{\"error\":{\"code\":\"1302\",\"message\":\"调用太频繁\"}}")
+        )
+        val provider = OpenAiCompatibleProvider()
+        val first = provider.testConnection(config(), "key")
+        assertFalse(first.success)
+        assertTrue(first.message.contains("HTTP 429"))
+        assertTrue(first.message.contains("1302"))
+        assertTrue(first.message.contains("120"))
+        // 冷却期内连点：不真发第二次请求，提示剩余时间
+        val second = provider.testConnection(config(), "key")
+        assertFalse(second.success)
+        assertTrue(second.message.contains("冷却中"))
+        assertEquals(1, server.requestCount)
     }
 }

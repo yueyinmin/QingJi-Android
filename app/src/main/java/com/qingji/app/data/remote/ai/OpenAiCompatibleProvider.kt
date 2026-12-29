@@ -175,6 +175,14 @@ class OpenAiCompatibleProvider(
         launch(Dispatchers.IO) {
         try {
             validate(request.config, request.key, model)
+            // 限流冷却防连点：冷却期内不重复发送，直接报剩余时间
+            val cooling = AiRateLimitGuard.remainingSec(request.config.baseUrl, model)
+            if (cooling > 0) {
+                throw AiError.RateLimited(
+                    retryAfterSec = cooling,
+                    detail = "限流冷却中，未重复发送请求"
+                )
+            }
             // 流式默认不带 usage（OpenAI/智谱/DeepSeek 等都要显式
             // stream_options.include_usage，末尾才给一个 usage 块）；
             // 此前没带，管家对话的 token 永远记不上。个别兼容实现不认
@@ -278,7 +286,8 @@ class OpenAiCompatibleProvider(
                             ),
                             model = model,
                             hasImage = request.messages.hasImagePart(),
-                            imageCount = request.messages.imageCount()
+                            imageCount = request.messages.imageCount(),
+                            baseUrl = request.config.baseUrl
                         )
                     }
                     val source = response.body?.source()
@@ -432,6 +441,9 @@ class OpenAiCompatibleProvider(
         } catch (e: CancellationException) {
             close()
         } catch (e: AiError) {
+            if (e is AiError.RateLimited) {
+                AiRateLimitGuard.mark(request.config.baseUrl, model, e.retryAfterSec)
+            }
             trySend(AiStreamEvent.Failed(e))
             close()
         } catch (e: IOException) {
@@ -719,6 +731,17 @@ class OpenAiCompatibleProvider(
         requestOnHttpAttempt: (suspend () -> Unit)? = null,
         maxHttpAttempts: Int? = null
     ): HttpResult {
+        // 限流冷却防连点（测试按钮/识别入口共用此路）：冷却期内
+        // 不真发请求，报剩余可重试时间，避免连点加深限流。
+        val callModel = runCatching { JSONObject(bodyJson).optString("model") }
+            .getOrDefault("")
+        val cooling = AiRateLimitGuard.remainingSec(config.baseUrl, callModel)
+        if (cooling > 0) {
+            throw AiError.RateLimited(
+                retryAfterSec = cooling,
+                detail = "限流冷却中，未重复发送请求"
+            )
+        }
         var result = post(config, key, bodyJson, requestOnHttpAttempt)
         var sentWithFormat = JSONObject(bodyJson).has("response_format")
 
@@ -749,7 +772,8 @@ class OpenAiCompatibleProvider(
                 result,
                 model = req?.optString("model").orEmpty(),
                 hasImage = bodyJson.contains("image_url"),
-                imageCount = imageCount
+                imageCount = imageCount,
+                baseUrl = config.baseUrl
             )
         }
         return result
@@ -982,6 +1006,28 @@ class OpenAiCompatibleProvider(
             "未开通" in body
     }
 
+    /** 服务商错误码提取（error.code / code），只留安全字符进提示/日志。 */
+    internal fun extractProviderCode(body: String): String {
+        val raw = runCatching {
+            val root = JSONObject(body)
+            root.optJSONObject("error")?.opt("code")?.toString()
+                ?: root.opt("code")?.toString().orEmpty()
+        }.getOrDefault("")
+        return raw.filter { it.isLetterOrDigit() || it in "_.-" }.take(32)
+    }
+
+    /**
+     * 额度/余额耗尽判定：与限流分开，稍后再试不会好，必须明示
+     * 去服务商查额度。智谱 1113 余额不足、OpenAI insufficient_quota。
+     */
+    internal fun isQuotaExhausted(code: String, body: String): Boolean {
+        val lower = body.lowercase()
+        return code == "1113" || "insufficient_quota" in lower ||
+            "insufficient balance" in lower || "quota exceeded" in lower ||
+            "余额不足" in body || "额度不足" in body || "额度已用完" in body ||
+            "账户欠费" in body || "账号欠费" in body
+    }
+
     /** 限流文案/错误码（智谱 1302、中文「调用太频繁」等），流式非流式共用。 */
     private fun isRateLimitedBody(code: String, body: String): Boolean {
         val lower = body.lowercase()
@@ -1000,8 +1046,16 @@ class OpenAiCompatibleProvider(
      */
     internal fun classifyStreamError(code: String, detail: String, model: String): AiError {
         return when {
+            isQuotaExhausted(code, detail) ->
+                AiError.InsufficientBalance(
+                    "服务商错误码 ${code.ifBlank { extractProviderCode(detail) }}。" +
+                        "服务端：${SecretRedactor.redact(detail, 120)}"
+                )
             isRateLimitedBody(code, detail) ->
-                AiError.RateLimited(null)
+                AiError.RateLimited(
+                    retryAfterSec = null,
+                    providerCode = code.ifBlank { extractProviderCode(detail) }
+                )
             isModelNotExist(detail) || code == "404" ->
                 AiError.ModelNotFound(model, "服务端：${SecretRedactor.redact(detail, 120)}")
             else -> AiError.InvalidResponse(SecretRedactor.redact(detail, 120))
@@ -1012,7 +1066,8 @@ class OpenAiCompatibleProvider(
         result: HttpResult,
         model: String = "",
         hasImage: Boolean = false,
-        imageCount: Int = 0
+        imageCount: Int = 0,
+        baseUrl: String = ""
     ): AiError {
         // 阶段 K：上游正文可能回显 Key / Token，先脱敏再进错误提示
         val detail = SecretRedactor.redact(result.body, 120)
@@ -1028,12 +1083,27 @@ class OpenAiCompatibleProvider(
                     "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
             )
         }
+        val providerCode = extractProviderCode(result.body)
+        // 额度/余额耗尽优先于限流判定：正文常带 limit 字样，
+        // 误报「稍后再试」用户会一直重试，必须明示查额度。
+        if (result.code != 401 && result.code != 403 &&
+            isQuotaExhausted(providerCode, result.body)
+        ) {
+            return AiError.InsufficientBalance(
+                "HTTP ${result.code}，服务商错误码 $providerCode。服务端：$detail"
+            )
+        }
         // 非 429 状态码但正文是限流（智谱 1302 等）：归 RateLimited，
         // 不误报成 Key 无效/参数错误，网关按限流口径冷却不深挖同 Key。
         if (result.code != 401 && result.code != 403 &&
             isRateLimitedBody(result.code.toString(), result.body)
         ) {
-            return AiError.RateLimited(result.retryAfterSec)
+            AiRateLimitGuard.mark(baseUrl, model, result.retryAfterSec)
+            return AiError.RateLimited(
+                retryAfterSec = result.retryAfterSec,
+                httpStatus = result.code,
+                providerCode = providerCode
+            )
         }
         // V4：图片请求的 400 先做结构化分类，避免把所有 400 当成多图能力不足，
         // 也避免模型不支持多图时直接终止而不尝试备用候选。
@@ -1062,7 +1132,9 @@ class OpenAiCompatibleProvider(
             403 -> AiError.InvalidApiKey(
                 "该 Key 没有模型 $model 的使用权限$modelHint，请核对 Key 所属服务商与模型是否配对、模型是否已开通。服务端：$detail"
             )
-            402 -> AiError.InsufficientBalance()
+            402 -> AiError.InsufficientBalance(
+                "HTTP 402，服务商错误码 $providerCode。服务端：$detail"
+            )
             // v1.5.9：404 是首选模型可能填错，归 ModelNotFound 让网关
             // 切备用并明示，不再归 Configuration 整单失败。
             404 -> AiError.ModelNotFound(
@@ -1071,7 +1143,14 @@ class OpenAiCompatibleProvider(
             )
             408 -> AiError.Timeout()
             413 -> AiError.ImageTooLarge(detail)
-            429 -> AiError.RateLimited(result.retryAfterSec)
+            429 -> {
+                AiRateLimitGuard.mark(baseUrl, model, result.retryAfterSec)
+                AiError.RateLimited(
+                    retryAfterSec = result.retryAfterSec,
+                    httpStatus = 429,
+                    providerCode = providerCode
+                )
+            }
             in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
             400 -> AiError.Configuration(
                 if (hasImage) {

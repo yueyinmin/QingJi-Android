@@ -63,12 +63,25 @@ sealed class AiError(
         retryable = false
     )
 
-    class RateLimited(val retryAfterSec: Long? = null) : AiError(
+    class RateLimited(
+        val retryAfterSec: Long? = null,
+        val httpStatus: Int? = null,
+        val providerCode: String = "",
+        detail: String = ""
+    ) : AiError(
         code = "RATE_LIMITED",
-        message = if (retryAfterSec != null && retryAfterSec > 0) {
-            "调用太频繁（服务商限流，不是 Key 或模型问题），约 ${retryAfterSec} 秒后再试"
-        } else {
-            "调用太频繁（服务商限流，不是 Key 或模型问题），请稍后再试"
+        message = buildString {
+            append("调用太频繁（服务商限流，不是 Key 或模型问题）")
+            if (httpStatus != null) append("，HTTP ").append(httpStatus)
+            if (providerCode.isNotBlank()) {
+                append("，服务商错误码 ").append(SecretRedactor.redact(providerCode, 40))
+            }
+            if (retryAfterSec != null && retryAfterSec > 0) {
+                append("，约 ").append(retryAfterSec).append(" 秒后再试")
+            } else {
+                append("，请稍后再试")
+            }
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
         },
         retryable = true
     )
@@ -80,9 +93,13 @@ sealed class AiError(
         retryable = false
     )
 
-    class InsufficientBalance : AiError(
+    class InsufficientBalance(detail: String = "") : AiError(
         code = "INSUFFICIENT_BALANCE",
-        message = "AI 服务余额不足",
+        message = buildString {
+            append("AI 服务额度/余额不足，不是限流，稍后再试也不会好：")
+            append("请去服务商控制台查额度与余额、充值或换一个服务")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
+        },
         retryable = false
     )
 
@@ -243,4 +260,43 @@ internal fun parseRetryAfterSec(header: String?, nowMs: Long = System.currentTim
         ).toInstant().toEpochMilli()
     }.getOrNull() ?: return null
     return ((instant - nowMs + 999) / 1000).coerceIn(0L, 3600L)
+}
+
+/**
+ * 限流冷却防连点（进程内）：某 (baseUrl, model) 撞 429 后，在
+ * Retry-After（没有则默认 60 秒）内测试按钮/识别入口不再重复
+ * 发送请求，直接报剩余可重试时间。真机证据：图片测试、识别、
+ * 文本测试几分钟内连续撞限流，每次都真发请求只会加深限流。
+ * 只挡同一端点同一模型，备用候选不受影响；进程重启清零。
+ */
+object AiRateLimitGuard {
+
+    const val DEFAULT_COOLDOWN_SEC = 60L
+    private val untilMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun key(baseUrl: String, model: String): String =
+        baseUrl.trim().trimEnd('/').lowercase() + "|" + model.trim().lowercase()
+
+    fun remainingSec(
+        baseUrl: String,
+        model: String,
+        nowMs: Long = System.currentTimeMillis()
+    ): Long {
+        val until = untilMs[key(baseUrl, model)] ?: return 0L
+        val remainMs = until - nowMs
+        return if (remainMs <= 0) 0L else (remainMs + 999) / 1000
+    }
+
+    fun mark(
+        baseUrl: String,
+        model: String,
+        retryAfterSec: Long?,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        if (baseUrl.isBlank() || model.isBlank()) return
+        val sec = (retryAfterSec ?: DEFAULT_COOLDOWN_SEC).coerceIn(1L, 3600L)
+        untilMs[key(baseUrl, model)] = nowMs + sec * 1000
+    }
+
+    fun clearForTest() = untilMs.clear()
 }
