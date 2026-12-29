@@ -137,8 +137,12 @@ abstract class FoodCatalogDatabase : RoomDatabase() {
          *   （中英文同步）、删 18 处撞正名别名。整份口径疑似 18 组待校每 100g
          *   未动。脚本 tools/food_import/dedup_food_catalog_2026_12_26.py；
          *   收藏按名字迁移见 domain/FoodCatalogDedup。
+         * 1.2 -> 1.3（2026-12-29 清炒校库 · 纯数据）：58 条清炒中 26 条纯素
+         *   异常高值（最高清炒白豆角 556 千卡/100g）按同名 CNFCT 锚点或
+         *   生鲜基础值+吸油口径校每 100g，含肉蛋豆 4 条高值保留，总数仍
+         *   1249 条。脚本 tools/food_import/calibrate_qingchao_2026_12_29.py。
          */
-        const val CATALOG_VERSION = "1.2-shanghaiqing"
+        const val CATALOG_VERSION = "1.3-qingchao"
         private const val DB_NAME = "food_catalog.db"
         private const val ASSET_PATH = "database/food_catalog.db"
         private const val PREFS_NAME = "qingji_catalog_meta"
