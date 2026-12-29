@@ -172,7 +172,8 @@ class BackupSecurityP19Test {
         val exported = archive.exportV2().getOrThrow().file
         val preview = archive.inspectFile(exported).getOrThrow()
         assertEquals("白名单外文件不能进备份包", 0, preview.attachmentCount)
-        assertTrue(preview.warnings.any { it.contains("不在本 App 图片目录内") })
+        assertTrue(preview.warnings.any { it.contains("不在轻记图片目录内") })
+        assertTrue("警告不带本机完整路径", preview.warnings.none { it.contains(secret.absolutePath) })
         Unit
     }
 
