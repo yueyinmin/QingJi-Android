@@ -395,6 +395,7 @@ private fun PersonaStatusBadge(
             .shadow(4.dp, CircleShape)
             .clip(CircleShape)
             .background(Color(visual.colorArgb))
+            // 硬编码核查：彩色徽章上白描边/白字形为 on-color，保留
             .border(2.dp, Color.White, CircleShape)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center

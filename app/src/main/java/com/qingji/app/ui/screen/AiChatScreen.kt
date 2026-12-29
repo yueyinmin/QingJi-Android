@@ -545,7 +545,7 @@ fun AiChatScreen(
         voicePhase = VoiceCapsulePhase.Transcribing
         pickScope.launch {
             runCatching {
-                com.qingji.app.data.repository.QingJiRepository(appContext)
+                com.qingji.app.data.repository.QingJiRepository.getInstance(appContext)
                     .transcribeSpeech(wav)
             }.onSuccess { text ->
                 voiceHint = null
@@ -619,7 +619,7 @@ fun AiChatScreen(
         if (aiFallbackPending) {
             aiFallbackPending = false
             // 服务商无转写接口（NONE）不录音白等，直接提示手打
-            val route = com.qingji.app.data.repository.QingJiRepository(appContext)
+            val route = com.qingji.app.data.repository.QingJiRepository.getInstance(appContext)
                 .speechRoute()
             if (AiTranscribeFallbackRules.shouldAutoTranscribe(
                     systemAvailable = false, allServicesFailed = true,

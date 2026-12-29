@@ -65,11 +65,15 @@ fun ProgressPhotoGallery(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // 硬编码核查：照片查看器恒深色遮罩（深浅模式同），白字压遮罩保留
                 .background(Color(0xE6121212))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    // 全屏弹窗 decorFitsSystemWindows=false 必须自补安全区，
+                    // 否则顶栏压状态栏、底部对比按钮压导航栏（v1.5.9 P2）。
+                    .androidx.compose.foundation.layout.systemBarsPadding()
                     .padding(16.dp)
             ) {
                 // ---------- 顶栏 ----------
@@ -92,7 +96,7 @@ fun ProgressPhotoGallery(
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0x33FFFFFF))
                             .clickable { onDismiss() }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
                 Spacer(Modifier.height(6.dp))

@@ -121,6 +121,7 @@ import com.qingji.app.ui.viewmodel.SettingsViewModel
  */
 
 // ---------- 设置页专用配色（只在设置首页用，不改全局主题） ----------
+// 硬编码核查：语义图标色经 SettingIconBadge 深色提亮（iconTintForDark），保留原色定义
 private val SettingsIconBlue = Color(0xFF5B8DEF)
 private val SettingsIconBlueLight = Color(0xFF4AA8E0)
 private val SettingsIconGreen = Color(0xFF4CAF88)

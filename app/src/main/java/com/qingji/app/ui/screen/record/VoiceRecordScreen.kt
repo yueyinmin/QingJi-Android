@@ -161,7 +161,7 @@ fun VoiceRecordScreen(
         isTranscribing = true
         errorText = ""
         scope.launch {
-            runCatching { QingJiRepository(context).transcribeSpeech(wav) }
+            runCatching { QingJiRepository.getInstance(context).transcribeSpeech(wav) }
                 .onSuccess { recognizedText = it; errorText = "" }
                 .onFailure { e ->
                     com.qingji.app.util.AppErrorLog.record(
@@ -200,7 +200,7 @@ fun VoiceRecordScreen(
         if (aiFallbackPending) {
             aiFallbackPending = false
             // 服务商无转写接口（NONE）不录音白等，直接提示手打
-            val route = QingJiRepository(context).speechRoute()
+            val route = QingJiRepository.getInstance(context).speechRoute()
             if (AiTranscribeFallbackRules.shouldAutoTranscribe(
                     systemAvailable = false, allServicesFailed = true,
                     speechRoute = route
@@ -224,7 +224,7 @@ fun VoiceRecordScreen(
             // 用户在设置里选了云端转写（同 AI 管家），直接录音转写，
             // 不再先试系统语音失败一轮。服务商无转写接口时不录音白等。
             scope.launch {
-                val route = QingJiRepository(context).speechRoute()
+                val route = QingJiRepository.getInstance(context).speechRoute()
                 if (route == null ||
                     route == com.qingji.app.data.local.entity.SpeechRoute.NONE
                 ) {

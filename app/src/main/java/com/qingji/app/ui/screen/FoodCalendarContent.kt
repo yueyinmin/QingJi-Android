@@ -182,14 +182,10 @@ fun FoodCalendarContent(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "◀",
-                    fontSize = 14.sp,
-                    color = TextSecondary,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { onMonthChange(month.minusMonths(1)) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                com.qingji.app.ui.components.NavArrowButton(
+                    forward = false,
+                    contentDescription = s("上个月"),
+                    onClick = { onMonthChange(month.minusMonths(1)) }
                 )
                 Text(
                     text = month.year.toString() + "/" +
@@ -201,14 +197,11 @@ fun FoodCalendarContent(
                     textAlign = TextAlign.Center
                 )
                 val canNext = month.isBefore(YearMonth.from(today))
-                Text(
-                    text = "▶",
-                    fontSize = 14.sp,
-                    color = if (canNext) TextSecondary else TextSecondary.copy(alpha = 0.35f),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(enabled = canNext) { onMonthChange(month.plusMonths(1)) }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                com.qingji.app.ui.components.NavArrowButton(
+                    forward = true,
+                    contentDescription = s("下个月"),
+                    enabled = canNext,
+                    onClick = { onMonthChange(month.plusMonths(1)) }
                 )
             }
             Spacer(Modifier.height(10.dp))

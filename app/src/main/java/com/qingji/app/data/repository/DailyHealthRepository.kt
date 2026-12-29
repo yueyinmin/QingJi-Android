@@ -24,6 +24,15 @@ import java.time.LocalDate
  */
 class DailyHealthRepository(context: Context) {
 
+    companion object {
+        /** 进程单例（v1.5.9 P2）：无状态、只持 DAO，UI 层不再各自 new。 */
+        @Volatile private var instance: DailyHealthRepository? = null
+        fun getInstance(context: Context): DailyHealthRepository =
+            instance ?: synchronized(this) {
+                instance ?: DailyHealthRepository(context.applicationContext).also { instance = it }
+            }
+    }
+
     private val db = AppDatabase.get(context)
     private val summaryDao = db.dailyHealthSummaryDao()
     private val foodLogDao = db.foodLogDao()

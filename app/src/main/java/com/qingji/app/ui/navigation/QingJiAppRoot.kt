@@ -258,7 +258,7 @@ fun QingJiAppRoot(
     val context = LocalContext.current
     val settings = com.qingji.app.ui.LocalAppSettings.current
     val scope = rememberCoroutineScope()
-    val appRepo = remember { com.qingji.app.data.repository.QingJiRepository(context) }
+    val appRepo = remember { com.qingji.app.data.repository.QingJiRepository.getInstance(context) }
 
     // 离线抠图模型首次下载引导（工单 C）：ML Kit 不可用且模型未下时
     // 贴纸降级方图后弹出；确认下载成功自动重抠触发的那张图。
@@ -1220,6 +1220,11 @@ fun QingJiAppRoot(
                         route = QingJiRoutes.FoodDayDetail,
                         arguments = listOf(navArgument("date") { type = NavType.StringType })
                     ) { entry ->
+                      // 日级 morph：与首页/日历/小票同口径提供 AnimatedVisibilityScope，
+                      // 否则 MealCard 贴纸挂不上共享元素、进详情只剩 450ms 延迟淡入白等。
+                      CompositionLocalProvider(
+                        com.qingji.app.ui.theme.LocalNavAnimatedVisibilityScope provides this
+                      ) {
                         com.qingji.app.ui.screen.food.FoodDayDetailScreen(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
@@ -1239,6 +1244,7 @@ fun QingJiAppRoot(
                                 )
                             }
                         )
+                      }
                     }
                     // v1.5.7 今日饮食「全部」小票页
                     composable(

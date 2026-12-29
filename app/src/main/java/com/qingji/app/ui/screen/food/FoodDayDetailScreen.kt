@@ -1,6 +1,7 @@
 package com.qingji.app.ui.screen.food
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.Icons
 
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
@@ -183,6 +184,7 @@ fun FoodDayDetailScreen(
                         items = items,
                         onOpenDetail = { logId -> onOpenMealDetail(date, type, logId) },
                         expanded = expanded,
+                        sharedSource = "day",
                         onToggleExpand = { mealExpanded = mealExpanded + (key to !expanded) }
                     )
                 }
@@ -229,13 +231,18 @@ private fun DateSwitchRow(
     ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardWhite)
                 .pressable { onPrev() },
             contentAlignment = Alignment.Center
         ) {
-            Text("‹", fontSize = 18.sp, color = QingJiGreenDark)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = s("前一天"),
+                tint = QingJiGreenDark,
+                modifier = Modifier.size(22.dp)
+            )
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -257,7 +264,7 @@ private fun DateSwitchRow(
         }
         Box(
             modifier = Modifier
-                .size(32.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (canGoNext) CardWhite else QingJiGreenLight)
                 .clickable(enabled = canGoNext) { onNext() },

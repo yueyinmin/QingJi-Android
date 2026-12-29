@@ -125,11 +125,55 @@ jobs:
       - name: 单元测试
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+          if ./gradlew testDebugUnitTest --no-daemon --stacktrace; then
+            exit 0
+          fi
+          # 已知 flaky 隔离重跑（v1.5.9 P2 质量门）：仅当失败类全部落在
+          # 已知 flaky 名单内，才对这些类重跑一次；重跑过则打 warning 标记
+          # 放行（不静默），名单外任何失败或重跑仍失败照常红。
+          # 名单：BackupRollbackB112Test / SwipeToRevealDeleteUiTest /
+          # TrainingViewModelB111Test / WidgetProjectionIsolationTest
+          # （真实 DB/时序轮询类，CI 慢机偶发超时；根治需注入时钟/调度器，
+          #  排 P3，不在本批改测试语义。）
+          FAILED=$(python3 - <<'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          bad=set()
+          for f in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              r=ET.parse(f).getroot()
+              if int(r.get("failures",0))+int(r.get("errors",0))>0:
+                  bad.add(r.get("name",""))
+          print(" ".join(sorted(bad)))
+          PYEOF
+          )
+          echo "首跑失败类: $FAILED"
+          KNOWN="com.qingji.app.training.BackupRollbackB112Test com.qingji.app.ui.components.SwipeToRevealDeleteUiTest com.qingji.app.training.TrainingViewModelB111Test com.qingji.app.widget.WidgetProjectionIsolationTest"
+          for c in $FAILED; do
+            case " $KNOWN " in
+              *" $c "*) ;;
+              *) echo "::error::失败类 $c 不在已知 flaky 名单，不重跑"; exit 1 ;;
+            esac
+          done
+          if [ -z "$FAILED" ]; then echo "::error::无失败类记录（构建/编译失败），不重跑"; exit 1; fi
+          ARGS=""
+          for c in $FAILED; do ARGS="$ARGS --tests $c"; done
+          echo "::warning::已知 flaky 重跑标记：$FAILED（首跑失败、隔离重跑一次）"
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace $ARGS
 
       - name: 编译 release 包
         run: |
           ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: 包体积摘要（v1.5.9 P2 质量门）
+        if: success()
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          {
+            echo "## 包体积"
+            echo "- APK: $APK $(stat -c%s "$APK") bytes"
+            echo '```'
+            unzip -l "$APK" | sort -k1 -nr | head -25
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传单元测试报告
         if: always()

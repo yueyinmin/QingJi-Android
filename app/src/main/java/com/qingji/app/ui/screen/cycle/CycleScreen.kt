@@ -1064,6 +1064,7 @@ private fun CycleDayCell(
             } else {
                 FontWeight.Normal
             },
+            // 硬编码核查：选中实色块（粉/绿）上白字为 on-color，深浅同理保留
             color = when {
                 selected -> Color.White
                 actual || predicted -> PeriodPink

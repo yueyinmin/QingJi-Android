@@ -93,12 +93,10 @@ fun <T> DayQueryDiaryCard(
 
         // ---------- 日期行：‹ 日期 › + 当天合计（同一行） ----------
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "‹", fontSize = 22.sp, color = TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onShiftDate(-1) }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = false,
+                contentDescription = s("前一天"),
+                onClick = { onShiftDate(-1) }
             )
             Text(
                 text = if (isToday) s("今天") else selectedDate.format(
@@ -112,15 +110,11 @@ fun <T> DayQueryDiaryCard(
                     .clickable { showDatePicker = true }
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = true,
                 contentDescription = s("后一天"),
-                tint = if (isToday) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = !isToday) { onShiftDate(1) }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
-                    .size(24.dp)
+                enabled = !isToday,
+                onClick = { onShiftDate(1) }
             )
             Spacer(Modifier.weight(1f))
             if (dayTotalKcal != null) {

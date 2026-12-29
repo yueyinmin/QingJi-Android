@@ -133,6 +133,18 @@ class QingJiRepository(
     companion object {
         const val CATALOG_ID_START = 100001L
 
+        /**
+         * 进程单例（v1.5.9 P2 Repository 收口）：Repository 本身无状态
+         * （DB/目录库本就是进程单例、贴纸作用域在 companion），
+         * UI 层不再各自 new；只持有 applicationContext，不漏 Activity。
+         * 测试注入（dbOverride 等）仍走构造器，不经此入口。
+         */
+        @Volatile private var instance: QingJiRepository? = null
+        fun getInstance(context: Context): QingJiRepository =
+            instance ?: synchronized(this) {
+                instance ?: QingJiRepository(context.applicationContext).also { instance = it }
+            }
+
         /** 单次逻辑识别真实 HTTP 总尝试上限（降级+截断+快失败共享）。 */
         const val MAX_RECOGNITION_HTTP_ATTEMPTS = 2
 

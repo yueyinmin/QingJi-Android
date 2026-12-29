@@ -102,7 +102,7 @@ internal fun SettingIconBadge(icon: ImageVector, color: Color) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = color,
+            tint = com.qingji.app.ui.components.iconTintForDark(color, QingJiThemeState.darkMode),
             modifier = Modifier.size(20.dp)
         )
     }

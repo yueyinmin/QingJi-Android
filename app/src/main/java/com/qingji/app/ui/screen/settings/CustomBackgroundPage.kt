@@ -365,6 +365,7 @@ private fun BackgroundPreviewCard(
             }.getOrNull()
         }
     }
+    // 硬编码核查：此处是深/浅预览模拟本身，色值即被预览对象，保留
     val cardColor = (if (dark) Color(0xFF0B0D0C) else Color.White)
         .copy(alpha = cardPct / 100f)
     Box(

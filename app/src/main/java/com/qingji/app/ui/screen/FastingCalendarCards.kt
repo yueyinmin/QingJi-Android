@@ -70,14 +70,13 @@ internal fun FastingCalendarCard(
                 color = TextPrimary
             )
             Spacer(Modifier.weight(1f))
-            Text(
-                text = "‹",
-                fontSize = 18.sp,
-                color = if (month > minMonth) QingJiGreenDark else TextSecondary.copy(alpha = 0.3f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = month > minMonth) { month = month.minusMonths(1) }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = false,
+                contentDescription = s("上个月"),
+                enabled = month > minMonth,
+                tint = QingJiGreenDark,
+                iconSize = 22.dp,
+                onClick = { month = month.minusMonths(1) }
             )
             Text(
                 text = "" + (month.year) + s(" 年 ") + (month.monthValue) + s(" 月"),
@@ -85,15 +84,13 @@ internal fun FastingCalendarCard(
                 fontWeight = FontWeight.Medium,
                 color = TextPrimary
             )
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = true,
                 contentDescription = s("下个月"),
-                tint = if (month < maxMonth) QingJiGreenDark else TextSecondary.copy(alpha = 0.3f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = month < maxMonth) { month = month.plusMonths(1) }
-                    .padding(horizontal = 10.dp, vertical = 2.dp)
-                    .size(22.dp)
+                enabled = month < maxMonth,
+                tint = QingJiGreenDark,
+                iconSize = 22.dp,
+                onClick = { month = month.plusMonths(1) }
             )
         }
 

@@ -64,7 +64,7 @@ val IconTone.container: Color
  * 往白色混 32% 提亮，保证图标和统计数字都看得清。
  */
 val IconTone.onContainer: Color
-    get() = if (QingJiThemeState.darkMode) lerp(icon, Color.White, 0.32f) else icon
+    get() = iconTintForDark(icon, QingJiThemeState.darkMode)
 
 /**
  * 八种语义色（颜色值按工单给的建议值，已与现有主题校准）。
@@ -80,6 +80,13 @@ object IconTones {
     val Teal = IconTone(Color(0xFF4BAEB0), Color(0xFFE7F4F3))
     val Gray = IconTone(Color(0xFF87949A), Color(0xFFEDF0F1))
 }
+
+/**
+ * 图标 tint 深色提亮纯函数（v1.5.9 P2）：SettingIconBadge 等裸色图标共用，
+ * 与 IconTone.onContainer 同口径（深色混白 32%），浅色原样。
+ */
+fun iconTintForDark(color: Color, dark: Boolean): Color =
+    if (dark) lerp(color, Color.White, 0.32f) else color
 
 /** 统一功能图标：圆角方形底板 + 线性图标。 */
 @Composable
@@ -101,7 +108,7 @@ fun FeatureIcon(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tone.icon,
+            tint = tone.onContainer, // 深色提亮（onContainer 已混白 32%），原 tone.icon 深底糊
             modifier = Modifier.size(iconSize)
         )
     }

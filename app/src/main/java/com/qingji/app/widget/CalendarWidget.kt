@@ -357,9 +357,9 @@ private fun CalendarContent(
                     )
                     .padding(vertical = 2.dp)
             )
-            MonthArrow("‹", -1)
+            MonthArrow(com.qingji.app.R.drawable.ic_chevron_left, -1)
             Spacer(GlanceModifier.width(4.dp))
-            MonthArrow("›", 1)
+            MonthArrow(com.qingji.app.R.drawable.ic_chevron_right, 1)
             Spacer(GlanceModifier.width(8.dp))
             Box(
                 modifier = GlanceModifier
@@ -460,10 +460,13 @@ private fun CalendarContent(
 }
 
 @Composable
-private fun MonthArrow(symbol: String, delta: Int) {
+private fun MonthArrow(iconRes: Int, delta: Int) {
+    // Glance 头部行高 30dp（chrome 高度按此算），触控区宽拉到 44dp、高受行高限 30dp；
+    // App 内同类箭头已统一 44dp（NavArrowButton），小组件此为布局约束例外。
     Box(
         modifier = GlanceModifier
-            .size(28.dp)
+            .width(44.dp)
+            .height(30.dp)
             .clickable(
                 actionRunCallback<CalendarMonthAction>(
                     actionParametersOf(CalendarWidgetLogic.DELTA_KEY to delta)
@@ -471,12 +474,10 @@ private fun MonthArrow(symbol: String, delta: Int) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = symbol,
-            style = TextStyle(
-                color = ColorProvider(WidgetSpec.CALENDAR_TEXT),
-                fontSize = 18.sp
-            )
+        androidx.glance.Image(
+            provider = androidx.glance.ImageProvider(iconRes),
+            contentDescription = sNow(if (delta < 0) "上个月" else "下个月"),
+            modifier = GlanceModifier.size(20.dp)
         )
     }
 }

@@ -192,8 +192,9 @@ fun QingJiSplash(
                     .shadow(
                         elevation = 12.dp,
                         shape = RoundedCornerShape(28.dp),
-                        ambientColor = Color(0xFFB7D8C9),
-                        spotColor = Color(0xFFB7D8C9)
+                        // 深色纯黑底上薄荷色阴影会发灰光，深色改透明（v1.5.9 P2 核查）
+                        ambientColor = if (QingJiThemeState.darkMode) Color.Transparent else Color(0xFFB7D8C9),
+                        spotColor = if (QingJiThemeState.darkMode) Color.Transparent else Color(0xFFB7D8C9)
                     )
                     .clip(RoundedCornerShape(28.dp))
                     .background(if (QingJiThemeState.darkMode) Color(0xFF0B0D0C) else Color.White),

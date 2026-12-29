@@ -15,6 +15,9 @@ class HardcodedWhiteBackgroundTest {
     private val forbidden = listOf(
         "background(Color.White",
         "background(android.graphics.Color.White",
+        // v1.5.9 P2：全限定名绕过（BackupScreen 五处实证）
+        "background(androidx.compose.ui.graphics.Color.White",
+        "background(androidx.compose.ui.graphics.Color.Black",
         "containerColor = Color.White",
         "containerColor = androidx.compose.ui.graphics.Color.White",
         "focusedContainerColor = Color.White",

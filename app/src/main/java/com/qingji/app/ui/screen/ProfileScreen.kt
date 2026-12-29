@@ -106,6 +106,7 @@ fun ProfileScreen(
         }
     }
     var showNicknameSheet by remember { mutableStateOf(false) }
+    var showBirthdayPicker by remember { mutableStateOf(false) }
 
     var gender by remember { mutableStateOf("male") }
     var birthday by remember { mutableStateOf("") }
@@ -196,12 +197,43 @@ fun ProfileScreen(
                 )
 
                 Spacer(Modifier.height(12.dp))
-                LabeledTextField(
-                    label = s("生日（yyyy-MM-dd）"),
-                    value = birthday,
-                    onValueChange = { birthday = it },
-                    hint = "2000-01-01"
-                )
+                // 生日改宽年份滚轮选择器（v1.5.9 P2）：不再手打格式，
+                // 点行打开、能改能清；已存旧值原样回填（BirthdayRules）。
+                Text(text = s("生日"), fontSize = 13.sp, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(PageBackground)
+                        .clickable { showBirthdayPicker = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = parseBirthday(birthday)?.toString() ?: s("未设置"),
+                        fontSize = 14.sp,
+                        color = if (birthday.isBlank()) TextSecondary else TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (birthday.isNotBlank()) {
+                        Text(
+                            text = s("清除"),
+                            fontSize = 13.sp,
+                            color = TextSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { birthday = "" }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = s("选择生日"),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 LabeledTextField(
                     label = s("身高（cm）"),
@@ -324,6 +356,21 @@ fun ProfileScreen(
         }
     }
 
+    if (showBirthdayPicker) {
+        BirthdayPickerDialog(
+            existing = parseBirthday(birthday),
+            onDismiss = { showBirthdayPicker = false },
+            onConfirm = { picked ->
+                birthday = picked.toString()
+                showBirthdayPicker = false
+            },
+            onClear = {
+                birthday = ""
+                showBirthdayPicker = false
+            }
+        )
+    }
+
     // 昵称：点顶部第二行菜单弹出；留空随机生成「轻er~XXX」
     if (showNicknameSheet) {
         var nameInput by remember { mutableStateOf(settings.nickname) }
@@ -378,9 +425,49 @@ private fun ProfileMenuRow(title: String, value: String, onClick: () -> Unit) {
     }
 }
 
-/** 把 "2000-01-01" 解析成日期；填错就返回 null，绝不抛异常崩页面。 */
-private fun parseBirthday(text: String): LocalDate? = try {
-    if (text.isBlank()) null else LocalDate.parse(text.trim())
-} catch (e: Exception) {
-    null
+/** 旧手打文本兼容解析，规则收 BirthdayRules（单测覆盖）。 */
+private fun parseBirthday(text: String): LocalDate? =
+    com.qingji.app.domain.BirthdayRules.parseLegacy(text)
+
+/**
+ * 生日宽年份滚轮（v1.5.9 P2）：复用 WheelDatePicker，范围 120 年前~今年；
+ * 非法组合/未来日期确定置灰；「清除生日」与行内清除同义（保存时落 null）。
+ */
+@Composable
+private fun BirthdayPickerDialog(
+    existing: LocalDate?,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalDate) -> Unit,
+    onClear: () -> Unit
+) {
+    val today = com.qingji.app.domain.AppClock.today()
+    val initial = com.qingji.app.domain.BirthdayRules.initialDate(existing, today)
+    var year by remember { mutableStateOf(initial.year) }
+    var month by remember { mutableStateOf(initial.monthValue) }
+    var day by remember { mutableStateOf(initial.dayOfMonth) }
+    val resolved = com.qingji.app.domain.BirthdayRules.resolve(year, month, day, today)
+    com.qingji.app.ui.components.AppDialog(
+        title = s("选择生日"),
+        confirmText = s("确定"),
+        confirmEnabled = resolved != null,
+        onConfirm = { resolved?.let(onConfirm) },
+        onDismiss = onDismiss
+    ) {
+        com.qingji.app.ui.components.WheelDatePicker(
+            initialDate = initial,
+            yearRange = com.qingji.app.domain.BirthdayRules.yearRange(today)
+        ) { y, m, d -> year = y; month = m; day = d }
+        if (existing != null) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = s("清除生日"),
+                fontSize = 13.sp,
+                color = TextSecondary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onClear() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+        }
+    }
 }

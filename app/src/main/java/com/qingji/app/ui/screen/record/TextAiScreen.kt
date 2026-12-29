@@ -196,7 +196,7 @@ fun TextAiScreen(
                 FoodRefinePanel(
                     items = items,
                     refine = { text ->
-                        QingJiRepository(context).refineFoodRecognition(
+                        QingJiRepository.getInstance(context).refineFoodRecognition(
                             correctionText = text,
                             currentItems = items.toRefineRequestItems(),
                             baseRevision = items.refineBaseRevision(),

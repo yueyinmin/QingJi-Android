@@ -171,7 +171,7 @@ fun TrainingDiaryContent(
     // ---------- 健康体系 V1.1（工单 10.4）：月历选日期 → 每日健康汇总 ----------
     val context = androidx.compose.ui.platform.LocalContext.current
     val healthRepo = remember(context) {
-        com.qingji.app.data.repository.DailyHealthRepository(context)
+        com.qingji.app.data.repository.DailyHealthRepository.getInstance(context)
     }
     // 受控/非受控双模：外层传了就用外层状态（切 Tab 保留），否则内部自持（全屏页）
     var internalSelectedDate by remember { mutableStateOf(com.qingji.app.domain.AppClock.today()) }
@@ -194,7 +194,7 @@ fun TrainingDiaryContent(
     val daySummary = summaryCache[activeDate]
 
     // 当天饮食明细：同样按日期缓存，切回看过的日期不再清空闪空态。
-    val foodRepo = remember(context) { com.qingji.app.data.repository.QingJiRepository(context) }
+    val foodRepo = remember(context) { com.qingji.app.data.repository.QingJiRepository.getInstance(context) }
     val foodCache = remember { mutableStateMapOf<java.time.LocalDate, List<FoodLog>>() }
     LaunchedEffect(activeDate, foodRepo) {
         val target = activeDate

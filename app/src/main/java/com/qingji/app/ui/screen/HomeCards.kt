@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import com.qingji.app.ui.theme.QingJiChevronDown
+import com.qingji.app.ui.theme.foodStickerSharedElement
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -668,7 +669,9 @@ internal fun MealCard(
     expanded: Boolean = true,
     onToggleExpand: () -> Unit = {},
     /** 日期切换时父级递增，用于清空本卡内部状态 */
-    dateKey: String = ""
+    dateKey: String = "",
+    /** 共享元素来源面（日级详情传 "day"）：贴纸 morph 进餐详情、返回跟随选中缩回本行；空=不挂。 */
+    sharedSource: String? = null
 ) {
     // QJ 动态列表治理：每餐独立展开状态（前3条/查看全部），与整卡折叠相互独立
     var expandedFoods by remember { mutableStateOf(false) }
@@ -944,7 +947,12 @@ internal fun MealCard(
                     // 没贴纸方图白描边圆角降级，无图 emoji 同槽同中心。
                     // 旧版这里裸方图 44dp 满槽 vs emoji 22sp 灰底盒，
                     // 且完全不认已生成的贴纸，与其他页混排口径不一致。
-                    FoodStickerThumb(log = log, sizeDp = 44)
+                    FoodStickerThumb(
+                        log = log, sizeDp = 44,
+                        modifier = if (sharedSource != null)
+                            Modifier.foodStickerSharedElement(log.id, source = sharedSource)
+                        else Modifier
+                    )
                     Spacer(Modifier.size(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {

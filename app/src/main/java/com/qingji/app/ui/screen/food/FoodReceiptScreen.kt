@@ -152,7 +152,7 @@ fun FoodReceiptScreen(
     }
     // 周条切日期只在本页内换数据，不改导航参数；从详情返回仍停在所选日期。
     var date by rememberSaveable(dateIso) { mutableStateOf(initialDate) }
-    val repo = remember { QingJiRepository(context.applicationContext) }
+    val repo = remember { QingJiRepository.getInstance(context) }
     val logs by remember(date) { repo.observeFoodLogs(date) }
         .collectAsState(initial = emptyList())
     val profile by remember { repo.observeProfile() }.collectAsState(initial = null)

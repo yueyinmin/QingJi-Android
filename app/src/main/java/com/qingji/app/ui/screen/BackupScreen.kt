@@ -55,6 +55,8 @@ import com.qingji.app.ui.components.SecondaryButton
 import com.qingji.app.ui.components.SectionCard
 import com.qingji.app.ui.platform.BackupShare
 import com.qingji.app.ui.screen.settings.ConfirmDialog
+import androidx.compose.ui.graphics.Color
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.PageBackground
 import com.qingji.app.ui.theme.ScreenBackground
 import com.qingji.app.ui.theme.QingJiGreen
@@ -340,7 +342,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Text(
                             text = s(MealRules.label(meal)),
                             fontSize = 12.sp,
-                            color = if (selected) androidx.compose.ui.graphics.Color.White else TextSecondary,
+                            color = if (selected) Color.White else TextSecondary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
@@ -396,7 +398,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 color = QingJiGreen,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(androidx.compose.ui.graphics.Color.White)
+                                    .background(CardWhite)
                                     .clickable { BackupShare.send(context, file) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -407,7 +409,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                 color = QingJiGreen,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(androidx.compose.ui.graphics.Color.White)
+                                    .background(CardWhite)
                                     .clickable { saveAs(file) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             )
@@ -465,7 +467,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     color = QingJiGreen,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .background(CardWhite)
                                         .clickable { BackupShare.send(context, file) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
@@ -476,7 +478,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     color = QingJiGreen,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .background(CardWhite)
                                         .clickable { saveAs(file) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
@@ -487,7 +489,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     color = TextSecondary,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(androidx.compose.ui.graphics.Color.White)
+                                        .background(CardWhite)
                                         .clickable { vm.deleteExisting(file) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
@@ -642,7 +644,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         Text(
                             text = "" + (m) + s("月"),
                             fontSize = 13.sp,
-                            color = if (selected) androidx.compose.ui.graphics.Color.White else TextPrimary,
+                            color = if (selected) Color.White else TextPrimary,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)

@@ -316,17 +316,10 @@ fun TrainingCalendarCard(
             modifier = Modifier.fillMaxWidth().padding(end = fabSafeEnd),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "◀",
-                fontSize = 14.sp,
-                color = TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onPrevMonth() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = false,
+                contentDescription = s("上个月"),
+                onClick = { onPrevMonth() }
             )
             Text(
                 text = month.year.toString() + "/" +
@@ -337,17 +330,10 @@ fun TrainingCalendarCard(
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center
             )
-            Text(
-                text = "▶",
-                fontSize = 14.sp,
-                color = TextSecondary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onNextMonth() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            com.qingji.app.ui.components.NavArrowButton(
+                forward = true,
+                contentDescription = s("下个月"),
+                onClick = { onNextMonth() }
             )
         }
         Spacer(Modifier.height(10.dp))
