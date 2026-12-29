@@ -974,8 +974,22 @@ class OpenAiCompatibleProvider(
 
     private fun isModelNotExist(body: String): Boolean {
         val lower = body.lowercase()
+        // 豆包未开通模型返回 ModelNotOpen/model_not_found（真机证据），
+        // 与模型名不存在同类：提示核对开通状态/模型名，不误报 Key。
         return "20012" in body || "model does not exist" in lower ||
-            "model_not_found" in lower || "model not found" in lower
+            "model_not_found" in lower || "model not found" in lower ||
+            "modelnotopen" in lower || "model not open" in lower ||
+            "未开通" in body
+    }
+
+    /** 限流文案/错误码（智谱 1302、中文「调用太频繁」等），流式非流式共用。 */
+    private fun isRateLimitedBody(code: String, body: String): Boolean {
+        val lower = body.lowercase()
+        return code == "429" || code == "1302" ||
+            "rate limit" in lower || "rate_limit" in lower ||
+            "too many requests" in lower || "速率限制" in body ||
+            "限流" in body || "调用太频繁" in body ||
+            "请求太频繁" in body || "过于频繁" in body
     }
 
     /**
@@ -985,10 +999,8 @@ class OpenAiCompatibleProvider(
      * 其余保持 InvalidResponse。detail 先脱敏再进 message。
      */
     internal fun classifyStreamError(code: String, detail: String, model: String): AiError {
-        val lower = detail.lowercase()
         return when {
-            code == "429" || "rate limit" in lower || "rate_limit" in lower ||
-                "too many requests" in lower || "速率限制" in detail || "限流" in detail ->
+            isRateLimitedBody(code, detail) ->
                 AiError.RateLimited(null)
             isModelNotExist(detail) || code == "404" ->
                 AiError.ModelNotFound(model, "服务端：${SecretRedactor.redact(detail, 120)}")
@@ -1012,8 +1024,16 @@ class OpenAiCompatibleProvider(
         if (isModelNotExist(result.body)) {
             return AiError.ModelNotFound(
                 model,
-                "硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash。服务端：$detail"
+                "请核对该模型在服务商处是否已开通、模型名拼写是否正确" +
+                    "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
             )
+        }
+        // 非 429 状态码但正文是限流（智谱 1302 等）：归 RateLimited，
+        // 不误报成 Key 无效/参数错误，网关按限流口径冷却不深挖同 Key。
+        if (result.code != 401 && result.code != 403 &&
+            isRateLimitedBody(result.code.toString(), result.body)
+        ) {
+            return AiError.RateLimited(result.retryAfterSec)
         }
         // V4：图片请求的 400 先做结构化分类，避免把所有 400 当成多图能力不足，
         // 也避免模型不支持多图时直接终止而不尝试备用候选。
@@ -1039,8 +1059,8 @@ class OpenAiCompatibleProvider(
         }
         return when (result.code) {
             401 -> AiError.InvalidApiKey()
-            403 -> AiError.Configuration(
-                "API Key 无效，或该 Key 没有模型 $model 的使用权限$modelHint。服务端：$detail"
+            403 -> AiError.InvalidApiKey(
+                "该 Key 没有模型 $model 的使用权限$modelHint，请核对 Key 所属服务商与模型是否配对、模型是否已开通。服务端：$detail"
             )
             402 -> AiError.InsufficientBalance()
             // v1.5.9：404 是首选模型可能填错，归 ModelNotFound 让网关

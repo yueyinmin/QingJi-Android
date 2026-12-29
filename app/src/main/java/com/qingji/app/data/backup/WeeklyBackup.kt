@@ -52,6 +52,24 @@ object WeeklyBackupScheduler {
 
     fun autoFileName(date: LocalDate): String = "$AUTO_PREFIX$date.qjbackup"
 
+    /**
+     * 完整性口径（纯函数可测）：落盘成功、生成过程无 warnings
+     * （附件没被跳过）、且自动包与源包字节数一致，才算这次备份
+     * 完整。此前 warnings 非空也 markSuccess，不完整的包被当成
+     * 已备好、补备欠账被清掉，用户以为有完整备份其实没有。
+     */
+    fun isCompleteBackup(
+        savedToDownloads: Boolean,
+        warningCount: Int,
+        sourceBytes: Long,
+        autoBytes: Long
+    ): Boolean =
+        savedToDownloads && warningCount == 0 &&
+            sourceBytes > 0 && autoBytes == sourceBytes
+
+    /** 不完整/失败时是否重试：与 Worker 异常重试同上限。 */
+    fun shouldRetry(runAttemptCount: Int): Boolean = runAttemptCount < 3
+
     /** 从自动包文件名列表里挑出要删的（保留最近 keep 份，日期序）。纯函数可测。 */
     fun pruneTargets(names: List<String>, keep: Int = KEEP_AUTO_BACKUPS): List<String> =
         names.filter { it.startsWith(AUTO_PREFIX) && it.endsWith(".qjbackup") }
@@ -115,20 +133,27 @@ class WeeklyBackupWorker(
             val saved = CrashLogStore.saveFileToDownloads(
                 ctx, autoFile, "application/octet-stream"
             )
-            if (!saved) {
+            val complete = WeeklyBackupScheduler.isCompleteBackup(
+                savedToDownloads = saved,
+                warningCount = report.warnings.size,
+                sourceBytes = report.file.length(),
+                autoBytes = autoFile.length()
+            )
+            if (!complete) {
+                // 不完整不记成功：last_success 不推进，下次启动补备
+                // 口径不变（欠账仍在），本轮按上限重试。
                 AppErrorLog.record(
                     ctx, "每周自动备份",
-                    "备份包已生成但没能存到 Download/QingJi（老系统或存储异常）",
+                    "自动备份未完整落盘（saved=$saved warnings=" +
+                        "${report.warnings.size}），不记成功待补备：" +
+                        report.warnings.joinToString("；"),
                     null
                 )
-                return Result.retry()
-            }
-            if (report.warnings.isNotEmpty()) {
-                AppErrorLog.record(
-                    ctx, "每周自动备份",
-                    "自动备份不完整：" + report.warnings.joinToString("；"),
-                    null
-                )
+                return if (WeeklyBackupScheduler.shouldRetry(runAttemptCount)) {
+                    Result.retry()
+                } else {
+                    Result.failure()
+                }
             }
             pruneOldAutoBackups(ctx)
             WeeklyBackupScheduler.markSuccess(ctx)
@@ -141,7 +166,19 @@ class WeeklyBackupWorker(
 
     /** 只删自己写的 auto 包（MediaStore 自有条目可免权限删），手动备份不动。 */
     private fun pruneOldAutoBackups(context: Context) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+            // API<29 落在应用专属外部目录，直接按文件名保留最近 4 份。
+            runCatching {
+                val dir = CrashLogStore.legacyDownloadsDir(context)
+                val names = dir.listFiles()?.map { it.name }.orEmpty()
+                WeeklyBackupScheduler.pruneTargets(names).forEach { name ->
+                    runCatching { File(dir, name).delete() }
+                }
+            }.onFailure { e ->
+                AppErrorLog.record(context, "每周自动备份清理", e.message, e)
+            }
+            return
+        }
         runCatching {
             val collection = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
             val projection = arrayOf(

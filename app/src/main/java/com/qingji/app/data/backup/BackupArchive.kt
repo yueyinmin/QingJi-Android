@@ -29,6 +29,31 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.qingji.app.ui.i18n.sNow
 
+/**
+ * 恢复后孤儿图片挑选（纯逻辑可测）。
+ *
+ * 跨设备恢复时旧设备图片路径在本机不存在，旧清理只遍历 manifest
+ * 的 sourcePath，扫不到本机被覆盖恢复解除引用的旧图，越积越多。
+ * 现在扫本机图片目录：不在引用集、且（是本次装入但没被引用的附件，
+ * 或早于本次恢复开始就存在）的文件才算孤儿；恢复期间并发新写的
+ * 文件（识别贴纸等）不在本次装入集里、又晚于开始时刻，不误删。
+ */
+internal object OrphanImageCleanup {
+
+    data class Candidate(val path: String, val lastModifiedMs: Long)
+
+    fun selectOrphans(
+        candidates: List<Candidate>,
+        referencedPaths: Set<String>,
+        installedPaths: Set<String>,
+        restoreStartedAtMs: Long
+    ): List<String> = candidates.filter { candidate ->
+        candidate.path !in referencedPaths &&
+            (candidate.path in installedPaths ||
+                candidate.lastModifiedMs < restoreStartedAtMs)
+    }.map { it.path }
+}
+
 /** 恢复方式：Replace = 清空后覆盖；Merge = 只补不存在的记录。 */
 enum class RestoreMode { REPLACE, MERGE }
 
@@ -119,9 +144,9 @@ internal class BackupArchive(private val manager: BackupManager) {
         }
     }
 
-    /** 只读 payload 头部的 version 做门禁，不先全量解析未来格式。 */
+    /** 只读 payload 的 version/段证据做门禁，不先全量解析未来格式。 */
     private fun payloadVersionOf(text: String): Int =
-        runCatching { JSONObject(text).optInt("version", 1) }.getOrDefault(1)
+        runCatching { BackupVersionInference.infer(JSONObject(text)) }.getOrDefault(1)
 
     // ============================================================
     // 导出
@@ -387,6 +412,7 @@ internal class BackupArchive(private val manager: BackupManager) {
     }
 
     internal suspend fun importFile(file: File, mode: RestoreMode): Result<RestoreReport> = runCatching {
+        val restoreStartedAtMs = System.currentTimeMillis()
         val staging = File(stagingBase(), "import_${UUID.randomUUID()}")
         staging.mkdirs()
         val installed = mutableListOf<File>()
@@ -493,7 +519,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                 warnings += sNow("合并模式不覆盖档案、训练、自律、品牌/食物组与 AI 数据，识别任务只补本机没有的")
             }
             if (manifest != null && !partialFailure) {
-                val removed = deleteUnreferencedOldAttachments(manifest)
+                val removed = deleteUnreferencedOldAttachments(
+                    manifest,
+                    installedPaths = installed.map { it.absolutePath }.toSet(),
+                    restoreStartedAtMs = restoreStartedAtMs
+                )
                 warnings += sNow("已清理 ") + (removed) + sNow(" 个不再被任何记录引用的旧附件文件")
             } else if (manifest != null && partialFailure) {
                 warnings += sNow("部分失败状态下保留旧附件文件，未做清理")
@@ -603,7 +633,11 @@ internal class BackupArchive(private val manager: BackupManager) {
      * 只删「不在任何 DB 引用里、也不是头像、且位于本 App 三个图片目录内」的文件；
      * 任何拿不准的情况都保留，宁可多留一张图也不误删用户数据。
      */
-    private suspend fun deleteUnreferencedOldAttachments(manifest: BackupManifest): Int {
+    private suspend fun deleteUnreferencedOldAttachments(
+        manifest: BackupManifest,
+        installedPaths: Set<String>,
+        restoreStartedAtMs: Long
+    ): Int {
         val referenced = mutableSetOf<String>()
         db.progressPhotoDao().findAll().forEach { referenced += it.path }
         db.foodLogDao().findAll().forEach {
@@ -631,16 +665,53 @@ internal class BackupArchive(private val manager: BackupManager) {
         runCatching { SettingsStore.observe(context).first().avatarPath }
             .getOrDefault("")
             .takeIf { it.isNotEmpty() }?.let { referenced += it }
+        // 自定义人格图在 persona_images，引用不在 DB 里：读不到就
+        // 整目录跳过清理，宁可留孤儿也不误删人格图。
+        val personaRefs = runCatching {
+            com.qingji.app.data.prefs.PersonaPrefs.observe(context).first()
+                .customs.mapNotNull { it.imagePath.takeIf { p -> p.isNotBlank() } }
+        }.getOrNull()
+        personaRefs?.let { referenced += it }
 
         val roots = PhotoDirs.allowedImageRoots(context)
+        val referencedCanonical = referenced
+            .mapNotNull { runCatching { File(it).canonicalPath }.getOrNull() }
+            .toSet()
+        val installedCanonical = installedPaths
+            .mapNotNull { runCatching { File(it).canonicalPath }.getOrNull() }
+            .toSet()
 
-        var removed = 0
+        // 候选 = manifest 旧路径（同机恢复）+ 本机图片目录全扫
+        // （跨设备恢复时本机旧图不在 manifest 里）。cache 目录是
+        // 临时文件不扫；persona 目录仅在引用读成功时才扫。
+        val candidatePaths = linkedSetOf<String>()
         manifest.attachments.forEach { a ->
-            val path = a.sourcePath
-            if (path.isBlank() || path in referenced) return@forEach
-            if (!PhotoDirs.isAllowedImagePath(path, roots)) return@forEach
-            val file = runCatching { File(path) }.getOrNull() ?: return@forEach
-            if (file.exists() && runCatching { file.delete() }.getOrDefault(false)) removed++
+            if (a.sourcePath.isNotBlank()) candidatePaths += a.sourcePath
+        }
+        roots.forEach { root ->
+            if (root.absolutePath.startsWith(context.cacheDir.absolutePath)) return@forEach
+            if (root.name == PhotoDirs.PERSONA_DIR && personaRefs == null) return@forEach
+            runCatching {
+                root.walkTopDown().filter { it.isFile }.forEach { candidatePaths += it.absolutePath }
+            }
+        }
+        val candidates = candidatePaths
+            .filter { PhotoDirs.isAllowedImagePath(it, roots) }
+            .mapNotNull { path ->
+                val file = File(path)
+                if (!file.exists()) null else OrphanImageCleanup.Candidate(
+                    path = runCatching { file.canonicalPath }.getOrDefault(path),
+                    lastModifiedMs = file.lastModified()
+                )
+            }
+        var removed = 0
+        OrphanImageCleanup.selectOrphans(
+            candidates = candidates,
+            referencedPaths = referencedCanonical,
+            installedPaths = installedCanonical,
+            restoreStartedAtMs = restoreStartedAtMs
+        ).forEach { path ->
+            if (runCatching { File(path).delete() }.getOrDefault(false)) removed++
         }
         return removed
     }

@@ -52,4 +52,19 @@ class WeeklyBackupTest {
             WeeklyBackupScheduler.isCatchUpDue(now - 60_000L, now)
         )
     }
+
+    @Test
+    fun incompleteBackupNeverCountsAsSuccess() {
+        // 完整：落盘成功、无 warnings、字节一致
+        assertTrue(WeeklyBackupScheduler.isCompleteBackup(true, 0, 1000, 1000))
+        // 有附件被跳过（warnings）不算完整，不记成功、补备欠账保留
+        assertFalse(WeeklyBackupScheduler.isCompleteBackup(true, 1, 1000, 1000))
+        // 没落盘（API<29 旧口径永远 false）不算完整
+        assertFalse(WeeklyBackupScheduler.isCompleteBackup(false, 0, 1000, 1000))
+        // 拷贝截断字节对不上不算完整
+        assertFalse(WeeklyBackupScheduler.isCompleteBackup(true, 0, 1000, 999))
+        assertFalse(WeeklyBackupScheduler.isCompleteBackup(true, 0, 0, 0))
+        assertTrue(WeeklyBackupScheduler.shouldRetry(2))
+        assertFalse(WeeklyBackupScheduler.shouldRetry(3))
+    }
 }

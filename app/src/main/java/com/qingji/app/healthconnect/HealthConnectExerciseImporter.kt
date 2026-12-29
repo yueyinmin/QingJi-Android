@@ -63,6 +63,13 @@ class HealthConnectExerciseImporter(context: Context) {
                     out += response.records
                     pageToken = response.pageToken
                 } while (pageToken != null && pages < MAX_PAGES)
+                // 截断明示：还有下一页却到上限，整窗按失败报，
+                // 不拿半截会话冒充导入完成（幂等键保证重导不重复）。
+                if (pageToken != null) {
+                    throw IllegalStateException(
+                        "运动会话分页超过上限 ${MAX_PAGES} 页未读完，本次未完整导入"
+                    )
+                }
                 out
             } catch (e: SecurityException) {
                 // 权限在查询与读取之间被撤、或只授了写没授读：这是未授权，

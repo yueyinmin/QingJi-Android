@@ -90,4 +90,20 @@ class AppErrorLogTest {
         val about = File("src/main/java/com/qingji/app/ui/screen/AboutScreen.kt").readText()
         assertTrue(about.contains("ExportLogButton()"))
     }
+
+    @Test
+    fun `AI未配置降级为提示行无堆栈且不冒充故障`() {
+        val error = com.qingji.app.data.remote.ai.AiError.Configuration(
+            "还没有配置任何 AI 服务，去 设置 → AI 服务配置"
+        )
+        assertTrue(AppErrorLog.isExpectedNotice(error))
+        assertFalse(AppErrorLog.isExpectedNotice(IllegalStateException("真故障")))
+        AppErrorLog.record(app, "AI管家", error.message, error)
+        val text = AppErrorLog.buildExportText(app)
+        assertTrue(text.contains("提示（非故障）：还没有配置任何 AI 服务"))
+        assertFalse(
+            "配置缺失不带堆栈",
+            text.contains("AiError\$Configuration")
+        )
+    }
 }

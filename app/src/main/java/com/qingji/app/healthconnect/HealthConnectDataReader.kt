@@ -127,6 +127,15 @@ class HealthConnectDataReader(private val manager: HealthConnectManager) {
                 out += response.records
                 pageToken = response.pageToken
             } while (pageToken != null && pages < MAX_PAGES)
+            // 截断明示：还有下一页却到上限，抛错而不是拿半截数据
+            // 当完整一天汇总（步数/热量会悄悄偏低）。
+            if (pageToken != null) {
+                throw HealthConnectError.ReadFailed(
+                    "${type.simpleName}: 分页超过上限 ${MAX_PAGES} 页未读完，数据不完整"
+                )
+            }
+        } catch (e: HealthConnectError.ReadFailed) {
+            throw e
         } catch (e: Throwable) {
             throw HealthConnectError.ReadFailed("${type.simpleName}: ${e.message ?: "未知错误"}")
         }

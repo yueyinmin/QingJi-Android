@@ -98,4 +98,24 @@ class SecretRedactorTest {
     fun `空字符串原样返回`() {
         assertEquals("", SecretRedactor.redact(""))
     }
+
+    @Test
+    fun `服务端错误里的账号标识打码`() {
+        // 豆包 ModelNotOpen 原文带账号标识，进导出日志前必须脱敏
+        val raw = "ModelNotOpen: model doubao-seed not open for account_id=1234567890"
+        val out = SecretRedactor.redact(raw, maxLength = 0)
+        assertFalse(out.contains("1234567890"))
+        assertTrue(out.contains("ModelNotOpen"))
+        assertFalse(
+            SecretRedactor.redact("{\"accountId\": \"987654321\"}", maxLength = 0)
+                .contains("987654321")
+        )
+        assertFalse(SecretRedactor.redact("账号 12345678901 未开通", maxLength = 0)
+            .contains("12345678901"))
+        assertFalse(SecretRedactor.redact("user_id: abc12345", maxLength = 0)
+            .contains("abc12345"))
+        // 正常数字不误伤：热量、模型名、版本号
+        assertEquals("今天吃了 1800 千卡", SecretRedactor.redact("今天吃了 1800 千卡", maxLength = 0))
+        assertTrue(SecretRedactor.redact("glm-5.3-flash 429", maxLength = 0).contains("glm-5.3-flash"))
+    }
 }

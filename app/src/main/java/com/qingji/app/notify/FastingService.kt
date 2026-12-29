@@ -90,7 +90,11 @@ class FastingService : Service() {
             )
             true
         } catch (e: Exception) {
-            // 通知权限被关、厂商 ROM 限制后台服务……安静退出，不抛给用户
+            // 通知权限被关、厂商 ROM 限制后台服务……安静退出不抛给用户，
+            // 但进可导出日志，常驻通知挂不上时能查到原因。
+            com.qingji.app.util.AppErrorLog.record(
+                "断食常驻通知", "startForeground 失败，常驻通知未挂上", e
+            )
             false
         }
         if (!started) {
@@ -118,6 +122,9 @@ class FastingService : Service() {
     private fun readSettings(): QingJiSettings? = try {
         runBlocking { SettingsStore.observe(this@FastingService).first() }
     } catch (e: Exception) {
+        com.qingji.app.util.AppErrorLog.record(
+            "断食常驻通知", "读设置失败，常驻通知本次不刷新", e
+        )
         null
     }
 
@@ -132,7 +139,10 @@ class FastingService : Service() {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(FastingNotifier.NOTIFICATION_ID, buildNotification(settings))
         } catch (e: Exception) {
-            // 刷不动就等下一次，别让服务崩
+            // 刷不动就等下一次，别让服务崩；失败进日志不静默
+            com.qingji.app.util.AppErrorLog.record(
+                "断食常驻通知", "刷新常驻通知失败，等下个周期", e
+            )
         }
     }
 
@@ -226,6 +236,9 @@ class FastingService : Service() {
             val settings = try {
                 runBlocking { SettingsStore.observe(context).first() }
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "断食常驻通知", "同步常驻通知时读设置失败", e
+                )
                 return
             }
             if (settings.fastingOngoingNotification) start(context) else stop(context)
@@ -235,7 +248,13 @@ class FastingService : Service() {
             try {
                 context.startForegroundService(Intent(context, FastingService::class.java))
             } catch (e: Exception) {
-                // Android 12+ 后台启动被拒：等下次进前台再试
+                // Android 12+ 后台启动被拒：等下次进前台再试，
+                // 单行进日志（预期内的系统限制，不打堆栈刷屏）。
+                com.qingji.app.util.AppErrorLog.record(
+                    "断食常驻通知",
+                    "后台启动常驻通知被系统拒绝，等下次进前台：${e.javaClass.simpleName}",
+                    null
+                )
             }
         }
 

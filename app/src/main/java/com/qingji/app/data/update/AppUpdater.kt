@@ -129,10 +129,17 @@ object AppUpdateRules {
         )
     }.getOrNull()
 
-    /** QingJi-v1.5.4-154-release.apk → 154；认不出返回 null，只比 versionName。 */
+    /**
+     * QingJi-v1.5.4-154-release.apk → 154；
+     * QingJi-v1.5.8-158-cb85af73-release.apk（带提交哈希）→ 158。
+     * 此前正则要求 versionCode 后紧跟 -release，带哈希的正式资产名
+     * 认不出 versionCode，只能退回比 versionName。认不出返回 null。
+     */
     fun parseVersionCodeFromName(fileName: String): Int? =
-        Regex("""-(\d{3,})-release\.apk$""", RegexOption.IGNORE_CASE)
-            .find(fileName)?.groupValues?.get(1)?.toIntOrNull()
+        Regex(
+            """-(\d{3,})(?:-[0-9a-f]{7,40})?-release\.apk$""",
+            RegexOption.IGNORE_CASE
+        ).find(fileName)?.groupValues?.get(1)?.toIntOrNull()
 }
 
 /** 更新偏好：自动检查开关、上次检查、跳过此版、稍后到期。只存本机。 */

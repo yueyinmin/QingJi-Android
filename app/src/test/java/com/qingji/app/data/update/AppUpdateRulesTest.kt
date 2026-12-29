@@ -92,6 +92,12 @@ class AppUpdateRulesTest {
     @Test
     fun versionCodeFromAssetName() {
         assertEquals(154, AppUpdateRules.parseVersionCodeFromName("QingJi-v1.5.4-154-release.apk"))
+        // 带提交哈希的正式资产名（v1.5.8 实发命名）也要认出 versionCode
+        assertEquals(
+            158,
+            AppUpdateRules.parseVersionCodeFromName("QingJi-v1.5.8-158-cb85af73-release.apk")
+        )
         assertNull(AppUpdateRules.parseVersionCodeFromName("app-release.apk"))
+        assertNull(AppUpdateRules.parseVersionCodeFromName("QingJi-v1.5.8-158-cb85af73-debug.apk"))
     }
 }

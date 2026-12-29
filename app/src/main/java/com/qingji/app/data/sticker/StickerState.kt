@@ -18,7 +18,11 @@ data class MlKitState(
     /** 连续瞬时失败次数（驱动指数退避）。 */
     val transientFailCount: Int = 0,
     /** 瞬时失败冷却到期时刻，0=不在冷却。 */
-    val cooldownUntilMs: Long = 0L
+    val cooldownUntilMs: Long = 0L,
+    /** 模型下载请求连续失败/超时次数（驱动下载请求冷却）。 */
+    val installFailCount: Int = 0,
+    /** 下载请求冷却到期时刻：期内不再发 installModules，0=未置位。 */
+    val installCooldownUntilMs: Long = 0L
 )
 
 object MlKitCooldown {
@@ -38,6 +42,20 @@ object MlKitCooldown {
         failCount == 2 -> 15_000L
         failCount == 3 -> 60_000L
         else -> 180_000L
+    }
+
+    /**
+     * 下载请求冷却阶梯：10 分钟 → 1 小时 → 6 小时封顶。
+     * 真机证据（vivo，2026-12-29）：GMS 在但模型下不下来，
+     * installModules 每次受理、60s 超时，瞬时退避首败 0s，
+     * 于是每次识别都重复请求下载并刷日志。下载请求单独冷却，
+     * 不挡 areModulesAvailable/process——后台下完了下一张图
+     * 自然恢复 ML 路，冷却只省重复请求与日志。
+     */
+    fun installBackoffMs(failCount: Int): Long = when {
+        failCount <= 1 -> 10L * 60 * 1000
+        failCount == 2 -> 60L * 60 * 1000
+        else -> 6L * 60 * 60 * 1000
     }
 }
 
@@ -119,17 +137,29 @@ object MlKitStateMachine {
 
     /** install 成功：清失败状态（ever_succeeded 等真正 process 成功再置）。 */
     fun onInstallSuccess(state: MlKitState): MlKitState =
-        state.copy(transientFailCount = 0, cooldownUntilMs = 0L, gmsUnavailableUntilMs = 0L)
+        state.copy(
+            transientFailCount = 0, cooldownUntilMs = 0L, gmsUnavailableUntilMs = 0L,
+            installFailCount = 0, installCooldownUntilMs = 0L
+        )
+
+    /** 下载请求是否在冷却中（只挡 installModules，不挡 process）。 */
+    fun isInstallCoolingDown(state: MlKitState, nowMs: Long): Boolean =
+        state.installCooldownUntilMs > nowMs
 
     /**
-     * install 失败/超时：17 置 GMS 不可用 24h，其余瞬时退避
-     * （超时同样退避，不再无回调锁 3600s）。
+     * install 失败/超时：17 置 GMS 不可用 24h；其余置下载请求冷却
+     * （阶梯见 installBackoffMs）并记瞬时退避。下载冷却与瞬时冷却
+     * 分开：瞬时冷却挡 process 入口，下载冷却只挡重复请求下载。
      */
     fun onInstallFailure(state: MlKitState, code: Int?, nowMs: Long): MlKitState =
         if (code == MlKitCooldown.SERVICE_INVALID) {
             state.copy(gmsUnavailableUntilMs = nowMs + MlKitCooldown.GMS_UNAVAILABLE_MS)
         } else {
-            transientFailure(state, nowMs)
+            val installCount = state.installFailCount + 1
+            transientFailure(state, nowMs).copy(
+                installFailCount = installCount,
+                installCooldownUntilMs = nowMs + MlKitCooldown.installBackoffMs(installCount)
+            )
         }
 
     private fun transientFailure(state: MlKitState, nowMs: Long): MlKitState {

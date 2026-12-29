@@ -25,6 +25,9 @@ val LocalUiLang = compositionLocalOf { "zh" }
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.9 界面 P1：英文缺译补齐 / 硬编码收口 ----------
     // ---------- v1.5.9 数据 P2 ----------
+    // ---------- v1.5.9 系统 P2 ----------
+    "API Key 无效或没有权限：请核对 Key 是否填对、且该 Key 所属服务商与所选模型是否配对（Key 在 A 家、模型填 B 家会这样）" to "Invalid API key or insufficient permission: check the key, and that the key's provider matches the selected model (a key from provider A with a model from provider B fails like this)",
+    "调用太频繁（服务商限流，不是 Key 或模型问题），请稍后再试" to "Too many requests (provider rate limit, not a key or model problem). Please try again later",
     "从开放食品库查到，确认保存后才缓存到本机" to "Found in the open food database; it is cached on this device only after you confirm and save",
     "开放食品库没给全三大营养素，缺失项是未知不是 0；补齐后才能保存" to "The open food database is missing some macros. Missing values are unknown, not 0; fill them in before saving",
     "三大营养素没给全，补齐后才能保存，不会按 0 记录" to "Macros are incomplete. Fill them in before saving; they will not be recorded as 0",

@@ -48,6 +48,26 @@ object SecretRedactor {
         "(?i)\\b(key)\\b\\s*[=:]\\s*[\"']?[^\\s\"'&,;)]{8,}"
     )
 
+    /**
+     * 账号标识（v1.5.9 真机日志）：豆包 ModelNotOpen 等服务端原文
+     * 会带 account id / user id，进导出日志前必须打码——它不是 Key，
+     * 但能定位到用户账号。覆盖 account_id / accountId / user_id /
+     * tenant_id / project_id / org_id 等键值写法（含 JSON 引号）。
+     */
+    private val accountIdPattern = Regex(
+        "(?i)\\b(account[_-]?id|accountid|user[_-]?id|userid|tenant[_-]?id|" +
+            "project[_-]?id|org[_-]?id|organization[_-]?id|uid)\\b" +
+            "\\s*[=:]\\s*[\"']?[^\\s\"'&,;)]+"
+    )
+
+    /** 「账号 1234567890」这类中文标签 + 纯数字账号。 */
+    private val labeledAccountPattern = Regex(
+        "(账号|账户|用户ID|用户id)\\s*[：:]?\\s*\\d{5,}"
+    )
+
+    /** 独立的长纯数字串（≥11 位）疑似账号/手机号，打码。 */
+    private val longDigitPattern = Regex("\\b\\d{11,}\\b")
+
     /** URL 里的 user:password@host。 */
     private val urlUserInfoPattern = Regex(
         "([a-z][a-z0-9+.-]*://)[^/\\s:@]+:[^/\\s@]+@",
@@ -66,6 +86,9 @@ object SecretRedactor {
         out = keyValuePattern.replace(out) { match -> "${match.groupValues[1]}=$MASK" }
         out = bareKeyPattern.replace(out) { match -> "${match.groupValues[1]}=$MASK" }
         out = urlUserInfoPattern.replace(out) { match -> "${match.groupValues[1]}$MASK@" }
+        out = accountIdPattern.replace(out) { match -> "${match.groupValues[1]}=$MASK" }
+        out = labeledAccountPattern.replace(out) { match -> "${match.groupValues[1]} $MASK" }
+        out = longDigitPattern.replace(out) { MASK }
         out = maskLongTokens(out)
         if (maxLength > 0 && out.length > maxLength) {
             out = out.take(maxLength) + "…"

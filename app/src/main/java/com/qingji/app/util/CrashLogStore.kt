@@ -58,7 +58,9 @@ object CrashLogStore {
      * 调用方让用户用「另存到」自己选位置。
      */
     fun saveTextToDownloads(context: Context, name: String, text: String): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return saveBytesLegacy(context, name, text.toByteArray(Charsets.UTF_8))
+        }
         var uri: android.net.Uri? = null
         return runCatching {
             val values = ContentValues().apply {
@@ -88,7 +90,12 @@ object CrashLogStore {
      * 写一半失败会删掉占位条目，不留 0 字节坏文件冒充备份。
      */
     fun saveFileToDownloads(context: Context, file: File, mimeType: String): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            // API<29 没有 Downloads 集合：此前直接 false，每周自动备份
+            // 在老系统上永远失败、补备永远欠账。改落应用专属外部目录
+            // Download/QingJi（免权限、文件管理器可达），写完校验字节数。
+            return saveFileLegacy(context, file)
+        }
         var uri: android.net.Uri? = null
         return runCatching {
             val values = ContentValues().apply {
@@ -100,7 +107,13 @@ object CrashLogStore {
             uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 ?: return false
             val out = context.contentResolver.openOutputStream(uri!!) ?: return false
-            out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            val copied = out.use { o -> file.inputStream().use { it.copyTo(o) } }
+            // 完整性：拷贝字节数对不上源文件就不算存成功，
+            // 删占位条目并报 false，调用方不记成功、会重试/补备。
+            if (copied != file.length()) {
+                runCatching { context.contentResolver.delete(uri!!, null, null) }
+                return false
+            }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             context.contentResolver.update(uri!!, values, null, null)
@@ -112,4 +125,29 @@ object CrashLogStore {
     }
 
 
+    /** API<29 落盘目录：应用专属外部 Download/QingJi，外部存储不可用时退 filesDir。 */
+    fun legacyDownloadsDir(context: Context): File {
+        val external = runCatching {
+            context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS)
+        }.getOrNull()
+        val base = external ?: File(context.filesDir, "Download")
+        return File(base, "QingJi").apply { mkdirs() }
+    }
+
+    private fun saveBytesLegacy(context: Context, name: String, bytes: ByteArray): Boolean =
+        runCatching {
+            val target = File(legacyDownloadsDir(context), name)
+            target.writeBytes(bytes)
+            target.length() == bytes.size.toLong()
+        }.getOrDefault(false)
+
+    private fun saveFileLegacy(context: Context, file: File): Boolean = runCatching {
+        val target = File(legacyDownloadsDir(context), file.name)
+        val copied = file.inputStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        val ok = copied == file.length() && target.length() == file.length()
+        if (!ok) target.delete()
+        ok
+    }.getOrDefault(false)
 }

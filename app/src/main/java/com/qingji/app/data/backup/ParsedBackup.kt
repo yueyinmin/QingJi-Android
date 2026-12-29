@@ -216,6 +216,46 @@ data class ParsedBackup(
  *    不该让 3000 条饮食记录一起进不来）；
  * 3. 旧版备份缺的段直接当空列表，不报错。
  */
+/**
+ * 备份 payload 版本推断（v1.5.9 P2 系统）。
+ *
+ * 旧备份/第三方工具生成的文件可能缺 version 字段：此前一律默认 1，
+ * 于是文件里明明有 training/cycle 等新段，也被 version 门禁当成
+ * 「那时还没有这个模块」整段丢弃。现在按实际出现的段完整推断：
+ * 每段对应它引入的格式版本（见 BackupFormat 版本表），取最大值；
+ * 声明值与段证据不一致时以较高者为准（段在文件里就是数据在，
+ * 丢段比多读一段代价大）；两者都没有才回退 1。
+ */
+internal object BackupVersionInference {
+
+    /** 段名 -> 引入该段的 payload 格式版本。新增段时必须同步加一行。 */
+    val SEGMENT_VERSIONS: Map<String, Int> = linkedMapOf(
+        "bodyMeasures" to 2,
+        "photos" to 2,
+        "exercises" to 2,
+        "fastings" to 2,
+        "exercisePresets" to 2,
+        "training" to 3,
+        "selfDiscipline" to 4,
+        "userBrands" to 5,
+        "userFoodGroups" to 6,
+        "aiConfigs" to 7,
+        "aiData" to 9,
+        "sleep" to 10,
+        "externalHealthRecords" to 10,
+        "recognition" to 11,
+        "cycle" to 12
+    )
+
+    fun infer(root: JSONObject): Int {
+        val declared = root.optInt("version", 0)
+        val implied = SEGMENT_VERSIONS.entries
+            .filter { (segment, _) -> root.has(segment) && !root.isNull(segment) }
+            .maxOfOrNull { it.value } ?: 0
+        return maxOf(declared, implied, 1)
+    }
+}
+
 fun parseBackup(text: String): Result<ParsedBackup> {
     val root = try {
         JSONObject(text)
@@ -233,7 +273,7 @@ fun parseBackup(text: String): Result<ParsedBackup> {
     return try {
         Result.success(
             ParsedBackup(
-                version = root.optInt("version", 1),
+                version = BackupVersionInference.infer(root),
                 exportedAt = root.optString("exportedAt", ""),
                 profile = parseProfile(root.optJSONObject("profile")),
                 hasProfile = root.has("profile"),

@@ -53,15 +53,23 @@ sealed class AiError(
         cause = cause
     )
 
-    class InvalidApiKey : AiError(
+    class InvalidApiKey(detail: String = "") : AiError(
         code = "INVALID_API_KEY",
-        message = "API Key 无效或没有权限",
+        message = buildString {
+            append("API Key 无效或没有权限：请核对 Key 是否填对、")
+            append("且该 Key 所属服务商与所选模型是否配对（Key 在 A 家、模型填 B 家会这样）")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
+        },
         retryable = false
     )
 
     class RateLimited(val retryAfterSec: Long? = null) : AiError(
         code = "RATE_LIMITED",
-        message = "调用太频繁，请稍后再试",
+        message = if (retryAfterSec != null && retryAfterSec > 0) {
+            "调用太频繁（服务商限流，不是 Key 或模型问题），约 ${retryAfterSec} 秒后再试"
+        } else {
+            "调用太频繁（服务商限流，不是 Key 或模型问题），请稍后再试"
+        },
         retryable = true
     )
 

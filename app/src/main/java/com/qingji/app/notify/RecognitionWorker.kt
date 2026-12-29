@@ -48,9 +48,23 @@ class RecognitionWorker(
             )
             when (outcome) {
                 RecognitionQueueRunner.Outcome.IDLE -> Result.success()
-                // 有效租约在跑或刚执行完一个但队列还有：退避后重查，
-                // 退避期间新提交的任务下轮能看到（唯一 Worker 重试不丢任务）
-                RecognitionQueueRunner.Outcome.RETRY_WAIT_LEASE -> Result.retry()
+                // 有效租约在跑：退避后重查，但无进展重试有上限，
+                // 租约异常不释放时不无限 retry 耗电刷日志（任务仍排队，
+                // 打开 App/手动重试/新任务入队都会重新唤醒队列）。
+                RecognitionQueueRunner.Outcome.RETRY_WAIT_LEASE ->
+                    if (RecognitionWorkerRetryPolicy.shouldRetryWaitLease(runAttemptCount)) {
+                        Result.retry()
+                    } else {
+                        AppErrorLog.record(
+                            "识别任务",
+                            "恢复Worker等租约重试达上限（${runAttemptCount}次），" +
+                                "任务保留排队未丢，打开 App 或手动重试可继续 stage=worker-retry-cap",
+                            null
+                        )
+                        Result.failure()
+                    }
+                // 刚执行完一个且队列还有：这是有进展的续跑，不受
+                // 无进展上限误杀，长队列逐个排空。
                 RecognitionQueueRunner.Outcome.EXECUTED ->
                     if (tasks.hasClaimableWork() || tasks.hasValidLeaseRunning()) {
                         Result.retry()
@@ -63,7 +77,17 @@ class RecognitionWorker(
             throw e
         } catch (e: Exception) {
             AppErrorLog.record("识别任务", "恢复Worker异常 stage=worker-recovery", e)
-            Result.retry()
+            if (RecognitionWorkerRetryPolicy.shouldRetryOnError(runAttemptCount)) {
+                Result.retry()
+            } else {
+                AppErrorLog.record(
+                    "识别任务",
+                    "恢复Worker异常重试达上限（${runAttemptCount}次），" +
+                        "任务保留排队未丢，打开 App 或手动重试可继续 stage=worker-retry-cap",
+                    null
+                )
+                Result.failure()
+            }
         }
     }
 
@@ -91,6 +115,28 @@ class RecognitionWorker(
         private const val CHANNEL_ID = "ai_recognition_recovery"
         private const val NOTIFICATION_ID = 4209
     }
+}
+
+/**
+ * 恢复 Worker 无进展重试上限（纯逻辑可单测）。
+ *
+ * 此前等租约/异常一律 Result.retry() 无上限：租约不释放或 DB 异常
+ * 时 Worker 永远退避重试、日志刷屏。口径：只卡无进展重试——
+ * 等租约最多 [MAX_WAIT_LEASE_ATTEMPTS] 次（线性退避 10s 起，
+ * 累计覆盖多次 90s 租约过期周期）；异常最多 [MAX_ERROR_ATTEMPTS] 次。
+ * 执行完一个任务的续跑是有进展，不走这里、长队列不被误杀。
+ * 达上限返回 failure 只是停这轮 Worker，任务仍 QUEUED，
+ * 新任务入队/打开 App 对账/手动重试都会重新唤醒。
+ */
+object RecognitionWorkerRetryPolicy {
+    const val MAX_WAIT_LEASE_ATTEMPTS = 12
+    const val MAX_ERROR_ATTEMPTS = 5
+
+    fun shouldRetryWaitLease(runAttemptCount: Int): Boolean =
+        runAttemptCount < MAX_WAIT_LEASE_ATTEMPTS
+
+    fun shouldRetryOnError(runAttemptCount: Int): Boolean =
+        runAttemptCount < MAX_ERROR_ATTEMPTS
 }
 
 /**

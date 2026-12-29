@@ -154,6 +154,10 @@ class AiTaskService : Service() {
                 context.startService(
                     Intent(context, AiTaskService::class.java).setAction(ACTION_STOP)
                 )
+            }.onFailure { e ->
+                com.qingji.app.util.AppErrorLog.record(
+                    "AI前台服务", "停止保活服务失败：${e.javaClass.simpleName}", null
+                )
             }
         }
     }

@@ -974,4 +974,28 @@ class OpenAiCompatibleProviderTest {
         assertEquals(1024, provider.cappedMaxTokens("glm-4v-flash", 8192))
         assertEquals(4096, provider.cappedMaxTokens("glm-4.6", 4096))
     }
+    @Test
+    fun streamError_429AndModelNotOpenAndKeyDistinguished() {
+        val provider = OpenAiCompatibleProvider()
+        // 智谱 429 流式：中文限流文案/1302 都归 RateLimited，不误报 Key
+        assertTrue(
+            provider.classifyStreamError("1302", "调用太频繁，请稍后再试", "glm-5.3-flash")
+                is AiError.RateLimited
+        )
+        assertTrue(
+            provider.classifyStreamError("", "请求过于频繁", "glm-5.3-flash")
+                is AiError.RateLimited
+        )
+        // 豆包模型未开通：归 ModelNotFound，提示核对开通状态
+        val notOpen = provider.classifyStreamError(
+            "ModelNotOpen", "model_not_found account_id=1234567890", "doubao-seed-2-2-turbo-261215"
+        )
+        assertTrue(notOpen is AiError.ModelNotFound)
+        // 服务端原文带账号标识，进 message 前已脱敏
+        assertFalse(notOpen.message.orEmpty().contains("1234567890"))
+        // 三类文案互不混淆
+        assertTrue(AiError.RateLimited(30).message.orEmpty().contains("限流"))
+        assertTrue(AiError.RateLimited(30).message.orEmpty().contains("30"))
+        assertTrue(AiError.InvalidApiKey().message.orEmpty().contains("配对"))
+    }
 }

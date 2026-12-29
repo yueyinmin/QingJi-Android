@@ -239,4 +239,31 @@ class StickerStateTest {
         val square = letterboxGeometry(500, 500, 320)
         assertEquals(Letterbox(320, 320, 0, 0), square)
     }
+
+    @Test
+    fun `ML下载失败进下载冷却不重复请求且成功清零`() {
+        val now = 1_000_000L
+        val failed = MlKitStateMachine.onInstallFailure(MlKitState(), null, now)
+        assertEquals(1, failed.installFailCount)
+        assertTrue(MlKitStateMachine.isInstallCoolingDown(failed, now + 60_000))
+        assertFalse(
+            MlKitStateMachine.isInstallCoolingDown(
+                failed, now + MlKitCooldown.installBackoffMs(1) + 1
+            )
+        )
+        // 阶梯递增封顶
+        assertTrue(MlKitCooldown.installBackoffMs(2) > MlKitCooldown.installBackoffMs(1))
+        assertEquals(
+            MlKitCooldown.installBackoffMs(3), MlKitCooldown.installBackoffMs(9)
+        )
+        val ok = MlKitStateMachine.onInstallSuccess(failed)
+        assertEquals(0, ok.installFailCount)
+        assertFalse(MlKitStateMachine.isInstallCoolingDown(ok, now))
+        // GMS 不可用走 24h 口径，不进下载冷却阶梯
+        val noGms = MlKitStateMachine.onInstallFailure(
+            MlKitState(), MlKitCooldown.SERVICE_INVALID, now
+        )
+        assertEquals(0, noGms.installFailCount)
+        assertTrue(noGms.gmsUnavailableUntilMs > now)
+    }
 }

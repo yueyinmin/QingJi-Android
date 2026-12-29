@@ -17,8 +17,10 @@ import com.qingji.app.R
 import com.qingji.app.data.prefs.QingJiSettings
 import com.qingji.app.data.prefs.SettingsStore
 import com.qingji.app.domain.AppClock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
@@ -113,7 +115,11 @@ object Reminders {
                 alarmIntent(context, type)
             )
         } catch (e: SecurityException) {
-            // 个别 ROM 不给建闹钟权限；这里吞掉，不影响 App 其它功能
+            // 个别 ROM 不给建闹钟权限：不崩，但进可导出日志，
+            // 否则提醒不响时无从排查（此前静默吞掉）。
+            com.qingji.app.util.AppErrorLog.record(
+                "提醒", "闹钟排程被系统拒绝 type=$type", e
+            )
         }
     }
 
@@ -170,13 +176,33 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val type = intent.getStringExtra(Reminders.EXTRA_TYPE) ?: return
+        // 主线程不 runBlocking 读 DataStore/Room（此前到点广播在主线程
+        // 同步等 IO，慢存储/ROM 上有 ANR 与广播超时丢提醒风险）：
+        // goAsync 把进程保活交给系统，IO 线程做完判断再 finish。
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                handle(appContext, type)
+            } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "提醒", "提醒处理失败 type=$type", e
+                )
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private suspend fun handle(context: Context, type: String) {
         // P1-05：后台 Receiver 独立拉起时先恢复业务时区，再判断「今天星期几」
-        com.qingji.app.domain.BusinessClock.restoreBlocking(context)
+        com.qingji.app.domain.BusinessClock.restore(context)
         var settings = QingJiSettings()
         try {
-            settings = runBlocking { SettingsStore.observe(context).first() }
+            settings = SettingsStore.observe(context).first()
         } catch (e: Exception) {
-            // 读设置失败就用默认值，至少别崩
+            // 读设置失败就用默认值，至少别崩；失败进日志可排查
+            com.qingji.app.util.AppErrorLog.record("提醒", "读设置失败，用默认值判断", e)
         }
 
         // 总开关以前只在设置页把菜单藏起来，闹钟到点照样会响；这里才是真正的闸。
@@ -191,11 +217,12 @@ class ReminderReceiver : BroadcastReceiver() {
         // 热量提醒：今天已经有饮食记录就不提醒了
         if (type == Reminders.TYPE_KCAL) {
             val hasLog = try {
-                runBlocking {
-                    com.qingji.app.data.repository.QingJiRepository(context)
-                        .hasFoodLogToday()
-                }
+                com.qingji.app.data.repository.QingJiRepository(context)
+                    .hasFoodLogToday()
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "提醒", "查今日饮食记录失败，本次不提醒", e
+                )
                 true // 查不到就当已记过，宁可不提醒，也不乱提醒
             }
             if (hasLog) return
@@ -213,13 +240,14 @@ class ReminderReceiver : BroadcastReceiver() {
         // 喝水提醒：今天已经喝到目标就不打扰；查不到当作已达标，宁可不提醒
         if (type == Reminders.TYPE_WATER) {
             val reachedGoal = try {
-                runBlocking {
-                    val today = AppClock.today()
-                    val drank = com.qingji.app.data.repository.QingJiRepository(context)
-                        .observeWaterMl(today).first() ?: 0
-                    drank >= settings.waterGoalMl
-                }
+                val today = AppClock.today()
+                val drank = com.qingji.app.data.repository.QingJiRepository(context)
+                    .observeWaterMl(today).first() ?: 0
+                drank >= settings.waterGoalMl
             } catch (e: Exception) {
+                com.qingji.app.util.AppErrorLog.record(
+                    "提醒", "查今日饮水失败，本次不提醒", e
+                )
                 true
             }
             if (reachedGoal) return
@@ -236,7 +264,6 @@ class ReminderReceiver : BroadcastReceiver() {
             Reminders.TYPE_WATER -> "该喝水了" to "今天的水还没喝够，补一杯吧"
             Reminders.TYPE_FASTING_EAT -> "进食时间开始啦" to "可以合理安排今天的饮食了。"
             Reminders.TYPE_FASTING_FAST -> "进食窗口已结束" to "进入断食阶段，加油。"
-            Reminders.TYPE_FASTING -> "断食提醒" to "按你的轻断食计划，该注意时间了。"
             else -> "今天还没记饮食" to "点开记一笔，一句话就能记完"
         }
 
@@ -262,7 +289,11 @@ class ReminderReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify(type.hashCode(), notification)
         } catch (e: SecurityException) {
-            // 安卓 13 以上没给通知权限，静默失败即可（设置页里会引导开启）
+            // 安卓 13 以上没给通知权限：用户选择不授权不算故障，
+            // 单行提示进日志（无堆栈），排查「提醒不响」能看到原因。
+            com.qingji.app.util.AppErrorLog.record(
+                "提醒", "通知权限未授予，提醒未发出 type=$type", null
+            )
         }
     }
 }
@@ -271,16 +302,26 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        // P1-05：开机广播拉起时先恢复业务时区，再让下游排闹钟/算断食
-        com.qingji.app.domain.BusinessClock.restoreBlocking(context)
-        try {
-            val settings = runBlocking { SettingsStore.observe(context).first() }
-            Reminders.apply(context, settings)
-            // 断食常驻计时：开机后闹钟和服务都被清了，这里补一次
-            // （BOOT_COMPLETED 属于允许后台启动前台服务的例外场景）
-            FastingService.sync(context)
-        } catch (e: Exception) {
-            // 重启后读不到设置就算了，下次打开 App 会再排一次
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                // P1-05：开机广播拉起时先恢复业务时区，再让下游排闹钟/算断食
+                com.qingji.app.domain.BusinessClock.restore(appContext)
+                val settings = SettingsStore.observe(appContext).first()
+                Reminders.apply(appContext, settings)
+                // 断食常驻计时：开机后闹钟和服务都被清了，这里补一次
+                // （BOOT_COMPLETED 属于允许后台启动前台服务的例外场景）
+                FastingService.sync(appContext)
+            } catch (e: Exception) {
+                // 重启后读不到设置下次打开 App 会再排，但不静默：
+                // 进可导出日志，排查「重启后提醒全丢」有据。
+                com.qingji.app.util.AppErrorLog.record(
+                    "提醒", "开机重排提醒失败，下次打开 App 再排", e
+                )
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

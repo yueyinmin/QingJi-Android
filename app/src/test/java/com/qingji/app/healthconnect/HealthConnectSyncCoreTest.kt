@@ -1129,3 +1129,55 @@ class HealthConnectSyncEngineTest {
         )
     }
 }
+
+/** v1.5.9 P2：HC 分页截断明示、覆盖标记不跳洞。 */
+@RunWith(RobolectricTestRunner::class)
+class HealthConnectPagingCoverageTest {
+
+    @Test
+    fun `分页截断整块失败且覆盖标记不推进`() = runTest {
+        val store = FakeStateStore()
+        // 永远有下一页：读满 MAX_PAGES 仍未完，必须报失败不静默截断
+        val client = FakeHistoryClient { _, _, _, _ ->
+            HealthConnectHistoryClient.Page(emptyList(), "next")
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = store,
+            recordSinkOverride = FakeRecordSink(),
+            earliestDateOverride = { null }
+        )
+        val result = importer.import(setOf(HealthConnectDataTypes.STEPS), days = 7)
+        assertTrue(result.errors.any { it is HealthSyncError.ReadFailed })
+        assertEquals(HealthConnectHistoryImporter.MAX_PAGES, client.calls.size)
+        // 截断块不推进覆盖标记
+        val covered = store.states[HealthConnectDataTypes.STEPS]?.historyStartTime ?: 0L
+        assertEquals(0L, covered)
+    }
+
+    @Test
+    fun `新块失败后旧块成功也不越过洞推进覆盖`() = runTest {
+        val today = LocalDate.now()
+        val store = FakeStateStore()
+        // 近 7 天块（最新）读失败，更旧块读成功：覆盖起点不许跳到旧块，
+        // 否则近 7 天的洞被覆盖标记永久挡住。
+        val client = FakeHistoryClient { _, from, _, _ ->
+            if (from == today.minusDays(7)) {
+                throw IllegalStateException("read boom")
+            }
+            HealthConnectHistoryClient.Page(emptyList(), null)
+        }
+        val importer = HealthConnectHistoryImporter(
+            testContext(),
+            clientProviderOverride = { client },
+            stateStoreOverride = store,
+            recordSinkOverride = FakeRecordSink(),
+            earliestDateOverride = { null }
+        )
+        val result = importer.import(setOf(HealthConnectDataTypes.STEPS), days = 21)
+        assertTrue(result.errors.any { it is HealthSyncError.ReadFailed })
+        val covered = store.states[HealthConnectDataTypes.STEPS]?.historyStartTime ?: 0L
+        assertEquals("覆盖标记不跳洞", 0L, covered)
+    }
+}

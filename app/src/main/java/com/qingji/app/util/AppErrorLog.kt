@@ -33,6 +33,9 @@ object AppErrorLog {
     // 去重后日志里留一条带堆栈的，不刷屏也不丢。
     @Volatile private var lastKey: String = ""
     @Volatile private var lastAtMs: Long = 0L
+    // 节流记录：同 key 在间隔内只记一次（ML Kit 冷却跳过、配置缺失
+    // 这类每次识别都会撞到的预期状态，不刷屏）。
+    private val throttledAtMs = mutableMapOf<String, Long>()
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -51,16 +54,65 @@ object AppErrorLog {
     private fun logFile(context: Context): File =
         File(File(context.filesDir, "logs").apply { mkdirs() }, "app-error.log")
 
+    /**
+     * 预期状态判定（纯函数可测）：AI 未配置这类用户还没填的正常状态
+     * 不是故障。此前以 AiError.Configuration 完整堆栈进错误日志
+     * （真机日志 2026-12-28/29 多次），排查时和真故障混在一起。
+     */
+    internal fun isExpectedNotice(throwable: Throwable?): Boolean =
+        throwable is com.qingji.app.data.remote.ai.AiError.Configuration
+
+    /** 节流版记录：同 source+message 在 [intervalMs] 内只记一次。 */
+    fun recordThrottled(
+        source: String,
+        message: String,
+        intervalMs: Long = 30L * 60 * 1000
+    ) {
+        val key = source + "|" + message
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            val last = throttledAtMs[key] ?: 0L
+            if (now - last < intervalMs) return
+            throttledAtMs[key] = now
+        }
+        record(source, message, null)
+    }
+
     /** 记录一条报错。source 写清哪条链路（如「AI服务配置/图片测试」）。 */
     fun record(context: Context, source: String, message: String?, throwable: Throwable? = null) {
         // 取消不是报错：用户主动取消识别/请求不该进错误日志冒充故障。
         if (throwable is kotlinx.coroutines.CancellationException) return
+        // 配置缺失等预期状态降级为普通提示行：无堆栈、节流 10 分钟，
+        // 日志里能看到发生过，但不冒充故障刷屏。
+        if (isExpectedNotice(throwable)) {
+            val notice = "提示（非故障）：" +
+                (message?.takeIf { it.isNotBlank() } ?: throwable?.message ?: "未配置")
+            val key = source + "|" + notice
+            val now = System.currentTimeMillis()
+            synchronized(lock) {
+                val last = throttledAtMs[key] ?: 0L
+                if (now - last < 10L * 60 * 1000) return
+                throttledAtMs[key] = now
+            }
+            recordPlain(context, source, notice, null)
+            return
+        }
         val now = System.currentTimeMillis()
         val key = source + "|" + (message ?: throwable?.message ?: "")
         synchronized(lock) {
             if (key == lastKey && now - lastAtMs < 3_000) return
             lastKey = key; lastAtMs = now
         }
+        recordPlain(context, source, message, throwable)
+    }
+
+    private fun recordPlain(
+        context: Context,
+        source: String,
+        message: String?,
+        throwable: Throwable?
+    ) {
+        val now = System.currentTimeMillis()
         // 记录日志本身永不抛：它在各报错点的必经之路上，
         // 若它抛了会把原报错的提示/状态一起挡掉（单测已抓到一次）。
         runCatching {

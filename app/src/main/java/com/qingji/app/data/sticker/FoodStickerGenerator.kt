@@ -112,6 +112,8 @@ object FoodStickerGenerator {
     private const val PREF_ML_GMS_UNAVAILABLE_UNTIL = "ml_gms_unavailable_until"
     private const val PREF_ML_TRANSIENT_FAIL_COUNT = "ml_transient_fail_count"
     private const val PREF_ML_COOLDOWN_UNTIL = "ml_cooldown_until"
+    private const val PREF_ML_INSTALL_FAIL_COUNT = "ml_install_fail_count"
+    private const val PREF_ML_INSTALL_COOLDOWN_UNTIL = "ml_install_cooldown_until"
     // 旧冷却键（仅首次读取时迁移到新状态机，之后不再写）
     private const val PREF_INSTALL_FAIL_AT = "mlkit_install_fail_at"
     private const val PREF_INSTALL_FAIL_CODE = "mlkit_install_fail_code"
@@ -2094,7 +2096,9 @@ object FoodStickerGenerator {
             everSucceeded = prefs.getBoolean(PREF_ML_EVER_SUCCEEDED, false),
             gmsUnavailableUntilMs = prefs.getLong(PREF_ML_GMS_UNAVAILABLE_UNTIL, 0L),
             transientFailCount = prefs.getInt(PREF_ML_TRANSIENT_FAIL_COUNT, 0),
-            cooldownUntilMs = prefs.getLong(PREF_ML_COOLDOWN_UNTIL, 0L)
+            cooldownUntilMs = prefs.getLong(PREF_ML_COOLDOWN_UNTIL, 0L),
+            installFailCount = prefs.getInt(PREF_ML_INSTALL_FAIL_COUNT, 0),
+            installCooldownUntilMs = prefs.getLong(PREF_ML_INSTALL_COOLDOWN_UNTIL, 0L)
         )
     }
 
@@ -2109,6 +2113,8 @@ object FoodStickerGenerator {
                 .putLong(PREF_ML_GMS_UNAVAILABLE_UNTIL, state.gmsUnavailableUntilMs)
                 .putInt(PREF_ML_TRANSIENT_FAIL_COUNT, state.transientFailCount)
                 .putLong(PREF_ML_COOLDOWN_UNTIL, state.cooldownUntilMs)
+                .putInt(PREF_ML_INSTALL_FAIL_COUNT, state.installFailCount)
+                .putLong(PREF_ML_INSTALL_COOLDOWN_UNTIL, state.installCooldownUntilMs)
                 .remove(PREF_INSTALL_FAIL_AT)
                 .remove(PREF_INSTALL_FAIL_CODE)
                 .apply()
@@ -2133,20 +2139,16 @@ object FoodStickerGenerator {
         val decision = MlKitStateMachine.decide(state, now, noGmsCooldownProbed.get())
         when (decision) {
             MlKitStateMachine.Decision.SKIP_GMS_UNAVAILABLE -> {
-                AppErrorLog.record(
+                AppErrorLog.recordThrottled(
                     "饮食贴纸",
-                    "ML Kit GMS 不可用冷却中（还剩 " +
-                        "${(state.gmsUnavailableUntilMs - now) / 1000} 秒），本次转下一级",
-                    null
+                    "ML Kit GMS 不可用冷却中，本次转下一级（U2Netp 兜底）"
                 )
                 return null
             }
             MlKitStateMachine.Decision.SKIP_COOLDOWN -> {
-                AppErrorLog.record(
+                AppErrorLog.recordThrottled(
                     "饮食贴纸",
-                    "ML Kit 瞬时失败退避冷却中（连续失败 ${state.transientFailCount} 次，" +
-                        "还剩 ${(state.cooldownUntilMs - now) / 1000} 秒），本次转下一级",
-                    null
+                    "ML Kit 瞬时失败退避冷却中，本次转下一级（U2Netp 兜底）"
                 )
                 return null
             }
@@ -2186,8 +2188,19 @@ object FoodStickerGenerator {
             }
             MlKitStateMachine.AfterCheck.INSTALL -> {
                 if (!installIfMissing) {
-                    AppErrorLog.record(
-                        "饮食贴纸", "ML Kit 模型未就绪，先用 U2Netp 离线抠图", null
+                    AppErrorLog.recordThrottled(
+                        "饮食贴纸", "ML Kit 模型未就绪，先用 U2Netp 离线抠图"
+                    )
+                    null
+                } else if (MlKitStateMachine.isInstallCoolingDown(
+                        loadMlState(context), System.currentTimeMillis()
+                    )
+                ) {
+                    // 下载请求冷却中：不再重复请求 GMS，U2Netp 兜底，
+                    // 日志节流，不每次识别刷一遍。
+                    AppErrorLog.recordThrottled(
+                        "饮食贴纸",
+                        "ML Kit 模型下载冷却中，不重复请求下载，先用 U2Netp 离线抠图"
                     )
                     null
                 } else if (installModule(context)) {
@@ -2366,8 +2379,10 @@ object FoodStickerGenerator {
     private suspend fun installModule(context: Context): Boolean = installMutex.withLock {
         val state = loadMlState(context)
         val now = System.currentTimeMillis()
-        if (state.gmsUnavailableUntilMs > now || state.cooldownUntilMs > now) {
-            AppErrorLog.record("饮食贴纸", "ML Kit install 跳过：冷却中", null)
+        if (state.gmsUnavailableUntilMs > now || state.cooldownUntilMs > now ||
+            MlKitStateMachine.isInstallCoolingDown(state, now)
+        ) {
+            AppErrorLog.recordThrottled("饮食贴纸", "ML Kit install 跳过：冷却中")
             return@withLock false
         }
         // 等锁期间别人可能已下完：复查明确可用就不重复请求；

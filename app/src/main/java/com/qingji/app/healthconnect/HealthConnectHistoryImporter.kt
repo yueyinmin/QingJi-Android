@@ -200,6 +200,10 @@ class HealthConnectHistoryImporter internal constructor(
             }
         }
         val chunks = typesByChunk.keys.sortedByDescending { it.to }
+        // 覆盖标记不跳洞：块从新到旧处理，某类型一旦有块失败，
+        // 它更旧的块即使读成功也不许推进覆盖起点——否则覆盖标记
+        // 声称整段已读，失败那块的洞会被永久挡住再也补不回来。
+        val coverageBlockedTypes = mutableSetOf<String>()
         var inserted = 0
         var updated = 0
         var skipped = 0
@@ -245,9 +249,14 @@ class HealthConnectHistoryImporter internal constructor(
                 )
             )
             // 中断保护：每块结束后把进度落盘，下次从这里往前补。
-            // 只推进本块真正读成功过的类型：未授权/未读/读失败的类型不许被
-            // 顺带标记已覆盖，否则失败那段会被覆盖标记永久挡住再也补不回来。
-            persistCoveredFrom(chunk.from, typesByChunk.getValue(chunk) - failedTypes)
+            // 只推进本块真正读成功、且更新的块没失败过的类型（连续成功
+            // 才算覆盖）：未授权/读失败/分页截断的类型不许被顺带标记，
+            // 失败块之后更旧的成功块也不许越过洞推进。
+            persistCoveredFrom(
+                chunk.from,
+                typesByChunk.getValue(chunk) - failedTypes - coverageBlockedTypes
+            )
+            coverageBlockedTypes += failedTypes
             if (chunkInserted == 0 && index == 0) {
                 // 第一块就一条没读到，不能算失败（可能确实没数据），继续走完
             }
@@ -287,6 +296,14 @@ class HealthConnectHistoryImporter internal constructor(
             pageToken = response.nextPageToken
         } while (pageToken != null && pages < MAX_PAGES)
 
+        // 分页上限截断不许静默当成功：还有下一页却停了，整块按失败
+        // 处理（调用方记日志、覆盖标记不推进），下次回填重读这块。
+        if (pageToken != null) {
+            throw IllegalStateException(
+                "分页超过上限 ${MAX_PAGES} 页仍未读完（${chunk.from}~${chunk.to}），" +
+                    "本块未完整读取，不推进覆盖标记"
+            )
+        }
         return ChunkStats(inserted, updated, skipped)
     }
 

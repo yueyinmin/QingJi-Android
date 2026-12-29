@@ -241,3 +241,40 @@ class RecognitionWorkerTest {
         assertNull(RecognitionNotificationTarget.routeFor("  "))
     }
 }
+
+/** v1.5.9 P2：恢复 Worker 无进展重试上限，终态保留任务可手动重试。 */
+class RecognitionWorkerRetryPolicyTest {
+
+    @Test
+    fun waitLeaseAndErrorRetriesAreCapped() {
+        assertTrue(RecognitionWorkerRetryPolicy.shouldRetryWaitLease(0))
+        assertTrue(
+            RecognitionWorkerRetryPolicy.shouldRetryWaitLease(
+                RecognitionWorkerRetryPolicy.MAX_WAIT_LEASE_ATTEMPTS - 1
+            )
+        )
+        assertFalse(
+            RecognitionWorkerRetryPolicy.shouldRetryWaitLease(
+                RecognitionWorkerRetryPolicy.MAX_WAIT_LEASE_ATTEMPTS
+            )
+        )
+        assertTrue(RecognitionWorkerRetryPolicy.shouldRetryOnError(0))
+        assertFalse(
+            RecognitionWorkerRetryPolicy.shouldRetryOnError(
+                RecognitionWorkerRetryPolicy.MAX_ERROR_ATTEMPTS
+            )
+        )
+    }
+
+    @Test
+    fun reminderReceiverDoesNotBlockMainThread() {
+        // 静态断言：提醒/开机 Receiver 不再 runBlocking 阻塞主线程，
+        // 走 goAsync + IO 协程，finish 保活口径在代码里。
+        val source = java.io.File(
+            "src/main/java/com/qingji/app/notify/Reminders.kt"
+        ).readText()
+        assertFalse(source.contains("runBlocking {"))
+        assertTrue(source.contains("goAsync()"))
+        assertTrue(source.contains("pending.finish()"))
+    }
+}
