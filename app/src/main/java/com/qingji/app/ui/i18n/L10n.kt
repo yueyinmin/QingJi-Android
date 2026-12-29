@@ -4572,6 +4572,10 @@ private val EN: Map<String, String> = mapOf(
     " 条饮食记录" to " food records",
     "记一餐饮食，这里会堆起贴纸和照片" to "Log a meal and stickers and photos will pile up here",
     "这次没有识别到食物。可补一句食物名称，或手动搜索记录。" to "No food was recognized this time. Add the food name, or search and log it manually.",
+    "这次输入被服务商的安全检查拦下了，没有写入记录。改一下说法或换一张图片再试" to "The provider safety check blocked this input; nothing was saved. Rephrase it or use a different photo",
+    "这次输入太长，超过模型能处理的长度。拆短一点，或减少图片数量再试" to "This input is too long for the model. Shorten it or use fewer photos",
+    "AI 服务套餐已到期。去服务商控制台续订，或换一个服务商后再试；只等待不会恢复" to "Your AI plan has expired. Renew it in the provider console or switch provider; waiting alone will not fix it",
+    "API Key 类型与当前模型不匹配。去服务商控制台确认 Key 类型，或换一个服务商的 Key 后再测试" to "This API key type does not match the current model. Check the key type in the provider console or use another provider key",
     // v1.5.9 数据 P1：清炒标注 / 单条可逆编辑 / 整餐替换明示
     "数值待核对" to "Values need checking",
     "编辑饮水记录" to "Edit water record",

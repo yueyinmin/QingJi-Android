@@ -1008,7 +1008,8 @@ class OpenAiCompatibleProvider(
         val lower = body.lowercase()
         // 豆包未开通模型返回 ModelNotOpen/model_not_found（真机证据），
         // 与模型名不存在同类：提示核对开通状态/模型名，不误报 Key。
-        return "20012" in body || "model does not exist" in lower ||
+        return "20012" in body || "1211" in body || "模型不存在" in body ||
+            "model does not exist" in lower ||
             "model_not_found" in lower || "model not found" in lower ||
             "modelnotopen" in lower || "model not open" in lower ||
             "未开通" in body
@@ -1077,8 +1078,12 @@ class OpenAiCompatibleProvider(
                     retryAfterSec = null,
                     providerCode = providerCode
                 )
-            isModelNotExist(detail) || code == "404" ->
+            isModelNotExist(detail) || code == "404" || providerCode == "1311" ->
                 AiError.ModelNotFound(model)
+            providerCode == "1301" -> AiError.Configuration("敏感内容拦截1301")
+            providerCode == "1261" -> AiError.Configuration("输入太长1261")
+            providerCode == "1309" -> AiError.Configuration("套餐到期1309")
+            providerCode == "1315" -> AiError.Configuration("Key类型不对1315")
             else -> AiError.InvalidResponse()
         }
     }
@@ -1099,6 +1104,13 @@ class OpenAiCompatibleProvider(
             return AiError.ModelNotFound(model)
         }
         val providerCode = extractProviderCode(result.body)
+        when (providerCode) {
+            "1311" -> return AiError.ModelNotFound(model)
+            "1301" -> return AiError.Configuration("敏感内容拦截1301")
+            "1261" -> return AiError.Configuration("输入太长1261")
+            "1309" -> return AiError.Configuration("套餐到期1309")
+            "1315" -> return AiError.Configuration("Key类型不对1315")
+        }
         // 业务码优先于泛化限流：1113 没余额/没资源包、1308/1310/1316
         // 用量窗口到顶、1305 模型过载，三者下一步完全不同，不能都
         // 压成「调用太频繁」。服务商原文只进脱敏日志，不进用户提示。

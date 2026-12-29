@@ -112,6 +112,14 @@ class UserErrorMessageTest {
     }
 
     @Test
+    fun knownProviderCodesGetSpecificNextStep() {
+        assertTrue(UserErrorMessage.ai(AiError.Configuration("敏感内容拦截1301")).contains("安全检查"))
+        assertTrue(UserErrorMessage.ai(AiError.Configuration("输入太长1261")).contains("拆短"))
+        assertTrue(UserErrorMessage.ai(AiError.Configuration("套餐到期1309")).contains("续订"))
+        assertTrue(UserErrorMessage.ai(AiError.Configuration("Key类型不对1315")).contains("Key 类型"))
+    }
+
+    @Test
     fun genericErrorsDoNotLeakRawMessage() {
         val raw = IllegalStateException("openOutputStream null /data/user/0/secret/path")
         val text = UserErrorMessage.generic(

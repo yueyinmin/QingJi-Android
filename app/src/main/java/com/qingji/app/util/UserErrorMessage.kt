@@ -182,6 +182,14 @@ object UserErrorMessage {
     }
 
     private fun configuration(detail: String): String = when {
+        detail.contains("敏感内容") ->
+            sNow("这次输入被服务商的安全检查拦下了，没有写入记录。改一下说法或换一张图片再试")
+        detail.contains("输入太长") ->
+            sNow("这次输入太长，超过模型能处理的长度。拆短一点，或减少图片数量再试")
+        detail.contains("套餐到期") ->
+            sNow("AI 服务套餐已到期。去服务商控制台续订，或换一个服务商后再试；只等待不会恢复")
+        detail.contains("Key类型") ->
+            sNow("API Key 类型与当前模型不匹配。去服务商控制台确认 Key 类型，或换一个服务商的 Key 后再测试")
         detail.contains("还没有配置") || detail.contains("还没配置") || detail.contains("未配置") ||
             detail.contains("没有可用的 AI") || detail.contains("NO_ENDPOINT") ->
             sNow("还没有配置 AI 服务。去 设置 → AI 服务配置 添加一个服务、填好 API Key 和模型后再试")
