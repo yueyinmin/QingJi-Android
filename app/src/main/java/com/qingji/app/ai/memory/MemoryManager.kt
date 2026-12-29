@@ -35,7 +35,7 @@ object MemoryManager {
     /** 推断类最多注入条数：宁可少说，也别把猜测堆成事实 */
     const val MAX_INFERENCE_ITEMS = 1
 
-    /** Eta 式两层注入：核心常驻（过敏/忌口/目标）+ 按需检索，总量仍受上面双预算约束。 */
+    /** 两层注入：核心常驻（过敏/忌口/目标）+ 按需检索，总量仍受上面双预算约束。 */
     const val MAX_CORE_ITEMS = 3
     const val MAX_CORE_CHARS = 200
     const val CANDIDATE_LIMIT = 200

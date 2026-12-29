@@ -712,8 +712,7 @@ class BackupManager(
             com.qingji.app.util.AppErrorLog.record(
                 "备份", "自定义人物读取失败，本次备份不含自定义人物", e
             )
-            personaWarning = sNow("自定义人物读取失败，本次备份不含自定义人物：") +
-                (e.message ?: sNow("未知原因"))
+personaWarning = sNow("自定义人物读取失败，本次备份不含自定义人物。其他数据仍会备份；需要人物时修好后重新导出")
         }.getOrNull()
         AiBackup(
             conversations = conversations,
@@ -725,8 +724,7 @@ class BackupManager(
         ) to personaWarning
     }.getOrElse { e ->
         com.qingji.app.util.AppErrorLog.record("备份", "AI 数据读取失败，本次备份不含 aiData 段内容", e)
-        AiBackup() to (sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒：") +
-            (e.message ?: sNow("未知原因")))
+AiBackup() to sNow("AI 数据读取失败，本次备份不含 AI 对话、记忆与提醒。业务数据仍会备份；需要 AI 数据时稍后重新导出")
     }
 
     // ============================================================
@@ -1164,7 +1162,7 @@ class BackupManager(
         }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：AI 激活服务设置写入失败（$reason），请手动检查 AI 设置", e)
-            warnings += sNow("AI 激活服务设置写入失败：") + (reason) + sNow("，请手动检查 AI 设置")
+            warnings += sNow("AI 激活服务设置没能写入。请去 AI 服务配置手动确认当前服务")
         }
         runCatching {
             sideEffects.customKcalGoal?.let { kcal ->
@@ -1175,7 +1173,7 @@ class BackupManager(
         }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：自定义目标热量标记写入失败（$reason），请手动检查设置", e)
-            warnings += sNow("自定义目标热量标记写入失败：") + (reason) + sNow("，请手动检查设置")
+            warnings += sNow("自定义目标热量标记没能写入。请去设置里手动确认热量目标")
         }
         runCatching {
             sideEffects.weeklyTargetKgPerWeek?.let { weekly ->
@@ -1188,12 +1186,12 @@ class BackupManager(
         }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：每周目标速度写入失败（$reason），请手动检查设置", e)
-            warnings += sNow("每周目标速度写入失败：") + (reason) + sNow("，请手动检查设置")
+            warnings += sNow("每周目标速度没能写入。请去设置里手动确认目标速度")
         }
         runCatching { widgetRefresher() }.onFailure { e ->
             val reason = e.message ?: sNow("未知原因")
             com.qingji.app.util.AppErrorLog.record("备份", "备份恢复已提交：桌面组件刷新失败（$reason），下次进入首页会自动刷新", e)
-            warnings += sNow("桌面组件刷新失败：") + (reason) + sNow("，下次进入首页会自动刷新")
+            warnings += sNow("桌面组件这次没能刷新。下次进入首页会自动刷新")
         }
         return warnings
     }

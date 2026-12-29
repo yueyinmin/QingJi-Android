@@ -92,8 +92,10 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun test(config: AiConfig, keyInput: String): Result<String> {
         val key = effectiveKey(config.id, keyInput)
         val result = repo.testConnection(config, key)
-        val message = result.getOrNull() ?: result.exceptionOrNull()?.message.orEmpty()
-        val category = com.qingji.app.domain.AiTestResultClassifier.classify(result.isSuccess, message)
+        val rawMessage = result.getOrNull() ?: result.exceptionOrNull()?.message.orEmpty()
+        val category = com.qingji.app.domain.AiTestResultClassifier.classify(result.isSuccess, rawMessage)
+        // 分类可用原始错误判断，界面记录只显示统一出口文案，不带服务商原文。
+        val message = if (result.isSuccess) rawMessage else com.qingji.app.util.UserErrorMessage.ai(result.exceptionOrNull())
         _testResults.value = _testResults.value + (
             config.id to TestRecord(category.label, message, System.currentTimeMillis(), result.isSuccess)
         )
@@ -109,8 +111,10 @@ class AiConfigViewModel(app: Application) : AndroidViewModel(app) {
     ): Result<String> {
         val key = effectiveKey(config.id, keyInput)
         val result = repo.testVisionConnection(config, key, imageBase64, mime)
-        val message = result.getOrNull() ?: result.exceptionOrNull()?.message.orEmpty()
-        val category = com.qingji.app.domain.AiTestResultClassifier.classify(result.isSuccess, message)
+        val rawMessage = result.getOrNull() ?: result.exceptionOrNull()?.message.orEmpty()
+        val category = com.qingji.app.domain.AiTestResultClassifier.classify(result.isSuccess, rawMessage)
+        // 分类可用原始错误判断，界面记录只显示统一出口文案，不带服务商原文。
+        val message = if (result.isSuccess) rawMessage else com.qingji.app.util.UserErrorMessage.ai(result.exceptionOrNull())
         _testResults.value = _testResults.value + (
             config.id to TestRecord(category.label, message, System.currentTimeMillis(), result.isSuccess)
         )

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 崩溃自救（Eta 借鉴）：上次崩溃后重开，主动提示导出诊断包，只提醒一次。
+ * 崩溃自救：上次崩溃后重开，主动提示导出诊断包，只提醒一次。
  * 诊断包不含 Key 与记录内容（AppErrorLog 导出已脱敏）。
  *
  * 与备份/日志统一走 [ExportDestinationChooser] 先选位置与方式；

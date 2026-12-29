@@ -204,12 +204,12 @@ internal class BackupArchive(private val manager: BackupManager) {
                 sources.distinctBy { it.path }.forEachIndexed { index, source ->
                     val file = runCatching { File(source.path) }.getOrNull()
                     if (file == null || !file.exists() || !file.isFile) {
-                        warnings += sNow("附件文件已丢失，未写入包内：") + (source.path)
+                        warnings += sNow("有一张附件文件已丢失，未写入包内。对应记录恢复后会无图，其他数据不受影响")
                         return@forEachIndexed
                     }
                     // P1-9：导出侧同样过白名单，被污染的图片路径不能把沙箱文件带进备份包
                     if (!PhotoDirs.isAllowedImagePath(context, source.path)) {
-                        warnings += sNow("附件路径不在本 App 图片目录内，未写入包内：") + (source.path)
+                        warnings += sNow("有一张附件不在轻记图片目录内，未写入包内。对应记录恢复后会无图")
                         return@forEachIndexed
                     }
                     // FIX-02：先用 length 过导出预算（单文件/总量/条目数，
@@ -221,17 +221,15 @@ internal class BackupArchive(private val manager: BackupManager) {
                         payloadBytes = payload.size.toLong()
                     )) {
                         BackupExportBudget.Decision.SKIP_SINGLE_TOO_LARGE -> {
-                            warnings += sNow("附件超过单文件上限，未写入包内：") + (source.path)
+                            warnings += sNow("有一张附件超过单文件上限，未写入包内。对应记录恢复后会无图")
                             return@forEachIndexed
                         }
                         BackupExportBudget.Decision.SKIP_TOTAL_TOO_LARGE -> {
-                            warnings += sNow("附件会使备份包超过总容量上限，未写入包内：") +
-                                (source.path)
+warnings += sNow("有一张附件会使备份包超过总容量上限，未写入包内。对应记录恢复后会无图")
                             return@forEachIndexed
                         }
                         BackupExportBudget.Decision.SKIP_TOO_MANY_ENTRIES -> {
-                            warnings += sNow("附件数量超过备份包条目上限，未写入包内：") +
-                                (source.path)
+warnings += sNow("附件数量超过备份包条目上限，有附件未写入包内。对应记录恢复后会无图")
                             return@forEachIndexed
                         }
                         BackupExportBudget.Decision.ACCEPT -> Unit
@@ -454,11 +452,11 @@ internal class BackupArchive(private val manager: BackupManager) {
             manifest?.attachments?.forEach { a ->
                 val staged = File(staging, a.relativePath)
                 val bytes = runCatching { staged.readBytes() }.getOrElse {
-                    warnings += sNow("附件读取失败，该图降级为无图：") + (a.sourcePath)
+                    warnings += sNow("有一张附件读取失败，该记录已降级为无图，其他数据不受影响")
                     return@forEach
                 }
                 if (bytes.size.toLong() != a.sizeBytes || BackupManifest.sha256(bytes) != a.sha256) {
-                    warnings += sNow("附件校验失败，该图降级为无图：") + (a.sourcePath)
+                    warnings += sNow("有一张附件校验失败，该记录已降级为无图。不要反复导入同一份损坏备份")
                     return@forEach
                 }
                 val dir = File(context.filesDir, targetDir(a.domain)).apply { mkdirs() }
@@ -466,7 +464,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     .ifBlank { "attachment" }
                 val target = File(dir, "qj_${UUID.randomUUID()}_$safe")
                 runCatching { target.writeBytes(bytes) }.logFailure("备份归档").onFailure {
-                    warnings += sNow("附件写入失败，该图降级为无图：") + (a.sourcePath)
+                    warnings += sNow("有一张附件写入失败，该记录已降级为无图。确认手机空间足够后可重新导入")
                 }.onSuccess {
                     installed += target
                     remap[a.sourcePath] = target.absolutePath
@@ -507,9 +505,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                 result.onSuccess { aiWarnings -> warnings += aiWarnings }
                 result.onFailure { e ->
                     partialFailure = true
-                    warnings += sNow("部分完成：业务数据已恢复，AI 对话与记忆未恢复（") +
-                        (e.message ?: sNow("未知原因")) +
-                        sNow("）。重试前请先导出当前数据保底，再重新导入同一备份包。")
+warnings += sNow("部分完成：业务数据已恢复，AI 对话与记忆未恢复。重试前请先导出当前数据保底，再重新导入同一备份包")
                 }
                 result.isSuccess
             } else {

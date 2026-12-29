@@ -299,7 +299,7 @@ class VoiceRecognitionAvailabilityTest {
             listOf("b/.Svc", null),
             VoiceRecognitionRules.orderCandidates("gone/.Svc", listOf("b/.Svc"))
         )
-        // 系统应用服务排在第三方前面（Eta 同机可用口径）
+        // 系统应用服务排在第三方前面（同机可用优先口径）
         assertEquals(
             listOf("vendor/.Svc", "google/.Svc"),
             VoiceRecognitionRules.orderCandidates(

@@ -124,7 +124,7 @@ object VoiceRecognitionRules {
     }
 
     /**
-     * 候选排序（对齐 Eta 同机可用口径）：系统配置的默认服务第一，
+     * 候选排序（同机可用优先口径）：系统配置的默认服务第一，
      * 其次系统应用自带服务（厂商语音），再其他已注册服务。
      * 旧版只按 query 返回顺序排，默认服务不在册（被 enabled/exported
      * 过滤或 Settings 留旧值）时系统默认 bind 路径永远轮不到，
@@ -881,7 +881,7 @@ class InAppVoiceRecognizer(
                 micGranted && !machine.hasPartialResult && !permissionErrorRetried
             ) {
                 // 已授权却报权限不足：多半是授权后首次启动服务没刷新状态，
-                // 同一服务延迟重试一次（Eta 同机可用、只走 RecognitionService
+                // 同一服务延迟重试一次（同机可用优先、只走 RecognitionService
                 // 不拉系统界面）；再报就走下面换服务/统一兜底 AI 转写。
                 permissionErrorRetried = true
                 machine.invalidateCandidate()

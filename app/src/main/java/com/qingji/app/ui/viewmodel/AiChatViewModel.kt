@@ -1717,7 +1717,7 @@ class AiChatViewModel private constructor(
         imageBase64: String? = null
     ) {
         if (_uiState.value.isRunning) {
-            // Eta Steer 排队：生成中发送不丢弃，排到队列，当前轮结束自动发下一条
+            // 生成中排队：生成中发送不丢弃，排到队列，当前轮结束自动发下一条
             val queued = (overrideQuestion ?: _uiState.value.input).trim()
             if (queued.isNotBlank()) {
                 _uiState.update {
@@ -2083,7 +2083,7 @@ class AiChatViewModel private constructor(
         setPersonaTransientStatus(PersonaBadgeStatus.Cancelled)
     }
 
-    /** Eta Steer 插话：打断当前轮，立刻带新指令开新轮；已排队的不丢，排在插话之后。候选卡确认边界不变。 */
+    /** 插话打断：打断当前轮，立刻带新指令开新轮；已排队的不丢，排在插话之后。候选卡确认边界不变。 */
     fun steer() {
         val question = _uiState.value.input.trim()
         if (question.isBlank()) return
@@ -2100,7 +2100,7 @@ class AiChatViewModel private constructor(
         send(overrideQuestion = question)
     }
 
-    /** 点排队消息回编辑器（Eta 同口径）。 */
+    /** 点排队消息回编辑器。 */
     fun dequeueToInput(index: Int) {
         val queued = _uiState.value.queuedQuestions.getOrNull(index) ?: return
         _uiState.update {

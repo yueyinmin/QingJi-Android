@@ -162,7 +162,13 @@ class UserErrorMessageTest {
             "message = sNow(\"测试失败：\") + (it.message)",
             "message = sNow(\"图片测试失败：\") + (it.message)",
             "voiceHint = e.message",
-            "val message = e.message ?: sNow(\"识别失败"
+            "val message = e.message ?: sNow(\"识别失败",
+            "TestRecord(category.label, rawMessage",
+            "ProposalResult.Error(ProposalStatus.FAILED, e.message",
+            "+ (source.path)",
+            "+ (a.sourcePath)",
+            "warnings += sNow(\"AI 激活服务设置写入失败：\") + (reason)",
+            "warnings += sNow(\"部分完成：业务数据已恢复，AI 对话与记忆未恢复（\") +"
         )
         val offenders = mutableListOf<String>()
         root.walkTopDown().filter { it.extension == "kt" }.forEach { file ->

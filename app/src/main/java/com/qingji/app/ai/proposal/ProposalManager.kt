@@ -264,7 +264,7 @@ class ProposalManager(
             )
             displayDao.updateProposalStatus(proposalId, ProposalStatus.FAILED, clock())
             com.qingji.app.util.AppErrorLog.record("AI提案执行", e.message, e)
-            return ProposalResult.Error(ProposalStatus.FAILED, e.message ?: "执行失败")
+            return ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(e, "执行失败，原记录没有改动。刷新后再试"))
         }
 
         if (!ok) {

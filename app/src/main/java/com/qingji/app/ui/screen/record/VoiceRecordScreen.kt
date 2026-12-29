@@ -108,7 +108,7 @@ fun VoiceRecordScreen(
     var recordDate by remember { mutableStateOf(AppClock.today()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    // 只走 RecognitionService（同 Eta），不拉系统语音界面：真我等机型
+    // 只走 RecognitionService，不拉系统语音界面：真我等机型
     // queryIntentActivities 查得到处理者、界面却拉不起来，按可达性显隐
     // 入口仍会露出点必报错的入口（2026-12-21 分支包真机），入口直接去掉。
     val canRecognize = remember { SpeechRecognizer.isRecognitionAvailable(context) }
