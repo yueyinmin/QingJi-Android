@@ -119,11 +119,14 @@ fun BarcodeScreen(
                     gramsText = it.defaultGrams.toInt().toString()
                     // 命中结果带出可编辑营养，用户可核对/修改
                     editKcal = it.kcalPer100g.toString()
-                    editProtein = it.proteinPer100g.toString()
-                    editCarb = it.carbPer100g.toString()
-                    editFat = it.fatPer100g.toString()
-                    editNutrition = false
-                    infoText = if (it.source == "openfoodfacts") {
+                    // 未知宏量编辑框留空，不把占位 0 摆给用户当真值
+                    editProtein = if ("protein" in it.unknownMacroFields) "" else it.proteinPer100g.toString()
+                    editCarb = if ("carb" in it.unknownMacroFields) "" else it.carbPer100g.toString()
+                    editFat = if ("fat" in it.unknownMacroFields) "" else it.fatPer100g.toString()
+                    editNutrition = it.unknownMacroFields.isNotEmpty()
+                    infoText = if (it.source == "openfoodfacts" && it.id == 0L) {
+                        sNow("从开放食品库查到，确认保存后才缓存到本机")
+                    } else if (it.source == "openfoodfacts") {
                         sNow("从开放食品库查到，已缓存到本机，下次断网也能用")
                     } else {
                         sNow("命中本机食物库，没有联网")
@@ -131,8 +134,9 @@ fun BarcodeScreen(
                 },
                 onFailure = {
                     com.qingji.app.util.AppErrorLog.record("条码查询", it.message, it)
-                    errorText = it.message ?: sNow("没查到这个条码")
-                    showManual = true
+                    errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("没查到这个条码")
+                    // 校验位/格式错明说核对数字，不转手动录入把错码存进库
+                    showManual = BarcodeRules.validationError(code) == null
                 }
             )
             isLoading = false
@@ -243,11 +247,21 @@ fun BarcodeScreen(
                     Text(text = item.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = s("每 100g：") + (item.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") + com.qingji.app.ui.components.formatMacroGrams(item.proteinPer100g) + "g" +
-                            s(" · 碳水 ") + (item.carbPer100g.toInt()).toString() + s("g · 脂肪 ") + (item.fatPer100g.toInt()).toString() + "g",
+                        text = s("每 100g：") + (item.kcalPer100g.toInt()).toString() + s(" 千卡 · 蛋白 ") +
+                            (if ("protein" in item.unknownMacroFields) s("未知") else com.qingji.app.ui.components.formatMacroGrams(item.proteinPer100g) + "g") +
+                            s(" · 碳水 ") + (if ("carb" in item.unknownMacroFields) s("未知") else (item.carbPer100g.toInt()).toString() + s("g")) +
+                            s(" · 脂肪 ") + (if ("fat" in item.unknownMacroFields) s("未知") else (item.fatPer100g.toInt()).toString() + "g"),
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
+                    if (item.unknownMacroFields.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = s("开放食品库没给全三大营养素，缺失项是未知不是 0；补齐后才能保存"),
+                            fontSize = 12.sp,
+                            color = com.qingji.app.ui.theme.DangerRed
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = if (editNutrition) s("正在修改营养数据") else s("数据不对？可点下方修改后再记"),
@@ -275,16 +289,35 @@ fun BarcodeScreen(
                                     errorText = sNow("热量要填非负数字")
                                 } else {
                                     scope.launch {
+                                        // 空框 = 仍未知，不当 0 存；确实为 0 请填 0
+                                        val unknown = buildSet {
+                                            if (editProtein.toDoubleOrNull() == null) add("protein")
+                                            if (editCarb.toDoubleOrNull() == null) add("carb")
+                                            if (editFat.toDoubleOrNull() == null) add("fat")
+                                        }
                                         val updated = item.copy(
                                             kcalPer100g = k,
                                             proteinPer100g = editProtein.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                                             carbPer100g = editCarb.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
-                                            fatPer100g = editFat.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                                            fatPer100g = editFat.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
+                                            unknownMacroFields = unknown
                                         )
-                                        vm.updateScannedFood(updated)
-                                        food = updated
-                                        editNutrition = false
-                                        infoText = sNow("营养数据已更新到本机食物库")
+                                        if (unknown.isNotEmpty()) {
+                                            food = updated
+                                            errorText = sNow("三大营养素没给全，补齐后才能保存，不会按 0 记录")
+                                        } else {
+                                            runCatching { vm.updateScannedFood(updated) }
+                                                .onSuccess { confirmed ->
+                                                    food = confirmed
+                                                    editNutrition = false
+                                                    errorText = ""
+                                                    infoText = sNow("营养数据已更新到本机食物库")
+                                                }
+                                                .onFailure {
+                                                    com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
+                                                    errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                                }
+                                        }
                                     }
                                 }
                             }
@@ -313,8 +346,13 @@ fun BarcodeScreen(
                                 return@PrimaryButton
                             }
                             scope.launch {
-                                vm.add(item, grams, mealType, recordDate)
-                                onBack()
+                                runCatching { vm.add(item, grams, mealType, recordDate) }
+                                    .onSuccess { onBack() }
+                                    .onFailure {
+                                        com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
+                                        errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                        if (item.unknownMacroFields.isNotEmpty()) editNutrition = true
+                                    }
                             }
                         }
                     )
@@ -357,14 +395,18 @@ fun BarcodeScreen(
                                 manualName.isBlank() -> errorText = sNow("填一下食物名称")
                                 kcal == null || kcal <= 0 -> errorText = sNow("热量要填大于 0 的数字")
                                 else -> scope.launch {
-                                    val created = vm.saveManual(
+                                    val created = runCatching { vm.saveManual(
                                         name = manualName,
                                         kcal = kcal,
                                         code = codeInput,
                                         protein = manualProtein.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                                         carb = manualCarb.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0,
                                         fat = manualFat.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                                    )
+                                    ) }.getOrElse {
+                                        com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
+                                        errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                        return@launch
+                                    }
                                     food = created
                                     gramsText = "100"
                                     showManual = false

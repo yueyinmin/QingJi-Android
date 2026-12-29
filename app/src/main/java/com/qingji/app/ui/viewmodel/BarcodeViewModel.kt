@@ -12,7 +12,7 @@ import com.qingji.app.domain.BarcodeRules
 import com.qingji.app.domain.FoodNutritionCalculator
 import java.time.LocalDate
 
-/** 条码（M3.4）。先本地后联网，查到就缓存进食物表，下次断网也能用。 */
+/** 条码（M3.4）。先本地后联网；远程命中先给用户确认，确认后才缓存进食物表。 */
 class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = QingJiRepository(app)
@@ -21,25 +21,53 @@ class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
         val code = BarcodeRules.normalize(rawCode)
         if (code.isEmpty()) return Result.failure(IllegalArgumentException("请先输入或扫出一个条码"))
 
+        // 本机已确认缓存过的先命中（用户自建条码不套 EAN 校验）。
         repo.findFoodByBarcode(code)?.let { return Result.success(it) }
+
+        // 未命中再验 EAN 校验位：错码明说，不拿去联网查。
+        BarcodeRules.validationError(code)?.let {
+            return Result.failure(IllegalArgumentException(it))
+        }
 
         return repo.lookupBarcodeRemote(code).fold(
             onSuccess = { product ->
-                val food = Food(
-                    name = product.name,
-                    barcode = code,
-                    kcalPer100g = product.kcalPer100g,
-                    proteinPer100g = product.proteinPer100g,
-                    carbPer100g = product.carbPer100g,
-                    fatPer100g = product.fatPer100g,
-                    defaultGrams = 100.0,
-                    source = "openfoodfacts"
+                // 远程命中未确认先不缓存：id=0 表示还没进本机库，
+                // 用户点保存/记一笔确认后才缓存并回填 id。宏量缺失
+                // 保持未知标记，占位 0 不冒充测得值。
+                Result.success(
+                    Food(
+                        id = 0L,
+                        name = product.name,
+                        barcode = code,
+                        kcalPer100g = product.kcalPer100g,
+                        proteinPer100g = product.proteinPer100g ?: 0.0,
+                        carbPer100g = product.carbPer100g ?: 0.0,
+                        fatPer100g = product.fatPer100g ?: 0.0,
+                        defaultGrams = 100.0,
+                        source = "openfoodfacts",
+                        unknownMacroFields = product.unknownMacroFields
+                    )
                 )
-                repo.saveFood(food)
-                Result.success(food)
             },
             onFailure = { Result.failure(it) }
         )
+    }
+
+    /**
+     * 用户确认远程命中（保存营养修改 / 记一笔）后才缓存进本机库，
+     * 并把自增 id 回填到返回的 Food。宏量仍有未知项时拒绝缓存，
+     * 占位 0 不进库；已缓存的（id>0）走更新写回。
+     */
+    suspend fun confirmScanned(food: Food): Food {
+        require(food.unknownMacroFields.isEmpty()) {
+            com.qingji.app.ui.i18n.sNow("三大营养素没给全，补齐后才能保存，不会按 0 记录")
+        }
+        if (food.id > 0L) {
+            updateScannedFood(food)
+            return food
+        }
+        val id = repo.saveFood(food)
+        return food.copy(id = id)
     }
 
     /**
@@ -59,6 +87,11 @@ class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
         category: String = com.qingji.app.domain.FoodCategory.OTHER,
         note: String = ""
     ): Food {
+        BarcodeRules.validationError(code)?.let {
+            if (BarcodeRules.normalize(code).isNotEmpty()) {
+                throw IllegalArgumentException(it)
+            }
+        }
         val id = repo.saveCustomFood(
             id = 0L,
             name = name,
@@ -80,8 +113,12 @@ class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** v1.5 阶段三：扫码命中结果可编辑——把用户改过的营养写回该自定义食物。 */
-    suspend fun updateScannedFood(food: Food) {
+    /**
+     * v1.5 阶段三：扫码命中结果可编辑——用户保存修改即确认：
+     * 未缓存的远程命中（id=0）此时才缓存并回填 id；已缓存的写回。
+     */
+    suspend fun updateScannedFood(food: Food): Food {
+        if (food.id == 0L) return confirmScanned(food)
         if (food.id > 0 && food.id < QingJiRepository.CATALOG_ID_START) {
             repo.saveCustomFood(
                 id = food.id,
@@ -97,24 +134,28 @@ class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
                 note = food.note
             )
         }
+        return food
     }
 
     /** v1.5：加餐折算走统一工具，支持计量基准，热量+三宏量同一倍率。 */
-    suspend fun add(food: Food, grams: Double, mealType: String, date: LocalDate = AppClock.today()) {
+    suspend fun add(food: Food, grams: Double, mealType: String, date: LocalDate = AppClock.today()): Food {
+        // 记一笔即确认：远程命中先缓存并回填 id（未知宏量在此拦截，
+        // 不落 0），再按确认后的食物折算记录。
+        val confirmed = if (food.id == 0L) confirmScanned(food) else food
         val consumed = FoodNutritionCalculator.compute(
-            kcalPerBasis = food.kcalPer100g,
-            proteinPerBasis = food.proteinPer100g,
-            carbPerBasis = food.carbPer100g,
-            fatPerBasis = food.fatPer100g,
-            basis = FoodNutritionCalculator.normalizeBasis(food.nutritionBasis),
-            servingGrams = food.defaultGrams,
+            kcalPerBasis = confirmed.kcalPer100g,
+            proteinPerBasis = confirmed.proteinPer100g,
+            carbPerBasis = confirmed.carbPer100g,
+            fatPerBasis = confirmed.fatPer100g,
+            basis = FoodNutritionCalculator.normalizeBasis(confirmed.nutritionBasis),
+            servingGrams = confirmed.defaultGrams,
             grams = grams
         )
         repo.addFoodLog(
             FoodLog(
                 date = date,
                 mealType = mealType,
-                foodName = food.name,
+                foodName = confirmed.name,
                 grams = grams,
                 kcal = consumed.kcal,
                 proteinG = consumed.proteinG,
@@ -123,5 +164,6 @@ class BarcodeViewModel(app: Application) : AndroidViewModel(app) {
                 source = "barcode"
             )
         )
+        return confirmed
     }
 }

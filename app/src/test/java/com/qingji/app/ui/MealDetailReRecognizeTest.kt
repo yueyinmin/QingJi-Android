@@ -59,8 +59,11 @@ class MealDetailReRecognizeTest {
     fun `新条目按来源图下标绑回原图`() {
         val paths = listOf("/a.jpg", "/b.jpg")
         assertEquals("/b.jpg", refinedImagePath(paths, 1))
-        assertEquals("/a.jpg", refinedImagePath(paths, -1))
-        assertEquals("/a.jpg", refinedImagePath(paths, 9))
+        // 多图无图号/越界不回退首图（无图走极简/emoji，不借别人的图）
+        assertNull(refinedImagePath(paths, -1))
+        assertNull(refinedImagePath(paths, 9))
+        // 单图无图号绑唯一那张，无歧义
+        assertEquals("/a.jpg", refinedImagePath(listOf("/a.jpg"), -1))
         assertNull(refinedImagePath(emptyList(), 0))
     }
 }

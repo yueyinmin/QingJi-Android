@@ -317,6 +317,21 @@ class RecognitionTaskRepositoryTest {
     }
 
     @Test
+    fun `营养未知候选载荷不能落库且闸门明示`() {
+        val unknown = payload("u1").copy(
+            proteinG = "0.0", carbG = "0.0", fatG = "0.0", nutritionUnknown = true
+        )
+        assertEquals(null, unknown.toFoodLog("lunch", "image", date, null))
+        assertTrue(unknown.gateIssue().contains("营养字段未给全"))
+        // 补齐清标记后同一载荷可落库
+        val filled = unknown.copy(
+            proteinG = "20.0", carbG = "10.0", fatG = "20.0", nutritionUnknown = false
+        )
+        assertTrue(filled.toFoodLog("lunch", "image", date, null) != null)
+        assertEquals("", filled.gateIssue())
+    }
+
+    @Test
     fun `候选载荷JSON往返不丢编辑态`() {
         val original = payload("c1").copy(
             userEdited = true,

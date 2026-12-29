@@ -26,8 +26,8 @@ class OpenFoodFactsClient {
 
     suspend fun lookup(rawCode: String): Result<BarcodeRules.Product> = withContext(Dispatchers.IO) {
         val code = BarcodeRules.normalize(rawCode)
-        if (code.length !in 8..13) {
-            return@withContext Result.failure(AiException("条码看起来不对，请检查是不是 8~13 位数字"))
+        BarcodeRules.validationError(code)?.let {
+            return@withContext Result.failure(AiException(it))
         }
         val url = "https://world.openfoodfacts.org/api/v2/product/$code.json"
         val request = Request.Builder()

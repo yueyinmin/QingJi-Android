@@ -24,6 +24,15 @@ val LocalUiLang = compositionLocalOf { "zh" }
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
     // ---------- v1.5.9 界面 P1：英文缺译补齐 / 硬编码收口 ----------
+    // ---------- v1.5.9 数据 P2 ----------
+    "从开放食品库查到，确认保存后才缓存到本机" to "Found in the open food database; it is cached on this device only after you confirm and save",
+    "开放食品库没给全三大营养素，缺失项是未知不是 0；补齐后才能保存" to "The open food database is missing some macros. Missing values are unknown, not 0; fill them in before saving",
+    "三大营养素没给全，补齐后才能保存，不会按 0 记录" to "Macros are incomplete. Fill them in before saving; they will not be recorded as 0",
+    "保存失败，请重试" to "Save failed; please try again",
+    "条码校验位不对（EAN-13），请核对最后一位数字" to "Barcode check digit is wrong (EAN-13); please check the last digit",
+    "条码校验位不对（EAN-8），请核对最后一位数字" to "Barcode check digit is wrong (EAN-8); please check the last digit",
+    "条码看起来不对，请检查是不是 8~13 位数字" to "That barcode looks wrong; please check it is 8-13 digits",
+    "请先输入或扫出一个条码" to "Enter or scan a barcode first",
     " · 上期 " to " · previous ",
     " · 拉（背）" to " · pull (back)",
     " 个计划训练日没有训练记录" to " planned training days have no workout logged",
@@ -1768,7 +1777,7 @@ private val EN: Map<String, String> = mapOf(
     "脂肪 g" to "Fat (g)",
     "脂肪(g/100g)" to "Fat (g/100g)",
     "自定义食物库已有：" to "Already in custom food library: ",
-    "营养字段未给全 · 请核对" to "Some nutrition fields are missing · Please check",
+    "营养字段未给全 · 点修改逐项补齐后才能保存" to "Some nutrition fields are missing · Tap Edit and fill in each one before saving",
     "营养数据已更新到本机食物库" to "Nutrition data updated in your on-device food library",
     "营养详情" to "Nutrition details",
     "蛋白 g" to "Protein g",

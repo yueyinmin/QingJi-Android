@@ -63,10 +63,18 @@ object AiRecognitionSanitizer {
                 // 标签条目是印刷值：不并入主菜、也不被调味料并入污染。
                 !item.nutritionSource.equals("label", true)
         }.toSet()
-        val mainIndex = result.items.indices.firstOrNull {
-            it !in seasoningIndexes &&
-                !result.items[it].nutritionSource.equals("label", true)
-        }
+        // 并入最大主菜（按克数，热量作次序），不是第一道：第一道可能
+        // 只是小菜/汤，调味料并过去会把它的密度算歪。label 卡两边都
+        // 排除：不作并入目标，也不被并入（印刷值不污染，v1.5.9 数据 P1）。
+        val mainIndex = result.items.indices
+            .filter {
+                it !in seasoningIndexes &&
+                    !result.items[it].nutritionSource.equals("label", true)
+            }
+            .maxWithOrNull(
+                compareBy<Int> { result.items[it].grams }
+                    .thenBy { result.items[it].kcal }
+            )
         var items = result.items
 
         if (seasoningIndexes.isNotEmpty() && mainIndex != null) {
@@ -81,13 +89,15 @@ object AiRecognitionSanitizer {
                     confidence = minOf(main.confidence, 0.85)
                 )
             }
-            items = items.filterIndexed { i, _ -> i !in seasoningIndexes }
-                .map { if (it === items[mainIndex]) merged else it }
-                .toMutableList().also { list ->
-                    // filterIndexed 后的主菜下标已经变化，用 client 级信息不可靠；按 name+grams 再定位一次。
-                    val idx = list.indexOfFirst { it.name == merged.name && it.grams == merged.grams }
-                    if (idx >= 0) list[idx] = merged
+            // 按原下标一次构建：调味料剔除、主菜位换 merged，其余原样。
+            // 旧版靠对象身份+name/grams 二次定位，同名同克数会换错条。
+            items = items.mapIndexedNotNull { i, item ->
+                when {
+                    i in seasoningIndexes -> null
+                    i == mainIndex -> merged
+                    else -> item
                 }
+            }
             notes.add("少量调味料已并入「${merged.name}」")
         }
 

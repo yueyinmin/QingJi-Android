@@ -106,6 +106,47 @@ fun Modifier.personaHeaderSharedElement(): Modifier {
 fun foodStickerSharedKey(logId: Long, source: String = "home"): String =
     "food-sticker-$source-$logId"
 
+/**
+ * 详情内选中菜的对账（纯函数，六用例代码层锁）：
+ * - 点第一/二道进来：initial 在列表里就选它，key 随它；
+ * - 详情内切换/同组循环：selected 在列表里就保持，返回 key 跟随当前选中，
+ *   不再固定 initialLogId 飞回点进来那道；
+ * - 删掉选中：落到原位置的下一道（没有则上一道），不跳回 initial/首道；
+ * - 列表空返回 null。
+ */
+fun reconcileMealDetailSelectedId(
+    previousIds: List<Long>,
+    currentIds: List<Long>,
+    selectedId: Long?,
+    initialLogId: Long
+): Long? {
+    if (currentIds.isEmpty()) return null
+    if (selectedId != null && selectedId in currentIds) return selectedId
+    if (selectedId != null && previousIds.isNotEmpty()) {
+        val idx = previousIds.indexOf(selectedId)
+        if (idx >= 0) return currentIds[idx.coerceAtMost(currentIds.lastIndex)]
+    }
+    return initialLogId.takeIf { it in currentIds } ?: currentIds.first()
+}
+
+/** 同贴纸组内循环切换下一道（末道回首道）；当前不在组内选首道。 */
+fun nextCyclicLogId(groupIds: List<Long>, currentId: Long): Long? {
+    if (groupIds.isEmpty()) return null
+    val idx = groupIds.indexOf(currentId)
+    return if (idx < 0) groupIds.first() else groupIds[(idx + 1) % groupIds.size]
+}
+
+/**
+ * 连点防叠详情：已在详情页、或距上次打开不足 morph 时长（450ms，
+ * 转场还没落位 currentDestination 可能还没更新）时拒绝再次打开。
+ */
+fun canOpenMealDetail(
+    alreadyOnMealDetail: Boolean,
+    lastOpenAtMs: Long,
+    nowMs: Long,
+    windowMs: Long = FOOD_STICKER_SHARED_DURATION_MS.toLong()
+): Boolean = !alreadyOnMealDetail && nowMs - lastOpenAtMs >= windowMs
+
 /** 贴纸 morph 时长：与头像进 AI 页同为 450ms 减速档（2026-12-26 mulin 真机：
  *  详情点击抽搐、不如头像顺畅，两条链路本应一致）；页面淡变在 Root 对齐此总长。 */
 const val FOOD_STICKER_SHARED_DURATION_MS = 450

@@ -430,6 +430,26 @@ fun QingJiAppRoot(
             launchSingleTop = true
         }
     }
+    // 餐详情统一入口：连点防叠。五处来源面（首页/日历/日级/小票）
+    // 共用这一道闸：已在详情或 morph 转场未落位（450ms 内）重复
+    // 点击直接吞掉，launchSingleTop 再兜一层，返回栈不叠两份详情。
+    var lastMealDetailOpenAtMs by remember { mutableStateOf(0L) }
+    val openMealDetail: (java.time.LocalDate, String, Long, String) -> Unit =
+        { date, meal, logId, source ->
+            val now = System.currentTimeMillis()
+            if (com.qingji.app.ui.theme.canOpenMealDetail(
+                    alreadyOnMealDetail =
+                        navController.currentDestination?.route == QingJiRoutes.MealDetail,
+                    lastOpenAtMs = lastMealDetailOpenAtMs,
+                    nowMs = now
+                )
+            ) {
+                lastMealDetailOpenAtMs = now
+                navController.navigate(
+                    QingJiRoutes.mealDetail(date, meal, logId, source = source)
+                ) { launchSingleTop = true }
+            }
+        }
     // v8：本周小结数据在 HomeViewModel，进展页要展示，Root 收好传下去
     val weeklySummary by homeVm.weeklySummary.collectAsState()
     // V2：Root 级喝水弹层要显示「已喝 / 目标」，读的是首页同一份 state，不另查数据库
@@ -770,7 +790,7 @@ fun QingJiAppRoot(
                             onOpenWeight = { navController.navigate(QingJiRoutes.Weight) },
                             onOpenImage = { navController.navigate(QingJiRoutes.ImageRecord) },
                             onOpenMealDetail = { date, meal, logId ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "home"))
+                                openMealDetail(date, meal, logId, "home")
                             },
                             onOpenRecognitionTask = { taskId ->
                                 navController.navigate(QingJiRoutes.recognitionTask(taskId))
@@ -910,7 +930,7 @@ fun QingJiAppRoot(
                                 navController.navigate(QingJiRoutes.sleep(date))
                             },
                             onOpenMealDetail = { date, meal, logId ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "calendar"))
+                                openMealDetail(date, meal, logId, "calendar")
                             },
                             onOpenAiChat = { navController.navigate(QingJiRoutes.aiChat("日记")) },
                             trainingTab = diaryTrainingTab,
@@ -1204,7 +1224,7 @@ fun QingJiAppRoot(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "day"))
+                                openMealDetail(date, meal, logId, "day")
                             },
                             onOpenReceipt = { date ->
                                 navController.navigate(QingJiRoutes.foodReceipt(date))
@@ -1232,7 +1252,7 @@ fun QingJiAppRoot(
                             dateIso = entry.arguments?.getString("date").orEmpty(),
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "receipt"))
+                                openMealDetail(date, meal, logId, "receipt")
                             }
                         )
                       }
@@ -1244,7 +1264,7 @@ fun QingJiAppRoot(
                         com.qingji.app.ui.screen.FoodCalendarScreen(
                             onBack = { navController.popBackStack() },
                             onOpenMealDetail = { date, meal, logId ->
-                                navController.navigate(QingJiRoutes.mealDetail(date, meal, logId, source = "calendar"))
+                                openMealDetail(date, meal, logId, "calendar")
                             },
                             onOpenReceipt = { date ->
                                 navController.navigate(QingJiRoutes.foodReceipt(date))

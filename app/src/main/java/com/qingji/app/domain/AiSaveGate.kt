@@ -27,7 +27,9 @@ data class AiItemSnapshot(
     val kcal: Double?,
     val proteinG: Double?,
     val carbG: Double?,
-    val fatG: Double?
+    val fatG: Double?,
+    /** 营养字段未给全（缺失项是占位 0，不是测得的 0）：补齐前不许落库。 */
+    val nutritionUnknown: Boolean = false
 )
 
 object AiSaveGate {
@@ -57,6 +59,10 @@ object AiSaveGate {
             val f = item.fatG
             val problem = when {
                 item.name.isBlank() -> "没填食物名称"
+                // 未知营养不能静默落 0：候选确认前必须逐项补齐热量与
+                // 三大营养素（补齐后上层清掉此标记），否则明示拦截。
+                item.nutritionUnknown ->
+                    "营养字段未给全 · 点修改逐项补齐后才能保存"
                 g == null || k == null || p == null || c == null || f == null ->
                     "有数字没填或不是数字"
                 g <= 0.0 -> "克数要大于 0"

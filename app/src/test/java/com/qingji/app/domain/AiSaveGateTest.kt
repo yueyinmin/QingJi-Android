@@ -96,4 +96,17 @@ class AiSaveGateTest {
         assertTrue(verdict.summary.contains("2 条"))
         assertFalse(verdict.summary.contains("⚠"))
     }
+
+    @Test
+    fun `营养未知候选拦截不静默落0`() {
+        // 数值本身自洽（占位 0）也拦：未知不是测得的 0
+        val unknown = okItem().copy(
+            proteinG = 0.0, carbG = 0.0, fatG = 0.0, nutritionUnknown = true
+        )
+        val verdict = AiSaveGate.check(listOf(unknown))
+        assertFalse(verdict.canSave)
+        assertTrue(verdict.issues[0].reason.contains("营养字段未给全"))
+        // 补齐后上层清标记，同一组数值放行（显式 0 不误杀）
+        assertTrue(AiSaveGate.check(listOf(unknown.copy(nutritionUnknown = false))).canSave)
+    }
 }

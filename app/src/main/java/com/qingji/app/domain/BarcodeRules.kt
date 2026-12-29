@@ -11,14 +11,25 @@ package com.qingji.app.domain
  */
 object BarcodeRules {
 
-    /** 从商品条码查到的营养信息，单位是「每 100 克 / 100 毫升」。 */
+    /**
+     * 从商品条码查到的营养信息，单位是「每 100 克 / 100 毫升」。
+     * 宏量可空：开放库没给的字段保持未知（null），不冒充测得的 0；
+     * 确实印了 0 的字段是 0.0，两者必须分开。
+     */
     data class Product(
         val name: String,
         val kcalPer100g: Double,
-        val proteinPer100g: Double,
-        val carbPer100g: Double,
-        val fatPer100g: Double
-    )
+        val proteinPer100g: Double?,
+        val carbPer100g: Double?,
+        val fatPer100g: Double?
+    ) {
+        /** 缺失的宏量字段名（protein/carb/fat），确认补齐前不许缓存落库。 */
+        val unknownMacroFields: Set<String> get() = buildSet {
+            if (proteinPer100g == null) add("protein")
+            if (carbPer100g == null) add("carb")
+            if (fatPer100g == null) add("fat")
+        }
+    }
 
     /** 去掉空格、横杠，只保留数字；扫出来带前缀之类也一并清干净。 */
     fun normalize(raw: String): String = raw.trim().filter { it.isDigit() }
@@ -38,6 +49,35 @@ object BarcodeRules {
         val c = normalize(code)
         if (c.length != 13) return false
         return checksum(c.take(12)) == (c.last() - '0')
+    }
+
+    /** EAN-8 校验位：前 7 位按 3/1 交替加权，取补数到 10。 */
+    fun isValidEan8(code: String): Boolean {
+        val c = normalize(code)
+        if (c.length != 8) return false
+        val sum = c.take(7).mapIndexed { i, ch ->
+            val digit = ch - '0'
+            if (i % 2 == 0) digit * 3 else digit
+        }.sum()
+        return (10 - sum % 10) % 10 == (c.last() - '0')
+    }
+
+    /**
+     * 条码格式/校验位检查，通过返回 null，失败返回给用户看的原因。
+     * 8/13 位按 EAN-8/EAN-13 验校验位，失败明说核对最后一位，
+     * 不拿错码去联网查、更不缓存；其余长度只要求 8~13 位数字
+     * （UPC/内部码不套 EAN 校验）。
+     */
+    fun validationError(rawCode: String): String? {
+        val code = normalize(rawCode)
+        return when {
+            code.length !in 8..13 -> "条码看起来不对，请检查是不是 8~13 位数字"
+            code.length == 13 && !isValidEan13(code) ->
+                "条码校验位不对（EAN-13），请核对最后一位数字"
+            code.length == 8 && !isValidEan8(code) ->
+                "条码校验位不对（EAN-8），请核对最后一位数字"
+            else -> null
+        }
     }
 
     /**
@@ -62,9 +102,10 @@ object BarcodeRules {
         return Product(
             name = name,
             kcalPer100g = kcal,
-            proteinPer100g = numberAfter(json, "\"proteins_100g\"") ?: 0.0,
-            carbPer100g = numberAfter(json, "\"carbohydrates_100g\"") ?: 0.0,
-            fatPer100g = numberAfter(json, "\"fat_100g\"") ?: 0.0
+            // 缺失保持未知（null），不填 0 冒充；印了 0 的仍是 0.0。
+            proteinPer100g = numberAfter(json, "\"proteins_100g\""),
+            carbPer100g = numberAfter(json, "\"carbohydrates_100g\""),
+            fatPer100g = numberAfter(json, "\"fat_100g\"")
         )
     }
 

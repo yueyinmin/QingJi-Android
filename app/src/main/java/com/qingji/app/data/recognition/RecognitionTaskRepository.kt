@@ -432,10 +432,15 @@ class RecognitionTaskRepository(private val db: AppDatabase) {
     /** 按候选来源图下标绑留档图；无下标/越界回退首图（旧候选兼容）。 */
     private fun archivePathAt(imagePathsJson: String, index: Int): String? = runCatching {
         val array = JSONArray(imagePathsJson)
-        if (array.length() == 0) null
-        else array.optJSONObject(index.takeIf { it in 0 until array.length() } ?: 0)
-            ?.optString("archivePath")?.ifBlank { null }
-            ?: array.optJSONObject(0)?.optString("archivePath")?.ifBlank { null }
+        // 无图号（-1/越界）不回退首图：多图时借首图会让无图餐在
+        // 日历/详情冒充有图；只有单图无歧义才绑唯一那张，其余
+        // 返回 null 走极简拍立得/emoji 兜底。
+        val at = when {
+            index in 0 until array.length() -> index
+            array.length() == 1 -> 0
+            else -> return@runCatching null
+        }
+        array.optJSONObject(at)?.optString("archivePath")?.ifBlank { null }
     }.getOrNull()
 
     private class GateRejectedException(val candidateId: String, val reason: String) :

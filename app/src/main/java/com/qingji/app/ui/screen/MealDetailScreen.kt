@@ -719,11 +719,28 @@ private fun MealStickerHero(
     val lang = com.qingji.app.ui.i18n.LocalUiLang.current
     // 选中就是点进来的那条（logId 传参），不再默认最新一条导致
     // 点馒头进来却是卤鸡腿图（2026-12-25 mulin 真机映射错位）。
-    var selectedId by remember(pileLogs.map { it.id }, initialLogId) {
-        mutableStateOf(
+    // 选中态不按 pileLogs 列表重建：旧版 remember(pileLogs ids) 在
+    // 删菜/贴纸回写后把选中重置回 initial，切换后删除再返回就错位。
+    // 现在选中只由点选/循环改，列表变化时按 reconcile 对账：
+    // 还在就保持，删掉选中落邻位，共享 key 始终跟随当前选中。
+    var selectedId by remember(initialLogId) {
+        mutableStateOf<Long?>(
             pileLogs.firstOrNull { it.id == initialLogId }?.id
                 ?: pileLogs.firstOrNull()?.id
         )
+    }
+    var previousPileIds by remember(initialLogId) {
+        mutableStateOf(pileLogs.map { it.id })
+    }
+    val currentPileIds = pileLogs.map { it.id }
+    LaunchedEffect(currentPileIds) {
+        selectedId = com.qingji.app.ui.theme.reconcileMealDetailSelectedId(
+            previousIds = previousPileIds,
+            currentIds = currentPileIds,
+            selectedId = selectedId,
+            initialLogId = initialLogId
+        )
+        previousPileIds = currentPileIds
     }
     val selected = pileLogs.firstOrNull { it.id == selectedId } ?: pileLogs.first()
     var showOriginal by remember(selected.id) { mutableStateOf(false) }
@@ -766,7 +783,7 @@ private fun MealStickerHero(
                 FoodDetailImmersiveOverlay(Modifier.size(320.dp))
                 FoodStickerThumb(
                     log = selected, sizeDp = 220,
-                    modifier = Modifier.foodStickerSharedElement(if (initialLogId > 0L) initialLogId else selected.id, source = sharedSource)
+                    modifier = Modifier.foodStickerSharedElement(selected.id, source = sharedSource)
                 )
             }
             if (originalFile != null) {
@@ -901,8 +918,9 @@ private fun MealStickerHero(
                                     // 每道菜都点得到，大图/菜名/千卡跟着换；
                                     // 点别的组先选组内第一道。
                                     selectedId = if (groupSelected != null) {
-                                        val i = group.logs.indexOf(groupSelected)
-                                        group.logs[(i + 1) % group.logs.size].id
+                                        com.qingji.app.ui.theme.nextCyclicLogId(
+                                            group.logs.map { it.id }, groupSelected.id
+                                        )
                                     } else {
                                         group.logs.first().id
                                     }

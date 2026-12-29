@@ -76,4 +76,23 @@ class FoodCalendarPolaroidTest {
             assertTrue(deg in -3f..3f)
         }
     }
+
+    @Test
+    fun sameImageDedupedInStackBadgeKeepsMealTotal() {
+        // 一图三道菜 + 一道无图 + 一道另一图：格内同图只叠一次，
+        // 无图餐自己的极简拍立得，不借首图；角标显实际 5 餐
+        val logs = listOf(
+            log(1, "/img/a.jpg"), log(2, "/img/a.jpg"), log(3, "/img/a.jpg"),
+            log(4, null), log(5, "/img/b.jpg")
+        )
+        val s = buildDayPolaroidSummary(logs)
+        assertEquals(listOf(1L, 4L, 5L), s.visibleLogs.map { it.id })
+        assertEquals(5, s.totalCount)
+        assertEquals(5, s.overflowBadgeCount)
+        assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(logs[3]) { true })
+        // 三道同图：只叠一张，不出溢出角标（总数 3）
+        val three = buildDayPolaroidSummary(logs.take(3))
+        assertEquals(listOf(1L), three.visibleLogs.map { it.id })
+        assertNull(three.overflowBadgeCount)
+    }
 }

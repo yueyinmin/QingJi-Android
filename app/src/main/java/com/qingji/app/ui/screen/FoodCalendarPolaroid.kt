@@ -90,9 +90,17 @@ internal data class DayPolaroidSummary(
 
 internal fun buildDayPolaroidSummary(logs: List<FoodLog>): DayPolaroidSummary {
     val sorted = logs.sortedWith(compareBy<FoodLog> { it.createdAt }.thenBy { it.id })
+    // 同图只出现一次：一图多道菜共用同一 imagePath，旧版逐条叠放
+    // 把同一张照片在格子里叠三遍。按图去重保留首条，无图餐各自
+    // 一张极简拍立得（不回退借别人的图）；角标仍显实际餐食总数。
+    val seenImages = mutableSetOf<String>()
+    val deduped = sorted.filter { log ->
+        val path = log.imagePath?.takeIf { it.isNotBlank() }
+        path == null || seenImages.add(path)
+    }
     return DayPolaroidSummary(
         totalCount = sorted.size,
-        visibleLogs = sorted.take(3),
+        visibleLogs = deduped.take(3),
         overflowBadgeCount = if (sorted.size > 3) sorted.size else null
     )
 }

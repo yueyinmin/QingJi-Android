@@ -109,6 +109,37 @@ class AiRecognitionQualityTest {
     }
 
     @Test
+    fun `调味料并入最大主菜不是第一道且不污染label`() {
+        val label = AiFoodItem(
+            name = "包装酸奶", nameEn = "", amountText = "", grams = 400.0,
+            kcal = 280.0, proteinG = 12.0, carbG = 20.0, fatG = 16.0,
+            confidence = 0.9, nutritionSource = "label"
+        )
+        val result = AiRecognitionResult(
+            mealType = "lunch",
+            items = listOf(
+                item("凉拌黄瓜", 80.0, 40.0),
+                label,
+                item("红烧牛肉", 350.0, 700.0),
+                item("食用油", 10.0, 90.0),
+                item("盐", 2.0, 0.0)
+            ),
+            totalKcal = 1110.0, advice = "", needClarify = false
+        )
+        val cleaned = AiRecognitionSanitizer.sanitize(result)
+        assertEquals(3, cleaned.items.size)
+        val beef = cleaned.items.first { it.name == "红烧牛肉" }
+        assertEquals(362.0, beef.grams, 0.01)
+        assertEquals(790.0, beef.kcal, 0.01)
+        // 第一道小菜与 label 卡原样，不被调味料污染
+        assertEquals(80.0, cleaned.items.first { it.name == "凉拌黄瓜" }.grams, 0.01)
+        val labelAfter = cleaned.items.first { it.name == "包装酸奶" }
+        assertEquals(400.0, labelAfter.grams, 0.01)
+        assertEquals("label", labelAfter.nutritionSource)
+        assertTrue(cleaned.advice.contains("红烧牛肉"))
+    }
+
+    @Test
     fun `原料被误拆时保留记录但降置信度`() {
         val result = AiRecognitionResult(
             mealType = "lunch",

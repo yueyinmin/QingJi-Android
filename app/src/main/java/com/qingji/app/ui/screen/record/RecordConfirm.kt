@@ -219,7 +219,7 @@ fun List<EditableItem>.toFoodLogs(
     val c = it.carbG.toDoubleOrNull() ?: return@mapNotNull null
     val f = it.fatG.toDoubleOrNull() ?: return@mapNotNull null
     if (g <= 0 || it.name.isBlank()) return@mapNotNull null
-    val snapshot = AiItemSnapshot(it.name, g, k, p, c, f)
+    val snapshot = AiItemSnapshot(it.name, g, k, p, c, f, nutritionUnknown = it.nutritionUnknown)
     if (!AiSaveGate.check(listOf(snapshot)).canSave) return@mapNotNull null
     FoodLog(
         date = date,
@@ -246,7 +246,8 @@ fun List<EditableItem>.verdict(): AiSaveGate.Verdict = AiSaveGate.check(map {
         kcal = it.kcal.toDoubleOrNull(),
         proteinG = it.proteinG.toDoubleOrNull(),
         carbG = it.carbG.toDoubleOrNull(),
-        fatG = it.fatG.toDoubleOrNull()
+        fatG = it.fatG.toDoubleOrNull(),
+        nutritionUnknown = it.nutritionUnknown
     )
 })
 
@@ -273,6 +274,22 @@ fun EditableItem.markUserEdited(): EditableItem =
 /** V2：只标记被用户真正改过的字段，AI 后续默认跳过这些字段。 */
 fun EditableItem.markFieldEdited(field: String): EditableItem =
     copy(userEdited = true, editedFields = editedFields + field, baseRevision = baseRevision + 1)
+
+/** 营养四字段：未知候选逐项补齐的判定集合。 */
+val NUTRITION_FIELDS = setOf("kcal", "proteinG", "carbG", "fatG")
+
+/**
+ * 用户手动改营养字段：未知营养候选只有热量+三大营养素四项都被
+ * 用户逐项改过（确认过每个占位 0 是真值或已补上）才清未知标记；
+ * 只改一项不清，防其余缺失项仍以占位 0 静默落库。改克数/倍数
+ * 只是等比缩放占位值，同样不清。
+ */
+fun EditableItem.markNutritionFieldEdited(field: String): EditableItem {
+    val edited = markFieldEdited(field)
+    return if (edited.editedFields.containsAll(NUTRITION_FIELDS)) {
+        edited.copy(nutritionUnknown = false)
+    } else edited
+}
 
 /** 发给 AI 的当前结果摘要：只给定位字段和份量，不给营养数值。 */
 fun List<EditableItem>.toRefineRequestItems(): List<RefineRequestItem> = map {
@@ -777,10 +794,10 @@ fun EditableFoodList(
             deleteLabel = deleteLabel ?: s("删除这条"),
             onNameChange = { onUpdate(index, item.copy(name = it).markFieldEdited("name")) },
             onGramsChange = { onUpdate(index, item.withGrams(it).markFieldEdited("grams")) },
-            onKcalChange = { onUpdate(index, item.copy(kcal = it).rebase().markFieldEdited("kcal")) },
-            onProteinChange = { onUpdate(index, item.copy(proteinG = it).rebase().markFieldEdited("proteinG")) },
-            onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase().markFieldEdited("carbG")) },
-            onFatChange = { onUpdate(index, item.copy(fatG = it).rebase().markFieldEdited("fatG")) },
+            onKcalChange = { onUpdate(index, item.copy(kcal = it).rebase().markNutritionFieldEdited("kcal")) },
+            onProteinChange = { onUpdate(index, item.copy(proteinG = it).rebase().markNutritionFieldEdited("proteinG")) },
+            onCarbChange = { onUpdate(index, item.copy(carbG = it).rebase().markNutritionFieldEdited("carbG")) },
+            onFatChange = { onUpdate(index, item.copy(fatG = it).rebase().markNutritionFieldEdited("fatG")) },
             onScale = { onScale(index, it) },
             onRestoreAiPortion = { onUpdate(index, item.restoreAiPortion().markFieldEdited("grams")) },
             onDelete = { onDelete(index) }
@@ -889,9 +906,9 @@ private fun EditableFoodRow(
 
             // 一条只留一句提醒：校验错误优先，其次置信度低；不再每卡刷两行小字。
             val warning = when {
-                issue != null -> s("需要核对：") + issue
+                issue != null -> s("需要核对：") + s(issue)
                 item.confidence < 0.6 -> s("把握不大，请核对份量")
-                item.nutritionUnknown -> s("营养字段未给全 · 请核对")
+                item.nutritionUnknown -> s("营养字段未给全 · 点修改逐项补齐后才能保存")
                 else -> null
             }
             if (warning != null) {

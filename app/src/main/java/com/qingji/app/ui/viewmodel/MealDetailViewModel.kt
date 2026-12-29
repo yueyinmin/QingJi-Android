@@ -349,6 +349,11 @@ internal fun selectRefinePhotoPaths(
     .distinct()
     .take(3)
 
-/** 新条目绑图：模型给了来源图下标就绑那张，没给/越界绑第一张，无图返回 null。 */
+/**
+ * 新条目绑图：模型给了来源图下标就绑那张；没给/越界时只有单图
+ * 才绑唯一那张（无歧义），多图不回退首图——无图号的菜借别人首图
+ * 会在日历/详情冒充有图，宁可无图走极简拍立得/emoji 兜底。
+ */
 internal fun refinedImagePath(imagePaths: List<String>, sourceImageIndex: Int): String? =
-    imagePaths.getOrNull(sourceImageIndex) ?: imagePaths.firstOrNull()
+    imagePaths.getOrNull(sourceImageIndex)
+        ?: imagePaths.singleOrNull()

@@ -108,7 +108,7 @@ data class RecognitionCandidatePayload(
         val c = carbG.toDoubleOrNull() ?: return null
         val f = fatG.toDoubleOrNull() ?: return null
         if (g <= 0 || name.isBlank()) return null
-        if (!AiSaveGate.check(listOf(AiItemSnapshot(name, g, k, p, c, f))).canSave) return null
+        if (!AiSaveGate.check(listOf(AiItemSnapshot(name, g, k, p, c, f, nutritionUnknown = nutritionUnknown))).canSave) return null
         return FoodLog(
             date = date,
             mealType = mealType,
@@ -135,7 +135,8 @@ data class RecognitionCandidatePayload(
                 kcal.toDoubleOrNull(),
                 proteinG.toDoubleOrNull(),
                 carbG.toDoubleOrNull(),
-                fatG.toDoubleOrNull()
+                fatG.toDoubleOrNull(),
+                nutritionUnknown = nutritionUnknown
             )
         )
     ).summary

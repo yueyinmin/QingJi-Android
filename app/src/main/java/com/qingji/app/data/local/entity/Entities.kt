@@ -118,7 +118,14 @@ data class Food(
     val nutritionBasis: String = "PER_100G",
     /** v1.5：用户备注（选填，标准库恒为空） */
     val note: String = "",
-    val state: String = "UNKNOWN"
+    val state: String = "UNKNOWN",
+    /**
+     * 仅界面层瞬态：条码远程命中但开放库没给全的宏量字段
+     * （protein/carb/fat）。对应数值是占位 0、不是测得的 0；
+     * 补齐前不许缓存进用户库、也不许记一笔。落库后恒为空集
+     * （user_food 宏量列非空，未知不进库）。
+     */
+    val unknownMacroFields: Set<String> = emptySet()
 )
 
 /**

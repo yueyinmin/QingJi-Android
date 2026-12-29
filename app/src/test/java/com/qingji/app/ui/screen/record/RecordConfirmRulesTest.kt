@@ -99,4 +99,27 @@ class RecordConfirmRulesTest {
         assertEquals(10.0, log.carbG, 0.001)
         assertEquals(2.5, log.fatG, 0.001)
     }
+
+    @Test
+    fun `未知营养候选确认前拦截逐项补齐才放行`() {
+        val unknown = base().copy(
+            kcal = "200.0", proteinG = "0.0", carbG = "0.0", fatG = "0.0",
+            nutritionUnknown = true
+        )
+        assertFalse(listOf(unknown).verdict().canSave)
+        assertTrue(listOf(unknown).toFoodLogs("早餐", "text", day).isEmpty())
+        // 只改一项不清标记，其余缺失项仍是占位 0
+        val one = unknown.copy(proteinG = "10.0").markNutritionFieldEdited("proteinG")
+        assertTrue(one.nutritionUnknown)
+        assertFalse(listOf(one).verdict().canSave)
+        // 改克数等比缩放占位值也不清
+        assertTrue(unknown.withGrams("50.0").nutritionUnknown)
+        // 四项逐项改过（确认过每个值）才清标记并放行
+        val filled = one.copy(kcal = "200.0").markNutritionFieldEdited("kcal")
+            .copy(carbG = "20.0").markNutritionFieldEdited("carbG")
+            .copy(fatG = "5.0").markNutritionFieldEdited("fatG")
+        assertFalse(filled.nutritionUnknown)
+        assertTrue(listOf(filled).verdict().canSave)
+        assertEquals(1, listOf(filled).toFoodLogs("早餐", "text", day).size)
+    }
 }
