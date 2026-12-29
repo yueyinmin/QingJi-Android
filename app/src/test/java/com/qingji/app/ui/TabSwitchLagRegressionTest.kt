@@ -85,4 +85,41 @@ class TabSwitchLagRegressionTest {
             src.split("if (moodVisited) MoodDiaryContent(").size - 1 >= 2
         )
     }
+
+    @Test
+    fun indicatorAlignedAndContainerClippedAndFirstFrameDeferred() {
+        val root = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/QingJiAppRoot.kt"
+        )
+        val bar = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/navigation/BottomBar.kt"
+        )
+        val home = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/HomeScreen.kt"
+        )
+        val progress = sourceOf(
+            "app/src/main/java/com/qingji/app/ui/screen/ProgressScreen.kt"
+        )
+        assertTrue("内容容器裁剪防横滑边缘残影", root.contains(".clipToBounds()"))
+        assertTrue(
+            "悬浮指示器与内容转场共用时长常量",
+            bar.contains("SelectMotionMs = TAB_SLIDE_MS")
+        )
+        assertTrue(
+            "经典指示器同长同缓动，不再弹簧自走",
+            bar.contains("tween(TAB_SLIDE_MS, easing = FastOutSlowInEasing)")
+        )
+        assertFalse(
+            "经典指示器旧弹簧不能回来",
+            bar.contains("spring(dampingRatio = 0.85f, stiffness = 900f)")
+        )
+        assertTrue(
+            "首页非首屏次要卡转场后组合",
+            home.contains("DeferredTabSection(")
+        )
+        assertTrue(
+            "进展全量记录过滤排序 remember 缓存",
+            progress.contains("remember(allLogs, rangeDays)")
+        )
+    }
 }

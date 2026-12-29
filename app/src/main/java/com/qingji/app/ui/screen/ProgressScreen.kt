@@ -171,12 +171,16 @@ fun ProgressScreen(
     // 按时间范围过滤，再按日期升序（画线要按时间先后）。
     // AI 专项修 off-by-one：以前 today.minusDays(days) 会把「近一周」算成 8 个自然日
     // （today-7..today），天数 chips 与真正纳入的记录对不上。改成 days-1 才是 N 天。
-    val logs = allLogs
-        .filter { log ->
-            val days = rangeDays
-            days == null || !log.date.isBefore(AppClock.today().minusDays((days - 1).toLong()))
-        }
-        .sortedBy { it.date }
+    // 切 Tab 首帧减负：全量体重记录过滤+排序只在数据/范围变化时算，
+    // 不在每次重组（转场帧、卡片动画帧）里重复跑。
+    val logs = remember(allLogs, rangeDays) {
+        allLogs
+            .filter { log ->
+                val days = rangeDays
+                days == null || !log.date.isBefore(AppClock.today().minusDays((days - 1).toLong()))
+            }
+            .sortedBy { it.date }
+    }
 
     val startWeight = profile?.startWeight?.takeIf { it > 0 } ?: 0.0
     val targetWeight = profile?.targetWeight?.takeIf { it > 0 } ?: 0.0
@@ -224,8 +228,12 @@ fun ProgressScreen(
     // TASK-07-A：顺序 / 显隐的解析逻辑搬到 domain/ProgressCardCatalog，这里只拿结果。
     // 语义不变：空串 = 默认顺序 / 全显示；未知 ID 丢弃；新卡自动补到末尾。
     // 「身体数据」卡固定最上，不在目录里，也不进管理列表。
-    val cardOrder = com.qingji.app.domain.progress.ProgressCardCatalog.parseOrder(settings.progressCardOrder)
-    val cardHidden = com.qingji.app.domain.progress.ProgressCardCatalog.parseHidden(settings.progressCardHidden)
+    val cardOrder = remember(settings.progressCardOrder) {
+        com.qingji.app.domain.progress.ProgressCardCatalog.parseOrder(settings.progressCardOrder)
+    }
+    val cardHidden = remember(settings.progressCardHidden) {
+        com.qingji.app.domain.progress.ProgressCardCatalog.parseHidden(settings.progressCardHidden)
+    }
     var showCardManager by remember { mutableStateOf(false) }
 
     Box(

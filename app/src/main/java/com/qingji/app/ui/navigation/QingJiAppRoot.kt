@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -579,6 +580,10 @@ fun QingJiAppRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    // Tab 横滑入/出层带 72/40dp 位移，容器不裁剪时
+                    // 出层卡片阴影与贴纸溢出会在屏幕边缘留残影；
+                    // 裁到内容区边界内，二级页横滑同理受益。
+                    .clipToBounds()
                     .padding(
                         start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
                         top = innerPadding.calculateTopPadding(),

@@ -624,6 +624,12 @@ fun HomeScreen(
         // SIMPLE 只跳过这些次要卡片，统计仍可从「今日数据」弹窗与各业务页查看。
         // 两种模式都不复制任何业务计算，运动账本口径与原 ExerciseWeekCard 一致。
         if (displayMode == com.qingji.app.ui.screen.home.HomeDisplayMode.FULL) {
+          // 非首屏次要卡（运动周卡图表/睡眠/自律）等 Tab 转场播完再组合，
+          // 首帧只组首屏数据卡；深滚返回时直接组合保滚动位置。
+          com.qingji.app.ui.components.DeferredTabSection(
+            enabled = remember { scrollState.value == 0 },
+            placeholderHeight = 360.dp
+          ) {
             // ---------- 近7天运动消耗（合并前形态） ----------
             // mulin 2026-12-13 真机反馈：今日训练合并卡仍重复，不要了；
             // 恢复合并前的独立运动消耗卡：标题「近7天运动消耗」、默认近7天、
@@ -656,6 +662,7 @@ fun HomeScreen(
                 onOpen = onOpenSelfDiscipline,
                 onCheckin = onSelfDisciplineCheckin
             )
+          }
         }
         // SIMPLE 模式把这些次要统计收纳到「今日数据」与各业务页，
         // 不复制任何业务计算，只跳过对应组件的渲染。

@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -152,4 +155,31 @@ fun AnimatedNumber(
 /** 入场动画进程级开关：只在冷启动首屏播一次，避免切 Tab 重播造成残影。 */
 private object AppearOnce {
     var played: Boolean = false
+}
+
+/**
+ * 非首屏重区块延迟组合：切 Tab 时整页 Column 全量组合与 180ms
+ * 转场同帧抢主线程，是硬切/掉帧主因。首屏以下区块等转场播完
+ * （200ms）再组合，占位高度先撑住滚动范围；已深滚返回时
+ * enabled=false 直接组合，不让滚动位置因高度塌陷跳动。
+ * 数据加载时机不变，只是重组件晚一帧进组合树。
+ */
+@Composable
+fun DeferredTabSection(
+    enabled: Boolean,
+    placeholderHeight: androidx.compose.ui.unit.Dp,
+    content: @Composable () -> Unit
+) {
+    var ready by remember { mutableStateOf(!enabled) }
+    LaunchedEffect(Unit) {
+        if (!ready) {
+            delay(200)
+            ready = true
+        }
+    }
+    if (ready) {
+        content()
+    } else {
+        Spacer(Modifier.fillMaxWidth().height(placeholderHeight))
+    }
 }
