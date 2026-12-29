@@ -237,7 +237,7 @@ object AppUpdater {
                 "全部更新源失败（manual=$manual）：${lastError?.message}",
                 lastError
             )
-            CheckResult.Failed("检查更新失败，网络可能连不上 GitHub")
+            CheckResult.Failed("检查更新失败，网络可能连不上更新源。检查网络后点重试；当前版本不受影响")
         }
 
     /** 当前是否计费网络（移动流量）。查不到按计费处理，先提示再下载。 */
@@ -308,7 +308,7 @@ object AppUpdater {
             "下载失败（已重试）：${lastError?.message}",
             lastError
         )
-        DownloadResult.Failed("下载失败，已保留进度，点重试可断点续传")
+        DownloadResult.Failed("新版下载失败，已保留进度。检查网络后点重试，会断点续传；当前版本不受影响")
     }
 
     private fun downloadOnce(
@@ -384,7 +384,7 @@ object AppUpdater {
         }
         val pm = context.packageManager
         val archive = archiveInfo(pm, file.absolutePath)
-            ?: return "安装包解析失败，已删除，请重试"
+            ?: return "安装包解析失败，已删除损坏的下载文件。检查网络后重新下载"
         if (archive.packageName != context.packageName) {
             return "安装包包名对不上，已删除，请重试"
         }

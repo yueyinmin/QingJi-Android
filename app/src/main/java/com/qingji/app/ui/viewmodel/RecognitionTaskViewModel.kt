@@ -124,7 +124,7 @@ class RecognitionTaskViewModel(
                 }
                 .onFailure { e ->
                     AppErrorLog.record("识别任务", "确认候选失败 taskId=$taskId stage=confirm", e)
-                    _message.value = e.message ?: sNow("确认失败，请重试")
+                    _message.value = com.qingji.app.util.UserErrorMessage.generic(e, "确认失败，候选还保留着。检查后再点一次确认")
                 }
         }
     }
@@ -148,7 +148,7 @@ class RecognitionTaskViewModel(
                 }
                 .onFailure { e ->
                     AppErrorLog.record("识别任务", "确认全部失败 taskId=$taskId stage=confirm-all", e)
-                    _message.value = e.message ?: sNow("确认失败，请重试")
+                    _message.value = com.qingji.app.util.UserErrorMessage.generic(e, "确认失败，候选还保留着。检查后再点一次确认")
                 }
         }
     }
@@ -247,7 +247,8 @@ class RecognitionTaskViewModel(
         tasks.clearUploadPaths(taskId)
     }
 
-    private fun eMessage(e: Throwable): String = e.message ?: sNow("操作失败，请重试")
+    private fun eMessage(e: Throwable): String =
+        com.qingji.app.util.UserErrorMessage.generic(e, "操作失败，数据没有改动。稍后重试")
 
     class Factory(
         private val app: Application,

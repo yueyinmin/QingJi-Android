@@ -180,7 +180,8 @@ class OpenAiCompatibleProvider(
             if (cooling > 0) {
                 throw AiError.RateLimited(
                     retryAfterSec = cooling,
-                    detail = "限流冷却中，未重复发送请求"
+                    detail = "限流冷却中，未重复发送请求",
+                    coolingDown = true
                 )
             }
             // 流式默认不带 usage（OpenAI/智谱/DeepSeek 等都要显式
@@ -441,8 +442,12 @@ class OpenAiCompatibleProvider(
         } catch (e: CancellationException) {
             close()
         } catch (e: AiError) {
-            if (e is AiError.RateLimited) {
-                AiRateLimitGuard.mark(request.config.baseUrl, model, e.retryAfterSec)
+            when (e) {
+                is AiError.RateLimited ->
+                    AiRateLimitGuard.mark(request.config.baseUrl, model, e.retryAfterSec)
+                is AiError.ProviderOverloaded ->
+                    AiRateLimitGuard.mark(request.config.baseUrl, model, e.retryAfterSec)
+                else -> Unit
             }
             trySend(AiStreamEvent.Failed(e))
             close()
@@ -501,9 +506,9 @@ class OpenAiCompatibleProvider(
             // 阶段 K：这条文案会显示在配置页，同样先脱敏
             ConnectionResult(
                 false,
-                "文本模型 ${config.textModel.trim()} 测试失败：" +
-                    SecretRedactor.redact(e.message ?: e.code, 120),
-                AiProviderCapabilities.NONE
+                com.qingji.app.util.UserErrorMessage.ai(e),
+                AiProviderCapabilities.NONE,
+                e
             )
         } catch (e: Exception) {
             val error = mapThrowable(e)
@@ -511,9 +516,9 @@ class OpenAiCompatibleProvider(
             capabilityCache[cacheKey(config)] = unknownCapabilities()
             ConnectionResult(
                 false,
-                "文本模型 ${config.textModel.trim()} 测试失败：" +
-                    SecretRedactor.redact(error.message ?: error.code, 120),
-                AiProviderCapabilities.NONE
+                com.qingji.app.util.UserErrorMessage.ai(error),
+                AiProviderCapabilities.NONE,
+                error
             )
         }
     }
@@ -527,13 +532,13 @@ class OpenAiCompatibleProvider(
         val model = config.effectiveVisionModel()
         if (model.isBlank()) {
             return ConnectionResult(
-                false, "未配置视觉模型：填一个支持图片的模型，或把文本模型换成原生多模态模型（如 glm-5.3-flash）",
+                false, "还没配置视觉模型。填一个支持图片的模型，或把文本模型换成原生多模态模型（如 glm-5.3-flash）",
                 AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.NOT_CONFIGURED)
             )
         }
         if (imageBase64.isBlank()) {
             return ConnectionResult(
-                false, "没有可测试的图片",
+                false, "没有可测试的图片。重新选一张 JPG 或 PNG 照片再测试",
                 AiProviderCapabilities.NONE.copy(imageInputStatus = VisionCapabilityStatus.TEST_FAILED)
             )
         }
@@ -561,7 +566,7 @@ class OpenAiCompatibleProvider(
             capabilityCache[cacheKey(config)] = caps
             ConnectionResult(
                 ok,
-                if (ok) "图片识别测试成功：模型 $model 已返回内容" else "图片识别测试失败：模型返回空内容",
+                if (ok) "图片识别测试成功：模型 $model 已返回内容" else "图片识别测试失败：模型没有返回内容。换一张更清楚的照片再试，或换视觉模型",
                 caps
             )
         } catch (e: CancellationException) {
@@ -573,15 +578,16 @@ class OpenAiCompatibleProvider(
             capabilityCache[cacheKey(config)] = caps
             ConnectionResult(
                 false,
-                "视觉模型 $model 测试失败：" + SecretRedactor.redact(e.message ?: e.code, 120),
-                caps
+                com.qingji.app.util.UserErrorMessage.ai(e),
+                caps,
+                e
             )
         } catch (e: Exception) {
             val caps = unknownCapabilities()
             capabilityCache[cacheKey(config)] = caps
             ConnectionResult(
                 false,
-                "视觉模型 $model 测试失败：" + SecretRedactor.redact(e.message ?: "图片测试失败", 120),
+                com.qingji.app.util.UserErrorMessage.ai(e, "图片测试失败。检查网络和视觉模型配置后重试"),
                 caps
             )
         }
@@ -593,6 +599,7 @@ class OpenAiCompatibleProvider(
     /** 临时性错误不标记为永久不支持（批次 A：UNKNOWN ≠ UNSUPPORTED）。 */
     private fun isTemporary(e: AiError): Boolean = when (e) {
         is AiError.Network, is AiError.Timeout, is AiError.RateLimited,
+        is AiError.UsageWindowExceeded, is AiError.ProviderOverloaded,
         is AiError.StreamInterrupted, is AiError.Unknown, is AiError.ImageTooLarge,
         // 模型名填错不等于不支持图片，不能把视觉能力标成永久 UNSUPPORTED
         is AiError.ModelNotFound -> true
@@ -739,7 +746,8 @@ class OpenAiCompatibleProvider(
         if (cooling > 0) {
             throw AiError.RateLimited(
                 retryAfterSec = cooling,
-                detail = "限流冷却中，未重复发送请求"
+                detail = "限流冷却中，未重复发送请求",
+                coolingDown = true
             )
         }
         var result = post(config, key, bodyJson, requestOnHttpAttempt)
@@ -1028,6 +1036,17 @@ class OpenAiCompatibleProvider(
             "账户欠费" in body || "账号欠费" in body
     }
 
+    /** 用量窗口到顶（智谱 1308/1310/1316）：等重置，不报成普通限流。 */
+    internal fun isUsageWindowExceeded(code: String, body: String): Boolean =
+        code in setOf("1308", "1310", "1316") ||
+            "用量已达上限" in body || "用量达到上限" in body ||
+            "usage limit" in body.lowercase()
+
+    /** 模型整体过载（智谱 1305）：服务商侧问题，可换模型/服务商。 */
+    internal fun isProviderOverloaded(code: String, body: String): Boolean =
+        code == "1305" || "模型过载" in body || "服务过载" in body ||
+            "overloaded" in body.lowercase()
+
     /** 限流文案/错误码（智谱 1302、中文「调用太频繁」等），流式非流式共用。 */
     private fun isRateLimitedBody(code: String, body: String): Boolean {
         val lower = body.lowercase()
@@ -1040,25 +1059,27 @@ class OpenAiCompatibleProvider(
 
     /**
      * 流内 SSE error 事件分类，与 [mapHttpError] 同口径：
-     * 429/限流文案 -> RateLimited（可切备用，不在同 Key 深挖）；
-     * model not found -> ModelNotFound（可切备用并明示）；
-     * 其余保持 InvalidResponse。detail 先脱敏再进 message。
+     * 1113 余额/资源包、1308/1310/1316 用量窗口、1305 过载、
+     * 1302/429 限流、model not found 切备用；其余 InvalidResponse。
+     * detail 只进脱敏日志口径，不把服务商原文拼进用户提示。
      */
     internal fun classifyStreamError(code: String, detail: String, model: String): AiError {
+        val providerCode = code.ifBlank { extractProviderCode(detail) }
         return when {
-            isQuotaExhausted(code, detail) ->
-                AiError.InsufficientBalance(
-                    "服务商错误码 ${code.ifBlank { extractProviderCode(detail) }}。" +
-                        "服务端：${SecretRedactor.redact(detail, 120)}"
-                )
-            isRateLimitedBody(code, detail) ->
+            isUsageWindowExceeded(providerCode, detail) ->
+                AiError.UsageWindowExceeded(providerCode = providerCode)
+            isProviderOverloaded(providerCode, detail) ->
+                AiError.ProviderOverloaded(providerCode = providerCode)
+            isQuotaExhausted(providerCode, detail) ->
+                AiError.InsufficientBalance(providerCode = providerCode)
+            isRateLimitedBody(providerCode, detail) ->
                 AiError.RateLimited(
                     retryAfterSec = null,
-                    providerCode = code.ifBlank { extractProviderCode(detail) }
+                    providerCode = providerCode
                 )
             isModelNotExist(detail) || code == "404" ->
-                AiError.ModelNotFound(model, "服务端：${SecretRedactor.redact(detail, 120)}")
-            else -> AiError.InvalidResponse(SecretRedactor.redact(detail, 120))
+                AiError.ModelNotFound(model)
+            else -> AiError.InvalidResponse()
         }
     }
 
@@ -1069,28 +1090,45 @@ class OpenAiCompatibleProvider(
         imageCount: Int = 0,
         baseUrl: String = ""
     ): AiError {
-        // 阶段 K：上游正文可能回显 Key / Token，先脱敏再进错误提示
-        val detail = SecretRedactor.redact(result.body, 120)
-        val modelHint = if (model.isBlank()) "" else "（模型 $model）"
+        // 上游正文可能回显 Key / 账号标识，只用于分类，不进用户提示。
         // 硅基流动模型不存在不用 404，而是 400 + code 20012
         // （{"code":20012,"message":"Model does not exist..."}）。
         // 此前落进通用「请求参数错误」，用户看不出是模型名填错；
         // 图片请求还会先被图片分类器误判。模型名问题优先于图片分类。
         if (isModelNotExist(result.body)) {
-            return AiError.ModelNotFound(
-                model,
-                "请核对该模型在服务商处是否已开通、模型名拼写是否正确" +
-                    "（硅基流动要填全名，如 zai-org/GLM-5.3-Flash；智谱填 glm-5.3-flash）。服务端：$detail"
-            )
+            return AiError.ModelNotFound(model)
         }
         val providerCode = extractProviderCode(result.body)
+        // 业务码优先于泛化限流：1113 没余额/没资源包、1308/1310/1316
+        // 用量窗口到顶、1305 模型过载，三者下一步完全不同，不能都
+        // 压成「调用太频繁」。服务商原文只进脱敏日志，不进用户提示。
+        if (result.code != 401 && result.code != 403 &&
+            isUsageWindowExceeded(providerCode, result.body)
+        ) {
+            return AiError.UsageWindowExceeded(
+                providerCode = providerCode,
+                httpStatus = result.code,
+                retryAfterSec = result.retryAfterSec
+            )
+        }
+        if (result.code != 401 && result.code != 403 &&
+            isProviderOverloaded(providerCode, result.body)
+        ) {
+            AiRateLimitGuard.mark(baseUrl, model, result.retryAfterSec)
+            return AiError.ProviderOverloaded(
+                providerCode = providerCode,
+                httpStatus = result.code,
+                retryAfterSec = result.retryAfterSec
+            )
+        }
         // 额度/余额耗尽优先于限流判定：正文常带 limit 字样，
         // 误报「稍后再试」用户会一直重试，必须明示查额度。
         if (result.code != 401 && result.code != 403 &&
             isQuotaExhausted(providerCode, result.body)
         ) {
             return AiError.InsufficientBalance(
-                "HTTP ${result.code}，服务商错误码 $providerCode。服务端：$detail"
+                providerCode = providerCode,
+                httpStatus = result.code
             )
         }
         // 非 429 状态码但正文是限流（智谱 1302 等）：归 RateLimited，
@@ -1110,39 +1148,34 @@ class OpenAiCompatibleProvider(
         if (result.code == 400 && hasImage) {
             val classification = ImageErrorClassifier.classify(result.code, result.body, imageCount)
             when (classification.kind) {
-                ImageErrorKind.IMAGE_TOO_LARGE -> return AiError.ImageTooLarge(detail)
+                ImageErrorKind.IMAGE_TOO_LARGE -> return AiError.ImageTooLarge()
                 ImageErrorKind.MULTI_IMAGE_UNSUPPORTED -> {
                     if (imageCount > 1) {
                         return AiError.CapabilityUnsupported(
                             capability = UnsupportedCapability.MULTI_IMAGE_INPUT,
-                            detail = detail,
                             evidence = classification.evidence
                         )
                     }
                 }
                 ImageErrorKind.IMAGE_COUNT_EXCEEDED ->
-                    return AiError.ImageCountExceeded(detail)
+                    return AiError.ImageCountExceeded()
                 ImageErrorKind.IMAGE_FORMAT_INVALID ->
-                    return AiError.ImageFormatInvalid(detail)
+                    return AiError.ImageFormatInvalid()
                 ImageErrorKind.GENERIC_BAD_REQUEST -> Unit
             }
         }
         return when (result.code) {
             401 -> AiError.InvalidApiKey()
-            403 -> AiError.InvalidApiKey(
-                "该 Key 没有模型 $model 的使用权限$modelHint，请核对 Key 所属服务商与模型是否配对、模型是否已开通。服务端：$detail"
-            )
+            403 -> AiError.InvalidApiKey()
             402 -> AiError.InsufficientBalance(
-                "HTTP 402，服务商错误码 $providerCode。服务端：$detail"
+                providerCode = providerCode,
+                httpStatus = 402
             )
             // v1.5.9：404 是首选模型可能填错，归 ModelNotFound 让网关
             // 切备用并明示，不再归 Configuration 整单失败。
-            404 -> AiError.ModelNotFound(
-                model,
-                "智谱原生多模态填 glm-5.3-flash。服务端：$detail"
-            )
+            404 -> AiError.ModelNotFound(model)
             408 -> AiError.Timeout()
-            413 -> AiError.ImageTooLarge(detail)
+            413 -> AiError.ImageTooLarge()
             429 -> {
                 AiRateLimitGuard.mark(baseUrl, model, result.retryAfterSec)
                 AiError.RateLimited(
@@ -1151,16 +1184,14 @@ class OpenAiCompatibleProvider(
                     providerCode = providerCode
                 )
             }
-            in 500..599 -> AiError.ModelUnavailable("服务端 ${result.code}：$detail")
-            400 -> AiError.Configuration(
-                if (hasImage) {
-                    "视觉模型 $model 不接受这次图片请求，请核对模型名或换支持图片的模型" +
-                        "（如 glm-5.3-flash / glm-4v-flash）。服务端：$detail"
-                } else {
-                    "请求参数错误$modelHint：$detail"
-                }
+            in 500..599 -> AiError.ModelUnavailable(
+                httpStatus = result.code,
+                providerCode = providerCode
             )
-            else -> AiError.InvalidResponse("请求失败(${result.code})$modelHint：$detail")
+            400 -> AiError.Configuration(
+                if (hasImage) "视觉模型不接受这次图片请求" else "请求参数错误"
+            )
+            else -> AiError.InvalidResponse()
         }
     }
 
@@ -1190,9 +1221,9 @@ class OpenAiCompatibleProvider(
                 "连接异常（${e.javaClass.simpleName}），请重试"
             }
         )
-        is JSONException -> AiError.InvalidResponse(e.message.orEmpty())
+        is JSONException -> AiError.InvalidResponse()
         is AiError -> e
-        else -> AiError.Unknown(e.message?.take(120).orEmpty())
+        else -> AiError.Unknown()
     }
 
     private fun markCapability(config: AiConfig, model: String, hasImage: Boolean) {

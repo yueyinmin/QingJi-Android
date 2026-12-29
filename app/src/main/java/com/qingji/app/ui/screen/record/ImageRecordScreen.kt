@@ -193,7 +193,7 @@ fun ImageRecordScreen(
                         },
                         onFailure = { e ->
                             com.qingji.app.util.AppErrorLog.record("图片识别/处理图片", e.message, e)
-                            errorText = e.message ?: sNow("处理图片失败")
+                            errorText = com.qingji.app.util.UserErrorMessage.generic(e, "处理图片失败。换一张 JPG 或 PNG 照片再试")
                             cameraError = errorText
                         }
                     )
@@ -201,7 +201,7 @@ fun ImageRecordScreen(
                 },
                 onFailure = { e ->
                     com.qingji.app.util.AppErrorLog.record("图片识别/打开图片", e.message, e)
-                    errorText = e.message ?: sNow("打不开这张图片")
+                    errorText = com.qingji.app.util.UserErrorMessage.generic(e, "打不开这张图片。换一张照片再试")
                     cameraError = errorText
                 }
             )
@@ -256,7 +256,7 @@ fun ImageRecordScreen(
                 onFailure = { e ->
                     isLoading = false
                     vm.endRecognition()
-                    errorText = e.message ?: sNow("提交识别失败，请重试")
+                    errorText = com.qingji.app.util.UserErrorMessage.ai(e, "提交识别失败，这次没有写入记录。稍后重试")
                     cameraError = errorText
                 }
             )

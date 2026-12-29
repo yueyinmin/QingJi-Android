@@ -97,7 +97,7 @@ fun AiAnalysisScreen(
             val outcome = if (isWeekly) vm.weekly() else vm.daily(targetDate)
             outcome.fold(
                 onSuccess = { resultText = it },
-                onFailure = { com.qingji.app.util.AppErrorLog.record("AI分析", it.message, it); errorText = it.message ?: sNow("分析失败") }
+                onFailure = { com.qingji.app.util.AppErrorLog.record("AI分析", it.message, it); errorText = com.qingji.app.util.UserErrorMessage.ai(it, "分析失败，这次没有生成复盘。稍后重试") }
             )
             isLoading = false
         }

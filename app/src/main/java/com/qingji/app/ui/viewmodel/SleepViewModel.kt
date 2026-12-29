@@ -172,7 +172,7 @@ class SleepViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess {
                 _editing.value = null
                 say(sNow("睡眠已记录"))
-            }.logFailure("睡眠").onFailure { say(sNow(it.message ?: "保存失败")) }
+            }.logFailure("睡眠").onFailure { say(com.qingji.app.util.UserErrorMessage.generic(it, "睡眠记录保存失败，原记录没有改动。检查数值后重试")) }
         }
     }
 

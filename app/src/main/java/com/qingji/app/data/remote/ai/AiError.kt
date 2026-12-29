@@ -67,7 +67,9 @@ sealed class AiError(
         val retryAfterSec: Long? = null,
         val httpStatus: Int? = null,
         val providerCode: String = "",
-        detail: String = ""
+        detail: String = "",
+        /** 本地冷却防连点命中：请求根本没发出去，界面要明说还剩多久。 */
+        val coolingDown: Boolean = false
     ) : AiError(
         code = "RATE_LIMITED",
         message = buildString {
@@ -93,19 +95,94 @@ sealed class AiError(
         retryable = false
     )
 
-    class InsufficientBalance(detail: String = "") : AiError(
+    class InsufficientBalance(
+        detail: String = "",
+        val providerCode: String = "",
+        val httpStatus: Int? = null
+    ) : AiError(
         code = "INSUFFICIENT_BALANCE",
         message = buildString {
-            append("AI 服务额度/余额不足，不是限流，稍后再试也不会好：")
-            append("请去服务商控制台查额度与余额、充值或换一个服务")
+            if (providerCode == "1113") {
+                append("智谱账号余额不足或没有资源包。去智谱控制台充值或购买资源包后再试；只等待不会恢复")
+            } else {
+                append("AI 服务额度/余额不足，不是限流，稍后再试也不会好：")
+                append("请去服务商控制台查额度与余额、充值或换一个服务")
+            }
+            if (httpStatus != null) append("（HTTP ").append(httpStatus)
+            if (providerCode.isNotBlank()) {
+                append(if (httpStatus != null) "，错误码 " else "（错误码 ")
+                append(SecretRedactor.redact(providerCode, 40))
+            }
+            if (httpStatus != null || providerCode.isNotBlank()) append("）")
             if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
         },
         retryable = false
     )
 
-    class ModelUnavailable(val detail: String = "") : AiError(
+    /** 用量窗口到顶（智谱 1308/1310/1316 等）：等窗口重置，充值不一定立刻恢复。 */
+    class UsageWindowExceeded(
+        val providerCode: String = "",
+        val httpStatus: Int? = null,
+        val retryAfterSec: Long? = null,
+        detail: String = ""
+    ) : AiError(
+        code = "USAGE_WINDOW_EXCEEDED",
+        message = buildString {
+            append("AI 服务用量已到当前窗口上限")
+            if (retryAfterSec != null && retryAfterSec > 0) {
+                append("，约 ").append(retryAfterSec).append(" 秒后窗口重置再试")
+            } else {
+                append("，等窗口重置后再试，或去服务商控制台看用量与重置时间")
+            }
+            if (httpStatus != null) append("（HTTP ").append(httpStatus)
+            if (providerCode.isNotBlank()) {
+                append(if (httpStatus != null) "，错误码 " else "（错误码 ")
+                append(SecretRedactor.redact(providerCode, 40))
+            }
+            if (httpStatus != null || providerCode.isNotBlank()) append("）")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
+        },
+        retryable = true
+    )
+
+    /** 模型整体过载（智谱 1305 等）：不是用户额度问题，可稍后重试或换模型/服务商。 */
+    class ProviderOverloaded(
+        val providerCode: String = "",
+        val httpStatus: Int? = null,
+        val retryAfterSec: Long? = null,
+        detail: String = ""
+    ) : AiError(
+        code = "PROVIDER_OVERLOADED",
+        message = buildString {
+            append("服务商模型当前过载，不是你的 Key 或余额问题")
+            if (retryAfterSec != null && retryAfterSec > 0) {
+                append("，约 ").append(retryAfterSec).append(" 秒后再试")
+            } else {
+                append("，稍后重试，或换一个模型/服务商")
+            }
+            if (httpStatus != null) append("（HTTP ").append(httpStatus)
+            if (providerCode.isNotBlank()) {
+                append(if (httpStatus != null) "，错误码 " else "（错误码 ")
+                append(SecretRedactor.redact(providerCode, 40))
+            }
+            if (httpStatus != null || providerCode.isNotBlank()) append("）")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
+        },
+        retryable = true
+    )
+
+    class ModelUnavailable(
+        val detail: String = "",
+        val httpStatus: Int? = null,
+        val providerCode: String = ""
+    ) : AiError(
         code = "MODEL_UNAVAILABLE",
-        message = "模型暂不可用",
+        message = buildString {
+            append("服务商暂时不可用")
+            if (httpStatus != null) append("（HTTP ").append(httpStatus).append("）")
+            append("，稍后重试，或换一个模型/服务商")
+            if (detail.isNotBlank()) append("。").append(SecretRedactor.redact(detail, 120))
+        },
         retryable = true
     )
 
@@ -234,6 +311,7 @@ val AiError.countsTowardGatewayCooldown: Boolean
         is AiError.Network,
         is AiError.Timeout,
         is AiError.RateLimited,
+        is AiError.ProviderOverloaded,
         is AiError.ModelUnavailable,
         is AiError.StreamInterrupted,
         is AiError.InvalidApiKey,

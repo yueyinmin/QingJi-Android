@@ -134,7 +134,7 @@ fun BarcodeScreen(
                 },
                 onFailure = {
                     com.qingji.app.util.AppErrorLog.record("条码查询", it.message, it)
-                    errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("没查到这个条码")
+                    errorText = com.qingji.app.util.UserErrorMessage.generic(it, "没查到这个条码。核对条码数字，或手动搜索食物")
                     // 校验位/格式错明说核对数字，不转手动录入把错码存进库
                     showManual = BarcodeRules.validationError(code) == null
                 }
@@ -315,7 +315,7 @@ fun BarcodeScreen(
                                                 }
                                                 .onFailure {
                                                     com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
-                                                    errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                                    errorText = com.qingji.app.util.UserErrorMessage.generic(it, "保存失败，这条还没有记上。检查营养数值后重试")
                                                 }
                                         }
                                     }
@@ -350,7 +350,7 @@ fun BarcodeScreen(
                                     .onSuccess { onBack() }
                                     .onFailure {
                                         com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
-                                        errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                        errorText = com.qingji.app.util.UserErrorMessage.generic(it, "保存失败，这条还没有记上。检查营养数值后重试")
                                         if (item.unknownMacroFields.isNotEmpty()) editNutrition = true
                                     }
                             }
@@ -404,7 +404,7 @@ fun BarcodeScreen(
                                         fat = manualFat.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                                     ) }.getOrElse {
                                         com.qingji.app.util.AppErrorLog.record("条码保存", it.message, it)
-                                        errorText = it.message?.let { msg -> sNow(msg) } ?: sNow("保存失败，请重试")
+                                        errorText = com.qingji.app.util.UserErrorMessage.generic(it, "保存失败，这条还没有记上。检查营养数值后重试")
                                         return@launch
                                     }
                                     food = created

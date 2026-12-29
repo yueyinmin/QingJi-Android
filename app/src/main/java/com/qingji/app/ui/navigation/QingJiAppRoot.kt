@@ -292,7 +292,7 @@ fun QingJiAppRoot(
                             android.widget.Toast.makeText(
                                 context,
                                 com.qingji.app.ui.i18n.sNow(
-                                    "下载失败，已保留原图，可稍后在设置重试"
+                                    "离线模型下载失败，已保留原图贴纸。检查网络后去设置重试下载"
                                 ),
                                 android.widget.Toast.LENGTH_LONG
                             ).show()

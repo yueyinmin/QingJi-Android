@@ -161,7 +161,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                         _exportReport.value = report
                     }
                 }
-                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(com.qingji.app.util.UserErrorMessage.generic(it, "导出失败，文件没有生成。确认保存位置可用、空间足够，换个位置再试"), long = true) }
             _busy.value = false
         }
     }
@@ -182,7 +182,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     refreshExistingBackups()
                     deliverExported(file, destination)
                 }
-                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(com.qingji.app.util.UserErrorMessage.generic(it, "导出失败，文件没有生成。确认保存位置可用、空间足够，换个位置再试"), long = true) }
             _busy.value = false
         }
     }
@@ -250,7 +250,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             _message.value = if (ok) {
                 UiMessage(sNow("已另存：") + file.name)
             } else {
-                UiMessage(sNow("另存失败，换个位置再试"), long = true)
+                UiMessage(sNow("另存失败，文件没有写进去。确认位置可写、空间足够，换个位置再试"), long = true)
             }
         }
     }
@@ -276,7 +276,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     _message.value = UiMessage(sNow("导入完成"))
                 }
                 .logFailure("备份").onFailure {
-                    _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
+                    _importResult.value = com.qingji.app.util.UserErrorMessage.generic(it, "导入失败，现有数据没有改动。确认选的是轻记导出的完整备份，再重新导入")
                 }
             _busy.value = false
         }
@@ -292,12 +292,12 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             archive.inspect(uri)
                 .onSuccess { preview ->
                     if (!preview.checksumOk) {
-                        _message.value = UiMessage(sNow("备份校验失败，不能导入"), long = true)
+                        _message.value = UiMessage(sNow("这份备份校验没通过，文件可能已损坏或被改过。换一份完整备份再导入"), long = true)
                     } else {
                         _preview.value = preview
                     }
                 }
-                .logFailure("备份").onFailure { _message.value = UiMessage(sNow("读不了这份备份：") + (it.message), long = true) }
+                .logFailure("备份").onFailure { _message.value = UiMessage(com.qingji.app.util.UserErrorMessage.generic(it, "读不了这份备份，现有数据没有改动。确认文件完整，或换一份备份再试"), long = true) }
             _busy.value = false
         }
     }
@@ -314,7 +314,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                     _message.value = UiMessage(sNow("导入完成"))
                 }
                 .logFailure("备份").onFailure {
-                    _importResult.value = sNow("导入失败：") + (it.message ?: sNow("文件格式不对"))
+                    _importResult.value = com.qingji.app.util.UserErrorMessage.generic(it, "导入失败，现有数据没有改动。确认选的是轻记导出的完整备份，再重新导入")
                 }
             _busy.value = false
         }

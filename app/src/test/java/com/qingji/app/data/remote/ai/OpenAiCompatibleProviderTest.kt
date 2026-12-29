@@ -1009,8 +1009,9 @@ class OpenAiCompatibleProviderTest {
         assertTrue(msg.contains("1302"))
         assertTrue(msg.contains("42"))
         // 额度耗尽明示查额度，不说稍后再试
-        val quota = AiError.InsufficientBalance("HTTP 429，服务商错误码 1113")
-        assertTrue(quota.message.orEmpty().contains("查额度"))
+        val quota = AiError.InsufficientBalance(providerCode = "1113", httpStatus = 429)
+        assertTrue(quota.message.orEmpty().contains("智谱账号余额不足或没有资源包"))
+        assertTrue(quota.message.orEmpty().contains("智谱控制台"))
         assertTrue(quota.message.orEmpty().contains("1113"))
         assertFalse(quota.retryable)
     }

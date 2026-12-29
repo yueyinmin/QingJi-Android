@@ -785,6 +785,8 @@ class QingJiRepository(
         is AiError.Network,
         is AiError.Timeout,
         is AiError.RateLimited,
+        is AiError.UsageWindowExceeded,
+        is AiError.ProviderOverloaded,
         is AiError.ModelUnavailable,
         is AiError.ModelNotFound,
         is AiError.StreamInterrupted -> true
@@ -3248,26 +3250,26 @@ class QingJiRepository(
     ): Result<String> = try {
         val result = aiProvider.testVisionConnection(config, key, imageBase64, mime)
         if (result.success) Result.success(result.message)
-        else Result.failure(AiException(result.message))
+        else Result.failure(AiException(result.message, result.error))
     } catch (e: CancellationException) {
         Result.failure(e)
     } catch (e: AiError) {
         Result.failure(e.toLegacy())
     } catch (e: Exception) {
-        Result.failure(AiException("图片测试失败：${e.message?.take(100) ?: "未知错误"}"))
+        Result.failure(AiException("图片测试失败。检查网络和视觉模型配置后重试"))
     }
 
     /** 测试连接不走熔断计数，也不要求「已启用」。 */
     suspend fun testConnection(config: AiConfig, key: String): Result<String> = try {
         val result = aiProvider.testConnection(config, key)
         if (result.success) Result.success(result.message)
-        else Result.failure(AiException(result.message))
+        else Result.failure(AiException(result.message, result.error))
     } catch (e: CancellationException) {
         throw e
     } catch (e: AiError) {
         Result.failure(e.toLegacy())
     } catch (e: Exception) {
-        Result.failure(AiException("连不上：${e.message?.take(100) ?: "未知错误"}"))
+        Result.failure(AiException("连不上 AI 服务。检查网络，或核对 Base URL 后重试"))
     }
 
     /** 图片识别和分析共用的一道闸：没配 / 没启用 / 超上限都在这里挡住。 */

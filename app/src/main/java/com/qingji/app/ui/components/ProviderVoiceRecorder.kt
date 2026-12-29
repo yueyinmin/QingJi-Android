@@ -53,10 +53,10 @@ class ProviderVoiceRecorder(
                 maxOf(minBuf, SAMPLE_RATE)
             )
         } catch (e: Exception) {
-            onError("录音启动失败：${e.message ?: "未知错误"}"); return false
+            onError("录音启动失败。检查麦克风权限，或直接手打"); return false
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            rec.release(); onError("录音启动失败，检查麦克风权限"); return false
+            rec.release(); onError("录音启动失败。检查麦克风权限，或直接手打"); return false
         }
         record = rec
         synchronized(pcm) { pcm.reset() }
@@ -66,7 +66,7 @@ class ProviderVoiceRecorder(
         } catch (e: Exception) {
             recording = false; record = null
             runCatching { rec.release() }
-            onError("录音启动失败：${e.message ?: "未知错误"}")
+            onError("录音启动失败。检查麦克风权限，或直接手打")
             return false
         }
         thread = Thread { loop(rec) }.apply { isDaemon = true; start() }

@@ -378,7 +378,7 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             val granted = repo.grantedTypes()
             if (granted.isEmpty()) {
                 _syncState.value = HealthSyncState.NO_PERMISSION
-                _message.value = sNow("还没有授权任何健康数据")
+                _message.value = sNow("还没有授权任何健康数据。点授权，勾选要同步的类型后再同步")
                 return@launch
             }
             val history = HealthConnectHistoryImporter(getApplication()).import(
@@ -420,10 +420,10 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
                 HealthSyncState.SUCCESS ->
                     append(sNow("同步完成：新增 ") + (result.inserted) + sNow("，更新 ") + (result.updated) + sNow("，删除 ") + (result.deleted))
                 HealthSyncState.PARTIAL ->
-                    append(sNow("部分权限已授权，已同步有权限的部分（新增 ") + (result.inserted) + "）")
-                HealthSyncState.NO_PERMISSION -> append(sNow("还没有授权任何健康数据"))
-                HealthSyncState.UNAVAILABLE -> append(sNow("这台设备没有可用的 Health Connect"))
-                HealthSyncState.FAILED -> append(sNow("同步失败：") + sNow(result.errors.firstOrNull()?.uiLabel ?: sNow("未知原因")) + sNow("，稍后再试"))
+                    append(sNow("只授权了一部分健康数据，已同步有权限的部分（新增 ") + (result.inserted) + sNow("）。想补齐就点授权，把缺的类型勾上"))
+                HealthSyncState.NO_PERMISSION -> append(sNow("还没有授权任何健康数据。点授权，勾选要同步的类型后再同步"))
+                HealthSyncState.UNAVAILABLE -> append(sNow("这台设备没有可用的 Health Connect。先安装或更新 Health Connect，再回来同步"))
+                HealthSyncState.FAILED -> append(result.errors.firstOrNull()?.userMessage ?: sNow("健康数据同步失败，现有记录没有改动。稍后再同步"))
                 else -> Unit
             }
             if (result.importedSessions > 0) append(sNow("；导入运动 ") + (result.importedSessions) + sNow(" 条"))

@@ -563,8 +563,10 @@ fun AiConfigScreen(
                                     compressed.exceptionOrNull()?.message,
                                     compressed.exceptionOrNull()
                                 )
-                                message = sNow("图片测试失败：") +
-                                    (compressed.exceptionOrNull()?.message ?: sNow("打不开这张图片"))
+                                message = sNow("图片测试失败：") + com.qingji.app.util.UserErrorMessage.generic(
+                                    compressed.exceptionOrNull(),
+                                    "打不开这张图片。换一张 JPG 或 PNG 照片再测试"
+                                )
                                 isError = true
                             } else {
                                 val result = vm.testVision(
@@ -577,7 +579,7 @@ fun AiConfigScreen(
                                         com.qingji.app.util.AppErrorLog.record(
                                             context, "AI服务配置/图片测试", it.message, it
                                         )
-                                        message = sNow("图片测试失败：") + (it.message); isError = true
+                                        message = sNow("图片测试失败：") + com.qingji.app.util.UserErrorMessage.ai(it); isError = true
                                     }
                                 )
                             }
@@ -621,7 +623,7 @@ fun AiConfigScreen(
                                                 com.qingji.app.util.AppErrorLog.record(
                                                     context, "AI服务配置/连接测试", it.message, it
                                                 )
-                                                message = sNow("测试失败：") + (it.message); isError = true
+                                                message = sNow("测试失败：") + com.qingji.app.util.UserErrorMessage.ai(it); isError = true
                                             }
                                         )
                                     }

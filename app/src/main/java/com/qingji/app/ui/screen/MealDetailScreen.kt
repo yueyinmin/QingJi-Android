@@ -255,7 +255,7 @@ fun MealDetailScreen(
                                     ?.let { File(it) }?.takeIf { it.exists() }
                             if (file == null) {
                                 android.widget.Toast.makeText(
-                                    context, sNow("这道菜没有贴纸可下载"),
+                                    context, sNow("这道菜没有贴纸或原图可下载，记录本身不受影响"),
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                             } else {
@@ -271,7 +271,7 @@ fun MealDetailScreen(
                                     android.widget.Toast.makeText(
                                         context,
                                         if (ok) sNow("贴纸已保存到 Download/QingJi")
-                                        else sNow("贴纸保存失败，请重试"),
+                                        else sNow("贴纸保存失败，文件没有写进去。确认空间足够后重试"),
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -659,14 +659,14 @@ fun MealDetailScreen(
                         }.onFailure { e ->
                             android.widget.Toast.makeText(
                                 context,
-                                e.message ?: sNow("识别失败，稍后再试"),
+                                com.qingji.app.util.UserErrorMessage.ai(e, "重新识别失败，原餐已保留。稍后再试"),
                                 android.widget.Toast.LENGTH_LONG
                             ).show()
                         }
                     }.logFailure("餐食详情/重新识别").onFailure { e ->
                         android.widget.Toast.makeText(
                             context,
-                            e.message ?: sNow("识别失败，稍后再试"),
+                            com.qingji.app.util.UserErrorMessage.ai(e, "重新识别失败，原餐已保留。稍后再试"),
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }

@@ -29,9 +29,9 @@ object SpeechTranscriber {
 
     suspend fun transcribe(config: AiConfig, key: String, wav: ByteArray): String {
         val caps = config.capabilities()
-        if (config.baseUrl.isBlank()) throw IllegalStateException("还没填 Base URL，去设置 → AI 服务配置")
-        if (key.isBlank()) throw IllegalStateException("还没填 API Key，去设置 → AI 服务配置")
-        if (!caps.supportsSpeech) throw IllegalStateException(caps.summary)
+        if (config.baseUrl.isBlank()) throw AiError.Configuration("还没填 Base URL，去设置 → AI 服务配置")
+        if (key.isBlank()) throw AiError.Configuration("还没填 API Key，去设置 → AI 服务配置")
+        if (!caps.supportsSpeech) throw AiError.CapabilityMissing("语音转写不支持")
         if (wav.size <= 44) throw IllegalStateException("没录到声音，再说一遍试试")
         val base = normalizeTranscribeBase(config.baseUrl, caps.effectiveProvider)
         val client = OkHttpClient.Builder()
@@ -44,7 +44,7 @@ object SpeechTranscriber {
             SpeechRoute.TRANSCRIPTION ->
                 multipart("$base/audio/transcriptions", key, wav, caps.effectiveSpeechModel, caps.effectiveProvider)
             SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, caps.effectiveSpeechModel, caps.effectiveProvider)
-            SpeechRoute.NONE -> throw IllegalStateException(caps.summary)
+            SpeechRoute.NONE -> throw AiError.CapabilityMissing("语音转写不支持")
         }
         val body = try {
             executeWithRetry(client, request, caps.effectiveProvider,
@@ -55,9 +55,7 @@ object SpeechTranscriber {
             val fallback = defaultSpeechModel(caps.effectiveProvider)
             if (!isModelNotFound(e.code, e.body) || fallback.isBlank() ||
                 fallback == caps.effectiveSpeechModel
-            ) throw IllegalStateException(
-                friendlyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
-            )
+            ) throw classifyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
             com.qingji.app.util.AppErrorLog.record(
                 "语音识别/服务商转写",
                 "模型 ${caps.effectiveSpeechModel} 不存在，换默认 $fallback 重试", null
@@ -66,15 +64,13 @@ object SpeechTranscriber {
                 SpeechRoute.TRANSCRIPTION ->
                     multipart("$base/audio/transcriptions", key, wav, fallback, caps.effectiveProvider)
                 SpeechRoute.CHAT_AUDIO -> chatAudio(base, key, wav, fallback, caps.effectiveProvider)
-                else -> throw IllegalStateException(
-                    friendlyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
-                )
+                else -> throw classifyTranscribeError(e.code, e.body, caps.effectiveSpeechModel)
             }
             try {
                 executeWithRetry(client, retryRequest, caps.effectiveProvider,
                     fallback, base, wav.size)
             } catch (e2: TranscribeHttpException) {
-                throw IllegalStateException(friendlyTranscribeError(e2.code, e2.body, fallback))
+                throw classifyTranscribeError(e2.code, e2.body, fallback)
             }
         }
         val transcript = parseTranscript(body)
@@ -173,11 +169,8 @@ object SpeechTranscriber {
     }
 
     private fun throwTranscribeIo(e: java.io.IOException?): Nothing =
-        throw IllegalStateException(
-            if (e is java.net.SocketTimeoutException)
-                "语音转写失败：服务商响应超时，检查网络后重试，也可以直接手打"
-            else "语音转写失败：连不上服务商（${e?.message ?: "网络错误"}），检查网络后重试，也可以直接手打"
-        )
+        throw if (e is java.net.SocketTimeoutException) AiError.Timeout()
+        else AiError.Network(e, "连接被服务端中途断开（模型长时间无响应时常见），请重试；反复出现可换非思考模型")
 
     private fun multipart(
         url: String, key: String, wav: ByteArray, model: String?, provider: String
@@ -226,6 +219,32 @@ object SpeechTranscriber {
             .addHeader("Content-Type", "application/json")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
+    }
+
+    /** 转写 HTTP 错误与识别/聊天同分类，界面统一组装提示。 */
+    internal fun classifyTranscribeError(code: Int, body: String, model: String): AiError {
+        val providerCode = runCatching {
+            val root = JSONObject(body)
+            root.optJSONObject("error")?.opt("code")?.toString()
+                ?: root.opt("code")?.toString().orEmpty()
+        }.getOrDefault("").filter { it.isLetterOrDigit() || it in "_.-" }.take(32)
+        val lower = body.lowercase()
+        return when {
+            providerCode in setOf("1308", "1310", "1316") ->
+                AiError.UsageWindowExceeded(providerCode, code)
+            providerCode == "1305" -> AiError.ProviderOverloaded(providerCode, code)
+            providerCode == "1113" || "insufficient_quota" in lower ||
+                "余额不足" in body || "额度不足" in body ->
+                AiError.InsufficientBalance(providerCode = providerCode, httpStatus = code)
+            isModelNotFound(code, body) -> AiError.ModelNotFound(model)
+            code == 401 || code == 403 -> AiError.InvalidApiKey()
+            code == 402 -> AiError.InsufficientBalance(providerCode = providerCode, httpStatus = code)
+            code == 429 || providerCode == "1302" ->
+                AiError.RateLimited(httpStatus = code, providerCode = providerCode)
+            code in 500..599 -> AiError.ModelUnavailable(httpStatus = code, providerCode = providerCode)
+            code in 400..499 -> AiError.Configuration("语音模型填错")
+            else -> AiError.InvalidResponse()
+        }
     }
 
     /** 服务商错误 → 人话：模型不存在/参数有误多半是语音栏填错模型。 */

@@ -43,6 +43,22 @@ sealed class HealthSyncError(private val rawMessage: String) {
     /** 落库失败。此时游标不能推进。 */
     data class DbFailed(val detail: String) : HealthSyncError("写入本地数据库失败：$detail")
 
+    /** 界面完整提示：发生了什么 + 下一步，不拼 detail 原文。 */
+    val userMessage: String
+        get() = com.qingji.app.ui.i18n.sNow(
+            when (this) {
+                is NoData -> "这段时间 Health Connect 里没有可同步的数据。先确认手表或健康应用已把数据写进 Health Connect，再同步"
+                is PermissionDenied -> "还没有授权健康数据。点授权，勾选要同步的类型后再同步"
+                is PartialPermission -> "只授权了一部分健康数据，已同步有权限的部分。想补齐就点授权，把缺的类型勾上"
+                is ProviderUnavailable -> "这台设备没有可用的 Health Connect。先安装或更新 Health Connect，再回来同步"
+                is TokenExpired -> "健康数据游标已失效，轻记正在自动补历史数据。稍后再同步一次确认结果"
+                is BackgroundReadDenied -> "后台读取未授权，本次同步未完成。在健康数据页授权后台读取，或打开轻记后手动同步"
+                is ReadFailed -> "读取 Health Connect 失败，现有记录没有改动。稍后再同步；反复出现检查 Health Connect 和来源应用是否正常"
+                is ParseFailed -> "Health Connect 里有记录格式异常，这部分没有导入。稍后再同步；反复出现检查来源应用的数据"
+                is DbFailed -> "健康数据读到了，但没能保存到轻记。确认手机空间足够后重新同步"
+            }
+        )
+
     /** 供 UI 展示的短标签，避免把堆栈丢给用户。 */
     val uiLabel: String
         get() = when (this) {

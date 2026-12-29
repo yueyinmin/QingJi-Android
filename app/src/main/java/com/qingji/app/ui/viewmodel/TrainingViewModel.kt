@@ -669,7 +669,7 @@ class TrainingViewModel @JvmOverloads constructor(
                 } catch (e: Exception) {
                     // 数据库/事务失败：草稿一个字节都不动，回调 false 让用户重试。
                     com.qingji.app.util.AppErrorLog.record("训练保存", e.message, e)
-                    runCatching { say(sNow("保存失败，草稿已保留，请重试：") + (e.message ?: sNow("未知错误"))) }
+                    runCatching { say(com.qingji.app.util.UserErrorMessage.generic(e, "保存失败，草稿已保留。稍后重试")) }
                     runCatching { onDone(false) }
                     return@launch
                 }

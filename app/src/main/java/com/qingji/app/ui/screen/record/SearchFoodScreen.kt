@@ -226,7 +226,7 @@ fun SearchFoodScreen(
                         onBack()
                     } catch (e: Exception) {
                         com.qingji.app.util.AppErrorLog.record("食物记录保存", e.message, e)
-                        errorText = sNow("保存失败：") + (e.message ?: sNow("未知原因")).toString() + sNow("，请再点一次")
+                        errorText = com.qingji.app.util.UserErrorMessage.generic(e, "保存失败，这条还没有记上。再点一次保存")
                     }
                 }
             },

@@ -589,7 +589,7 @@ fun FoodRefinePanel(
                                 overwriteUserEdited = false
                                 preview = recompute(result.operations, false)
                             },
-                            onFailure = { e -> com.qingji.app.util.AppErrorLog.record("补充修正", e.message, e); errorText = e.message ?: sNow("补充修正失败，请重试") }
+                            onFailure = { e -> com.qingji.app.util.AppErrorLog.record("补充修正", e.message, e); errorText = com.qingji.app.util.UserErrorMessage.ai(e, "补充修正失败，原记录没有改动。稍后重试") }
                         )
                         refineGuard.end()
                     }

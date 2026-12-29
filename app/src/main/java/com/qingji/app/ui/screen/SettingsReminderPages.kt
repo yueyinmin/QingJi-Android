@@ -773,7 +773,7 @@ private fun ReminderTimeSection(
                                 com.qingji.app.data.sticker.U2NetpModel.isDownloaded(context)
                             u2Status =
                                 com.qingji.app.data.sticker.U2NetpSegmenter.status(context)
-                            message = if (ok) com.qingji.app.ui.i18n.sNow("模型已删除") else com.qingji.app.ui.i18n.sNow("删除失败，已记入日志")
+                            message = if (ok) com.qingji.app.ui.i18n.sNow("模型已删除") else com.qingji.app.ui.i18n.sNow("模型删除失败，文件还保留着。确认没有正在识别后重试")
                         }
                     }
                 },

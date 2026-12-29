@@ -1109,7 +1109,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val result = runCatching { manager.updatePending(proposalId, title, afterJson) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "修改失败，原记录没有改动。刷新后再试")) }
             refreshProposals()
             // 改完仍是待确认卡；改失败显红徽章
             if (result is ProposalResult.Error) {
@@ -1141,7 +1141,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "修改失败，原记录没有改动。刷新后再试")) }
             if (edited is ProposalResult.Error) {
                 refreshProposals()
                 setPersonaStatus(PersonaBadgeStatus.Failed)
@@ -1160,7 +1160,7 @@ class AiChatViewModel private constructor(
                 return@launch
             }
             val result = runCatching { manager.confirm(proposalId) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "确认失败，这次没有写入记录。刷新后再试")) }
             // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
             taskManager?.let { tm ->
                 val finalStatus = when (result) {
@@ -1196,7 +1196,7 @@ class AiChatViewModel private constructor(
         _uiState.update { it.copy(proposalBusyId = proposalId, error = null) }
         viewModelScope.launch {
             val result = runCatching { manager.confirm(proposalId) }
-                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
+                .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "确认失败，这次没有写入记录。刷新后再试")) }
             // V6.1：提案状态变化回写任务，避免任务永远停在「等待确认」
             taskManager?.let { tm ->
                 val finalStatus = when (result) {
@@ -1265,7 +1265,7 @@ class AiChatViewModel private constructor(
             for ((proposalId, afterJson) in todo) {
                 val title = _uiState.value.proposals.firstOrNull { it.id == proposalId }?.title.orEmpty()
                 val edited = runCatching { manager.updatePending(proposalId, title, afterJson) }
-                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("修改失败")) }
+                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "修改失败，原记录没有改动。刷新后再试")) }
                 if (edited is ProposalResult.Error || edited.status != ProposalStatus.PENDING) {
                     if (firstError == null) {
                         firstError = (edited as? ProposalResult.Error)?.reason
@@ -1274,7 +1274,7 @@ class AiChatViewModel private constructor(
                     continue
                 }
                 val result = runCatching { manager.confirm(proposalId) }
-                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, it.message ?: sNow("确认失败")) }
+                    .getOrElse { ProposalResult.Error(ProposalStatus.FAILED, com.qingji.app.util.UserErrorMessage.generic(it, "确认失败，这次没有写入记录。刷新后再试")) }
                 taskManager?.let { tm ->
                     val finalStatus = when (result) {
                         is ProposalResult.Done -> result.status

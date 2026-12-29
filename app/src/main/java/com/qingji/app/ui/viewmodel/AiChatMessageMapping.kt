@@ -77,11 +77,7 @@ internal fun recordIntentTextOf(question: String): String? {
  * AiError 的 message 在构造时已经处理过，这里统一再过一遍，防止新加的异常类型漏掉。
  */
 internal fun readableAiChatError(e: Throwable): String {
-    val raw = when (e) {
-        is AiError -> e.message ?: e.code
-        is com.qingji.app.data.remote.AiException -> e.message ?: sNow("AI 服务异常")
-        else -> e.message ?: sNow("AI 服务异常，请稍后重试")
-    }
-    return com.qingji.app.domain.privacy.SecretRedactor.redact(raw, 120)
+    val raw = com.qingji.app.util.UserErrorMessage.ai(e)
+    return com.qingji.app.domain.privacy.SecretRedactor.redact(raw, 320)
         .ifBlank { sNow("AI 服务异常，请稍后重试") }
 }

@@ -158,7 +158,7 @@ fun TextAiScreen(
                                 onFailure = { e ->
                                     isLoading = false
                                     vm.endRecognition()
-                                    errorText = e.message ?: sNow("提交识别失败，请重试")
+                                    errorText = com.qingji.app.util.UserErrorMessage.ai(e, "提交识别失败，这次没有写入记录。稍后重试")
                                 }
                             )
                         }

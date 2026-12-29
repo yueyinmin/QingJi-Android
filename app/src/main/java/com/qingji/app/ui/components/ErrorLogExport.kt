@@ -64,7 +64,7 @@ fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志
                 resultText = if (ok) {
                     sNow("日志已另存：") + file.name
                 } else {
-                    sNow("日志另存失败，换个位置再试")
+                    sNow("日志另存失败，文件没有写进去。确认位置可写、空间足够，换个位置再试")
                 }
             }
         }
@@ -110,7 +110,7 @@ fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志
                 },
                 onFailure = { e ->
                     AppErrorLog.record("导出日志", e.message, e)
-                    resultText = sNow("日志导出失败，可重试：") + (e.message ?: sNow("未知错误"))
+                    resultText = com.qingji.app.util.UserErrorMessage.generic(e, "日志导出失败，文件没有生成。确认保存位置可用、空间足够，换个位置再试")
                 }
             )
         }

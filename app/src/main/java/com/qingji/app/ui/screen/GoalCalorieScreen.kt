@@ -295,7 +295,7 @@ fun GoalCalorieScreen(
                         ).show()
                         onBack()
                     } else {
-                        errorText = sNow("保存失败，已记录日志，可在设置里导出")
+                        errorText = sNow("保存失败，原设置没有改动。检查数值后重试")
                     }
                 }
             }
@@ -903,7 +903,7 @@ fun GoalCalorieScreen(
                             ).show()
                             onBack()
                         } else {
-                            errorText = sNow("保存失败，已记录日志，可在设置里导出")
+                            errorText = sNow("保存失败，原设置没有改动。检查数值后重试")
                         }
                     }
                 }

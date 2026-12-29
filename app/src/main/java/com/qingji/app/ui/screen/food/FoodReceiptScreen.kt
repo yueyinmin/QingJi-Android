@@ -286,8 +286,9 @@ fun FoodReceiptScreen(
                 throw e
             } catch (e: Exception) {
                 AppErrorLog.record("小票导出", "$stage 失败：${e.message}", e)
-                exportError = sNow("小票导出失败，请重试。失败原因已记入日志，可以导出日志发给开发者排查。") +
-                    (e.message?.takeIf { it.isNotBlank() }?.let { "\n($it)" } ?: "")
+                exportError = com.qingji.app.util.UserErrorMessage.generic(
+                    e, "小票导出失败，图片没有生成。确认手机空间足够后重试"
+                )
             } finally {
                 exporting = false
             }

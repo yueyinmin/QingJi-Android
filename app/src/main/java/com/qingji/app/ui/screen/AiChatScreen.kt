@@ -556,7 +556,7 @@ fun AiChatScreen(
                     appContext, "语音识别/服务商转写", e.message, e
                 )
                 resetVoiceCapsule()
-                voiceHint = e.message ?: sNow("语音转写失败，请手动输入")
+                voiceHint = com.qingji.app.util.UserErrorMessage.ai(e, "语音转写失败。可以再说一遍，或直接手动输入")
             }
             isTranscribingVoice = false
         }

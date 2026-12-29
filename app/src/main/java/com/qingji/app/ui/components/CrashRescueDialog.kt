@@ -73,7 +73,7 @@ fun CrashRescueDialog() {
                 ).show()
                 finish()
             } else {
-                errorText = sNow("诊断包另存失败，换个位置再试")
+                errorText = sNow("诊断包另存失败，文件没有写进去。确认位置可写、空间足够，换个位置再试")
             }
         }
     }
@@ -125,7 +125,7 @@ fun CrashRescueDialog() {
                 },
                 onFailure = { e ->
                     AppErrorLog.record("导出诊断包", e.message, e)
-                    errorText = sNow("导出失败，可重试：") + (e.message ?: sNow("未知错误"))
+                    errorText = com.qingji.app.util.UserErrorMessage.generic(e, "诊断包导出失败，文件没有生成。确认保存位置可用、空间足够，换个位置再试")
                 }
             )
         }

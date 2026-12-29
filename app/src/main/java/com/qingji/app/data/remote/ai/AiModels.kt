@@ -227,5 +227,7 @@ sealed interface AiStreamEvent {
 data class ConnectionResult(
     val success: Boolean,
     val message: String,
-    val capabilities: AiProviderCapabilities
+    val capabilities: AiProviderCapabilities,
+    /** 结构化错误透传给界面统一组装提示，避免只剩字符串丢业务码。 */
+    val error: AiError? = null
 )

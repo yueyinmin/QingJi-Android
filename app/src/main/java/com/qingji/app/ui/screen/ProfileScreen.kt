@@ -344,7 +344,7 @@ fun ProfileScreen(
                                     onBack()
                                 } else {
                                     // 保存失败已进可导出日志，这里只提示，不假装已保存
-                                    errorText = sNow("保存失败，已记录日志，可在设置里导出")
+                                    errorText = sNow("保存失败，原设置没有改动。检查数值后重试")
                                 }
                             }
                         }

@@ -204,7 +204,7 @@ fun CustomExerciseManageScreen(
                 val done: (Result<ExerciseEntity>) -> Unit = { result ->
                     result.fold(
                         onSuccess = { createKind = null },
-                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); vm.showCustomMessage(it.message ?: sNow("添加失败")) }
+                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); vm.showCustomMessage(com.qingji.app.util.UserErrorMessage.generic(it, "添加失败，动作没有保存。检查名称后重试")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {
@@ -243,7 +243,7 @@ fun CustomExerciseManageScreen(
                             clearMetRequested = false
                             vm.showCustomMessage(sNow("已保存自定义动作"))
                         },
-                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); vm.showCustomMessage(it.message ?: sNow("保存失败")) }
+                        onFailure = { com.qingji.app.util.AppErrorLog.record("自定义动作", it.message, it); vm.showCustomMessage(com.qingji.app.util.UserErrorMessage.generic(it, "保存失败，原动作没有改动。稍后重试")) }
                     )
                 }
                 if (kind == CustomExerciseKind.STRENGTH) {

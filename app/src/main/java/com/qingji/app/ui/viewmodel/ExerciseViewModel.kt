@@ -132,7 +132,7 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
                 // saveUnifiedSession：力量+有氧整场一条账本（有氧列表为空）
                 trainingRepo.saveUnifiedSession(session, listOf(item), emptyList(), weightKg)
             }.onSuccess { onDone() }
-                .logFailure("运动保存").onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(e.message ?: sNow("保存失败")) }
+                .logFailure("运动保存").onFailure { e -> saveGuard.set(false); _isSaving.value = false; onError(com.qingji.app.util.UserErrorMessage.generic(e, "运动保存失败，原记录没有改动。稍后重试")) }
         }
     }
 
@@ -247,14 +247,14 @@ class ExerciseViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteCustomExercise(uuid: String) {
         viewModelScope.launch {
             _customMessage.value = trainingRepo.deleteCustomExerciseChecked(uuid)
-                .fold({ sNow("已删除自定义动作") }) { it.message ?: sNow("删除失败") }
+                .fold({ sNow("已删除自定义动作") }) { com.qingji.app.util.UserErrorMessage.generic(it, "删除失败，动作还保留着。稍后重试") }
         }
     }
 
     fun deleteCustomPreset(id: Long) {
         viewModelScope.launch {
             _customMessage.value = repo.deleteCustomExercisePreset(id)
-                .fold({ sNow("已删除自定义运动预设") }) { it.message ?: sNow("删除失败") }
+                .fold({ sNow("已删除自定义运动预设") }) { com.qingji.app.util.UserErrorMessage.generic(it, "删除失败，预设还保留着。稍后重试") }
         }
     }
 }
