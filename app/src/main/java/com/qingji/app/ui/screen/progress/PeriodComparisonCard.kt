@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.FoodLog
@@ -155,19 +158,22 @@ fun PeriodComparisonCard(
             formatDelta = { WeightUnit.changeText(it, unit) }
         )
         CompareRow(
-            label = s("日均摄入（记录日）"),
+            label = s("日均摄入"),
+            hint = s("记录日"),
             metric = result.intakeKcalPerDay,
             format = { "${it.toInt()} $kcalLabel" },
             formatDelta = { signedInt(it) + " " + kcalLabel }
         )
         CompareRow(
-            label = s("日均饮水（记录日）"),
+            label = s("日均饮水"),
+            hint = s("记录日"),
             metric = result.waterMlPerDay,
             format = { "${it.toInt()} ml" },
             formatDelta = { signedInt(it) + " ml" }
         )
         CompareRow(
-            label = s("训练量（记录到的）"),
+            label = s("训练量"),
+            hint = s("记录到的"),
             metric = result.trainingVolumeKg,
             format = { TrainingMath.formatVolume(it, unit) },
             formatDelta = { delta ->
@@ -198,6 +204,7 @@ private fun signedInt(value: Double): String {
 @Composable
 private fun CompareRow(
     label: String,
+    hint: String? = null,
     metric: PeriodComparison.Metric,
     format: (Double) -> String,
     formatDelta: (Double) -> String
@@ -208,24 +215,42 @@ private fun CompareRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = label,
-                fontSize = TextSizes.Caption,
-                color = TextSecondary,
-                modifier = Modifier.weight(1.2f)
-            )
+            Column(modifier = Modifier.width(72.dp)) {
+                Text(
+                    text = label,
+                    fontSize = TextSizes.Caption,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (hint != null) {
+                    Text(
+                        text = hint,
+                        fontSize = TextSizes.Tiny,
+                        color = TextSecondary.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Text(
                 text = metric.current?.let(format) ?: s("无记录"),
                 fontSize = TextSizes.Body,
                 fontWeight = FontWeight.SemiBold,
                 color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = s("上期 ") + (metric.previous?.let(format) ?: s("无记录")),
                 fontSize = TextSizes.Caption,
                 color = TextSecondary,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(88.dp)
             )
             val delta = metric.delta
             Text(
@@ -239,7 +264,13 @@ private fun CompareRow(
                 },
                 fontSize = TextSizes.Caption,
                 color = QingJiGreen,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(84.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(QingJiGreenLight)
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
         // 双条对比：本期实色、上期浅色，长度按两者较大值归一

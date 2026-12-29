@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -251,7 +252,33 @@ fun ProgressCardRenderer(
 
         // 身体围度 + 进度照片合并一卡一入口（2026-12-19 mulin A 版）：
         // 顶部「+ 记录」一次记照片+围度，照片区不再单独给添加按钮。
-        ProgressCardCatalog.MEASURE -> com.qingji.app.ui.components.SectionCard {
+        ProgressCardCatalog.MEASURE -> {
+            val hasMeasurementOrPhoto = data.latestMeasure != null || data.photos.isNotEmpty()
+            var measureExpanded by rememberSaveable(cardId) { mutableStateOf(false) }
+            if (!hasMeasurementOrPhoto && !measureExpanded) {
+                com.qingji.app.ui.components.SectionCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { measureExpanded = true },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = s("围度与进度照片·暂无记录"),
+                            fontSize = TextSizes.Caption,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = s("记录"),
+                            fontSize = TextSizes.Caption,
+                            fontWeight = FontWeight.SemiBold,
+                            color = QingJiGreenDark,
+                            modifier = Modifier.clickable { actions.onAddMeasure() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            } else com.qingji.app.ui.components.SectionCard {
             BodyMeasureContent(
                 latest = data.latestMeasure,
                 onAdd = actions.onAddMeasure,
@@ -272,6 +299,7 @@ fun ProgressCardRenderer(
                 onDelete = { id -> actions.onDeletePhoto(id) },
                 onViewAll = actions.onViewAllPhotos
             )
+            }
         }
 
         ProgressCardCatalog.EXERCISE_DIARY ->  {
