@@ -20,27 +20,27 @@ jobs:
       matrix:
         include:
           - label: app32
-            ref: 3b07477
+            ref: 3b07477b96c0fb6ec90c40c37a8b3576f7779250
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/32.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/32.json
           - label: app33
-            ref: 886d733
+            ref: 886d733952f6b84b64b83cee39595fbde9fd63c0
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/33.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/33.json
           - label: app34
-            ref: 1b8a2b4
+            ref: 1b8a2b4278cd8c7fcb5df88757e11b20e1ad37a2
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/34.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/34.json
           - label: app35
-            ref: 06b0d8d
+            ref: 06b0d8d60542d9dc2ae195879bb068bb6fc19ee7
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/35.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/35.json
           - label: app36
-            ref: 575bde0
+            ref: 575bde02237bc25b1c030be26b841293c8031ea4
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/36.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/36.json
           - label: app37
-            ref: c54fa37
+            ref: c54fa37f9d180b6209a90c1f90864fe29a9c0dad
             delete: app/schemas/com.qingji.app.data.local.AppDatabase/37.json
             upload: app/schemas/com.qingji.app.data.local.AppDatabase/37.json
           - label: current
@@ -95,7 +95,7 @@ jobs:
           rm -f ${{ matrix.delete }}
           ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
           echo "--- 生成结果 ---"
-          grep -h identityHash ${{ matrix.upload }}
+          grep -h identityHash ${{ matrix.delete }}
 
       - name: 上传生成 schema
         uses: actions/upload-artifact@v4
