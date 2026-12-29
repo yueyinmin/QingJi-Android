@@ -55,6 +55,11 @@ internal fun FastingSettingsDialog(
     // v1.0.7：可进食时间不再单独选 —— 由「断食开始时间 + 方案小时数」自动对标（跨零点取模），不可修改
     val startMinute = (endMinute + planHours * 60) % 1440
 
+    // 断食开始时间滚轮弹层：pending 暂存滑动结果，确认才写回 endMinute，取消不污染草稿
+    var showStartTimePicker by remember { mutableStateOf(false) }
+    var pendingHour by remember { mutableStateOf(0) }
+    var pendingMinute by remember { mutableStateOf(0) }
+
     var fastingDays by remember { mutableStateOf(current.fastingDays) }
     var phaseAlert by remember { mutableStateOf(current.fastingPhaseAlert) }
     val daySet = fastingDays.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -194,7 +199,12 @@ internal fun FastingSettingsDialog(
                     label = s("断食开始时间"),
                     minute = endMinute,
                     onMinus = { endMinute = (endMinute - 30 + 1440) % 1440 },
-                    onPlus = { endMinute = (endMinute + 30) % 1440 }
+                    onPlus = { endMinute = (endMinute + 30) % 1440 },
+                    onTimeClick = {
+                        pendingHour = (endMinute / 60) % 24
+                        pendingMinute = endMinute % 60
+                        showStartTimePicker = true
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
                 // 只读行：可进食时间自动对标方案，不给加减按钮。
@@ -234,7 +244,33 @@ internal fun FastingSettingsDialog(
                 )
             }
     }
+
+    // 滚轮弹层复用 AppDialog + WheelTimePicker（与 RecordDateTimeDialogs 同一套）；
+    // WheelTimePicker 分钟步进 1 且有 ready 首帧守卫，打开不会回传错误值。
+    if (showStartTimePicker) {
+        com.qingji.app.ui.components.AppDialog(
+            title = s("选择断食开始时间"),
+            confirmText = s("确定"),
+            onConfirm = {
+                endMinute = fastingMinuteOfDay(pendingHour, pendingMinute)
+                showStartTimePicker = false
+            },
+            onDismiss = { showStartTimePicker = false }
+        ) {
+            com.qingji.app.ui.components.WheelTimePicker(
+                initialHour = pendingHour,
+                initialMinute = pendingMinute
+            ) { h, m ->
+                pendingHour = h
+                pendingMinute = m
+            }
+        }
+    }
 }
+
+/** 滚轮时/分回写为当日分钟数（跨零点取模，与派生可进食时间同一口径）。 */
+internal fun fastingMinuteOfDay(hour: Int, minute: Int): Int =
+    ((hour * 60 + minute) % 1440 + 1440) % 1440
 
 
 @Composable
@@ -242,7 +278,8 @@ internal fun TimeAdjustRow(
     label: String,
     minute: Int,
     onMinus: () -> Unit,
-    onPlus: () -> Unit
+    onPlus: () -> Unit,
+    onTimeClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -259,7 +296,12 @@ internal fun TimeAdjustRow(
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary,
-            modifier = Modifier.width(64.dp),
+            modifier = Modifier
+                .width(64.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(CardWhite)
+                .clickable(enabled = onTimeClick != null) { onTimeClick?.invoke() }
+                .padding(vertical = 4.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         TimeStepButton("+", onPlus)
