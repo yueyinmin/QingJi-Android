@@ -15,7 +15,7 @@
 
 ## 界面
 
-![轻记界面：首页、进展、日记与自律](assets/readme/hero.png)
+
 
 <p align="center"><sub>首页 · 进展 · 日记 · 自律（截图为演示数据）</sub></p>
 
