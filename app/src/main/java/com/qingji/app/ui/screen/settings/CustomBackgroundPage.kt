@@ -291,11 +291,11 @@ internal fun CustomBackgroundPage(
             val hasImage = fileName.isNotBlank()
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(com.qingji.app.ui.theme.Dimens.CornerMedium))
                     .border(
                         1.dp,
                         if (hasImage) QingJiGreen else TextSecondary.copy(alpha = 0.4f),
-                        RoundedCornerShape(999.dp)
+                        RoundedCornerShape(com.qingji.app.ui.theme.Dimens.CornerMedium)
                     )
                     .pressable(enabled = hasImage) {
                         val old = backgroundFile(context, fileName)
@@ -314,7 +314,7 @@ internal fun CustomBackgroundPage(
             Spacer(Modifier.width(16.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(com.qingji.app.ui.theme.Dimens.CornerMedium))
                     .background(QingJiGreen)
                     .pressable {
                         pickerDark = darkTab

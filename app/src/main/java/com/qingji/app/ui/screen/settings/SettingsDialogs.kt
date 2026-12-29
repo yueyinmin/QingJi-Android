@@ -36,7 +36,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.Dimens
+import com.qingji.app.ui.theme.QingJiGreenDark
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.clickableNoRipple
 import com.qingji.app.ui.theme.QingJiThemeState
@@ -118,9 +119,9 @@ fun SettingIconRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = Dimens.SettingsRowMinHeight)
             .clickableNoRipple { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = Dimens.GapRow),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SettingIconBadge(icon, iconColor)
@@ -149,8 +150,8 @@ fun SettingIconSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .heightIn(min = Dimens.SettingsRowMinHeight)
+            .padding(horizontal = 4.dp, vertical = Dimens.GapRow),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SettingIconBadge(icon, iconColor)
@@ -186,9 +187,10 @@ fun SettingsSearchBox(query: String, onQueryChange: (String) -> Unit) {
 fun GroupTitle(text: String) {
     Text(
         text = text,
-        fontSize = 13.sp,
-        color = TextSecondary,
-        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp)
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = QingJiGreenDark,
+        modifier = Modifier.padding(start = 4.dp, top = Dimens.GapSection, bottom = Dimens.GapRow)
     )
 }
 
@@ -198,7 +200,7 @@ fun RowDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 64.dp)
+            .padding(start = 54.dp)
             .height(1.dp)
             // 深浅模式自适应（原来写死浅灰，深色下会变成一条条白线）
             .background(DividerColor)
@@ -216,7 +218,7 @@ fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = Dimens.GapRow),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -232,17 +234,13 @@ fun SwitchRow(
     }
 }
 
-/** 卡片外形给设置页复用。 */
+/**
+ * 设置分组容器（v1.5.9 B 留白分组）：不再画卡片框，靠分组标题、留白与极弱分隔线表达层级。
+ * 保留旧名给现有调用点复用；深色/壁纸下行文字与分隔线仍走主题 token。
+ */
 @Composable
 fun SettingsCard(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(CardWhite)
-            // 玻璃描边同 SectionCard：日间半透明卡与浅壁纸分得开
-            .border(1.dp, DividerColor, RoundedCornerShape(20.dp))
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         content()
     }
 }

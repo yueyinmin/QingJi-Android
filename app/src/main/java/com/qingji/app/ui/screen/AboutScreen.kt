@@ -217,7 +217,7 @@ private fun AboutMainContent(onOpen: (AboutPage) -> Unit, onOpenPrivacy: () -> U
             // 只陈述事实：当前装的是哪个版本，不宣称已是最新。
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(com.qingji.app.ui.theme.Dimens.CornerSmall))
                     .background(QingJiGreenLight)
                     .padding(horizontal = 14.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center

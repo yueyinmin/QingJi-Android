@@ -108,7 +108,7 @@ fun SettingsDetailScaffold(
                 .qingJiVerticalScrollWithEdgeFade()
                 .padding(horizontal = Dimens.ScreenPadding)
         ) {
-            Spacer(Modifier.height(Dimens.Gap))
+            Spacer(Modifier.height(Dimens.GapGroup))
             content()
             Spacer(Modifier.height(Dimens.FabSpace))
         }
@@ -181,10 +181,10 @@ fun OptionDetailPage(
     ) {
         if (subtitle.isNotBlank() && !useSheet) {
             HintBox(text = subtitle)
-            Spacer(Modifier.height(Dimens.Gap))
+            Spacer(Modifier.height(Dimens.GapGroup))
         }
 
-        SectionCard(contentPadding = 0.dp) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
                 val selected = option.key == selectedKey
                 Row(
@@ -245,15 +245,15 @@ fun ToggleDetailPage(
     ) {
         if (subtitle.isNotBlank() && !useSheet) {
             HintBox(text = subtitle)
-            Spacer(Modifier.height(Dimens.Gap))
+            Spacer(Modifier.height(Dimens.GapGroup))
         }
 
         if (topExtra != null) {
-            SectionCard(contentPadding = 0.dp) { topExtra() }
-            Spacer(Modifier.height(Dimens.Gap))
+            Column(modifier = Modifier.fillMaxWidth()) { topExtra() }
+            Spacer(Modifier.height(Dimens.GapGroup))
         }
 
-        SectionCard(contentPadding = 0.dp) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             items.forEachIndexed { index, item ->
                 SwitchRow(
                     title = item.title,
@@ -266,8 +266,8 @@ fun ToggleDetailPage(
         }
 
         if (extra != null) {
-            Spacer(Modifier.height(Dimens.Gap))
-            SectionCard { extra() }
+            Spacer(Modifier.height(Dimens.GapGroup))
+            Column(modifier = Modifier.fillMaxWidth()) { extra() }
         }
     }
 }
@@ -283,7 +283,7 @@ fun InfoDetailPage(
     useSheet: Boolean = false
 ) {
     SettingsDetailScaffold(title = title, onBack = onBack, useSheet = useSheet) {
-        SectionCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = body,
                 fontSize = 13.sp,
@@ -293,7 +293,7 @@ fun InfoDetailPage(
         }
 
         if (actionText != null && onAction != null) {
-            Spacer(Modifier.height(Dimens.Gap))
+            Spacer(Modifier.height(Dimens.GapGroup))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -339,7 +339,7 @@ fun NumberDetailPage(
     ) {
         if (subtitle.isNotBlank() && !useSheet) {
             HintBox(text = subtitle)
-            Spacer(Modifier.height(Dimens.Gap))
+            Spacer(Modifier.height(Dimens.GapGroup))
         }
 
         SectionCard {
@@ -362,7 +362,7 @@ fun NumberDetailPage(
             Text(text = hint, fontSize = 12.sp, color = TextSecondary)
         }
 
-        Spacer(Modifier.height(Dimens.Gap))
+        Spacer(Modifier.height(Dimens.GapGroup))
 
         Box(
             modifier = Modifier

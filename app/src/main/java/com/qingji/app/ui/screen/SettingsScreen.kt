@@ -510,7 +510,7 @@ fun SettingsScreen(
                         searchResults.forEachIndexed { index, item ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
-                                    .clickableNoRipple { go(item.dest) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .clickableNoRipple { go(item.dest) }.padding(horizontal = 4.dp, vertical = com.qingji.app.ui.theme.Dimens.GapRow),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -525,10 +525,10 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapSection))
             } else {
                 // ---- 引导设置：只留一个入口，四项收进引导列表页，不挤占设置页 ----
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapRow))
                 SettingsCard {
                     SettingIconRow(s("引导设置"), Icons.Filled.Explore, SettingsIconPink) {
                         dialog = DialogKind.GUIDE_LIST
@@ -537,7 +537,7 @@ fun SettingsScreen(
                 // ---- 6 个一级分类卡片：点击就地展开，不再弹 bottom sheet ----
                 GroupTitle(s("设置分类"))
                 categories.forEach { cat ->
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapRow))
                     val expanded = cat.kind in expandedCategories
                     SettingsCard {
                         Column(
@@ -554,19 +554,13 @@ fun SettingsScreen(
                             // 直达卡不显示展开箭头下的子项
                             if (expanded && cat.direct == null) {
                                 val rows = categoryRows[cat.kind].orEmpty()
-                                // 展开区补实色底：半透明卡叠半透明卡会透出壁纸残影
-                                com.qingji.app.ui.components.SectionCard(
-                                    modifier = Modifier.background(
-                                        com.qingji.app.ui.theme.SurfaceElevated,
-                                        androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-                                    ),
-                                    contentPadding = 0.dp
-                                ) {
+                                // B 留白分组：展开区不再套内卡，靠缩进与分隔线归组。
+                                Column(modifier = Modifier.padding(start = 12.dp)) {
                                     rows.forEachIndexed { index, row ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                                 .clickableNoRipple { go(row.dest) }
-                                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                                .padding(horizontal = 4.dp, vertical = com.qingji.app.ui.theme.Dimens.GapRow),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             if (row.icon != null) SettingIconBadge(row.icon, row.iconColor)
@@ -586,7 +580,7 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapSection))
             }
         }
     }
@@ -928,7 +922,7 @@ fun SettingsScreen(
                                 animationEnabled = settings.progressAnimation
                             )
                         }
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapSection))
                     }
                 }
             }
@@ -1212,7 +1206,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(com.qingji.app.ui.theme.Dimens.GapSection))
                 }
             }
 

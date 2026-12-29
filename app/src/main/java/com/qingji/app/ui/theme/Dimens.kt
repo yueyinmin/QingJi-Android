@@ -32,8 +32,13 @@ object Dimens {
     /** 分段切换高度：日记双 Tab 与进展范围切换同高 */
     val SegmentedHeight = 44.dp
 
+    /** 圆角分级（v1.5.9 UI P2）：大卡 20 / 中卡与列表容器 14 / 小件 10，胶囊只留真标签与真模式切换。 */
+    val CornerLarge = 20.dp
+    val CornerMedium = 14.dp
+    val CornerSmall = 10.dp
+
     /** 卡片圆角（与 SectionCard 实际形态一致，旧 token 16 与实现 20 脱节） */
-    val CardCorner = 20.dp
+    val CardCorner = CornerLarge
 
     /** 一级卡片内边距 */
     val CardPadding = 16.dp
@@ -42,7 +47,7 @@ object Dimens {
     val CardPaddingCompact = 12.dp
 
     /** 小圆角：输入框、标签、按钮 */
-    val ItemCorner = 10.dp
+    val ItemCorner = CornerSmall
 
     /** 更小的圆角：图标底、色块 */
     val TinyCorner = 8.dp
@@ -52,6 +57,14 @@ object Dimens {
 
     /** 竖向间距：卡片之间 / 区块之间 */
     val Gap = 12.dp
+
+    /** 间距分级（v1.5.9 UI P2）：区块拉开、组间中等、组内收紧，靠留白分组而不是框套框。 */
+    val GapSection = 24.dp
+    val GapGroup = 16.dp
+    val GapRow = 8.dp
+
+    /** 设置/列表行最小高度：大字版可继续长高，触控目标不低于 56dp。 */
+    val SettingsRowMinHeight = 56.dp
 
     /** 底部给悬浮按钮留的空白 */
     val FabSpace = 96.dp

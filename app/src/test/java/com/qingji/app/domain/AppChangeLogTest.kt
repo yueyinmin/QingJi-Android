@@ -58,11 +58,23 @@ class AppChangeLogTest {
     }
 
     @Test
-    fun `v1_5_8 有更新记录且排在最前`() {
+    fun `v1_5_9 有更新记录且排在最前`() {
         val r = AppChangeLog.releases.first()
-        assertEquals("1.5.8", r.versionName)
-        assertEquals(158, r.versionCode)
+        assertEquals("1.5.9", r.versionName)
+        assertEquals(159, r.versionCode)
         assertTrue(r.items.isNotEmpty())
+        // 发版后内容只入 1.5.9，不冒充已发 1.5.8
+        val v158 = AppChangeLog.current(158)
+        assertTrue(v158?.items.orEmpty().none { it.contains("拍立得照片墙") })
+        assertTrue(r.items.any { it.contains("拍立得照片墙") })
+    }
+
+    @Test
+    fun `从 1_5_8 升级到 159 只弹 1_5_9 一条`() {
+        val list = AppChangeLog.since(158, 159)
+        assertEquals(1, list.size)
+        assertEquals("1.5.9", list.first().versionName)
+        assertTrue(AppChangeLog.since(159, 159).isEmpty())
     }
 
     @Test
