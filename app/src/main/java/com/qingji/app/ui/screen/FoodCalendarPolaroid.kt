@@ -66,8 +66,14 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 拍立得素材：有可用原图走照片，否则极简拍立得（图标/emoji）。 */
+/**
+ * 饮食日历单一混排层素材：
+ * - 真抠图贴纸：透明轮廓；
+ * - 原图/兜底方图：拍立得卡；
+ * - 无可用图片：极简拍立得。
+ */
 internal sealed interface PolaroidSource {
+    data class Sticker(val path: String) : PolaroidSource
     data class Photo(val path: String) : PolaroidSource
     data object MinimalIcon : PolaroidSource
 }
@@ -76,32 +82,56 @@ internal fun resolvePolaroidSource(
     log: FoodLog,
     fileExists: (String) -> Boolean = { File(it).exists() }
 ): PolaroidSource {
-    val path = log.imagePath?.takeIf { it.isNotBlank() }
-    return if (path != null && fileExists(path)) PolaroidSource.Photo(path)
-    else PolaroidSource.MinimalIcon
+    val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
+    val image = log.imagePath?.takeIf { it.isNotBlank() && fileExists(it) }
+    val fallbackSquare = sticker != null &&
+        com.qingji.app.data.sticker.StickerKindCodec.isFallbackSquare(log.stickerKind, sticker)
+    return when {
+        sticker != null && !fallbackSquare -> PolaroidSource.Sticker(sticker)
+        image != null -> PolaroidSource.Photo(image)
+        sticker != null -> PolaroidSource.Photo(sticker)
+        else -> PolaroidSource.MinimalIcon
+    }
 }
 
-/** 单日拍立得聚合：叠放最多 3 张，超过 3 角标显实际餐食总数。 */
+internal data class DayMixedLayer(
+    val log: FoodLog,
+    val source: PolaroidSource
+)
+
+/** 单日混排聚合：叠放最多 3 层，超过 3 条角标显实际记录总数。 */
 internal data class DayPolaroidSummary(
     val totalCount: Int,
     val visibleLogs: List<FoodLog>,
-    val overflowBadgeCount: Int?
+    val overflowBadgeCount: Int?,
+    val layers: List<DayMixedLayer> = visibleLogs.map { DayMixedLayer(it, PolaroidSource.MinimalIcon) },
+    val showDayOval: Boolean = totalCount == 0
 )
 
-internal fun buildDayPolaroidSummary(logs: List<FoodLog>): DayPolaroidSummary {
+internal fun buildDayPolaroidSummary(
+    logs: List<FoodLog>,
+    fileExists: (String) -> Boolean = { File(it).exists() }
+): DayPolaroidSummary {
     val sorted = logs.sortedWith(compareBy<FoodLog> { it.createdAt }.thenBy { it.id })
-    // 同图只出现一次：一图多道菜共用同一 imagePath，旧版逐条叠放
-    // 把同一张照片在格子里叠三遍。按图去重保留首条，无图餐各自
-    // 一张极简拍立得（不回退借别人的图）；角标仍显实际餐食总数。
-    val seenImages = mutableSetOf<String>()
-    val deduped = sorted.filter { log ->
-        val path = log.imagePath?.takeIf { it.isNotBlank() }
-        path == null || seenImages.add(path)
+    // 只合并真重复素材：同一真贴纸文件、同一原图拍立得、同一兜底方图。
+    // 同图分出的不同真贴纸、不同餐同名/同 emoji 都保留，不能消失。
+    val seen = mutableSetOf<String>()
+    val layers = sorted.mapNotNull { log ->
+        val source = resolvePolaroidSource(log, fileExists)
+        val key = when (source) {
+            is PolaroidSource.Sticker -> "sticker:${source.path}"
+            is PolaroidSource.Photo -> "photo:${source.path}"
+            PolaroidSource.MinimalIcon -> "log:${log.id}"
+        }
+        if (seen.add(key)) DayMixedLayer(log, source) else null
     }
+    val visible = layers.take(3)
     return DayPolaroidSummary(
         totalCount = sorted.size,
-        visibleLogs = deduped.take(3),
-        overflowBadgeCount = if (sorted.size > 3) sorted.size else null
+        visibleLogs = visible.map { it.log },
+        overflowBadgeCount = if (sorted.size > 3) sorted.size else null,
+        layers = visible,
+        showDayOval = sorted.isEmpty()
     )
 }
 
@@ -109,6 +139,22 @@ internal fun buildDayPolaroidSummary(logs: List<FoodLog>): DayPolaroidSummary {
 internal fun polaroidCellRotationDeg(logId: Long, slotIndex: Int): Float {
     val seed = (logId * 31L + slotIndex * 17L).mod(13L) // 0..12
     return -3f + seed * 0.5f
+}
+
+/** 混排层倾角收敛：真贴纸更稳，拍立得保留轻微手帐感，防跨格穿模。 */
+internal fun mixedLayerRotationDeg(logId: Long, slotIndex: Int, source: PolaroidSource): Float {
+    val base = polaroidCellRotationDeg(logId, slotIndex)
+    return when (source) {
+        is PolaroidSource.Sticker -> base * 0.45f
+        is PolaroidSource.Photo -> base * 0.8f
+        PolaroidSource.MinimalIcon -> base * 0.65f
+    }
+}
+
+/** 叠层居中偏移：1/2/3 层偏移和为 0，不再整体偏左上。 */
+internal fun mixedLayerOffsetDp(slotIndex: Int, layerCount: Int): Pair<Float, Float> {
+    val centered = slotIndex - (layerCount - 1) / 2f
+    return centered * 3f to centered * 2f
 }
 
 /**
@@ -124,8 +170,8 @@ internal fun PolaroidCard(
     modifier: Modifier = Modifier
 ) {
     val lang = LocalUiLang.current
-    var photoFailed by remember(log.id, log.imagePath) { mutableStateOf(false) }
-    val source = remember(log.id, log.imagePath) { resolvePolaroidSource(log) }
+    var photoFailed by remember(log.id, log.imagePath, log.stickerPath) { mutableStateOf(false) }
+    val source = remember(log.id, log.imagePath, log.stickerPath, log.stickerKind) { resolvePolaroidSource(log) }
     val shape = RoundedCornerShape(if (expanded) 10.dp else 4.dp)
     val pad = if (expanded) 14.dp else 3.dp
     val bottomPad = if (expanded) 56.dp else 9.dp
@@ -151,7 +197,13 @@ internal fun PolaroidCard(
                 .background(SurfaceSelected),
             contentAlignment = Alignment.Center
         ) {
-            if (source is PolaroidSource.Photo && !photoFailed) {
+            if (source is PolaroidSource.Sticker && !photoFailed) {
+                com.qingji.app.ui.components.StickerOutlineImage(
+                    file = File(source.path),
+                    contentDescription = log.displayName(lang),
+                    modifier = Modifier.fillMaxSize().padding(if (expanded) 18.dp else 2.dp)
+                )
+            } else if (source is PolaroidSource.Photo && !photoFailed) {
                 val context = LocalContext.current
                 AsyncImage(
                     model = ImageRequest.Builder(context)
@@ -226,7 +278,7 @@ internal fun FoodCalendarPolaroidPreview(
         enter.animateTo(1f, tween(Motion.Normal, easing = Motion.decelerate))
     }
     var navigated by remember { mutableStateOf(false) }
-    val receiptDesc = s("点图片看今日小票")
+    val receiptDesc = s("点图片看当天小票")
     val scrimInteraction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -304,12 +356,12 @@ internal fun FoodCalendarPolaroidPreview(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = s("点图片看今日小票"),
+                text = s("点图片看当天小票"),
                 fontSize = 12.sp,
                 color = Color.White.copy(alpha = 0.65f)
             )
         }
-        val closeDesc = s("关闭拍立得预览")
+        val closeDesc = s("关闭餐食预览")
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)

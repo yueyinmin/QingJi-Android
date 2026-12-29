@@ -66,7 +66,7 @@ class AppChangeLogTest {
         // 发版后内容只入 1.5.9，不冒充已发 1.5.8
         val v158 = AppChangeLog.current(158)
         assertTrue(v158?.items.orEmpty().none { it.contains("拍立得照片墙") })
-        assertTrue(r.items.any { it.contains("拍立得照片墙") })
+        assertTrue(r.items.any { it.contains("单一混排堆叠") })
     }
 
     @Test

@@ -15,13 +15,16 @@ class SettingsBGroupingTest {
     }
 
     @Test
-    fun `设置根页没有拍立得贴纸模式切换入口`() {
+    fun `设置根页和饮食日历都没有模式切换入口`() {
         val src = File("src/main/java/com/qingji/app/ui/screen/SettingsScreen.kt").readText()
-        // 模式切换只在饮食日历页顶部；设置根页不新增入口（预览示意不进产品）
         assertFalse(src.contains("拍立得"))
         assertFalse(src.contains("FoodCalendarMode"))
         val calendar = File("src/main/java/com/qingji/app/ui/screen/FoodCalendarContent.kt").readText()
-        assertTrue(calendar.contains("拍立得") || calendar.contains("Polaroid"))
+        assertFalse(calendar.contains("FoodCalendarDisplayMode"))
+        assertFalse(calendar.contains("切换到拍立得模式"))
+        assertFalse(calendar.contains("切换到贴纸模式"))
+        assertTrue(calendar.contains("FoodCalendarMixedCell"))
+        assertTrue(calendar.contains("showDayOval"))
     }
 
     @Test

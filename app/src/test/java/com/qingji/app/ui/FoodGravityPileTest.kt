@@ -2,7 +2,6 @@ package com.qingji.app.ui
 
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.screen.GravityPileWorld
-import com.qingji.app.ui.screen.foodCalendarStickerSize
 import com.qingji.app.ui.screen.gravityPileLayout
 import com.qingji.app.ui.screen.GRAVITY_PILE_COLLISION_RADIUS_FRACTION
 import com.qingji.app.ui.screen.gravityPileLogs
@@ -38,40 +37,44 @@ class FoodGravityPileTest {
         name: String,
         sticker: String? = null,
         image: String? = null,
-        createdAt: Long = id
+        createdAt: Long = id,
+        stickerKind: String? = null
     ) = FoodLog(
         id = id, date = LocalDate.of(2026, 12, 25), mealType = "lunch",
         foodName = name, grams = 100.0, kcal = 200.0,
-        imagePath = image, stickerPath = sticker, createdAt = createdAt
+        imagePath = image, stickerPath = sticker,
+        stickerKind = stickerKind, createdAt = createdAt
     )
 
     @Test
-    fun sameImageAppearsOnlyOnceInPile() {
-        // 一图三道菜各有自己的贴纸文件（同 imagePath、不同 stickerPath）
-        // 也只进一张——2026-12-25 mulin 真机同图在堆里出现 3 次就是这个。
+    fun onlyTrueDuplicateMaterialIsMerged() {
         val logs = listOf(
-            log(1, "清炒包菜", sticker = "/sticker/1.png", image = "/img/a.jpg"),
-            log(2, "魔芋炒鸭肉", sticker = "/sticker/2.png", image = "/img/a.jpg"),
-            log(3, "紫米饭", sticker = "/sticker/3.png", image = "/img/a.jpg"),
-            log(4, "煲仔饭", sticker = "/sticker/b.png", image = "/img/b.jpg"),
+            log(1, "清炒包菜", sticker = "/sticker/1.png", image = "/img/a.jpg", stickerKind = "ML_KIT_PART"),
+            log(2, "魔芋炒鸭肉", sticker = "/sticker/2.png", image = "/img/a.jpg", stickerKind = "ML_KIT_PART"),
+            log(3, "紫米饭", sticker = "/sticker/3.png", image = "/img/a.jpg", stickerKind = "ML_KIT_PART"),
+            log(4, "煲仔饭", sticker = "/sticker/b.png", image = "/img/b.jpg", stickerKind = "ML_KIT"),
             log(5, "水煮蛋"),
             log(6, "水煮蛋"),
-            log(7, "玉米", image = "/img/c.jpg")
+            log(7, "玉米", image = "/img/c.jpg"),
+            log(8, "玉米", image = "/img/c.jpg"),
+            log(9, "旧记录", image = "/img/old.jpg"),
+            log(10, "兜底", sticker = "/sticker/sq.png", stickerKind = "FALLBACK_SQUARE")
         )
         val picked = gravityPileLogs(logs, fileExists = { true })
-        assertEquals(listOf(4L, 3L, 7L, 6L), picked.map { it.id })
+        // 同图不同真贴纸保留；同名不同餐保留；同原图无真贴纸只留一张。
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 9L, 10L), picked.map { it.id })
     }
 
     @Test
-    fun pileCapsAt18AndStickersWinOverEmoji() {
-        val stickers = (1L..10L).map {
-            log(it, "菜$it", sticker = "/sticker/$it.png", image = "/img/$it.jpg")
+    fun pileSamplesAcrossTimeInsteadOfOnlyRecent() {
+        val logs = (1L..100L).map {
+            log(it, "菜$it", image = "/img/$it.jpg", createdAt = it)
         }
-        val emojiFoods = listOf("水煮蛋","玉米","苹果","香蕉","饺子","面包","咖啡","牛奶","西兰花","鸡腿","米饭","面条","蛋糕","酸奶","黄瓜","番茄","橙子","葡萄","饼干","豆浆","包子","馒头","鱼","虾","牛肉","猪肉","鸭肉","羊肉","排骨","蟹")
-        val emojiOnly = (11L..40L).map { log(it, emojiFoods[(it - 11).toInt()]) }
-        val picked = gravityPileLogs(stickers + emojiOnly, fileExists = { true })
-        assertEquals(18, picked.size)
-        assertEquals(10, picked.count { it.stickerPath != null })
+        val picked = gravityPileLogs(logs, fileExists = { true })
+        assertEquals(36, picked.size)
+        assertEquals(1L, picked.first().id)
+        assertEquals(100L, picked.last().id)
+        assertTrue(picked.any { it.id in 40L..60L })
     }
 
     @Test
@@ -82,11 +85,10 @@ class FoodGravityPileTest {
 
     @Test
     fun adaptiveSizesShrinkAsCountGrows() {
-        assertEquals(40, foodCalendarStickerSize(3))
-        assertEquals(34, foodCalendarStickerSize(10))
-        assertEquals(28, foodCalendarStickerSize(25))
-        assertEquals(56 to 124, gravityPileLayout(4))
-        assertEquals(44 to 144, gravityPileLayout(9))
-        assertEquals(36 to 160, gravityPileLayout(18))
+        assertEquals(64 to 104, gravityPileLayout(3))
+        assertEquals(56 to 118, gravityPileLayout(4))
+        assertEquals(46 to 138, gravityPileLayout(9))
+        assertEquals(38 to 156, gravityPileLayout(18))
+        assertEquals(34 to 176, gravityPileLayout(36))
     }
 }

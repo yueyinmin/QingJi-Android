@@ -132,10 +132,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setStickerOutlineStyle(style: com.qingji.app.ui.components.StickerOutlineStyle) =
         put(SettingsKeys.STICKER_OUTLINE_STYLE, style.key)
 
-    /** 饮食日历拍立得/贴纸模式：本机偏好，杀进程重进仍生效。 */
-    fun setFoodCalendarDisplayMode(mode: com.qingji.app.data.prefs.FoodCalendarDisplayMode) =
-        put(SettingsKeys.FOOD_CALENDAR_DISPLAY_MODE, mode.key)
-
     fun setSwipeNavigate(enabled: Boolean) = put(SettingsKeys.SWIPE_NAVIGATE, enabled)
     fun setPageTransition(enabled: Boolean) = put(SettingsKeys.PAGE_TRANSITION, enabled)
     fun setFloatingBottomBar(enabled: Boolean) = put(SettingsKeys.FLOATING_BOTTOM_BAR, enabled)

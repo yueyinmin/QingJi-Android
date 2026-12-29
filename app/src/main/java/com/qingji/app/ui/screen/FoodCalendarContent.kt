@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,15 +35,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.rememberQingJiHaptics
-import com.qingji.app.ui.theme.pressable
 import androidx.compose.ui.platform.LocalDensity
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.theme.foodStickerSharedElement
@@ -82,24 +82,6 @@ import kotlin.math.roundToInt
 /** 一天记了几餐：按餐次去重（同一餐多道菜算一餐），角标与本月统计共用。 */
 internal fun foodMealCount(logs: List<FoodLog>): Int =
     logs.map { it.date to it.mealType }.distinct().size
-
-/**
- * 代表贴纸：优先有贴纸的；没有贴纸就取第一条走食物 emoji 占位
- * （2026-12-25 mulin 定：无贴纸图用 emoji，不再拿原图横 pill 和菜名首字凑墙）。
- */
-internal fun foodDayRepresentative(logs: List<FoodLog>): FoodLog? =
-    logs.firstOrNull { !it.stickerPath.isNullOrBlank() && File(it.stickerPath).exists() }
-        ?: logs.firstOrNull()
-
-/**
- * 自适应贴纸尺寸（2026-12-25 mulin 定）：记录天数少就大图大表情，
- * 多了缩小只显代表图+角标，满月不挤。按本月有记录天数分三档。
- */
-internal fun foodCalendarStickerSize(recordedDays: Int): Int = when {
-    recordedDays <= 7 -> 40
-    recordedDays <= 14 -> 34
-    else -> 28
-}
 
 /**
  * 本月统计：本月餐数 / 日均餐数 / 日均千卡。
@@ -145,12 +127,9 @@ fun FoodCalendarContent(
     monthLogs: List<FoodLog>,
     onMonthChange: (YearMonth) -> Unit,
     onOpenMealDetail: (LocalDate, String, Long) -> Unit,
-    /** 格子形态：默认拍立得照片墙，可切贴纸；仅切格内渲染。 */
-    displayMode: FoodCalendarDisplayMode = FoodCalendarDisplayMode.POLAROID,
-    onDisplayModeChange: (FoodCalendarDisplayMode) -> Unit = {},
-    /** 拍立得浮层点图进今日小票。 */
+    /** 预览浮层点图进当天小票。 */
     onOpenReceipt: (LocalDate) -> Unit = {},
-    /** 重力贴纸堆（第四批）挂这里；null 时不显示。 */
+    /** 重力贴纸堆挂这里；null 时不显示。 */
     gravityPile: (@Composable () -> Unit)? = null,
     /** 掉落重播信号：每次进饮食月历页 +1，贴纸从上方重新掉进格子。 */
     dropReplayKey: Int = 0,
@@ -205,61 +184,6 @@ fun FoodCalendarContent(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            // 模式切换胶囊：拍立得（默认）/ 贴纸，仅切格子渲染形态
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                val modeDesc = s("饮食日历显示模式")
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(SurfaceVariant)
-                        .padding(3.dp)
-                        .semantics { contentDescription = modeDesc }
-                ) {
-                    listOf(
-                        FoodCalendarDisplayMode.POLAROID to "拍立得",
-                        FoodCalendarDisplayMode.STICKER to "贴纸"
-                    ).forEach { (mode, label) ->
-                        val active = displayMode == mode
-                        val switchDesc = s(
-                            if (mode == FoodCalendarDisplayMode.POLAROID)
-                                "切换到拍立得模式" else "切换到贴纸模式"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(if (active) SurfaceElevated else Color.Transparent)
-                                .then(
-                                    if (active) Modifier.border(
-                                        1.dp, QingJiGreen.copy(alpha = 0.55f),
-                                        RoundedCornerShape(percent = 50)
-                                    ) else Modifier
-                                )
-                                .semantics { contentDescription = switchDesc }
-                                .pressable(cornerRadius = 999.dp) {
-                                    if (!active) {
-                                        haptics(HapticLevel.Light)
-                                        onDisplayModeChange(mode)
-                                    }
-                                }
-                                .padding(horizontal = 18.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = s(label),
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) QingJiGreenDark else TextSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-
             Row(modifier = Modifier.fillMaxWidth()) {
                 listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日").forEach { label ->
                     Text(
@@ -287,50 +211,45 @@ fun FoodCalendarContent(
                         Box(modifier = Modifier.weight(1f)) {
                             if (dayNumber in 1..month.lengthOfMonth()) {
                                 val date = month.atDay(dayNumber)
-                                if (displayMode == FoodCalendarDisplayMode.POLAROID) {
-                                    FoodCalendarPolaroidCell(
-                                        date = date,
-                                        logs = byDate[date].orEmpty(),
-                                        isToday = date == today,
-                                        isSelected = date == selected,
-                                        isFuture = date.isAfter(today),
-                                        cycleMark = cycleMarks?.markOn(date),
-                                        onClick = {
-                                            selected = date
-                                            val dayLogs = byDate[date].orEmpty()
-                                                .sortedWith(
-                                                    compareBy<FoodLog> { it.createdAt }
-                                                        .thenBy { it.id }
-                                                )
-                                            if (dayLogs.isNotEmpty()) {
-                                                haptics(HapticLevel.Light)
-                                                preview = FoodCalendarPreviewState(
-                                                    date = date,
-                                                    logs = dayLogs,
-                                                    initialIndex = 0,
-                                                    sourceRotationDeg =
-                                                        polaroidCellRotationDeg(
-                                                            dayLogs.first().id, 0
-                                                        )
-                                                )
-                                            }
+                                FoodCalendarMixedCell(
+                                    date = date,
+                                    logs = byDate[date].orEmpty(),
+                                    isToday = date == today,
+                                    isSelected = date == selected,
+                                    isFuture = date.isAfter(today),
+                                    cycleMark = cycleMarks?.markOn(date),
+                                    dropRow = row,
+                                    dropCol = col,
+                                    dropReplayKey = dropReplayKey,
+                                    onClick = {
+                                        selected = date
+                                        val dayLogs = byDate[date].orEmpty()
+                                            .sortedWith(
+                                                compareBy<FoodLog> { it.createdAt }
+                                                    .thenBy { it.id }
+                                            )
+                                        if (dayLogs.isNotEmpty()) {
+                                            haptics(HapticLevel.Light)
+                                            val summary = buildDayPolaroidSummary(dayLogs)
+                                            val topLog = summary.visibleLogs.lastOrNull()
+                                            preview = FoodCalendarPreviewState(
+                                                date = date,
+                                                logs = dayLogs,
+                                                initialIndex = topLog?.let { top ->
+                                                    dayLogs.indexOfFirst { it.id == top.id }
+                                                }?.coerceAtLeast(0) ?: 0,
+                                                sourceRotationDeg = topLog?.let {
+                                                    mixedLayerRotationDeg(
+                                                        it.id,
+                                                        summary.layers.lastIndex.coerceAtLeast(0),
+                                                        summary.layers.lastOrNull()?.source
+                                                            ?: PolaroidSource.MinimalIcon
+                                                    )
+                                                } ?: 0f
+                                            )
                                         }
-                                    )
-                                } else {
-                                    FoodCalendarCell(
-                                        date = date,
-                                        logs = byDate[date].orEmpty(),
-                                        isToday = date == today,
-                                        isSelected = date == selected,
-                                        isFuture = date.isAfter(today),
-                                        cycleMark = cycleMarks?.markOn(date),
-                                        stickerSizeDp = foodCalendarStickerSize(byDate.size),
-                                        dropRow = row,
-                                        dropCol = col,
-                                        dropReplayKey = dropReplayKey,
-                                        onClick = { selected = date }
-                                    )
-                                }
+                                    }
+                                )
                             }
                         }
                     }
@@ -340,8 +259,7 @@ fun FoodCalendarContent(
 
         }
 
-        // 拍立得模式彻底关下方贴纸堆掉落/跳动；贴纸模式保留原样
-        if (gravityPile != null && displayMode == FoodCalendarDisplayMode.STICKER) {
+        if (gravityPile != null) {
             Spacer(Modifier.height(12.dp))
             gravityPile()
         }
@@ -480,38 +398,61 @@ fun FoodCalendarContent(
 }
 
 @Composable
-private fun FoodCalendarPolaroidCell(
+private fun FoodCalendarMixedCell(
     date: LocalDate,
     logs: List<FoodLog>,
     isToday: Boolean,
     isSelected: Boolean,
     isFuture: Boolean,
     cycleMark: com.qingji.app.ui.components.CyclePeriodMark?,
+    dropRow: Int = 0,
+    dropCol: Int = 0,
+    dropReplayKey: Int = 0,
     onClick: () -> Unit
 ) {
     val summary = remember(logs) { buildDayPolaroidSummary(logs) }
     val oval = RoundedCornerShape(percent = 50)
-    Box(contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.78f)
-                .clip(oval)
-                .background(
-                    if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f)
-                    else SurfaceVariant
-                )
-                .then(
-                    when {
-                        isSelected -> Modifier.border(2.dp, QingJiGreen, oval)
-                        isToday -> Modifier.border(1.5.dp, QingJiGreen.copy(alpha = 0.65f), oval)
-                        else -> Modifier
-                    }
-                )
-                .clickable(enabled = !isFuture) { onClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            if (logs.isEmpty()) {
+    val dropEnabled = LocalAppSettings.current.pageTransition
+    val dropProgress = remember(summary.layers.map { it.log.id }, dropReplayKey, date.year, date.monthValue) {
+        Animatable(if (dropEnabled && logs.isNotEmpty()) 0f else 1f)
+    }
+    LaunchedEffect(dropProgress) {
+        if (dropEnabled && logs.isNotEmpty() && dropProgress.value < 1f) {
+            kotlinx.coroutines.delay(((dropRow + dropCol) * 30L).coerceAtMost(240L))
+            dropProgress.animateTo(
+                1f,
+                spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+    val density = LocalDensity.current
+    val dropDistancePx = with(density) { (72 + dropRow * 28).dp.toPx() }
+    val cellDesc = if (logs.isEmpty()) {
+        date.toString()
+    } else {
+        date.toString() + " · " + logs.size + s(" 条饮食记录")
+    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.78f)
+            .zIndex(if (isSelected) 2f else if (isToday) 1f else 0f)
+            .semantics { contentDescription = cellDesc }
+            .clickable(enabled = !isFuture) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        // 有素材日隐藏灰椭圆占位底框；无素材日保留原底色。
+        if (summary.showDayOval) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(oval)
+                    .background(
+                        if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f)
+                        else SurfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     text = date.dayOfMonth.toString(),
                     fontSize = 15.sp,
@@ -523,36 +464,58 @@ private fun FoodCalendarPolaroidCell(
                     }
                 )
             }
-            if (cycleMark != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 5.dp)
-                ) {
-                    CyclePeriodDot(mark = cycleMark)
+        }
+        if (summary.layers.isNotEmpty()) {
+            val layerWidth = (maxWidth * 0.84f).coerceIn(28.dp, 40.dp)
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = dropProgress.value
+                    translationY = (1f - p) * -dropDistancePx
+                    alpha = (p * 2.2f).coerceIn(0f, 1f)
+                    val scale = 0.94f + 0.06f * p.coerceIn(0f, 1f)
+                    scaleX = scale
+                    scaleY = scale
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                summary.layers.asReversed().forEachIndexed { revIndex, layer ->
+                    val slot = summary.layers.size - 1 - revIndex
+                    val (offsetX, offsetY) = mixedLayerOffsetDp(slot, summary.layers.size)
+                    val layerModifier = Modifier
+                        .offset(x = offsetX.dp, y = offsetY.dp)
+                        .graphicsLayer {
+                            rotationZ = mixedLayerRotationDeg(layer.log.id, slot, layer.source)
+                        }
+                    when (layer.source) {
+                        is PolaroidSource.Sticker -> FoodStickerThumb(
+                            log = layer.log,
+                            sizeDp = layerWidth.value.roundToInt() + 4,
+                            modifier = layerModifier
+                        )
+                        is PolaroidSource.Photo,
+                        PolaroidSource.MinimalIcon -> PolaroidCard(
+                            log = layer.log,
+                            expanded = false,
+                            modifier = layerModifier.width(layerWidth)
+                        )
+                    }
                 }
             }
         }
-        // 叠放最多 3 张：后一张先画压在下面，确定性微倾+小偏移
-        summary.visibleLogs.asReversed().forEachIndexed { revIndex, log ->
-            val slot = summary.visibleLogs.size - 1 - revIndex
-            PolaroidCard(
-                log = log,
-                expanded = false,
+        if (cycleMark != null) {
+            Box(
                 modifier = Modifier
-                    .width(34.dp)
-                    .offset(x = ((slot - 1) * 3).dp, y = ((slot - 1) * 2).dp)
-                    .graphicsLayer {
-                        rotationZ = polaroidCellRotationDeg(log.id, slot)
-                    }
-                    .pressable(enabled = !isFuture, cornerRadius = 4.dp) { onClick() }
-            )
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp)
+            ) {
+                CyclePeriodDot(mark = cycleMark)
+            }
         }
         if (logs.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
+                    .padding(top = 4.dp, end = 4.dp)
                     .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
                     .clip(CircleShape)
                     .background(SurfaceElevated)
@@ -569,12 +532,11 @@ private fun FoodCalendarPolaroidCell(
                 )
             }
         }
-        // 超过 3 餐：角标显实际餐食总数（两位数撑胶囊不裁切）
         summary.overflowBadgeCount?.let { count ->
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(bottom = 2.dp, end = 2.dp)
+                    .padding(bottom = 4.dp, end = 4.dp)
                     .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
                     .clip(CircleShape)
                     .background(QingJiGreen)
@@ -591,132 +553,26 @@ private fun FoodCalendarPolaroidCell(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FoodCalendarCell(
-    date: LocalDate,
-    logs: List<FoodLog>,
-    isToday: Boolean,
-    isSelected: Boolean,
-    isFuture: Boolean,
-    cycleMark: com.qingji.app.ui.components.CyclePeriodMark?,
-    stickerSizeDp: Int,
-    dropRow: Int = 0,
-    dropCol: Int = 0,
-    dropReplayKey: Int = 0,
-    onClick: () -> Unit
-) {
-    val representative = remember(logs) { foodDayRepresentative(logs) }
-    val oval = RoundedCornerShape(percent = 50)
-    // 贴纸从最上方掉进格子（2026-12-26 mulin 批准竞品链路）：官方 spring
-    // 低阻尼带回弹，落格时弹一下；按行列错峰、越靠下掉得越远，
-    // 像从日历顶部逐个落下。关页面切换动画时直接落位不掉。
-    // 重播信号：进饮食月历页 / 翻月 / 代表贴纸变化都重新掉一次。
-    val dropEnabled = LocalAppSettings.current.pageTransition
-    val dropProgress = remember(representative?.id, dropReplayKey, date.year, date.monthValue) {
-        Animatable(if (dropEnabled) 0f else 1f)
-    }
-    LaunchedEffect(dropProgress) {
-        if (dropEnabled && dropProgress.value < 1f) {
-            kotlinx.coroutines.delay(
-                ((dropRow + dropCol) * 36L).coerceAtMost(288L)
-            )
-            dropProgress.animateTo(
-                1f,
-                spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-    }
-    val density = LocalDensity.current
-    val dropDistancePx = with(density) { (96 + dropRow * 40).dp.toPx() }
-    Box(contentAlignment = Alignment.Center) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.78f)
-                .clip(oval)
-                .background(if (isFuture) SurfaceVariant.copy(alpha = SurfaceVariant.alpha * 0.6f) else SurfaceVariant)
-                .then(
-                    when {
-                        isSelected -> Modifier.border(2.dp, QingJiGreen, oval)
-                        isToday -> Modifier.border(
-                            1.5.dp, QingJiGreen.copy(alpha = 0.65f), oval
-                        )
-                        else -> Modifier
-                    }
-                )
-                .clickable(enabled = !isFuture) { onClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            if (logs.isEmpty() || representative == null) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when {
-                        isFuture -> TextSecondary.copy(alpha = 0.45f)
-                        isToday -> QingJiGreen
-                        else -> TextPrimary
-                    }
-                )
-            }
-            if (cycleMark != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 5.dp)
-                ) {
-                    CyclePeriodDot(mark = cycleMark)
-                }
-            }
-        }
-        if (logs.isNotEmpty() && representative != null) {
-            // 贴纸层在椭圆裁剪之外：掉落途中压过上方格子与卡片顶部，
-            // 不被椭圆 clip 切掉（卡片圆角仍裁，贴纸从卡顶边缘落入）。
-            // 有餐贴纸居中替代日期，尺寸按本月记录天数自适应。
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    val p = dropProgress.value
-                    translationY = (1f - p) * -dropDistancePx
-                    alpha = (p * 2.2f).coerceIn(0f, 1f)
-                    rotationZ = (1f - p) * if (dropCol % 2 == 0) -4f else 4f
-                    val s = 0.92f + 0.08f * p.coerceIn(0f, 1f)
-                    scaleX = s; scaleY = s
-                }
-            ) {
-                FoodStickerThumb(
-                    log = representative,
-                    sizeDp = stickerSizeDp
-                )
-            }
-        }
-        if (logs.isNotEmpty() && representative != null) {
-            // 日期角标（2026-12-27 mulin 定：角标改日期不是餐食数）：
-            // 有贴纸时日期被贴纸替代，右上小角标补回几号；旧版 16dp 实心绿圆
-            // 向外 offset 探出格子、压椭圆右上且数字偏下。改小巧浅底
-            // 描边圆，完全收在格内右上空角（椭圆曲面外、贴纸主体外），
-            // 不探出不压贴纸/emoji；lineHeight=字号让数字真居中，
-            // 两位数自动撑成小胶囊不挤字。
+        // 选中/今天描边最后画，压在叠层、日期与数量角标之上；
+        // 外扩圆角收在格内，不被邻格裁切。选中+今天双层区分。
+        if (isSelected || isToday) {
+            val outline = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
-                    .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
-                    .clip(CircleShape)
-                    .background(SurfaceElevated)
-                    .border(1.dp, QingJiGreen.copy(alpha = 0.55f), CircleShape)
-                    .padding(horizontal = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = date.dayOfMonth.toString(),
-                    fontSize = 9.sp,
-                    lineHeight = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = QingJiGreenDark,
-                    textAlign = TextAlign.Center
+                    .fillMaxSize()
+                    .padding(1.dp)
+                    .border(
+                        width = if (isSelected) 2.dp else 1.5.dp,
+                        color = if (isSelected) QingJiGreen else QingJiGreen.copy(alpha = 0.65f),
+                        shape = outline
+                    )
+            )
+            if (isSelected && isToday) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(4.dp)
+                        .border(1.dp, QingJiGreen.copy(alpha = 0.45f), RoundedCornerShape(13.dp))
                 )
             }
         }

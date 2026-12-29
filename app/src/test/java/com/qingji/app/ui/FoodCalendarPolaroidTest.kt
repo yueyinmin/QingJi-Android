@@ -5,6 +5,8 @@ import com.qingji.app.data.prefs.FoodCalendarDisplayMode
 import com.qingji.app.ui.screen.PolaroidSource
 import com.qingji.app.ui.screen.buildDayPolaroidSummary
 import com.qingji.app.ui.screen.polaroidCellRotationDeg
+import com.qingji.app.ui.screen.mixedLayerOffsetDp
+import com.qingji.app.ui.screen.mixedLayerRotationDeg
 import com.qingji.app.ui.screen.resolvePolaroidSource
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -15,18 +17,27 @@ import org.junit.Test
 /** 拍立得日历：默认模式、叠放上限与角标、素材兜底、倾角确定性。 */
 class FoodCalendarPolaroidTest {
 
-    private fun log(id: Long, imagePath: String? = null, createdAt: Long = id) = FoodLog(
+    private fun log(
+        id: Long,
+        imagePath: String? = null,
+        createdAt: Long = id,
+        stickerPath: String? = null,
+        stickerKind: String? = null,
+        foodName: String = "菜$id"
+    ) = FoodLog(
         id = id, date = LocalDate.of(2026, 12, 28), mealType = "lunch",
-        foodName = "菜$id", grams = 100.0, kcal = 300.0,
-        imagePath = imagePath, createdAt = createdAt
+        foodName = foodName, grams = 100.0, kcal = 300.0,
+        imagePath = imagePath, stickerPath = stickerPath,
+        stickerKind = stickerKind, createdAt = createdAt
     )
 
     @Test
-    fun defaultModeIsPolaroidAndBadKeyFallsBack() {
-        assertEquals(FoodCalendarDisplayMode.POLAROID, FoodCalendarDisplayMode.fromKey(null))
-        assertEquals(FoodCalendarDisplayMode.POLAROID, FoodCalendarDisplayMode.fromKey("junk"))
-        assertEquals(FoodCalendarDisplayMode.STICKER, FoodCalendarDisplayMode.fromKey("sticker"))
-        assertEquals("polaroid", FoodCalendarDisplayMode.POLAROID.key)
+    fun oldModeKeysNormalizeToSingleMixedStack() {
+        assertEquals(FoodCalendarDisplayMode.MIXED_STACK, FoodCalendarDisplayMode.fromKey(null))
+        assertEquals(FoodCalendarDisplayMode.MIXED_STACK, FoodCalendarDisplayMode.fromKey("junk"))
+        assertEquals(FoodCalendarDisplayMode.MIXED_STACK, FoodCalendarDisplayMode.fromKey("sticker"))
+        assertEquals(FoodCalendarDisplayMode.MIXED_STACK, FoodCalendarDisplayMode.fromKey("polaroid"))
+        assertEquals("mixed_stack", FoodCalendarDisplayMode.MIXED_STACK.key)
     }
 
     @Test
@@ -85,14 +96,59 @@ class FoodCalendarPolaroidTest {
             log(1, "/img/a.jpg"), log(2, "/img/a.jpg"), log(3, "/img/a.jpg"),
             log(4, null), log(5, "/img/b.jpg")
         )
-        val s = buildDayPolaroidSummary(logs)
+        val s = buildDayPolaroidSummary(logs) { true }
         assertEquals(listOf(1L, 4L, 5L), s.visibleLogs.map { it.id })
         assertEquals(5, s.totalCount)
         assertEquals(5, s.overflowBadgeCount)
         assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(logs[3]) { true })
         // 三道同图：只叠一张，不出溢出角标（总数 3）
-        val three = buildDayPolaroidSummary(logs.take(3))
+        val three = buildDayPolaroidSummary(logs.take(3)) { true }
         assertEquals(listOf(1L), three.visibleLogs.map { it.id })
         assertNull(three.overflowBadgeCount)
+    }
+
+    @Test
+    fun mixedLayersPreferTrueStickerThenPolaroidThenMinimal() {
+        val sticker = log(1, "/img/a.jpg", stickerPath = "/sticker/a.png", stickerKind = "ML_KIT")
+        val photo = log(2, "/img/b.jpg")
+        val fallback = log(3, null, stickerPath = "/sticker/sq.png", stickerKind = "FALLBACK_SQUARE")
+        val minimal = log(4, null)
+        assertEquals(PolaroidSource.Sticker("/sticker/a.png"), resolvePolaroidSource(sticker) { true })
+        assertEquals(PolaroidSource.Photo("/img/b.jpg"), resolvePolaroidSource(photo) { true })
+        assertEquals(PolaroidSource.Photo("/sticker/sq.png"), resolvePolaroidSource(fallback) { true })
+        assertEquals(PolaroidSource.MinimalIcon, resolvePolaroidSource(minimal) { true })
+        val summary = buildDayPolaroidSummary(listOf(sticker, photo, fallback, minimal)) { true }
+        assertEquals(
+            listOf("Sticker", "Photo", "Photo"),
+            summary.layers.map { it.source.javaClass.simpleName }
+        )
+        assertEquals(false, summary.showDayOval)
+        assertEquals(true, buildDayPolaroidSummary(emptyList()).showDayOval)
+    }
+
+    @Test
+    fun sameNameAndSameImageDifferentStickersAreKept() {
+        val logs = listOf(
+            log(1, "/img/a.jpg", stickerPath = "/sticker/1.png", stickerKind = "ML_KIT_PART", foodName = "水煮蛋"),
+            log(2, "/img/a.jpg", stickerPath = "/sticker/2.png", stickerKind = "ML_KIT_PART", foodName = "水煮蛋"),
+            log(3, null, foodName = "水煮蛋"),
+            log(4, null, foodName = "水煮蛋")
+        )
+        val summary = buildDayPolaroidSummary(logs) { true }
+        assertEquals(listOf(1L, 2L, 3L), summary.visibleLogs.map { it.id })
+        assertEquals(4, summary.overflowBadgeCount)
+    }
+
+    @Test
+    fun mixedOffsetsCenteredAndRotationConverged() {
+        for (count in 1..3) {
+            val offsets = (0 until count).map { mixedLayerOffsetDp(it, count) }
+            assertEquals(0f, offsets.sumOf { it.first.toDouble() }.toFloat(), 0.001f)
+            assertEquals(0f, offsets.sumOf { it.second.toDouble() }.toFloat(), 0.001f)
+        }
+        for (id in 1L..50L) {
+            assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Sticker("/s.png")) in -1.5f..1.5f)
+            assertTrue(mixedLayerRotationDeg(id, 1, PolaroidSource.Photo("/p.jpg")) in -2.5f..2.5f)
+        }
     }
 }

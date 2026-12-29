@@ -122,7 +122,7 @@ internal class GravityPileWorld(
 
     /** gravityX/Y 为屏幕坐标 px/s²（y 向下为正），内部翻转 dyn4j y 轴。 */
     fun step(gravityX: Float, gravityY: Float, dtSeconds: Float) {
-        // 每 70ms 放一张进世界从堆顶掉下，18 张约 1 秒落完，
+        // 每 50ms 放一张进世界从堆顶掉下，36 张约 1.8 秒落完，
         // 与月历贴纸错峰掉落同节奏。
         if (nextRelease < bodies.size) {
             releaseElapsed += dtSeconds
@@ -151,43 +151,43 @@ internal class GravityPileWorld(
 }
 
 /**
- * 近 30 天贴纸堆选材（2026-12-25 mulin 真机定版）：
- * 同一张图片只收一个、只出现一次——按贴纸路径去重，没有贴纸的按原图路径
- * 去重（一图多道菜只进一张，走 emoji），连原图也没有的按菜名去重；
- * 有贴纸优先、最近的优先；封顶 18 张，200dp 堆里 48dp 一张才堆得整齐不溢出。
- * 旧版只去重贴纸路径、其余全量进堆封顶 48，同图重复+溢出就是这么来的。
+ * 近 180 天贴纸堆选材：
+ * - 只合并真重复素材：同一真贴纸文件、同一原图、同一兜底方图；
+ * - 不同餐、不同照片、不同贴纸即使同名/同 emoji 也保留；
+ * - 旧记录无贴纸有原图走拍立得/方图，无图走 emoji，都进堆；
+ * - 超过封顶时按时间等距采样，旧记录和最近记录都在，不只剩最近一小片。
  */
 internal fun gravityPileLogs(
     logs: List<FoodLog>,
-    cap: Int = 18,
+    cap: Int = 36,
     fileExists: (String) -> Boolean = { File(it).exists() }
 ): List<FoodLog> {
-    val recentFirst = logs.sortedByDescending { it.createdAt }
+    val chronological = logs.sortedWith(
+        compareBy<FoodLog> { it.createdAt }.thenBy { it.id }
+    )
     val seen = mutableSetOf<String>()
-    val picked = mutableListOf<FoodLog>()
-    // 两趟：先贴纸、再 emoji，保证封顶时贴纸不被 emoji 挤掉
-    for (stickerPass in listOf(true, false)) {
-        for (log in recentFirst) {
-            val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
-            if ((sticker != null) != stickerPass) continue
-            // 去重键原图优先：同一张照片多道菜，每道各生成一个贴纸文件，
-            // 按贴纸路径去重必然漏（2026-12-25 mulin 真机同图在堆里出现 3 次）。
-            // 无原图无贴纸的按 emoji 去重，堆里不重复同一个表情。
-            val key = when {
-                !log.imagePath.isNullOrBlank() -> "image:${log.imagePath}"
-                sticker != null -> "sticker:$sticker"
-                else -> "emoji:${com.qingji.app.domain.FoodIcon.emoji(log.foodName)}"
-            }
-            if (seen.add(key)) picked += log
+    val deduped = chronological.filter { log ->
+        val sticker = log.stickerPath?.takeIf { it.isNotBlank() && fileExists(it) }
+        val image = log.imagePath?.takeIf { it.isNotBlank() && fileExists(it) }
+        val fallbackSquare = sticker != null &&
+            com.qingji.app.data.sticker.StickerKindCodec.isFallbackSquare(log.stickerKind, sticker)
+        val key = when {
+            sticker != null && !fallbackSquare -> "sticker:$sticker"
+            image != null -> "image:$image"
+            sticker != null -> "fallback:$sticker"
+            else -> "log:${log.id}"
         }
+        seen.add(key)
     }
-    return picked.take(cap)
+    if (cap <= 0) return emptyList()
+    if (deduped.size <= cap) return deduped
+    // 等距采样含首尾：36 张覆盖整段 180 天，解码数量受控。
+    return (0 until cap).map { index ->
+        val pos = (index.toLong() * (deduped.size - 1) / (cap - 1)).toInt()
+        deduped[pos]
+    }.distinctBy { it.id }
 }
 
-/**
- * 贴纸堆自适应（2026-12-25 mulin 定）：数量少大图大表情、靠右下小堆；
- * 数量多缩小限量不溢出。返回 单张尺寸dp to 堆高dp。
- */
 /**
  * 碰撞半径占单张槽位的比例（2026-12-26 mulin 真机：贴纸堆间隔大，
  * 要竞品紧凑堆叠）。视觉内容只占槽位 90%（贴纸/方图）或 70%（emoji），
@@ -197,11 +197,13 @@ internal fun gravityPileLogs(
  */
 internal const val GRAVITY_PILE_COLLISION_RADIUS_FRACTION = 0.40f
 
+/** 数量少不留大片空白，数量多缩小但堆高足够容纳 36 张。 */
 internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
-    count <= 3 -> 68 to 116
-    count <= 6 -> 56 to 124
-    count <= 12 -> 44 to 144
-    else -> 36 to 160
+    count <= 3 -> 64 to 104
+    count <= 6 -> 56 to 118
+    count <= 12 -> 46 to 138
+    count <= 24 -> 38 to 156
+    else -> 34 to 176
 }
 
 /**
@@ -220,7 +222,7 @@ fun FoodGravityPile(
     val animationOn = settings.progressAnimation
     SectionCard(modifier = modifier) {
         Text(
-            text = s("贴纸堆") + " · " + s("近30天"),
+            text = s("贴纸堆") + " · " + s("近180天"),
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary
@@ -228,7 +230,7 @@ fun FoodGravityPile(
         Spacer(Modifier.height(10.dp))
         if (items.isEmpty()) {
             Text(
-                text = s("记一餐带照片的饮食，这里会堆起贴纸"),
+                text = s("记一餐饮食，这里会堆起贴纸和照片"),
                 fontSize = 13.sp,
                 color = TextSecondary
             )

@@ -14,9 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.ScreenBackground
-import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.viewmodel.DiaryViewModel
-import com.qingji.app.ui.viewmodel.SettingsViewModel
 import java.time.LocalDate
 
 /**
@@ -28,8 +26,7 @@ fun FoodCalendarScreen(
     onBack: () -> Unit,
     onOpenMealDetail: (LocalDate, String, Long) -> Unit,
     onOpenReceipt: (LocalDate) -> Unit = {},
-    vm: DiaryViewModel = viewModel(),
-    settingsVm: SettingsViewModel = viewModel()
+    vm: DiaryViewModel = viewModel()
 ) {
     val month by vm.foodMonth.collectAsState()
     val monthLogs by vm.foodMonthLogs.collectAsState()
@@ -46,8 +43,6 @@ fun FoodCalendarScreen(
             monthLogs = monthLogs,
             onMonthChange = { vm.setFoodMonth(it) },
             onOpenMealDetail = onOpenMealDetail,
-            displayMode = LocalAppSettings.current.foodCalendarDisplayMode,
-            onDisplayModeChange = { settingsVm.setFoodCalendarDisplayMode(it) },
             onOpenReceipt = onOpenReceipt,
             gravityPile = { FoodGravityPile(logs = recentLogs, visible = true) }
         )
