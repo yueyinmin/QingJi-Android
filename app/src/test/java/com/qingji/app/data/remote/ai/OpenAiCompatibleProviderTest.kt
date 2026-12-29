@@ -1065,7 +1065,8 @@ class OpenAiCompatibleProviderTest {
         // 冷却期内连点：不真发第二次请求，提示剩余时间
         val second = provider.testConnection(config(), "key")
         assertFalse(second.success)
-        assertTrue(second.message.contains("冷却中"))
+        assertTrue(second.message.contains("不重复发送"))
+        assertTrue(second.message.contains("秒后再试"))
         assertEquals(1, server.requestCount)
     }
 }

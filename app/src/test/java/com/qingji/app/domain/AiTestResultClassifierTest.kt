@@ -45,12 +45,12 @@ class AiTestResultClassifierTest {
     @Test
     fun `额度限流识别`() {
         assertEquals(
-            AiTestResultClassifier.Category.QUOTA,
-            AiTestResultClassifier.classify(false, "额度不足或余额已用完（429）")
+            AiTestResultClassifier.Category.BALANCE,
+            AiTestResultClassifier.classify(false, "智谱账号余额不足或没有资源包（HTTP 429，错误码 1113）")
         )
         assertEquals(
-            AiTestResultClassifier.Category.QUOTA,
-            AiTestResultClassifier.classify(false, "触发限流，稍等 10 秒（429）")
+            AiTestResultClassifier.Category.RATE_LIMITED,
+            AiTestResultClassifier.classify(false, "账号调用速率已到上限，约 10 秒后再试（错误码 1302）")
         )
     }
 
