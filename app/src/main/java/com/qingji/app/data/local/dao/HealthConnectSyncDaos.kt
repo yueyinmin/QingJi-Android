@@ -78,6 +78,10 @@ interface HealthConnectDailySnapshotDao {
     @Query("SELECT * FROM health_connect_daily_snapshot WHERE date BETWEEN :start AND :end ORDER BY date")
     suspend fun range(start: String, end: String): List<HealthConnectDailySnapshotEntity>
 
+    /** 删空日的幽灵快照：该日外部记录全删后快照必须跟着清，不留旧数值。 */
+    @Query("DELETE FROM health_connect_daily_snapshot WHERE date=:date")
+    suspend fun deleteByDate(date: String)
+
     @Query("DELETE FROM health_connect_daily_snapshot")
     suspend fun clearAll()
 }

@@ -57,7 +57,7 @@ object BackupShare {
             putExtra(Intent.EXTRA_SUBJECT, file.name)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(intent, "发送备份文件").apply {
+        val chooser = Intent.createChooser(intent, com.qingji.app.ui.i18n.sNow("发送备份文件")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)

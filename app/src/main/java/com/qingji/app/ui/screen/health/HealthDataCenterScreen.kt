@@ -80,6 +80,8 @@ fun HealthDataCenterScreen(
     val backfillDays by vm.backfillDays.collectAsState()
     val historyProgress by vm.historyProgress.collectAsState()
     val grantedTypes by vm.grantedTypes.collectAsState()
+    val backgroundGranted by vm.backgroundGranted.collectAsState()
+    val backgroundAvailable by vm.backgroundAvailable.collectAsState()
     val notice by vm.notice.collectAsState()
     val today by vm.today.collectAsState()
 
@@ -343,6 +345,45 @@ fun HealthDataCenterScreen(
                             color = if (all) QingJiGreenDark else QingJiGreenDark
                         )
                     }
+                }
+                // 后台读取：单独一项授权，周期同步在后台能读的前提。
+                // 未授时点按只申请这一项；已授/不支持如实说明，不假装能跑。
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(
+                            if (backgroundGranted || !backgroundAvailable) Modifier
+                            else Modifier.clickable {
+                                val permissions = vm.backgroundPermissionsNeeded()
+                                if (canLaunchHealthPermissionRequest(
+                                        availability == HealthConnectAvailability.AVAILABLE,
+                                        permissions
+                                    )
+                                ) {
+                                    runCatching { permissionLauncher.launch(permissions) }
+                                        .onFailure { vm.onPermissionLaunchFailed() }
+                                } else {
+                                    vm.onPermissionRequestSkipped(permissions)
+                                }
+                            }
+                        )
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s("后台读取"), fontSize = 13.sp, color = TextPrimary)
+                        Text(
+                            s("授权后周期同步能在后台读；不授权只能回到轻记时同步。撤销请到系统 Health Connect 设置逐项关闭。"),
+                            fontSize = 10.sp, color = TextSecondary
+                        )
+                    }
+                    Text(
+                        text = when {
+                            backgroundGranted -> s("已授权")
+                            !backgroundAvailable -> s("设备不支持")
+                            else -> s("未授权") + s(" · 点按授权")
+                        },
+                        fontSize = 11.sp, color = QingJiGreenDark
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(

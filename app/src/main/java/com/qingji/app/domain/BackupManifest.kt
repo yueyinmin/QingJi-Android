@@ -15,7 +15,8 @@ import java.security.MessageDigest
  */
 object BackupManifestSpec {
     const val FORMAT_VERSION = 2
-    const val PAYLOAD_FORMAT_VERSION = 11
+    /** 与 payload.json 的 version 同口径（曾写死 11 与实际 12 矛盾，导入门禁要靠它比对）。 */
+    const val PAYLOAD_FORMAT_VERSION = BackupFormat.VERSION
     const val MANIFEST_FILE = "manifest.json"
     const val PAYLOAD_FILE = "payload.json"
     const val ATTACHMENTS_ROOT = "attachments"
@@ -80,6 +81,8 @@ data class BackupManifest(
     val createdAt: String = "",
     val exportedDomains: List<String> = emptyList(),
     val payloadChecksum: String = "",
+    /** payload.json 的格式版本；旧清单没这个字段时为 0（不当未来版本）。 */
+    val payloadFormatVersion: Int = 0,
     val attachments: List<BackupAttachment> = emptyList(),
     val warnings: List<String> = emptyList()
 ) {
@@ -93,7 +96,7 @@ data class BackupManifest(
         put("createdAt", createdAt)
         put("exportedDomains", JSONArray().apply { exportedDomains.forEach { put(it) } })
         put("payloadChecksum", payloadChecksum)
-        put("payloadFormatVersion", BackupManifestSpec.PAYLOAD_FORMAT_VERSION)
+        put("payloadFormatVersion", if (payloadFormatVersion > 0) payloadFormatVersion else BackupManifestSpec.PAYLOAD_FORMAT_VERSION)
         put("attachments", JSONArray().apply {
             attachments.forEach { a ->
                 put(JSONObject().apply {
@@ -143,6 +146,7 @@ data class BackupManifest(
                 createdAt = obj.optString("createdAt"),
                 exportedDomains = domains,
                 payloadChecksum = obj.optString("payloadChecksum"),
+                payloadFormatVersion = obj.optInt("payloadFormatVersion"),
                 attachments = attachments,
                 warnings = warnings
             )

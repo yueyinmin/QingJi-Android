@@ -48,6 +48,7 @@ import com.qingji.app.domain.AppClock
 import com.qingji.app.domain.ExportFilter
 import com.qingji.app.domain.MealRules
 import com.qingji.app.ui.components.AppBottomSheet
+import com.qingji.app.ui.components.ExportDestinationChooser
 import com.qingji.app.ui.components.PageTopBar
 import com.qingji.app.ui.components.PrimaryButton
 import com.qingji.app.ui.components.SecondaryButton
@@ -95,6 +96,8 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val restoreReport by vm.restoreReport.collectAsState()
     val exportReport by vm.exportReport.collectAsState()
     val existingBackups by vm.existingBackups.collectAsState()
+    val pendingSaveAs by vm.pendingSaveAs.collectAsState()
+    val pendingShare by vm.pendingShare.collectAsState()
 
     // QJ-NEXT-A：恢复方式默认覆盖，用户可改成合并（只补没有的记录）
     var restoreMode by remember { mutableStateOf(RestoreMode.REPLACE) }
@@ -153,6 +156,32 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         else createBackupDoc.launch(file.name)
     }
 
+    // 先选位置与方式再导出：备份包/CSV 共用 ExportDestinationChooser。
+    var exportChooserFor by remember { mutableStateOf<String?>(null) } // "backup" / "csv"
+    LaunchedEffect(pendingSaveAs) {
+        pendingSaveAs?.let { file ->
+            vm.consumePendingSaveAs()
+            saveAs(file)
+        }
+    }
+    LaunchedEffect(pendingShare) {
+        pendingShare?.let { file ->
+            vm.consumePendingShare()
+            runCatching { BackupShare.send(context, file) }
+        }
+    }
+    exportChooserFor?.let { kind ->
+        ExportDestinationChooser(
+            title = if (kind == "csv") "导出 CSV" else "导出备份包",
+            onPick = { destination ->
+                exportChooserFor = null
+                if (kind == "csv") vm.exportCsv(exportMonth, exportMeals, destination)
+                else vm.exportJson(destination)
+            },
+            onDismiss = { exportChooserFor = null }
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -183,7 +212,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = s("1. 旧手机：导出备份包（会存到 Download/QingJi），或分享到微信 / 网盘"),
+                    text = s("1. 旧手机：导出备份包，先选保存到下载、自选位置或分享到微信 / 网盘"),
                     fontSize = 13.sp,
                     color = TextPrimary,
                     lineHeight = 19.sp
@@ -231,7 +260,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 PrimaryButton(
                     text = if (busy) s("正在导出…") else s("导出备份包"),
                     enabled = !busy,
-                    onClick = { vm.exportJson() }
+                    onClick = { exportChooserFor = "backup" }
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -337,7 +366,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     text = if (busy) s("正在导出…") else s("导出 CSV"),
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { vm.exportCsv(exportMonth, exportMeals) }
+                    onClick = { exportChooserFor = "csv" }
                 )
                 }
 
@@ -388,7 +417,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = s("导出后会自动存到 Download/QingJi，普通文件管理器打开「下载」就能找到；也可以点「另存到…」自己选位置。"),
+                    text = s("导出时先选位置：保存到 Download/QingJi 用文件管理器打开「下载」就能找到，也可以自选位置或直接分享。"),
                     fontSize = 12.sp,
                     color = TextSecondary,
                     lineHeight = 17.sp

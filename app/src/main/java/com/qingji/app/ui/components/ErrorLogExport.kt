@@ -28,11 +28,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 「导出日志」入口：报错处和关于页共用一套。
- * 点击后导出到 Download/QingJi（普通文件管理器打开「下载」就能找到）并拉起
- * 系统分享面板；存不进下载目录时如实说，并给「另存到…」让用户自己选位置。
- * 不能只留 Android/data 私有目录那份——普通文件管理器根本进不去。
- * 结果就地显示，不靠 Toast 一闪而过。
+ * 「导出日志 / 诊断包」入口：报错处、关于页、设置共用一套。
+ *
+ * 与备份/CSV、崩溃弹窗统一走 [ExportDestinationChooser]：先选位置与
+ * 方式（保存到下载 / 自选位置 / 分享），再生成文件投递；成功才报
+ * 成功，失败明说可重试。暂存源文件只放内部缓存，不留 Android/data
+ * 残留；结果就地显示，不靠 Toast 一闪而过。
  */
 @Composable
 fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志") {
@@ -41,6 +42,7 @@ fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志
     var resultText by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
     var exportedFile by remember { mutableStateOf<java.io.File?>(null) }
+    var showChooser by remember { mutableStateOf(false) }
     val createLogDoc = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
@@ -67,6 +69,64 @@ fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志
             }
         }
     }
+
+    fun exportTo(destination: ExportDestination) {
+        exporting = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                AppErrorLog.export(
+                    context,
+                    saveToDownloads = ExportDeliveryRules.shouldSaveToDownloads(destination)
+                )
+            }
+            exporting = false
+            result.fold(
+                onSuccess = { exported ->
+                    exportedFile = exported.file
+                    when (destination) {
+                        ExportDestination.DOWNLOADS -> {
+                            val successKey =
+                                ExportDeliveryRules.downloadsSuccessKey(exported.savedToDownloads)
+                            resultText = if (successKey != null) {
+                                sNow("日志已导出到 Download/QingJi/") + exported.file.name
+                            } else {
+                                // 没真存进下载目录不假报成功：明说失败，可另存重试。
+                                sNow("日志没能存到下载目录，点下面「另存到…」自己选位置重试")
+                            }
+                        }
+                        ExportDestination.CUSTOM_LOCATION -> {
+                            resultText = sNow("日志已生成，选个位置保存")
+                            createLogDoc.launch(exported.file.name)
+                        }
+                        ExportDestination.SHARE -> {
+                            resultText = sNow("日志已生成，选个应用发出去")
+                            runCatching { BackupShare.send(context, exported.file) }
+                                .onFailure {
+                                    AppErrorLog.record("日志分享", it.message, it)
+                                    resultText = sNow("分享没能打开，点下面「另存到…」自己选位置重试")
+                                }
+                        }
+                    }
+                },
+                onFailure = { e ->
+                    AppErrorLog.record("导出日志", e.message, e)
+                    resultText = sNow("日志导出失败，可重试：") + (e.message ?: sNow("未知错误"))
+                }
+            )
+        }
+    }
+
+    if (showChooser) {
+        ExportDestinationChooser(
+            title = label,
+            onPick = { destination ->
+                showChooser = false
+                exportTo(destination)
+            },
+            onDismiss = { showChooser = false }
+        )
+    }
+
     Column(modifier = modifier) {
         Text(
             text = if (exporting) sNow("正在导出日志…") else sNow(label),
@@ -74,28 +134,7 @@ fun ExportLogButton(modifier: Modifier = Modifier, label: String = "导出日志
             color = QingJiGreenDark,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = !exporting) {
-                    exporting = true
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) { AppErrorLog.export(context) }
-                        exporting = false
-                        result.fold(
-                            onSuccess = { exported ->
-                                exportedFile = exported.file
-                                resultText = if (exported.savedToDownloads) {
-                                    sNow("日志已导出到 Download/QingJi/") + exported.file.name
-                                } else {
-                                    sNow("日志没能自动存到下载目录，点下面「另存到…」自己选位置")
-                                }
-                                runCatching { BackupShare.send(context, exported.file) }
-                            },
-                            onFailure = { e ->
-                                AppErrorLog.record("导出日志", e.message, e)
-                                resultText = sNow("日志导出失败：") + (e.message ?: sNow("未知错误"))
-                            }
-                        )
-                    }
-                }
+                .clickable(enabled = !exporting) { showChooser = true }
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         )
         if (resultText.isNotBlank()) {

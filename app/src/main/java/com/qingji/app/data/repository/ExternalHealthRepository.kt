@@ -77,6 +77,12 @@ class ExternalHealthRepository(context: Context) {
             if (retired > 0) SaveOutcome.UPDATED else SaveOutcome.INSERTED
         }
 
+    /** 某 recordId 当前有效行所在的日期（删除/改期前先取，刷新受影响日快照）。 */
+    suspend fun datesOfRecordId(recordId: String): List<LocalDate> =
+        withContext(Dispatchers.IO) {
+            dao.findActiveByRecordId(recordId).map { it.recordDate }.distinct()
+        }
+
     /** Changes API 的 DeletionChange：按 recordId 软删。 */
     suspend fun markDeletedByRecordId(recordId: String): Int = withContext(Dispatchers.IO) {
         dao.markDeletedByRecordId(recordId, System.currentTimeMillis())

@@ -168,7 +168,10 @@ object AppErrorLog {
      * 下次导出前清旧暂存，不留双份），同时复制一份到 Download/QingJi。
      * 不再往 Android/data 写——普通文件管理器进不去，残留等于找不到。
      */
-    fun export(context: Context): Result<ExportResult> = runCatching {
+    fun export(
+        context: Context,
+        saveToDownloads: Boolean = true
+    ): Result<ExportResult> = runCatching {
         val name = "qingji-log-${System.currentTimeMillis()}.txt"
         val text = buildExportText(context)
         val dir = File(context.cacheDir, "backup_export").apply { mkdirs() }
@@ -176,7 +179,9 @@ object AppErrorLog {
             ?.filter { it.name.startsWith("qingji-log-") }
             ?.forEach { runCatching { it.delete() } }
         val file = File(dir, name).apply { writeText(text, Charsets.UTF_8) }
-        val saved = CrashLogStore.saveTextToDownloads(context, name, text)
+        // 先选位置与方式后，只有选了「保存到下载」才写 Download/QingJi；
+        // 自选位置/分享只用缓存暂存文件，不顺带多存一份。
+        val saved = saveToDownloads && CrashLogStore.saveTextToDownloads(context, name, text)
         ExportResult(file, saved)
     }
 }

@@ -86,6 +86,7 @@ private class FakeRecordSink(
 ) : HealthConnectRecordSink {
     private val fingerprints = mutableSetOf<String>()
     private val fingerprintById = mutableMapOf<String, String>()
+    private val dateById = mutableMapOf<String, LocalDate>()
     val deletedIds = mutableListOf<String>()
     val storedCount: Int get() = fingerprints.size
 
@@ -99,6 +100,7 @@ private class FakeRecordSink(
         if (!fingerprints.add(mapped.fingerprint)) {
             return ExternalHealthRepository.SaveOutcome.SKIPPED
         }
+        dateById[mapped.externalRecordId] = mapped.recordDate
         val key = "${mapped.recordType}|${mapped.sourcePackage}|${mapped.externalRecordId}"
         val previous = fingerprintById.put(key, mapped.fingerprint)
         return if (previous != null && previous != mapped.fingerprint) {
@@ -110,8 +112,11 @@ private class FakeRecordSink(
 
     override suspend fun markDeletedByRecordId(recordId: String): Int {
         deletedIds += recordId
-        return 1
+        return if (dateById.remove(recordId) != null) 1 else 0
     }
+
+    override suspend fun datesOfRecordId(recordId: String): List<LocalDate> =
+        listOfNotNull(dateById[recordId])
 }
 
 private class FakeChangesClient(
@@ -169,7 +174,7 @@ class HealthConnectChangesSyncerTest {
                 "t1" to changesPage(
                     changes = listOf(
                         HealthConnectChangesClient.Change.Upsert(stepsRecord("s-1")),
-                        HealthConnectChangesClient.Change.Delete("gone-1")
+                        HealthConnectChangesClient.Change.Delete("s-1")
                     ),
                     nextToken = "t2",
                     hasMore = true
@@ -189,7 +194,11 @@ class HealthConnectChangesSyncerTest {
         assertEquals(2, result.readCount)
         assertEquals(2, result.inserted)
         assertEquals(1, result.deleted)
-        assertEquals(listOf("gone-1"), sink.deletedIds)
+        assertEquals(listOf("s-1"), sink.deletedIds)
+        // 新增与删除改到的日期都要报给上层刷快照。
+        val stepsDate = HealthConnectRecordMapper
+            .map(stepsRecord("s-1"), ZoneId.systemDefault())!!.recordDate
+        assertEquals(setOf(stepsDate), result.affectedDates)
         assertTrue(result.errors.isEmpty())
     }
 
@@ -417,7 +426,7 @@ class HealthConnectChangesSyncerTest {
             linkedSetOf(HealthConnectDataTypes.STEPS, HealthConnectDataTypes.WEIGHT)
         )
 
-        // 不抛原始 SecurityException、不算同步失败、只降级这一类。
+        // 不抛原始 SecurityException、只降这一类；引擎层据此如实报失败。
         assertEquals(listOf(HealthSyncError.BackgroundReadDenied), result.errors)
         assertFalse(result.hasFatal)
         assertEquals(1, result.inserted)
@@ -801,6 +810,7 @@ class HealthConnectSyncEngineTest {
         var historyDays: Int? = null
         var historyForce: Boolean? = null
         var snapshotRange: Pair<LocalDate, LocalDate>? = null
+        var snapshotDates: Set<LocalDate>? = null
         var exerciseRange: Pair<LocalDate, LocalDate>? = null
         private var changesCalls = 0
 
@@ -834,6 +844,7 @@ class HealthConnectSyncEngineTest {
                     calls += "snapshots"
                     snapshotRange = from to to
                 },
+                refreshSnapshotDates = { dates -> snapshotDates = dates },
                 importExercise = { from, to ->
                     calls += "exercise"
                     exerciseRange = from to to
@@ -954,7 +965,9 @@ class HealthConnectSyncEngineTest {
     }
 
     @Test
-    fun `后台增量被拒降级为跳过不是同步失败`() = runTest {
+    fun `后台增量被拒如实报失败不报成功`() = runTest {
+        // v1.5.9 系统 P1：周期 Worker 靠 success 判定，被拒还报成功
+        // 会让后台同步永远假装跑通。被拒必须 success=false。
         val harness = Harness(
             granted = HealthConnectDataTypes.ALL.toSet(),
             changes = HealthConnectChangesSyncer.Result(
@@ -964,11 +977,29 @@ class HealthConnectSyncEngineTest {
 
         val summary = harness.engine().syncDay()
 
-        assertTrue(summary.success)
-        assertEquals("", summary.error)
+        assertFalse(summary.success)
+        assertTrue(summary.error.contains("后台"))
         assertEquals(listOf(HealthSyncError.BackgroundReadDenied), summary.errors)
-        assertEquals("后台已跳过", summary.firstErrorLabel)
+        assertEquals("后台未授权", summary.firstErrorLabel)
         assertFalse("history" in harness.calls)
+    }
+
+    @Test
+    fun `增量改到窗口外旧日期刷新该日快照`() = runTest {
+        val oldDate = LocalDate.of(2026, 11, 1)
+        val harness = Harness(
+            granted = HealthConnectDataTypes.ALL.toSet(),
+            changes = HealthConnectChangesSyncer.Result(
+                deleted = 1,
+                affectedDates = setOf(oldDate, LocalDate.of(2026, 12, 29))
+            )
+        )
+
+        val summary = harness.engine().syncDay(LocalDate.of(2026, 12, 29))
+
+        assertTrue(summary.success)
+        // 窗口内（今天）走整窗重算，窗口外旧日单独刷，不漏。
+        assertEquals(setOf(oldDate), harness.snapshotDates)
     }
 
     @Test

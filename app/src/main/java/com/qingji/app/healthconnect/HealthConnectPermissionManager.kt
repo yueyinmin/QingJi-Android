@@ -81,6 +81,26 @@ class HealthConnectPermissionManager(
         }
     }
 
+    /** 后台读取权限是否已授（周期同步在后台能读的前提，单独查原始集合）。 */
+    suspend fun hasBackgroundPermission(): Boolean =
+        HealthConnectDataTypes.BACKGROUND_PERMISSION in grantedPermissionKeysRaw()
+
+    /**
+     * 设备上的 Health Connect 是否支持后台读取特性。
+     * 不支持时申请它没有意义（系统不会给），界面要如实说明
+     * 周期同步只能等回到前台再同步，而不是假装后台能跑。
+     */
+    suspend fun backgroundFeatureAvailable(): Boolean {
+        val client = manager.clientOrNull() ?: return false
+        return try {
+            client.features.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
     private suspend fun grantedPermissionKeysRaw(): Set<String> {
         val client = manager.clientOrNull() ?: return emptySet()
         return try { client.permissionController.getGrantedPermissions() } catch (e: Throwable) { emptySet() }

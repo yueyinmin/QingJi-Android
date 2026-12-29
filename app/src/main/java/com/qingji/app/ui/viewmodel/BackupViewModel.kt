@@ -12,6 +12,8 @@ import com.qingji.app.data.backup.BackupPreview
 import com.qingji.app.data.backup.ExportReport
 import com.qingji.app.data.backup.RestoreMode
 import com.qingji.app.data.backup.RestoreReport
+import com.qingji.app.ui.components.ExportDeliveryRules
+import com.qingji.app.ui.components.ExportDestination
 import com.qingji.app.util.CrashLogStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +77,19 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     val exportReport: StateFlow<ExportReport?> = _exportReport.asStateFlow()
 
     /**
+     * 先选位置与方式（ExportDestinationChooser）后，生成完待投递的文件：
+     * 自选位置由 UI 拉 CreateDocument、分享由 UI 拉分享面板，消费后清掉。
+     */
+    private val _pendingSaveAs = MutableStateFlow<File?>(null)
+    val pendingSaveAs: StateFlow<File?> = _pendingSaveAs.asStateFlow()
+
+    private val _pendingShare = MutableStateFlow<File?>(null)
+    val pendingShare: StateFlow<File?> = _pendingShare.asStateFlow()
+
+    fun consumePendingSaveAs() { _pendingSaveAs.value = null }
+    fun consumePendingShare() { _pendingShare.value = null }
+
+    /**
      * 私有目录里已有的备份（旧版本导出的也算），界面列出来供分享/另存。
      * 那个目录普通文件管理器进不去，不能让用户自己去翻。
      */
@@ -131,7 +146,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 导出 ----------
 
-    fun exportJson() {
+    fun exportJson(destination: ExportDestination = ExportDestination.DOWNLOADS) {
         if (_busy.value) return
         manager.clearExportStaging()
         _busy.value = true
@@ -140,12 +155,9 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { report ->
                     _lastFile.value = report.file
                     refreshExistingBackups()
-                    val saved = saveToDownloads(report.file)
-                    if (report.warnings.isEmpty()) {
-                        _message.value = UiMessage(exportedMessage(report.file, saved), long = !saved)
-                    } else {
-                        // P1-8：不完整不许只弹文件名报成功，警告上对话框；存哪了也要说清。
-                        _message.value = UiMessage(exportedMessage(report.file, saved), long = !saved)
+                    deliverExported(report.file, destination)
+                    if (report.warnings.isNotEmpty()) {
+                        // P1-8：不完整不许只弹文件名报成功，警告上对话框。
                         _exportReport.value = report
                     }
                 }
@@ -155,7 +167,11 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** CSV 导出的筛选范围（null / 空集合 = 不限），语义与改造前一致。 */
-    fun exportCsv(month: YearMonth?, meals: Set<String>) {
+    fun exportCsv(
+        month: YearMonth?,
+        meals: Set<String>,
+        destination: ExportDestination = ExportDestination.DOWNLOADS
+    ) {
         if (_busy.value) return
         manager.clearExportStaging()
         _busy.value = true
@@ -164,11 +180,32 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { file ->
                     _lastFile.value = file
                     refreshExistingBackups()
-                    val saved = saveToDownloads(file)
-                    _message.value = UiMessage(exportedMessage(file, saved), long = !saved)
+                    deliverExported(file, destination)
                 }
                 .logFailure("备份").onFailure { _message.value = UiMessage(sNow("导出失败：") + (it.message), long = true) }
             _busy.value = false
+        }
+    }
+
+    /**
+     * 按用户先选的目的地投递已生成的文件：保存到下载才写 Download/QingJi
+     * 并如实报结果；自选位置/分享交给 UI 拉系统界面，文件留在 lastFile
+     * 行里，取消后还能再点另存/分享重试。
+     */
+    private suspend fun deliverExported(file: File, destination: ExportDestination) {
+        when (destination) {
+            ExportDestination.DOWNLOADS -> {
+                val saved = saveToDownloads(file)
+                _message.value = UiMessage(exportedMessage(file, saved), long = !saved)
+            }
+            ExportDestination.CUSTOM_LOCATION -> {
+                _pendingSaveAs.value = file
+                _message.value = UiMessage(sNow("已生成：") + file.name + sNow("，选个位置保存"))
+            }
+            ExportDestination.SHARE -> {
+                _pendingShare.value = file
+                _message.value = UiMessage(sNow("已生成：") + file.name + sNow("，选个应用发出去"))
+            }
         }
     }
 
@@ -182,18 +219,17 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
             CrashLogStore.saveFileToDownloads(context, file, mimeOf(file))
         }
 
-    private fun exportedMessage(file: File, savedToDownloads: Boolean): String =
-        if (savedToDownloads) {
-            sNow("已保存到 Download/QingJi/") + file.name
+    private fun exportedMessage(file: File, savedToDownloads: Boolean): String {
+        val successKey = ExportDeliveryRules.downloadsSuccessKey(savedToDownloads)
+        return if (successKey != null) {
+            sNow(successKey) + file.name
         } else {
-            sNow("已导出：") + file.name + sNow("（没能自动存到下载目录，点下面「另存到」自己选位置）")
+            // 没真存进下载目录绝不报成功：明说失败，下面「另存到」可重试。
+            sNow("没能存到下载目录：") + file.name + sNow("，点下面「另存到…」自己选位置重试")
         }
-
-    private fun mimeOf(file: File): String = when (file.extension.lowercase()) {
-        "csv" -> "text/csv"
-        "json" -> "application/json"
-        else -> "application/octet-stream"
     }
+
+    private fun mimeOf(file: File): String = ExportDeliveryRules.mimeOf(file.name)
 
     /** 「另存到」：用户在系统文件选择器里选的位置，把已有备份复制过去。 */
     fun saveCopyTo(uri: Uri, file: File) {

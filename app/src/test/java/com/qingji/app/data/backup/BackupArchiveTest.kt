@@ -474,6 +474,45 @@ class BackupArchiveTest {
     }
 
     @Test
+    fun `未来版本备份预览与导入都拒绝且不写库`() = runBlocking {
+        // 本机先有一条数据：未来备份覆盖导入被拒后它必须原样还在。
+        db.weightLogDao().save(WeightLog(date = LocalDate.of(2026, 3, 1), weightKg = 90.0))
+        val payload = "{\"app\":\"qingji\",\"version\":12}"
+        val manifest = BackupManifest(
+            appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE + 1,
+            dbSchemas = mapOf("main" to AppDatabase.SCHEMA_VERSION + 1),
+            payloadChecksum = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8)),
+            payloadFormatVersion = 12
+        )
+        val file = File(
+            ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
+            "future-${UUID.randomUUID()}.qjbackup"
+        )
+        ZipOutputStream(file.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry(BackupManifestSpec.MANIFEST_FILE))
+            zip.write(manifest.toJson().toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry(BackupManifestSpec.PAYLOAD_FILE))
+            zip.write(payload.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val preview = archive.inspectFile(file)
+        assertTrue("未来版本预览阶段就必须拒绝", preview.isFailure)
+        assertTrue(
+            preview.exceptionOrNull()?.message?.contains("升级") == true
+        )
+        assertTrue(
+            "绕过预览直导同样拒绝",
+            archive.importFile(file, RestoreMode.REPLACE).isFailure
+        )
+        val weights = db.weightLogDao().findAll()
+        assertEquals(1, weights.size)
+        assertEquals(90.0, weights.single().weightKg, 0.0)
+        file.delete()
+        Unit
+    }
+
+    @Test
     fun `合并导入不误报AI恢复失败`() = runBlocking {
         val exported = archive.exportV2().getOrThrow().file
         val report = archive.importFile(exported, RestoreMode.MERGE).getOrThrow()

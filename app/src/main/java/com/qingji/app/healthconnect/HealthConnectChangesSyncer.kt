@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
@@ -52,6 +53,9 @@ internal interface HealthConnectRecordSink {
     ): ExternalHealthRepository.SaveOutcome
 
     suspend fun markDeletedByRecordId(recordId: String): Int
+
+    /** 删除/改期前该 recordId 有效行所在的日期，供刷新受影响日快照。 */
+    suspend fun datesOfRecordId(recordId: String): List<LocalDate> = emptyList()
 }
 
 /**
@@ -100,6 +104,9 @@ class HealthConnectChangesSyncer internal constructor(
 
             override suspend fun markDeletedByRecordId(recordId: String) =
                 externalRepo.markDeletedByRecordId(recordId)
+
+            override suspend fun datesOfRecordId(recordId: String) =
+                externalRepo.datesOfRecordId(recordId)
         }
     }
 
@@ -112,7 +119,13 @@ class HealthConnectChangesSyncer internal constructor(
         val errors: List<HealthSyncError> = emptyList(),
         val syncedTypes: Set<String> = emptySet(),
         /** 本轮游标过期（或上轮补偿未完成）的类型：上层须补偿后 drain。 */
-        val expiredTypes: Set<String> = emptySet()
+        val expiredTypes: Set<String> = emptySet(),
+        /**
+         * 本轮增量真正改动到的日期（新增/更新的新旧日期、删除的原日期）。
+         * 上层必须刷新这些日期的快照——增量常改窗口外的旧日期，
+         * 只刷今天/回填窗会让旧日快照停在改动前（删空日留幽灵快照）。
+         */
+        val affectedDates: Set<LocalDate> = emptySet()
     ) {
         val hasFatal: Boolean get() = errors.any {
             it is HealthSyncError.ReadFailed || it is HealthSyncError.DbFailed
@@ -148,6 +161,7 @@ class HealthConnectChangesSyncer internal constructor(
             val errors = mutableListOf<HealthSyncError>()
             val synced = mutableSetOf<String>()
             val expiredTypes = mutableSetOf<String>()
+            val affectedDates = mutableSetOf<LocalDate>()
 
             // 读取前预检（生产路径）：现查已授权取交集，未授权类型
             // 静默跳过，不逐类型抛 SecurityException 刷堆栈。
@@ -165,6 +179,7 @@ class HealthConnectChangesSyncer internal constructor(
                     upd += outcome.updated
                     del += outcome.deleted
                     skip += outcome.skipped
+                    affectedDates += outcome.affectedDates
                     if (outcome.tokenExpired) {
                         expiredTypes += type
                         if (HealthSyncError.TokenExpired !in errors) {
@@ -177,12 +192,18 @@ class HealthConnectChangesSyncer internal constructor(
                     throw cancelled
                 } catch (e: SecurityException) {
                     // 未授 READ_HEALTH_DATA_IN_BACKGROUND 且 App 不在前台：
-                    // 增量跳过即可，不算同步失败（回填走直接读取，不受影响）。
+                    // 增量被系统拒绝。周期 Worker 必须如实报失败（引擎
+                    // success 判定含此项），并进可导出日志，不能报成功。
                     if (e.message?.contains("foreground", ignoreCase = true) == true ||
                         e.message?.contains("BACKGROUND") == true
                     ) {
                         if (HealthSyncError.BackgroundReadDenied !in errors) {
                             errors += HealthSyncError.BackgroundReadDenied
+                            com.qingji.app.util.AppErrorLog.record(
+                                "健康同步/后台权限",
+                                "$type 后台读取被拒：未授后台读取权限或应用不在前台",
+                                e
+                            )
                         }
                     } else {
                         errors += HealthSyncError.ReadFailed("$type: 权限不足")
@@ -196,7 +217,7 @@ class HealthConnectChangesSyncer internal constructor(
             if (read == 0 && errors.isEmpty() && synced.isNotEmpty()) {
                 errors += HealthSyncError.NoData
             }
-            Result(read, ins, upd, del, skip, errors, synced, expiredTypes)
+            Result(read, ins, upd, del, skip, errors, synced, expiredTypes, affectedDates)
         }
     }
 
@@ -206,7 +227,8 @@ class HealthConnectChangesSyncer internal constructor(
         val updated: Int,
         val deleted: Int,
         val skipped: Int,
-        val tokenExpired: Boolean
+        val tokenExpired: Boolean,
+        val affectedDates: Set<LocalDate> = emptySet()
     )
 
     private suspend fun syncOneType(
@@ -250,6 +272,7 @@ class HealthConnectChangesSyncer internal constructor(
         var cursor = token
         var rounds = 0
         var expired = false
+        val affectedDates = mutableSetOf<LocalDate>()
 
         while (rounds < MAX_ROUNDS) {
             rounds++
@@ -281,16 +304,35 @@ class HealthConnectChangesSyncer internal constructor(
                 when (change) {
                     is HealthConnectChangesClient.Change.Upsert -> {
                         read++
+                        // 改期时旧日期也要刷新：落库前先记旧行所在日期。
+                        val previousDates =
+                            recordSink.datesOfRecordId(change.record.metadata.id)
                         when (recordSink.save(change.record, ZoneId.systemDefault())) {
-                            ExternalHealthRepository.SaveOutcome.INSERTED -> { ins++; mutated = true }
-                            ExternalHealthRepository.SaveOutcome.UPDATED -> { upd++; mutated = true }
+                            ExternalHealthRepository.SaveOutcome.INSERTED -> {
+                                ins++; mutated = true
+                                HealthConnectRecordMapper
+                                    .map(change.record, ZoneId.systemDefault())
+                                    ?.let { affectedDates += it.recordDate }
+                            }
+                            ExternalHealthRepository.SaveOutcome.UPDATED -> {
+                                upd++; mutated = true
+                                affectedDates += previousDates
+                                HealthConnectRecordMapper
+                                    .map(change.record, ZoneId.systemDefault())
+                                    ?.let { affectedDates += it.recordDate }
+                            }
                             ExternalHealthRepository.SaveOutcome.SKIPPED -> skip++
                             ExternalHealthRepository.SaveOutcome.UNSUPPORTED -> skip++
                         }
                     }
                     is HealthConnectChangesClient.Change.Delete -> {
+                        // 删除前先取原日期：删空日要清幽灵快照，靠它定位。
+                        val previousDates = recordSink.datesOfRecordId(change.recordId)
                         val n = recordSink.markDeletedByRecordId(change.recordId)
-                        if (n > 0) { del++; mutated = true }
+                        if (n > 0) {
+                            del++; mutated = true
+                            affectedDates += previousDates
+                        }
                     }
                 }
             }
@@ -313,7 +355,7 @@ class HealthConnectChangesSyncer internal constructor(
             if (!response.hasMore) break
         }
 
-        return TypeOutcome(read, ins, upd, del, skip, expired)
+        return TypeOutcome(read, ins, upd, del, skip, expired, affectedDates)
     }
 
     private suspend fun persistState(

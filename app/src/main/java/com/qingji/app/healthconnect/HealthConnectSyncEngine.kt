@@ -40,6 +40,7 @@ class HealthConnectSyncEngine internal constructor(
         val syncChanges: (suspend (Set<String>, Boolean) -> HealthConnectChangesSyncer.Result)? = null,
         val importHistory: (suspend (Set<String>, Int, Boolean) -> HealthConnectHistoryImporter.Result)? = null,
         val refreshSnapshots: (suspend (LocalDate, LocalDate) -> Unit)? = null,
+        val refreshSnapshotDates: (suspend (Set<LocalDate>) -> Unit)? = null,
         val importExercise: (suspend (LocalDate, LocalDate) -> HealthConnectExerciseImporter.ImportResult)? = null,
         val syncSleep: (suspend (LocalDate) -> HealthConnectSleepImporter.Result)? = null,
         val pruneOld: (suspend () -> Unit)? = null,
@@ -115,6 +116,7 @@ class HealthConnectSyncEngine internal constructor(
         var importedSleeps = 0
         var backfilledDays = 0
         var hardError = ""
+        val affectedDates = mutableSetOf<LocalDate>()
 
         try {
             if ((hooks?.availability?.invoke() ?: repo.availability()) != HealthConnectAvailability.AVAILABLE) {
@@ -157,6 +159,7 @@ class HealthConnectSyncEngine internal constructor(
                     inserted += changes.inserted
                     updated += changes.updated
                     deleted += changes.deleted
+                    affectedDates += changes.affectedDates
                     errors += changes.errors.filter { it !is HealthSyncError.NoData }
 
                     // 3b. 游标过期补偿：日常同步 historyDays=0 也必须补，
@@ -203,6 +206,7 @@ class HealthConnectSyncEngine internal constructor(
                             inserted += drain.inserted
                             updated += drain.updated
                             deleted += drain.deleted
+                            affectedDates += drain.affectedDates
                             errors += drain.errors.filter {
                                 it !is HealthSyncError.NoData &&
                                     it !is HealthSyncError.TokenExpired
@@ -234,6 +238,15 @@ class HealthConnectSyncEngine internal constructor(
                     val snapshotFrom = date.minusDays((snapshotDays.coerceAtLeast(1) - 1).toLong())
                     hooks?.refreshSnapshots?.invoke(snapshotFrom, date)
                         ?: refreshSnapshots(from = snapshotFrom, to = date)
+                    // 增量改到的窗口外旧日期也要刷新（改期/删除常落在
+                    // 回填窗之前）；窗口内的已在整窗重算里覆盖。
+                    val outsideWindow = affectedDates.filter {
+                        it.isBefore(snapshotFrom) || it.isAfter(date)
+                    }.toSet()
+                    if (outsideWindow.isNotEmpty()) {
+                        hooks?.refreshSnapshotDates?.invoke(outsideWindow)
+                            ?: refreshSnapshotDates(outsideWindow)
+                    }
 
                     if (importExercise) {
                         // 运动按整个同步窗口导入，不只今天：回填的历史锻炼
@@ -287,10 +300,23 @@ class HealthConnectSyncEngine internal constructor(
             if (hardError.isBlank()) hardError = e.message ?: "未知同步错误"
         }
 
+        // 后台读取被拒不算成功：周期 Worker 靠 success 决定报成功还是
+        // 失败，此前 BackgroundReadDenied 不在判定里，被拒也报成功。
+        if (errors.any { it is HealthSyncError.BackgroundReadDenied }) {
+            com.qingji.app.util.AppErrorLog.record(
+                "健康同步/后台权限",
+                "后台读取被拒，本次同步未完成：请在健康数据页授权后台读取，或回到前台再同步",
+                null
+            )
+            if (hardError.isBlank()) {
+                hardError = HealthSyncError.BackgroundReadDenied.message
+            }
+        }
         val success = hardError.isBlank() && errors.none {
             it is HealthSyncError.ReadFailed || it is HealthSyncError.DbFailed ||
                 it is HealthSyncError.ProviderUnavailable ||
-                it is HealthSyncError.PermissionDenied
+                it is HealthSyncError.PermissionDenied ||
+                it is HealthSyncError.BackgroundReadDenied
         }
         writeLog(started, readCount, inserted, updated, deleted, errors)
 
@@ -313,19 +339,39 @@ class HealthConnectSyncEngine internal constructor(
     suspend fun refreshSnapshots(from: LocalDate, to: LocalDate) = withContext(Dispatchers.IO) {
         val records = externalRepo.inRange(from, to)
         val byDate = records.groupBy { it.recordDate }
-        val dao = db.healthConnectDailySnapshotDao()
         var d = from
         while (!d.isAfter(to)) {
-            val rows = byDate[d].orEmpty()
-            if (rows.isNotEmpty()) {
-                val agg = ExternalHealthAggregator.aggregate(d, rows)
-                val nutritionCount = rows.count { it.recordType == HealthConnectDataTypes.NUTRITION }
-                dao.upsert(
-                    ExternalHealthAggregator.toSnapshot(agg).copy(nutritionCount = nutritionCount)
-                )
-            }
+            refreshSnapshotDate(d, byDate[d].orEmpty())
             d = d.plusDays(1)
         }
+    }
+
+    /** 刷新增量改到的零散日期快照（窗口外旧日期，不整窗重算）。 */
+    suspend fun refreshSnapshotDates(dates: Collection<LocalDate>) =
+        withContext(Dispatchers.IO) {
+            dates.distinct().sorted().forEach { d ->
+                refreshSnapshotDate(d, externalRepo.forDate(d))
+            }
+        }
+
+    /**
+     * 单日快照重算：有记录就 upsert；该日外部记录已删空就删快照，
+     * 不留幽灵数值（此前空日直接跳过，旧快照永远停在删除前）。
+     */
+    private suspend fun refreshSnapshotDate(
+        date: LocalDate,
+        rows: List<com.qingji.app.data.local.entity.ExternalHealthRecordEntity>
+    ) {
+        val dao = db.healthConnectDailySnapshotDao()
+        if (rows.isEmpty()) {
+            dao.deleteByDate(date.toString())
+            return
+        }
+        val agg = ExternalHealthAggregator.aggregate(date, rows)
+        val nutritionCount = rows.count { it.recordType == HealthConnectDataTypes.NUTRITION }
+        dao.upsert(
+            ExternalHealthAggregator.toSnapshot(agg).copy(nutritionCount = nutritionCount)
+        )
     }
 
     private suspend fun writeLog(

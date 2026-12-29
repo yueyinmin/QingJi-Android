@@ -160,4 +160,15 @@ object HealthConnectDataTypes {
      */
     fun needsHistoryPermission(days: Int, granted: Boolean, featureAvailable: Boolean): Boolean =
         days > DEFAULT_HISTORY_DAYS && !granted && featureAvailable
+
+    /**
+     * 后台读取权限。清单里一直声明了，但此前从没申请过：周期 Worker
+     * 在后台读 Health Connect 被系统拒绝，增量永远跑不起来。
+     * 与历史权限同口径单独申请，不连带其它类型，逐项可关。
+     */
+    val BACKGROUND_PERMISSION: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
+    /** 是否值得申请后台权限：设备支持该特性且还没授时才申请。 */
+    fun needsBackgroundPermission(granted: Boolean, featureAvailable: Boolean): Boolean =
+        !granted && featureAvailable
 }

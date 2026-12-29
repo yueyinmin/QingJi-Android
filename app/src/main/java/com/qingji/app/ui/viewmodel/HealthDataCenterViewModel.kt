@@ -137,6 +137,12 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     val historyGranted = _historyGranted.asStateFlow()
     private val _historyAvailable = MutableStateFlow(false)
 
+    /** 后台读取权限是否已授 / 设备是否支持（周期同步在后台能读的前提）。 */
+    private val _backgroundGranted = MutableStateFlow(false)
+    val backgroundGranted = _backgroundGranted.asStateFlow()
+    private val _backgroundAvailable = MutableStateFlow(false)
+    val backgroundAvailable = _backgroundAvailable.asStateFlow()
+
     /** 点回填时先去申请历史权限，授权页回来后自动接着回填，不让用户再点一次。 */
     private var pendingBackfill = false
 
@@ -150,6 +156,8 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             _grantedTypes.value = repo.grantedTypes()
             _historyGranted.value = repo.permissions.hasHistoryPermission()
             _historyAvailable.value = repo.permissions.historyFeatureAvailable()
+            _backgroundGranted.value = repo.permissions.hasBackgroundPermission()
+            _backgroundAvailable.value = repo.permissions.backgroundFeatureAvailable()
             val todayDate = AppClock.today()
             val from = todayDate.minusDays(6)
             val records = externalRepo.inRange(from, todayDate)
@@ -321,6 +329,16 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
             )
         ) setOf(HealthConnectDataTypes.HISTORY_PERMISSION) else emptySet()
 
+    /**
+     * 点「后台读取」时要申请的权限：设备支持且未授才申请这一项，
+     * 不连带其它类型；已授/不支持返回空集，界面如实说明状态。
+     */
+    fun backgroundPermissionsNeeded(): Set<String> =
+        if (HealthConnectDataTypes.needsBackgroundPermission(
+                _backgroundGranted.value, _backgroundAvailable.value
+            )
+        ) setOf(HealthConnectDataTypes.BACKGROUND_PERMISSION) else emptySet()
+
     fun markPendingBackfill() {
         pendingBackfill = true
         _message.value = sNow("回填超过 30 天需要历史数据权限，请在授权页勾选")
@@ -329,6 +347,15 @@ class HealthDataCenterViewModel(app: Application) : AndroidViewModel(app) {
     /** 授权页回来：刷新权限状态；若是回填前申请的，接着把回填跑完。 */
     fun onPermissionResult() {
         if (!pendingBackfill) {
+            viewModelScope.launch {
+                _backgroundGranted.value = repo.permissions.hasBackgroundPermission()
+                _backgroundAvailable.value = repo.permissions.backgroundFeatureAvailable()
+                // 后台读取已授才让周期同步在后台跑；没授时 Worker
+                // 只会被系统拒绝并报失败，不白排周期任务。
+                if (_backgroundGranted.value && repo.grantedTypes().isNotEmpty()) {
+                    HealthConnectSyncScheduler(getApplication()).enablePeriodic()
+                }
+            }
             refresh()
             return
         }

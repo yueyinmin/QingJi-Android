@@ -15,6 +15,7 @@ import com.qingji.app.domain.BackupExportBudget
 import com.qingji.app.domain.BackupFormat
 import com.qingji.app.domain.BackupManifest
 import com.qingji.app.domain.BackupManifestSpec
+import com.qingji.app.domain.BackupVersionGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -94,6 +95,33 @@ internal class BackupArchive(private val manager: BackupManager) {
     // 用户拿到的那份由界面层存到 Download/QingJi 或另存自选位置。
     private fun backupDir(): File =
         File(context.cacheDir, "backup_export").apply { mkdirs() }
+
+    private fun localVersions() = BackupVersionGate.LocalVersions(
+        appVersionCode = com.qingji.app.BuildConfig.VERSION_CODE,
+        dbSchemas = mapOf(
+            "main" to AppDatabase.SCHEMA_VERSION,
+            "ai" to AiDatabase.SCHEMA_VERSION,
+            "catalog" to FoodCatalogDatabase.SCHEMA_VERSION
+        )
+    )
+
+    /**
+     * 未来版本门禁：任一版本高于本机整份拒绝，不覆盖本机数据。
+     * 预览阶段先拦（用户确认前就明示），导入阶段再复核，防绕过预览直导。
+     */
+    private fun enforceVersionGate(manifest: BackupManifest?, payloadVersion: Int) {
+        val rejections = BackupVersionGate.evaluate(manifest, payloadVersion, localVersions())
+        if (rejections.isNotEmpty()) {
+            throw IllegalStateException(
+                sNow("这份备份来自更新版本的轻记，请先升级 App 再导入，本机数据未改动") +
+                    "（" + rejections.joinToString(", ") { it.detail } + "）"
+            )
+        }
+    }
+
+    /** 只读 payload 头部的 version 做门禁，不先全量解析未来格式。 */
+    private fun payloadVersionOf(text: String): Int =
+        runCatching { JSONObject(text).optInt("version", 1) }.getOrDefault(1)
 
     // ============================================================
     // 导出
@@ -215,6 +243,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                         "userFoodGroups", "aiConfigs", "aiData", "sleep", "externalHealthRecords", "recognition", "cycle"
                     ),
                     payloadChecksum = BackupManifest.sha256(payload),
+                    payloadFormatVersion = BackupFormat.VERSION,
                     attachments = entries,
                     warnings = warnings + sNow("AI 聊天附件图片未打包（隐私优先），恢复后聊天图片不显示")
                 )
@@ -284,6 +313,7 @@ internal class BackupArchive(private val manager: BackupManager) {
                     ?: throw IllegalStateException(sNow("备份包缺少 payload.json"))
                 val checksumOk = BackupManifest.sha256(payload.toByteArray(Charsets.UTF_8)) ==
                     manifest.payloadChecksum
+                enforceVersionGate(manifest, payloadVersionOf(payload))
                 val parsed = parseBackup(payload).getOrElse { throw it }
                 val warnings = manifest.warnings.toMutableList()
                 if (!checksumOk) warnings += sNow("数据校验失败：payload.json 与清单哈希不一致")
@@ -320,6 +350,7 @@ internal class BackupArchive(private val manager: BackupManager) {
             }
         } else {
             val text = file.readText(Charsets.UTF_8)
+            enforceVersionGate(null, payloadVersionOf(text))
             val parsed = parseBackup(text).getOrElse { throw it }
             BackupPreview(
                 isV2 = false,
@@ -374,11 +405,16 @@ internal class BackupArchive(private val manager: BackupManager) {
                 if (BackupManifest.sha256(p.toByteArray(Charsets.UTF_8)) != m.payloadChecksum) {
                     throw IllegalStateException(sNow("备份数据校验失败：文件可能被改动过"))
                 }
+                enforceVersionGate(m, payloadVersionOf(p))
                 Triple(m, p, parseBackup(p).getOrElse { throw it })
             } else {
                 val text = file.readText(Charsets.UTF_8)
+                enforceVersionGate(null, payloadVersionOf(text))
                 Triple(null, text, parseBackup(text).getOrElse { throw it })
             }
+
+            // 未来版本门禁复核：附件落盘与写库之前整份拒绝，本机数据不动。
+            enforceVersionGate(manifest, parsed.version)
 
             // P1-9：覆盖导入会换 AI 服务地址，恢复报告里必须再提醒一次
             if (mode == RestoreMode.REPLACE) {
@@ -688,7 +724,11 @@ internal class BackupArchive(private val manager: BackupManager) {
                 zip.closeEntry()
             }
         }
-        require(manifest?.formatVersion == BackupManifestSpec.FORMAT_VERSION) { sNow("不支持的备份格式版本") }
+        // 高于本机的 format 不在这里泛报「不支持」：放行到版本门禁，
+        // 给「先升级 App 再导入」的明确提示；缺失/过旧格式才在这里拒绝。
+        require((manifest?.formatVersion ?: 0) >= BackupManifestSpec.FORMAT_VERSION) {
+            sNow("不支持的备份格式版本")
+        }
         return Unpacked(manifest, payload)
     }
 
