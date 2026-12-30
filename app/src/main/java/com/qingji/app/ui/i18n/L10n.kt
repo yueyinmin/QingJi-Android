@@ -23,6 +23,31 @@ val LocalUiLang = compositionLocalOf { "zh" }
 
 /** 英文表：key = 中文原文，value = 英文。没收录的条目回落中文。 */
 private val EN: Map<String, String> = mapOf(
+    // ---------- v1.5.9 Spotlight 聚光引导 ----------
+    "先添加一个服务，接口地址和模型名会按服务商预填。" to "Add a service first; the endpoint and model name are prefilled for the provider.",
+    "填写 API Key" to "Enter your API key",
+    "去对应 AI 官网申请一个 Key 填进来，先测试连接再保存。Key 只加密存在本机。" to "Get a key from the provider's official site, paste it here, test the connection, then save. The key is stored encrypted on this device only.",
+    "语音默认用 AI 转写；没填 API Key 时会直接提示，不会录音白等。" to "Voice uses AI transcription by default. Without an API key you get a prompt right away instead of recording for nothing.",
+    "和管家说话" to "Talk to your assistant",
+    "打字或点语音都可以。语音默认 AI 转写，没填 API Key 会先提示去设置填写。" to "Type or use voice. Voice uses AI transcription by default; without an API key you will be prompted to add one in Settings first.",
+    "AI 只生成候选卡或提案，你确认后才写入本地记录。" to "AI only creates candidate cards or proposals; nothing is written to your local records until you confirm.",
+    "有原图的日子显示原图拍立得，没原图用图标拍立得。点一天看当天饮食。" to "Days with a photo show the original as a polaroid; days without use an icon polaroid. Tap a day to see that day's food.",
+    "近三十天贴纸" to "Last 30 days of stickers",
+    "下方是近三十天的餐食贴纸堆，滚动时会自动暂停物理效果。" to "Below is the sticker pile from the last 30 days; its physics pauses automatically while you scroll.",
+    "这里看今天还能吃多少，营养素和饮水也在首页。" to "See how much you can still eat today; macros and water are on Home too.",
+    "拍照、语音、文字都能记；AI 结果先出候选卡，确认后才入账。" to "Log by photo, voice, or text. AI results come as candidate cards first and are only recorded after you confirm.",
+    "体重、体脂和围度趋势在这里看，没有记录时显示空状态。" to "Weight, body fat, and measurement trends live here, with an empty state when there is no record yet.",
+    "周期对比" to "Period comparison",
+    "本期和上期的摄入、饮水、训练量差值一眼能看清。" to "Intake, water, and training differences versus the previous period at a glance.",
+    "圆环显示当前阶段和还剩多久，开始时间可在设置里用滚轮调整。" to "The ring shows the current phase and time left; adjust the start time with the wheel picker in settings.",
+    "更多入口" to "More options",
+    "历史记录和注意事项收在右上角更多菜单里。" to "History and precautions are in the More menu at the top right.",
+    "选计划或自由训练，动作会自动带出上次成绩。" to "Pick a plan or train freely; each exercise brings up your last performance automatically.",
+    "练完的记录按日归档，点日期能看当天明细。" to "Finished workouts are filed by day; tap a date for that day's details.",
+    "先导出备份" to "Export a backup first",
+    "换机或清数据前先导出备份包，恢复会覆盖本机记录，操作前看清提示。" to "Export a backup before switching phones or clearing data. Restoring overwrites local records, so read the prompt first.",
+    "重看全部页面引导" to "Replay all page guides",
+    "已重置，进各页面会重新显示引导" to "Reset done; guides will show again as you open each page",
     // ---------- v1.5.9 界面 P1：英文缺译补齐 / 硬编码收口 ----------
     // ---------- v1.5.9 数据 P2 ----------
     // ---------- v1.5.9 系统 P2 ----------

@@ -149,6 +149,14 @@ class MainActivity : FragmentActivity() {
                 // rememberSaveable 记住「播过了」，旋转 / 重组 / 进程内重建都不会重播；
                 // 只有真正冷启动（进程被杀后重新打开）才播一次。
                 var splashDone by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                // 启动门禁：DataStore 首发未到（null）时只占位，绝不拿默认
+                // onboardingDone=false 分流到首次引导，避免冷启动偶然闪现引导。
+                if (loadedSettings == null) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize()
+                    )
+                    return@QingJiTheme
+                }
                 if (!splashDone) {
                     com.qingji.app.ui.components.QingJiSplash(
                         onAnimationFinished = { splashDone = true }

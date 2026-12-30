@@ -1,4 +1,5 @@
 package com.qingji.app.ui.navigation
+import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.HapticLevel
 import com.qingji.app.ui.components.rememberQingJiHaptics
 
@@ -869,7 +870,7 @@ private fun FloatingTabItem(
 private fun AddPillButton(width: Dp, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier = Modifier
+        modifier = Modifier.guideAnchor("home_record")
             .width(width)
             .height(addButtonHeightFor(LocalDensity.current.fontScale))
             .clip(DockPillShape)
@@ -1033,7 +1034,7 @@ private fun BarPlusSlot(
 ) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier
+            modifier = Modifier.guideAnchor("home_record")
                 // v2：去掉上浮。52dp 圆在 64dp Dock 里上浮 8dp，顶部会超出
                 // Dock 圆角被裁掉（主人反馈「加号显示不全」），老老实实居中。
                 .size(52.dp)

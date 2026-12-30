@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.guideAnchor
 import androidx.compose.ui.zIndex
 import android.Manifest
 import android.content.pm.PackageManager
@@ -656,7 +657,7 @@ fun AiChatScreen(
             listState = listState,
             onLoadOlder = { vm.loadOlderMessages() },
             onRetry = { messageId -> vm.retryFrom(messageId) },
-            modifier = Modifier.fillMaxSize().zIndex(0f)
+            modifier = Modifier.fillMaxSize().zIndex(0f).guideAnchor("ai_chat_candidate")
                 .aiChatMessageTopFade(density.fontScale),
             // 底部留白 = 输入区高度 + 键盘多出导航栏的部分 + 间距：
             // 键盘弹起时逐帧长高，最后一项（含快捷胶囊）能完整滚到
@@ -1064,7 +1065,7 @@ fun AiChatScreen(
                 // 与首页底部导航栏同位置：左右 16dp、距导航栏 22dp
                 // （高度在 ChatComposer 内同 dockHeightFor）；
                 // 键盘弹起时贴键盘只留 8dp，不悬空一截。
-                modifier = Modifier.padding(
+                modifier = Modifier.guideAnchor("ai_chat_input").padding(
                     start = DockHorizontalMargin,
                     end = DockHorizontalMargin,
                     top = 8.dp,

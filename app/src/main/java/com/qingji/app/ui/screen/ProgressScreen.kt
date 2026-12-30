@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import com.qingji.app.data.photo.ProgressPhotoStore
@@ -262,7 +263,8 @@ fun ProgressScreen(
             com.qingji.app.ui.components.QingJiCapsuleButton(
                 text = s("复盘本周"),
                 fontSize = 11.sp,
-                onClick = onOpenWeeklyReview
+                onClick = onOpenWeeklyReview,
+                modifier = Modifier.guideAnchor("progress_compare")
             )
             // v11：管理卡片入口——在弹层中调整进展页卡片顺序与显隐
             IconButton(onClick = { showCardManager = true }, modifier = Modifier.size(Dimens.HeaderActionSize)) {
@@ -277,6 +279,7 @@ fun ProgressScreen(
 
         Spacer(Modifier.height(Dimens.Gap))
 
+        Box(Modifier.guideAnchor("progress_body")) {
         BodyDataCard(
             profile = profile,
             currentWeight = currentWeight,
@@ -303,6 +306,7 @@ fun ProgressScreen(
             progressAnimation = settings.progressAnimation,
             onClick = onOpenWeight
         )
+        }
 
         // v12：身体数据卡固定最上、不进管理列表。之前它和第一张可管理卡
         // （默认「本周运动消耗」）之间没有任何间距，两张白卡看着连成一块。

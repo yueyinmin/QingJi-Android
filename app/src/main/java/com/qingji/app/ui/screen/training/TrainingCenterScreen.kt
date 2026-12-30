@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen.training
 
+import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
@@ -79,9 +80,9 @@ fun TrainingCenterEntries(
     onOpenPersonalBest: () -> Unit
 ) {
         GroupCard {
-            SettingsRow(s("训练日记"), Icons.Outlined.History, IconTones.Blue, onClick = onOpenTrainingHistory)
+            SettingsRow(s("训练日记"), Icons.Outlined.History, IconTones.Blue, modifier = Modifier.guideAnchor("training_history"), onClick = onOpenTrainingHistory)
             GroupDivider()
-            SettingsRow(s("开始训练"), Icons.Outlined.FitnessCenter, IconTones.Orange, onClick = onStartTraining)
+            SettingsRow(s("开始训练"), Icons.Outlined.FitnessCenter, IconTones.Orange, modifier = Modifier.guideAnchor("training_start"), onClick = onStartTraining)
             GroupDivider()
             SettingsRow(s("我的训练计划"), Icons.Outlined.EventNote, IconTones.Purple, onClick = onOpenTrainingPlan)
             GroupDivider()

@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.guideAnchor
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -230,7 +231,7 @@ fun FoodGravityPile(
     val animationOn = settings.progressAnimation
     // 滚动离屏/退后台/切页暂停物理与传感器，回可见再恢复静态快照续跑。
     val (active, visibilityModifier) = rememberAnimationActive(visible && animationOn)
-    SectionCard(modifier = modifier.then(visibilityModifier)) {
+    SectionCard(modifier = modifier.then(visibilityModifier).guideAnchor("food_calendar_pile")) {
         if (items.isEmpty()) {
             Text(
                 text = s("记一餐饮食，这里会堆起贴纸和照片"),

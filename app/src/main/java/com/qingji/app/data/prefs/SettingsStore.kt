@@ -173,6 +173,7 @@ object SettingsKeys {
     val GUIDE_3STEP_STATE = stringPreferencesKey("guide_3step_state")
     /** AI 服务配置页填写引导是否看过（首次进入自动展示，可跳过，页内可重看） */
     val AI_CONFIG_GUIDE_SEEN = booleanPreferencesKey("ai_config_guide_seen")
+    val COMPLETED_GUIDES = stringPreferencesKey("completed_guides")
     /** 生理周期：完整引导是否看过 / 当前阶段 regular·perimenopause·postmenopause / 平常周期天数 / 暂停预测 */
     val CYCLE_GUIDE_SEEN = booleanPreferencesKey("cycle_guide_seen")
     val CYCLE_STAGE = stringPreferencesKey("cycle_stage")
@@ -385,6 +386,8 @@ data class QingJiSettings(
     val guide3StepState: String? = null,
     /** AI 配置填写引导是否看过；老用户升级后首次进配置页也会看到一次，可跳过。 */
     val aiConfigGuideSeen: Boolean = false,
+    /** Spotlight 已完成引导 id 集合；与 onboardingDone/版本更新标记完全独立。 */
+    val completedGuides: Set<String> = emptySet(),
     val cycleGuideSeen: Boolean = false,
     val cycleStage: String = "regular",
     val cycleTypicalDays: Int = 29,
@@ -566,6 +569,10 @@ object SettingsStore {
                     achievementCelebratedIds = p[SettingsKeys.ACHIEVEMENT_CELEBRATED_IDS],
                     guide3StepState = p[SettingsKeys.GUIDE_3STEP_STATE],
                     aiConfigGuideSeen = p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] ?: false,
+                    completedGuides = (p[SettingsKeys.COMPLETED_GUIDES]
+                        ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
+                        ?: emptySet()) +
+                        if (p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] == true) setOf("ai_config") else emptySet(),
                     cycleGuideSeen = p[SettingsKeys.CYCLE_GUIDE_SEEN] ?: false,
                     cycleStage = p[SettingsKeys.CYCLE_STAGE]
                         ?.takeIf { it in setOf("regular", "perimenopause", "postmenopause") }
@@ -640,6 +647,38 @@ object SettingsStore {
         context.settingsDataStore.edit { p ->
             p[SettingsKeys.GOAL_MODE] = goalMode
             if (nickname.isNotBlank()) p[SettingsKeys.NICKNAME] = nickname
+        }
+    }
+
+    suspend fun markGuideCompleted(context: Context, guideKey: String) {
+        context.settingsDataStore.edit { p ->
+            val done = (p[SettingsKeys.COMPLETED_GUIDES]
+                ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+                ?: mutableSetOf())
+            done += guideKey
+            p[SettingsKeys.COMPLETED_GUIDES] = done.sorted().joinToString(",")
+            if (guideKey == "ai_config") p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] = true
+        }
+    }
+
+    /** 单页重看：只清这一条 Spotlight 完成标记。 */
+    suspend fun resetGuide(context: Context, guideKey: String) {
+        context.settingsDataStore.edit { p ->
+            val done = (p[SettingsKeys.COMPLETED_GUIDES]
+                ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toMutableSet()
+                ?: mutableSetOf())
+            done -= guideKey
+            if (done.isEmpty()) p.remove(SettingsKeys.COMPLETED_GUIDES)
+            else p[SettingsKeys.COMPLETED_GUIDES] = done.sorted().joinToString(",")
+            if (guideKey == "ai_config") p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] = false
+        }
+    }
+
+    /** 设置页重看：只清 Spotlight 完成集，不动 onboardingDone 与版本更新已读标记。 */
+    suspend fun resetGuides(context: Context) {
+        context.settingsDataStore.edit { p ->
+            p.remove(SettingsKeys.COMPLETED_GUIDES)
+            p[SettingsKeys.AI_CONFIG_GUIDE_SEEN] = false
         }
     }
 

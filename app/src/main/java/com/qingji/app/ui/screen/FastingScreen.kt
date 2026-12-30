@@ -1,5 +1,6 @@
 package com.qingji.app.ui.screen
 
+import com.qingji.app.ui.guide.guideAnchor
 import com.qingji.app.ui.components.qingJiVerticalScrollWithEdgeFade
 
 import androidx.compose.foundation.background
@@ -144,7 +145,7 @@ fun FastingScreen(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = s("更多"),
                         tint = com.qingji.app.ui.theme.TextPrimary,
-                        modifier = Modifier.size(40.dp).clip(CircleShape)
+                        modifier = Modifier.guideAnchor("fasting_more").size(40.dp).clip(CircleShape)
                             .clickable { menuOpen = true }.padding(8.dp)
                     )
                     com.qingji.app.ui.components.AppDropdownMenu(
@@ -196,7 +197,7 @@ fun FastingScreen(
                     HintBox(text = s("今天不在你的断食周期里（可在设置里改生效星期），想吃就吃，计划明天继续。"))
                     Spacer(Modifier.height(Dimens.Gap))
                 }
-                FastingHeroCard(status, vm.now)
+                Box(Modifier.guideAnchor("fasting_ring")) { FastingHeroCard(status, vm.now) }
                 Spacer(Modifier.height(Dimens.Gap))
                 // 断食方案紧跟圆环下（点一颗直接切换，进食窗口仍在右上角设置里调）
                 FastingPlanCard(

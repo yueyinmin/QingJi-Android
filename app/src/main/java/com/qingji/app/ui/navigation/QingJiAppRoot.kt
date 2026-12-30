@@ -1855,6 +1855,25 @@ fun QingJiAppRoot(
         }
     }
 
+    // Spotlight 聚光引导：按路由触发，锚点在各页真实元素上注册。
+    // 三步引导在场时让路不叠；完成集与 onboardingDone/版本标记独立。
+    if (!com.qingji.app.domain.Guide3StepRules.shouldAutoShow(guideState)) {
+        val spotlightGuide = when (currentRoute) {
+            QingJiRoutes.AiConfig -> com.qingji.app.ui.guide.GuideId.AI_CONFIG
+            QingJiRoutes.AiChat -> com.qingji.app.ui.guide.GuideId.AI_CHAT
+            QingJiRoutes.FoodCalendar -> com.qingji.app.ui.guide.GuideId.FOOD_CALENDAR
+            QingJiTab.Home.route -> com.qingji.app.ui.guide.GuideId.HOME
+            QingJiTab.Progress.route -> com.qingji.app.ui.guide.GuideId.PROGRESS
+            QingJiRoutes.Fasting -> com.qingji.app.ui.guide.GuideId.FASTING
+            QingJiRoutes.TrainingCenter -> com.qingji.app.ui.guide.GuideId.TRAINING
+            QingJiRoutes.Backup -> com.qingji.app.ui.guide.GuideId.BACKUP
+            else -> null
+        }
+        if (spotlightGuide != null) {
+            com.qingji.app.ui.guide.SpotlightGuideHost(guideId = spotlightGuide)
+        }
+    }
+
     // GitHub Star 引导：使用满 7 天且有记录才弹一次（判定 GitHubStarPromptRules，
     // 状态只存本机）。只在首页弹，成就庆祝和三步引导在场时让路，不叠弹窗。
     val starPromptStore = remember {

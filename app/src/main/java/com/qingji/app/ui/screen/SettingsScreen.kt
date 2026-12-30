@@ -1225,14 +1225,23 @@ fun SettingsScreen(
                         }
                         RowDivider()
                         SettingIconRow(s("API 填写引导"), Icons.Filled.SmartToy, SettingsIconCyanSafe) {
-                            // 重置已看标记，配置页打开即重现三步填写引导。
+                            // 清这一条聚光完成标记，配置页打开即重播。
                             scope.launch {
-                                com.qingji.app.data.prefs.SettingsStore.set(
-                                    context,
-                                    com.qingji.app.data.prefs.SettingsKeys.AI_CONFIG_GUIDE_SEEN,
-                                    false
-                                )
+                                com.qingji.app.data.prefs.SettingsStore.resetGuide(context, "ai_config")
                                 onOpenAiConfig()
+                            }
+                        }
+                        RowDivider()
+                        SettingIconRow(s("重看全部页面引导"), Icons.Filled.Explore, SettingsIconPink) {
+                            // 只清聚光完成集，不动首次设置与版本更新标记；
+                            // 之后进各页会依次重播对应引导。
+                            scope.launch {
+                                com.qingji.app.data.prefs.SettingsStore.resetGuides(context)
+                                Toast.makeText(
+                                    context,
+                                    com.qingji.app.ui.i18n.sNow("已重置，进各页面会重新显示引导"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
                             }
                         }
                         RowDivider()

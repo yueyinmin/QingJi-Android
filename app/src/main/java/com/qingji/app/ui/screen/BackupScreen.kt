@@ -1,4 +1,5 @@
 package com.qingji.app.ui.screen
+import com.qingji.app.ui.guide.guideAnchor
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.ExpandMore
@@ -262,7 +263,8 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 PrimaryButton(
                     text = if (busy) s("正在导出…") else s("导出备份包"),
                     enabled = !busy,
-                    onClick = { exportChooserFor = "backup" }
+                    onClick = { exportChooserFor = "backup" },
+                    modifier = Modifier.guideAnchor("backup_export")
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
