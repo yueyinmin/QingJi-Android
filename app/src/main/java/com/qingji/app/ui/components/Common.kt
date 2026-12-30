@@ -85,6 +85,7 @@ fun SectionCard(
     modifier: Modifier = Modifier,
     contentPadding: Dp = Dimens.CardPadding,
     onClick: (() -> Unit)? = null,
+    containerColor: androidx.compose.ui.graphics.Color = CardWhite,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
@@ -99,7 +100,7 @@ fun SectionCard(
         ),
         // 全 App 统一卡片圆角（图标规范 18~22dp，取 20）
         shape = RoundedCornerShape(Dimens.CardCorner),
-        colors = CardDefaults.cardColors(containerColor = CardWhite),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
         // 玻璃描边：日间半透明卡压浅壁纸时靠这圈细边分开卡与背景，
         // 夜间同样是 tonal 分层；描边本身半透明，不画实心框。
         border = BorderStroke(1.dp, DividerColor),

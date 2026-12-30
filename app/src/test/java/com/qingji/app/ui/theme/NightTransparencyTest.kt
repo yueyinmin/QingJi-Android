@@ -51,6 +51,21 @@ class NightTransparencyTest {
     }
 
     @Test
+    fun `首页内容卡不透明下限92且数字走系统字体`() {
+        // 2026-12-31 首页收口：壁纸保留，首页卡下限 92% 保可读；
+        // 滑杆更实时跟随，关毛玻璃实心。
+        assertEquals(0.92f, homeCardAlpha(0.4f, dark = false, customBackground = true), 0.001f)
+        assertEquals(0.92f, homeCardAlpha(0.92f, dark = false, customBackground = true), 0.001f)
+        assertEquals(0.96f, homeCardAlpha(0.96f, dark = false, customBackground = false), 0.001f)
+        assertEquals(1f, homeCardAlpha(1f, dark = false, customBackground = true), 0.001f)
+        val cards = source("com/qingji/app/ui/screen/HomeCards.kt")
+        assertTrue(cards.contains("containerColor = HomeCardWhite"))
+        assertTrue(cards.contains("FontFamily.SansSerif"))
+        val home = source("com/qingji/app/ui/screen/HomeScreen.kt")
+        assertTrue(home.contains("BottomSafeSpace + 24.dp"))
+    }
+
+    @Test
     fun `夜间扫描大绿卡 tonal 且白字对比过 WCAG`() {
         // 旧 #93BE9B 白字对比约 2.2 不过；夜间 #2F4A38 应远超 4.5。
         assertTrue(contrastWithWhite(0x93, 0xBE, 0x9B) < 4.5)

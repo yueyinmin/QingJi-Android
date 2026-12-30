@@ -243,6 +243,24 @@ val CardWhite: Color
         )
     )
 
+/**
+ * 首页内容卡底色（2026-12-31 首页收口）：保留自定义壁纸透出，但热量/
+ * 营养素/饮水/饮食卡不透明度下限 92%，壁纸花枝不再穿过正文干扰
+ * 可读；滑杆调得更实时跟随，关毛玻璃仍实心。只用于首页内容卡，
+ * 其余页面卡片仍吃全局透明度口径。
+ */
+internal fun homeCardAlpha(cardAlpha: Float, dark: Boolean, customBackground: Boolean): Float =
+    maxOf(effectiveCardAlpha(cardAlpha, dark, customBackground), 0.92f).coerceAtMost(1f)
+
+val HomeCardWhite: Color
+    get() = palette.surface.copy(
+        alpha = homeCardAlpha(
+            QingJiThemeState.cardAlpha,
+            QingJiThemeState.darkMode,
+            QingJiThemeState.customBackgroundActive
+        )
+    )
+
 /** 主文字 */
 val TextPrimary: Color get() = palette.textPrimary
 

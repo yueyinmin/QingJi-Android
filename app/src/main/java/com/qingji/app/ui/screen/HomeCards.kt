@@ -77,6 +77,7 @@ import com.qingji.app.ui.components.ThinProgressBar
 import com.qingji.app.ui.components.WaterCup
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.CardWhite
+import com.qingji.app.ui.theme.HomeCardWhite
 import com.qingji.app.ui.theme.DangerRed
 import com.qingji.app.ui.theme.DividerColor
 import com.qingji.app.ui.theme.MacroCarb
@@ -193,7 +194,7 @@ internal fun TodaySummaryCard(
     // 关闭饮水卡时按之前版本原样：营养素回到热量卡内，灰线隔开，不再单独成卡。
     Column(modifier = Modifier.fillMaxWidth()) {
     // 引导只圈今日剩余卡，不连营养素+饮水整块（2026-12-30 mulin 真机）
-    SectionCard(modifier = Modifier.guideAnchor("home_remaining"), contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() }) {
+    SectionCard(modifier = Modifier.guideAnchor("home_remaining"), contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding, onClick = { onOpenTodayData() }, containerColor = HomeCardWhite) {
         // ---------- 标题行：今日剩余 › ----------
         // 2026-12-20 mulin 定：首页不再显示减脂/增肌/保持绿色状态胶囊；
         // 目标模式本身仍在目标与热量页设置、参与热量计算，只是不在首页挂状态。
@@ -240,7 +241,9 @@ internal fun TodaySummaryCard(
             value = remainingKcal,
             style = androidx.compose.ui.text.TextStyle(
                 fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                fontFeatureSettings = com.qingji.app.ui.theme.QingJiTabularNumbers
             ),
             color = if (remainingKcal < 0) DangerRed else TextPrimary,
             suffix = s(" 千卡")
@@ -411,7 +414,8 @@ internal fun TodaySummaryCard(
             SectionCard(
                 modifier = Modifier.fillMaxHeight(),
                 contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding,
-                onClick = { onOpenTodayData() }
+                onClick = { onOpenTodayData() },
+                containerColor = HomeCardWhite
             ) {
         NutrientSection(
             state = state,
@@ -428,7 +432,8 @@ internal fun TodaySummaryCard(
                 SectionCard(
                     modifier = Modifier.fillMaxHeight(),
                     contentPadding = com.qingji.app.ui.theme.Dimens.CardPadding,
-                    onClick = { onCupClick() }
+                    onClick = { onCupClick() },
+                    containerColor = HomeCardWhite
                 ) {
                     // 大字版半宽卡里「饮水」与「0/3200ml」左右对排会贴死截断，
                     // 特大字改上下堆叠（工单 QJ-UI-RECEIPT-HUGEFONT-V1 Batch 2）。
@@ -626,6 +631,12 @@ internal fun NutrientColumn(
             text = homeText,
             fontSize = bigFont,
             fontWeight = FontWeight.Bold,
+            // KPI 数字统一系统无衬线+等宽数字：手写/自定义字体子集
+            // 缺 0 字形时曾显方框（2026-12-31 真机），数字不走手写体。
+            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+            style = androidx.compose.ui.text.TextStyle(
+                fontFeatureSettings = com.qingji.app.ui.theme.QingJiTabularNumbers
+            ),
             color = accent,
             maxLines = 1,
             softWrap = false

@@ -7,6 +7,7 @@ import com.qingji.app.ui.theme.QingJiChevronDown
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,6 +72,7 @@ import com.qingji.app.ui.theme.MultiColor
 import com.qingji.app.ui.theme.pressable
 import com.qingji.app.ui.theme.QingJiGreen
 import com.qingji.app.ui.theme.QingJiGreenDark
+import com.qingji.app.ui.theme.CardWhite
 import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import com.qingji.app.ui.theme.TextSizes
@@ -584,24 +586,40 @@ fun HomeScreen(
                     color = TextPrimary
                 )
             }
+            // 主次拉开（2026-12-31 首页收口）：扳手是工具入口，轻描边
+            // 浅底小圆钮不抢眼；「全部」是进今日饮食手帐的文字按钮。
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(CardWhite.copy(alpha = 0.72f))
+                        .border(
+                            1.dp,
+                            TextSecondary.copy(alpha = 0.28f),
+                            androidx.compose.foundation.shape.CircleShape
+                        )
+                        .clickable { onOpenTools() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = Icons.Outlined.Build,
+                        contentDescription = s("工具"),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
                 Text(
                     text = s("全部"),
                     fontSize = 14.sp,
-                    color = TextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = QingJiGreenDark,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable { onOpenReceipt(state.date) }
                         .padding(horizontal = 8.dp, vertical = 6.dp)
                 )
-                androidx.compose.material3.IconButton(onClick = onOpenTools) {
-                    androidx.compose.material3.Icon(
-                        imageVector = Icons.Outlined.Build,
-                        contentDescription = s("工具"),
-                        tint = QingJiGreenDark,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
             }
         }
 
@@ -671,7 +689,7 @@ fun HomeScreen(
 
         // 底部留白：给悬浮按钮腾位置，不然会盖住最后一餐。
         // v9：悬浮底栏模式再让出 Dock 高度，最后的餐卡能完整滚出来。
-        Spacer(Modifier.height(if (settings.floatingBottomBar) com.qingji.app.ui.theme.Dimens.BottomSafeSpace else 88.dp))
+        Spacer(Modifier.height(if (settings.floatingBottomBar) com.qingji.app.ui.theme.Dimens.BottomSafeSpace + 24.dp else 112.dp))
         }
 
         // ---------- 实时刷新率徽章（主题与显示里开关，平时关掉） ----------

@@ -100,7 +100,7 @@ fun HomeFoodTimeline(
 ) {
     val lang = LocalUiLang.current
     val groups = remember(logs) { homeTimelineGroups(logs) }
-    SectionCard(modifier = modifier) {
+    SectionCard(modifier = modifier, containerColor = com.qingji.app.ui.theme.HomeCardWhite) {
         recognitionTasks.forEach { task ->
             RecognitionPlaceholderRow(
                 task = task,
