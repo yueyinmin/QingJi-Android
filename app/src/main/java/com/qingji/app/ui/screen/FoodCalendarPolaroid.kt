@@ -420,6 +420,13 @@ internal fun PhotoIndicatorScrubber(
     }
 }
 
+internal data class FoodCalendarPreviewState(
+    val date: LocalDate,
+    val logs: List<FoodLog>,
+    val initialIndex: Int,
+    val sourceRotationDeg: Float
+)
+
 /** 手绘红圈几何：单笔略椭圆，顶部留口（角度 -68°..-35° 不画），两端收尖。 */
 @Composable
 internal fun FoodCalendarPolaroidPreview(
