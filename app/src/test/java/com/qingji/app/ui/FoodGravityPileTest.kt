@@ -5,6 +5,9 @@ import com.qingji.app.ui.screen.GravityPileWorld
 import com.qingji.app.ui.screen.gravityPileLayout
 import com.qingji.app.ui.screen.GRAVITY_PILE_COLLISION_RADIUS_FRACTION
 import com.qingji.app.ui.screen.gravityPileLogs
+import com.qingji.app.ui.screen.GRAVITY_PILE_CAP
+import com.qingji.app.ui.screen.GRAVITY_PILE_FRAME_MS
+import com.qingji.app.ui.screen.gravityPileRotationCapped
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,7 +74,8 @@ class FoodGravityPileTest {
             log(it, "菜$it", image = "/img/$it.jpg", createdAt = it)
         }
         val picked = gravityPileLogs(logs, fileExists = { true })
-        assertEquals(36, picked.size)
+        assertEquals(24, picked.size)
+        assertEquals(GRAVITY_PILE_CAP, picked.size)
         assertEquals(1L, picked.first().id)
         assertEquals(100L, picked.last().id)
         assertTrue(picked.any { it.id in 40L..60L })
@@ -91,4 +95,12 @@ class FoodGravityPileTest {
         assertEquals(38 to 156, gravityPileLayout(18))
         assertEquals(34 to 176, gravityPileLayout(36))
     }
+    @Test
+    fun pilePerfCapsAreBounded() {
+        assertTrue(GRAVITY_PILE_CAP in 24..36)
+        assertTrue(GRAVITY_PILE_FRAME_MS >= 33L)
+        assertEquals(18f, gravityPileRotationCapped(90f), 0f)
+        assertEquals(-18f, gravityPileRotationCapped(-90f), 0f)
+    }
+
 }

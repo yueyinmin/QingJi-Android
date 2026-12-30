@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,16 +28,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.app.data.local.entity.FoodLog
 import com.qingji.app.ui.LocalAppSettings
 import com.qingji.app.ui.components.SectionCard
+import com.qingji.app.ui.components.rememberAnimationActive
+import androidx.compose.ui.draw.clipToBounds
 import com.qingji.app.ui.i18n.s
 import com.qingji.app.ui.theme.SurfaceVariant
-import com.qingji.app.ui.theme.TextPrimary
 import com.qingji.app.ui.theme.TextSecondary
 import java.io.File
 import kotlin.math.roundToInt
@@ -151,7 +150,7 @@ internal class GravityPileWorld(
 }
 
 /**
- * 近 180 天贴纸堆选材：
+ * 近 30 天贴纸堆选材：
  * - 只合并真重复素材：同一真贴纸文件、同一原图、同一兜底方图；
  * - 不同餐、不同照片、不同贴纸即使同名/同 emoji 也保留；
  * - 旧记录无贴纸有原图走拍立得/方图，无图走 emoji，都进堆；
@@ -159,7 +158,7 @@ internal class GravityPileWorld(
  */
 internal fun gravityPileLogs(
     logs: List<FoodLog>,
-    cap: Int = 36,
+    cap: Int = GRAVITY_PILE_CAP,
     fileExists: (String) -> Boolean = { File(it).exists() }
 ): List<FoodLog> {
     val chronological = logs.sortedWith(
@@ -181,7 +180,7 @@ internal fun gravityPileLogs(
     }
     if (cap <= 0) return emptyList()
     if (deduped.size <= cap) return deduped
-    // 等距采样含首尾：36 张覆盖整段 180 天，解码数量受控。
+    // 等距采样含首尾：封顶张数覆盖整段 30 天，解码数量受控。
     return (0 until cap).map { index ->
         val pos = (index.toLong() * (deduped.size - 1) / (cap - 1)).toInt()
         deduped[pos]
@@ -196,6 +195,15 @@ internal fun gravityPileLogs(
  * emoji 字形正好贴住，堆出来紧凑不穿帮。
  */
 internal const val GRAVITY_PILE_COLLISION_RADIUS_FRACTION = 0.40f
+
+/** 性能止血：封顶 24 张、物理约 30fps、单次活跃窗口封顶，倾斜大变化才唤醒。 */
+internal const val GRAVITY_PILE_CAP = 24
+internal const val GRAVITY_PILE_FRAME_MS = 33L
+internal const val GRAVITY_PILE_ACTIVE_WINDOW_MS = 6_000L
+internal const val GRAVITY_PILE_ROTATION_CAP_DEG = 18f
+
+internal fun gravityPileRotationCapped(deg: Float): Float =
+    deg.coerceIn(-GRAVITY_PILE_ROTATION_CAP_DEG, GRAVITY_PILE_ROTATION_CAP_DEG)
 
 /** 数量少不留大片空白，数量多缩小但堆高足够容纳 36 张。 */
 internal fun gravityPileLayout(count: Int): Pair<Int, Int> = when {
@@ -220,14 +228,9 @@ fun FoodGravityPile(
     val items = remember(logs) { gravityPileLogs(logs) }
     val settings = LocalAppSettings.current
     val animationOn = settings.progressAnimation
-    SectionCard(modifier = modifier) {
-        Text(
-            text = s("贴纸堆") + " · " + s("近180天"),
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
-        )
-        Spacer(Modifier.height(10.dp))
+    // 滚动离屏/退后台/切页暂停物理与传感器，回可见再恢复静态快照续跑。
+    val (active, visibilityModifier) = rememberAnimationActive(visible && animationOn)
+    SectionCard(modifier = modifier.then(visibilityModifier)) {
         if (items.isEmpty()) {
             Text(
                 text = s("记一餐饮食，这里会堆起贴纸和照片"),
@@ -238,7 +241,7 @@ fun FoodGravityPile(
         }
         GravityPileBox(
             items = items,
-            active = visible && animationOn,
+            active = active,
             dropIn = animationOn
         )
     }
@@ -264,12 +267,15 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                 // 低通滤波防抖；加速度计 x 向右为正、贴纸往左滑，取反
                 smoothX += (event.values[0] - smoothX) * 0.18f
                 smoothY += (event.values[1] - smoothY) * 0.18f
-                gravity = (-smoothX * 210f) to (smoothY * 210f)
+                val next = (-smoothX * 210f) to (smoothY * 210f)
+                if (kotlin.math.abs(next.first - gravity.first) > 40f ||
+                    kotlin.math.abs(next.second - gravity.second) > 40f
+                ) gravity = next
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
         onDispose { manager.unregisterListener(listener) }
     }
 
@@ -287,23 +293,22 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         val renderRadiusPx = with(density) { (itemSizeDp / 2).dp.toPx() }
         // 每次重新可见都重建物理世界：贴纸重新从堆顶掉入弹跳，
         // 不停在上次堆稳的位置（层常驻、只靠 visible 信号重播）。
-        var dropEpoch by remember { mutableIntStateOf(0) }
-        var wasActive by remember { mutableStateOf(active) }
-        LaunchedEffect(active) {
-            if (active && !wasActive) dropEpoch++
-            wasActive = active
-        }
-        val pileWorld = remember(items.map { it.id }, widthPx, dropEpoch, dropIn) {
+        // 不因离屏/回前台重建世界重掉：保留静态快照，恢复时续跑。
+        val pileWorld = remember(items.map { it.id }, widthPx, dropIn) {
             GravityPileWorld(widthPx, heightPx, radiusPx, items.size, dropIn = dropIn)
         }
         var frame by remember { mutableStateOf(0L) }
-        LaunchedEffect(active, pileWorld) {
+        val gravityBucket = (gravity.first / 250f).roundToInt() to (gravity.second / 250f).roundToInt()
+        LaunchedEffect(active, pileWorld, gravityBucket) {
             // 无加速度计时也跑帧循环（默认向下重力）：掉入动画照常播，
             // 只是不能倾斜滑动；旧版无传感器直接静态，掉入版会卡在堆顶。
             if (!active) return@LaunchedEffect
             var last = withFrameMillis { it }
+            val started = last
             while (true) {
                 val now = withFrameMillis { it }
+                if (now - started > GRAVITY_PILE_ACTIVE_WINDOW_MS) break
+                if (now - last < GRAVITY_PILE_FRAME_MS) continue
                 val dt = (now - last) / 1000f
                 last = now
                 pileWorld.step(gravity.first, gravity.second, dt)
@@ -312,7 +317,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
         }
         // frame 读取触发重组，贴纸位置跟物理走
         val currentFrame = frame
-        Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp)) {
+        Box(modifier = Modifier.size(maxWidth, pileHeightDp.dp).clipToBounds()) {
             items.forEachIndexed { index, log ->
                 if (index >= pileWorld.bodies.size) return@forEachIndexed
                 // 还没轮到掉入的贴纸先不渲染，释放那帧从堆顶出现
@@ -329,7 +334,7 @@ private fun GravityPileBox(items: List<FoodLog>, active: Boolean, dropIn: Boolea
                         }
                         .size(sizeDp.dp)
                         .graphicsLayer {
-                            rotationZ = pileWorld.rotationDeg(index)
+                            rotationZ = gravityPileRotationCapped(pileWorld.rotationDeg(index))
                             // 读 frame 让位置更新被组合感知（静止时不重组）
                             if (currentFrame == Long.MIN_VALUE) alpha = 1f
                         }
