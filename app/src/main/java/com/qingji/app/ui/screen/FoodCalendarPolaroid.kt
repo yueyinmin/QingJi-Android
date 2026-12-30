@@ -422,12 +422,12 @@ internal fun PhotoIndicatorScrubber(
     }
 }
 
-/** 手绘红圈几何：单笔略椭圆，顶部留口（角度 -68°..-18° 不画），两端收尖。 */
+/** 手绘红圈几何：单笔略椭圆，顶部留口（角度 -68°..-35° 不画），两端收尖。 */
 internal data class RedCirclePoint(val x: Float, val y: Float, val widthFraction: Float)
 
 internal fun handDrawnRedCirclePoints(segments: Int = 72): List<RedCirclePoint> {
-    val startDeg = -18f
-    val sweepDeg = 310f
+    val startDeg = -35f
+    val sweepDeg = 287f
     return (0..segments).map { i ->
         val f = i.toFloat() / segments
         val rad = (startDeg + sweepDeg * f) * PI.toFloat() / 180f
@@ -435,8 +435,8 @@ internal fun handDrawnRedCirclePoints(segments: Int = 72): List<RedCirclePoint> 
         val wobble = 1f + 0.018f * sin(rad * 3f + 0.7f) + 0.010f * sin(rad * 5f)
         val taper = sin(PI.toFloat() * f.coerceIn(0.02f, 0.98f)).coerceAtLeast(0.08f)
         RedCirclePoint(
-            x = 0.5f + 0.455f * wobble * cos(rad),
-            y = 0.515f + 0.465f * wobble * sin(rad),
+            x = 0.5f + 0.445f * wobble * cos(rad),
+            y = 0.5f + 0.475f * wobble * sin(rad),
             widthFraction = 0.25f + 0.75f * taper
         )
     }
