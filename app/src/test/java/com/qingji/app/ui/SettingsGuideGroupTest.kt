@@ -28,7 +28,10 @@ class SettingsGuideGroupTest {
         assertTrue(listBlock.contains("健康同步说明"))
         assertTrue(listBlock.contains("记录方式"))
         assertTrue(screen.contains("Guide3StepCard"))
-        assertTrue(screen.contains("AI_CONFIG_GUIDE_SEEN"))
+        // Spotlight：API 引导清单条完成标记，另有重看全部页面引导入口。
+        assertTrue(listBlock.contains("重看全部页面引导"))
+        assertTrue(screen.contains("resetGuide(context, \"ai_config\")"))
+        assertTrue(screen.contains("resetGuides(context)"))
         assertFalse(screen.contains("使用指南"))
     }
 }
